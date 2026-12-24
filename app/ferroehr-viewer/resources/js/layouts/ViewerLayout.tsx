@@ -18,6 +18,7 @@ import {
     CodeIcon,
     ContactIcon,
     FileClockIcon,
+    LanguagesIcon,
     LayersIcon,
     KeyRoundIcon,
     LayoutGridIcon,
@@ -99,6 +100,28 @@ function useNav(url: string): NavGroup[] {
                     href: '/archetypes',
                     icon: <WorkflowIcon aria-hidden="true" />,
                     isActive: within(url, '/archetypes'),
+                },
+                {
+                    title: t.terminology,
+                    icon: <LanguagesIcon aria-hidden="true" />,
+                    isActive: within(url, '/terminology'),
+                    items: [
+                        {
+                            title: t.lookUp,
+                            href: '/terminology',
+                            isActive: (url.split('?')[0] ?? url) === '/terminology',
+                        },
+                        {
+                            title: t.valueSets,
+                            href: '/terminology/value-sets',
+                            isActive: within(url, '/terminology/value-sets'),
+                        },
+                        {
+                            title: t.hierarchy,
+                            href: '/terminology/hierarchy',
+                            isActive: within(url, '/terminology/hierarchy'),
+                        },
+                    ],
                 },
             ],
         },

@@ -20,6 +20,10 @@ use crate::api::guarded_handler;
 use crate::api::refusals::SpecProfileConflict;
 use crate::state::AppState;
 
+mod answers;
+mod examples;
+mod parameters;
+
 /// The EHR-group routes as a native `utoipa-axum` router, each
 /// `#[utoipa::path]` handler single-sourcing its route and its `OpenAPI` path.
 pub(crate) fn routes() -> OpenApiRouter<AppState> {
@@ -115,24 +119,7 @@ guarded_handler! {
                                  e.g. … EHR.ehr_id.value\" and the `W/` weakness \
                                  indicator is required since Release 1.1.0)."),
              ),
-             example = json!({
-                 "_type": "EHR",
-                 "system_id": { "_type": "HIER_OBJECT_ID", "value": "openEHRSys.example.com" },
-                 "ehr_id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" },
-                 "ehr_status": {
-                     "_type": "OBJECT_REF",
-                     "namespace": "local",
-                     "type": "VERSIONED_EHR_STATUS",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" }
-                 },
-                 "time_created": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                 "ehr_access": {
-                     "_type": "OBJECT_REF",
-                     "namespace": "local",
-                     "type": "VERSIONED_EHR_ACCESS",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "1f2a3b4c-5d6e-4f70-8192-a3b4c5d6e7f8" }
-                 }
-             })),
+             example = json!(examples::ehr())),
             (status = 400, description = "A required subject query parameter \
                                           (`subject_id`, `subject_namespace`) is \
                                           missing, or a supplied one is malformed \
@@ -181,54 +168,15 @@ guarded_handler! {
                             in the `Preference-Applied` response header.",
              example = "return=representation"),
             ("openehr-version" = Option<String>, Header,
-             description = "Committal metadata for the EHR_STATUS VERSION the \
-                            creation commits, as an attribute-path list — e.g. \
-                            `lifecycle_state.code_string=\"532\"`. Merged with the \
-                            server defaults.\
-                            A `lifecycle_state` of `523|deleted|` is REFUSED here \
-                            (`422`): logical deletion removes the version's data and \
-                            sets that state in one act (RM common master06 \
-                            §\"Logical Deletion\"), so a commit that carries content \
-                            cannot claim it."),
+             description = parameters::EHR_CREATION_VERSION),
             ("openehr-audit-details" = Option<String>, Header,
-             description = "Committal AUDIT_DETAILS for the creating CONTRIBUTION, \
-                            as an attribute-path list; the header MAY repeat — e.g. \
-                            `description.value=\"EHR opened at triage\"`, \
-                            `committer.name=\"John Doe\",\
-                            committer.external_ref.id=\"BC8132EA-8F4A-11E7-BB31-BE2E44B06B34\",\
-                            committer.external_ref.namespace=\"demographic\",\
-                            committer.external_ref.type=\"PERSON\"`, \
-                            `system_id=\"example.openehr.systemid\"`. \
-                            `change_type` is constrained to `249|creation|` (a \
-                            create commits a first version); `time_committed` is \
-                            always server-set, and an omitted `system_id` defaults \
-                            to the server's configured identifier.")
+             description = parameters::EHR_CREATION_AUDIT)
         ),
         request_body(content = serde_json::Value,
                      description = "Optional EHR_STATUS for the new EHR; when \
                                     omitted a default (is_queryable=true, \
                                     is_modifiable=true, PARTY_SELF subject) is used.",
-                     example = json!({
-                         "_type": "EHR_STATUS",
-                         "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
-                         "archetype_details": {
-                             "_type": "ARCHETYPED",
-                             "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-EHR_STATUS.generic.v1" },
-                             "rm_version": "1.2.0"
-                         },
-                         "name": { "_type": "DV_TEXT", "value": "EHR Status" },
-                         "subject": {
-                             "_type": "PARTY_SELF",
-                             "external_ref": {
-                                 "_type": "PARTY_REF",
-                                 "namespace": "demographic",
-                                 "type": "PERSON",
-                                 "id": { "_type": "GENERIC_ID", "value": "ins01", "scheme": "demographic" }
-                             }
-                         },
-                         "is_queryable": true,
-                         "is_modifiable": true
-                     })),
+                     example = json!(examples::ehr_status(true))),
         responses(
             (status = 201, description = "Created. `ETag` (weak `W/` form) carries \
                                           the new `ehr_id`, `Last-Modified` the \
@@ -264,24 +212,7 @@ guarded_handler! {
              ),
              examples(
                  ("representation" = (summary = "Prefer: return=representation — the full RM EHR",
-                  value = json!({
-                      "_type": "EHR",
-                      "system_id": { "_type": "HIER_OBJECT_ID", "value": "openEHRSys.example.com" },
-                      "ehr_id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" },
-                      "ehr_status": {
-                          "_type": "OBJECT_REF",
-                          "namespace": "local",
-                          "type": "VERSIONED_EHR_STATUS",
-                          "id": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" }
-                      },
-                      "time_created": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                      "ehr_access": {
-                          "_type": "OBJECT_REF",
-                          "namespace": "local",
-                          "type": "VERSIONED_EHR_ACCESS",
-                          "id": { "_type": "HIER_OBJECT_ID", "value": "1f2a3b4c-5d6e-4f70-8192-a3b4c5d6e7f8" }
-                      }
-                  }))),
+                  value = json!(examples::ehr()))),
                  ("identifier" = (summary = "Prefer: return=identifier — only the new ehr_id",
                   value = json!({ "uid": "7d44b88c-4199-4bad-97dc-d78268e01398" })))
              )),
@@ -292,41 +223,15 @@ guarded_handler! {
                                           row: \"malformed request syntax, \
                                           syntactically invalid content\").",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          the EHR/EHR_STATUS resources have only the \
-                                          canonical `application/json` / \
-                                          `application/xml` representations \
-                                          (`Resources.md` §\"XML Format\"/§\"JSON \
-                                          Format\": an unfulfillable `Accept` MUST be \
-                                          `406`).",
-             body = serde_json::Value),
+            answers::EhrNotAcceptable,
             (status = 409, description = "An EHR already exists for the subject \
                                           id/namespace of the supplied EHR_STATUS \
                                           (§\"HTTP status codes\", the `409` row: the \
                                           request \"might generate a duplicate or a \
                                           conflict\").",
              body = serde_json::Value),
-            (status = 415, description = "The request `Content-Type` is not a format \
-                                          this resource can process — notably a \
-                                          Simplified Format, which is defined only for \
-                                          templated COMPOSITION content \
-                                          (`Resources.md` §\"Simplified Formats\": \"If \
-                                          the service cannot process the request \
-                                          payload as the simplified format is not \
-                                          supported, it MUST respond with HTTP status \
-                                          code `415 Unsupported Media Type`\"; \
-                                          §\"XML Format\"/§\"JSON Format\" carry the \
-                                          same MUST for the canonical types).",
-             body = serde_json::Value),
-            (status = 422, description = "The request was well-formed but cannot be \
-                                          followed: the supplied EHR_STATUS is \
-                                          semantically invalid, or a committal \
-                                          `change_type`/`lifecycle_state` is not a \
-                                          member of its openEHR terminology group \
-                                          (§\"HTTP status codes\", the `422` row: \
-                                          \"The request was well-formed but was unable \
-                                          to be followed due to semantic errors\").",
-             body = serde_json::Value)
+            answers::EhrStatusMediaTypeUnsupported,
+            answers::EhrStatusUnprocessable
         )
     )]
     ehr_create => super::ehr_resource::create
@@ -356,24 +261,7 @@ guarded_handler! {
                   description = "The weak entity tag `W/\"<ehr_id>\"` \
                                  (§\"ETag and Last-Modified\")."),
              ),
-             example = json!({
-                 "_type": "EHR",
-                 "system_id": { "_type": "HIER_OBJECT_ID", "value": "openEHRSys.example.com" },
-                 "ehr_id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" },
-                 "ehr_status": {
-                     "_type": "OBJECT_REF",
-                     "namespace": "local",
-                     "type": "VERSIONED_EHR_STATUS",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" }
-                 },
-                 "time_created": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                 "ehr_access": {
-                     "_type": "OBJECT_REF",
-                     "namespace": "local",
-                     "type": "VERSIONED_EHR_ACCESS",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "1f2a3b4c-5d6e-4f70-8192-a3b4c5d6e7f8" }
-                 }
-             })),
+             example = json!(examples::ehr())),
             (status = 400, description = "`ehr_id` is malformed — it is not a UUID \
                                           (`Requests_and_responses.md` §\"HTTP status \
                                           codes\", the `400` row: \"malformed request \
@@ -424,54 +312,15 @@ guarded_handler! {
                             is echoed in the `Preference-Applied` response header.",
              example = "return=representation"),
             ("openehr-version" = Option<String>, Header,
-             description = "Committal metadata for the EHR_STATUS VERSION the \
-                            creation commits, as an attribute-path list — e.g. \
-                            `lifecycle_state.code_string=\"532\"`. Merged with the \
-                            server defaults.\
-                            A `lifecycle_state` of `523|deleted|` is REFUSED here \
-                            (`422`): logical deletion removes the version's data and \
-                            sets that state in one act (RM common master06 \
-                            §\"Logical Deletion\"), so a commit that carries content \
-                            cannot claim it."),
+             description = parameters::EHR_CREATION_VERSION),
             ("openehr-audit-details" = Option<String>, Header,
-             description = "Committal AUDIT_DETAILS for the creating CONTRIBUTION, \
-                            as an attribute-path list; the header MAY repeat — e.g. \
-                            `description.value=\"EHR opened at triage\"`, \
-                            `committer.name=\"John Doe\",\
-                            committer.external_ref.id=\"BC8132EA-8F4A-11E7-BB31-BE2E44B06B34\",\
-                            committer.external_ref.namespace=\"demographic\",\
-                            committer.external_ref.type=\"PERSON\"`, \
-                            `system_id=\"example.openehr.systemid\"`. \
-                            `change_type` is constrained to `249|creation|` (a \
-                            create commits a first version); `time_committed` is \
-                            always server-set, and an omitted `system_id` defaults \
-                            to the server's configured identifier.")
+             description = parameters::EHR_CREATION_AUDIT)
         ),
         request_body(content = serde_json::Value,
                      description = "Optional EHR_STATUS for the new EHR; when \
                                     omitted a default (is_queryable=true, \
                                     is_modifiable=true, PARTY_SELF subject) is used.",
-                     example = json!({
-                         "_type": "EHR_STATUS",
-                         "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
-                         "archetype_details": {
-                             "_type": "ARCHETYPED",
-                             "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-EHR_STATUS.generic.v1" },
-                             "rm_version": "1.2.0"
-                         },
-                         "name": { "_type": "DV_TEXT", "value": "EHR Status" },
-                         "subject": {
-                             "_type": "PARTY_SELF",
-                             "external_ref": {
-                                 "_type": "PARTY_REF",
-                                 "namespace": "demographic",
-                                 "type": "PERSON",
-                                 "id": { "_type": "GENERIC_ID", "value": "ins01", "scheme": "demographic" }
-                             }
-                         },
-                         "is_queryable": true,
-                         "is_modifiable": true
-                     })),
+                     example = json!(examples::ehr_status(true))),
         responses(
             (status = 201, description = "Created. `ETag` (weak `W/` form) carries \
                                           the `ehr_id`, `Last-Modified` the creation \
@@ -507,24 +356,7 @@ guarded_handler! {
              ),
              examples(
                  ("representation" = (summary = "Prefer: return=representation — the full RM EHR",
-                  value = json!({
-                      "_type": "EHR",
-                      "system_id": { "_type": "HIER_OBJECT_ID", "value": "openEHRSys.example.com" },
-                      "ehr_id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" },
-                      "ehr_status": {
-                          "_type": "OBJECT_REF",
-                          "namespace": "local",
-                          "type": "VERSIONED_EHR_STATUS",
-                          "id": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" }
-                      },
-                      "time_created": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                      "ehr_access": {
-                          "_type": "OBJECT_REF",
-                          "namespace": "local",
-                          "type": "VERSIONED_EHR_ACCESS",
-                          "id": { "_type": "HIER_OBJECT_ID", "value": "1f2a3b4c-5d6e-4f70-8192-a3b4c5d6e7f8" }
-                      }
-                  }))),
+                  value = json!(examples::ehr()))),
                  ("identifier" = (summary = "Prefer: return=identifier — only the ehr_id",
                   value = json!({ "uid": "7d44b88c-4199-4bad-97dc-d78268e01398" })))
              )),
@@ -535,14 +367,7 @@ guarded_handler! {
                                           codes\", the `400` row: \"malformed request \
                                           syntax, syntactically invalid content\").",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          the EHR/EHR_STATUS resources have only the \
-                                          canonical `application/json` / \
-                                          `application/xml` representations \
-                                          (`Resources.md` §\"XML Format\"/§\"JSON \
-                                          Format\": an unfulfillable `Accept` MUST be \
-                                          `406`).",
-             body = serde_json::Value),
+            answers::EhrNotAcceptable,
             (status = 409, description = "An EHR already exists with this `ehr_id` \
                                           (§\"HTTP status codes\", the `409` row: the \
                                           request \"might generate a duplicate or a \
@@ -550,27 +375,8 @@ guarded_handler! {
                                           EHR_STATUS names a subject that already owns \
                                           an EHR.",
              body = serde_json::Value),
-            (status = 415, description = "The request `Content-Type` is not a format \
-                                          this resource can process — notably a \
-                                          Simplified Format, which is defined only for \
-                                          templated COMPOSITION content \
-                                          (`Resources.md` §\"Simplified Formats\": \"If \
-                                          the service cannot process the request \
-                                          payload as the simplified format is not \
-                                          supported, it MUST respond with HTTP status \
-                                          code `415 Unsupported Media Type`\"; \
-                                          §\"XML Format\"/§\"JSON Format\" carry the \
-                                          same MUST for the canonical types).",
-             body = serde_json::Value),
-            (status = 422, description = "The request was well-formed but cannot be \
-                                          followed: the supplied EHR_STATUS is \
-                                          semantically invalid, or a committal \
-                                          `change_type`/`lifecycle_state` is not a \
-                                          member of its openEHR terminology group \
-                                          (§\"HTTP status codes\", the `422` row: \
-                                          \"The request was well-formed but was unable \
-                                          to be followed due to semantic errors\").",
-             body = serde_json::Value)
+            answers::EhrStatusMediaTypeUnsupported,
+            answers::EhrStatusUnprocessable
         )
     )]
     ehr_create_with_id => super::ehr_resource::create_with_id
@@ -584,30 +390,11 @@ guarded_handler! {
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/ehr_status/{version_uid}", tag = "EHR_STATUS",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("version_uid" = String, Path,
-             description = "VERSION identifier, taken from VERSION.uid.value — an \
-                            OBJECT_VERSION_ID \
-                            `{object_id}::{creating_system_id}::{version_tree_id}` \
-                            (`Resources.md` §\"Identifier types\"). The addressed \
-                            uid must name the served version's full three-part \
-                            identity; a fabricated `creating_system_id` names no \
-                            VERSION here and is `404`.",
+             description = parameters::EHR_STATUS_VERSION_UID,
              example = "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2"),
-            ("expand_multimedia" = Option<bool>, Query,
-             description = "OUR OWN EXTENSION — no openEHR spec governs this \
-                            parameter. `true` transparently re-inlines DV_MULTIMEDIA \
-                            content this deployment externalized to object storage, \
-                            verifying its integrity, so the served body carries \
-                            the original data again (the offload-added uri and \
-                            integrity fields remain alongside it). A no-op when the \
-                            body holds no external media; an error when the content \
-                            cannot be restored, never a silent fall back to the \
-                            stored reference.",
-             example = json!(true))
+            parameters::ExpandMultimedia
         ),
         responses(
             (status = 200, description = "The bare EHR_STATUS at that version \
@@ -641,42 +428,14 @@ guarded_handler! {
                                  body carries no commit audit, so the instant comes \
                                  from the version metadata."),
              ),
-             example = json!({
-                 "_type": "EHR_STATUS",
-                 "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" },
-                 "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
-                 "archetype_details": {
-                     "_type": "ARCHETYPED",
-                     "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-EHR_STATUS.generic.v1" },
-                     "rm_version": "1.2.0"
-                 },
-                 "name": { "_type": "DV_TEXT", "value": "EHR Status" },
-                 "subject": {
-                     "_type": "PARTY_SELF",
-                     "external_ref": {
-                         "_type": "PARTY_REF",
-                         "namespace": "demographic",
-                         "type": "PERSON",
-                         "id": { "_type": "GENERIC_ID", "value": "ins01", "scheme": "demographic" }
-                     }
-                 },
-                 "is_queryable": true,
-                 "is_modifiable": true
-             })),
-            (status = 400, description = "`ehr_id` is not a UUID, or `version_uid` is \
-                                          not a well-formed OBJECT_VERSION_ID \
-                                          (`Requests_and_responses.md` §\"HTTP status \
-                                          codes\", the `400` row: \"malformed request \
-                                          syntax, syntactically invalid content\"). \
-                                          A syntactically valid but unknown id is \
-                                          `404`, not `400`.",
-             body = serde_json::Value),
+             example = json!(examples::stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
+            answers::MalformedVersionUid,
             (status = 404, description = "Unknown `ehr_id`, or no EHR_STATUS version \
                                           with `version_uid`.",
              body = serde_json::Value),
-            refusals::EhrStatusNotAcceptable,
+            answers::EhrStatusNotAcceptable,
             SpecProfileConflict,
-            refusals::RestrictedRead
+            answers::RestrictedRead
         )
     )]
     ehr_status_get_by_version_id => super::ehr_status::get_by_version_id::<EhrStatus>
@@ -688,10 +447,7 @@ guarded_handler! {
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/ehr_status", tag = "EHR_STATUS",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("version_at_time" = Option<String>, Query,
              description = "A time in the extended ISO 8601 format; the version \
                             extant at that time is returned. Absent means the \
@@ -702,17 +458,7 @@ guarded_handler! {
                             when needed, otherwise the local timezone is \
                             assumed\").",
              example = "2026-07-26T09:12:44.512Z"),
-            ("expand_multimedia" = Option<bool>, Query,
-             description = "OUR OWN EXTENSION — no openEHR spec governs this \
-                            parameter. `true` transparently re-inlines DV_MULTIMEDIA \
-                            content this deployment externalized to object storage, \
-                            verifying its integrity, so the served body carries \
-                            the original data again (the offload-added uri and \
-                            integrity fields remain alongside it). A no-op when the \
-                            body holds no external media; an error when the content \
-                            cannot be restored, never a silent fall back to the \
-                            stored reference.",
-             example = json!(true))
+            parameters::ExpandMultimedia
         ),
         responses(
             (status = 200, description = "The bare EHR_STATUS extant at that time \
@@ -741,41 +487,14 @@ guarded_handler! {
                                  body carries no commit audit, so the instant comes \
                                  from the version metadata."),
              ),
-             example = json!({
-                 "_type": "EHR_STATUS",
-                 "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" },
-                 "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
-                 "archetype_details": {
-                     "_type": "ARCHETYPED",
-                     "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-EHR_STATUS.generic.v1" },
-                     "rm_version": "1.2.0"
-                 },
-                 "name": { "_type": "DV_TEXT", "value": "EHR Status" },
-                 "subject": {
-                     "_type": "PARTY_SELF",
-                     "external_ref": {
-                         "_type": "PARTY_REF",
-                         "namespace": "demographic",
-                         "type": "PERSON",
-                         "id": { "_type": "GENERIC_ID", "value": "ins01", "scheme": "demographic" }
-                     }
-                 },
-                 "is_queryable": true,
-                 "is_modifiable": true
-             })),
-            (status = 400, description = "`ehr_id` is not a UUID, or \
-                                          `version_at_time` is not an extended ISO \
-                                          8601 datetime (`Requests_and_responses.md` \
-                                          §\"HTTP status codes\", the `400` row: \
-                                          \"malformed request syntax, syntactically \
-                                          invalid content\").",
-             body = serde_json::Value),
+             example = json!(examples::stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
+            answers::MalformedVersionAtTime,
             (status = 404, description = "Unknown `ehr_id`, or no EHR_STATUS version \
                                           at the specified time.",
              body = serde_json::Value),
-            refusals::EhrStatusNotAcceptable,
+            answers::EhrStatusNotAcceptable,
             SpecProfileConflict,
-            refusals::RestrictedRead
+            answers::RestrictedRead
         )
     )]
     ehr_status_get_at_time => super::ehr_status::get_at_time::<EhrStatus>
@@ -790,10 +509,7 @@ guarded_handler! {
     #[utoipa::path(
         put, path = "/ehr/{ehr_id}/ehr_status", tag = "EHR_STATUS",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("If-Match" = String, Header,
              description = "The latest EHR_STATUS version uid (which becomes the new \
                             version's `preceding_version_uid`), double-quoted; the \
@@ -870,27 +586,7 @@ guarded_handler! {
                      description = "The new EHR_STATUS, canonical JSON or XML per \
                                     `Content-Type`. The Simplified Formats do not \
                                     apply — EHR_STATUS is not templated.",
-                     example = json!({
-                         "_type": "EHR_STATUS",
-                         "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
-                         "archetype_details": {
-                             "_type": "ARCHETYPED",
-                             "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-EHR_STATUS.generic.v1" },
-                             "rm_version": "1.2.0"
-                         },
-                         "name": { "_type": "DV_TEXT", "value": "EHR Status" },
-                         "subject": {
-                             "_type": "PARTY_SELF",
-                             "external_ref": {
-                                 "_type": "PARTY_REF",
-                                 "namespace": "demographic",
-                                 "type": "PERSON",
-                                 "id": { "_type": "GENERIC_ID", "value": "ins01", "scheme": "demographic" }
-                             }
-                         },
-                         "is_queryable": true,
-                         "is_modifiable": false
-                     })),
+                     example = json!(examples::ehr_status(false))),
         responses(
             (status = 200, description = "Updated, with a body: the full RM \
                                           `EHR_STATUS` for \
@@ -944,28 +640,7 @@ guarded_handler! {
              ),
              examples(
                  ("representation" = (summary = "Prefer: return=representation — the full RM EHR_STATUS",
-                  value = json!({
-                      "_type": "EHR_STATUS",
-                      "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" },
-                      "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
-                      "archetype_details": {
-                          "_type": "ARCHETYPED",
-                          "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-EHR_STATUS.generic.v1" },
-                          "rm_version": "1.2.0"
-                      },
-                      "name": { "_type": "DV_TEXT", "value": "EHR Status" },
-                      "subject": {
-                          "_type": "PARTY_SELF",
-                          "external_ref": {
-                              "_type": "PARTY_REF",
-                              "namespace": "demographic",
-                              "type": "PERSON",
-                              "id": { "_type": "GENERIC_ID", "value": "ins01", "scheme": "demographic" }
-                          }
-                      },
-                      "is_queryable": true,
-                      "is_modifiable": false
-                  }))),
+                  value = json!(examples::stored(examples::ehr_status(false), examples::EHR_STATUS, 2)))),
                  ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                   value = json!({ "uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" })))
              )),
@@ -1015,9 +690,8 @@ guarded_handler! {
                                           §\"If-Match and accidental overwrites\" for \
                                           the missing-`If-Match` case).",
              body = serde_json::Value),
-            (status = 404, description = "Unknown `ehr_id`.",
-             body = serde_json::Value),
-            refusals::EhrStatusNotAcceptable,
+            answers::UnknownEhr,
+            answers::EhrStatusNotAcceptable,
             (status = 412, description = "`If-Match` does not name the latest \
                                           EHR_STATUS version, so the update was not \
                                           performed (`Requests_and_responses.md` \
@@ -1049,7 +723,7 @@ guarded_handler! {
                                           §\"Simplified Formats\" carries the same \
                                           MUST for the simplified types).",
              body = serde_json::Value),
-            refusals::RestrictedWrite
+            answers::RestrictedWrite
         )
     )]
     ehr_status_update => super::ehr_status::update
@@ -1062,10 +736,7 @@ guarded_handler! {
     /// (`GET /ehr/{ehr_id}/versioned_ehr_status`).
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/versioned_ehr_status", tag = "EHR_STATUS",
-        params(("ehr_id" = String, Path,
-                description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                               (`Resources.md` §\"Identifier types\").",
-                example = "7d44b88c-4199-4bad-97dc-d78268e01398")),
+        params(parameters::EhrId),
         responses(
             (status = 200, description = "The VERSIONED_EHR_STATUS container \
                                           (canonical JSON/XML per `Accept`): the \
@@ -1091,24 +762,9 @@ guarded_handler! {
                                  VERSIONED_OBJECT, or other resources that have \
                                  versioning or unique state identifiers\")."),
              ),
-             example = json!({
-                 "_type": "VERSIONED_EHR_STATUS",
-                 "uid": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" },
-                 "owner_id": {
-                     "_type": "OBJECT_REF",
-                     "namespace": "local",
-                     "type": "EHR",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" }
-                 },
-                 "time_created": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" }
-             })),
-            (status = 400, description = "`ehr_id` is not a UUID \
-                                          (`Requests_and_responses.md` §\"HTTP status \
-                                          codes\", the `400` row: \"malformed request \
-                                          syntax, syntactically invalid content\").",
-             body = serde_json::Value),
-            (status = 404, description = "Unknown `ehr_id`.",
-             body = serde_json::Value),
+             example = json!(examples::versioned_object("VERSIONED_EHR_STATUS", examples::EHR_STATUS))),
+            answers::MalformedEhrId,
+            answers::UnknownEhr,
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the VERSIONED_EHR_STATUS container has only \
                                           the canonical `application/json` / \
@@ -1130,10 +786,7 @@ guarded_handler! {
     /// (`GET /ehr/{ehr_id}/versioned_ehr_status/revision_history`).
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/versioned_ehr_status/revision_history", tag = "EHR_STATUS",
-        params(("ehr_id" = String, Path,
-                description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                               (`Resources.md` §\"Identifier types\").",
-                example = "7d44b88c-4199-4bad-97dc-d78268e01398")),
+        params(parameters::EhrId),
         responses(
             (status = 200, description = "The REVISION_HISTORY of the \
                                           VERSIONED_EHR_STATUS (canonical JSON/XML \
@@ -1160,56 +813,9 @@ guarded_handler! {
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
              ),
-             example = json!({
-                 "_type": "REVISION_HISTORY",
-                 "items": [
-                     {
-                         "_type": "REVISION_HISTORY_ITEM",
-                         "version_id": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" },
-                         "audits": [ {
-                             "_type": "AUDIT_DETAILS",
-                             "system_id": "openEHRSys.example.com",
-                             "committer": { "_type": "PARTY_IDENTIFIED", "name": "John Doe" },
-                             "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                             "change_type": {
-                                 "_type": "DV_CODED_TEXT",
-                                 "value": "creation",
-                                 "defining_code": {
-                                     "_type": "CODE_PHRASE",
-                                     "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                                     "code_string": "249"
-                                 }
-                             }
-                         } ]
-                     },
-                     {
-                         "_type": "REVISION_HISTORY_ITEM",
-                         "version_id": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" },
-                         "audits": [ {
-                             "_type": "AUDIT_DETAILS",
-                             "system_id": "openEHRSys.example.com",
-                             "committer": { "_type": "PARTY_IDENTIFIED", "name": "John Doe" },
-                             "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-07-26T11:04:02.880114Z" },
-                             "change_type": {
-                                 "_type": "DV_CODED_TEXT",
-                                 "value": "modification",
-                                 "defining_code": {
-                                     "_type": "CODE_PHRASE",
-                                     "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                                     "code_string": "251"
-                                 }
-                             }
-                         } ]
-                     }
-                 ]
-             })),
-            (status = 400, description = "`ehr_id` is not a UUID \
-                                          (`Requests_and_responses.md` §\"HTTP status \
-                                          codes\", the `400` row: \"malformed request \
-                                          syntax, syntactically invalid content\").",
-             body = serde_json::Value),
-            (status = 404, description = "Unknown `ehr_id`.",
-             body = serde_json::Value),
+             example = json!(examples::revision_history(examples::EHR_STATUS, "John Doe"))),
+            answers::MalformedEhrId,
+            answers::UnknownEhr,
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the REVISION_HISTORY resource has only the \
                                           canonical `application/json` / \
@@ -1221,7 +827,7 @@ guarded_handler! {
                                           Acceptable`\"; the Simplified Formats are \
                                           not defined for this resource).",
              body = serde_json::Value),
-            refusals::RestrictedRead
+            answers::RestrictedRead
         )
     )]
     versioned_ehr_status_revision_history => super::versioned_ehr_status::revision_history::<EhrStatus>
@@ -1233,30 +839,11 @@ guarded_handler! {
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/versioned_ehr_status/version", tag = "EHR_STATUS",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("version_at_time" = Option<String>, Query,
-             description = "A time in the extended ISO 8601 format; the VERSION \
-                            extant at that time is returned. Absent means the \
-                            latest VERSION. The timezone is optional — server-local \
-                            when omitted (`Resources.md` §\"Datetime format\": query \
-                            parameters \"MUST always use the _extended_ ISO 8601 \
-                            format\" and \"Timezone SHOULD be only supplied when \
-                            needed, otherwise the local timezone is assumed\").",
+             description = parameters::VERSION_AT_TIME,
              example = "2026-07-26T09:12:44.512Z"),
-            ("expand_multimedia" = Option<bool>, Query,
-             description = "OUR OWN EXTENSION — no openEHR spec governs this \
-                            parameter. `true` transparently re-inlines DV_MULTIMEDIA \
-                            content this deployment externalized to object storage, \
-                            verifying its integrity, so the served body carries \
-                            the original data again (the offload-added uri and \
-                            integrity fields remain alongside it). A no-op when the \
-                            body holds no external media; an error when the content \
-                            cannot be restored, never a silent fall back to the \
-                            stored reference.",
-             example = json!(true))
+            parameters::ExpandMultimedia
         ),
         responses(
             (status = 200, description = "The ORIGINAL_VERSION envelope of the \
@@ -1290,86 +877,18 @@ guarded_handler! {
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
              ),
-             example = json!({
-                 "_type": "ORIGINAL_VERSION",
-                 "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" },
-                 "preceding_version_uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" },
-                 "contribution": {
-                     "_type": "OBJECT_REF",
-                     "namespace": "local",
-                     "type": "CONTRIBUTION",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "0826851c-c4c2-4d61-92b9-410fb8275ff0" }
-                 },
-                 "commit_audit": {
-                     "_type": "AUDIT_DETAILS",
-                     "system_id": "openEHRSys.example.com",
-                     "committer": { "_type": "PARTY_IDENTIFIED", "name": "John Doe" },
-                     "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-07-26T11:04:02.880114Z" },
-                     "change_type": {
-                         "_type": "DV_CODED_TEXT",
-                         "value": "modification",
-                         "defining_code": {
-                             "_type": "CODE_PHRASE",
-                             "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                             "code_string": "251"
-                         }
-                     }
-                 },
-                 "lifecycle_state": {
-                     "_type": "DV_CODED_TEXT",
-                     "value": "complete",
-                     "defining_code": {
-                         "_type": "CODE_PHRASE",
-                         "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                         "code_string": "532"
-                     }
-                 },
-                 "data": {
-                     "_type": "EHR_STATUS",
-                     "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" },
-                     "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
-                     "archetype_details": {
-                         "_type": "ARCHETYPED",
-                         "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-EHR_STATUS.generic.v1" },
-                         "rm_version": "1.2.0"
-                     },
-                     "name": { "_type": "DV_TEXT", "value": "EHR Status" },
-                     "subject": {
-                         "_type": "PARTY_SELF",
-                         "external_ref": {
-                             "_type": "PARTY_REF",
-                             "namespace": "demographic",
-                             "type": "PERSON",
-                             "id": { "_type": "GENERIC_ID", "value": "ins01", "scheme": "demographic" }
-                         }
-                     },
-                     "is_queryable": true,
-                     "is_modifiable": true
-                 }
-             })),
-            (status = 400, description = "`ehr_id` is not a UUID, or \
-                                          `version_at_time` is not an extended ISO \
-                                          8601 datetime (`Requests_and_responses.md` \
-                                          §\"HTTP status codes\", the `400` row: \
-                                          \"malformed request syntax, syntactically \
-                                          invalid content\").",
-             body = serde_json::Value),
+             example = json!(examples::second_version(
+                 examples::EHR_STATUS,
+                 "John Doe",
+                 examples::ehr_status(true)
+             ))),
+            answers::MalformedVersionAtTime,
             (status = 404, description = "Unknown `ehr_id`, or no VERSION at the \
                                           specified time.",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          the ORIGINAL_VERSION resource has only the \
-                                          canonical `application/json` / \
-                                          `application/xml` representations \
-                                          (`Resources.md` §\"XML Format\"/§\"JSON \
-                                          Format\": \"If the service cannot fulfill \
-                                          this aspect of the request, it MUST respond \
-                                          with HTTP status code `406 Not \
-                                          Acceptable`\"; the Simplified Formats are \
-                                          not defined for this resource).",
-             body = serde_json::Value),
+            answers::EhrStatusVersionNotAcceptable,
             SpecProfileConflict,
-            refusals::RestrictedRead
+            answers::RestrictedRead
         )
     )]
     versioned_ehr_status_version_get_at_time => super::versioned_ehr_status::version_get_at_time::<EhrStatus>
@@ -1381,30 +900,11 @@ guarded_handler! {
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/versioned_ehr_status/version/{version_uid}", tag = "EHR_STATUS",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("version_uid" = String, Path,
-             description = "VERSION identifier, taken from VERSION.uid.value — an \
-                            OBJECT_VERSION_ID \
-                            `{object_id}::{creating_system_id}::{version_tree_id}` \
-                            (`Resources.md` §\"Identifier types\"). The addressed \
-                            uid must name the served version's full three-part \
-                            identity; a fabricated `creating_system_id` names no \
-                            VERSION here and is `404`.",
+             description = parameters::EHR_STATUS_VERSION_UID,
              example = "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2"),
-            ("expand_multimedia" = Option<bool>, Query,
-             description = "OUR OWN EXTENSION — no openEHR spec governs this \
-                            parameter. `true` transparently re-inlines DV_MULTIMEDIA \
-                            content this deployment externalized to object storage, \
-                            verifying its integrity, so the served body carries \
-                            the original data again (the offload-added uri and \
-                            integrity fields remain alongside it). A no-op when the \
-                            body holds no external media; an error when the content \
-                            cannot be restored, never a silent fall back to the \
-                            stored reference.",
-             example = json!(true))
+            parameters::ExpandMultimedia
         ),
         responses(
             (status = 200, description = "The ORIGINAL_VERSION envelope of the \
@@ -1436,87 +936,18 @@ guarded_handler! {
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
              ),
-             example = json!({
-                 "_type": "ORIGINAL_VERSION",
-                 "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" },
-                 "preceding_version_uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" },
-                 "contribution": {
-                     "_type": "OBJECT_REF",
-                     "namespace": "local",
-                     "type": "CONTRIBUTION",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "0826851c-c4c2-4d61-92b9-410fb8275ff0" }
-                 },
-                 "commit_audit": {
-                     "_type": "AUDIT_DETAILS",
-                     "system_id": "openEHRSys.example.com",
-                     "committer": { "_type": "PARTY_IDENTIFIED", "name": "John Doe" },
-                     "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-07-26T11:04:02.880114Z" },
-                     "change_type": {
-                         "_type": "DV_CODED_TEXT",
-                         "value": "modification",
-                         "defining_code": {
-                             "_type": "CODE_PHRASE",
-                             "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                             "code_string": "251"
-                         }
-                     }
-                 },
-                 "lifecycle_state": {
-                     "_type": "DV_CODED_TEXT",
-                     "value": "complete",
-                     "defining_code": {
-                         "_type": "CODE_PHRASE",
-                         "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                         "code_string": "532"
-                     }
-                 },
-                 "data": {
-                     "_type": "EHR_STATUS",
-                     "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" },
-                     "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
-                     "archetype_details": {
-                         "_type": "ARCHETYPED",
-                         "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-EHR_STATUS.generic.v1" },
-                         "rm_version": "1.2.0"
-                     },
-                     "name": { "_type": "DV_TEXT", "value": "EHR Status" },
-                     "subject": {
-                         "_type": "PARTY_SELF",
-                         "external_ref": {
-                             "_type": "PARTY_REF",
-                             "namespace": "demographic",
-                             "type": "PERSON",
-                             "id": { "_type": "GENERIC_ID", "value": "ins01", "scheme": "demographic" }
-                         }
-                     },
-                     "is_queryable": true,
-                     "is_modifiable": true
-                 }
-             })),
-            (status = 400, description = "`ehr_id` is not a UUID, or `version_uid` is \
-                                          not a well-formed OBJECT_VERSION_ID \
-                                          (`Requests_and_responses.md` §\"HTTP status \
-                                          codes\", the `400` row: \"malformed request \
-                                          syntax, syntactically invalid content\"). \
-                                          A syntactically valid but unknown id is \
-                                          `404`, not `400`.",
-             body = serde_json::Value),
+             example = json!(examples::second_version(
+                 examples::EHR_STATUS,
+                 "John Doe",
+                 examples::ehr_status(true)
+             ))),
+            answers::MalformedVersionUid,
             (status = 404, description = "Unknown `ehr_id`, or no VERSION with \
                                           `version_uid`.",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          the ORIGINAL_VERSION resource has only the \
-                                          canonical `application/json` / \
-                                          `application/xml` representations \
-                                          (`Resources.md` §\"XML Format\"/§\"JSON \
-                                          Format\": \"If the service cannot fulfill \
-                                          this aspect of the request, it MUST respond \
-                                          with HTTP status code `406 Not \
-                                          Acceptable`\"; the Simplified Formats are \
-                                          not defined for this resource).",
-             body = serde_json::Value),
+            answers::EhrStatusVersionNotAcceptable,
             SpecProfileConflict,
-            refusals::RestrictedRead
+            answers::RestrictedRead
         )
     )]
     versioned_ehr_status_version_get_by_id => super::versioned_ehr_status::version_get_by_id::<EhrStatus>
@@ -1534,10 +965,7 @@ guarded_handler! {
     #[utoipa::path(
         post, path = "/ehr/{ehr_id}/composition", tag = "COMPOSITION",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("Prefer" = Option<String>, Header,
              description = "Response-verbosity preference \
                             (`Requests_and_responses.md` §\"Representation details \
@@ -1604,16 +1032,9 @@ guarded_handler! {
                             choice is ours).",
              example = "problem_list.v1"),
             ("openehr-item-tag" = Option<String>, Header,
-             description = "Item tags to set on the VERSIONED_COMPOSITION \
-                            (VERSIONED_OBJECT-level target); an empty value removes \
-                            all (`Requests_and_responses.md` §\"openehr-item-tag and \
-                            openehr-version-item-tag\", \"Usage in Requests\"). MAY \
-                            be echoed back in the response header of the same name."),
+             description = parameters::COMPOSITION_ITEM_TAG),
             ("openehr-version-item-tag" = Option<String>, Header,
-             description = "Item tags to set on the new COMPOSITION VERSION; an empty \
-                            value removes all (same section, \"Usage in Requests\"). \
-                            MAY be echoed back in the response header of the same \
-                            name.")
+             description = parameters::COMPOSITION_VERSION_ITEM_TAG)
         ),
         request_body(
             // COMPOSITION content negotiates canonical JSON/XML + the two Simplified
@@ -1622,51 +1043,7 @@ guarded_handler! {
             // the Simplified Formats "SHOULD be supported"; §"Simplified Formats"
             // fixes the two media types below).
             content(
-                (serde_json::Value = "application/json", example = json!({
-                    "_type": "COMPOSITION",
-                    "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
-                    "archetype_details": {
-                        "_type": "ARCHETYPED",
-                        "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.encounter.v1" },
-                        "template_id": { "_type": "TEMPLATE_ID", "value": "problem_list.v1" },
-                        "rm_version": "1.2.0"
-                    },
-                    "name": { "_type": "DV_TEXT", "value": "Encounter" },
-                    "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                    "territory": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_3166-1" }, "code_string": "NL" },
-                    "category": {
-                        "_type": "DV_CODED_TEXT", "value": "event",
-                        "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "433" }
-                    },
-                    "composer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                    "context": {
-                        "_type": "EVENT_CONTEXT",
-                        "start_time": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                        "setting": {
-                            "_type": "DV_CODED_TEXT", "value": "other care",
-                            "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "238" }
-                        }
-                    },
-                    "content": [ {
-                        "_type": "EVALUATION",
-                        "archetype_node_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
-                        "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis" },
-                        "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                        "encoding": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "IANA_character-sets" }, "code_string": "UTF-8" },
-                        "subject": { "_type": "PARTY_SELF" },
-                        "data": {
-                            "_type": "ITEM_TREE",
-                            "archetype_node_id": "at0001",
-                            "name": { "_type": "DV_TEXT", "value": "Tree" },
-                            "items": [ {
-                                "_type": "ELEMENT",
-                                "archetype_node_id": "at0002",
-                                "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis name" },
-                                "value": { "_type": "DV_TEXT", "value": "Asthma" }
-                            } ]
-                        }
-                    } ]
-                })),
+                (serde_json::Value = "application/json", example = json!(examples::composition("Asthma"))),
                 (serde_json::Value = "application/xml"),
                 (serde_json::Value = "application/openehr.wt.flat+json"),
                 (serde_json::Value = "application/openehr.wt.structured+json")
@@ -1738,52 +1115,11 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the committed COMPOSITION",
-                         value = json!({
-                            "_type": "COMPOSITION",
-                            "uid": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" },
-                            "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
-                            "archetype_details": {
-                                "_type": "ARCHETYPED",
-                                "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.encounter.v1" },
-                                "template_id": { "_type": "TEMPLATE_ID", "value": "problem_list.v1" },
-                                "rm_version": "1.2.0"
-                            },
-                            "name": { "_type": "DV_TEXT", "value": "Encounter" },
-                            "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                            "territory": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_3166-1" }, "code_string": "NL" },
-                            "category": {
-                                "_type": "DV_CODED_TEXT", "value": "event",
-                                "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "433" }
-                            },
-                            "composer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                            "context": {
-                                "_type": "EVENT_CONTEXT",
-                                "start_time": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                                "setting": {
-                                    "_type": "DV_CODED_TEXT", "value": "other care",
-                                    "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "238" }
-                                }
-                            },
-                            "content": [ {
-                                "_type": "EVALUATION",
-                                "archetype_node_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
-                                "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis" },
-                                "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                                "encoding": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "IANA_character-sets" }, "code_string": "UTF-8" },
-                                "subject": { "_type": "PARTY_SELF" },
-                                "data": {
-                                    "_type": "ITEM_TREE",
-                                    "archetype_node_id": "at0001",
-                                    "name": { "_type": "DV_TEXT", "value": "Tree" },
-                                    "items": [ {
-                                        "_type": "ELEMENT",
-                                        "archetype_node_id": "at0002",
-                                        "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis name" },
-                                        "value": { "_type": "DV_TEXT", "value": "Asthma" }
-                                    } ]
-                                }
-                            } ]
-                         }))),
+                         value = json!(examples::stored(
+                             examples::composition("Asthma"),
+                             examples::COMPOSITION,
+                             1
+                         )))),
                         ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                          value = json!({ "uid": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" })))
                     )),
@@ -1802,19 +1138,8 @@ guarded_handler! {
                                           codes\", the `400` row: \"malformed request \
                                           syntax, syntactically invalid content\").",
              body = serde_json::Value),
-            (status = 404, description = "Unknown `ehr_id`.",
-             body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: a \
-                                          COMPOSITION is served as canonical \
-                                          `application/json` / `application/xml` or as \
-                                          `application/openehr.wt.flat+json` / \
-                                          `application/openehr.wt.structured+json` \
-                                          (`Resources.md` §\"XML Format\"/§\"JSON \
-                                          Format\"/§\"Simplified Formats\": \"If the \
-                                          service cannot fulfill this aspect of the \
-                                          request, it MUST respond with HTTP status \
-                                          code `406 Not Acceptable`\").",
-             body = serde_json::Value),
+            answers::UnknownEhr,
+            answers::CompositionNotAcceptable,
             (status = 409, description = "The creation conflicts with the EHR's \
                                           current state (`Requests_and_responses.md` \
                                           §\"HTTP status codes\", the `409` row: the \
@@ -1869,7 +1194,7 @@ guarded_handler! {
                                           underlying template is not known or is not \
                                           validating the supplied resource\").",
              body = serde_json::Value),
-            refusals::RestrictedWrite
+            answers::RestrictedWrite
         )
     )]
     composition_create => super::composition::create
@@ -1888,10 +1213,7 @@ guarded_handler! {
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/composition/{uid_based_id}", tag = "COMPOSITION",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("uid_based_id" = String, Path,
              description = "The COMPOSITION address, in either of the two forms \
                             `Resources.md` §\"Multiple identifiers for the same \
@@ -1923,17 +1245,7 @@ guarded_handler! {
                             only supplied when needed, otherwise the local timezone \
                             is assumed\").",
              example = "2026-07-26T09:12:44.512Z"),
-            ("expand_multimedia" = Option<bool>, Query,
-             description = "OUR OWN EXTENSION — no openEHR spec governs this \
-                            parameter. `true` transparently re-inlines DV_MULTIMEDIA \
-                            content this deployment externalized to object storage, \
-                            verifying its integrity, so the served body carries \
-                            the original data again (the offload-added uri and \
-                            integrity fields remain alongside it). A no-op when the \
-                            body holds no external media; an error when the content \
-                            cannot be restored, never a silent fall back to the \
-                            stored reference.",
-             example = json!(true))
+            parameters::ExpandMultimedia
         ),
         responses(
             (
@@ -1975,52 +1287,11 @@ guarded_handler! {
                                     instant comes from the version metadata."),
                 ),
                 content(
-                    (serde_json::Value = "application/json", example = json!({
-                        "_type": "COMPOSITION",
-                        "uid": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::2" },
-                        "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
-                        "archetype_details": {
-                            "_type": "ARCHETYPED",
-                            "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.encounter.v1" },
-                            "template_id": { "_type": "TEMPLATE_ID", "value": "problem_list.v1" },
-                            "rm_version": "1.2.0"
-                        },
-                        "name": { "_type": "DV_TEXT", "value": "Encounter" },
-                        "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                        "territory": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_3166-1" }, "code_string": "NL" },
-                        "category": {
-                            "_type": "DV_CODED_TEXT", "value": "event",
-                            "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "433" }
-                        },
-                        "composer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                        "context": {
-                            "_type": "EVENT_CONTEXT",
-                            "start_time": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                            "setting": {
-                                "_type": "DV_CODED_TEXT", "value": "other care",
-                                "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "238" }
-                            }
-                        },
-                        "content": [ {
-                            "_type": "EVALUATION",
-                            "archetype_node_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
-                            "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis" },
-                            "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                            "encoding": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "IANA_character-sets" }, "code_string": "UTF-8" },
-                            "subject": { "_type": "PARTY_SELF" },
-                            "data": {
-                                "_type": "ITEM_TREE",
-                                "archetype_node_id": "at0001",
-                                "name": { "_type": "DV_TEXT", "value": "Tree" },
-                                "items": [ {
-                                    "_type": "ELEMENT",
-                                    "archetype_node_id": "at0002",
-                                    "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis name" },
-                                    "value": { "_type": "DV_TEXT", "value": "Asthma" }
-                                } ]
-                            }
-                        } ]
-                    })),
+                    (serde_json::Value = "application/json", example = json!(examples::stored(
+                        examples::composition("Asthma"),
+                        examples::COMPOSITION,
+                        2
+                    ))),
                     (serde_json::Value = "application/xml"),
                     (serde_json::Value = "application/openehr.wt.flat+json"),
                     (serde_json::Value = "application/openehr.wt.structured+json")
@@ -2074,19 +1345,9 @@ guarded_handler! {
                                           three-part identity names no stored VERSION \
                                           (a fabricated `creating_system_id`).",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: a \
-                                          COMPOSITION is served as canonical \
-                                          `application/json` / `application/xml` or as \
-                                          `application/openehr.wt.flat+json` / \
-                                          `application/openehr.wt.structured+json` \
-                                          (`Resources.md` §\"XML Format\"/§\"JSON \
-                                          Format\"/§\"Simplified Formats\": \"If the \
-                                          service cannot fulfill this aspect of the \
-                                          request, it MUST respond with HTTP status \
-                                          code `406 Not Acceptable`\").",
-             body = serde_json::Value),
+            answers::CompositionNotAcceptable,
             SpecProfileConflict,
-            refusals::RestrictedRead
+            answers::RestrictedRead
         )
     )]
     composition_get => super::composition::get
@@ -2105,10 +1366,7 @@ guarded_handler! {
     #[utoipa::path(
         put, path = "/ehr/{ehr_id}/composition/{uid_based_id}", tag = "COMPOSITION",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("uid_based_id" = String, Path,
              description = "The version container to commit the new version into — a \
                             HIER_OBJECT_ID taken from VERSIONED_OBJECT.uid.value \
@@ -2199,65 +1457,17 @@ guarded_handler! {
                             without the header is `422`.",
              example = "problem_list.v1"),
             ("openehr-item-tag" = Option<String>, Header,
-             description = "Item tags to set on the VERSIONED_COMPOSITION \
-                            (VERSIONED_OBJECT-level target); an empty value removes \
-                            all (`Requests_and_responses.md` §\"openehr-item-tag and \
-                            openehr-version-item-tag\", \"Usage in Requests\"). MAY \
-                            be echoed back in the response header of the same name."),
+             description = parameters::COMPOSITION_ITEM_TAG),
             ("openehr-version-item-tag" = Option<String>, Header,
-             description = "Item tags to set on the new COMPOSITION VERSION; an empty \
-                            value removes all (same section, \"Usage in Requests\"). \
-                            MAY be echoed back in the response header of the same \
-                            name.")
+             description = parameters::COMPOSITION_VERSION_ITEM_TAG)
         ),
         request_body(
             content(
-                (serde_json::Value = "application/json", example = json!({
-                    "_type": "COMPOSITION",
-                    "uid": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" },
-                    "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
-                    "archetype_details": {
-                        "_type": "ARCHETYPED",
-                        "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.encounter.v1" },
-                        "template_id": { "_type": "TEMPLATE_ID", "value": "problem_list.v1" },
-                        "rm_version": "1.2.0"
-                    },
-                    "name": { "_type": "DV_TEXT", "value": "Encounter" },
-                    "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                    "territory": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_3166-1" }, "code_string": "NL" },
-                    "category": {
-                        "_type": "DV_CODED_TEXT", "value": "event",
-                        "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "433" }
-                    },
-                    "composer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                    "context": {
-                        "_type": "EVENT_CONTEXT",
-                        "start_time": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                        "setting": {
-                            "_type": "DV_CODED_TEXT", "value": "other care",
-                            "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "238" }
-                        }
-                    },
-                    "content": [ {
-                        "_type": "EVALUATION",
-                        "archetype_node_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
-                        "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis" },
-                        "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                        "encoding": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "IANA_character-sets" }, "code_string": "UTF-8" },
-                        "subject": { "_type": "PARTY_SELF" },
-                        "data": {
-                            "_type": "ITEM_TREE",
-                            "archetype_node_id": "at0001",
-                            "name": { "_type": "DV_TEXT", "value": "Tree" },
-                            "items": [ {
-                                "_type": "ELEMENT",
-                                "archetype_node_id": "at0002",
-                                "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis name" },
-                                "value": { "_type": "DV_TEXT", "value": "Asthma — well controlled" }
-                            } ]
-                        }
-                    } ]
-                })),
+                (serde_json::Value = "application/json", example = json!(examples::stored(
+                    examples::composition("Asthma — well controlled"),
+                    examples::COMPOSITION,
+                    1
+                ))),
                 (serde_json::Value = "application/xml"),
                 (serde_json::Value = "application/openehr.wt.flat+json"),
                 (serde_json::Value = "application/openehr.wt.structured+json")
@@ -2322,52 +1532,11 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the committed COMPOSITION",
-                         value = json!({
-                            "_type": "COMPOSITION",
-                            "uid": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::2" },
-                            "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
-                            "archetype_details": {
-                                "_type": "ARCHETYPED",
-                                "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.encounter.v1" },
-                                "template_id": { "_type": "TEMPLATE_ID", "value": "problem_list.v1" },
-                                "rm_version": "1.2.0"
-                            },
-                            "name": { "_type": "DV_TEXT", "value": "Encounter" },
-                            "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                            "territory": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_3166-1" }, "code_string": "NL" },
-                            "category": {
-                                "_type": "DV_CODED_TEXT", "value": "event",
-                                "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "433" }
-                            },
-                            "composer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                            "context": {
-                                "_type": "EVENT_CONTEXT",
-                                "start_time": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                                "setting": {
-                                    "_type": "DV_CODED_TEXT", "value": "other care",
-                                    "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "238" }
-                                }
-                            },
-                            "content": [ {
-                                "_type": "EVALUATION",
-                                "archetype_node_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
-                                "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis" },
-                                "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                                "encoding": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "IANA_character-sets" }, "code_string": "UTF-8" },
-                                "subject": { "_type": "PARTY_SELF" },
-                                "data": {
-                                    "_type": "ITEM_TREE",
-                                    "archetype_node_id": "at0001",
-                                    "name": { "_type": "DV_TEXT", "value": "Tree" },
-                                    "items": [ {
-                                        "_type": "ELEMENT",
-                                        "archetype_node_id": "at0002",
-                                        "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis name" },
-                                        "value": { "_type": "DV_TEXT", "value": "Asthma — well controlled" }
-                                    } ]
-                                }
-                            } ]
-                         }))),
+                         value = json!(examples::stored(
+                             examples::composition("Asthma — well controlled"),
+                             examples::COMPOSITION,
+                             2
+                         )))),
                         ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                          value = json!({ "uid": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::2" })))
                     )),
@@ -2517,7 +1686,7 @@ guarded_handler! {
                                           catalogue carries the rule as a \
                                           register-backed, reported-only expectation.",
              body = serde_json::Value),
-            refusals::RestrictedWrite
+            answers::RestrictedWrite
         )
     )]
     composition_update => super::composition::update
@@ -2540,10 +1709,7 @@ guarded_handler! {
     #[utoipa::path(
         delete, path = "/ehr/{ehr_id}/composition/{uid_based_id}", tag = "COMPOSITION",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("uid_based_id" = String, Path,
              description = "The LATEST version's uid — an OBJECT_VERSION_ID taken \
                             from VERSION.uid.value, the `preceding_version_uid` the \
@@ -2660,7 +1826,7 @@ guarded_handler! {
                                  an HTTP-date, carried alongside the `ETag` \
                                  (§\"ETag and Last-Modified\")."),
              )),
-            refusals::RestrictedWrite
+            answers::RestrictedWrite
         )
     )]
     composition_delete => super::composition::delete
@@ -2674,10 +1840,7 @@ guarded_handler! {
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/versioned_composition/{versioned_object_uid}", tag = "COMPOSITION",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("versioned_object_uid" = String, Path,
              description = "VERSIONED_COMPOSITION identifier, taken from \
                             VERSIONED_COMPOSITION.uid.value — a HIER_OBJECT_ID in \
@@ -2718,17 +1881,7 @@ guarded_handler! {
                                  VERSIONED_OBJECT, or other resources that have \
                                  versioning or unique state identifiers\")."),
              ),
-             example = json!({
-                 "_type": "VERSIONED_COMPOSITION",
-                 "uid": { "_type": "HIER_OBJECT_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21" },
-                 "owner_id": {
-                     "_type": "OBJECT_REF",
-                     "namespace": "local",
-                     "type": "EHR",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" }
-                 },
-                 "time_created": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" }
-             })),
+             example = json!(examples::versioned_object("VERSIONED_COMPOSITION", examples::COMPOSITION))),
             (status = 400, description = "`ehr_id` or `versioned_object_uid` is not a \
                                           UUID (`Requests_and_responses.md` §\"HTTP \
                                           status codes\", the `400` row: \"malformed \
@@ -2765,14 +1918,9 @@ guarded_handler! {
         path = "/ehr/{ehr_id}/versioned_composition/{versioned_object_uid}/revision_history",
         tag = "COMPOSITION",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("versioned_object_uid" = String, Path,
-             description = "VERSIONED_COMPOSITION identifier, taken from \
-                            VERSIONED_COMPOSITION.uid.value — a HIER_OBJECT_ID in \
-                            UUID form (`Resources.md` §\"Identifier types\").",
+             description = parameters::VERSIONED_COMPOSITION_UID,
              example = "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21")
         ),
         responses(
@@ -2806,49 +1954,7 @@ guarded_handler! {
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
              ),
-             example = json!({
-                 "_type": "REVISION_HISTORY",
-                 "items": [
-                     {
-                         "_type": "REVISION_HISTORY_ITEM",
-                         "version_id": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" },
-                         "audits": [ {
-                             "_type": "AUDIT_DETAILS",
-                             "system_id": "openEHRSys.example.com",
-                             "committer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                             "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                             "change_type": {
-                                 "_type": "DV_CODED_TEXT",
-                                 "value": "creation",
-                                 "defining_code": {
-                                     "_type": "CODE_PHRASE",
-                                     "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                                     "code_string": "249"
-                                 }
-                             }
-                         } ]
-                     },
-                     {
-                         "_type": "REVISION_HISTORY_ITEM",
-                         "version_id": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::2" },
-                         "audits": [ {
-                             "_type": "AUDIT_DETAILS",
-                             "system_id": "openEHRSys.example.com",
-                             "committer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                             "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-07-26T11:04:02.880114Z" },
-                             "change_type": {
-                                 "_type": "DV_CODED_TEXT",
-                                 "value": "modification",
-                                 "defining_code": {
-                                     "_type": "CODE_PHRASE",
-                                     "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                                     "code_string": "251"
-                                 }
-                             }
-                         } ]
-                     }
-                 ]
-             })),
+             example = json!(examples::revision_history(examples::COMPOSITION, "Dr Jane Roe"))),
             (status = 400, description = "`ehr_id` or `versioned_object_uid` is not a \
                                           UUID (`Requests_and_responses.md` §\"HTTP \
                                           status codes\", the `400` row: \"malformed \
@@ -2868,7 +1974,7 @@ guarded_handler! {
                                           `406`; the Simplified Formats are not \
                                           defined for this resource).",
              body = serde_json::Value),
-            refusals::RestrictedRead
+            answers::RestrictedRead
         )
     )]
     versioned_composition_revision_history => super::versioned_composition::revision_history
@@ -2882,35 +1988,14 @@ guarded_handler! {
         path = "/ehr/{ehr_id}/versioned_composition/{versioned_object_uid}/version",
         tag = "COMPOSITION",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("versioned_object_uid" = String, Path,
-             description = "VERSIONED_COMPOSITION identifier, taken from \
-                            VERSIONED_COMPOSITION.uid.value — a HIER_OBJECT_ID in \
-                            UUID form (`Resources.md` §\"Identifier types\").",
+             description = parameters::VERSIONED_COMPOSITION_UID,
              example = "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21"),
             ("version_at_time" = Option<String>, Query,
-             description = "A time in the extended ISO 8601 format; the VERSION \
-                            extant at that time is returned. Absent means the latest \
-                            VERSION. The timezone is optional — server-local when \
-                            omitted (`Resources.md` §\"Datetime format\": query \
-                            parameters \"MUST always use the _extended_ ISO 8601 \
-                            format\" and \"Timezone SHOULD be only supplied when \
-                            needed, otherwise the local timezone is assumed\").",
+             description = parameters::VERSION_AT_TIME,
              example = "2026-07-26T09:12:44.512Z"),
-            ("expand_multimedia" = Option<bool>, Query,
-             description = "OUR OWN EXTENSION — no openEHR spec governs this \
-                            parameter. `true` transparently re-inlines DV_MULTIMEDIA \
-                            content this deployment externalized to object storage, \
-                            verifying its integrity, so the served body carries \
-                            the original data again (the offload-added uri and \
-                            integrity fields remain alongside it). A no-op when the \
-                            body holds no external media; an error when the content \
-                            cannot be restored, never a silent fall back to the \
-                            stored reference.",
-             example = json!(true))
+            parameters::ExpandMultimedia
         ),
         responses(
             (status = 200, description = "The ORIGINAL_VERSION envelope of the \
@@ -2950,87 +2035,11 @@ guarded_handler! {
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
              ),
-             example = json!({
-                 "_type": "ORIGINAL_VERSION",
-                 "uid": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::2" },
-                 "preceding_version_uid": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" },
-                 "contribution": {
-                     "_type": "OBJECT_REF",
-                     "namespace": "local",
-                     "type": "CONTRIBUTION",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "0826851c-c4c2-4d61-92b9-410fb8275ff0" }
-                 },
-                 "commit_audit": {
-                     "_type": "AUDIT_DETAILS",
-                     "system_id": "openEHRSys.example.com",
-                     "committer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                     "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-07-26T11:04:02.880114Z" },
-                     "change_type": {
-                         "_type": "DV_CODED_TEXT",
-                         "value": "modification",
-                         "defining_code": {
-                             "_type": "CODE_PHRASE",
-                             "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                             "code_string": "251"
-                         }
-                     }
-                 },
-                 "lifecycle_state": {
-                     "_type": "DV_CODED_TEXT",
-                     "value": "complete",
-                     "defining_code": {
-                         "_type": "CODE_PHRASE",
-                         "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                         "code_string": "532"
-                     }
-                 },
-                 "data": {
-                     "_type": "COMPOSITION",
-                     "uid": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::2" },
-                     "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
-                     "archetype_details": {
-                         "_type": "ARCHETYPED",
-                         "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.encounter.v1" },
-                         "template_id": { "_type": "TEMPLATE_ID", "value": "problem_list.v1" },
-                         "rm_version": "1.2.0"
-                     },
-                     "name": { "_type": "DV_TEXT", "value": "Encounter" },
-                     "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                     "territory": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_3166-1" }, "code_string": "NL" },
-                     "category": {
-                         "_type": "DV_CODED_TEXT", "value": "event",
-                         "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "433" }
-                     },
-                     "composer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                     "context": {
-                         "_type": "EVENT_CONTEXT",
-                         "start_time": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                         "setting": {
-                             "_type": "DV_CODED_TEXT", "value": "other care",
-                             "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "238" }
-                         }
-                     },
-                     "content": [ {
-                         "_type": "EVALUATION",
-                         "archetype_node_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
-                         "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis" },
-                         "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                         "encoding": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "IANA_character-sets" }, "code_string": "UTF-8" },
-                         "subject": { "_type": "PARTY_SELF" },
-                         "data": {
-                             "_type": "ITEM_TREE",
-                             "archetype_node_id": "at0001",
-                             "name": { "_type": "DV_TEXT", "value": "Tree" },
-                             "items": [ {
-                                 "_type": "ELEMENT",
-                                 "archetype_node_id": "at0002",
-                                 "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis name" },
-                                 "value": { "_type": "DV_TEXT", "value": "Asthma — well controlled" }
-                             } ]
-                         }
-                     } ]
-                 }
-             })),
+             example = json!(examples::second_version(
+                 examples::COMPOSITION,
+                 "Dr Jane Roe",
+                 examples::composition("Asthma — well controlled")
+             ))),
             (status = 400, description = "`ehr_id` or `versioned_object_uid` is not a \
                                           UUID, or `version_at_time` is not an \
                                           extended ISO 8601 datetime \
@@ -3044,18 +2053,9 @@ guarded_handler! {
                                           requested `version_at_time` (an instant \
                                           before its first commit).",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          the ORIGINAL_VERSION envelope has only the \
-                                          canonical `application/json` / \
-                                          `application/xml` representations \
-                                          (`Resources.md` §\"XML Format\"/§\"JSON \
-                                          Format\": an unfulfillable `Accept` MUST be \
-                                          `406`; the Simplified Formats describe the \
-                                          COMPOSITION content, not the VERSION \
-                                          envelope).",
-             body = serde_json::Value),
+            answers::CompositionVersionNotAcceptable,
             SpecProfileConflict,
-            refusals::RestrictedRead
+            answers::RestrictedRead
         )
     )]
     versioned_composition_version_get_at_time => super::versioned_composition::version_get_at_time
@@ -3074,10 +2074,7 @@ guarded_handler! {
         path = "/ehr/{ehr_id}/versioned_composition/{versioned_object_uid}/version/{version_uid}",
         tag = "COMPOSITION",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("versioned_object_uid" = String, Path,
              description = "VERSIONED_COMPOSITION identifier, taken from \
                             VERSIONED_COMPOSITION.uid.value — a HIER_OBJECT_ID in \
@@ -3095,17 +2092,7 @@ guarded_handler! {
                             a fabricated `creating_system_id` names no VERSION here \
                             and is `404`.",
              example = "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::2"),
-            ("expand_multimedia" = Option<bool>, Query,
-             description = "OUR OWN EXTENSION — no openEHR spec governs this \
-                            parameter. `true` transparently re-inlines DV_MULTIMEDIA \
-                            content this deployment externalized to object storage, \
-                            verifying its integrity, so the served body carries \
-                            the original data again (the offload-added uri and \
-                            integrity fields remain alongside it). A no-op when the \
-                            body holds no external media; an error when the content \
-                            cannot be restored, never a silent fall back to the \
-                            stored reference.",
-             example = json!(true))
+            parameters::ExpandMultimedia
         ),
         responses(
             (status = 200, description = "The ORIGINAL_VERSION envelope of the \
@@ -3142,87 +2129,11 @@ guarded_handler! {
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
              ),
-             example = json!({
-                 "_type": "ORIGINAL_VERSION",
-                 "uid": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::2" },
-                 "preceding_version_uid": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" },
-                 "contribution": {
-                     "_type": "OBJECT_REF",
-                     "namespace": "local",
-                     "type": "CONTRIBUTION",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "0826851c-c4c2-4d61-92b9-410fb8275ff0" }
-                 },
-                 "commit_audit": {
-                     "_type": "AUDIT_DETAILS",
-                     "system_id": "openEHRSys.example.com",
-                     "committer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                     "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-07-26T11:04:02.880114Z" },
-                     "change_type": {
-                         "_type": "DV_CODED_TEXT",
-                         "value": "modification",
-                         "defining_code": {
-                             "_type": "CODE_PHRASE",
-                             "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                             "code_string": "251"
-                         }
-                     }
-                 },
-                 "lifecycle_state": {
-                     "_type": "DV_CODED_TEXT",
-                     "value": "complete",
-                     "defining_code": {
-                         "_type": "CODE_PHRASE",
-                         "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                         "code_string": "532"
-                     }
-                 },
-                 "data": {
-                     "_type": "COMPOSITION",
-                     "uid": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::2" },
-                     "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
-                     "archetype_details": {
-                         "_type": "ARCHETYPED",
-                         "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.encounter.v1" },
-                         "template_id": { "_type": "TEMPLATE_ID", "value": "problem_list.v1" },
-                         "rm_version": "1.2.0"
-                     },
-                     "name": { "_type": "DV_TEXT", "value": "Encounter" },
-                     "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                     "territory": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_3166-1" }, "code_string": "NL" },
-                     "category": {
-                         "_type": "DV_CODED_TEXT", "value": "event",
-                         "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "433" }
-                     },
-                     "composer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                     "context": {
-                         "_type": "EVENT_CONTEXT",
-                         "start_time": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                         "setting": {
-                             "_type": "DV_CODED_TEXT", "value": "other care",
-                             "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "238" }
-                         }
-                     },
-                     "content": [ {
-                         "_type": "EVALUATION",
-                         "archetype_node_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
-                         "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis" },
-                         "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                         "encoding": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "IANA_character-sets" }, "code_string": "UTF-8" },
-                         "subject": { "_type": "PARTY_SELF" },
-                         "data": {
-                             "_type": "ITEM_TREE",
-                             "archetype_node_id": "at0001",
-                             "name": { "_type": "DV_TEXT", "value": "Tree" },
-                             "items": [ {
-                                 "_type": "ELEMENT",
-                                 "archetype_node_id": "at0002",
-                                 "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis name" },
-                                 "value": { "_type": "DV_TEXT", "value": "Asthma — well controlled" }
-                             } ]
-                         }
-                     } ]
-                 }
-             })),
+             example = json!(examples::second_version(
+                 examples::COMPOSITION,
+                 "Dr Jane Roe",
+                 examples::composition("Asthma — well controlled")
+             ))),
             (status = 400, description = "`ehr_id` or `versioned_object_uid` is not a \
                                           UUID, or `version_uid` is not a well-formed \
                                           OBJECT_VERSION_ID \
@@ -3248,18 +2159,9 @@ guarded_handler! {
                                           VERSIONED_OBJECT identifier, taken from \
                                           VERSIONED_OBJECT.uid.value\").",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          the ORIGINAL_VERSION envelope has only the \
-                                          canonical `application/json` / \
-                                          `application/xml` representations \
-                                          (`Resources.md` §\"XML Format\"/§\"JSON \
-                                          Format\": an unfulfillable `Accept` MUST be \
-                                          `406`; the Simplified Formats describe the \
-                                          COMPOSITION content, not the VERSION \
-                                          envelope).",
-             body = serde_json::Value),
+            answers::CompositionVersionNotAcceptable,
             SpecProfileConflict,
-            refusals::RestrictedRead
+            answers::RestrictedRead
         )
     )]
     versioned_composition_version_get_by_id => super::versioned_composition::version_get_by_id
@@ -3280,10 +2182,7 @@ guarded_handler! {
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/directory", tag = "DIRECTORY",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("version_at_time" = Option<String>, Query,
              description = "A time in the extended ISO 8601 format; the directory \
                             version extant at that time is returned. Absent means \
@@ -3324,17 +2223,7 @@ guarded_handler! {
                             `path` (or a bare `/`) addresses the root itself. A \
                             path that does not resolve is `404`.",
              example = "episodes/a/b/c"),
-            ("expand_multimedia" = Option<bool>, Query,
-             description = "OUR OWN EXTENSION — no openEHR spec governs this \
-                            parameter. `true` transparently re-inlines DV_MULTIMEDIA \
-                            content this deployment externalized to object storage, \
-                            verifying its integrity, so the served body carries \
-                            the original data again (the offload-added uri and \
-                            integrity fields remain alongside it). A no-op when the \
-                            body holds no external media; an error when the content \
-                            cannot be restored, never a silent fall back to the \
-                            stored reference.",
-             example = json!(true))
+            parameters::ExpandMultimedia
         ),
         responses(
             (status = 200, description = "The directory FOLDER extant at that time \
@@ -3363,33 +2252,7 @@ guarded_handler! {
                                  VERSIONED_OBJECT, or other resources that have \
                                  versioning or unique state identifiers\")."),
              ),
-             example = json!({
-                 "_type": "FOLDER",
-                 "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" },
-                 "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                 "archetype_details": {
-                     "_type": "ARCHETYPED",
-                     "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                     "rm_version": "1.1.0"
-                 },
-                 "name": { "_type": "DV_TEXT", "value": "root" },
-                 "folders": [ {
-                     "_type": "FOLDER",
-                     "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                     "archetype_details": {
-                         "_type": "ARCHETYPED",
-                         "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                         "rm_version": "1.1.0"
-                     },
-                     "name": { "_type": "DV_TEXT", "value": "episodes" },
-                     "items": [ {
-                         "_type": "OBJECT_REF",
-                         "namespace": "local",
-                         "type": "COMPOSITION",
-                         "id": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" }
-                     } ]
-                 } ]
-             })),
+             example = json!(examples::stored(examples::directory(), examples::DIRECTORY, 2))),
             (status = 204, description = "The addressed directory version is \
                                           logically deleted, so there is no FOLDER \
                                           to serve: a logical delete commits a new \
@@ -3429,20 +2292,9 @@ guarded_handler! {
                                           under the middle clause — there is no \
                                           directory to serve at any time.",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          the DIRECTORY resource has only the \
-                                          canonical `application/json` / \
-                                          `application/xml` representations \
-                                          (`Resources.md` §\"XML Format\"/§\"JSON \
-                                          Format\": \"If the service cannot fulfill \
-                                          this aspect of the request, it MUST \
-                                          respond with HTTP status code `406 Not \
-                                          Acceptable`\"; the Simplified Formats are \
-                                          defined for templated COMPOSITION \
-                                          content, and a FOLDER is not templated).",
-             body = serde_json::Value),
+            answers::ReadDirectoryNotAcceptable,
             SpecProfileConflict,
-            refusals::RestrictedRead
+            answers::RestrictedRead
         )
     )]
     directory_get_at_time => super::directory::get_at_time
@@ -3459,10 +2311,7 @@ guarded_handler! {
     #[utoipa::path(
         put, path = "/ehr/{ehr_id}/directory", tag = "DIRECTORY",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("If-Match" = String, Header,
              description = "The latest directory version uid (which becomes the new \
                             version's `preceding_version_uid`), double-quoted; the \
@@ -3537,11 +2386,7 @@ guarded_handler! {
                             `system_id` defaults to the server's configured \
                             identifier."),
             ("openehr-item-tag" = Option<String>, Header,
-             description = "Item tags to set on the directory's VERSIONED_OBJECT \
-                            target; an empty value removes all \
-                            (`Requests_and_responses.md` §\"openehr-item-tag and \
-                            openehr-version-item-tag\", \"Usage in Requests\"). MAY \
-                            be echoed back in the response header of the same name."),
+             description = parameters::DIRECTORY_ITEM_TAG),
             ("openehr-version-item-tag" = Option<String>, Header,
              description = "Item tags to set on the new FOLDER VERSION; an empty \
                             value removes all (same section, \"Usage in Requests\"). \
@@ -3550,32 +2395,7 @@ guarded_handler! {
         ),
         request_body(
             content(
-                (serde_json::Value = "application/json", example = json!({
-                    "_type": "FOLDER",
-                    "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                    "archetype_details": {
-                        "_type": "ARCHETYPED",
-                        "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                        "rm_version": "1.1.0"
-                    },
-                    "name": { "_type": "DV_TEXT", "value": "root" },
-                    "folders": [ {
-                        "_type": "FOLDER",
-                        "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                        "archetype_details": {
-                            "_type": "ARCHETYPED",
-                            "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                            "rm_version": "1.1.0"
-                        },
-                        "name": { "_type": "DV_TEXT", "value": "episodes" },
-                        "items": [ {
-                            "_type": "OBJECT_REF",
-                            "namespace": "local",
-                            "type": "COMPOSITION",
-                            "id": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" }
-                        } ]
-                    } ]
-                })),
+                (serde_json::Value = "application/json", example = json!(examples::directory())),
                 (serde_json::Value = "application/xml")
             ),
             description = "The COMPLETE new directory FOLDER tree — the update \
@@ -3649,33 +2469,7 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the committed directory FOLDER",
-                         value = json!({
-                            "_type": "FOLDER",
-                            "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" },
-                            "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                            "archetype_details": {
-                                "_type": "ARCHETYPED",
-                                "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                                "rm_version": "1.1.0"
-                            },
-                            "name": { "_type": "DV_TEXT", "value": "root" },
-                            "folders": [ {
-                                "_type": "FOLDER",
-                                "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                                "archetype_details": {
-                                    "_type": "ARCHETYPED",
-                                    "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                                    "rm_version": "1.1.0"
-                                },
-                                "name": { "_type": "DV_TEXT", "value": "episodes" },
-                                "items": [ {
-                                    "_type": "OBJECT_REF",
-                                    "namespace": "local",
-                                    "type": "COMPOSITION",
-                                    "id": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" }
-                                } ]
-                            } ]
-                         }))),
+                         value = json!(examples::stored(examples::directory(), examples::DIRECTORY, 2)))),
                         ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                          value = json!({ "uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" })))
                     )),
@@ -3741,16 +2535,7 @@ guarded_handler! {
                                           does not exist) is OUR OWN DESIGN, \
                                           adjudicated.",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          the DIRECTORY resource has only the \
-                                          canonical `application/json` / \
-                                          `application/xml` representations \
-                                          (`Resources.md` §\"XML Format\"/§\"JSON \
-                                          Format\": an unfulfillable `Accept` MUST \
-                                          be `406`; the Simplified Formats are \
-                                          defined for templated COMPOSITION content, \
-                                          and a FOLDER is not templated).",
-             body = serde_json::Value),
+            answers::WrittenDirectoryNotAcceptable,
             (status = 409, description = "The EHR is not modifiable \
                                           (`EHR_STATUS.is_modifiable = false`), so \
                                           its contents — the directory included — \
@@ -3787,22 +2572,9 @@ guarded_handler! {
                                  as an HTTP-date, carried alongside the `ETag` \
                                  (§\"ETag and Last-Modified\")."),
              )),
-            (status = 415, description = "The request `Content-Type` is not one this \
-                                          resource can process — anything outside \
-                                          canonical JSON/XML, the Simplified Formats \
-                                          included (`Resources.md` §\"Simplified \
-                                          Formats\": \"If the service cannot process \
-                                          the request payload as the simplified \
-                                          format is not supported, it MUST respond \
-                                          with HTTP status code `415 Unsupported \
-                                          Media Type`\"; §\"XML Format\"/§\"JSON \
-                                          Format\" carry the same MUST for the \
-                                          canonical types). A FOLDER is not \
-                                          templated, so no simplified form of it \
-                                          exists.",
-             body = serde_json::Value),
-            refusals::FolderTreeUnprocessable,
-            refusals::RestrictedWrite
+            answers::DirectoryMediaTypeUnsupported,
+            answers::FolderTreeUnprocessable,
+            answers::RestrictedWrite
         )
     )]
     directory_update => super::directory::update
@@ -3819,10 +2591,7 @@ guarded_handler! {
     #[utoipa::path(
         post, path = "/ehr/{ehr_id}/directory", tag = "DIRECTORY",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("Prefer" = Option<String>, Header,
              description = "Response-verbosity preference \
                             (`Requests_and_responses.md` §\"Representation details \
@@ -3871,11 +2640,7 @@ guarded_handler! {
                             server\", and an omitted `system_id` defaults to the \
                             server's configured identifier."),
             ("openehr-item-tag" = Option<String>, Header,
-             description = "Item tags to set on the directory's VERSIONED_OBJECT \
-                            target; an empty value removes all \
-                            (`Requests_and_responses.md` §\"openehr-item-tag and \
-                            openehr-version-item-tag\", \"Usage in Requests\"). MAY \
-                            be echoed back in the response header of the same name."),
+             description = parameters::DIRECTORY_ITEM_TAG),
             ("openehr-version-item-tag" = Option<String>, Header,
              description = "Item tags to set on the created FOLDER VERSION; an empty \
                             value removes all (same section, \"Usage in Requests\"). \
@@ -3884,32 +2649,7 @@ guarded_handler! {
         ),
         request_body(
             content(
-                (serde_json::Value = "application/json", example = json!({
-                    "_type": "FOLDER",
-                    "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                    "archetype_details": {
-                        "_type": "ARCHETYPED",
-                        "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                        "rm_version": "1.1.0"
-                    },
-                    "name": { "_type": "DV_TEXT", "value": "root" },
-                    "folders": [ {
-                        "_type": "FOLDER",
-                        "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                        "archetype_details": {
-                            "_type": "ARCHETYPED",
-                            "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                            "rm_version": "1.1.0"
-                        },
-                        "name": { "_type": "DV_TEXT", "value": "episodes" },
-                        "items": [ {
-                            "_type": "OBJECT_REF",
-                            "namespace": "local",
-                            "type": "COMPOSITION",
-                            "id": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" }
-                        } ]
-                    } ]
-                })),
+                (serde_json::Value = "application/json", example = json!(examples::directory())),
                 (serde_json::Value = "application/xml")
             ),
             description = "The directory FOLDER tree, canonical JSON or XML per \
@@ -3983,33 +2723,7 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the created directory FOLDER",
-                         value = json!({
-                            "_type": "FOLDER",
-                            "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" },
-                            "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                            "archetype_details": {
-                                "_type": "ARCHETYPED",
-                                "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                                "rm_version": "1.1.0"
-                            },
-                            "name": { "_type": "DV_TEXT", "value": "root" },
-                            "folders": [ {
-                                "_type": "FOLDER",
-                                "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                                "archetype_details": {
-                                    "_type": "ARCHETYPED",
-                                    "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                                    "rm_version": "1.1.0"
-                                },
-                                "name": { "_type": "DV_TEXT", "value": "episodes" },
-                                "items": [ {
-                                    "_type": "OBJECT_REF",
-                                    "namespace": "local",
-                                    "type": "COMPOSITION",
-                                    "id": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" }
-                                } ]
-                            } ]
-                         }))),
+                         value = json!(examples::stored(examples::directory(), examples::DIRECTORY, 1)))),
                         ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                          value = json!({ "uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" })))
                     )),
@@ -4031,16 +2745,7 @@ guarded_handler! {
             (status = 404, description = "Unknown `ehr_id` (ITS-REST \
                                           `specifications/responses/404_unknown_ehr_id.yaml`).",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          the DIRECTORY resource has only the \
-                                          canonical `application/json` / \
-                                          `application/xml` representations \
-                                          (`Resources.md` §\"XML Format\"/§\"JSON \
-                                          Format\": an unfulfillable `Accept` MUST \
-                                          be `406`; the Simplified Formats are \
-                                          defined for templated COMPOSITION content, \
-                                          and a FOLDER is not templated).",
-             body = serde_json::Value),
+            answers::WrittenDirectoryNotAcceptable,
             (status = 409, description = "The creation conflicts with the EHR's \
                                           current state (`Requests_and_responses.md` \
                                           §\"HTTP status codes\", the `409` row: the \
@@ -4062,22 +2767,9 @@ guarded_handler! {
                                           modifiable\") — the refusal is \
                                           spec-required, the status choice is ours.",
              body = serde_json::Value),
-            (status = 415, description = "The request `Content-Type` is not one this \
-                                          resource can process — anything outside \
-                                          canonical JSON/XML, the Simplified Formats \
-                                          included (`Resources.md` §\"Simplified \
-                                          Formats\": \"If the service cannot process \
-                                          the request payload as the simplified \
-                                          format is not supported, it MUST respond \
-                                          with HTTP status code `415 Unsupported \
-                                          Media Type`\"; §\"XML Format\"/§\"JSON \
-                                          Format\" carry the same MUST for the \
-                                          canonical types). A FOLDER is not \
-                                          templated, so no simplified form of it \
-                                          exists.",
-             body = serde_json::Value),
-            refusals::FolderTreeUnprocessable,
-            refusals::RestrictedWrite
+            answers::DirectoryMediaTypeUnsupported,
+            answers::FolderTreeUnprocessable,
+            answers::RestrictedWrite
         )
     )]
     directory_create => super::directory::create
@@ -4098,10 +2790,7 @@ guarded_handler! {
     #[utoipa::path(
         delete, path = "/ehr/{ehr_id}/directory", tag = "DIRECTORY",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("If-Match" = String, Header,
              description = "The latest directory version uid — the \
                             `preceding_version_uid` the deletion supersedes — \
@@ -4260,7 +2949,7 @@ guarded_handler! {
                                           the request is refused uniformly — even \
                                           though this operation takes no body.",
              body = serde_json::Value),
-            refusals::RestrictedWrite
+            answers::RestrictedWrite
         )
     )]
     directory_delete => super::directory::delete
@@ -4278,10 +2967,7 @@ guarded_handler! {
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/directory/{version_uid}", tag = "DIRECTORY",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("version_uid" = String, Path,
              description = "VERSION identifier, taken from VERSION.uid.value — an \
                             OBJECT_VERSION_ID \
@@ -4316,17 +3002,7 @@ guarded_handler! {
                             match wins. An empty `path` (or a bare `/`) addresses \
                             the root itself. A path that does not resolve is `404`.",
              example = "episodes/a/b/c"),
-            ("expand_multimedia" = Option<bool>, Query,
-             description = "OUR OWN EXTENSION — no openEHR spec governs this \
-                            parameter. `true` transparently re-inlines DV_MULTIMEDIA \
-                            content this deployment externalized to object storage, \
-                            verifying its integrity, so the served body carries \
-                            the original data again (the offload-added uri and \
-                            integrity fields remain alongside it). A no-op when the \
-                            body holds no external media; an error when the content \
-                            cannot be restored, never a silent fall back to the \
-                            stored reference.",
-             example = json!(true))
+            parameters::ExpandMultimedia
         ),
         responses(
             (status = 200, description = "The directory FOLDER at that version — \
@@ -4353,33 +3029,7 @@ guarded_handler! {
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
              ),
-             example = json!({
-                 "_type": "FOLDER",
-                 "uid": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" },
-                 "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                 "archetype_details": {
-                     "_type": "ARCHETYPED",
-                     "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                     "rm_version": "1.1.0"
-                 },
-                 "name": { "_type": "DV_TEXT", "value": "root" },
-                 "folders": [ {
-                     "_type": "FOLDER",
-                     "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                     "archetype_details": {
-                         "_type": "ARCHETYPED",
-                         "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                         "rm_version": "1.1.0"
-                     },
-                     "name": { "_type": "DV_TEXT", "value": "episodes" },
-                     "items": [ {
-                         "_type": "OBJECT_REF",
-                         "namespace": "local",
-                         "type": "COMPOSITION",
-                         "id": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" }
-                     } ]
-                 } ]
-             })),
+             example = json!(examples::stored(examples::directory(), examples::DIRECTORY, 2))),
             (status = 204, description = "The addressed version is logically \
                                           deleted, so there is no FOLDER to serve: \
                                           the deleting commit removes `data` and \
@@ -4418,20 +3068,9 @@ guarded_handler! {
                                           and neither does one whose `object_id` \
                                           belongs to another EHR's directory.",
              body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          the DIRECTORY resource has only the \
-                                          canonical `application/json` / \
-                                          `application/xml` representations \
-                                          (`Resources.md` §\"XML Format\"/§\"JSON \
-                                          Format\": \"If the service cannot fulfill \
-                                          this aspect of the request, it MUST \
-                                          respond with HTTP status code `406 Not \
-                                          Acceptable`\"; the Simplified Formats are \
-                                          defined for templated COMPOSITION \
-                                          content, and a FOLDER is not templated).",
-             body = serde_json::Value),
+            answers::ReadDirectoryNotAcceptable,
             SpecProfileConflict,
-            refusals::RestrictedRead
+            answers::RestrictedRead
         )
     )]
     directory_get_by_version_id => super::directory::get_by_version_id
@@ -4462,10 +3101,7 @@ guarded_handler! {
     #[utoipa::path(
         post, path = "/ehr/{ehr_id}/contribution", tag = "CONTRIBUTION",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("Prefer" = Option<String>, Header,
              description = "Response-verbosity preference \
                             (`Requests_and_responses.md` §\"Representation details \
@@ -4515,111 +3151,7 @@ guarded_handler! {
             // body (#1605), so `application/xml` is not accepted (a canonical-XML
             // `Content-Type` is `415`).
             content(
-                (serde_json::Value = "application/json", example = json!({
-                    "versions": [ {
-                        "lifecycle_state": {
-                            "_type": "DV_CODED_TEXT", "value": "complete",
-                            "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "532" }
-                        },
-                        "data": {
-                            "_type": "COMPOSITION",
-                            "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
-                            "archetype_details": {
-                                "_type": "ARCHETYPED",
-                                "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.encounter.v1" },
-                                "template_id": { "_type": "TEMPLATE_ID", "value": "problem_list.v1" },
-                                "rm_version": "1.2.0"
-                            },
-                            "name": { "_type": "DV_TEXT", "value": "Encounter" },
-                            "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                            "territory": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_3166-1" }, "code_string": "NL" },
-                            "category": {
-                                "_type": "DV_CODED_TEXT", "value": "event",
-                                "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "433" }
-                            },
-                            "composer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                            "context": {
-                                "_type": "EVENT_CONTEXT",
-                                "start_time": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                                "setting": {
-                                    "_type": "DV_CODED_TEXT", "value": "other care",
-                                    "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "238" }
-                                }
-                            },
-                            "content": [ {
-                                "_type": "EVALUATION",
-                                "archetype_node_id": "openEHR-EHR-EVALUATION.problem_diagnosis.v1",
-                                "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis" },
-                                "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
-                                "encoding": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "IANA_character-sets" }, "code_string": "UTF-8" },
-                                "subject": { "_type": "PARTY_SELF" },
-                                "data": {
-                                    "_type": "ITEM_TREE",
-                                    "archetype_node_id": "at0001",
-                                    "name": { "_type": "DV_TEXT", "value": "Tree" },
-                                    "items": [ {
-                                        "_type": "ELEMENT",
-                                        "archetype_node_id": "at0002",
-                                        "name": { "_type": "DV_TEXT", "value": "Problem/Diagnosis name" },
-                                        "value": { "_type": "DV_TEXT", "value": "Asthma" }
-                                    } ]
-                                }
-                            } ]
-                        },
-                        "commit_audit": {
-                            "_type": "UPDATE_AUDIT",
-                            "change_type": {
-                                "_type": "DV_CODED_TEXT", "value": "creation",
-                                "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "249" }
-                            },
-                            "committer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" }
-                        }
-                    }, {
-                        "preceding_version_uid": { "_type": "OBJECT_VERSION_ID", "value": "b1e6a0c4-6b2e-4f3a-9c1d-2f5a7e8b0c31::openEHRSys.example.com::1" },
-                        "lifecycle_state": {
-                            "_type": "DV_CODED_TEXT", "value": "complete",
-                            "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "532" }
-                        },
-                        "data": {
-                            "_type": "EHR_STATUS",
-                            "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
-                            "archetype_details": {
-                                "_type": "ARCHETYPED",
-                                "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-EHR_STATUS.generic.v1" },
-                                "rm_version": "1.2.0"
-                            },
-                            "name": { "_type": "DV_TEXT", "value": "EHR Status" },
-                            "subject": {
-                                "_type": "PARTY_SELF",
-                                "external_ref": {
-                                    "_type": "PARTY_REF",
-                                    "namespace": "demographic",
-                                    "type": "PERSON",
-                                    "id": { "_type": "GENERIC_ID", "value": "ins01", "scheme": "demographic" }
-                                }
-                            },
-                            "is_queryable": true,
-                            "is_modifiable": true
-                        },
-                        "commit_audit": {
-                            "_type": "UPDATE_AUDIT",
-                            "change_type": {
-                                "_type": "DV_CODED_TEXT", "value": "modification",
-                                "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "251" }
-                            },
-                            "committer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" }
-                        }
-                    } ],
-                    "audit": {
-                        "_type": "UPDATE_AUDIT",
-                        "change_type": {
-                            "_type": "DV_CODED_TEXT", "value": "modification",
-                            "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "251" }
-                        },
-                        "committer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                        "description": { "_type": "DV_TEXT", "value": "Encounter recorded at triage; EHR status refreshed" }
-                    }
-                })),
+                (serde_json::Value = "application/json", example = json!(examples::new_contribution())),
                 (serde_json::Value = "application/openehr.wt.flat+json"),
                 (serde_json::Value = "application/openehr.wt.structured+json")
             ),
@@ -4754,32 +3286,7 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the committed CONTRIBUTION",
-                         value = json!({
-                            "_type": "CONTRIBUTION",
-                            "uid": { "_type": "HIER_OBJECT_ID", "value": "0826851c-c4c2-4d61-92b9-410fb8275ff0" },
-                            "audit": {
-                                "_type": "AUDIT_DETAILS",
-                                "system_id": "openEHRSys.example.com",
-                                "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                                "change_type": {
-                                    "_type": "DV_CODED_TEXT", "value": "modification",
-                                    "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "251" }
-                                },
-                                "committer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                                "description": { "_type": "DV_TEXT", "value": "Encounter recorded at triage; EHR status refreshed" }
-                            },
-                            "versions": [ {
-                                "_type": "OBJECT_REF",
-                                "namespace": "local",
-                                "type": "COMPOSITION",
-                                "id": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" }
-                            }, {
-                                "_type": "OBJECT_REF",
-                                "namespace": "local",
-                                "type": "EHR_STATUS",
-                                "id": { "_type": "OBJECT_VERSION_ID", "value": "b1e6a0c4-6b2e-4f3a-9c1d-2f5a7e8b0c31::openEHRSys.example.com::2" }
-                            } ]
-                         }))),
+                         value = json!(examples::contribution()))),
                         ("identifier" = (summary = "Prefer: return=identifier — only the CONTRIBUTION uid",
                          value = json!({ "uid": "0826851c-c4c2-4d61-92b9-410fb8275ff0" })))
                     )),
@@ -4979,7 +3486,7 @@ guarded_handler! {
                                           failure, not a `422`. `other_input_version_uids` is \
                                           recorded; other undeclared members are ignored.",
              body = serde_json::Value),
-            refusals::RestrictedWrite
+            answers::RestrictedWrite
         )
     )]
     contribution_create => super::contribution::create
@@ -5085,10 +3592,7 @@ guarded_handler! {
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/contribution/{contribution_uid}", tag = "CONTRIBUTION",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("contribution_uid" = String, Path,
              description = "The CONTRIBUTION uid — a PLAIN UUID (ITS-REST \
                             `specifications/parameters/path/contribution_uid.yaml`: \
@@ -5187,32 +3691,7 @@ guarded_handler! {
                                     never rewritten, so this value never changes."),
                 ),
                 content(
-                    (serde_json::Value = "application/json", example = json!({
-                        "_type": "CONTRIBUTION",
-                        "uid": { "_type": "HIER_OBJECT_ID", "value": "0826851c-c4c2-4d61-92b9-410fb8275ff0" },
-                        "audit": {
-                            "_type": "AUDIT_DETAILS",
-                            "system_id": "openEHRSys.example.com",
-                            "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-07-26T09:12:44.512331Z" },
-                            "change_type": {
-                                "_type": "DV_CODED_TEXT", "value": "modification",
-                                "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "251" }
-                            },
-                            "committer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Jane Roe" },
-                            "description": { "_type": "DV_TEXT", "value": "Encounter recorded at triage; EHR status refreshed" }
-                        },
-                        "versions": [ {
-                            "_type": "OBJECT_REF",
-                            "namespace": "local",
-                            "type": "COMPOSITION",
-                            "id": { "_type": "OBJECT_VERSION_ID", "value": "df58b2ee-30bd-4b2c-9b7d-3a0f8e5c6d21::openEHRSys.example.com::1" }
-                        }, {
-                            "_type": "OBJECT_REF",
-                            "namespace": "local",
-                            "type": "EHR_STATUS",
-                            "id": { "_type": "OBJECT_VERSION_ID", "value": "b1e6a0c4-6b2e-4f3a-9c1d-2f5a7e8b0c31::openEHRSys.example.com::2" }
-                        } ]
-                    })),
+                    (serde_json::Value = "application/json", example = json!(examples::contribution())),
                     (serde_json::Value = "application/openehr.wt.flat+json"),
                     (serde_json::Value = "application/openehr.wt.structured+json")
                 )
@@ -5291,10 +3770,7 @@ guarded_handler! {
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/tags", tag = "ITEM_TAG",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("tag_key" = Option<String>, Query,
              description = "Filter by ITEM_TAG `key`. The three filters are \
                             AND-combined, each an EXACT, case-sensitive match on \
@@ -5358,33 +3834,12 @@ guarded_handler! {
                                             (items typed `ItemTagOfComposition`) \
                                             for it, a released-text defect \
                                             reported upstream.",
-                content((serde_json::Value = "application/json", example = json!([ {
-                    "_type": "ITEM_TAG",
-                    "key": "flag",
-                    "value": "follow-up",
-                    "target_path": "/context/start_time/value",
-                    "target": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" },
-                    "owner_id": {
-                        "_type": "OBJECT_REF", "namespace": "local", "type": "EHR",
-                        "id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" }
-                    }
-                }, {
-                    "_type": "ITEM_TAG",
-                    "key": "reviewed",
-                    "value": "true",
-                    "target": { "_type": "OBJECT_VERSION_ID", "value": "b1e6a0c4-6b2e-4f3a-9c1d-2f5a7e8b0c31::openEHRSys.example.com::2" },
-                    "owner_id": {
-                        "_type": "OBJECT_REF", "namespace": "local", "type": "EHR",
-                        "id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" }
-                    }
-                } ])))
+                content((serde_json::Value = "application/json", example = json!([
+                    examples::follow_up_tag("/context/start_time/value", &examples::object_id(examples::EHR_STATUS)),
+                    examples::item_tag("reviewed", "true", &examples::version_id(examples::CHANGED_EHR_STATUS, 2))
+                ])))
             ),
-            (status = 400, description = "`ehr_id` is not a UUID \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\", the `400` row: \
-                                          \"malformed request syntax, \
-                                          syntactically invalid content\").",
-             body = serde_json::Value),
+            answers::MalformedEhrId,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when an EHR with \
                                           `ehr_id` does not exist\" (ITS-REST \
@@ -5392,7 +3847,7 @@ guarded_handler! {
                                           An EXISTING EHR whose tags do not match \
                                           the filters is `200 []`, not `404`.",
              body = serde_json::Value),
-            refusals::TagListNotAcceptable
+            answers::TagListNotAcceptable
         )
     )]
     ehr_tags_get => super::ehr_resource::tags_get
@@ -5413,10 +3868,7 @@ guarded_handler! {
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/composition/{uid_based_id}/tags", tag = "ITEM_TAG",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("uid_based_id" = String, Path,
              description = "The tagged target, in either released form: \"an \
                             OBJECT_VERSION_ID identifier taken from \
@@ -5465,37 +3917,12 @@ guarded_handler! {
                                             on tags that carry one — it is 0..1 in \
                                             the RM, and an empty string is stored \
                                             as absent.",
-                content((serde_json::Value = "application/json", example = json!([ {
-                    "_type": "ITEM_TAG",
-                    "key": "reviewed",
-                    "value": "true",
-                    "target": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" },
-                    "owner_id": {
-                        "_type": "OBJECT_REF", "namespace": "local", "type": "EHR",
-                        "id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" }
-                    }
-                }, {
-                    "_type": "ITEM_TAG",
-                    "key": "flag",
-                    "value": "follow-up",
-                    "target_path": "/context/start_time/value",
-                    "target": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" },
-                    "owner_id": {
-                        "_type": "OBJECT_REF", "namespace": "local", "type": "EHR",
-                        "id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" }
-                    }
-                } ])))
+                content((serde_json::Value = "application/json", example = json!([
+                    examples::item_tag("reviewed", "true", &examples::version_id(examples::EHR_STATUS, 1)),
+                    examples::follow_up_tag("/context/start_time/value", &examples::version_id(examples::EHR_STATUS, 1))
+                ])))
             ),
-            (status = 400, description = "`ehr_id` is not a UUID, or `uid_based_id` \
-                                          is neither a UUID nor a well-formed \
-                                          three-part OBJECT_VERSION_ID \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\", the `400` row: \
-                                          \"malformed request syntax, \
-                                          syntactically invalid content\"). A \
-                                          well-formed identifier that names \
-                                          nothing is `404`, not `400`.",
-             body = serde_json::Value),
+            answers::MalformedTagTarget,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when an EHR with \
                                           `ehr_id` does not exist, or when the \
@@ -5517,7 +3944,7 @@ guarded_handler! {
                                           COMPOSITION target with no tags is \
                                           `200 []`, not `404`.",
              body = serde_json::Value),
-            refusals::TagListNotAcceptable
+            answers::TagListNotAcceptable
         )
     )]
     composition_tags_get => super::composition::tags_get
@@ -5542,10 +3969,7 @@ guarded_handler! {
     #[utoipa::path(
         put, path = "/ehr/{ehr_id}/composition/{uid_based_id}/tags", tag = "ITEM_TAG",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("uid_based_id" = String, Path,
              description = "The tagged target, in either released form: \"an \
                             OBJECT_VERSION_ID identifier taken from \
@@ -5564,20 +3988,7 @@ guarded_handler! {
                             sibling version's.",
              example = "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1"),
             ("Prefer" = Option<String>, Header,
-             description = "`return=minimal` (the default when the header is \
-                            absent — `Requests_and_responses.md` §\"Representation \
-                            details negotiation\": \"If no `Prefer` header is \
-                            provided, the default behavior is assumed to be \
-                            `return=minimal`\") answers `204 No Content`; \
-                            `return=representation` answers `200` with the full \
-                            RESULTING tag list of the addressed collection. \
-                            `return=identifier` cannot be honoured — its released \
-                            contract is a body carrying \"only the identifier \
-                            (e.g., the `uid`) of the affected resource\" and an \
-                            ITEM_TAG has no uid — so the server applies, and \
-                            declares, the default `return=minimal`; that \
-                            resolution is OURS, adjudicated. Whichever branch runs, the \
-                            response states it in `Preference-Applied`.",
+             description = parameters::TAG_LIST_PREFER,
              example = "return=representation")
         ),
         request_body(content = serde_json::Value,
@@ -5669,51 +4080,13 @@ guarded_handler! {
                                     that the client's preference has been \
                                     honored\")."),
                 ),
-                content((serde_json::Value = "application/json", example = json!([ {
-                    "_type": "ITEM_TAG",
-                    "key": "reviewed",
-                    "value": "true",
-                    "target": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" },
-                    "owner_id": {
-                        "_type": "OBJECT_REF", "namespace": "local", "type": "EHR",
-                        "id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" }
-                    }
-                }, {
-                    "_type": "ITEM_TAG",
-                    "key": "flag",
-                    "value": "follow-up",
-                    "target_path": "/context/start_time/value",
-                    "target": { "_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" },
-                    "owner_id": {
-                        "_type": "OBJECT_REF", "namespace": "local", "type": "EHR",
-                        "id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" }
-                    }
-                } ])))
+                content((serde_json::Value = "application/json", example = json!([
+                    examples::item_tag("reviewed", "true", &examples::version_id(examples::EHR_STATUS, 1)),
+                    examples::follow_up_tag("/context/start_time/value", &examples::version_id(examples::EHR_STATUS, 1))
+                ])))
             ),
-            (status = 204, description = "Applied, with no body — \"`204 No \
-                                          Content` is returned when the update \
-                                          operation was successful and the \
-                                          `Prefer` header is missing or is set to \
-                                          `return=minimal`\" \
-                                          (`responses/204_updated.yaml`). This is the DEFAULT branch. It \
-                                          carries no resource header of any kind — \
-                                          no `ETag`, no `Last-Modified`, no \
-                                          `Location` — only the \
-                                          `Preference-Applied` declaration.",
-             headers(
-                 ("Preference-Applied" = String,
-                  description = "`return=minimal` — the applied preference."),
-             )),
-            (status = 400, description = "`ehr_id` or `uid_based_id` is malformed, \
-                                          or the body is not a JSON ARRAY / not \
-                                          parseable as JSON \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\", the `400` row: \
-                                          \"malformed request syntax, \
-                                          syntactically invalid content\"). A \
-                                          well-formed array whose entries break an \
-                                          ITEM_TAG rule is `422`, not `400`.",
-             body = serde_json::Value),
+            answers::TagsReplaced,
+            answers::MalformedTagList,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when an EHR with \
                                           `ehr_id` does not exist, or when the \
@@ -5732,34 +4105,9 @@ guarded_handler! {
                                           the route family naming the target's \
                                           class.",
              body = serde_json::Value),
-            (status = 406, description = "A `return=representation` request whose \
-                                          `Accept` cannot be satisfied: the \
-                                          ITEM_TAG list is served as canonical \
-                                          `application/json` only (the canonical \
-                                          XML ITS defines no ITEM_TAG type, so the \
-                                          released `Accept_canonical` enum's \
-                                          `application/xml` member is stalled \
-                                          shape here) — `Resources.md` §\"XML \
-                                          Format\": \"If the service cannot \
-                                          fulfill this aspect of the request, it \
-                                          MUST respond with HTTP status code `406 \
-                                          Not Acceptable`\". The default `204` \
-                                          branch returns no body and negotiates \
-                                          nothing.",
-             body = serde_json::Value),
-            (status = 415, description = "The request `Content-Type` is not \
-                                          canonical JSON. The tag list has no XML \
-                                          and no Simplified-Format shape, so any \
-                                          other declared media type is refused \
-                                          (`Resources.md` §\"JSON Format\": \"If \
-                                          the service cannot process the request \
-                                          payload as JSON format, it MUST respond \
-                                          with HTTP status code `415 Unsupported \
-                                          Media Type`\"). An ABSENT `Content-Type` \
-                                          declares nothing and is accepted as \
-                                          JSON.",
-             body = serde_json::Value),
-            refusals::TagRuleBroken
+            answers::StoredTagListNotAcceptable,
+            answers::TagListMediaTypeUnsupported,
+            answers::TagRuleBroken
         )
     )]
     composition_tags_update => super::composition::tags_update
@@ -5781,10 +4129,7 @@ guarded_handler! {
     #[utoipa::path(
         delete, path = "/ehr/{ehr_id}/composition/{uid_based_id}/tags/{key}", tag = "ITEM_TAG",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("uid_based_id" = String, Path,
              description = "The tagged target, in either released form: an \
                             OBJECT_VERSION_ID (\"used to delete the tags a \
@@ -5814,22 +4159,7 @@ guarded_handler! {
              example = "flag")
         ),
         responses(
-            (status = 204, description = "The tags under `key` were deleted from \
-                                          the addressed collection \
-                                          (`responses/204_deleted.yaml`). No body \
-                                          and no headers: an ITEM_TAG has no \
-                                          version and no uid, so there is nothing \
-                                          for an `ETag`/`Last-Modified` to carry, \
-                                          and §\"HTTP headers\" records that \"the \
-                                          `Location` response header was \
-                                          deprecated from responses of `DELETE` \
-                                          methods\". The released response text \
-                                          says \"(logically) deleted\", which is \
-                                          change-control vocabulary that cannot \
-                                          apply here — a tag is not \
-                                          change-controlled, so removal is plain: \
-                                          no deleted version is committed and the \
-                                          tag simply ceases to exist."),
+            answers::TagsDeleted,
             (status = 400, description = "`ehr_id` is not a UUID, or \
                                           `uid_based_id` is neither a UUID nor a \
                                           well-formed three-part \
@@ -5882,10 +4212,7 @@ guarded_handler! {
     #[utoipa::path(
         get, path = "/ehr/{ehr_id}/ehr_status/{uid_based_id}/tags", tag = "ITEM_TAG",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("uid_based_id" = String, Path,
              description = "The tagged target, in either released form: \"an \
                             OBJECT_VERSION_ID identifier taken from \
@@ -5936,27 +4263,11 @@ guarded_handler! {
                                             `ItemTagOfEhrStatus` example's \
                                             `target_path: \"\"` is served back as \
                                             no `target_path` at all.",
-                content((serde_json::Value = "application/json", example = json!([ {
-                    "_type": "ITEM_TAG",
-                    "key": "category",
-                    "value": "final",
-                    "target": { "_type": "HIER_OBJECT_ID", "value": "b1e6a0c4-6b2e-4f3a-9c1d-2f5a7e8b0c31" },
-                    "owner_id": {
-                        "_type": "OBJECT_REF", "namespace": "local", "type": "EHR",
-                        "id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" }
-                    }
-                } ])))
+                content((serde_json::Value = "application/json", example = json!([
+                    examples::item_tag("category", "final", &examples::object_id(examples::CHANGED_EHR_STATUS))
+                ])))
             ),
-            (status = 400, description = "`ehr_id` is not a UUID, or `uid_based_id` \
-                                          is neither a UUID nor a well-formed \
-                                          three-part OBJECT_VERSION_ID \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\", the `400` row: \
-                                          \"malformed request syntax, \
-                                          syntactically invalid content\"). A \
-                                          well-formed identifier that names \
-                                          nothing is `404`, not `400`.",
-             body = serde_json::Value),
+            answers::MalformedTagTarget,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when an EHR with \
                                           `ehr_id` does not exist, or when the \
@@ -5978,7 +4289,7 @@ guarded_handler! {
                                           EHR_STATUS target with no tags is \
                                           `200 []`, not `404`.",
              body = serde_json::Value),
-            refusals::TagListNotAcceptable
+            answers::TagListNotAcceptable
         )
     )]
     ehr_status_tags_get => super::ehr_status::tags_get
@@ -6003,10 +4314,7 @@ guarded_handler! {
     #[utoipa::path(
         put, path = "/ehr/{ehr_id}/ehr_status/{uid_based_id}/tags", tag = "ITEM_TAG",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("uid_based_id" = String, Path,
              description = "The tagged target, in either released form: \"an \
                             OBJECT_VERSION_ID identifier taken from \
@@ -6025,20 +4333,7 @@ guarded_handler! {
                             sibling version's.",
              example = "b1e6a0c4-6b2e-4f3a-9c1d-2f5a7e8b0c31"),
             ("Prefer" = Option<String>, Header,
-             description = "`return=minimal` (the default when the header is \
-                            absent — `Requests_and_responses.md` §\"Representation \
-                            details negotiation\": \"If no `Prefer` header is \
-                            provided, the default behavior is assumed to be \
-                            `return=minimal`\") answers `204 No Content`; \
-                            `return=representation` answers `200` with the full \
-                            RESULTING tag list of the addressed collection. \
-                            `return=identifier` cannot be honoured — its released \
-                            contract is a body carrying \"only the identifier \
-                            (e.g., the `uid`) of the affected resource\" and an \
-                            ITEM_TAG has no uid — so the server applies, and \
-                            declares, the default `return=minimal`; that \
-                            resolution is OURS, adjudicated. Whichever branch runs, the \
-                            response states it in `Preference-Applied`.",
+             description = parameters::TAG_LIST_PREFER,
              example = "return=representation")
         ),
         request_body(content = serde_json::Value,
@@ -6130,51 +4425,13 @@ guarded_handler! {
                                     that the client's preference has been \
                                     honored\")."),
                 ),
-                content((serde_json::Value = "application/json", example = json!([ {
-                    "_type": "ITEM_TAG",
-                    "key": "category",
-                    "value": "final",
-                    "target": { "_type": "HIER_OBJECT_ID", "value": "b1e6a0c4-6b2e-4f3a-9c1d-2f5a7e8b0c31" },
-                    "owner_id": {
-                        "_type": "OBJECT_REF", "namespace": "local", "type": "EHR",
-                        "id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" }
-                    }
-                }, {
-                    "_type": "ITEM_TAG",
-                    "key": "flag",
-                    "value": "follow-up",
-                    "target_path": "/subject/external_ref/id/value",
-                    "target": { "_type": "HIER_OBJECT_ID", "value": "b1e6a0c4-6b2e-4f3a-9c1d-2f5a7e8b0c31" },
-                    "owner_id": {
-                        "_type": "OBJECT_REF", "namespace": "local", "type": "EHR",
-                        "id": { "_type": "HIER_OBJECT_ID", "value": "7d44b88c-4199-4bad-97dc-d78268e01398" }
-                    }
-                } ])))
+                content((serde_json::Value = "application/json", example = json!([
+                    examples::item_tag("category", "final", &examples::object_id(examples::CHANGED_EHR_STATUS)),
+                    examples::follow_up_tag("/subject/external_ref/id/value", &examples::object_id(examples::CHANGED_EHR_STATUS))
+                ])))
             ),
-            (status = 204, description = "Applied, with no body — \"`204 No \
-                                          Content` is returned when the update \
-                                          operation was successful and the \
-                                          `Prefer` header is missing or is set to \
-                                          `return=minimal`\" \
-                                          (`responses/204_updated.yaml`). This is the DEFAULT branch. It \
-                                          carries no resource header of any kind — \
-                                          no `ETag`, no `Last-Modified`, no \
-                                          `Location` — only the \
-                                          `Preference-Applied` declaration.",
-             headers(
-                 ("Preference-Applied" = String,
-                  description = "`return=minimal` — the applied preference."),
-             )),
-            (status = 400, description = "`ehr_id` or `uid_based_id` is malformed, \
-                                          or the body is not a JSON ARRAY / not \
-                                          parseable as JSON \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\", the `400` row: \
-                                          \"malformed request syntax, \
-                                          syntactically invalid content\"). A \
-                                          well-formed array whose entries break an \
-                                          ITEM_TAG rule is `422`, not `400`.",
-             body = serde_json::Value),
+            answers::TagsReplaced,
+            answers::MalformedTagList,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when an EHR with \
                                           `ehr_id` does not exist, or when the \
@@ -6193,34 +4450,9 @@ guarded_handler! {
                                           the route family naming the target's \
                                           class.",
              body = serde_json::Value),
-            (status = 406, description = "A `return=representation` request whose \
-                                          `Accept` cannot be satisfied: the \
-                                          ITEM_TAG list is served as canonical \
-                                          `application/json` only (the canonical \
-                                          XML ITS defines no ITEM_TAG type, so the \
-                                          released `Accept_canonical` enum's \
-                                          `application/xml` member is stalled \
-                                          shape here) — `Resources.md` §\"XML \
-                                          Format\": \"If the service cannot \
-                                          fulfill this aspect of the request, it \
-                                          MUST respond with HTTP status code `406 \
-                                          Not Acceptable`\". The default `204` \
-                                          branch returns no body and negotiates \
-                                          nothing.",
-             body = serde_json::Value),
-            (status = 415, description = "The request `Content-Type` is not \
-                                          canonical JSON. The tag list has no XML \
-                                          and no Simplified-Format shape, so any \
-                                          other declared media type is refused \
-                                          (`Resources.md` §\"JSON Format\": \"If \
-                                          the service cannot process the request \
-                                          payload as JSON format, it MUST respond \
-                                          with HTTP status code `415 Unsupported \
-                                          Media Type`\"). An ABSENT `Content-Type` \
-                                          declares nothing and is accepted as \
-                                          JSON.",
-             body = serde_json::Value),
-            refusals::TagRuleBroken
+            answers::StoredTagListNotAcceptable,
+            answers::TagListMediaTypeUnsupported,
+            answers::TagRuleBroken
         )
     )]
     ehr_status_tags_update => super::ehr_status::tags_update
@@ -6242,10 +4474,7 @@ guarded_handler! {
     #[utoipa::path(
         delete, path = "/ehr/{ehr_id}/ehr_status/{uid_based_id}/tags/{key}", tag = "ITEM_TAG",
         params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\").",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
+            parameters::EhrId,
             ("uid_based_id" = String, Path,
              description = "The tagged target, in either released form: an \
                             OBJECT_VERSION_ID (\"used to delete the tags a \
@@ -6275,22 +4504,7 @@ guarded_handler! {
              example = "category")
         ),
         responses(
-            (status = 204, description = "The tags under `key` were deleted from \
-                                          the addressed collection \
-                                          (`responses/204_deleted.yaml`). No body \
-                                          and no headers: an ITEM_TAG has no \
-                                          version and no uid, so there is nothing \
-                                          for an `ETag`/`Last-Modified` to carry, \
-                                          and §\"HTTP headers\" records that \"the \
-                                          `Location` response header was \
-                                          deprecated from responses of `DELETE` \
-                                          methods\". The released response text \
-                                          says \"(logically) deleted\", which is \
-                                          change-control vocabulary that cannot \
-                                          apply here — a tag is not \
-                                          change-controlled, so removal is plain: \
-                                          no deleted version is committed and the \
-                                          tag simply ceases to exist."),
+            answers::TagsDeleted,
             (status = 400, description = "`ehr_id` is not a UUID, or \
                                           `uid_based_id` is neither a UUID nor a \
                                           well-formed three-part \
@@ -6326,150 +4540,4 @@ guarded_handler! {
         )
     )]
     ehr_status_tags_delete => super::ehr_status::tags_delete
-}
-
-// ── Shared response maps ──────────────────────────────────────────────────────
-
-/// The answers several EHR-group operations declare word for word, each as a
-/// response map an operation's `responses(...)` names.
-mod refusals {
-    /// A read of an object whose processing is restricted.
-    #[derive(utoipa::IntoResponses)]
-    #[response(
-        status = 403,
-        description = "OUR OWN EXTENSION — no ITS-REST \
-                      operation defines restriction of \
-                      processing. Processing of the addressed \
-                      object is restricted, so the server holds \
-                      it in storage and serves nothing from it \
-                      (GDPR Art. 18(2) leaves storage as the \
-                      only processing a restriction admits). \
-                      Distinct from an authorization refusal: \
-                      the same caller with the same rights is \
-                      refused until the restriction is lifted, \
-                      and the body says so. The 401/403 rows of \
-                      the access layer are unchanged."
-    )]
-    pub(super) struct RestrictedRead;
-
-    /// A write to an object, or an `EHR`, whose processing is restricted.
-    #[derive(utoipa::IntoResponses)]
-    #[response(
-        status = 403,
-        description = "OUR OWN EXTENSION — no ITS-REST \
-                      operation defines restriction of \
-                      processing. The addressed object, or the \
-                      whole EHR, is restricted, so the write is \
-                      refused and the stored content stays \
-                      exactly as it is (GDPR Art. 18(2) leaves \
-                      storage as the only processing a \
-                      restriction admits). Distinct from an \
-                      authorization refusal, and from the 409 a \
-                      non-modifiable EHR answers with. The \
-                      401/403 rows of the access layer are \
-                      unchanged."
-    )]
-    pub(super) struct RestrictedWrite;
-
-    /// An `Accept` an `EHR_STATUS` representation cannot satisfy.
-    #[derive(utoipa::IntoResponses)]
-    #[response(
-        status = 406,
-        description = "The `Accept` header cannot be satisfied: \
-                      the EHR_STATUS resource has only the \
-                      canonical `application/json` / \
-                      `application/xml` representations \
-                      (`Resources.md` §\"XML Format\"/§\"JSON \
-                      Format\": \"If the service cannot fulfill \
-                      this aspect of the request, it MUST respond \
-                      with HTTP status code `406 Not \
-                      Acceptable`\"; the Simplified Formats are \
-                      defined for templated COMPOSITION content \
-                      only, and EHR_STATUS is not templated)."
-    )]
-    pub(super) struct EhrStatusNotAcceptable;
-
-    /// An `Accept` an `ITEM_TAG` list cannot satisfy.
-    #[derive(utoipa::IntoResponses)]
-    #[response(
-        status = 406,
-        description = "The `Accept` header cannot be satisfied: \
-                      an ITEM_TAG list is served as canonical \
-                      `application/json` only. The canonical \
-                      XML ITS defines no ITEM_TAG type, so an \
-                      `application/xml` Accept — a member of \
-                      the released `Accept_canonical` enum, \
-                      stalled shape on this operation — is \
-                      refused (`Resources.md` §\"XML Format\": \
-                      \"If the service cannot fulfill this \
-                      aspect of the request, it MUST respond \
-                      with HTTP status code `406 Not \
-                      Acceptable`\")."
-    )]
-    pub(super) struct TagListNotAcceptable;
-
-    /// A converted `FOLDER` tree that cannot be followed.
-    #[derive(utoipa::IntoResponses)]
-    #[response(
-        status = 422,
-        description = "The request was well-formed and converted \
-                      to a FOLDER tree, but the tree cannot be \
-                      followed as a directory \
-                      (`Requests_and_responses.md` §\"HTTP \
-                      status codes\", the `422` row: \"The \
-                      request was well-formed but was unable to \
-                      be followed due to semantic errors\"). The \
-                      shape rules are RM, checked at every node \
-                      of the tree: `FOLDER.name` is mandatory \
-                      and `archetype_node_id` mandatory and \
-                      non-empty (LOCATABLE, RM common \
-                      master03), and every `items` member must \
-                      be an OBJECT_REF (`id` + `namespace` + \
-                      `type`, and never an inline LOCATABLE) — \
-                      \"Folder structures do not contain \
-                      Compositions, only references to them\" \
-                      (RM ehr master04 §Folders; RM common \
-                      master05 §Overview types `FOLDER.items` \
-                      `List<OBJECT_REF>`). A committal \
-                      `change_type`/`lifecycle_state` that is \
-                      not a member of its openEHR terminology \
-                      group is `422` too. An `items` OBJECT_REF \
-                      whose `namespace` claims this system \
-                      (`local`, or the configured system id) \
-                      must resolve to a versioned object in \
-                      this EHR; an unresolvable one is `422` \
-                      naming each dangling reference at its \
-                      tree path — no released text constrains \
-                      reference targets, so this is our own \
-                      extension, and foreign-namespace \
-                      references pass unchecked (BASE \
-                      `object_ref.adoc`: targets \"may exist \
-                      locally or be maintained outside the \
-                      current namespace\")."
-    )]
-    pub(super) struct FolderTreeUnprocessable;
-
-    /// A tag list entry that breaks an `ITEM_TAG` rule.
-    #[derive(utoipa::IntoResponses)]
-    #[response(
-        status = 422,
-        description = "The body is well-formed but an entry \
-                      breaks an ITEM_TAG rule: a missing or \
-                      empty `key`, a `key` with leading or \
-                      trailing whitespace (RM `item_tag.adoc` \
-                      __Inv_key_valid__: \"not key.is_empty \
-                      and key.is_justified\"), or an EMPTY \
-                      `value` (__Inv_value_valid__: \"value /= \
-                      Void implies not value.is_empty\" — omit \
-                      the member instead). The released \
-                      operation declares only `400` for a bad \
-                      request; answering `422` for these \
-                      SEMANTIC failures follows \
-                      `Requests_and_responses.md` §\"HTTP \
-                      status codes\", the `422` row (\"The \
-                      request was well-formed but was unable \
-                      to be followed due to semantic errors\") \
-                      and is OURS, adjudicated."
-    )]
-    pub(super) struct TagRuleBroken;
 }

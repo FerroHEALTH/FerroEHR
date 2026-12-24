@@ -121,6 +121,8 @@ mod template_upload;
 #[cfg(test)]
 mod templates;
 #[cfg(test)]
+mod terminology;
+#[cfg(test)]
 mod value_set;
 #[cfg(test)]
 mod your_access;
