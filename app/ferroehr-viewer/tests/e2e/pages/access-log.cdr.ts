@@ -87,6 +87,14 @@ export function accessLogPage(offset = 0, rows?: number) {
         .slice(0, many)
         .map((entry, index) => ({
             ...entry,
+            // Each round lies before the one it repeats, so the whole stays newest first.
+            time_recorded: {
+                _type: 'DV_DATE_TIME',
+                value: new Date(
+                    Date.parse(entry.time_recorded.value) -
+                        Math.floor((offset + index) / entries.length) * 72 * 3_600_000,
+                ).toISOString(),
+            },
             uid: {
                 _type: 'HIER_OBJECT_ID',
                 value: `0193f1a2-7c1e-7b4a-9f00-${String(offset + index).padStart(12, '0')}`,

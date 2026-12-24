@@ -63,7 +63,8 @@ test('the laboratory results of a record', async ({ page }) => {
     // Several results of one day and one three weeks earlier: a day stands on the axis once.
     await expect(drawn.filter({ hasText: '27 Nov' })).toHaveCount(1);
     await expect(drawn.filter({ hasText: '18 Dec' })).toHaveCount(1);
-    await expect(page.locator('[data-slot="chart-bound"][data-bound="under"]')).toHaveCount(1);
+    // The one result with a bound, "< 5", has its own mark in the plot; the legend repeats that mark as its key.
+    await expect(page.locator('[data-slot="chart-bound"][data-bound="under"] .recharts-line-dot')).toHaveCount(1);
     await expect(page.getByText('At most the value shown')).toBeVisible();
     await capture(page, 'record-results-all');
     await page.getByRole('button', { name: /Potassium/ }).click();
