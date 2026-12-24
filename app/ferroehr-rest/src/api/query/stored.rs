@@ -160,7 +160,7 @@ fn stored_body_request(
     let parameters =
         response::merge_body_and_url_parameters(parsed.query_parameters.unwrap_or_default(), q)?;
     Ok(AqlQueryRequest {
-        ehr_ids: response::ehr_scope(params::query_param(q, "ehr_id"), h)?,
+        ehr_ids: response::ehr_scope(params::query_param(q, "ehr_id")?, h)?,
         offset,
         fetch,
         parameters,

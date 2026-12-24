@@ -56,6 +56,37 @@ pub enum Committer {
     Account(String),
 }
 
+impl Committer {
+    /// Whether the CDR recorded this user as `committer`.
+    ///
+    /// The CDR's committer of a login carries it as a `DV_IDENTIFIER` under
+    /// the token issuer, and that of an account one of type `basic` under
+    /// its own (the CDR's own design). One that carries neither is not known
+    /// to be this user.
+    #[must_use]
+    pub fn is(&self, committer: &PartyProxy) -> bool {
+        let identifiers = match committer {
+            PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(party)) => {
+                party.identifiers.as_ref()
+            }
+            PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(party)) => {
+                party.identifiers.as_ref()
+            }
+            PartyProxy::PartySelf(_) => None,
+        };
+        identifiers.is_some_and(|held| {
+            held.iter().any(|identifier| match self {
+                Self::Login { issuer, subject } => {
+                    identifier.issuer.as_ref() == Some(issuer) && identifier.id == *subject
+                }
+                Self::Account(name) => {
+                    identifier.r#type.as_deref() == Some("basic") && identifier.id == *name
+                }
+            })
+        })
+    }
+}
+
 impl std::fmt::Debug for Committer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {

@@ -390,9 +390,13 @@ showed, the change type and the reason as its audit details
 (`PUT /ehr/{ehr_id}/composition/{versioned_object_uid}` with
 `openehr-audit-details`). The reason
 travels in a header, so it takes letters without accents, digits and
-punctuation, and no double quote. When someone saved a newer version since
+punctuation, and no double quote. When a newer version was saved since
 the form opened, the form keeps your input and says so; any other refusal
-shows the CDR's status.
+shows the CDR's status. When the CDR committed your save and only its answer was
+lost, the viewer sends it again, finds your own version in the revision
+history, compares it with what you sent and says that it is saved. The status,
+the directory, the access settings, a party and a care relationship do the
+same.
 
 The new version is the stored composition, in canonical JSON, with only the
 fields you change put into it:
@@ -501,7 +505,7 @@ next version with `If-Match` naming the version the sheet showed and the
 reason as the version's audit description, change type modification
 (`PUT /ehr/{ehr_id}/ehr_status` with `openehr-audit-details`). The reason
 travels in that header, so it takes letters without accents, digits and
-punctuation, and no double quote. When someone saved a newer version since
+punctuation, and no double quote. When a newer version was saved since
 the sheet opened, the sheet keeps your input and says so; any other refusal
 shows the CDR's status.
 
@@ -554,7 +558,7 @@ and not staged, the commit waits for you to stage it or cancel it.
 
 Give a description and the change type for the audit, and commit. The
 description is written to the contribution's audit and to each version's. When
-someone saved a newer version of one of them since you staged it, the CDR
+a newer version of one of them was saved since you staged it, the CDR
 refuses the contribution with a `412`. This and every other refusal commits
 nothing and keeps every staged change.
 

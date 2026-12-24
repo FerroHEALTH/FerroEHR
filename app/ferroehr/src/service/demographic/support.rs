@@ -22,9 +22,7 @@
 )]
 
 use openehr_base::prelude::{HierObjectId, ObjectId, ObjectRef, ObjectRefData};
-use openehr_rm::prelude::{
-    RevisionHistory, RevisionHistoryItem, VersionedObject, VersionedObjectData, VersionedParty,
-};
+use openehr_rm::prelude::{RevisionHistory, VersionedObject, VersionedObjectData, VersionedParty};
 use serde_json::Value;
 
 use crate::error::ServiceError;
@@ -39,13 +37,12 @@ use crate::system_log::event::{
     AccessDomain, AuditEvent, EventActionCode, EventOutcome, ObjectClass,
 };
 use crate::versioning::Kind;
-use crate::versioning::audit::AuditInput;
 use crate::versioning::change::Committed;
 use crate::versioning::object_version_id::{
     TreeId, VersionIdError, hier_object_id, object_version_id, version_id,
 };
 use crate::versioning::read::VersionRead;
-use crate::versioning::wire::version_envelope;
+use crate::versioning::wire::{revision_history_item, version_envelope};
 
 /// The versioned-object [`Kind`] for a REST [`PartyKind`].
 pub(super) fn kind_of(kind: PartyKind) -> Kind {
@@ -247,33 +244,6 @@ pub(super) fn committed_response(
         )?,
         meta,
     ))
-}
-
-/// One `REVISION_HISTORY_ITEM` for a stored version row: its
-/// `OBJECT_VERSION_ID` and the change's `AUDIT_DETAILS` (RM common master04
-/// §Revision History). Built as the generated RM type so the serialized item
-/// carries `_type` first and the BMM's own attribute order.
-///
-/// # Errors
-/// [`ServiceError::Unprocessable`] when the stored audit's committer is not a
-/// canonical `PARTY_PROXY`.
-fn revision_history_item(
-    vo_id: VoId,
-    meta: &version_repo::meta::VersionMeta,
-) -> Result<RevisionHistoryItem, ServiceError> {
-    let tree = TreeId::from_columns(meta.trunk_version, meta.branch_number, meta.branch_version);
-    // NOTE: `REVISION_HISTORY_ITEM.audits` holds the commit audit plus any
-    // attestations (RM `revision_history_item.adoc` §Attributes); the
-    // demographic API exposes no attestation route, so the vector is singular.
-    Ok(RevisionHistoryItem {
-        version_id: version_id(vo_id, &meta.creating_system_id, tree)?,
-        // `REVISION_HISTORY_ITEM.audits` is `1..*`
-        // (`docs/specs/openehr/RM/docs/UML/classes/org.openehr.rm.common.revision_history_item.adoc`
-        // §Attributes); this item always carries its commit audit.
-        audits: openehr_base::containers::NonEmptyVec::of(
-            AuditInput::from_meta(meta)?.typed(&meta.time_committed),
-        ),
-    })
 }
 
 impl FerroEhrService {

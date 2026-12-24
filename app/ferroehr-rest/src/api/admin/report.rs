@@ -329,7 +329,7 @@ fn platform_service(query: Option<&str>) -> Result<PlatformService, RestError> {
         .map(|member| member.as_str())
         .collect::<Vec<_>>()
         .join(", ");
-    let raw = params::query_param(query, "a_service").ok_or_else(|| {
+    let raw = params::query_param(query, "a_service")?.ok_or_else(|| {
         RestError::from(ApiError::BadRequest(format!(
             "query parameter `a_service` is required: one of {members}"
         )))
@@ -347,7 +347,7 @@ fn platform_service(query: Option<&str>) -> Result<PlatformService, RestError> {
 /// an open bound; the bound VALUES are validated by the service (a `400` on a
 /// malformed ISO 8601 date-time), so this only splits the pair.
 fn time_interval(query: Option<&str>) -> Result<StatTimeRange, RestError> {
-    let Some(raw) = params::query_param(query, "time_interval") else {
+    let Some(raw) = params::query_param(query, "time_interval")? else {
         return Ok(None);
     };
     let (lower, upper) = raw.split_once('/').ok_or_else(|| {
