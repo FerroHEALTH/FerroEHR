@@ -664,11 +664,17 @@ docker compose up --wait ferrosmart-postgres
 docker compose exec -T ferrosmart-postgres pg_restore --username=ferrosmart --dbname=ferrosmart \
   --clean --if-exists --no-owner --exit-on-error \
   < "$(ls backups/ferrosmart/ferrosmart-*.dump | tail -n 1)"
+docker compose exec -T ferrosmart-postgres psql --username=ferrosmart --dbname=ferrosmart \
+  -v ON_ERROR_STOP=1 -c "DELETE FROM authorization_grant" -c "DELETE FROM consent"
 docker compose up --wait ferrosmart
 ```
 
-An older copy makes access valid again that was withdrawn after it: a revoked
-grant, a disabled app, a replaced secret.
+An older copy makes access valid again that was withdrawn after it. The two
+deletions end that: everybody logs in again, and each app asks for consent again.
+They do not cover the apps themselves. One that was disabled, removed or given a new
+secret after the backup is back in its old state, so look through them before you let
+people in. An access token issued earlier stays valid until it ends, at most one hour,
+at a server that checks its signature alone.
 
 #### What was withdrawn is back
 
