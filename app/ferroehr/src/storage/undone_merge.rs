@@ -39,8 +39,44 @@ pub struct WrittenVersion {
     pub body: Option<String>,
     /// Whether the object has a version from before the span, or from after it.
     pub mixed: bool,
-    /// What was decided on the object: the decision, its reason, who and when.
-    pub decided: Option<(String, String, String, jiff_sqlx::Timestamp)>,
+    /// The `VERSION.lifecycle_state` code.
+    pub lifecycle_state: String,
+    /// What was decided on the object.
+    pub decided: Option<Decision>,
+}
+
+/// What a person decided on an object.
+#[derive(Debug, Clone)]
+pub struct Decision {
+    /// `leave` or `move`.
+    pub decision: String,
+    /// Why.
+    pub reason: String,
+    /// Who decided.
+    pub by: String,
+    /// When.
+    pub at: jiff_sqlx::Timestamp,
+    /// Whether it was carried out.
+    pub done: bool,
+    /// The EHR a move goes to.
+    pub to_ehr_id: Option<EhrId>,
+    /// The version a moved object became.
+    pub moved_to: Option<String>,
+    /// The connected system that wrote it, where it was moved all the same.
+    pub despite: Option<String>,
+}
+
+/// A move under way, as [`begin_move`] finds or makes it.
+#[derive(Debug, Clone)]
+pub struct Move {
+    /// The EHR it goes to.
+    pub to_ehr_id: EhrId,
+    /// The version that is copied.
+    pub from: String,
+    /// The version it became, once it is copied.
+    pub to: Option<String>,
+    /// Why.
+    pub reason: String,
 }
 
 /// The versions committed to one of `ehrs` from `from` until `until`, at most
@@ -67,12 +103,13 @@ pub async fn written(
                 CASE WHEN v.kind = 'COMPOSITION' THEN v.body END AS body, \
                 EXISTS (SELECT 1 FROM version o WHERE o.vo_id = v.vo_id \
                           AND (o.committed_at < $3 OR o.committed_at >= $4)) AS mixed, \
-                d.decision, d.reason, d.decided_by, d.decided_at \
+                v.lifecycle_state, d.decision, d.reason, d.decided_by, d.decided_at, \
+                d.done_at IS NOT NULL AS done, d.to_ehr_id, d.moved_to, d.despite \
          FROM version v \
          LEFT JOIN commit_audit a ON a.id = v.commit_audit_id \
          LEFT JOIN undone_merge_decision d ON d.merge_id = $1 AND d.vo_id = v.vo_id \
          WHERE v.ehr_id = ANY($2) AND v.committed_at >= $3 AND v.committed_at < $4 \
-         ORDER BY d.decided_at IS NOT NULL, v.committed_at, v.vo_id, v.sys_version LIMIT $5",
+         ORDER BY d.done_at IS NOT NULL, v.committed_at, v.vo_id, v.sys_version LIMIT $5",
     )
     .bind(merge)
     .bind(&ids)
@@ -85,12 +122,16 @@ pub async fn written(
         .map(|row| {
             let decision: Option<String> = row.try_get("decision")?;
             let decided = match decision {
-                Some(decision) => Some((
+                Some(decision) => Some(Decision {
                     decision,
-                    row.try_get("reason")?,
-                    row.try_get("decided_by")?,
-                    row.try_get("decided_at")?,
-                )),
+                    reason: row.try_get("reason")?,
+                    by: row.try_get("decided_by")?,
+                    at: row.try_get("decided_at")?,
+                    done: row.try_get("done")?,
+                    to_ehr_id: row.try_get("to_ehr_id")?,
+                    moved_to: row.try_get("moved_to")?,
+                    despite: row.try_get("despite")?,
+                }),
                 None => None,
             };
             Ok(WrittenVersion {
@@ -109,6 +150,7 @@ pub async fn written(
                 committer: row.try_get("committer")?,
                 body: row.try_get("body")?,
                 mixed: row.try_get("mixed")?,
+                lifecycle_state: row.try_get("lifecycle_state")?,
                 decided,
             })
         })
@@ -128,8 +170,8 @@ pub async fn leave(
     (by, reason): (&str, &str),
 ) -> Result<bool, StorageError> {
     let left = sqlx::query(
-        "INSERT INTO undone_merge_decision (merge_id, ehr_id, vo_id, decision, reason, decided_by) \
-         VALUES ($1, $2, $3, 'leave', $4, $5) ON CONFLICT DO NOTHING",
+        "INSERT INTO undone_merge_decision (merge_id, ehr_id, vo_id, decision, reason, decided_by, done_at) \
+         VALUES ($1, $2, $3, 'leave', $4, $5, now()) ON CONFLICT DO NOTHING",
     )
     .bind(merge)
     .bind(ehr_id)
@@ -139,4 +181,117 @@ pub async fn leave(
     .execute(&mut *tx)
     .await?;
     Ok(left.rows_affected() > 0)
+}
+
+/// Begins on `conn` to move the object `vo_id` of `ehr_id` for the merge `merge`,
+/// or takes up a move another request left half way; `None` when it is decided on
+/// otherwise, is moved, or is being moved.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn begin_move(
+    conn: &mut PgConnection,
+    merge: Uuid,
+    (ehr_id, vo_id): (EhrId, VoId),
+    (to, from, despite): (EhrId, &str, Option<&str>),
+    (by, reason): (&str, &str),
+) -> Result<Option<Move>, StorageError> {
+    let row: Option<(EhrId, String, Option<String>, String)> = sqlx::query_as(
+        "INSERT INTO undone_merge_decision AS d (merge_id, ehr_id, vo_id, decision, reason, \
+           decided_by, to_ehr_id, moved_from, despite, leased_until) \
+         VALUES ($1, $2, $3, 'move', $4, $5, $6, $7, $8, now() + interval '1 minute') \
+         ON CONFLICT (merge_id, vo_id) DO UPDATE SET leased_until = EXCLUDED.leased_until \
+           WHERE d.decision = 'move' AND d.done_at IS NULL \
+             AND (d.leased_until IS NULL OR d.leased_until < now()) \
+         RETURNING d.to_ehr_id, d.moved_from, d.moved_to, d.reason",
+    )
+    .bind(merge)
+    .bind(ehr_id)
+    .bind(vo_id)
+    .bind(reason)
+    .bind(by)
+    .bind(to)
+    .bind(from)
+    .bind(despite)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.map(|(to_ehr_id, from, to, reason)| Move {
+        to_ehr_id,
+        from,
+        to,
+        reason,
+    }))
+}
+
+/// Records on `conn` the version a moved object became, `done` once the one it
+/// was copied from is deleted, and gives the lease up when it is.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn keep_move(
+    conn: &mut PgConnection,
+    (merge, vo_id): (Uuid, VoId),
+    to: &str,
+    done: bool,
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE undone_merge_decision SET moved_to = $3, \
+           done_at = CASE WHEN $4 THEN now() END, \
+           leased_until = CASE WHEN $4 THEN NULL ELSE leased_until END \
+         WHERE merge_id = $1 AND vo_id = $2",
+    )
+    .bind(merge)
+    .bind(vo_id)
+    .bind(to)
+    .bind(done)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Gives up the lease on a move that stopped, so it is taken up again at once.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn release_move(
+    conn: &mut PgConnection,
+    (merge, vo_id): (Uuid, VoId),
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE undone_merge_decision SET leased_until = NULL WHERE merge_id = $1 AND vo_id = $2",
+    )
+    .bind(merge)
+    .bind(vo_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// The first version of a `COMPOSITION` in `ehr_id` whose commit audit is described
+/// by a text beginning with `described`, as `(vo_id, tree, creating_system_id)`.
+///
+/// # Errors
+/// [`StorageError`] when no connection is free or the read fails.
+pub async fn described_version(
+    pool: &PgPool,
+    ehr_id: EhrId,
+    described: &str,
+) -> Result<Option<(VoId, (i32, i32, i32), String)>, StorageError> {
+    let row: Option<(VoId, i32, i32, i32, String)> = sqlx::query_as(
+        "SELECT v.vo_id, v.trunk_version, v.branch_number, v.branch_version, \
+                v.creating_system_id \
+         FROM version v JOIN commit_audit a ON a.id = v.commit_audit_id \
+         WHERE v.ehr_id = $1 AND v.kind = 'COMPOSITION' \
+           AND starts_with(a.description ->> 'value', $2) \
+         ORDER BY v.committed_at, v.vo_id, v.sys_version LIMIT 1",
+    )
+    .bind(ehr_id)
+    .bind(described)
+    .fetch_optional(&mut *acquire(pool).await?)
+    .await?;
+    Ok(
+        row.map(|(vo_id, trunk, number, version, system)| {
+            (vo_id, (trunk, number, version), system)
+        }),
+    )
 }

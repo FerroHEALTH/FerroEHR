@@ -1,0 +1,394 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The move of a document into the record it belongs to, once two persons are
+//! apart again (#8332).
+//!
+//! openEHR has no operation that moves a `COMPOSITION` to another EHR. It names
+//! the half that matters most: logical deletion is for "the situation where
+//! information about a different patient has been incorrectly committed to a
+//! record, and has to be removed" (RM Common IM, Logical Deletion). So the latest
+//! version is committed as a new `COMPOSITION` in the other EHR, with everything
+//! it holds, and then deleted here. Both are ordinary writes with every rule of
+//! one, in that order: a move that stops half way leaves the document in both
+//! records and never in neither, and the same decision takes it up again. Each
+//! audit names the other version, which also finds a copy already made. The rest
+//! is our own design.
+
+use std::collections::BTreeMap;
+
+use openehr_base::prelude::ObjectVersionId;
+use openehr_its::rest::generated::common::{UpdateAudit, UpdateAuditData};
+use openehr_rm::prelude::Composition;
+use serde::Serialize;
+use uuid::Uuid;
+
+use super::super::operator::operator;
+use super::super::plan;
+use super::{Document, REGISTER, Review, Side, reasoned};
+use crate::db::acquire::acquire;
+use crate::error::ServiceError;
+use crate::ids::{EhrId, VoId};
+use crate::service::FerroEhrService;
+use crate::service::ehr::scope::Unscoped;
+use crate::service::version_update::{WriteRequest, change_type_coded, plain_text};
+use crate::storage::error::StorageError;
+use crate::storage::undone_merge::{Move, begin_move, described_version, keep_move, release_move};
+use crate::system_log::event::EventActionCode;
+use crate::versioning::Kind;
+use crate::versioning::audit::change_type;
+use crate::versioning::committer::request_committer;
+use crate::versioning::lifecycle::state;
+use crate::versioning::object_version_id::{TreeId, object_version_id};
+
+/// Why a document cannot be moved to the other record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "because", rename_all = "kebab-case")]
+pub enum Barrier {
+    /// It is no `COMPOSITION`: a directory, a status or access settings, which are
+    /// put right by their own calls.
+    NotAComposition,
+    /// It also has a version from before or after the time the merge stood, so a
+    /// part of it is right where it stands.
+    Mixed,
+    /// Its last version is a deletion.
+    Deleted,
+    /// The two persons are one again.
+    MergedAgain,
+    /// The other person has no record here that this caller is shown.
+    NoOtherRecord,
+    /// A connected system wrote it, which may still correct it and keeps its own
+    /// link to it: the move belongs there. A person may order it all the same.
+    WrittenByAConnectedSystem {
+        /// The system, as the version's audit or its `FEEDER_AUDIT` names it.
+        system: String,
+    },
+}
+
+impl Barrier {
+    /// The refusal of a move this stands in the way of.
+    fn refusal(&self, object: Uuid) -> ServiceError {
+        ServiceError::conflict(match self {
+            Self::NotAComposition => {
+                format!("not-a-composition: {object} is put right by the calls of its own kind")
+            }
+            Self::Mixed => format!(
+                "mixed: {object} also has a version from before or after the merge, so a part of \
+                 it is right where it stands: write what belongs to the other patient into their \
+                 record by hand"
+            ),
+            Self::Deleted => format!("deleted: {object} holds nothing to move"),
+            Self::MergedAgain => {
+                "merged-again: the two patients are one again, so nothing is moved".to_owned()
+            }
+            Self::NoOtherRecord => {
+                format!("no-other-record: there is no record to move {object} to")
+            }
+            Self::WrittenByAConnectedSystem { system } => format!(
+                "written-by-a-connected-system: {system} wrote {object} and may still correct it, \
+                 so the move belongs there; `even_if_from_a_system` moves it all the same"
+            ),
+        })
+    }
+}
+
+/// What to know of a document `system` wrote and a person moved.
+pub(super) fn meets_a_deleted_one(system: &str) -> String {
+    format!(
+        "{system} wrote this document and does not know that it was moved: a later correction \
+         from it will meet a deleted document"
+    )
+}
+
+/// An order to move documents.
+#[derive(Debug, Clone, Copy)]
+pub struct Order<'a> {
+    /// The objects to move.
+    pub objects: &'a [Uuid],
+    /// The EHR they go to, where the other person has more than one.
+    pub to: Option<Uuid>,
+    /// Why.
+    pub reason: &'a str,
+    /// Whether to move one a connected system wrote all the same.
+    pub even_if_from_a_system: bool,
+}
+
+/// One document of an order, checked.
+struct Checked {
+    from: EhrId,
+    object: VoId,
+    version: String,
+    lifecycle_state: String,
+    to: EhrId,
+    despite: Option<String>,
+}
+
+impl FerroEhrService {
+    /// Moves documents of the undone merge `id` into the other person's record as
+    /// `order` says: each is copied there first and then deleted here. Every
+    /// document is checked before the first is moved.
+    ///
+    /// # Errors
+    /// [`ServiceError::BadRequest`] for no document, an empty or overlong reason
+    /// or outside a request naming its operator, [`ServiceError::NotFound`] for no
+    /// such merge or document, [`ServiceError::Conflict`] for one that cannot be
+    /// moved ([`Barrier`]) or was decided on, and the refusals of the two writes.
+    /// A move that fails after its copy stands unfinished in the review.
+    pub async fn undone_merge_move(
+        &self,
+        id: Uuid,
+        order: Order<'_>,
+    ) -> Result<Review, ServiceError> {
+        let operator = operator()?;
+        let reason = reasoned(order.reason)?;
+        if order.objects.is_empty() {
+            return Err(ServiceError::precondition(
+                "name the documents to move in `objects`".to_owned(),
+            ));
+        }
+        let review = self.undone_merge(id).await?;
+        let checked = order
+            .objects
+            .iter()
+            .map(|object| check(&review, *object, &order))
+            .collect::<Result<Vec<Checked>, ServiceError>>()?;
+        for document in &checked {
+            self.move_document(id, document, (&operator, reason))
+                .await?;
+        }
+        let review = self.undone_merge(id).await?;
+        self.keep_review(&review).await?;
+        self.undone_merge(id).await
+    }
+
+    /// Notes on each of `documents` what stands in the way of its move, of a merge
+    /// of `merged` into `survivor` and the two persons' `records`.
+    pub(super) async fn bar(
+        &self,
+        survivor: &str,
+        merged: &str,
+        records: &BTreeMap<EhrId, Side>,
+        documents: &mut [Document],
+    ) -> Result<(), ServiceError> {
+        if documents.is_empty() {
+            return Ok(());
+        }
+        let one_again = {
+            let mut conn = acquire(&self.demographic_pool).await?;
+            plan::stands_for(&mut conn, survivor).await?
+                == plan::stands_for(&mut conn, merged).await?
+        };
+        let own = self.effective_system_id();
+        for document in documents {
+            let other = records.values().any(|side| *side != document.record_of);
+            document.not_movable = if document.kind != Kind::Composition.as_str() {
+                Some(Barrier::NotAComposition)
+            } else if document.mixed {
+                Some(Barrier::Mixed)
+            } else if document
+                .versions
+                .last()
+                .is_none_or(|last| last.lifecycle_state == state::DELETED)
+            {
+                Some(Barrier::Deleted)
+            } else if one_again {
+                Some(Barrier::MergedAgain)
+            } else if !other {
+                Some(Barrier::NoOtherRecord)
+            } else {
+                document
+                    .versions
+                    .iter()
+                    .rev()
+                    .find_map(|version| version.connected_system(&own))
+                    .map(|system| Barrier::WrittenByAConnectedSystem { system })
+            };
+        }
+        Ok(())
+    }
+
+    /// Copies `document` into the other record and deletes it from this one,
+    /// taking up a move that stopped where it stands.
+    async fn move_document(
+        &self,
+        merge: Uuid,
+        document: &Checked,
+        by: (&str, &str),
+    ) -> Result<(), ServiceError> {
+        let begun = {
+            let mut conn = acquire(&self.pool).await?;
+            begin_move(
+                &mut conn,
+                merge,
+                (document.from, document.object),
+                (document.to, &document.version, document.despite.as_deref()),
+                by,
+            )
+            .await?
+        };
+        let Some(begun) = begun else {
+            return Err(ServiceError::conflict(format!(
+                "somebody is moving {} or has decided on it already",
+                document.object
+            )));
+        };
+        let carried = self.carry_out(merge, document, begun).await;
+        if carried.is_err() {
+            let mut conn = acquire(&self.pool).await?;
+            release_move(&mut conn, (merge, document.object)).await?;
+        }
+        carried
+    }
+
+    /// The two writes of the move `begun` of `document`, each made once.
+    async fn carry_out(
+        &self,
+        merge: Uuid,
+        document: &Checked,
+        begun: Move,
+    ) -> Result<(), ServiceError> {
+        let copied = match begun.to.clone() {
+            Some(copied) => copied,
+            None => self.copy(document, &begun).await?,
+        };
+        {
+            let mut conn = acquire(&self.pool).await?;
+            keep_move(&mut conn, (merge, document.object), &copied, false).await?;
+        }
+        let deleted = format!("Moved after an undone merge to {copied}.");
+        if described_version(&self.pool, document.from, &deleted)
+            .await?
+            .is_none()
+        {
+            let version = begun.from.parse::<ObjectVersionId>().map_err(|error| {
+                ServiceError::internal("read the id of the version that is moved", error)
+            })?;
+            let mut request = WriteRequest::new(());
+            request.audit = Some(
+                self.moving_audit(change_type::DELETED, format!("{deleted} {}", begun.reason)),
+            );
+            Box::pin(self.delete_composition(document.from, &version, request, &Unscoped)).await?;
+        }
+        let mut conn = self.recorded_conn(&self.pool).await?;
+        let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        keep_move(&mut tx, (merge, document.object), &copied, true).await?;
+        let records = [document.from, begun.to_ehr_id]
+            .map(|ehr_id| {
+                self.mark_record(
+                    EventActionCode::Update,
+                    ehr_id,
+                    Some(document.object),
+                    REGISTER,
+                )
+            })
+            .into();
+        self.commit_act_recorded(tx, records).await?;
+        tracing::info!("a document written while two patients were merged is moved");
+        Ok(())
+    }
+
+    /// The version `document` became in the EHR `begun` goes to: the one a move
+    /// that stopped made, or a new one with everything the latest version holds
+    /// but its uid.
+    async fn copy(&self, document: &Checked, begun: &Move) -> Result<String, ServiceError> {
+        let described = format!("Moved after an undone merge from {}.", begun.from);
+        if let Some((vo_id, (trunk, number, version), system)) =
+            described_version(&self.pool, begun.to_ehr_id, &described).await?
+        {
+            let tree = TreeId::from_columns(trunk, number, version);
+            return Ok(object_version_id(vo_id, &system, tree));
+        }
+        let mut held = self
+            .read_composition_raw(document.from, document.object, None)
+            .await?
+            .into_value_response()?
+            .body;
+        if let Some(held) = held.as_object_mut() {
+            held.remove("uid");
+        }
+        let composition: Composition = openehr_its::json::from_canonical_value(&held)
+            .map_err(|error| ServiceError::internal("read the document that is moved", error))?;
+        let mut request = WriteRequest::new(composition);
+        request.lifecycle_state = Some(document.lifecycle_state.clone());
+        request.audit = Some(self.moving_audit(
+            change_type::CREATION,
+            format!("{described} {}", begun.reason),
+        ));
+        let copied = Box::pin(self.create_composition(begun.to_ehr_id, request)).await?;
+        Ok(copied.version_uid())
+    }
+
+    /// The audit of one of the two writes of a move: the person who ordered it,
+    /// and `description`.
+    fn moving_audit(&self, change_type: &str, description: String) -> UpdateAudit {
+        UpdateAudit::UpdateAudit(UpdateAuditData {
+            _type: None,
+            system_id: None,
+            change_type: change_type_coded(change_type),
+            description: Some(plain_text(&description)),
+            committer: request_committer(&self.effective_system_id()),
+            additional_properties: BTreeMap::new(),
+        })
+    }
+}
+
+/// The document `object` of `review` as `order` may move it.
+///
+/// # Errors
+/// As [`FerroEhrService::undone_merge_move`] refuses one.
+fn check(review: &Review, object: Uuid, order: &Order<'_>) -> Result<Checked, ServiceError> {
+    let document = review.document(object)?;
+    let unfinished = document.decided.as_ref().map(|decided| decided.unfinished);
+    if unfinished == Some(false) {
+        return Err(ServiceError::conflict(format!(
+            "somebody has decided on {object} already"
+        )));
+    }
+    let mut despite = None;
+    // A move that stopped was checked when it began, and its own writes may be what
+    // stands in the way now.
+    if unfinished.is_none()
+        && let Some(barrier) = &document.not_movable
+    {
+        match barrier {
+            Barrier::WrittenByAConnectedSystem { system } if order.even_if_from_a_system => {
+                despite = Some(system.clone());
+            }
+            other => return Err(other.refusal(object)),
+        }
+    }
+    let others: Vec<Uuid> = review
+        .records
+        .iter()
+        .filter(|record| record.record_of != document.record_of)
+        .map(|record| record.ehr_id)
+        .collect();
+    let to = match (order.to, others.as_slice()) {
+        (Some(to), others) if others.contains(&to) => to,
+        (Some(to), _) => {
+            return Err(ServiceError::precondition(format!(
+                "{to} is no record of the other patient"
+            )));
+        }
+        (None, [one]) => *one,
+        (None, []) => return Err(Barrier::NoOtherRecord.refusal(object)),
+        (None, _) => {
+            return Err(ServiceError::precondition(
+                "the other patient has more than one record: name the one it goes to in `to`"
+                    .to_owned(),
+            ));
+        }
+    };
+    let last = document
+        .versions
+        .last()
+        .ok_or_else(|| Barrier::Deleted.refusal(object))?;
+    Ok(Checked {
+        from: EhrId(document.ehr_id),
+        object: VoId(object),
+        version: last.version_uid.clone(),
+        lifecycle_state: last.lifecycle_state.clone(),
+        to: EhrId(to),
+        despite,
+    })
+}

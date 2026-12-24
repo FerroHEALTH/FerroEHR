@@ -9,6 +9,7 @@
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::identity_feed::undone::moving::{Barrier, Order};
 use ferroehr::service::demographic::identity_feed::undone::{Review, Side, State, Untold};
 use ferroehr::versioning::committer::with_committer;
 use ihe_iti::pmir::server::notification::Notice;
@@ -248,4 +249,203 @@ async fn a_document_from_another_system_names_it_and_its_subject() {
     let named = version.received_for.as_ref().expect("a subject");
     assert_eq!(named.id, "****0123");
     assert_eq!(named.namespace.as_deref(), Some("lab-1"));
+}
+
+/// Moves `objects` into the other patient's record, as the operator.
+async fn relocate(
+    svc: &FerroEhrService,
+    review: &Review,
+    objects: &[Uuid],
+    even_if_from_a_system: bool,
+) -> Result<Review, ServiceError> {
+    let order = Order {
+        objects,
+        to: None,
+        reason: "theirs",
+        even_if_from_a_system,
+    };
+    Box::pin(with_committer(
+        Some(operator()),
+        svc.undone_merge_move(review.merge.id, order),
+    ))
+    .await
+}
+
+/// The descriptions of the commit audits of every composition in `ehr`, in commit
+/// order, each with its change type.
+async fn audits(db: &testkit::TestDb, ehr: EhrId) -> Vec<(String, String)> {
+    sqlx::query_as(
+        "SELECT a.change_type, COALESCE(a.description ->> 'value', '') \
+         FROM clinical.version v JOIN clinical.commit_audit a ON a.id = v.commit_audit_id \
+         WHERE v.ehr_id = $1 AND v.kind = 'COMPOSITION' ORDER BY v.committed_at, v.sys_version",
+    )
+    .bind(ehr.0)
+    .fetch_all(&db.pool())
+    .await
+    .expect("the audits read")
+}
+
+#[tokio::test]
+async fn a_moved_document_stands_in_the_other_record_and_is_deleted_here() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let written = write(&svc, b.ehr, "of A").await;
+    undo(&svc, &both).await;
+    svc.undone_merges_open().await.expect("they are counted");
+    for known in [a, b] {
+        let about = svc.record_subject(known.ehr).await.expect("the subject");
+        assert!(about.under_review_since.is_some(), "a reader is told");
+    }
+
+    let open = review(&svc).await;
+    assert_eq!(open.documents[0].not_movable, None);
+    let done = relocate(&svc, &open, &[document(&written)], false)
+        .await
+        .expect("it is moved");
+    assert_eq!(done.state, State::Decided);
+    let decided = done.documents[0].decided.as_ref().expect("a decision");
+    assert_eq!(
+        (decided.decision.as_str(), decided.unfinished),
+        ("move", false)
+    );
+    assert_eq!(decided.to_ehr_id, Some(a.ehr.0));
+    let moved = decided.moved_to.clone().expect("the new version");
+    let body = svc
+        .read_composition_raw(a.ehr, object(&moved), None)
+        .await
+        .expect("it reads there")
+        .into_value_response()
+        .expect("a body")
+        .body;
+    assert_eq!(body.pointer("/name/value"), Some(&json!("of A")));
+    assert_eq!(body.pointer("/uid/value"), Some(&json!(moved)));
+    assert_eq!(
+        audits(&db, a.ehr).await,
+        [(
+            "249".to_owned(),
+            format!("Moved after an undone merge from {written}. theirs")
+        )]
+    );
+    let here = audits(&db, b.ehr).await;
+    assert_eq!(
+        here.last(),
+        Some(&(
+            "523".to_owned(),
+            format!("Moved after an undone merge to {moved}. theirs")
+        ))
+    );
+    for known in [a, b] {
+        let about = svc.record_subject(known.ehr).await.expect("the subject");
+        assert_eq!(about.under_review_since, None, "nothing waits any more");
+    }
+    let again = relocate(&svc, &open, &[document(&written)], false).await;
+    assert!(matches!(again, Err(ServiceError::Conflict(_))), "{again:?}");
+}
+
+/// A move that stopped after its copy is finished by the same decision, and makes
+/// no second copy.
+#[tokio::test]
+async fn a_move_that_stopped_is_finished_without_a_second_copy() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let written = write(&svc, b.ehr, "of A").await;
+    undo(&svc, &both).await;
+    let open = review(&svc).await;
+    relocate(&svc, &open, &[document(&written)], false)
+        .await
+        .expect("it is moved");
+    sqlx::query(
+        "UPDATE clinical.undone_merge_decision SET done_at = NULL, moved_to = NULL, \
+         leased_until = NULL",
+    )
+    .execute(&db.pool())
+    .await
+    .expect("the server stopped before it kept what it did");
+    let stopped = review(&svc).await;
+    assert_eq!(stopped.state, State::Open);
+    let decided = stopped.documents[0].decided.as_ref().expect("a decision");
+    assert!(decided.unfinished);
+    let finished = relocate(&svc, &stopped, &[document(&written)], false)
+        .await
+        .expect("it is finished");
+    assert_eq!(finished.state, State::Decided);
+    assert_eq!(audits(&db, a.ehr).await.len(), 1, "one copy");
+    assert_eq!(audits(&db, b.ehr).await.len(), 2, "one deletion");
+}
+
+#[tokio::test]
+async fn what_cannot_be_moved_is_refused_with_why() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let record = both[1].ehr;
+    let before = write(&svc, record, "before").await;
+    merge(&svc, &both).await;
+    let plain = write(&svc, record, "plain").await;
+    revise(&svc, record, &before).await;
+    let mut body = composition("result");
+    body["feeder_audit"] = json!({ "_type": "FEEDER_AUDIT",
+        "originating_system_audit": { "_type": "FEEDER_AUDIT_DETAILS", "system_id": "lab-1" } });
+    let result = svc
+        .create_composition(record, uv(&body, "249", None))
+        .await
+        .expect("the result commits")
+        .version_uid();
+    undo(&svc, &both).await;
+    let open = review(&svc).await;
+    let told = |uid: &str| {
+        open.documents
+            .iter()
+            .find(|d| d.object_id == document(uid))
+            .and_then(|d| d.not_movable.clone())
+    };
+    assert_eq!(told(&plain), None);
+    assert_eq!(told(&before), Some(Barrier::Mixed));
+    let system = "lab-1".to_owned();
+    assert_eq!(
+        told(&result),
+        Some(Barrier::WrittenByAConnectedSystem { system })
+    );
+    // One that cannot be moved stops the order before the first is.
+    for (stopped, named) in [(&before, "mixed"), (&result, "lab-1")] {
+        let refused = relocate(&svc, &open, &[document(&plain), document(stopped)], false).await;
+        let Err(ServiceError::Conflict(refusal)) = refused else {
+            panic!("a refusal: {refused:?}");
+        };
+        assert!(refusal.message.contains(named), "{}", refusal.message);
+    }
+    assert!(audits(&db, both[0].ehr).await.is_empty(), "nothing moved");
+    let forced = relocate(&svc, &open, &[document(&result)], true)
+        .await
+        .expect("a person orders it all the same");
+    let warning = forced
+        .documents
+        .iter()
+        .find(|d| d.object_id == document(&result))
+        .and_then(|d| d.decided.as_ref()?.warning.clone())
+        .expect("what to know of it");
+    assert!(warning.contains("lab-1") && warning.contains("deleted document"));
+
+    merge_again(&svc, &both).await;
+    let refused = relocate(&svc, &open, &[document(&plain)], false).await;
+    let Err(ServiceError::Conflict(refusal)) = refused else {
+        panic!("a refusal: {refused:?}");
+    };
+    assert!(refusal.message.contains("merged-again"));
+}
+
+/// Merges the two once more, under a message id of its own.
+async fn merge_again(svc: &FerroEhrService, [a, b]: &[Known; 2]) {
+    let merging = [
+        Notice::Merged(Box::new(merged(&a.pix, &b.pix))),
+        Notice::Updated(Box::new(national(&b.pix, &["NAT-A", "NAT-B"]))),
+    ];
+    receive(svc, "merge-again", &merging).await;
+    applied(svc).await;
 }

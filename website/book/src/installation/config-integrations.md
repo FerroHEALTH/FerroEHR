@@ -332,6 +332,7 @@ counts the ones that wait. An administrator works it off over the admin API:
 | List the undone merges, those with something to decide first | `GET /admin/pmir/undone-merges` |
 | Read one: every document of either record with a version from that time, by whom and through which system it was written, and the query of the access log that says who read the record then | `GET /admin/pmir/undone-merges/{merge_id}` |
 | Leave documents where they stand, with a reason | `POST /admin/pmir/undone-merges/{merge_id}/decisions` with `{"decision": "leave", "objects": […], "reason": …}` |
+| Move documents into the other patient's record, with a reason | the same with `"decision": "move"`, and `"to": "<ehr_id>"` where that patient has more than one record |
 
 - The time runs from the receipt of the merge until its undoing was applied here.
   A merge found by reading back counts from the last check that found the feed
@@ -342,11 +343,19 @@ counts the ones that wait. An administrator works it off over the admin API:
 - `nothing-written` and `cannot-tell` are two answers. The second says why: a
   patient who had no `PERSON` here, or a record that is not shown to you. Close
   such a review with a decision that names no `objects`.
-- A document that belongs to the other patient is written into their record and
-  then deleted from this one, with the reason in both audits. openEHR names logical
-  deletion for just this: "information about a different patient has been
-  incorrectly committed to a record" (RM Common IM, Logical Deletion). Both
-  histories stay.
+- openEHR has no operation that moves a document. A move writes the latest version
+  into the other patient's record as a new composition, with content, composer,
+  times and `FEEDER_AUDIT` as they were, and then deletes the one here. Logical
+  deletion is meant for this: "information about a different patient has been
+  incorrectly committed to a record, and has to be removed" (RM Common IM, Logical
+  Deletion). Both histories stay, and each audit names the other version, who
+  ordered the move and why. A move that stops half way leaves the document in both
+  records; the review calls it `unfinished`, and the same decision finishes it.
+- A document a connected system wrote is not moved by default
+  (`written-by-a-connected-system`): the system may still correct it and keeps its
+  own link to it, so the move belongs there. The review names the system. With
+  `"even_if_from_a_system": true` you move it all the same. A later correction from
+  that system will then meet a deleted document.
 - A `mixed` document also has a version from before or after that time, so a part of
   it is right where it stands. Do it by hand: commit a version here that holds what
   belongs to this patient, write what belongs to the other patient into their

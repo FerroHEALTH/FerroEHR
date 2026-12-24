@@ -61,6 +61,12 @@ pub struct RecordSubject {
     /// The other EHRs of the subject's `PERSON` the caller may read, in id
     /// order.
     pub other_ehrs: Vec<EhrId>,
+    /// Since when somebody has to decide whose documents of this record are.
+    ///
+    /// A merge of its subject with another person was undone, and what was written
+    /// meanwhile was not looked at yet (#8332). No specification has a mark for it,
+    /// so it is our own, and it names nobody.
+    pub under_review_since: Option<jiff::Timestamp>,
 }
 
 impl fmt::Debug for RecordSubject {
@@ -73,6 +79,7 @@ impl fmt::Debug for RecordSubject {
             .field("card", &self.card)
             .field("archived_at", &self.archived_at)
             .field("other_ehrs", &self.other_ehrs.len())
+            .field("under_review_since", &self.under_review_since)
             .finish()
     }
 }
@@ -98,9 +105,12 @@ impl FerroEhrService {
             .await?
             .remove(&ehr_id)
             .unwrap_or_default();
-        let other_ehrs = match person {
-            Some(person) => self.other_ehrs(person.0, Some(ehr_id)).await?,
-            None => Vec::new(),
+        let (other_ehrs, under_review_since) = match person {
+            Some(person) => (
+                self.other_ehrs(person.0, Some(ehr_id)).await?,
+                self.under_review_since(person.0).await?,
+            ),
+            None => (Vec::new(), None),
         };
         Ok(RecordSubject {
             is_queryable: named.is_queryable,
@@ -110,6 +120,7 @@ impl FerroEhrService {
             card,
             archived_at: archived_at(&self.pool, ehr_id).await?,
             other_ehrs,
+            under_review_since,
         })
     }
 

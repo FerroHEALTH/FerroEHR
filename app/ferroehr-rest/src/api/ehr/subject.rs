@@ -89,6 +89,9 @@ struct Answer {
     /// The other EHRs of the same person the caller may read.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     other_ehrs: Vec<uuid::Uuid>,
+    /// Since when somebody has to decide whose documents of this record are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    under_review_since: Option<String>,
 }
 
 guarded_handler! {
@@ -116,7 +119,12 @@ guarded_handler! {
                                           `other_ehrs` lists the ids of the other EHRs of \
                                           the same person that the caller may read, as \
                                           after a merge at the patient index, and is \
-                                          absent when there is none to tell.",
+                                          absent when there is none to tell. \
+                                          `under_review_since` says since when somebody has \
+                                          to decide whose documents of this record are, \
+                                          after a merge of its subject with another person \
+                                          was undone; it is our own mark, since no \
+                                          specification has one, and names nobody.",
              body = serde_json::Value,
              example = json!({ "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
                  "is_queryable": true, "is_modifiable": true,
@@ -162,5 +170,6 @@ fn answer(ehr_id: uuid::Uuid, about: RecordSubject) -> Answer {
         sex: about.card.sex,
         archived_at: about.archived_at.map(|at| at.to_string()),
         other_ehrs: about.other_ehrs.into_iter().map(|ehr| ehr.0).collect(),
+        under_review_since: about.under_review_since.map(|at| at.to_string()),
     }
 }

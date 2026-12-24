@@ -16,12 +16,17 @@
 //! when the merge was applied. PMIR leaves the Consumer's handling to its
 //! capabilities (PMIR 1.6.0 §2:3.93.4.1.3): our own design.
 
+pub mod moving;
+mod source;
+
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use self::moving::Barrier;
+use self::source::Source;
 use super::body::SubjectRef;
 use super::operator::{REASON_LIMIT, operator};
 use crate::db::acquire::acquire;
@@ -32,7 +37,7 @@ use crate::service::FerroEhrService;
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::error::StorageError;
 use crate::storage::subject_ehrs::ehrs_of_subjects;
-use crate::storage::undone_merge::{WrittenVersion, leave, written};
+use crate::storage::undone_merge::{Decision, WrittenVersion, leave, written};
 use crate::system_log::event::EventActionCode;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 
@@ -130,6 +135,8 @@ pub struct Written {
     pub version_uid: String,
     /// When it was committed.
     pub committed_at: jiff::Timestamp,
+    /// The `VERSION.lifecycle_state` code.
+    pub lifecycle_state: String,
     /// The `AUDIT_DETAILS.change_type` code.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub change_type: Option<String>,
@@ -148,6 +155,17 @@ pub struct Written {
     pub received_for: Option<ReceivedFor>,
 }
 
+impl Written {
+    /// The connected system that wrote it, other than this server `own`: the one its
+    /// `FEEDER_AUDIT` names, or the client that committed it for no person.
+    fn connected_system(&self, own: &str) -> Option<String> {
+        self.originating_system_id
+            .clone()
+            .filter(|system| system != own)
+            .or_else(|| source::client(self.committer.as_ref()?.get()))
+    }
+}
+
 impl std::fmt::Debug for Written {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Written")
@@ -161,7 +179,7 @@ impl std::fmt::Debug for Written {
 /// What a person decided on a document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Decided {
-    /// `leave`.
+    /// `leave` or `move`.
     pub decision: String,
     /// Why.
     pub reason: String,
@@ -169,6 +187,34 @@ pub struct Decided {
     pub by: String,
     /// When.
     pub at: jiff::Timestamp,
+    /// Whether it still has to be carried out: a move that stopped half way, which
+    /// the same decision takes up again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unfinished: bool,
+    /// The EHR a document was moved to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_ehr_id: Option<Uuid>,
+    /// The version it became there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moved_to: Option<String>,
+    /// What to know of a document a connected system wrote and a person moved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+impl From<Decision> for Decided {
+    fn from(decision: Decision) -> Self {
+        Self {
+            decision: decision.decision,
+            reason: decision.reason,
+            by: decision.by,
+            at: decision.at.to_jiff(),
+            unfinished: !decision.done,
+            to_ehr_id: decision.to_ehr_id.map(|ehr_id| ehr_id.0),
+            moved_to: decision.moved_to,
+            warning: decision.despite.as_deref().map(moving::meets_a_deleted_one),
+        }
+    }
 }
 
 /// One document written while the merge stood, with its versions of that time.
@@ -187,9 +233,21 @@ pub struct Document {
     pub mixed: bool,
     /// The versions, oldest first.
     pub versions: Vec<Written>,
+    /// Why it cannot be moved to the other record; absent when it can.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_movable: Option<Barrier>,
     /// What was decided; absent until somebody does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided: Option<Decided>,
+}
+
+impl Document {
+    /// Whether somebody still has to decide on it, or to finish what was decided.
+    fn waits(&self) -> bool {
+        self.decided
+            .as_ref()
+            .is_none_or(|decided| decided.unfinished)
+    }
 }
 
 /// Who closed a review by hand.
@@ -233,6 +291,24 @@ pub struct Review {
     pub truncated: bool,
     /// The two records.
     pub records: Vec<ReviewedRecord>,
+}
+
+impl Review {
+    /// The document `object` of this review.
+    ///
+    /// # Errors
+    /// [`ServiceError::NotFound`] when the review names no such one.
+    fn document(&self, object: Uuid) -> Result<&Document, ServiceError> {
+        self.documents
+            .iter()
+            .find(|document| document.object_id == object)
+            .ok_or_else(|| {
+                ServiceError::not_found(
+                    Missing::VersionedObject,
+                    format!("the review of {} names no document {object}", self.merge.id),
+                )
+            })
+    }
 }
 
 /// A `pmir_merge` row a review is made of.
@@ -343,12 +419,7 @@ impl FerroEhrService {
         reason: &str,
     ) -> Result<Review, ServiceError> {
         let operator = operator()?;
-        let reason = reason.trim();
-        if reason.is_empty() || reason.chars().count() > REASON_LIMIT {
-            return Err(ServiceError::precondition(format!(
-                "a decision needs a reason of 1 to {REASON_LIMIT} characters"
-            )));
-        }
+        let reason = reasoned(reason)?;
         let review = self.undone_merge(id).await?;
         if objects.is_empty() {
             if review.state == State::Open {
@@ -366,6 +437,29 @@ impl FerroEhrService {
         let review = self.undone_merge(id).await?;
         self.keep_review(&review).await?;
         self.undone_merge(id).await
+    }
+
+    /// Since when a merge of the person `person` with another is undone and somebody
+    /// still has to decide what was written meanwhile; `None` when nothing waits.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the store does not answer.
+    pub(in crate::service) async fn under_review_since(
+        &self,
+        person: Uuid,
+    ) -> Result<Option<jiff::Timestamp>, ServiceError> {
+        let mut conn = acquire(&self.demographic_pool).await?;
+        let since: Option<jiff_sqlx::Timestamp> = sqlx::query_scalar(
+            "SELECT min(COALESCE(u.settled_at, u.received_at)) \
+             FROM pmir_merge m JOIN pmir_message u ON u.message_id = m.reverted_by \
+             WHERE m.review IS DISTINCT FROM 'closed' \
+               AND (m.merged_person = $1 OR m.survivor_person = $1)",
+        )
+        .bind(person)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(StorageError::from)?;
+        Ok(since.map(jiff_sqlx::Timestamp::to_jiff))
     }
 
     /// Looks into the undone merges nobody has looked into, as the server itself,
@@ -417,13 +511,15 @@ impl FerroEhrService {
         let most = usize::try_from(VERSIONS).unwrap_or(usize::MAX);
         let truncated = versions.len() > most;
         versions.truncate(most);
-        let documents = documents(versions, &records);
+        let mut documents = documents(versions, &records);
+        self.bar(&row.survivor_pix, &row.merged_pix, &records, &mut documents)
+            .await?;
         let closed = row
             .review_closed_by
             .clone()
             .zip(row.review_reason.clone())
             .map(|(by, reason)| Closed { by, reason });
-        let state = if documents.iter().any(|document| document.decided.is_none()) {
+        let state = if documents.iter().any(Document::waits) {
             State::Open
         } else if !documents.is_empty() || closed.is_some() {
             State::Decided
@@ -523,19 +619,7 @@ impl FerroEhrService {
         let mut tx = conn.begin().await.map_err(StorageError::from)?;
         let mut records = Vec::with_capacity(objects.len());
         for object in objects {
-            let document = review
-                .documents
-                .iter()
-                .find(|document| document.object_id == *object)
-                .ok_or_else(|| {
-                    ServiceError::not_found(
-                        Missing::VersionedObject,
-                        format!(
-                            "the review of {} names no document {object}",
-                            review.merge.id
-                        ),
-                    )
-                })?;
+            let document = review.document(*object)?;
             let (ehr_id, vo_id) = (EhrId(document.ehr_id), VoId(*object));
             if !leave(
                 &mut tx,
@@ -607,6 +691,20 @@ impl FerroEhrService {
     }
 }
 
+/// `reason` without the space around it, when it is one.
+///
+/// # Errors
+/// [`ServiceError::BadRequest`] for an empty or overlong one.
+fn reasoned(reason: &str) -> Result<&str, ServiceError> {
+    let reason = reason.trim();
+    if reason.is_empty() || reason.chars().count() > REASON_LIMIT {
+        return Err(ServiceError::precondition(format!(
+            "a decision needs a reason of 1 to {REASON_LIMIT} characters"
+        )));
+    }
+    Ok(reason)
+}
+
 /// Sets where the review of the merge `id` stands.
 async fn set_review(conn: &mut PgConnection, id: Uuid, stands: &str) -> Result<(), StorageError> {
     sqlx::query("UPDATE pmir_merge SET review = $2 WHERE id = $1 AND review IS DISTINCT FROM $2")
@@ -630,13 +728,14 @@ fn documents(versions: Vec<WrittenVersion>, records: &BTreeMap<EhrId, Side>) -> 
         let written = Written {
             version_uid: object_version_id(version.vo_id, &version.creating_system_id, tree),
             committed_at: version.committed_at.to_jiff(),
+            lifecycle_state: version.lifecycle_state,
             change_type: version.change_type,
             system_id: version.system_id,
             committer: version
                 .committer
                 .and_then(|text| serde_json::value::RawValue::from_string(text).ok()),
             originating_system_id: source.as_ref().and_then(|source| source.system_id.clone()),
-            received_for: source.and_then(|source| source.subject?.named()),
+            received_for: source.and_then(Source::received_for),
         };
         if let Some(document) = documents
             .iter_mut()
@@ -652,116 +751,9 @@ fn documents(versions: Vec<WrittenVersion>, records: &BTreeMap<EhrId, Side>) -> 
             record_of,
             mixed: version.mixed,
             versions: vec![written],
-            decided: version.decided.map(|(decision, reason, by, at)| Decided {
-                decision,
-                reason,
-                by,
-                at: at.to_jiff(),
-            }),
+            not_movable: None,
+            decided: version.decided.map(Decided::from),
         });
     }
     documents
-}
-
-/// The `FEEDER_AUDIT` of a stored body, as far as a review reads it.
-#[derive(Deserialize)]
-struct Fed {
-    feeder_audit: Option<Feeder>,
-}
-
-#[derive(Deserialize)]
-struct Feeder {
-    originating_system_audit: Option<Source>,
-}
-
-/// A `FEEDER_AUDIT_DETAILS` (RM Common IM): the system and whom the data is of.
-#[derive(Deserialize)]
-struct Source {
-    system_id: Option<String>,
-    subject: Option<Proxy>,
-}
-
-/// A `PARTY_PROXY` by its reference or its first identifier.
-#[derive(Deserialize)]
-struct Proxy {
-    external_ref: Option<Reference>,
-    #[serde(default)]
-    identifiers: Vec<Named>,
-}
-
-#[derive(Deserialize)]
-struct Reference {
-    id: Option<Value>,
-    namespace: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Value {
-    value: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Named {
-    id: Option<String>,
-    issuer: Option<String>,
-}
-
-impl Source {
-    /// The originating system of `body`; `None` when it names none.
-    fn read(body: &str) -> Option<Self> {
-        // NOTE: our own design, a stored body is canonical JSON the codec wrote; one that names no
-        // feeder reads as none, which is what the review then says of it.
-        serde_json::from_str::<Fed>(body)
-            .ok()?
-            .feeder_audit?
-            .originating_system_audit
-    }
-}
-
-impl Proxy {
-    /// Whom it names, masked.
-    fn named(self) -> Option<ReceivedFor> {
-        let by_reference = self
-            .external_ref
-            .and_then(|reference| Some((reference.id?.value?, reference.namespace)));
-        let (id, namespace) = by_reference.or_else(|| {
-            self.identifiers
-                .into_iter()
-                .find_map(|named| Some((named.id?, named.issuer)))
-        })?;
-        Some(ReceivedFor {
-            id: crate::privacy::masked(&id),
-            namespace,
-        })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn received(body: &str) -> Option<ReceivedFor> {
-        Source::read(body)?.subject?.named()
-    }
-
-    #[test]
-    fn a_body_names_whom_its_data_was_received_for_masked() {
-        let referenced = r#"{"_type":"COMPOSITION","feeder_audit":{"originating_system_audit":
-            {"system_id":"lab-1","subject":{"_type":"PARTY_IDENTIFIED",
-             "external_ref":{"namespace":"urn:oid:2.999.4","id":{"value":"NAT-000123"}}}}}}"#;
-        assert_eq!(
-            received(referenced),
-            Some(ReceivedFor {
-                id: "****0123".to_owned(),
-                namespace: Some("urn:oid:2.999.4".to_owned()),
-            })
-        );
-        let identified = r#"{"feeder_audit":{"originating_system_audit":{"system_id":"lab-1",
-            "subject":{"identifiers":[{"id":"NAT-000456","issuer":"lab"}]}}}}"#;
-        assert_eq!(
-            received(identified).map(|named| named.id).as_deref(),
-            Some("****0456")
-        );
-        assert_eq!(received(r#"{"_type":"COMPOSITION"}"#), None);
-    }
 }

@@ -6,8 +6,8 @@
 //! **our own extension** (#8332).
 //!
 //! Undoing a merge at the patient index moves no document, since FerroEHR cannot
-//! know whose one is. A document is left where it stands by a decision with its
-//! reason. PMIR leaves the Consumer's handling to its capabilities (PMIR 1.6.0
+//! know whose one is. A document is left where it stands, or moved into the other
+//! patient's record, by a decision with its reason. PMIR leaves the Consumer's handling to its capabilities (PMIR 1.6.0
 //! §2:3.93.4.1.3), and no openEHR ITS-REST operation governs these routes.
 
 #![expect(
@@ -26,8 +26,9 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use ferroehr::service::demographic::identity_feed::undone::Review;
+use ferroehr::service::demographic::identity_feed::undone::moving::Order;
 
-use super::body::{AdminRefusal, required_str};
+use super::body::{AdminRefusal, optional_str, required_str};
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;
@@ -99,9 +100,10 @@ guarded_handler! {
                                           version from before or after that time. Each \
                                           version names its commit audit, and the system \
                                           and subject its `FEEDER_AUDIT` states, the \
-                                          subject's id masked. `truncated` says that there \
-                                          are more versions than one answer names: decide \
-                                          on these and read again.",
+                                          subject's id masked. `not_movable` says why a \
+                                          document cannot be moved. `truncated` says that \
+                                          there are more versions than one answer names: \
+                                          decide on these and read again.",
              body = serde_json::Value),
             (status = 400, description = "`merge_id` is not a UUID.", body = serde_json::Value),
             (status = 404, description = "No such undone merge.", body = serde_json::Value),
@@ -120,11 +122,17 @@ guarded_handler! {
         post, path = "/admin/pmir/undone-merges/{merge_id}/decisions", tag = "admin-identifiers",
         params(("merge_id" = String, Path, description = "The undone merge's id.")),
         request_body(content = serde_json::Value,
-                     description = "`{ \"decision\": \"leave\", \"objects\": [...], \
-                                    \"reason\": … }`: the documents stay where they stand. \
-                                    With no `objects` it closes a review that has no \
-                                    document left to decide on. The reason is 1 to 1000 \
-                                    characters and names no identifier.",
+                     description = "`{ \"decision\": …, \"objects\": [...], \"reason\": … }`: \
+                                    `leave` keeps the documents where they stand, and \
+                                    with no `objects` closes a review that has no \
+                                    document left to decide on. `move` copies the \
+                                    latest version of each into the other patient's \
+                                    record and then deletes it here. `to` names the EHR \
+                                    where that patient has more than one, and \
+                                    `\"even_if_from_a_system\": true` moves a document a \
+                                    connected system wrote and may still correct. The \
+                                    reason is 1 to 1000 characters and names no \
+                                    identifier.",
                      example = json!({
                          "decision": "leave",
                          "objects": ["0d6c7f1e-3b7a-4c2e-9f61-2a8e5d4c3b21"],
@@ -134,15 +142,19 @@ guarded_handler! {
             (status = 200, description = "The review as it stands after the decision, as \
                                           its read answers it.",
              body = serde_json::Value),
-            (status = 400, description = "`merge_id` is not a UUID, the decision is not `leave`, `objects` is no \
-                                          list of ids, or the reason is missing, empty or \
-                                          longer than 1000 characters.",
+            (status = 400, description = "`merge_id` is not a UUID, the decision is neither \
+                                          `leave` nor `move`, `objects` is no list of \
+                                          ids, `to` is no record of the other patient, \
+                                          or the reason is missing, empty or longer than \
+                                          1000 characters.",
              body = serde_json::Value),
             (status = 404, description = "No such undone merge, or the review names no \
                                           such document.",
              body = serde_json::Value),
-            (status = 409, description = "Somebody has decided on one of them already, or \
-                                          the review still has documents to decide on.",
+            (status = 409, description = "Somebody has decided on one of them already, one \
+                                          cannot be moved, named by the code its \
+                                          `not_movable` carries, or the review still has \
+                                          documents to decide on.",
              body = serde_json::Value),
             (status = 415, description = "The body is not `application/json`.",
              body = serde_json::Value),
@@ -173,20 +185,48 @@ async fn decide(state: AppState, parts: RequestParts) -> Result<Response, RestEr
     let merge_id = merge_id(&parts)?;
     let body = negotiate::decode::json_value(&parts.headers, &parts.body)?;
     let decision = required_str(&body, "decision")?;
-    if decision != "leave" {
-        return Err(
-            ApiError::BadRequest(format!("`decision` must be `leave`, got {decision:?}")).into(),
-        );
-    }
     let objects = objects(&body)?;
     let reason = required_str(&body, "reason")?;
-    let review = Box::pin(
-        state
-            .backend()
-            .undone_merge_leave(merge_id, &objects, reason),
-    )
-    .await?;
+    let backend = state.backend();
+    let review = match decision {
+        "leave" => Box::pin(backend.undone_merge_leave(merge_id, &objects, reason)).await?,
+        "move" => {
+            let order = Order {
+                objects: &objects,
+                to: target(&body)?,
+                reason,
+                even_if_from_a_system: flag(&body, "even_if_from_a_system")?,
+            };
+            Box::pin(backend.undone_merge_move(merge_id, order)).await?
+        }
+        other => {
+            return Err(ApiError::BadRequest(format!(
+                "`decision` must be `leave` or `move`, got {other:?}"
+            ))
+            .into());
+        }
+    };
     Ok(answered(&parts, &review))
+}
+
+/// The EHR a move names, when it names one.
+fn target(body: &serde_json::Value) -> Result<Option<Uuid>, RestError> {
+    optional_str(body, "to")?
+        .map(|to| {
+            to.parse().map_err(|_unparsable| {
+                RestError::from(ApiError::BadRequest("`to` is not an EHR id".to_owned()))
+            })
+        })
+        .transpose()
+}
+
+/// The boolean member `name`, `false` when it is absent.
+fn flag(body: &serde_json::Value, name: &str) -> Result<bool, RestError> {
+    match body.get(name) {
+        None | Some(serde_json::Value::Null) => Ok(false),
+        Some(serde_json::Value::Bool(set)) => Ok(*set),
+        Some(_) => Err(ApiError::BadRequest(format!("`{name}` must be true or false")).into()),
+    }
 }
 
 /// `review` as an answer that is recorded as a read of each EHR it names a
