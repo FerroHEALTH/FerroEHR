@@ -9,6 +9,10 @@
 //! §Level Removal never appear as segments. Leaves emit per the
 //! `master05-rm_mapping.adoc` tables; in-context metadata with a `ctx/` key emits
 //! once as `ctx/…` (master06), and `category`, which has none, as a path key.
+//!
+//! Content the template has no path for refuses the document
+//! ([`FlatError::ContentWithoutPath`]): a client that writes such a document
+//! back would take that content out of the record.
 
 #![expect(
     clippy::disallowed_types,
@@ -26,6 +30,7 @@ use serde_json::Value;
 
 use crate::flat::error::FlatError;
 use crate::flat::instance::{Instance, at};
+use crate::flat::left_out::{Extent, Reached};
 use crate::flat::map;
 use crate::flat::rmpath;
 use crate::flat::sim::{SimDocument, SimNode};
@@ -37,7 +42,8 @@ use crate::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 /// `wt`. The result serializes to either wire variant via [`crate::flat::sim`].
 ///
 /// # Errors
-/// [`FlatError::Conversion`] if `composition` is not a JSON object.
+/// [`FlatError::Conversion`] if `composition` is not a JSON object, and
+/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches.
 pub fn flatten_composition(
     composition: &Value,
     wt: &WebTemplate,
@@ -47,35 +53,67 @@ pub fn flatten_composition(
             "composition must be a JSON object".to_owned(),
         ));
     }
-    Ok(flatten_instance(composition, wt))
+    whole(flatten_instance(composition, wt), wt)
 }
 
 /// Flatten a typed composition into the simplified tree, driven by `wt`,
 /// reading the RM through the reflective accessor with no canonical-JSON
 /// value in between (#6003).
-#[must_use]
-pub fn flatten_typed(composition: &Composition, wt: &WebTemplate) -> SimDocument {
-    flatten_instance(view(as_rm_object(composition)), wt)
+///
+/// # Errors
+/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches.
+pub fn flatten_typed(
+    composition: &Composition,
+    wt: &WebTemplate,
+) -> Result<SimDocument, FlatError> {
+    whole(flatten_instance(view(as_rm_object(composition)), wt), wt)
+}
+
+/// What a walk made of a composition: the document, and the RM path of the
+/// first content it has no place for.
+pub(crate) type Flattened = (SimDocument, Option<String>);
+
+/// The document of a walk that left nothing out.
+///
+/// # Errors
+/// [`FlatError::ContentWithoutPath`] naming what it left out.
+fn whole((doc, left_out): Flattened, wt: &WebTemplate) -> Result<SimDocument, FlatError> {
+    match left_out {
+        None => Ok(doc),
+        Some(path) => Err(FlatError::ContentWithoutPath {
+            path,
+            template_id: wt.template_id.clone(),
+        }),
+    }
 }
 
 /// The walk both flatteners share.
-fn flatten_instance<'a, I: Instance<'a>>(composition: I, wt: &'a WebTemplate) -> SimDocument {
+pub(crate) fn flatten_instance<'a, I: Instance<'a>>(
+    composition: I,
+    wt: &'a WebTemplate,
+) -> Flattened {
     let mut doc = SimNode::default();
+    let mut reached = Reached::default();
     match &wt.archetype_refs {
-        Some(refs) => fill(Mapped::Node(composition, refs), wt, &mut doc),
-        None => fill(composition, wt, &mut doc),
+        Some(refs) => fill(Mapped::Node(composition, refs), wt, &mut doc, &mut reached),
+        None => fill(composition, wt, &mut doc, &mut reached),
     }
     doc.prune_empty();
-    doc
+    (doc, reached.left_out(composition))
 }
 
 /// Emit the `ctx/` keys and the template walk of `composition` into `doc`.
-fn fill<'a, I: Instance<'a>>(composition: I, wt: &WebTemplate, doc: &mut SimNode) {
+fn fill<'a, I: Instance<'a>>(
+    composition: I,
+    wt: &WebTemplate,
+    doc: &mut SimNode,
+    reached: &mut Reached<'a>,
+) {
     let ctx = doc.occurrence_mut("ctx", None);
     crate::flat::ctx_emit::emit(composition, ctx);
     let scheme_in_ctx = ctx.children.contains_key("id_scheme");
     let root = doc.occurrence_mut(&wt.tree.id, None);
-    walk(&wt.tree, composition, root);
+    walk(&wt.tree, composition, root, reached);
     match composition.attr("composer") {
         Some(composer) if !map::parties::ref_type_survives(composer, "PERSON") => {
             if let Some(raw) = composer.to_raw() {
@@ -146,14 +184,24 @@ fn is_default_entry_context<'a, I: Instance<'a>>(child: &WebTemplateNode, rm: I)
     }
 }
 
-fn walk<'a, I: Instance<'a>>(node: &WebTemplateNode, rm: I, out: &mut SimNode) {
+fn walk<'a, I: Instance<'a>>(
+    node: &WebTemplateNode,
+    rm: I,
+    out: &mut SimNode,
+    reached: &mut Reached<'a>,
+) {
     if node.has_input() {
         // A value not conforming to the declared leaf type is embedded as `|raw`
         // (master04 §Raw canonical JSON).
         if !leaf_type_conforms(rm, &node.rm_type) {
             out.raw = rm.to_raw();
+            // A value `|raw` cannot carry either is left out, and said to be.
+            if out.raw.is_some() {
+                reached.mark(rm, Extent::Whole);
+            }
             return;
         }
+        reached.mark(rm, Extent::Whole);
         let list_open = node.inputs.iter().find_map(|i| i.list_open);
         map::emit::emit_leaf(rm, &node.rm_type, list_open, out);
         // Value-level `_` RM attributes of the leaf value itself
@@ -161,6 +209,7 @@ fn walk<'a, I: Instance<'a>>(node: &WebTemplateNode, rm: I, out: &mut SimNode) {
         map::emit::emit_rm_attrs(rm, base_name(&node.rm_type), out);
         return;
     }
+    reached.mark(rm, Extent::Node);
     // Container-level `_` RM attribute families (`master05` per-class
     // tables: `_uid`, `_link:i`, `_feeder_audit`, `_work_flow_id`, …).
     map::emit::emit_rm_attrs(rm, base_name(&node.rm_type), out);
@@ -178,7 +227,8 @@ fn walk<'a, I: Instance<'a>>(node: &WebTemplateNode, rm: I, out: &mut SimNode) {
         );
         if !covered_by_ctx(node, child) && !direct {
             let claimed = claimed.get(index).map_or_default(Vec::as_slice);
-            walk_child(node, index, child, rm, out, (&names, claimed));
+            let target = (&mut *out, &mut *reached);
+            walk_child(node, index, child, rm, target, (&names, claimed));
         }
     }
     emit_direct_rm_paths(node, rm, out);
@@ -223,7 +273,7 @@ fn walk_child<'a, I: Instance<'a>>(
     index: usize,
     child: &WebTemplateNode,
     rm: I,
-    out: &mut SimNode,
+    (out, reached): (&mut SimNode, &mut Reached<'a>),
     names: NameRules<'_>,
 ) {
     let rel = rmpath::child_segments(node, index, child);
@@ -251,10 +301,11 @@ fn walk_child<'a, I: Instance<'a>>(
         }
         let slot = out.place_mut(&child.id, u32::try_from(i).unwrap_or(u32::MAX));
         if let Some(value) = occurrence.value {
-            walk(child, value, slot);
+            walk(child, value, slot, reached);
         }
         // The wrapping ELEMENT's `_` attribute family (`master05 §ELEMENT`).
         if let Some(element) = occurrence.element {
+            reached.mark(element, Extent::Node);
             map::emit::emit_rm_attrs(element, "ELEMENT", slot);
         }
     }

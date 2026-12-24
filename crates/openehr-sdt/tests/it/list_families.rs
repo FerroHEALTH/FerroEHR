@@ -291,10 +291,12 @@ pub(super) fn round_trips(
     document: &Composition,
     template: &WebTemplate,
 ) -> [(&'static str, Value); 2] {
-    let flat = rm_from_flat(&rm_to_flat(document, template), template, NOW)
-        .expect("the FLAT form reads back");
-    let structured = rm_from_structured(&rm_to_structured(document, template), template, NOW)
-        .expect("the STRUCTURED form reads back");
+    let flat = rm_to_flat(document, template).expect("the FLAT form holds it all");
+    let flat = rm_from_flat(&flat, template, NOW).expect("the FLAT form reads back");
+    let structured =
+        rm_to_structured(document, template).expect("the STRUCTURED form holds it all");
+    let structured =
+        rm_from_structured(&structured, template, NOW).expect("the STRUCTURED form reads back");
     [
         ("FLAT", openehr_its::json::to_canonical_value(&flat)),
         (

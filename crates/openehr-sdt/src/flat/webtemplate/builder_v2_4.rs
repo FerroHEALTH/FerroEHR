@@ -330,7 +330,10 @@ fn create_node(
     node.max = max;
 
     let code = if archetyped { object_node_id(co) } else { "" };
-    if !code.is_empty() {
+    if !code.is_empty() && shape::is_named_by_attribute(&node.rm_type, owner_is_single(owner)) {
+        node.name_code = Some(code.to_owned());
+        node.term_bindings = term_bindings_of(name_term, code);
+    } else if !code.is_empty() {
         // The introducing artefact's scope first (AOM2 master03 §Validity Rules).
         node.name = rubric_text(name_term, code, &ctx.default_language)
             .or_else(|| rubric_text(parent_term, code, &ctx.default_language));
@@ -347,6 +350,11 @@ fn create_node(
         node.term_bindings = term_bindings_of(name_term, code);
     }
     node
+}
+
+/// Whether `owner` is a single-valued attribute; a root has none.
+fn owner_is_single(owner: Option<&CAttribute>) -> bool {
+    owner.is_some_and(|attr| !attr.is_multiple)
 }
 
 /// Builds the child nodes of one AOM2 constraint attribute into `children`.

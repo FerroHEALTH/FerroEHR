@@ -1164,7 +1164,7 @@ fn group_occurrences(members: &[&WebTemplateNode]) -> (i32, i32) {
 /// Whether an RM type inherits `LOCATABLE` ([`openehr_rm::v1_2::model::is_a`]),
 /// generic arguments stripped. An unknown type counts as `LOCATABLE`, keeping
 /// matching strict.
-fn is_locatable(rm_type: &str) -> bool {
+pub(crate) fn is_locatable(rm_type: &str) -> bool {
     let base = rm_type.split('<').next().unwrap_or(rm_type).trim();
     openehr_rm::v1_2::model::class(base).is_none()
         || openehr_rm::v1_2::model::is_a(base, "LOCATABLE")

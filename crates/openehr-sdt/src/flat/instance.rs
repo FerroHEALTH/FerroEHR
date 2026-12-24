@@ -30,6 +30,9 @@ pub(crate) trait Instance<'a>: Copy {
     fn is_present(self, name: &str) -> bool;
     /// Whether this is an RM object (not a primitive).
     fn is_object(self) -> bool;
+    /// Where this object stands in memory, with its class; `None` for a
+    /// primitive.
+    fn identity(self) -> Option<(usize, &'a str)>;
     /// This value as a string.
     fn as_str(self) -> Option<&'a str>;
     /// This value as a number.
@@ -111,6 +114,14 @@ impl<'a> Instance<'a> for &'a Value {
     fn is_object(self) -> bool {
         Value::is_object(self)
     }
+    fn identity(self) -> Option<(usize, &'a str)> {
+        Value::is_object(self).then(|| {
+            (
+                std::ptr::from_ref(self).addr(),
+                Instance::rm_type(self).unwrap_or_default(),
+            )
+        })
+    }
     fn as_str(self) -> Option<&'a str> {
         Value::as_str(self)
     }
@@ -183,6 +194,12 @@ impl<'a> Instance<'a> for RmRef<'a> {
     }
     fn is_object(self) -> bool {
         matches!(self, RmRef::Object(_))
+    }
+    fn identity(self) -> Option<(usize, &'a str)> {
+        match self {
+            RmRef::Object(o) => Some((std::ptr::from_ref(o).addr(), o.rm_type())),
+            _ => None,
+        }
     }
     fn as_str(self) -> Option<&'a str> {
         match self {

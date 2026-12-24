@@ -30,11 +30,13 @@ pub mod form;
 pub(crate) mod identity;
 pub(crate) mod instance;
 mod instant;
+mod left_out;
 pub(crate) mod map;
 pub mod navigate;
 #[cfg(test)]
 mod parity;
 pub mod path;
+mod places;
 mod refs;
 pub(crate) mod rmpath;
 pub mod sim;
