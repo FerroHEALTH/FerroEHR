@@ -4,6 +4,9 @@
 //! HTTP dispatch for the RESTful-ATNA **ITI-81** retrieval,
 //! `GET /fhir/r4/AuditEvent`, over the local Audit Record Repository.
 //!
+//! The same search is served by `POST /fhir/r4/AuditEvent/_search` (FHIR R4
+//! `http.html#search`).
+//!
 //! No openEHR spec governs this — our own extension, excluded from the
 //! ITS-REST drift check. The route realizes IHE ITI TF-2 transaction ITI-81
 //! (Retrieve ATNA Audit Event). FHIR R4 resource mapping is not served here.
@@ -12,6 +15,8 @@
 //! an `OperationOutcome` when it is off. Every error on this surface is a FHIR
 //! `OperationOutcome` rather than problem details: this is a FHIR
 //! boundary.
+
+use std::borrow::Cow;
 
 use axum::Json;
 use axum::response::{IntoResponse, Response};
@@ -46,6 +51,7 @@ const FHIR_JSON: &str = "application/fhir+json";
 pub(crate) fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(audit_event_search))
+        .routes(routes!(audit_event_search_form))
         .routes(routes!(audit_event_read))
 }
 
@@ -86,12 +92,87 @@ guarded_handler! {
             (status = 404, description = "The local audit record repository is disabled (OperationOutcome). With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).", content_type = "application/fhir+json")
         )
     )]
-    audit_event_search => |state, parts| async move { Ok(audit_search(&state, &parts).await) }
+    audit_event_search => |state, parts| async move {
+        Ok(audit_search(&state, Ok(parts.query.as_deref().unwrap_or_default().into())).await)
+    }
 }
 
-/// `GET /fhir/r4/AuditEvent` — the ITI-81 retrieval over the local Audit
-/// Record Repository.
-async fn audit_search(state: &AppState, parts: &RequestParts) -> Response {
+guarded_handler! {
+    /// The audit search by `POST` (`POST /fhir/r4/AuditEvent/_search`): the
+    /// search of `GET /fhir/r4/AuditEvent`, with its parameters in the body, so
+    /// that a patient does not stand in the request line. A parameter in the
+    /// address has the same meaning as one in the body, and one in both is
+    /// repeated. The access rules, the answer, the refusals and the access
+    /// record are those of the `GET`.
+    ///
+    /// The `self` and `next` links of the Bundle express the search as an
+    /// address, so they carry its parameters. Page a search by `POST` with
+    /// `_offset` in the body, and the patient stays out of the request line.
+    ///
+    /// OUR OWN EXTENSION as far as openEHR is concerned: no openEHR spec governs
+    /// this. IHE ITI-81 names the `GET` alone (`RESTful` ATNA §3.81.4.1.2); the
+    /// `POST` is FHIR R4's, whose servers that support search "SHALL also
+    /// support a POST based search" (`http.html#search`).
+    #[utoipa::path(
+        post, path = "/fhir/r4/AuditEvent/_search", tag = "audit",
+        request_body(
+            content = String,
+            content_type = "application/x-www-form-urlencoded",
+            description = "The search parameters of `GET /fhir/r4/AuditEvent`, form-encoded. At least one `date` is required, here or in the address.",
+            example = "date=ge2026-07-01&patient=patient-42"
+        ),
+        responses(
+            (status = 200, description = "A FHIR searchset Bundle of AuditEvent resources.", content_type = "application/fhir+json"),
+            (status = 400, description = "No `date`, a malformed search parameter or body (`invalid`), or a parameter the local store cannot apply (`not-supported`), as an OperationOutcome.", content_type = "application/fhir+json"),
+            (status = 403, description = "Caller lacks the admin role, or holds only a `read_subject_audit` grant and named no `patient` (OperationOutcome).", content_type = "application/fhir+json"),
+            (status = 404, description = "The local audit record repository is disabled (OperationOutcome). With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).", content_type = "application/fhir+json"),
+            (status = 415, description = "The body is not `application/x-www-form-urlencoded` (OperationOutcome).", content_type = "application/fhir+json")
+        )
+    )]
+    audit_event_search_form as "audit_event_search" => |state, parts| async move {
+        Ok(audit_search(&state, posted_query(&parts)).await)
+    }
+}
+
+/// The media type of a search sent by `POST` (FHIR R4 `http.html#search`).
+const FORM: &str = "application/x-www-form-urlencoded";
+
+/// The query of a search sent by `POST`: the parameters of the address, then
+/// those of the body.
+///
+/// NOTE: FHIR R4 `http.html#search`, a parameter has "the same meaning in either place", and
+/// one in both places "is the same as repeating" it.
+fn posted_query(parts: &RequestParts) -> Result<Cow<'_, str>, Refused> {
+    let address = parts.query.as_deref().unwrap_or_default();
+    if parts.body.is_empty() {
+        return Ok(address.into());
+    }
+    let form = parts
+        .headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|media| media.trim().eq_ignore_ascii_case(FORM));
+    if !form {
+        return Err(Refused::MediaType);
+    }
+    // NOTE: WHATWG URL §application/x-www-form-urlencoded serializing writes ASCII without spaces
+    // or controls, so the query it gives is also the address the Bundle's links name.
+    let body = std::str::from_utf8(&parts.body)
+        .ok()
+        .filter(|body| body.bytes().all(|b| b.is_ascii_graphic() && b != b'#'))
+        .ok_or_else(|| Refused::Invalid(format!("the body is not {FORM}")))?;
+    Ok(if address.is_empty() {
+        body.into()
+    } else {
+        format!("{address}&{body}").into()
+    })
+}
+
+/// The ITI-81 retrieval over the local Audit Record Repository, by the
+/// `query` of a `GET` or a `POST`; one that cannot be read is refused once the
+/// caller may read the log.
+async fn audit_search(state: &AppState, query: Result<Cow<'_, str>, Refused>) -> Response {
     // Gate 1, and it must stay FIRST: authorization precedes availability, or the
     // resource's state becomes a side channel for a caller who may not read this
     // surface at all (#2070). The trail is the node's security-surveillance
@@ -117,8 +198,18 @@ async fn audit_search(state: &AppState, parts: &RequestParts) -> Response {
         );
     }
 
-    let filter = match audit_filter(parts.query.as_deref()) {
-        Ok(filter) => filter,
+    let (query, filter) = match query.and_then(|query| {
+        let filter = audit_filter(&query)?;
+        Ok((query, filter))
+    }) {
+        Ok(read) => read,
+        Err(Refused::MediaType) => {
+            return operation_outcome(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                IssueType::NotSupported,
+                &format!("a search by POST carries its parameters as {FORM}"),
+            );
+        }
         Err(Refused::Invalid(message)) => {
             return operation_outcome(StatusCode::BAD_REQUEST, IssueType::Invalid, &message);
         }
@@ -138,8 +229,7 @@ async fn audit_search(state: &AppState, parts: &RequestParts) -> Response {
     }
     match searched(state, subject_scoped, &filter.store).await {
         Ok(page) => {
-            let query = parts.query.as_deref().unwrap_or_default();
-            let (mut resp, result_count) = page_response(&filter, query, page);
+            let (mut resp, result_count) = page_response(&filter, &query, page);
             // Reading a person's access log is itself an access about that
             // person: the record of this call names whose log was read and how
             // many records it served, and it writes an access-log entry naming
@@ -153,7 +243,7 @@ async fn audit_search(state: &AppState, parts: &RequestParts) -> Response {
                     domain: Some(ferroehr::system_log::event::AccessDomain::System),
                     query: Some(ferroehr::system_log::event::QueryNaming::of(
                         ferroehr::access_log::entry::LOG_SEARCH,
-                        query,
+                        &query,
                         None,
                     )),
                     entry: ferroehr::system_log::event::EntryScope::LogRead,
@@ -314,6 +404,8 @@ async fn searched(
 
 /// Why a query is refused.
 enum Refused {
+    /// The body of a `POST` is no form.
+    MediaType,
     /// The query does not read (`invalid`).
     Invalid(String),
     /// The query asks for a criterion the local store does not apply
@@ -345,8 +437,7 @@ const ACTION_SYSTEM: &str = "http://hl7.org/fhir/audit-event-action";
 /// §3.81.4.1.2.1), a modifier, and a value outside its form. A `date` value
 /// with no time is read in UTC, the zone the store records in (FHIR R4 Search
 /// §3.1.1.4.7 has a server assume its own zone).
-fn audit_filter(query: Option<&str>) -> Result<Filter, Refused> {
-    let raw = query.unwrap_or_default();
+fn audit_filter(raw: &str) -> Result<Filter, Refused> {
     let query = Query::parse(raw)
         .map_err(|e| Refused::Invalid(ferroehr::error::ErrorChain::new(&e).to_string()))?;
     let mut store = ferroehr::system_log::store::AuditSearchFilter {

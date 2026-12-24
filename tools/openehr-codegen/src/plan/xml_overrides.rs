@@ -395,3 +395,22 @@ pub(crate) fn xml_value_wrapped(spec: &str, wire_name: &str) -> Option<&'static 
         .find(|e| e.spec == spec && e.wire_name == wire_name)
         .map(|e| e.citation)
 }
+
+/// The element name the published schema gives the attribute `wire_name` of
+/// `spec`, where it differs from the RM's. A reader takes both.
+///
+/// The names are those of ITS-XML 1.0.2 (`Content.xsd` for `ENTRY`,
+/// `Extract.xsd` for the rest), and a payload conforms to the published XSDs
+/// (ITS-REST `docs/overview/Resources.md` §XML Format).
+pub(crate) fn xml_schema_spelling(spec: &str, wire_name: &str) -> Option<&'static str> {
+    match (spec, wire_name) {
+        (
+            "ACTION" | "ADMIN_ENTRY" | "EVALUATION" | "INSTRUCTION" | "OBSERVATION",
+            "workflow_id",
+        ) => Some("work_flow_id"),
+        ("EXTRACT_SPEC", "include_multimedia") => Some("includes_multimedia"),
+        ("EXTRACT_VERSION_SPEC", "include_revision_history") => Some("includes_revision_history"),
+        ("EXTRACT_VERSION_SPEC", "include_data") => Some("includes_data"),
+        _ => None,
+    }
+}

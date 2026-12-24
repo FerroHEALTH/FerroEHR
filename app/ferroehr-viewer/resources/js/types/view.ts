@@ -127,6 +127,12 @@ export type Reading = {
     status: string | null;
     units: string | null;
     second: string | null;
+    /** How the value lies to its magnitude, `<` for below it; null is the point. */
+    bound: string | null;
+    secondBound: string | null;
+    /** The decimals the value was stated with, null when the record does not say. */
+    precision: number | null;
+    secondPrecision: number | null;
 };
 
 /** A composition a legal mark's dialog offers (`views::marks::Choice`). */
@@ -156,6 +162,16 @@ export type TemplateRow = {
     adl: Adl;
     archetypes: number | null;
     compositions: number | null;
+    uploaded: string;
+};
+
+/** One archetype of the archetype list, which is also an archetype's header (`views::archetypes::Row`). */
+export type ArchetypeRow = {
+    id: string;
+    concept: string | null;
+    adl: Adl;
+    templates: number;
+    lifecycle: string | null;
     uploaded: string;
 };
 

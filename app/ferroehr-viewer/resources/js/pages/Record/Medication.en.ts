@@ -8,6 +8,7 @@ export const medication = {
     caption: 'The medication orders of this record',
     medication: 'Medication',
     directions: 'Dose and timing',
+    noDirections: 'Not given as text',
     route: 'Route',
     period: 'Period',
     prescriber: 'Prescriber',

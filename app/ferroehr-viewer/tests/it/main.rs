@@ -14,6 +14,10 @@ mod access;
 #[cfg(test)]
 mod access_log;
 #[cfg(test)]
+mod access_policy;
+#[cfg(test)]
+mod access_policy_edit;
+#[cfg(test)]
 mod access_review;
 #[cfg(test)]
 mod access_settings;
@@ -24,7 +28,13 @@ mod amend;
 #[cfg(test)]
 mod aql;
 #[cfg(test)]
+mod archetype_upload;
+#[cfg(test)]
+mod archetypes;
+#[cfg(test)]
 mod audit;
+#[cfg(test)]
+mod audit_record;
 #[cfg(test)]
 mod build;
 #[cfg(test)]
@@ -68,6 +78,7 @@ mod marks;
 mod parties;
 #[cfg(test)]
 mod party;
+#[cfg(test)]
 mod party_form;
 #[cfg(test)]
 mod patients;
@@ -104,4 +115,8 @@ mod template;
 #[cfg(test)]
 mod template_compositions;
 #[cfg(test)]
+mod template_upload;
+#[cfg(test)]
 mod templates;
+#[cfg(test)]
+mod value_set;

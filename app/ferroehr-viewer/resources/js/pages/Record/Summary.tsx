@@ -91,9 +91,7 @@ function Rail({
     return (
         <Card>
             <CardHeader>
-                <CardTitle>
-                    <h2>{title}</h2>
-                </CardTitle>
+                <CardTitle>{title}</CardTitle>
                 {line ? <CardDescription>{line}</CardDescription> : null}
                 {all ? (
                     <CardAction>
@@ -170,6 +168,7 @@ export default function RecordSummary({
                 details: row.onset ? [onset(row.onset)] : [],
             })),
     );
+    const { noDirections } = useViewerMessages().medication;
     const medication = mapPart(summary.medication, (rows) =>
         rows
             .filter((order) => isActiveOrder(order, now))
@@ -177,7 +176,9 @@ export default function RecordSummary({
             .map((row) => ({
                 composition: row.composition,
                 title: row.medication,
-                details: [row.directions, row.route].filter((detail): detail is string => detail !== null),
+                details: [row.directions ?? noDirections, row.route].filter(
+                    (detail): detail is string => detail !== null,
+                ),
             })),
     );
     return (
@@ -198,9 +199,7 @@ export default function RecordSummary({
                         />
                         <Card className="min-w-0">
                             <CardHeader>
-                                <CardTitle>
-                                    <h2>{t.recent}</h2>
-                                </CardTitle>
+                                <CardTitle>{t.recent}</CardTitle>
                                 {record.state === 'read' ? (
                                     <CardAction>
                                         <Link

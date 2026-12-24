@@ -12,7 +12,7 @@ resolver = "3"
 members = ["crates/*", "app/*", "tools/*"]
 
 [workspace.package]
-version = "6.0.0-rc14"
+version = "6.0.0-rc15"
 edition = "2024"
 rust-version = "1.99"
 license = "BUSL-1.1"
@@ -301,7 +301,7 @@ ferrohealth-usage-report = { version = "=0.10.0", features = ["telemetry"] }
 # by a caret range (The Cargo Book, "Specifying Dependencies"). `smart` builds
 # its client from ferrohealth-smart's outbound client, and `r4b` the one wire
 # release the terminology client speaks.
-ferrobridge-term = { version = "0.38.0", default-features = false, features = ["r4b", "smart"] }
+ferrobridge-term = { version = "0.39.0", default-features = false, features = ["r4b", "smart"] }
 
 # ── Audit (FerroAUDIT, the family's shared audit library) ─────────────────────
 # The same Licensor's code, MIT OR Apache-2.0 from 0.48.1, pinned exactly as
@@ -313,8 +313,8 @@ ferrobridge-term = { version = "0.38.0", default-features = false, features = ["
 # retention floor, and with `witness` the client side of the external
 # checkpoint witness), and `ihe-atna`'s `retrieve` reads the ITI-81 query and
 # writes its searchset Bundle. Features are chosen per member.
-ihe-atna = { version = "=0.50.0", default-features = false }
-ehds-logging = { version = "=0.50.0", default-features = false }
+ihe-atna = { version = "=0.50.1", default-features = false }
+ehds-logging = { version = "=0.50.1", default-features = false }
 # The generated FHIR R4 model `ihe-atna` builds on, at the version it requires:
 # the CDR's ITI-81 page holds each typed BALP `AuditEvent`, and the viewer reads
 # the searchset, each `AuditEvent` and a refusal's `OperationOutcome` through it. `r4-resources` compiles R4's resources alone;
@@ -344,6 +344,10 @@ secrecy = "0.10"                   # wrap secrets, avoid logging
 # ── TLS / crypto foundations ─────────────────────────────────────────────────
 rustls = "0.23"
 tokio-rustls = "0.26"
+# The client certificate's expiry on the audit delivery view (#7882); already
+# in the tree through `ferrohealth-server`'s revocation check. Verified on
+# crates.io 2026-12-22.
+x509-cert = { version = "0.3", default-features = false }
 rcgen = { version = "0.14.10", default-features = false, features = ["aws_lc_rs", "pem"] }   # the testkit's syslog listener (#3955) and the server TLS tests (#3963) mint their certificates at run time; aws-lc-rs matches the rustls provider
 aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys"] }   # the viewer tests generate their test provider's P-256 key with it; the provider ferrohealth-smart and rustls already build on
 pem = "4.0.0"                      # PEM armour for the DER the server TLS tests build (#3963); rcgen's own copy

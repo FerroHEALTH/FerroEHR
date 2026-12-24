@@ -29,14 +29,20 @@ build your own EHR on the CDR.
   them.
 - **[Templates](templates.md)**, at `/templates`: the ADL 1.4 and ADL 2
   templates, the archetypes each uses and the compositions that use it.
+- **[Archetypes](archetypes.md)**, at `/archetypes`: the ADL 1.4 and ADL 2
+  archetypes, one archetype with its nodes and what each constrains, and the
+  templates that use it.
+- **[Terminology](terminology.md)**, at `/terminology/value-sets/{id}`: the
+  codes of a value set, and whether it holds a code.
 - **[Queries](queries.md)**, at `/queries/build`, `/queries/aql`,
   `/queries/cohort` and `/queries/stored`: a query builder over a
   template's data points, an AQL editor the CDR's parser checks as you
   write, a cohort count by criteria, and the CDR's stored queries, each
   with its AQL, its runs and its versions.
-- **[Access policy](access.md)**, at `/access-policy/grants` and
-  `/access-policy/registers`: the roles and system agents that hold grants,
-  one role with its grants and versions, and the registers the policy reads.
+- **[Access policy](access.md)**, at `/access-policy`, `/access-policy/grants`
+  and `/access-policy/registers`: the policy in force with its versions and
+  its edit, the roles and system agents that hold grants, one role with its
+  grants and versions, and the registers the policy reads.
 - **[Retention](retention.md)**, at `/retention`: the retention register and
   the EHRs due for disposal.
 - **[Server](server.md)**, at `/server`, `/server/health` and

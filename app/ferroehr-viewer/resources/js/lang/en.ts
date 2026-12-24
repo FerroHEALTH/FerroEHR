@@ -66,9 +66,22 @@ const shell = {
         unreachableWrite: 'The CDR could not be reached, so nothing changed.',
         unreadableWrite: 'The CDR answered something the viewer cannot read.',
     } as Record<string, string>,
+    upload: {
+        limit: 'at most {size} MB',
+        reason: 'The CDR says:',
+        errors: {
+            tooLarge: 'This file is too large. The viewer takes a file of at most {size} MB.',
+            tooLargeCdr: 'The CDR takes no file this large. Its administrator can raise the limit.',
+        } as Record<string, string>,
+        refusals: {
+            403: 'Your role may not store templates or archetypes. Ask the administrator of the CDR for it.',
+        } as Record<string, string>,
+    },
     record: {
         views: 'Views of this record',
         noCard: 'No demographics',
+        unlisted: 'Record not in the patient list',
+        unlistedLine: 'The patient list leaves out a record under a restriction of processing (GDPR Art. 18).',
         born: 'born {date}',
         bornAged: 'born {date} ({age})',
         subject: 'Subject',

@@ -175,7 +175,8 @@ pub async fn time_created(
 /// §"`ETag` and Last-Modified" derives `Last-Modified` from
 /// `VERSION.commit_audit.time_committed.value`, and for a `VERSIONED_OBJECT`
 /// response the newest held version carries that instant). The owner is
-/// `None` for an ehr-less demographic object; the whole result is `None`
+/// `None` for an ehr-less demographic object; the last value is whether the
+/// object is under a restriction of processing; the whole result is `None`
 /// when the object does not exist.
 ///
 /// # Errors
@@ -183,12 +184,14 @@ pub async fn time_created(
 pub async fn commit_bounds(
     pool: &PgPool,
     vo_id: VoId,
-) -> Result<Option<(Option<EhrId>, jiff::Timestamp, jiff::Timestamp)>, StorageError> {
+) -> Result<Option<(Option<EhrId>, jiff::Timestamp, jiff::Timestamp, bool)>, StorageError> {
     // The owner rides the same aggregate row (constant across an object's
     // versions), so a container read never pays a separate ownership probe.
     const SQL: &str = "SELECT (array_agg(v.ehr_id))[1] AS ehr_id, \
                        min(a.time_committed) AS created, \
-                       max(a.time_committed) AS modified \
+                       max(a.time_committed) AS modified, \
+                       EXISTS (SELECT 1 FROM vo_head h WHERE h.vo_id = $1 \
+                               AND h.restricted_at IS NOT NULL) AS restricted \
                        FROM version v JOIN commit_audit_facts a ON a.id = v.commit_audit_id WHERE v.vo_id = $1";
     let row = sqlx::query(SQL)
         .bind(vo_id)
@@ -197,9 +200,10 @@ pub async fn commit_bounds(
     let owner: Option<EhrId> = row.try_get("ehr_id")?;
     let created: Option<jiff_sqlx::Timestamp> = row.try_get("created")?;
     let modified: Option<jiff_sqlx::Timestamp> = row.try_get("modified")?;
+    let restricted: bool = row.try_get("restricted")?;
     Ok(created
         .zip(modified)
-        .map(|(c, m)| (owner, c.to_jiff(), m.to_jiff())))
+        .map(|(c, m)| (owner, c.to_jiff(), m.to_jiff(), restricted)))
 }
 
 /// The stored `template_id` of one version of an object — the current open
@@ -295,7 +299,8 @@ pub async fn vo_owner(pool: &PgPool, vo_id: VoId) -> Result<Option<Option<EhrId>
         .await?)
 }
 
-/// A versioned object's owning EHR **and its RM kind**.
+/// A versioned object's owning EHR, its RM kind and whether it is under a
+/// restriction of processing.
 ///
 /// The owning EHR is `None` for a demographic object; `None` when no such
 /// versioned object exists.
@@ -305,8 +310,9 @@ pub async fn vo_owner(pool: &PgPool, vo_id: VoId) -> Result<Option<Option<EhrId>
 pub async fn vo_owner_kind(
     pool: &PgPool,
     vo_id: VoId,
-) -> Result<Option<(Option<EhrId>, String)>, StorageError> {
-    const SQL: &str = "SELECT ehr_id, kind FROM version WHERE vo_id = $1 LIMIT 1";
+) -> Result<Option<(Option<EhrId>, String, bool)>, StorageError> {
+    const SQL: &str =
+        "SELECT ehr_id, kind, restricted_at IS NOT NULL FROM vo_head WHERE vo_id = $1";
     Ok(sqlx::query_as(SQL)
         .bind(vo_id)
         .fetch_optional(&mut *acquire(pool).await?)

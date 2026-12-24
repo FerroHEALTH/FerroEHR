@@ -49,7 +49,7 @@ type LogRecord =
 /** The page's props (`handlers::access_log::show`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: Part<PatientRow> | null;
     entry: Part<LogRecord>;
     now: string;
 };
@@ -85,7 +85,7 @@ function Happened({ entry }: Readonly<{ entry: Extract<LogRecord, { kind: 'entry
     return (
         <Card className="min-w-0">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-                <CardTitle>{t.happened}</CardTitle>
+                <CardTitle level={3}>{t.happened}</CardTitle>
                 <Badge variant={entry.outcome.code === 'granted' ? 'outline' : 'destructive'}>
                     {words.outcome(entry.outcome)}
                 </Badge>
@@ -104,7 +104,7 @@ function Reached({ entry }: Readonly<{ entry: Extract<LogRecord, { kind: 'entry'
     return (
         <Card className="min-w-0">
             <CardHeader>
-                <CardTitle>{t.reachedTitle}</CardTitle>
+                <CardTitle level={3}>{t.reachedTitle}</CardTitle>
             </CardHeader>
             <CardContent>
                 {entry.reached.length === 0 ? (
@@ -215,7 +215,7 @@ export default function RecordAccessLogEntry({ ehrId, record, entry, now }: Read
 RecordAccessLogEntry.layout = (props: Props): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
-        props.record.state === 'read' && props.record.value.name
+        props.record?.state === 'read' && props.record.value.name
             ? { title: props.record.value.name, href: recordHref(props.ehrId) }
             : { nav: 'record', href: recordHref(props.ehrId) },
         { nav: 'accessLog', href: recordHref(props.ehrId, 'access-log') },

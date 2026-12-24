@@ -10,33 +10,12 @@
 use std::collections::BTreeSet;
 
 use openehr_its::rest::generated::definition::TemplateMetadata;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+
+use crate::cdr::dashboard::Adl;
 
 use crate::views::part::Part;
 use crate::views::patients::Window;
-
-/// The ADL release of a template.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum Adl {
-    /// ADL 1.4.
-    #[serde(rename = "1.4")]
-    Adl14,
-    /// ADL 2.
-    #[serde(rename = "2")]
-    Adl2,
-}
-
-impl Adl {
-    /// The release `text` names, `None` for any other text.
-    #[must_use]
-    pub fn of(text: &str) -> Option<Self> {
-        match text {
-            "1.4" => Some(Self::Adl14),
-            "2" => Some(Self::Adl2),
-            _ => None,
-        }
-    }
-}
 
 /// One template the CDR holds.
 #[derive(Debug, Clone, PartialEq, Eq)]

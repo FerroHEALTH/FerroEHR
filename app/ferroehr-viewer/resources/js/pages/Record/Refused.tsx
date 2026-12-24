@@ -56,9 +56,7 @@ function StateReason({ ehrId, purposes, tried }: Readonly<{ ehrId: string; purpo
     return (
         <Card className="mx-auto w-full max-w-xl">
             <CardHeader>
-                <CardTitle>
-                    <h2>{t.formTitle}</h2>
-                </CardTitle>
+                <CardTitle>{t.formTitle}</CardTitle>
             </CardHeader>
             <CardContent>
                 <form onSubmit={submit} noValidate>
