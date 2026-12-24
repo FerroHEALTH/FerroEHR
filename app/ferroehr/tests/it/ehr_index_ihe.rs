@@ -222,8 +222,9 @@ async fn every_clinical_identifier_the_source_answers_finds_its_ehr() {
     let svc = service(&db, &pix.uri()).with_cohort(subject_cohorts());
     let mut ehrs = Vec::new();
     for id in &ids {
-        let ehr = crate::fixtures::create_ehr_subject(&svc, &SubjectRef::person(id, CLINICAL));
-        ehrs.push(ehr.await.to_string());
+        let subject = SubjectRef::person(id, CLINICAL);
+        let ehr = crate::fixtures::create_ehr_subject(&svc, &subject).await;
+        ehrs.push(ehr.to_string());
     }
     let mut found = resolved(&svc, red_subject())
         .await
