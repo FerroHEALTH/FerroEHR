@@ -209,7 +209,7 @@ fn precondition(parts: &RequestParts) -> Result<PolicyPrecondition, RestError> {
         .get(header::IF_NONE_MATCH)
         .is_some_and(|value| value.as_bytes() == b"*");
     match (
-        crate::overview::version_id::if_match(&parts.headers),
+        crate::overview::version_id::if_match(&parts.headers)?,
         creates,
     ) {
         (Some(uid), false) => Ok(PolicyPrecondition::Replace(uid)),

@@ -3232,3 +3232,21 @@ fn an_ehr_lookup_by_subject_reads_the_ehr_columns() {
         "any other EHR_STATUS leaf still reads the root's fragment"
     );
 }
+
+/// `MIN` and `MAX` of the promoted start time aggregate the column and the
+/// row's key, and read the stored text of the one row they find.
+#[test]
+fn an_extreme_of_the_context_start_aggregates_its_column() {
+    for func in ["MIN", "MAX"] {
+        let sql = build_sql(&format!(
+            "SELECT {func}(c/context/start_time/value) FROM EHR e CONTAINS COMPOSITION c"
+        ));
+        assert!(
+            sql.contains(&format!("{func}((CASE WHEN"))
+                || sql.contains(&format!("{func}(CASE WHEN")),
+            "the aggregate reads a keyed instant: {sql}"
+        );
+        assert!(sql.contains(r#""context_start""#), "of the column: {sql}");
+        assert!(sql.contains(r#"AS "held"#), "and one row's text: {sql}");
+    }
+}

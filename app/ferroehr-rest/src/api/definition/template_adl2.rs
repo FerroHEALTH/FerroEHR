@@ -67,7 +67,7 @@ pub(super) async fn list(state: &AppState, parts: &RequestParts) -> Result<Respo
         DefinitionTemplateAdl2ListParams::PARAMS,
     )?;
     let (filter, page) =
-        list_filter_and_page(p.template_id, p.concept, p.version, p.offset, p.fetch);
+        list_filter_and_page(p.template_id, p.concept, p.version, p.offset, p.fetch)?;
     Ok(negotiate::body::respond(
         h,
         StatusCode::OK,

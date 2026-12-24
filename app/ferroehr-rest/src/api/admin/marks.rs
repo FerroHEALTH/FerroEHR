@@ -659,7 +659,7 @@ pub(crate) async fn retention_due(
     parts: RequestParts,
 ) -> Result<Response, RestError> {
     let h = &parts.headers;
-    let limit = match params::query_param(parts.query.as_deref(), "limit") {
+    let limit = match params::query_param(parts.query.as_deref(), "limit")? {
         Some(raw) => raw.parse::<i64>().map_err(|_e| {
             RestError::from(ApiError::BadRequest(format!(
                 "`limit` must be a positive whole number, got {raw:?}"

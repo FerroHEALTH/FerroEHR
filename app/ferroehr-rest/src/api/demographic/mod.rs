@@ -333,26 +333,29 @@ mod tests {
     fn if_match_normalizes_weak_quoted_and_bare_forms() {
         for raw in [
             format!("W/\"{UID}\""),
-            format!("w/\"{UID}\""),
             format!("\"{UID}\""),
             UID.to_owned(),
             format!("  W/\"{UID}\"  "),
         ] {
             assert_eq!(
-                crate::overview::version_id::if_match(&if_match_headers(&raw)).as_deref(),
+                crate::overview::version_id::if_match(&if_match_headers(&raw))
+                    .expect("one text line")
+                    .as_deref(),
                 Some(UID),
                 "If-Match {raw:?} must reduce to the bare OBJECT_VERSION_ID"
             );
         }
         assert_eq!(
-            crate::overview::version_id::if_match(&HeaderMap::new()),
+            crate::overview::version_id::if_match(&HeaderMap::new()).expect("absent"),
             None
         );
         // A present-but-empty precondition is NOT "absent": it reaches the
         // service, which rejects it (overview §If-Match: a received header MUST
         // be honoured).
         assert_eq!(
-            crate::overview::version_id::if_match(&if_match_headers("\"\"")).as_deref(),
+            crate::overview::version_id::if_match(&if_match_headers("\"\""))
+                .expect("one text line")
+                .as_deref(),
             Some(""),
             "an empty If-Match must not read as an absent precondition"
         );

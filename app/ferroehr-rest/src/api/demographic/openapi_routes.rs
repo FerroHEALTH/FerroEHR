@@ -737,7 +737,8 @@ macro_rules! party_kind_handlers {
                                                   content)\" (ITS-REST \
                                                   `specifications/responses/400.yaml`). Two \
                                                   reachable triggers here: an unparseable \
-                                                  `uid_based_id`/body, and an ABSENT \
+                                                  `uid_based_id`, body or \
+                                                  `If-Match`, and an ABSENT \
                                                   `If-Match` — \"When the service expects \
                                                   `If-Match` for an operation, but the client \
                                                   does not provide it, the service SHOULD \

@@ -38,6 +38,7 @@ pub mod identity;
 pub mod integrity;
 pub mod justification;
 pub mod launch;
+pub mod lost_answer;
 pub mod marks;
 pub mod parties;
 pub mod party;

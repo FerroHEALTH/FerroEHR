@@ -532,6 +532,26 @@ point_reads! {
      ORDER BY (v.lifecycle_state = '523'), f.rank LIMIT 1"
 }
 
+point_reads! {
+    /// The statement [`read_one`] runs for [`VersionAt::DirectoryAt`]: the
+    /// version in force at an instant of the hierarchy that was the EHR's
+    /// DIRECTORY then, over every hierarchy the EHR ever indexed. The slot is
+    /// chosen among the versions in force at the instant as
+    /// [`READ_CURRENT_DIRECTORY_SQL`] chooses it among the current ones; of
+    /// two versions one CONTRIBUTION committed the later in the tree holds, by the
+    /// rule of [`VERSION_AT_SQL`].
+    READ_DIRECTORY_AT_SQL, READ_DIRECTORY_AT_RIDE_SQL, READ_DIRECTORY_AT ("$3") =
+        "JOIN ehr_folder f ON f.vo_id = v.vo_id \
+     WHERE f.ehr_id = $1 AND v.branch_number = 0 \
+     AND v.committed_at <= $2::timestamptz \
+     AND NOT EXISTS (SELECT 1 FROM version s \
+                     WHERE s.vo_id = v.vo_id AND s.branch_number = 0 \
+                       AND s.committed_at >= v.committed_at \
+                       AND (s.committed_at > v.committed_at OR s.trunk_version > v.trunk_version) \
+                       AND s.committed_at <= $2::timestamptz) \
+     ORDER BY (v.lifecycle_state = '523'), f.rank LIMIT 1"
+}
+
 /// The one stored version a point read addresses.
 #[derive(Debug, Clone, Copy)]
 pub enum VersionAt {
@@ -561,6 +581,9 @@ pub enum VersionAt {
     /// The current version of the EHR's DIRECTORY folder, the `ehr_folder`
     /// slot resolution merged into the read.
     Directory(EhrId),
+    /// [`VersionAt::Directory`] as it was at an instant: the hierarchy that
+    /// was the directory then, which a later one may have replaced.
+    DirectoryAt(EhrId, jiff::Timestamp),
 }
 
 /// How [`read_one`] returns the version body.
@@ -640,6 +663,9 @@ pub async fn read_one(
             .bind(kind)
             .bind(at.to_string()),
         VersionAt::Directory(ehr_id) => sqlx::query(READ_CURRENT_DIRECTORY.chosen()).bind(ehr_id),
+        VersionAt::DirectoryAt(ehr_id, at) => sqlx::query(READ_DIRECTORY_AT.chosen())
+            .bind(ehr_id)
+            .bind(at.to_string()),
     };
     let query = if ride {
         query.bind(door.as_deref())

@@ -190,8 +190,9 @@ guarded_handler! {
                             prefix, and reads values as JSON first (`36` → number, \
                             `true` → boolean) falling back to text. The literal \
                             `query_parameters=<JSON object>` entry declared here is \
-                            an accepted SUPERSET; on a name collision the named \
-                            form wins. The released text never says which names are \
+                            an accepted SUPERSET. A name bound twice (as `x` and \
+                            `$x`, or in both forms) is a `400`. The released \
+                            text never says which names are \
                             reserved — and its own `QueryParameters` example binds \
                             `ehr_id`, which collides with the request control of \
                             that name — so this server reserves `q`, `ehr_id`, \
@@ -678,8 +679,9 @@ guarded_handler! {
                             A `$` prefix is tolerated and stripped; values are read \
                             as JSON first and fall back to text. The literal \
                             `query_parameters=<JSON object>` entry declared here is \
-                            an accepted SUPERSET, the named form winning a \
-                            collision. The request controls `q`, `ehr_id`, \
+                            an accepted SUPERSET. A name bound twice (as `x` and \
+                            `$x`, or in both forms) is a `400`. The request \
+                            controls `q`, `ehr_id`, \
                             `offset`, `fetch` and `query_parameters` never bind \
                             (OUR OWN reservation — the released text names no \
                             reserved set, and its own `QueryParameters` example \
@@ -1080,8 +1082,9 @@ guarded_handler! {
                             tolerated and stripped; values are read as JSON first \
                             and fall back to text. The literal \
                             `query_parameters=<JSON object>` entry declared here is \
-                            an accepted SUPERSET, the named form winning a \
-                            collision. The request controls `q`, `ehr_id`, \
+                            an accepted SUPERSET. A name bound twice (as `x` and \
+                            `$x`, or in both forms) is a `400`. The request \
+                            controls `q`, `ehr_id`, \
                             `offset`, `fetch` and `query_parameters` never bind \
                             (OUR OWN reservation).",
              example = "{\"temperature_from\":36}")

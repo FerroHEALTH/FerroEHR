@@ -645,7 +645,11 @@ fn adl_text_response(adl: String) -> Response {
 }
 
 /// Read the list cursor from the
-/// `offset` / `fetch` query parameters; a non-numeric value is a `400`.
+/// `offset` / `fetch` query parameters.
+///
+/// # Errors
+/// A `400` naming the parameter that is negative, no number, or given more
+/// than once.
 pub(crate) fn page(query: Option<&str>) -> Result<Page, RestError> {
     Ok(Page {
         item_offset: cursor_param(query, "offset")?,
@@ -654,20 +658,22 @@ pub(crate) fn page(query: Option<&str>) -> Result<Page, RestError> {
 }
 
 /// One optional non-negative cursor parameter.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "`ParseIntError` adds only \"invalid digit\"/\"out of range\" to a 400 \
-              body that already names the parameter and echoes the rejected value"
-)]
 fn cursor_param(query: Option<&str>, key: &str) -> Result<Option<u64>, RestError> {
-    match params::query_param(query, key) {
+    match params::query_param(query, key)? {
         None => Ok(None),
-        Some(raw) => raw.parse::<u64>().map(Some).map_err(|_| {
-            RestError::from(ApiError::BadRequest(format!(
-                "query parameter `{key}` must be a non-negative integer, got {raw:?}"
-            )))
-        }),
+        Some(raw) => match raw.parse::<u64>() {
+            Ok(count) => Ok(Some(count)),
+            Err(_not_a_count) => Err(not_a_count(key, &raw)),
+        },
     }
+}
+
+/// The `400` of `given`, which is no `offset` or `fetch` a list can start from
+/// or serve (ITS-REST `parameters/query/offset.yaml`: an `integer`, `0`-based).
+pub(super) fn not_a_count(key: &str, given: &str) -> RestError {
+    RestError::from(ApiError::BadRequest(format!(
+        "query parameter `{key}` must be a non-negative integer, got {given:?}"
+    )))
 }
 
 /// Read a required path segment (a missing segment is impossible for a matched

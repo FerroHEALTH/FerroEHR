@@ -255,7 +255,7 @@ pub(crate) async fn rebuild_version_nodes(
 ///
 /// Our own extension — no ITS-REST operation governs these routes at all.
 fn parity_scope(query: Option<&str>) -> Result<StorageParityScope, RestError> {
-    let ehr_id = match params::query_param(query, "ehr_id") {
+    let ehr_id = match params::query_param(query, "ehr_id")? {
         Some(raw) => Some(raw.parse::<uuid::Uuid>().map_err(|e| {
             RestError::from(ApiError::BadRequest(format!(
                 "query parameter `ehr_id` must be a UUID, got {raw:?}: {e}"
@@ -263,7 +263,7 @@ fn parity_scope(query: Option<&str>) -> Result<StorageParityScope, RestError> {
         })?),
         None => None,
     };
-    let committed_since = match params::query_param(query, "committed_since") {
+    let committed_since = match params::query_param(query, "committed_since")? {
         Some(raw) => Some(raw.parse::<jiff::Timestamp>().map_err(|e| {
             RestError::from(ApiError::BadRequest(format!(
                 "query parameter `committed_since` must be an RFC 3339 timestamp, got \
@@ -272,7 +272,7 @@ fn parity_scope(query: Option<&str>) -> Result<StorageParityScope, RestError> {
         })?),
         None => None,
     };
-    let vo_id = match params::query_param(query, "vo_id") {
+    let vo_id = match params::query_param(query, "vo_id")? {
         Some(raw) => Some(raw.parse::<uuid::Uuid>().map_err(|e| {
             RestError::from(ApiError::BadRequest(format!(
                 "query parameter `vo_id` must be a UUID, got {raw:?}: {e}"
@@ -280,7 +280,7 @@ fn parity_scope(query: Option<&str>) -> Result<StorageParityScope, RestError> {
         })?),
         None => None,
     };
-    let sys_version = match params::query_param(query, "sys_version") {
+    let sys_version = match params::query_param(query, "sys_version")? {
         Some(raw) => Some(raw.parse::<i32>().map_err(|e| {
             RestError::from(ApiError::BadRequest(format!(
                 "query parameter `sys_version` must be an integer, got {raw:?}: {e}"
