@@ -28,9 +28,10 @@ use http::{Request, StatusCode, header};
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use stub_server::MockServer;
 use testkit::syslog_tls::SyslogTlsListener;
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use crate::common;
 

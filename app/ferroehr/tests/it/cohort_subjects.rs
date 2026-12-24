@@ -16,9 +16,10 @@
 use ferroehr::service::version_update::WriteRequest;
 use std::collections::BTreeMap;
 
+use stub_server::MockServer;
 use uuid::Uuid;
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use ferroehr::access_eval::condition::with_request_access;
 use ferroehr::error::ServiceError;

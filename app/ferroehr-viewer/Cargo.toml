@@ -98,6 +98,7 @@ rcgen.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
 # A test reads every log line and span a request writes.
 tracing-subscriber.workspace = true
+stub-server = { path = "../../tools/stub-server" }   # the wiremock server a test lets go of without hanging
 wiremock.workspace = true
 
 [lints]

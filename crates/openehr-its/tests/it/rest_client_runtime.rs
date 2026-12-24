@@ -32,8 +32,9 @@ use openehr_its::rest::client::{
     TransportError,
 };
 use openehr_its::rest::generated::ehr;
+use stub_server::MockServer;
 use wiremock::matchers::{body_bytes, header, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 /// A test's plumbing error: every fallible step propagates with `?`.
 type TestResult = Result<(), Box<dyn Error>>;

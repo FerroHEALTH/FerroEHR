@@ -44,8 +44,9 @@ use openehr_rm::v1_2::composition::composition::Composition;
 use openehr_rm::v1_2::data_types::quantity::date_time::dv_date_time::DvDateTime;
 use openehr_rm::v1_2::demographic::person::Person;
 use serde_json::json;
+use stub_server::MockServer;
 use wiremock::matchers::{body_json, body_string, header, method, path, query_param};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 /// A test's plumbing error: every fallible step propagates with `?`.
 type TestResult = Result<(), Box<dyn Error>>;
