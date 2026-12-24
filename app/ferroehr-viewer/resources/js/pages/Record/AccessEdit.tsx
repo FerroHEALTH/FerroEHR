@@ -245,6 +245,7 @@ function EditForm({
                 <RefusalAlert code={errors.cdr} />
                 {errors.version ? <FieldError>{t.stale}</FieldError> : null}
                 {errors.scheme ? <FieldError>{t.schemeError}</FieldError> : null}
+                {errors.lifecycle ? <FieldError>{t.lifecycleError}</FieldError> : null}
                 <Card>
                     <CardContent className="flex flex-col gap-4">
                         <Table>

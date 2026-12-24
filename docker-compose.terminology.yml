@@ -23,7 +23,8 @@
 #
 # Content. Out of the box FerroTERM serves the licence-free shaped seed this
 # repository ships (two code systems and two value sets under the reserved
-# example.test domain, the same content the conformance lane binds to),
+# example.test domain, the same content the conformance lane binds to) and
+# HL7's value set of the care roles with its code system (CC0 1.0), both
 # mounted read-only straight out of the ferroehr image. No licensed terminology
 # is distributed with FerroEHR or FerroTERM. To serve a real release you hold a
 # licence for (SNOMED CT, LOINC, ICD, ...), build its index once:
@@ -35,7 +36,7 @@
 #     docker compose -f docker-compose.yml -f docker-compose.terminology.yml up
 #
 # The index lands in the named volume below and the second command tells the
-# server to open it (unset, the server serves the shaped seed alone). The
+# server to open it (unset, the server serves the shipped files alone). The
 # archive is mounted read-only and unpacked to a tmpfs that dies with the
 # build container; no release content is written anywhere else. Licensing is
 # the operator's: SNOMED CT needs an Affiliate Licence (free in Member
@@ -58,18 +59,18 @@
 services:
   ferroterm:
     # Pinned by tag and digest; no `:latest`.
-    image: ghcr.io/ferrohealth/ferroterm:0.7.8@sha256:86ec54cbc201222ef0e2ec9524049b89a56aac00c67e9f197c272b86d9ed3572
+    image: ghcr.io/ferrohealth/ferroterm:0.7.10@sha256:25f7f489e78a98acae5065c7b26b1a0c0b432873f2c0dadc6eae8112e921a6ae
     # FerroTERM 0.3 reads its configuration tree only (`FERROTERM__…`), and
     # serves no UI of its own: its console is a separate image.
     environment:
-      # The shaped seed, read straight out of the ferroehr image: the whole
+      # The shaped seed and HL7's care roles, read straight out of the ferroehr image: the whole
       # image is mounted read-only at /image (a Compose `type: image` volume,
       # Compose 2.35+, Docker Engine 28+) and this names the directory in it.
       # Whole-image rather than a subpath mount because subpath support is
       # newer than the engines a runner or a box may carry.
       FERROTERM__TERMINOLOGY__CODE_SYSTEMS: /image/opt/sandbox-posture/terminology
       # FERROTERM_INDEX from YOUR shell: unset or empty the server serves the
-      # shaped seed alone; set to /data/index after a ferroterm-build run.
+      # shipped files alone; set to /data/index after a ferroterm-build run.
       FERROTERM__TERMINOLOGY__INDEX: ${FERROTERM_INDEX:-}
       FERROTERM__TELEMETRY__FORMAT: ${FERROTERM_LOG_FORMAT:-pretty}
       FERROTERM__TERMINOLOGY__DEFAULT_LANGUAGE: ${FERROTERM_DEFAULT_LANGUAGE:-en}
@@ -121,7 +122,7 @@ services:
   # never starts it. Same image; the release archive you hold a licence for is
   # mounted read-only and the index lands in the volume the server reads.
   ferroterm-build:
-    image: ghcr.io/ferrohealth/ferroterm:0.7.8@sha256:86ec54cbc201222ef0e2ec9524049b89a56aac00c67e9f197c272b86d9ed3572
+    image: ghcr.io/ferrohealth/ferroterm:0.7.10@sha256:25f7f489e78a98acae5065c7b26b1a0c0b432873f2c0dadc6eae8112e921a6ae
     profiles: [terminology-build]
     entrypoint: ["/usr/local/bin/ferroterm-build"]
     command: ["--rf2", "/rf2/release.zip", "--out", "/data/index"]

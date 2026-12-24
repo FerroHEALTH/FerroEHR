@@ -20,6 +20,7 @@ export const accessLog: typeof en.accessLog = {
     exceptional: 'Gerechtvaardigd of noodtoegang',
     own: 'Ook de eigen inzage van de persoon',
     clear: 'Filters wissen',
+    export: 'Het hele logboek exporteren',
     none: 'Geen toegang in de laatste 30 dagen.',
     count: { one: '{count} toegang, laatste 30 dagen', other: '{count} toegangen, laatste 30 dagen' },
     capped: 'De nieuwste {count} toegangen van de laatste 30 dagen staan in de lijst.',

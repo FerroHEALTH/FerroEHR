@@ -103,6 +103,12 @@ pub(crate) fn build_datum(
         return Ok(text);
     }
 
+    if let Some(suffix) = data_values::missing_number(node, base, wt_node) {
+        return Err(FlatError::MissingRequiredSuffix {
+            key: format!("{path}|{suffix}"),
+        });
+    }
+
     let built = data_values::build_datum(node, rm_type, wt_node)
         .map_err(|e| e.under(|| path.to_owned()))?
         .ok_or_else(|| FlatError::InvalidValue {

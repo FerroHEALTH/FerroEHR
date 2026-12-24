@@ -103,24 +103,50 @@ judge() {
   *) die "${binary}: ELF machine ${arch#other:} is not one the images are published for (amd64, arm64)" ;;
   esac
 
+  # Every fact of every statement about this program, read from the document
+  # once: "<kind>\t<value>" lines, a statement opened by its `id` line and
+  # closed by an `end` line.
   local blocks
-  blocks="$(jq -c --arg name "$name" '
+  blocks="$(jq -r --arg name "$name" --arg arch "$arch" '
     .statements[] | select(.["ferroehr:linkage"] != null)
     | select(.["ferroehr:linkage"].binaries | index($name))
-    | {id: .vulnerability.name} + .["ferroehr:linkage"]' "$doc")"
+    | .vulnerability.name as $id | .["ferroehr:linkage"]
+    | (["id", $id], ["loader", (.loader[$arch] // "")], ["rpath", (.rpath | tostring)],
+       (.needed | unique[] | ["needed", .]),
+       ((.forbidden_imports // [])[] | ["import", .]),
+       ((.forbidden_import_prefixes // [])[] | ["import-prefix", .]),
+       ((.forbidden_version_prefixes // [])[] | ["version-prefix", .]),
+       ((.forbidden_strings // [])[] | ["string", .]),
+       ["end", ""])
+    | @tsv' "$doc")"
   [[ -n "$blocks" ]] || die "${binary}: no statement in ${doc} declares linkage facts for a program named ${name}"
 
-  local violated=0 block id want extra missing line loader have interp
+  local violated=0 id want line loader interp rpath kind value
   local needed_have imports versions
+  local -a needed forbidden prefixes version_prefixes strings
+  local -A linked=() imported=() declared
   needed_have="$(awk '$1 == "needed" { print $2 }' "$facts_file" | LC_ALL=C sort -u)"
   interp="$(awk '$1 == "interp" { print $2; exit }' "$facts_file")"
   imports="$(awk '$1 == "import" { print $2 }' "$facts_file" | LC_ALL=C sort -u)"
   versions="$(awk '$1 == "import" && $3 != "-" { print $3 }' "$facts_file" | LC_ALL=C sort -u)"
-  while IFS= read -r block; do
-    [[ -n "$block" ]] || continue
-    id="$(jq -r '.id' <<<"$block")"
-    want="$(jq -r '.needed[]' <<<"$block" | LC_ALL=C sort -u)"
-    loader="$(jq -r --arg arch "$arch" '.loader[$arch] // empty' <<<"$block")"
+  while IFS= read -r line; do [[ -z "$line" ]] || linked["$line"]=1; done <<<"$needed_have"
+  while IFS= read -r line; do [[ -z "$line" ]] || imported["$line"]=1; done <<<"$imports"
+  while IFS=$'\t' read -r kind value; do
+    case "$kind" in
+    id) id="$value" needed=() forbidden=() prefixes=() version_prefixes=() strings=() ;;
+    loader) loader="$value" ;;
+    rpath) rpath="$value" ;;
+    needed) needed+=("$value") ;;
+    import) forbidden+=("$value") ;;
+    import-prefix) prefixes+=("$value") ;;
+    version-prefix) version_prefixes+=("$value") ;;
+    string) strings+=("$value") ;;
+    end) ;;
+    *) die "${doc}: a linkage fact of the unknown kind '${kind}'" ;;
+    esac
+    [[ "$kind" == end ]] || continue
+    declared=()
+    for line in "${needed[@]}"; do declared["$line"]=1; done
     if [[ -z "$loader" ]]; then
       echo "VIOLATED ${id} ${name} (${arch}): the statement declares no loader for ${arch}"
       violated=1
@@ -129,52 +155,47 @@ judge() {
       violated=1
     fi
     # The declared loader may also sit in DT_NEEDED; every other library is judged.
-    have="$(grep -vxF -- "${loader:-}" <<<"$needed_have" || true)"
-    extra="$(LC_ALL=C comm -13 <(printf '%s\n' "$want") <(printf '%s\n' "$have"))"
-    missing="$(LC_ALL=C comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$have"))"
-    for line in $extra; do
+    while IFS= read -r line; do
+      [[ -n "$line" && "$line" != "$loader" && -z "${declared[$line]:-}" ]] || continue
       echo "VIOLATED ${id} ${name} (${arch}): DT_NEEDED carries ${line}, which the statement does not declare"
       violated=1
-    done
-    for line in $missing; do
+    done <<<"$needed_have"
+    for line in "${needed[@]}"; do
+      [[ "$line" == "$loader" || -z "${linked[$line]:-}" ]] || continue
       echo "VIOLATED ${id} ${name} (${arch}): DT_NEEDED lacks ${line}, which the statement declares"
       violated=1
     done
-    if [[ "$(jq -r '.rpath' <<<"$block")" == "false" ]]; then
+    if [[ "$rpath" == false ]]; then
       while IFS= read -r line; do
         [[ -n "$line" ]] || continue
         echo "VIOLATED ${id} ${name} (${arch}): carries RPATH/RUNPATH ${line}"
         violated=1
       done < <(awk '$1 == "rpath" { $1 = ""; sub(/^ /, ""); print }' "$facts_file")
     fi
-    while IFS= read -r line; do
-      [[ -n "$line" ]] || continue
-      grep -qxF -- "$line" <<<"$imports" || continue
+    for line in "${forbidden[@]}"; do
+      [[ -n "${imported[$line]:-}" ]] || continue
       echo "VIOLATED ${id} ${name} (${arch}): imports ${line}"
       violated=1
-    done < <(jq -r '(.forbidden_imports // [])[]' <<<"$block")
-    while IFS= read -r want; do
-      [[ -n "$want" ]] || continue
+    done
+    for want in "${prefixes[@]}"; do
       while IFS= read -r line; do
         [[ -n "$line" && "$line" == "$want"* ]] || continue
         echo "VIOLATED ${id} ${name} (${arch}): imports ${line} (prefix ${want})"
         violated=1
       done <<<"$imports"
-    done < <(jq -r '(.forbidden_import_prefixes // [])[]' <<<"$block")
-    while IFS= read -r want; do
-      [[ -n "$want" ]] || continue
+    done
+    for want in "${version_prefixes[@]}"; do
       while IFS= read -r line; do
         [[ -n "$line" && "$line" == "$want"* ]] || continue
         echo "VIOLATED ${id} ${name} (${arch}): imports a symbol at version ${line} (prefix ${want})"
         violated=1
       done <<<"$versions"
-    done < <(jq -r '(.forbidden_version_prefixes // [])[]' <<<"$block")
-    while IFS= read -r want; do
-      [[ -n "$want" ]] || continue
+    done
+    for want in "${strings[@]}"; do
       LC_ALL=C grep -qaF -- "$want" "$binary" || continue
       echo "VIOLATED ${id} ${name} (${arch}): contains the string '${want}'"
       violated=1
-    done < <(jq -r '(.forbidden_strings // [])[]' <<<"$block")
+    done
   done <<<"$blocks"
   return "$violated"
 }

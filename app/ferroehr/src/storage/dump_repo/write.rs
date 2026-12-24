@@ -385,9 +385,13 @@ pub async fn insert_attestations(
     Ok(())
 }
 
-/// Whether two versions of one lineage of `ehr_id` carry the same commit
-/// instant, which leaves "the version in force then" unanswerable (RM common
-/// master06: one valid version per lineage at any instant).
+/// Whether two CONTRIBUTIONs committed versions of one lineage of `ehr_id` at
+/// the same instant.
+///
+/// The versions one CONTRIBUTION commits share its instant, since each copies
+/// the CONTRIBUTION's `time_committed` (RM common master06 §Committal and
+/// Audits), and the later in the tree is in force from it. Two CONTRIBUTIONs
+/// are two acts of committal.
 ///
 /// Trunk rows are one lineage per `vo_id`; branch rows one per versioned
 /// object, creating system, fork point and branch number.
@@ -408,6 +412,7 @@ pub async fn ambiguous_commit_instant(
                           AND a.trunk_version = b.trunk_version)) \
                  AND a.sys_version < b.sys_version \
                  AND a.committed_at = b.committed_at \
+                 AND a.contribution_id <> b.contribution_id \
              WHERE a.ehr_id = $1)",
     )
     .bind(ehr_id)

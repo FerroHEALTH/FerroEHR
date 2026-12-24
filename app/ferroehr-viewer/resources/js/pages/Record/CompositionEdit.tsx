@@ -16,10 +16,11 @@ import {
     Textarea,
 } from '@ferrohealth/ui';
 import { Head, Link, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { Fragment, type FormEvent } from 'react';
 
 import { CodeSelect } from '@/components/CodeSelect';
 import { FailureNote } from '@/components/FailureNote';
+import { LifecycleSelect } from '@/components/LifecycleSelect';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { TemplateFields } from '@/components/TemplateFields';
@@ -27,6 +28,7 @@ import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { postedValues, startingValues, type Values } from '@/lib/form';
 import { fill } from '@/lib/format';
+import { INCOMPLETE, keptState } from '@/lib/lifecycle';
 import type { FrameProps } from '@/types/global';
 import type { EditedVersion, OpenedForm, Part, PatientRow, TemplateForm } from '@/types/view';
 
@@ -41,10 +43,20 @@ type Props = {
     now: string;
 };
 
-/** The first characters of a version id and its system and number, as the canvas abbreviates it. */
-function shortUid(uid: string): string {
-    const [object, ...rest] = uid.split('::');
-    return rest.length > 0 ? `${(object ?? '').slice(0, 8)}…::${rest.join('::')}` : uid;
+/** A version id as the canvas abbreviates it, on one line where it fits and broken before a `::` where it does not. */
+function VersionId({ uid }: Readonly<{ uid: string }>) {
+    const [object = '', ...rest] = uid.split('::');
+    return (
+        <span className="font-mono text-xs wrap-anywhere" title={uid}>
+            {rest.length > 0 ? `${object.slice(0, 8)}…` : object}
+            {rest.map((part, index) => (
+                <Fragment key={index}>
+                    <wbr />
+                    ::{part}
+                </Fragment>
+            ))}
+        </span>
+    );
 }
 
 /** The filled form of the version: the template's fields, then the change type, the reason and the save. */
@@ -66,6 +78,7 @@ function Amend({
     const next = version.number === null ? null : version.number + 1;
     const form = useForm({
         changeType: changeTypes[0] ?? '',
+        lifecycle: keptState(version),
         reason: '',
         values: startingValues(templateForm, filled),
     });
@@ -84,7 +97,13 @@ function Amend({
         <form onSubmit={submit} noValidate className="flex flex-wrap items-start gap-6">
             <div className="flex min-w-0 flex-[3_1_35rem] flex-col gap-4">
                 <h2 className="text-xl font-semibold">{fill(t.title, { name })}</h2>
-                <TemplateFields form={templateForm} values={form.data.values} errors={errors} onChange={setValue} />
+                <TemplateFields
+                    form={templateForm}
+                    values={form.data.values}
+                    errors={errors}
+                    draft={form.data.lifecycle === INCOMPLETE}
+                    onChange={setValue}
+                />
             </div>
             <Card className="min-w-0 flex-[1_1_17.5rem] lg:sticky lg:top-4">
                 <CardContent className="flex flex-col gap-4">
@@ -101,11 +120,7 @@ function Amend({
                             {
                                 id: 'replaces',
                                 label: t.replaces,
-                                value: (
-                                    <span className="font-mono text-xs whitespace-nowrap" title={version.uid}>
-                                        {shortUid(version.uid)}
-                                    </span>
-                                ),
+                                value: <VersionId uid={version.uid} />,
                             },
                         ]}
                     />
@@ -118,6 +133,12 @@ function Amend({
                         value={form.data.changeType}
                         error={errors.changeType ? t.errors.changeType : undefined}
                         onChange={(code) => form.setData('changeType', code)}
+                    />
+                    <LifecycleSelect
+                        version={version}
+                        value={form.data.lifecycle}
+                        error={errors.lifecycle}
+                        onChange={(code) => form.setData('lifecycle', code)}
                     />
                     <Field data-invalid={errors.reason ? true : undefined}>
                         <FieldLabel htmlFor="reason">{t.reason}</FieldLabel>

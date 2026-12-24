@@ -9,7 +9,7 @@ use std::error::Error;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
-use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, VITALS, Vital};
+use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, STEPS, VITALS, Vital};
 use app::config::{Config, SignInSection, Site};
 use app::launch::{LaunchApp, LaunchSection};
 use app::sign_in::sign_in;
@@ -18,16 +18,19 @@ use ferrohealth_secret::secret::Secret;
 use ferrohealth_session::clock::ManualClock;
 use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::SessionSection;
+use ferrohealth_smart::jws::algorithm::Algorithm;
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
+use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
 use url::Url;
-use wiremock::matchers::{body_partial_json, method, path, path_regex};
+use wiremock::matchers::{body_partial_json, header, method, path, path_regex};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::provider::Provider;
+use crate::stub::Stub;
 
 /// The synthetic access token every test user signs in with.
 pub(crate) const ACCESS: &str = "synthetic-user-access-token";
@@ -61,6 +64,9 @@ pub(crate) fn fixture(name: &str) -> Result<String, Box<dyn Error>> {
 struct Query<'a> {
     q: &'a str,
 }
+
+/// The CDR's route for who the signed-in user is to it.
+pub(crate) const CALLER: &str = "/ferroehr/rest/extensions/v1/access/caller";
 
 /// `[sign_in]` with the account form when `basic` says so, and no demo
 /// account.
@@ -158,7 +164,7 @@ pub(crate) struct Viewer {
     /// The provider.
     pub(crate) provider: Provider,
     /// The CDR.
-    pub(crate) cdr: MockServer,
+    pub(crate) cdr: Stub,
     /// The clock of the sessions, which stands still until a case moves it.
     pub(crate) clock: ManualClock,
     /// The CDR that never answers, when the viewer calls one.
@@ -308,6 +314,42 @@ impl Viewer {
                 ..SessionSection::default()
             },
         };
+        Self::on(config, provider, cdr, away).await
+    }
+
+    /// A viewer that takes an ID Token signed with one of `algorithms` alone,
+    /// signing its user in at `provider`.
+    pub(crate) async fn verifying(
+        provider: Provider,
+        algorithms: Vec<Algorithm>,
+    ) -> Result<Self, Box<dyn Error>> {
+        let cdr = MockServer::start().await;
+        let config = Config {
+            cdr: app::config::Cdr {
+                base_url: format!("{}/ferroehr/rest/", cdr.uri()),
+                ..app::config::Cdr::default()
+            },
+            oidc: Some(OidcSection {
+                algorithms: Some(algorithms),
+                ..provider.section()
+            }),
+            session: SessionSection {
+                secure_cookie: false,
+                ..SessionSection::default()
+            },
+            ..Config::default()
+        };
+        Self::on(config, provider, cdr, None).await
+    }
+
+    /// The viewer of `config`, its CDR answering what every record page asks
+    /// first.
+    async fn on(
+        config: Config,
+        provider: Provider,
+        cdr: MockServer,
+        away: Option<Away>,
+    ) -> Result<Self, Box<dyn Error>> {
         // NOTE: RM 1.2.0 EHR_STATUS.is_queryable and ITS-REST 1.1.0 docs/query/Request.md: a CDR
         // reads a query that names no EHR as one over the population, so a stub that answered it
         // would hide a record drawn as empty.
@@ -344,7 +386,7 @@ impl Viewer {
         Ok(Self {
             app,
             provider,
-            cdr,
+            cdr: cdr.into(),
             clock,
             _away: away,
         })
@@ -393,9 +435,33 @@ impl Viewer {
         Ok(())
     }
 
+    /// Mounts the version at `at` as an `ORIGINAL_VERSION` in the lifecycle
+    /// state `state`.
+    pub(crate) async fn serve_state(&self, at: &str, state: VersionLifecycleState) {
+        let version = format!(
+            r#"{{"_type":"ORIGINAL_VERSION","lifecycle_state":{{"_type":"DV_CODED_TEXT","value":"{}",
+                "defining_code":{{"_type":"CODE_PHRASE","code_string":"{}",
+                    "terminology_id":{{"_type":"TERMINOLOGY_ID","value":"openehr"}}}}}}}}"#,
+            state.rubric(),
+            state.code()
+        );
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(version, "application/json"))
+            .mount(&self.cdr)
+            .await;
+    }
+
     /// Mounts the reads of the record of the invented EHR: its row of the
     /// patient list and each summary query.
     pub(crate) async fn serve_record(&self) -> Result<(), Box<dyn Error>> {
+        Mock::given(method("GET"))
+            .and(path(CALLER))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_raw(r#"{"party":null}"#, "application/json"),
+            )
+            .mount(&self.cdr)
+            .await;
         Mock::given(method("POST"))
             .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
             .respond_with(
@@ -410,6 +476,7 @@ impl Viewer {
             (MEDICATION, "record-medication.json"),
             (ALLERGIES, "record-allergies.json"),
             (RESULTS, "record-results.json"),
+            (STEPS, "record-steps.json"),
         ]
         .into_iter()
         .chain(VITALS.map(|(vital, aql)| (aql, vital_fixture(vital))))
@@ -490,4 +557,36 @@ pub(crate) fn refusal(code: &str) -> impl wiremock::Respond + use<> {
         let body = if prefers { &named } else { &unnamed };
         ResponseTemplate::new(403).set_body_raw(body.clone(), "application/problem+json")
     }
+}
+
+/// Serves the invented party `uid` of `parties.json` as the latest version
+/// of its `VERSIONED_PARTY`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the stored fixture is wrapped as the JSON the CDR serves"
+)]
+pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dyn Error>> {
+    let set: serde_json::Value = serde_json::from_str(&fixture("parties.json")?)?;
+    let party = set["rows"]
+        .as_array()
+        .and_then(|rows| {
+            rows.iter().map(|row| &row[0]).find(|party| {
+                party["uid"]["value"]
+                    .as_str()
+                    .is_some_and(|version| version.starts_with(uid))
+            })
+        })
+        .ok_or("no such party")?;
+    let mut version: serde_json::Value = serde_json::from_str(&fixture("party-version.json")?)?;
+    version["uid"] = party["uid"].clone();
+    version["data"] = party.clone();
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/demographic/versioned_party/{uid}/version"
+        )))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(version))
+        .mount(&viewer.cdr)
+        .await;
+    Ok(())
 }

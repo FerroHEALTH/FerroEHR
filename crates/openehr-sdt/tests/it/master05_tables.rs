@@ -1716,7 +1716,8 @@ fn master05_participation() {
             "function": dv_text("requester"),
             "mode": dv_coded("face-to-face communication", "openehr", "216"),
             "time": {"_type": "DV_INTERVAL",
-                     "lower": dv_date_time("2021-12-21T14:00:00+01:00")},
+                     "lower": dv_date_time("2021-12-21T14:00:00+01:00"),
+                     "lower_unbounded": false, "upper_unbounded": true},
             "performer": performer_with_identifiers(),
         }],
     }));

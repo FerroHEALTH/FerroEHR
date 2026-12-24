@@ -574,6 +574,17 @@ pub(super) fn version_field_expr(
             coded_rubric_case(&col(&audit(), CommitAudit::ChangeType), "audit_change_type")
         }
         VersionField::Committer => col(&audit(), CommitAudit::Committer),
+        VersionField::CommitterName => json_text(col(&audit(), CommitAudit::Committer), "name"),
+        VersionField::CommitterRefId => {
+            json_text(col(&audit(), CommitAudit::Committer), COMMITTER_REF_ID)
+        }
+        VersionField::CommitterRefNamespace => json_text(
+            col(&audit(), CommitAudit::Committer),
+            "external_ref,namespace",
+        ),
+        VersionField::CommitterRefType => {
+            json_text(col(&audit(), CommitAudit::Committer), "external_ref,type")
+        }
         // `commit_audit.attestation` holds the ATTESTATION-declared attributes
         // of a commit audit that is one, and is NULL on a plain AUDIT_DETAILS,
         // so every read below is NULL there.
@@ -637,6 +648,17 @@ pub(super) fn version_field_expr(
             Expr::val("openehr")
         }
     }
+}
+
+/// The members of a `PARTY_PROXY` down to the id of the party it refers to,
+/// which `idx_commit_audit_shared_committer` and `idx_commit_audit_committer`
+/// index.
+pub(super) const COMMITTER_REF_ID: &str = "external_ref,id,value";
+
+/// The text at the members `path`, a comma-separated list this crate writes, of
+/// the object `json`; `NULL` where one is absent.
+pub(super) fn json_text(json: Expr, path: &'static str) -> Expr {
+    Expr::cust_with_exprs(format!("$1 #>> '{{{path}}}'"), [json])
 }
 
 /// `CASE <code_col> WHEN '<code>' THEN '<rubric>' … END` over an openEHR

@@ -1,0 +1,1 @@
+- The viewer has an Access policy page under Console: the newest version of the CDR's access policy, with its version count and commit, the care relationship rule, the grounds for access, the classifications, the rules and catalogue, and what the access log keeps and withholds.

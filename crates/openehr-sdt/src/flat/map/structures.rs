@@ -126,13 +126,13 @@ pub(super) fn build_rm_attr(
         .map(|v| ("health_care_facility", Attr::object(v))),
         // value-internal families (`T` = the host leaf type).
         "normal_range" => first()
-            .map(|o| data_values::build_interval(o, host_base))
+            .map(|o| data_values::build_interval(o, host_base, &format!("{path}/{seg}")))
             .transpose()?
             .map(|v| ("normal_range", Attr::object(v))),
         "other_reference_ranges" => Some((
             "other_reference_ranges",
             Attr::Many(build_each(occurrences, |o| {
-                data_values::build_reference_range(o, host_base)
+                data_values::build_reference_range(o, host_base, &format!("{path}/{seg}"))
             })?),
         )),
         "accuracy" => match first().and_then(SimNode::bare) {

@@ -141,7 +141,9 @@ macro_rules! operations {
 /// totality only: the router mounts the manifest above the authentication
 /// layer.
 static OPERATIONS: &[Operation] = operations! {
+    "access_categories" => Read, None, ApplicationActivity, None;
     "access_purposes" => Read, None, ApplicationActivity, None;
+    "access_caller" => Read, None, ApplicationActivity, None;
     "admin_access_delay_register" => Read, None, ApplicationActivity, None;
     "admin_access_log_seals" => Read, None, ApplicationActivity, None;
     "admin_access_log_erase" => Delete, None, ApplicationActivity, None;
@@ -269,6 +271,7 @@ static OPERATIONS: &[Operation] = operations! {
     "directory_update" => Update, Clinical, Directory, None;
     "ehr_access_get_at_time" => Read, None, Ehr, None;
     "ehr_access_get_by_version_id" => Read, None, Ehr, None;
+    "ehr_access_get_coverage" => Read, None, Ehr, None;
     "ehr_access_log_get" => Read, None, ApplicationActivity, None;
     "ehr_access_log_list" => Read, None, ApplicationActivity, None;
     "ehr_access_update" => Update, None, Ehr, None;
@@ -357,12 +360,16 @@ static OPERATIONS: &[Operation] = operations! {
     "scim_user_list" => Search, None, Demographic, None;
     "scim_user_patch" => Update, None, Demographic, None;
     "scim_user_replace" => Update, None, Demographic, None;
+    "terminology_concept" => Read, None, ApplicationActivity, None;
+    "terminology_concepts" => Read, None, ApplicationActivity, None;
     "terminology_description" => Read, None, ApplicationActivity, None;
     "terminology_get_term" => Read, None, ApplicationActivity, None;
     "terminology_ids" => Read, None, ApplicationActivity, None;
     "terminology_subsumes" => Read, None, ApplicationActivity, None;
     "terminology_value_set" => Read, None, ApplicationActivity, None;
+    "terminology_value_set_count" => Read, None, ApplicationActivity, None;
     "terminology_value_set_validate" => Read, None, ApplicationActivity, None;
+    "terminology_value_sets" => Read, None, ApplicationActivity, None;
     "versioned_care_relationship_get" => Read, None, Demographic, None;
     "versioned_composition_get" => Read, Clinical, Composition, Read;
     "versioned_composition_revision_history" => Read, Clinical, Composition, Read;

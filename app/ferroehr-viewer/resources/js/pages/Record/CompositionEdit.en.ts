@@ -12,6 +12,16 @@ export const compositionEdit = {
     changeType: 'Change type',
     changeTypes: { '250': 'Amendment', '251': 'Modification' } as Record<string, string>,
     changeTypeLine: 'An amendment corrects the version; a modification changes what it records.',
+    lifecycle: 'State of the new version',
+    lifecycles: { '532': 'Complete', '553': 'Incomplete (draft)', '800': 'Inactive', '801': 'Abandoned' } as Record<
+        string,
+        string
+    >,
+    lifecycleKept: 'The version you edit is: {state}.',
+    lifecycleAsked: 'The version you edit is: {state}. A new version cannot stay so, so pick its state.',
+    lifecycleUnknown: 'not known',
+    lifecycleNone: 'not picked yet',
+    pickLifecycle: 'Pick a state',
     reason: 'Reason for the change',
     reasonLine: 'Required. Shown in the version history.',
     note: 'The CDR validates the version against the template. If someone saved a newer version meanwhile, it refuses with 412 and keeps your input.',
@@ -23,6 +33,7 @@ export const compositionEdit = {
     stale: 'Someone saved a newer version since this form opened. Your input is kept: open the latest version to edit it.',
     errors: {
         changeType: 'Pick a change type.',
+        lifecycle: 'Pick the state of the new version.',
         reason: 'Say why the composition changes.',
         reasonLength: 'Keep the reason under 500 characters.',
         reasonText: 'The reason takes letters without accents, digits and punctuation, and no double quote.',

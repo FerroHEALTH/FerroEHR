@@ -82,6 +82,8 @@ export const access: typeof en.access = {
     cancel: 'Annuleren',
     stale: 'Iemand heeft nieuwere instellingen vastgelegd sinds deze pagina openging. Open haar opnieuw.',
     schemeError: 'De instellingen volgen een schema dat de viewer niet wijzigt.',
+    lifecycleError:
+        'Deze instellingen zijn inactief of afgebroken, en dit formulier kan ze niet weer in gebruik nemen.',
     directiveErrors: {
         name: 'Geef elke richtlijn een naam.',
         kind: 'Kies een toestemming, beperking, opt-out of delegatie.',

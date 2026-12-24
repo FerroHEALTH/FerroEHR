@@ -228,12 +228,14 @@ own id sequence, holds, seals and tag, unless it names one.
 The RESTful-ATNA **ITI-81 Retrieve ATNA Audit Event** transaction is a FHIR
 search on `AuditEvent`, so it is served at FerroEHR's FHIR R4 base,
 `/ferroehr/rest/fhir/r4`, beside the openEHR API rather than under it, where a
-FHIR client or an IHE Audit Consumer expects `[base]/AuditEvent`. It and the
-read of one record are the FHIR routes FerroEHR serves:
+FHIR client or an IHE Audit Consumer expects `[base]/AuditEvent`. It, the same
+search by `POST` and the read of one record are the FHIR routes FerroEHR
+serves:
 
 ```text
-GET /ferroehr/rest/fhir/r4/AuditEvent
-GET /ferroehr/rest/fhir/r4/AuditEvent/{id}
+GET  /ferroehr/rest/fhir/r4/AuditEvent
+POST /ferroehr/rest/fhir/r4/AuditEvent/_search
+GET  /ferroehr/rest/fhir/r4/AuditEvent/{id}
 ```
 
 It returns a FHIR `searchset` Bundle of the matching records' `AuditEvent`
@@ -320,6 +322,23 @@ representative, under the person's own credential.
 curl -u admin:pw \
   "https://cdr.example.org/ferroehr/rest/fhir/r4/AuditEvent?patient=patient-42&date=ge2026-07-01T00:00:00Z"
 ```
+
+A patient in the address of a `GET` can end up in the HTTP log of a proxy.
+Search by `POST` to keep it out of the request line (FHIR R4 RESTful API
+`search`):
+
+```bash
+curl -u admin:pw \
+  -d 'patient=patient-42' -d 'date=ge2026-07-01T00:00:00Z' \
+  "https://cdr.example.org/ferroehr/rest/fhir/r4/AuditEvent/_search"
+```
+
+The parameters go in the body as `application/x-www-form-urlencoded`; another
+media type is a `415`. A parameter in the address means the same as one in the
+body, and one in both places is repeated. The access rules, the answer and the
+access record are those of the `GET`. The `self` and `next` links of the
+Bundle carry the search parameters, the patient included, so ask for the next
+page with `_offset` in the body instead of following `next`.
 
 This is also the openEHR "record demerging" instrument: when data lands in
 the wrong EHR, the patient-filtered audit search shows exactly who read it.

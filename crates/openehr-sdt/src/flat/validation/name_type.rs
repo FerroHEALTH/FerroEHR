@@ -51,7 +51,7 @@ impl Validator {
             check_code_membership(
                 self,
                 &format!("{path}/name"),
-                false,
+                input.terminology.as_ref().map(std::slice::from_ref),
                 input,
                 (code_string, terminology),
             );

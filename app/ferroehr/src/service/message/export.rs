@@ -225,9 +225,12 @@ impl FerroEhrService {
         Ok(extract)
     }
 
-    /// The EHR each manifest entity names, in manifest order, for the access
+    /// The EHRs the manifest entities name, in manifest order, for the access
     /// decision the protocol adapter takes on every one of them before
     /// [`Self::export_ehr_extracts`] reads any content.
+    ///
+    /// A `subject_id` two namespaces issued names an EHR in each. The export
+    /// refuses it, and only a caller who may reach every one of them learns so.
     ///
     /// # Errors
     /// - `precondition_violation` (`400`) — an entity whose `ehr_id` is not a
@@ -239,8 +242,8 @@ impl FerroEhrService {
     ) -> Result<Vec<EhrId>, ServiceError> {
         let mut ids = Vec::with_capacity(extract_spec.manifest.entities.len());
         for entity in &extract_spec.manifest.entities {
-            ids.push(
-                named_entity_ehr(self, entity.ehr_id.as_deref(), entity.subject_id.as_deref())
+            ids.extend(
+                named_entity_ehrs(self, entity.ehr_id.as_deref(), entity.subject_id.as_deref())
                     .await?,
             );
         }
@@ -963,48 +966,57 @@ fn push_link_target_uuids(link: &Value, out: &mut Vec<VoId>) {
     }
 }
 
-/// Resolve an `EXTRACT_ENTITY_MANIFEST` to a concrete EHR id: prefer `ehr_id`,
-/// else look the EHR up by `subject_id` (`master04-common_package.adoc`
-/// `EXTRACT_ENTITY_MANIFEST`).
-/// The EHR an entity names, by its `ehr_id` or the EHR holding its
-/// `subject_id`, before the EHR is read.
+/// The EHRs an `EXTRACT_ENTITY_MANIFEST` names, before any is read: the one of
+/// its `ehr_id`, else every EHR holding its `subject_id`, never none.
+// NOTE: RM ehr_extract master04, EXTRACT_ENTITY_MANIFEST.subject_id is a String with no namespace,
+// so one id names the EHR of each namespace that issued it.
 #[expect(
     clippy::map_err_ignore,
     reason = "the mapped error already names the resource and echoes the \
               rejected token; the discarded `uuid::Error` adds only its own \
               wording, which is not part of the wire contract"
 )]
-async fn named_entity_ehr(
+async fn named_entity_ehrs(
     svc: &FerroEhrService,
     ehr_id: Option<&str>,
     subject_id: Option<&str>,
-) -> Result<EhrId, ServiceError> {
+) -> Result<Vec<EhrId>, ServiceError> {
     if let Some(raw) = ehr_id {
-        return raw.parse().map_err(|_| {
+        return raw.parse().map(|id| vec![id]).map_err(|_| {
             ServiceError::precondition(format!(
                 "EXTRACT_ENTITY_MANIFEST.ehr_id {raw:?} is not a UUID"
             ))
         });
     }
     if let Some(subject) = subject_id {
-        return ehr_repo::ehr_id_by_subject_id(&svc.pool, subject)
-            .await?
-            .ok_or_else(|| {
-                ServiceError::not_found(Missing::Ehr, "no EHR names the requested subject_id")
-            });
+        let held = ehr_repo::ehr_ids_by_subject_id(&svc.pool, subject).await?;
+        if held.is_empty() {
+            return Err(ServiceError::not_found(
+                Missing::Ehr,
+                "no EHR names the requested subject_id",
+            ));
+        }
+        return Ok(held);
     }
     Err(ServiceError::precondition(
         "EXTRACT_ENTITY_MANIFEST identifies no entity (neither ehr_id nor subject_id)",
     ))
 }
 
-/// The EHR an entity names, which must exist.
+/// The one EHR an entity names, which must exist. A `subject_id` that names
+/// several is refused, since nothing in the request says which is meant.
 async fn resolve_entity_ehr(
     svc: &FerroEhrService,
     ehr_id: Option<&str>,
     subject_id: Option<&str>,
 ) -> Result<EhrId, ServiceError> {
-    let id = named_entity_ehr(svc, ehr_id, subject_id).await?;
+    let named = named_entity_ehrs(svc, ehr_id, subject_id).await?;
+    let &[id] = named.as_slice() else {
+        return Err(ServiceError::precondition(
+            "more than one EHR names the requested subject_id, each in a namespace of its own: \
+             name the EHR by its ehr_id",
+        ));
+    };
     if svc.extract_ehr_exists(id).await? {
         return Ok(id);
     }

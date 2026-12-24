@@ -17,14 +17,18 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
+use openehr_term::codes::VersionLifecycleState;
 use uuid::Uuid;
 
+use crate::cdr::composition::VersionUid;
+use crate::cdr::lifecycle::chosen_or_kept;
 use crate::cdr::parties::{PartyKind, parts};
 use crate::cdr::party_edit::edited;
 use crate::cdr::party_write::{Field, PartOf, Referred, Unwritable, Written, new_party};
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::party::read;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::views::lifecycle::States;
 use crate::views::part::Part;
 use crate::views::party_form::{Draft, PartyForm};
 use crate::views::user::Signed;
@@ -68,6 +72,9 @@ pub struct PartyInput {
     part_of_kind: Option<String>,
     /// The version the form was drawn from, the one an edit replaces.
     version: Option<String>,
+    /// The lifecycle state of the new version, a code of the openEHR
+    /// "version lifecycle state" group; empty keeps the one it has.
+    lifecycle: Option<String>,
 }
 
 impl std::fmt::Debug for PartyInput {
@@ -122,6 +129,7 @@ pub async fn new() -> Page {
     let form = PartyForm {
         uid: None,
         draft: None,
+        states: None,
     };
     inertia::render("PartyForm", props! { form => form })
 }
@@ -150,9 +158,22 @@ pub async fn edit(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<
         },
         Err(failure) => Part::Failed { failure },
     };
+    let version = match &draft {
+        Part::Read { value } => value.version.parse::<VersionUid>().ok(),
+        Part::Failed { .. } => None,
+    };
+    let states = match &version {
+        Some(version) => Some(Part::of(
+            "party version",
+            cdr.party_state(&credential, version).await,
+            States::from,
+        )),
+        None => None,
+    };
     let form = PartyForm {
         uid: Some(uid.to_string()),
         draft: Some(draft),
+        states,
     };
     inertia::render("PartyForm", props! { form => form })
 }
@@ -181,16 +202,13 @@ pub async fn create(
         Ok(created) => created,
         Err(error) => return refused(&error, "create a party"),
     };
-    let Some(version) = parts(&created).uid.map(|uid| uid.value().to_owned()) else {
+    let version = parts(&created)
+        .uid
+        .map(|uid| uid.value().parse::<VersionUid>());
+    let Some(Ok(version)) = version else {
         return refused(&CdrError::Shape, "create a party");
     };
-    let Some(uid) = version
-        .split("::")
-        .next()
-        .and_then(|id| Uuid::parse_str(id).ok())
-    else {
-        return refused(&CdrError::Shape, "create a party");
-    };
+    let uid = version.object();
     if kind != PartyKind::Role && matches!(written.part_of, PartOf::Named(_)) {
         let source = Referred {
             uid: HierObjectId::from(uid),
@@ -201,7 +219,13 @@ pub async fn create(
             Err(error) => return unwritable(error),
         };
         if let Err(error) = cdr
-            .update_party(&credential, kind, &uid.to_string(), &version, &related)
+            .update_party(
+                &credential,
+                kind,
+                &version,
+                &related,
+                VersionLifecycleState::Complete,
+            )
             .await
         {
             let failure = error.failure();
@@ -217,16 +241,24 @@ pub async fn create(
 ///
 /// # Errors
 /// Fails validation with `version` when a newer version was saved since the
-/// form was drawn, with `partOf` for a role that names no actor, and with
-/// `cdr` for any other refusal or failure of the CDR.
+/// form was drawn, with `lifecycle` for a state the new version cannot have,
+/// with `partOf` for a role that names no actor, and with `cdr` for any other refusal or failure of the CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
     Path(uid): Path<Uuid>,
     Valid(input): Valid<PartyInput>,
 ) -> laravel::Result<Redirect> {
-    let Some(version) = given(input.version.clone()) else {
+    let version = given(input.version.clone()).and_then(|uid| uid.parse::<VersionUid>().ok());
+    let Some(version) = version.filter(|version| version.object() == uid) else {
         invalid!(version => "version");
+    };
+    let state = match cdr.party_state(&credential, &version).await {
+        Ok(state) => state,
+        Err(error) => return refused(&error, "save a party"),
+    };
+    let Some(state) = chosen_or_kept(state, input.lifecycle.as_deref()) else {
+        invalid!(lifecycle => "lifecycle");
     };
     let current = match read(&cdr, &credential, uid).await {
         Ok((party, _)) => party,
@@ -243,10 +275,10 @@ pub async fn update(
         Err(error) => return unwritable(error),
     };
     match cdr
-        .update_party(&credential, kind, &uid.to_string(), &version, &party)
+        .update_party(&credential, kind, &version, &party, state)
         .await
     {
-        Ok(_) => Ok(Redirect::to(format!("/parties/{uid}/details")).with(NOTICE, "partySaved")),
+        Ok(_) => Ok(Redirect::to(format!("/parties/{uid}")).with(NOTICE, "partySaved")),
         Err(error) => refused(&error, "save a party"),
     }
 }

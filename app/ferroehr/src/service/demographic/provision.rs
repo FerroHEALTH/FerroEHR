@@ -28,6 +28,7 @@ use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::party_binding::provisioned::{self, UserFilter, UserRow};
 use crate::service::FerroEhrService;
+use crate::service::demographic::held::Held;
 use crate::service::demographic::mapped_write::party_ref;
 use crate::service::demographic::party_set::NewParty;
 use crate::service::demographic::template::TemplateFit;
@@ -240,7 +241,7 @@ impl FerroEhrService {
                 ServiceError::exception(format!("the PERSON {} has no first version", row.party))
             })?;
         let missing = if row.lifecycle_state == lifecycle::state::INCOMPLETE {
-            self.missing_paths(&read.body).await?
+            self.missing_paths(&read.body, &row.lifecycle_state).await?
         } else {
             Vec::new()
         };
@@ -257,24 +258,34 @@ impl FerroEhrService {
     }
 
     /// The paths the incomplete `PERSON` `body` lacks under its template.
-    async fn missing_paths(&self, body: &Value) -> Result<Vec<String>, ServiceError> {
+    /// What is wrong in it is no value it lacks, and never keeps it from being read.
+    async fn missing_paths(
+        &self,
+        body: &Value,
+        lifecycle: &str,
+    ) -> Result<Vec<String>, ServiceError> {
         let Some(template_id) = body
             .pointer("/archetype_details/template_id/value")
             .and_then(Value::as_str)
         else {
             return Ok(Vec::new());
         };
-        Ok(match self.party_template_fit(body, template_id).await? {
-            TemplateFit::Complete => Vec::new(),
-            TemplateFit::Incomplete(violations) => {
-                let mut paths: Vec<String> = violations
-                    .iter()
-                    .map(|violation| violation.path.clone())
-                    .collect();
-                paths.sort();
-                paths.dedup();
-                paths
-            }
-        })
+        Ok(
+            match self
+                .party_change_fit(body, template_id, Held::new(body, lifecycle))
+                .await?
+            {
+                TemplateFit::Complete => Vec::new(),
+                TemplateFit::Incomplete(violations) => {
+                    let mut paths: Vec<String> = violations
+                        .iter()
+                        .map(|violation| violation.path.clone())
+                        .collect();
+                    paths.sort();
+                    paths.dedup();
+                    paths
+                }
+            },
+        )
     }
 }

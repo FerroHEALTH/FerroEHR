@@ -274,6 +274,84 @@ services:
       FERROEHR__AUTH__DESCRIBED_ISSUER: ferrosmart
       FERROEHR__SERVER__PUBLIC_BASE_URL: http://localhost:8080
 
+  # Grants the client `quickstart-scim-ferrosmart` scim_provision in the CDR
+  # for the identifier issuer of FerroSMART's subjects, on the operator's
+  # authority, as the base file's ferroehr-grant does for the Basic user's.
+  ferroehr-grant-demo:
+    image: ${FERROEHR_IMAGE:-ghcr.io/ferrohealth/ferroehr:main}
+    network_mode: service:identity-issuer
+    depends_on:
+      ferroehr:
+        condition: service_healthy
+    environment:
+      FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
+      FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
+      FERROEHR__USAGE_REPORT__ENABLED: "false"
+    configs:
+      - source: ferroehr-config${FERROEHR_EHR_INDEX:+-${FERROEHR_EHR_INDEX}}
+        target: /etc/ferroehr/ferroehr.toml
+    volumes:
+      - db-ca:/etc/ferroehr-db-ca:ro
+    command:
+      - party-binding
+      - grant
+      - --issuer
+      - http://localhost:8180/quickstart
+      - --client-id
+      - quickstart-scim-ferrosmart
+      - --operation
+      - scim_provision
+      - --element
+      - binding_issuer=urn:example:ferrosmart-login
+      - --element
+      - token_scope=ferroehr/scim
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+  # Provisions the demo person `clinician` of the upstream overlay as a
+  # professional PERSON through FerroEHR's SCIM endpoint (RFC 7644 §3.3): a
+  # login that binds to no PERSON is refused on every request, and behind
+  # FerroSMART no first login creates one, since its access token carries no
+  # name. The upstream overlay names the person's FerroSMART subject in
+  # DEMO_LOGIN. A User that exists already (409) is kept, and the service then
+  # stays up and reports healthy, so `up --wait` returns once the login works.
+  ferroehr-provision-demo:
+    image: ${FERROEHR_CURL_IMAGE:-curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777}
+    network_mode: service:identity-issuer
+    depends_on:
+      ferroehr-grant-demo:
+        condition: service_completed_successfully
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        set -e;
+        token=$$(curl -fsS -d grant_type=client_credentials -d client_id=quickstart-scim-ferrosmart
+        -d client_secret=quickstart -d scope=ferroehr/scim
+        http://localhost:8180/quickstart/token | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p');
+        status=$$(curl -sS -o /tmp/answer -w '%{http_code}' -X POST
+        -H "Authorization: Bearer $$token" -H 'Content-Type: application/scim+json'
+        --data "{\"schemas\":[\"urn:ietf:params:scim:schemas:core:2.0:User\",\"urn:ietf:params:scim:schemas:extension:ferrohealth:2.0:User\"],\"userName\":\"ferrosmart-clinician\",\"name\":{\"formatted\":\"Clara Clinician\"},\"urn:ietf:params:scim:schemas:extension:ferrohealth:2.0:User\":{\"loginIdentifier\":\"$$DEMO_LOGIN\"}}"
+        http://localhost:8080/scim/v2/Users);
+        case $$status in 201|409) ;; *) echo "provisioning clinician answered $$status" >&2; cat /tmp/answer >&2; exit 1;; esac;
+        touch /tmp/provisioned; echo 'clinician is provisioned'; exec sleep infinity
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/provisioned"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
   # The viewer signs its users in at FerroSMART, a confidential client that
   # authenticates with its generated ML-DSA-65 key (private_key_jwt, SMART App
   # Launch 2.2.0, Client Authentication: Asymmetric); it joins the namespace
@@ -285,16 +363,24 @@ services:
       ferrosmart-clients:
         condition: service_completed_successfully
     environment:
+      # Every composition the viewer writes names the country of the site.
+      FERROEHR_VIEWER__SITE__TERRITORY: NL
       FERROEHR_VIEWER__CDR__BASE_URL: http://localhost:8080/ferroehr/rest/
       FERROEHR_VIEWER__OIDC__ISSUER: http://localhost:8280
       FERROEHR_VIEWER__OIDC__CLIENT_ID: ferroehr-viewer
       FERROEHR_VIEWER__OIDC__PRIVATE_KEY_FILE: /run/secrets/ferrosmart_viewer_key
       FERROEHR_VIEWER__OIDC__KID: ferroehr-viewer
       FERROEHR_VIEWER__OIDC__REDIRECT_URI: http://localhost:3000/auth/callback
+      # What the viewer's pages read and write. FerroSMART grants each scope
+      # only to a person whose role carries it (ferrosmart.toml).
       FERROEHR_VIEWER__OIDC__SCOPES__0: openid
-      FERROEHR_VIEWER__OIDC__SCOPES__1: user/composition-*.rs
-      FERROEHR_VIEWER__OIDC__SCOPES__2: user/aql-*.rs
-      FERROEHR_VIEWER__OIDC__SCOPES__3: user/template-*.r
+      FERROEHR_VIEWER__OIDC__SCOPES__1: user/composition-*.cruds
+      FERROEHR_VIEWER__OIDC__SCOPES__2: user/aql-*.cruds
+      FERROEHR_VIEWER__OIDC__SCOPES__3: user/template-*.cruds
+      FERROEHR_VIEWER__OIDC__SCOPES__4: __ferroehr.platform
+      # A role that only reads templates grants this one and not the wider one
+      # above, which FerroSMART then leaves out whole.
+      FERROEHR_VIEWER__OIDC__SCOPES__5: user/template-*.rs
       # The record launches the example app through FerroSMART's EHR launch
       # API under the viewer's client, whose registration lists system/launch.c.
       FERROEHR_VIEWER__LAUNCH__RESOURCE: http://localhost:8080/ferroehr/rest/openehr/v1

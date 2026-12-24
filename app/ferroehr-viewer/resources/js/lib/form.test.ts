@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import type { FormField, FormInput, TemplateForm } from '@/types/view';
 
-import { controlType, postedValues, startingValues } from './form';
+import { controlType, postedValues, startingSetting, startingValues, statedPrecision } from './form';
 
 const input = (key: string, suffix: string | null, choices: string[] = []): FormInput => ({
     key,
@@ -26,10 +26,66 @@ const weight: FormField = {
 const form = (field: FormField): TemplateForm => ({
     template: 't',
     language: 'en',
+    settings: ['225', '238'],
     groups: [{ name: 'g', archetype: null, fields: [field] }],
 });
 
 const stored = { 'w|magnitude': '71.5', 'w|units': 'kg', 'w|magnitude_status': '~' };
+
+describe('the care setting of a new composition', () => {
+    it('is picked by a person, unless the template allows one alone', () => {
+        expect(startingSetting(form(weight))).toBe('');
+        expect(startingSetting({ ...form(weight), settings: ['228'] })).toBe('228');
+        expect(startingSetting({ ...form(weight), settings: [] })).toBe('');
+    });
+});
+
+describe('the decimals of a typed number', () => {
+    const taking = (min: number | null, max: number | null): FormField => ({
+        ...weight,
+        inputs: [
+            input('w|magnitude', 'magnitude'),
+            { ...input('w|units', 'units'), choices: [{ value: 'kg', label: 'kg', precision: { min, max } }] },
+        ],
+    });
+    const stated = (field: FormField, text: string, mark = '.') =>
+        statedPrecision(field, { 'w|magnitude': text, 'w|units': 'kg' }, mark);
+
+    it('are what the value is stored with', () => {
+        expect(stated(weight, '71.50')).toBe(2);
+        expect(stated(weight, '71,5', ',')).toBe(1);
+        expect(stated(weight, '71')).toBeNull();
+        expect(stated(weight, '')).toBeNull();
+    });
+
+    it('keep to the template: a whole number is one, and too few state nothing', () => {
+        expect(stated(taking(0, 0), '71')).toBe(0);
+        expect(stated(taking(6, 6), '71.5')).toBeNull();
+        expect(stated(taking(1, 2), '71.5')).toBe(1);
+        expect(stated(taking(0, 1), '71.55')).toBeNull();
+    });
+});
+
+describe('the precision of a proportion', () => {
+    const share: FormField = {
+        key: 'p',
+        label: 'Share',
+        required: false,
+        rmType: 'DV_PROPORTION',
+        inputs: [input('p|numerator', 'numerator'), input('p|denominator', 'denominator'), input('p|type', 'type')],
+    };
+    const stated = (numerator: string, denominator: string, type: string) =>
+        statedPrecision(share, { 'p|numerator': numerator, 'p|denominator': denominator, 'p|type': type }, '.');
+
+    it('is the one both its numbers have', () => {
+        expect(stated('12.5', '400', '0')).toBeNull();
+        expect(stated('12.5', '400.0', '0')).toBe(1);
+    });
+
+    it('is the numerator alone in a percentage', () => {
+        expect(stated('7.50', '100', '2')).toBe(2);
+    });
+});
 
 describe('the values of a form', () => {
     it('post what was stored when nobody touched them', () => {

@@ -13,11 +13,23 @@ test('a composition read by template path', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 2, name: 'Vital signs' })).toBeVisible();
     await expect(page.getByText('Rate', { exact: true })).toBeVisible();
     await expect(page.getByText('96 /min')).toBeVisible();
+    await expect(page.getByText('37.2 °C')).toBeVisible();
     await capture(page, 'composition');
     await page.getByRole('tab', { name: 'Document' }).click();
     await page.getByRole('radio', { name: 'XML' }).click();
     await expect(page.getByText('archetype_node_id="openEHR-EHR-COMPOSITION.encounter.v1"')).toBeVisible();
     await capture(page, 'composition-document');
+});
+
+test('an entry says whose it is, what its value sums up and whether it was done', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/5b6c7d8e-4f5a-4b6c-9d0e-2f3a4b5c6d7e::example.cdr::1',
+    );
+    await expect(page.getByText('About foetus (Foetus 1), not the patient').first()).toBeVisible();
+    await expect(page.getByText('Mean over 24 hours', { exact: true })).toBeVisible();
+    await expect(page.getByText('Cancelled', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Medication course cancelled')).toBeVisible();
+    await capture(page, 'composition-entries');
 });
 
 test('the versions of a composition', async ({ page }) => {
@@ -36,6 +48,8 @@ test('the new composition form', async ({ page }) => {
     await page.getByRole('combobox', { name: 'Template' }).click();
     await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
     await expect(page.getByText('OBSERVATION.body_temperature.v2')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Setting' })).toContainText('Pick a setting');
+    await expect(page.getByText('Dr. Synthetic Clinician-Example van den Voorbeeldenberg')).toBeVisible();
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
     await capture(page, 'composition-new');
 });
@@ -46,6 +60,10 @@ test('a new composition is committed and opens', async ({ page }) => {
     );
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
     await page.getByRole('button', { name: 'Commit composition' }).click();
+    await expect(page.getByText('Pick a setting.')).toBeVisible();
+    await page.getByRole('combobox', { name: 'Setting' }).click();
+    await page.getByRole('option', { name: 'Secondary medical care' }).click();
+    await page.getByRole('button', { name: 'Commit composition' }).click();
     await expect(page.getByText('The CDR committed the composition.')).toBeVisible();
 });
 
@@ -53,6 +71,8 @@ test('a composition the template refuses keeps its input', async ({ page }) => {
     await page.goto(
         '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/new?template=Example%20vital%20signs.v1',
     );
+    await page.getByRole('combobox', { name: 'Setting' }).click();
+    await page.getByRole('option', { name: 'Home', exact: true }).click();
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('999');
     await page.getByRole('button', { name: 'Commit composition' }).click();
     await expect(page.getByText('The template refuses the composition: check the fields against it.')).toBeVisible();
@@ -99,6 +119,41 @@ test('a composition edited as a new version', async ({ page }) => {
     await capture(page, 'composition-edit');
     await page.getByRole('button', { name: 'Save version 3' }).click();
     await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
+});
+
+test('a draft stays a draft until somebody completes it', async ({ page }) => {
+    const edit = (version: number) =>
+        `/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/5d0c7a2e-9f31-4e68-b2a7-c4d1e8f60a35::example.cdr::${version}/edit`;
+    const state = page.getByRole('combobox', { name: 'State of the new version' });
+    const save = async (version: number) => {
+        await page.getByRole('textbox', { name: 'Reason for the change' }).fill('Read the thermometer again');
+        await page.getByRole('button', { name: `Save version ${version}` }).click();
+        await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();
+    };
+    await page.goto(edit(2));
+    await expect(state).toContainText('Incomplete (draft)');
+    await expect(page.getByText('The version you edit is: Incomplete (draft).')).toBeVisible();
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.9');
+    await capture(page, 'composition-edit-draft');
+    await save(3);
+    await page.goto(edit(3));
+    await expect(state).toContainText('Incomplete (draft)');
+    await state.click();
+    await page.getByRole('option', { name: 'Complete', exact: true }).click();
+    await save(4);
+    await page.goto(edit(4));
+    await expect(page.getByText('The version you edit is: Complete.')).toBeVisible();
+});
+
+test('an inactive version asks for the state of the next one', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/6e1d8b3f-0a42-4f79-83b8-d5e2f9a71b46::example.cdr::2/edit',
+    );
+    await expect(page.getByRole('combobox', { name: 'State of the new version' })).toContainText('Pick a state');
+    await page.getByRole('textbox', { name: 'Reason for the change' }).fill('Back in use');
+    await page.getByRole('button', { name: 'Save version 3' }).click();
+    await expect(page.getByText('Pick the state of the new version.')).toBeVisible();
+    await capture(page, 'composition-edit-inactive');
 });
 
 test.describe('in Dutch', () => {
@@ -151,12 +206,26 @@ test('a cleared value says what goes and what stays', async ({ page }) => {
     );
     // The pulse has the first of two rates on the page.
     await page.getByRole('textbox', { name: /^Rate/ }).first().fill('');
-    await expect(
-        page.getByText('Will be saved without this value. Pulse itself stays. Also goes: precision.'),
-    ).toBeVisible();
+    await expect(page.getByText('Will be saved without this value. Pulse itself stays.')).toBeVisible();
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('');
     await expect(page.getByText('This value is required, so it cannot be left empty.')).toBeVisible();
     await capture(page, 'composition-edit-cleared');
+});
+
+test('a number keeps the decimals it is typed with, as far as the template takes them', async ({ page }) => {
+    await page.goto(
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2/edit',
+    );
+    const temperature = page.getByRole('textbox', { name: /^Temperature/ });
+    await temperature.fill('37');
+    await expect(page.getByText(/^The template expects 1 decimal/)).toBeVisible();
+    await temperature.fill('37.25');
+    await expect(page.getByText(/^The template expects 1 decimal/)).toBeHidden();
+    await page.getByRole('textbox', { name: 'Reason for the change' }).fill('Read the thermometer again');
+    await page.getByRole('button', { name: 'Save version 3' }).click();
+    await expect(page.getByText('The template takes at most 1 decimal.')).toBeVisible();
+    await expect(temperature).toHaveValue('37.25');
+    await capture(page, 'composition-edit-decimals');
 });
 
 test('a newer version keeps the edited input', async ({ page }) => {

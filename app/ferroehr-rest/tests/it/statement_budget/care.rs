@@ -89,6 +89,11 @@ const RECARE: Ceiling = Ceiling {
     wal: COMMIT.wal + CASELOAD.wal,
 };
 
+/// The nested statements of [`COMMIT`] on `PostgreSQL` 18: the five it runs on
+/// 19, one foreign key check and the four of the search tokens
+/// ([`super::on_18`]).
+const COMMIT_NESTED_18: u64 = 10;
+
 /// A kind of request this module measures.
 #[derive(Clone, Copy, Debug)]
 enum Kind {
@@ -125,8 +130,9 @@ impl Kind {
         }
     }
 
-    fn ceiling(self) -> Ceiling {
-        match self {
+    /// The ceiling of the kind on `PostgreSQL` 19, or on 18.
+    fn ceiling(self, on_19: bool) -> Ceiling {
+        let ceiling = match self {
             Self::Read => READ,
             Self::Caseload => CASELOAD,
             Self::Commit => COMMIT,
@@ -134,6 +140,13 @@ impl Kind {
             Self::EpisodeRead => EPISODE_READ,
             Self::EpisodeCaseload => EPISODE_CASELOAD,
             Self::LaunchedRead => LAUNCHED_READ,
+        };
+        match self {
+            Self::Commit | Self::Recare if !on_19 => Ceiling {
+                nested: ceiling.nested - COMMIT.nested + COMMIT_NESTED_18,
+                ..ceiling
+            },
+            _ => ceiling,
         }
     }
 
@@ -360,7 +373,7 @@ async fn measured(kind: Kind) -> (String, bool) {
         .map(|(_, bytes, _)| bytes)
         .sum::<u64>()
         .saturating_sub(content);
-    let ceiling = kind.ceiling();
+    let ceiling = kind.ceiling(super::on_19(&world.pool).await);
     let cost = Ceiling {
         round_trips: sent.div_euclid(REQUESTS),
         nested: nested.saturating_sub(background).div_euclid(REQUESTS),

@@ -247,6 +247,9 @@ impl<'v> Places<'v> {
         let reason = match unshown(&field.rm_type, value) {
             Ok(goes) => {
                 field.goes = goes;
+                if field.shows_precision(self.document) {
+                    field.goes.retain(|part| part != "precision");
+                }
                 field.unshown(self.document)
             }
             Err(reason) => Some(reason),
@@ -343,6 +346,7 @@ impl<'v> Places<'v> {
             .iter()
             .filter(|(held, _)| below(held, key).is_some_and(is_data))
             .map(|(_, value)| self.text(value))
+            .filter(|text| !text.is_empty())
             .collect()
     }
 
@@ -426,9 +430,11 @@ pub(super) fn status(key: &str) -> Input {
                 value: (*status).to_owned(),
                 label: (*status).to_owned(),
                 bounds: None,
+                precision: None,
             })
             .collect(),
         bounds: None,
+        precision: None,
     }
 }
 

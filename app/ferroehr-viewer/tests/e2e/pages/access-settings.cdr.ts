@@ -10,5 +10,6 @@ const EHR_ACCESS = /extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access/;
 export const answers: Answer[] = [
     get(EHR_ACCESS, fixture('ehr-access.json')),
     get(/extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/revision_history/, fixture('ehr-access-history.json')),
+    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/version\/.+/, fixture('ehr-access-version.json')),
     put(EHR_ACCESS, done),
 ];

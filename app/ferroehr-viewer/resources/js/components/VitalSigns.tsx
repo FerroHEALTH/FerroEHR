@@ -10,34 +10,37 @@ import {
     CardTitle,
     StatusBadge,
     buttonVariants,
-    useFormat,
+    useLocale,
 } from '@ferrohealth/ui';
 import { Link } from '@inertiajs/react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
-import { flagOf } from '@/lib/clinical';
+import { flagOf, writtenValue } from '@/lib/clinical';
+import { durationWriter } from '@/lib/duration';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
+import { magnitudeWriter } from '@/lib/magnitude';
+import { latestFirst } from '@/lib/recorded';
+import { useRecorded } from '@/lib/use-recorded';
+import { summarisedText } from '@/lib/rm';
 import type { Part, Reading } from '@/types/view';
-
-/** A magnitude as the page's language writes it, or the text as it is when it is no number. */
-function useMagnitude(): (value: string | null) => string {
-    const { number } = useFormat();
-    return (value) => {
-        if (value === null) return '';
-        const magnitude = Number(value);
-        return Number.isFinite(magnitude) ? number(magnitude) : value;
-    };
-}
 
 /** One vital sign of the strip: its name, its value with its units and its flag. */
 function Tile({ reading }: Readonly<{ reading: Reading }>) {
-    const t = useViewerMessages().summary;
-    const magnitude = useMagnitude();
+    const { summary: t, values } = useViewerMessages();
+    const locale = useLocale();
+    const write = magnitudeWriter(locale);
     const flag = flagOf(reading);
+    // A value the record does not give is a dash, so that a diastolic pressure never stands alone.
+    const first = writtenValue(reading, write) || '-';
     const value =
-        reading.second === null ? magnitude(reading.value) : `${magnitude(reading.value)}/${magnitude(reading.second)}`;
+        reading.second === null
+            ? first
+            : `${first}/${writtenValue(
+                  { value: reading.second, bound: reading.secondBound, precision: reading.secondPrecision },
+                  write,
+              )}`;
     // NOTE: openEHR-EHR-OBSERVATION.pulse_oximetry.v1 records SpO₂ as a percent DV_PROPORTION.
     const units = reading.vital === 'spo2' ? '%' : reading.units;
     return (
@@ -48,6 +51,11 @@ function Tile({ reading }: Readonly<{ reading: Reading }>) {
                 {units ? <span className="text-muted-foreground text-sm">{units}</span> : null}
                 {flag === null ? null : <StatusBadge tone="warn">{flag === 'high' ? t.high : t.low}</StatusBadge>}
             </dd>
+            {reading.summarised === null ? null : (
+                <dd className="text-muted-foreground text-xs">
+                    {summarisedText(reading.summarised, values.entry, durationWriter(locale))}
+                </dd>
+            )}
         </div>
     );
 }
@@ -56,10 +64,10 @@ function Tile({ reading }: Readonly<{ reading: Reading }>) {
  * The latest reading of each vital sign of a record, with the flag its normal status gives, the time
  * of the latest reading and the NEWS2 score when the record holds one.
  */
-export function VitalSigns({ ehrId, vitals, now }: Readonly<{ ehrId: string; vitals: Part<Reading[]>; now: string }>) {
+export function VitalSigns({ ehrId, vitals }: Readonly<{ ehrId: string; vitals: Part<Reading[]> }>) {
     const t = useViewerMessages().summary;
-    const { recent } = useFormat();
-    const magnitude = useMagnitude();
+    const { written } = useRecorded();
+    const write = magnitudeWriter(useLocale());
     if (vitals.state === 'failed') {
         return (
             <Card className="min-w-0">
@@ -77,10 +85,10 @@ export function VitalSigns({ ehrId, vitals, now }: Readonly<{ ehrId: string; vit
     const latest = vitals.value
         .map((reading) => reading.time)
         .filter((time): time is string => time !== null)
-        .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+        .sort(latestFirst)[0];
     const description = [
-        latest ? recent(latest, now) : null,
-        news2?.value ? fill(t.news2, { score: magnitude(news2.value) }) : null,
+        latest ? written(latest) : null,
+        news2?.value ? fill(t.news2, { score: writtenValue(news2, write) }) : null,
     ].filter((part): part is string => part !== null);
     return (
         <Card className="min-w-0">

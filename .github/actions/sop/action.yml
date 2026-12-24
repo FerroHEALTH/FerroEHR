@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# .github/actions/sop: the pinned `ferrohealth-sop`, which generates the
+# deployment probes' signing keys (scripts/sop.sh).
+#
+# crates.io publishes no binary, and compiling it took each probe job 80 to 100
+# seconds, so the compiled tool is cached under its pin and the runner image.
+# Only a run on main writes the entry, as every cache here (ci.yml, cache
+# policy); deploy-probe-scheduled.yml runs there. A miss compiles it.
+# No specification governs this: our own design.
+name: Install the pinned ferrohealth-sop
+description: Restore ferrohealth-sop from the cache or compile the version docs/VERSIONS.md pins.
+
+runs:
+  using: composite
+  steps:
+    - id: pin
+      shell: bash
+      run: echo "key=ferrohealth-sop-$(bash scripts/sop.sh pin)-${ImageOS:-unknown}-$(uname -m)" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: target/tools/sop
+        key: ${{ steps.pin.outputs.key }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash scripts/sop.sh install
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      with:
+        path: target/tools/sop
+        key: ${{ steps.pin.outputs.key }}

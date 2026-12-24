@@ -15,7 +15,7 @@
 use crate::analyze::Model;
 use crate::load::bmm::BmmSchema;
 use crate::plan::construction;
-use crate::plan::overrides::resolve_default;
+use crate::plan::overrides::{resolve_default, sender_states};
 use crate::plan::{JsonEnumDispatch, JsonField, JsonFieldKind, JsonType};
 use crate::render::generics::{deserialize_header, generic_header, phantom};
 use std::fmt::Write as _;
@@ -826,6 +826,16 @@ fn field_final(f: &JsonField, i: usize, schema: &JsonSchema<'_>) -> String {
     let wire = &f.wire_name;
     match (&f.kind, &f.default) {
         (JsonFieldKind::Plain, Some(default)) => {
+            if let Some(implied) = sender_states(default) {
+                let base = if schema.root.starts_with("openehr_base::") {
+                    "crate"
+                } else {
+                    "::openehr_base"
+                };
+                return format!(
+                    "{base}::omission::read(__s{i}.flatten(), {implied}).ok_or_else(|| ::serde::de::Error::missing_field({wire:?}))?"
+                );
+            }
             let default = resolve_default(default, |marker| schema.door_param(marker));
             format!("__s{i}.flatten().unwrap_or({default})")
         }

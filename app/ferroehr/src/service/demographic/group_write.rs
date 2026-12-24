@@ -19,6 +19,7 @@ use crate::service::FerroEhrService;
 use crate::service::demographic::group_provision::{
     GroupState, GroupWriter, ProvisionedGroup, distinct, service_error, too_many,
 };
+use crate::service::demographic::held::Held;
 use crate::service::demographic::template::TemplateFit;
 use crate::service::demographic::types::PartyKind;
 use crate::service::demographic::user_write::ScimCommit;
@@ -103,7 +104,14 @@ impl FerroEhrService {
             .group_body(mapping, writer, Some(&group.body), &state)
             .await?;
         if body != group.body {
-            let lifecycle = match self.party_template_fit(&body, mapping.template).await? {
+            let lifecycle = match self
+                .party_change_fit(
+                    &body,
+                    mapping.template,
+                    Held::new(&group.body, &group.row.lifecycle_state),
+                )
+                .await?
+            {
                 TemplateFit::Complete => state::COMPLETE,
                 TemplateFit::Incomplete(_) => state::INCOMPLETE,
             };

@@ -186,11 +186,11 @@ pub struct WebTemplateNode {
     #[serde(skip)]
     pub quantity_property: Option<String>,
 
-    /// Whether this leaf's `C_CODE_PHRASE` explicitly names the `local` terminology
-    /// with a closed `code_list`, which the `inputs` lose
-    /// (`org.openehr.am.aom14.c_coded_text.adoc` §C_CODED_TEXT).
+    /// The terminologies the `C_CODE_PHRASE`s of this leaf name, one per
+    /// alternative (AOM 1.4 `c_coded_text.adoc`, `terminology`). `None` when one
+    /// of them names none, so any terminology may stand there.
     #[serde(skip)]
-    pub coded_terminology_local: bool,
+    pub coded_terminologies: Option<Vec<String>>,
 
     /// `C_CODE_PHRASE` code lists on coded RM attributes the `inputs` mapping
     /// does not model (e.g. `DV_MULTIMEDIA.media_type`). `defining_code` is
@@ -316,7 +316,7 @@ impl WebTemplateNode {
             duration_range: None,
             tz_validity: None,
             quantity_property: None,
-            coded_terminology_local: false,
+            coded_terminologies: None,
             code_lists: Vec::new(),
             constraint_bindings: Vec::new(),
             closed_attributes: Vec::new(),

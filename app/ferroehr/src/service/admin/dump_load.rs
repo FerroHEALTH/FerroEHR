@@ -294,6 +294,10 @@ const DEMOGRAPHIC_COMMONS_ENTRY: &str = "demographic-commons.json";
 const ZIP_ENTRY_FILE: &str = "archive.zip";
 /// The packed 7z container entry (compression `7z`).
 const SEVENZ_ENTRY_FILE: &str = "archive.7z";
+/// The names [`ArchiveWriter::finish`] gives up: a load opens none of them.
+const MANIFEST_PARTIAL: &str = "manifest.json.partial";
+const ZIP_PARTIAL: &str = "archive.zip.partial";
+const SEVENZ_PARTIAL: &str = "archive.7z.partial";
 /// The entry-name prefix of an externalized `DV_MULTIMEDIA` blob.
 #[cfg(feature = "multimedia")]
 const BLOB_PREFIX: &str = "blobs/";
@@ -312,6 +316,9 @@ const VERSION_ROOT_TYPE: &str = "VERSION";
 
 /// Where an export's entries land. The entry NAMES are identical in both
 /// containers (see the module docs); only the packaging differs.
+///
+/// The name a load looks for appears at [`ArchiveWriter::finish`] alone, so an
+/// export that stops before it leaves no archive.
 enum ArchiveWriter {
     /// Loose files under `file_sys_loc` (no `compression_format`).
     Directory { dir: PathBuf },
@@ -329,14 +336,26 @@ enum ArchiveWriter {
 
 impl ArchiveWriter {
     /// Create the container for `compression`, making `dir` if needed.
+    ///
+    /// # Errors
+    /// The `409` of a `dir` that holds an archive already, whose entries this
+    /// export would mix with its own, and `file_not_writable`.
     fn create(dir: &Path, compression: Option<CompressionFormat>) -> Result<Self, ServiceError> {
+        if [MANIFEST_ENTRY, ZIP_ENTRY_FILE, SEVENZ_ENTRY_FILE]
+            .iter()
+            .any(|entry| dir.join(entry).exists())
+        {
+            return Err(ServiceError::conflict(
+                "the location already holds an archive; name another one",
+            ));
+        }
         std::fs::create_dir_all(dir).map_err(|e| file_not_writable(dir, &e))?;
         match compression {
             None => Ok(Self::Directory {
                 dir: dir.to_path_buf(),
             }),
             Some(CompressionFormat::Zip) => {
-                let path = dir.join(ZIP_ENTRY_FILE);
+                let path = dir.join(ZIP_PARTIAL);
                 let file =
                     std::fs::File::create(&path).map_err(|e| file_not_writable(&path, &e))?;
                 Ok(Self::Zip {
@@ -345,7 +364,7 @@ impl ArchiveWriter {
                 })
             }
             Some(CompressionFormat::SevenZip) => {
-                let path = dir.join(SEVENZ_ENTRY_FILE);
+                let path = dir.join(SEVENZ_PARTIAL);
                 let writer = sevenz_rust2::ArchiveWriter::create(&path)
                     .map_err(|e| sevenz_fault(&path, "create", &e))?;
                 Ok(Self::SevenZip {
@@ -384,19 +403,27 @@ impl ArchiveWriter {
         }
     }
 
-    /// Close the container (a no-op for the loose form).
-    fn finish(self) -> Result<(), ServiceError> {
-        match self {
-            Self::Directory { .. } => Ok(()),
-            Self::Zip { path, zip } => zip
-                .finish()
-                .map(|_| ())
-                .map_err(|e| zip_fault(&path, "finish", &e)),
-            Self::SevenZip { path, writer } => writer
-                .finish()
-                .map(|_| ())
-                .map_err(|e| file_not_writable(&path, &e)),
-        }
+    /// Write `manifest` as the last entry, close the container and give the
+    /// archive the name a load looks for.
+    fn finish(mut self, manifest: &[u8]) -> Result<(), ServiceError> {
+        let entry = match &self {
+            Self::Directory { .. } => MANIFEST_PARTIAL,
+            Self::Zip { .. } | Self::SevenZip { .. } => MANIFEST_ENTRY,
+        };
+        self.write(entry, manifest)?;
+        let (partial, name) = match self {
+            Self::Directory { dir } => (dir.join(MANIFEST_PARTIAL), MANIFEST_ENTRY),
+            Self::Zip { path, zip } => {
+                zip.finish().map_err(|e| zip_fault(&path, "finish", &e))?;
+                (path, ZIP_ENTRY_FILE)
+            }
+            Self::SevenZip { path, writer } => {
+                writer.finish().map_err(|e| file_not_writable(&path, &e))?;
+                (path, SEVENZ_ENTRY_FILE)
+            }
+        };
+        let archive = partial.with_file_name(name);
+        std::fs::rename(&partial, &archive).map_err(|e| file_not_writable(&archive, &e))
     }
 }
 
@@ -939,6 +966,8 @@ impl FerroEhrService {
     /// # Errors
     /// - `precondition_violation` (`400`) — a non-positive
     ///   `segment_split_size`.
+    /// - [`ServiceError::Conflict`] (`409`) — `file_sys_loc` holds an archive
+    ///   already.
     /// - `file_not_writable` — the directory, a segment entry, a version-payload
     ///   entry, a blob entry, or the manifest cannot be created/written.
     /// - `exception` — a database/codec fault while collecting records or
@@ -1055,8 +1084,7 @@ impl FerroEhrService {
             demographic_segments: demographic_segment_names,
         };
         let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(ServiceError::from)?;
-        archive.write(MANIFEST_ENTRY, &manifest_bytes)?;
-        archive.finish()?;
+        archive.finish(&manifest_bytes)?;
         for record in &records {
             self.emit_extract_audit(record.ehr.id, EventActionCode::Read, None)
                 .await?;
@@ -1343,7 +1371,7 @@ impl FerroEhrService {
     /// non-empty repository, since a self-consistent dump cannot clash with
     /// itself (one EHR per subject — RM ehr master04 §EHR Status). The caller
     /// reports that per record instead of aborting the load. An archive with two
-    /// versions of one lineage committed at the same instant is
+    /// versions of one lineage two CONTRIBUTIONs committed at one instant is
     /// [`ServiceError::Unprocessable`]; a storage failure is
     /// [`ServiceError::Storage`].
     async fn load_one_ehr(&self, record: EhrRecord) -> Result<(), ServiceError> {
@@ -1396,12 +1424,12 @@ impl FerroEhrService {
 
         // The archive is the ONLY path writing explicit historical commit
         // instants, so it checks what the regular write path holds by
-        // construction: one version of a lineage per instant.
+        // construction: one CONTRIBUTION to a lineage per instant.
         if dump_repo::write::ambiguous_commit_instant(&mut tx, ehr_id).await? {
             return Err(ServiceError::content_invalid(crate::error::Violation::new(
                 format!(
-                    "archive for EHR {ehr_id} carries two versions of one lineage committed at \
-                     the same instant"
+                    "archive for EHR {ehr_id} carries two versions of one lineage that two \
+                     CONTRIBUTIONs committed at the same instant"
                 ),
             )));
         }

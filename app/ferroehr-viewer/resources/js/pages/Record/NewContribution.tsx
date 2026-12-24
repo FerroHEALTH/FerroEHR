@@ -35,8 +35,10 @@ import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CodeSelect } from '@/components/CodeSelect';
 import { EventFields } from '@/components/EventFields';
 import { FailureNote } from '@/components/FailureNote';
+import { LifecycleSelect } from '@/components/LifecycleSelect';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
+import { StateField } from '@/components/StateField';
 import { StatusFields } from '@/components/StatusFields';
 import { TemplateFields } from '@/components/TemplateFields';
 import { useViewerMessages } from '@/lang';
@@ -49,16 +51,19 @@ import {
     replacedVersion,
     type StagedChange,
 } from '@/lib/contribution';
+import { useRecorded } from '@/lib/use-recorded';
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { localMinute } from '@/lib/minute';
-import { startingValues } from '@/lib/form';
+import { startingSetting, startingValues } from '@/lib/form';
+import { INCOMPLETE, keptState, keptStateOf } from '@/lib/lifecycle';
 import type { FrameProps } from '@/types/global';
 import type {
     CompositionRow,
     EditedVersion,
     EhrStatusView,
     Failure,
+    LifecycleStates,
     OpenedForm,
     Part,
     PatientRow,
@@ -69,7 +74,7 @@ import type {
 type Draft =
     | { kind: 'creation'; form: Part<TemplateForm> }
     | { kind: 'version'; version: Part<EditedVersion>; form: Part<OpenedForm | null> | null }
-    | { kind: 'status'; status: Part<EhrStatusView> };
+    | { kind: 'status'; status: Part<EhrStatusView>; states: Part<LifecycleStates> | null };
 
 /** The page's props (`handlers::contribute::new`). */
 type Props = {
@@ -78,7 +83,6 @@ type Props = {
     templates: Part<string[]>;
     compositions: Part<CompositionRow[]>;
     draft: Draft | null;
-    settings: { chosen: string; codes: string[] };
     changeTypes: string[];
     contributionTypes: string[];
     now: string;
@@ -98,7 +102,7 @@ function opened(id: string, draft: Draft, props: Props): Panel {
     if (draft.kind === 'creation') {
         if (draft.form.state === 'failed') return { kind: 'failed', failure: draft.form.failure };
         const form = draft.form.value;
-        const event = { start: localMinute(props.now), setting: props.settings.chosen };
+        const event = { start: localMinute(props.now), setting: startingSetting(form) };
         return { kind: 'edit', change: { id, kind: 'creation', form, event, values: startingValues(form) } };
     }
     if (draft.kind === 'version') {
@@ -115,6 +119,7 @@ function opened(id: string, draft: Draft, props: Props): Panel {
                 form,
                 version: draft.version.value,
                 changeType: props.changeTypes[0] ?? '',
+                lifecycle: keptState(draft.version.value),
                 values: startingValues(form, filled),
             },
         };
@@ -127,6 +132,8 @@ function opened(id: string, draft: Draft, props: Props): Panel {
             id,
             kind: 'status',
             current,
+            states: draft.states,
+            lifecycle: keptStateOf(draft.states),
             status: {
                 queryable: current.queryable,
                 modifiable: current.modifiable,
@@ -202,7 +209,6 @@ function Editor({
     initial,
     isStaged,
     errors,
-    settings,
     changeTypes,
     title,
     onStage,
@@ -211,7 +217,6 @@ function Editor({
     initial: StagedChange;
     isStaged: boolean;
     errors: Partial<Record<string, string>>;
-    settings: string[];
     changeTypes: string[];
     title: string;
     onStage: (change: StagedChange) => void;
@@ -237,35 +242,52 @@ function Editor({
             {change.kind === 'creation' ? (
                 <EventFields
                     event={change.event}
-                    settings={settings}
+                    settings={change.form.settings}
                     errors={errors}
                     onChange={(event) => setChange({ ...change, event: { ...change.event, ...event } })}
                 />
             ) : null}
             {change.kind === 'version' ? (
-                <CodeSelect
-                    id="change-type"
-                    label={compositionEdit.changeType}
-                    description={compositionEdit.changeTypeLine}
-                    codes={changeTypes}
-                    words={compositionEdit.changeTypes}
-                    value={change.changeType}
-                    error={errors.changeType ? compositionEdit.errors.changeType : undefined}
-                    onChange={(changeType) => setChange({ ...change, changeType })}
-                />
+                <>
+                    <CodeSelect
+                        id="change-type"
+                        label={compositionEdit.changeType}
+                        description={compositionEdit.changeTypeLine}
+                        codes={changeTypes}
+                        words={compositionEdit.changeTypes}
+                        value={change.changeType}
+                        error={errors.changeType ? compositionEdit.errors.changeType : undefined}
+                        onChange={(changeType) => setChange({ ...change, changeType })}
+                    />
+                    <LifecycleSelect
+                        version={change.version}
+                        value={change.lifecycle}
+                        error={errors.lifecycle}
+                        onChange={(lifecycle) => setChange({ ...change, lifecycle })}
+                    />
+                </>
             ) : null}
             {change.kind === 'status' ? (
-                <StatusFields
-                    value={change.status}
-                    hasSubject={change.current.hasSubject}
-                    error={errors.subject}
-                    onChange={(status) => setChange({ ...change, status: { ...change.status, ...status } })}
-                />
+                <>
+                    <StatusFields
+                        value={change.status}
+                        hasSubject={change.current.hasSubject}
+                        error={errors.subject}
+                        onChange={(status) => setChange({ ...change, status: { ...change.status, ...status } })}
+                    />
+                    <StateField
+                        states={change.states}
+                        value={change.lifecycle}
+                        error={errors.lifecycle}
+                        onChange={(lifecycle) => setChange({ ...change, lifecycle })}
+                    />
+                </>
             ) : (
                 <TemplateFields
                     form={change.form}
                     values={change.values}
                     errors={errors}
+                    draft={change.kind === 'version' && change.lifecycle === INCOMPLETE}
                     onChange={(key, value) => setChange({ ...change, values: { ...change.values, [key]: value } })}
                 />
             )}
@@ -281,7 +303,7 @@ function Editor({
 
 /** What a staged change writes: a composition's FLAT keys, or the status in words. */
 function Shown({ change, title }: Readonly<{ change: StagedChange; title: string }>) {
-    const t = useViewerMessages().newContribution;
+    const { newContribution: t, compositionEdit } = useViewerMessages();
     const locale = useLocale();
     const statusLines = useStatusLines();
     const from =
@@ -306,6 +328,11 @@ function Shown({ change, title }: Readonly<{ change: StagedChange; title: string
                     {lines.map(({ key, json }) => `${key}: ${json}`).join('\n')}
                 </pre>
             )}
+            {change.kind === 'version' ? (
+                <p className="text-muted-foreground text-sm">
+                    {`${compositionEdit.lifecycle}: ${compositionEdit.lifecycles[change.lifecycle] ?? compositionEdit.lifecycleNone}`}
+                </p>
+            ) : null}
             {change.kind === 'creation' ? null : (
                 <p className="text-muted-foreground text-sm">
                     {from === null ? t.replacesUnnumbered : fill(t.replaces, { from })}
@@ -393,10 +420,11 @@ function StagedList({
  * commit posts them together; a refusal, a version replaced meanwhile among them, keeps every one.
  */
 export default function NewContribution(props: Readonly<Props>) {
-    const { ehrId, record, templates, compositions, settings, changeTypes, contributionTypes, now } = props;
+    const { ehrId, record, templates, compositions, changeTypes, contributionTypes, now } = props;
     const { newContribution: t, newComposition, compositionEdit } = useViewerMessages();
     const locale = useLocale();
-    const { moment, number } = useFormat();
+    const { number } = useFormat();
+    const { written } = useRecorded();
     const nameOf = useChangeName();
     const next = useRef(0);
     const [staged, setStaged] = useState<StagedChange[]>([]);
@@ -469,7 +497,7 @@ export default function NewContribution(props: Readonly<Props>) {
                             : [
                                   {
                                       value: row.uid,
-                                      label: [row.name ?? row.template, row.start ? moment(row.start) : null]
+                                      label: [row.name ?? row.template, row.start ? written(row.start) : null]
                                           .filter((part) => part !== null)
                                           .join(', '),
                                   },
@@ -492,7 +520,6 @@ export default function NewContribution(props: Readonly<Props>) {
                 initial={editing}
                 isStaged={editingIndex >= 0}
                 errors={editingIndex >= 0 ? changeErrors(errors, editingIndex) : {}}
-                settings={settings.codes}
                 changeTypes={changeTypes}
                 title={nameOf(editing)}
                 onStage={stage}
