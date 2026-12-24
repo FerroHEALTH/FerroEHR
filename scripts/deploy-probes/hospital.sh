@@ -53,8 +53,6 @@ x-hospital-env: &hospital-env
   FERROEHR__AUTHZ__RBAC__ROLE_ISSUERS: ferrosmart
   FERROEHR__AUTHZ__RBAC__ENABLED: "true"
   FERROEHR__AUDIT__PURPOSE_CODES: TREAT,ETREAT
-  # The viewer's terminology pages read this extension, which is off by default.
-  FERROEHR__API__TERMINOLOGY: "true"
   FERROEHR__AUTHZ__GRANTS__ALLOWED: commit_composition,query_system_wide,scim_provision,hold_scopes,access_service,write_access_policy,write_care_relationship
   FERROEHR__AUTH__SMART__DISCOVERY: "true"
   FERROEHR__AUTH__DESCRIBED_ISSUER: ferrosmart
@@ -314,6 +312,25 @@ j_named_party() {
       details:{_type:"ITEM_TREE",archetype_node_id:"at0002",name:{_type:"DV_TEXT",value:"name"},
         items:[{_type:"ELEMENT",archetype_node_id:"at0003",name:{_type:"DV_TEXT",value:"name"},
           value:{_type:"DV_TEXT",value:$n}}]}}]} + $x'
+}
+
+# A patient's PERSON named `name`, a woman born on 5 May 1975, in the patient
+# template, whose paths the CDR reads a patient's name, birth date and sex at.
+j_patient() {
+  local name="$1"
+  jq -nc --arg a "openEHR-DEMOGRAPHIC-PERSON.patient.v3" --arg n "$name" 'def text(v): {_type:"DV_TEXT",value:v};
+    def element(id; n; v): {_type:"ELEMENT",archetype_node_id:id,name:text(n),value:v};
+    {_type:"PERSON",archetype_node_id:$a,
+     archetype_details:{_type:"ARCHETYPED",rm_version:"1.1.0",archetype_id:{_type:"ARCHETYPE_ID",value:$a},
+       template_id:{_type:"TEMPLATE_ID",value:"\($a).0.0"}},
+     name:text($n),
+     details:{_type:"ITEM_TREE",archetype_node_id:"id2",name:text("Details"),items:[
+       element("id4"; "Date of birth"; {_type:"DV_DATE",value:"1975-05-05"}),
+       element("id5"; "Sex"; {_type:"DV_CODED_TEXT",value:"Female",
+         defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"local"},code_string:"at11"}})]},
+     identities:[{_type:"PARTY_IDENTITY",archetype_node_id:"id6",name:text("Legal name"),
+       details:{_type:"ITEM_TREE",archetype_node_id:"id7",name:text("Name structure"),
+         items:[element("id8"; "Full name"; text($n))]}}]}'
 }
 
 # A relationship carrying the care code `code`, a term of openehr_access,
@@ -832,7 +849,7 @@ hospital_setup() {
   # under a restriction of processing. h_marks sets the marks.
   local marked
   for marked in unqueryable objecting restricted; do
-    h_party "person_$marked" person "$(j_named_party PERSON "Synthetic $marked")" || h_fail_call "the PERSON $marked"
+    h_party "person_$marked" person "$(j_patient "Synthetic $marked")" || h_fail_call "the PERSON $marked"
     h_care "care_${marked}_psychiatry" 1 admin "$(j_care_of "$(hv "person_$marked")" GROUP "$(hv psychiatry)" "$admitted")" \
       || h_fail_call "the admission of $marked to Psychiatry"
     h_ehr "$marked" "$(hv "person_$marked")" || h_fail_call "the EHR $marked"
@@ -1657,6 +1674,18 @@ h_viewer_page() {
 # The value `filter` selects from the page h_viewer_page read, or nothing.
 h_viewer_prop() { local filter="$1"; jq -r "$filter // empty" <<<"$H_BODY" 2>/dev/null; }
 
+# Asserts whom the head of the record page h_viewer_page read names, for a
+# professional who is no administrator (#8277): `name`, the birth date and the
+# sex j_patient gives, or with no `name` a PERSON of another template, whose
+# reference the head then keeps.
+h_viewer_subject() {
+  local what="$1" name="${2:-}" expected
+  expected="read null null null demographic"
+  [[ -n "$name" ]] && expected="read $name 1975-05-05 Female demographic"
+  assert_eq "$expected" "$(h_viewer_prop '.props.record | "\(.state) \(.value.name) \(.value.birthDate) \(.value.sex) \(.value.namespace)"')" \
+    "$what names its patient"
+}
+
 # The EHR launch from a record in the viewer (#7779): Dr. Jansen signs in to
 # the viewer through FerroSMART, and the record's Open in item registers Eva's
 # EHR at FerroSMART's launch API and sends the browser to the app with `iss`
@@ -1682,6 +1711,8 @@ hospital_ehr_launch() {
     probe_done
     return 0
   fi
+  h_viewer_page "/patients/$eva"
+  h_viewer_subject "the record of Eva"
   code="$(curl -s -o "$PROBE_TMP/launch-body" -D "$PROBE_TMP/launch-headers" -w '%{http_code}' \
     -c "$HS_JAR" -b "$HS_JAR" -H 'Sec-Fetch-Site: same-origin' -H 'X-Inertia: true' \
     -H 'X-Requested-With: XMLHttpRequest' --data-urlencode "app=$HS_APP" "$viewer/patients/$eva/launch")"
@@ -1740,10 +1771,12 @@ hospital_viewer_records() {
     assert_eq "200 Record/Summary" "$H_CODE $(h_viewer_prop .component)" "the summary of the record $record"
     assert_eq 1 "$(h_viewer_prop '.props.summary.recent.value | length')" \
       "the summary of the record $record lists its composition"
+    h_viewer_subject "the summary of the record $record" "Synthetic $record"
     h_viewer_page "/patients/$ehr/compositions"
     assert_eq "200 Record/Compositions" "$H_CODE $(h_viewer_prop .component)" "the compositions of the record $record"
     assert_eq 1 "$(h_viewer_prop .props.compositions.listing.value.total)" \
       "the compositions page of the record $record counts its composition"
+    h_viewer_subject "the compositions page of the record $record" "Synthetic $record"
     echo "      the record $record: $H_CODE, $(h_viewer_prop .props.compositions.listing.value.total) composition"
   done
   for record in "" /compositions /problems /medication /results; do
@@ -1798,6 +1831,7 @@ hospital_viewer_records() {
   assert_eq "200 Record/Summary 1" \
     "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop '.props.summary.recent.value | length')" \
     "the record opens and lists its composition"
+  h_viewer_subject "the record opened on a justification"
   assert_eq no "$([[ "$H_BODY" == *"$reason"* ]] && echo yes || echo no)" "the page carries the stated reason"
   h_viewer_leave
   # The drain writes each entry after its response.
@@ -1871,6 +1905,7 @@ hospital_viewer_times() {
     return 0
   fi
   h_viewer_page "/patients/$ehr/results"
+  h_viewer_subject "the results" "Synthetic objecting"
   assert_eq "200 Record/Results" "$H_CODE $(h_viewer_prop .component)" "the results page"
   assert_eq "$newest" "$(h_viewer_prop '[.props.results.value[] | select(.name == "Synthetic time") | .time] | join(" ")')" \
     "the times as they were recorded, newest first"
@@ -1958,10 +1993,12 @@ STEPS
     return 0
   fi
   h_viewer_page "/patients/$ehr"
+  h_viewer_subject "the summary" "Synthetic objecting"
   assert_eq "200 Record/Summary" "$H_CODE $(h_viewer_prop .component)" "the summary"
   assert_eq "72 null" "$(h_viewer_prop '.props.summary.vitals.value[] | select(.vital == "pulse")
     | "\(.value | tonumber + 0) \(.summarised)"')" "the patient's own latest pulse"
   h_viewer_page "/patients/$ehr/medication"
+  h_viewer_subject "the medication" "Synthetic objecting"
   assert_eq "200 Record/Medication" "$H_CODE $(h_viewer_prop .component)" "the medication page"
   assert_eq "528" "$(h_viewer_prop '.props.orders.value[] | select(.medication == "Synthetic cancelled") | .state.code')" \
     "the state of the cancelled order"
@@ -1970,6 +2007,7 @@ STEPS
   assert_eq "245" "$(h_viewer_prop '.props.orders.value[] | select(.medication == "Synthetic resumed") | .state.code')" \
     "the state of the order that was suspended and goes on"
   h_viewer_page "/patients/$ehr/compositions/$(hv c_entry_foetus)"
+  h_viewer_subject "the composition" "Synthetic objecting"
   assert_eq "foetus" "$(h_viewer_prop '.props.composition.value.document | fromjson | .content[0].subject.relationship.value')" \
     "the subject the reading view reads"
   h_viewer_page "/patients/$ehr/compositions/$(hv c_entry_mean)"
@@ -2024,14 +2062,17 @@ hospital_viewer_values() {
     return 0
   fi
   h_viewer_page "/patients/$ehr/results"
+  h_viewer_subject "the results" "Synthetic objecting"
   assert_eq "200 Record/Results" "$H_CODE $(h_viewer_prop .component)" "the results page"
   assert_eq "< 5 mg/L null 1" "$(h_viewer_result "Synthetic bounded")" "the bounded result"
   assert_eq "null null null Positive null" "$(h_viewer_result "Synthetic text")" "the text result"
   assert_eq "null null null no information null" "$(h_viewer_result "Synthetic absent")" "the absent result"
   h_viewer_page "/patients/$ehr"
+  h_viewer_subject "the summary" "Synthetic objecting"
   assert_eq "< 35 Cel" "$(h_viewer_prop '.props.summary.vitals.value[] | select(.vital == "temperature") | "\(.bound) \(.value | tonumber + 0) \(.units)"')" \
     "the temperature on the summary"
   h_viewer_page "/patients/$ehr/compositions/$(hv c_values_lab)"
+  h_viewer_subject "the composition" "Synthetic objecting"
   assert_eq "200 Record/Composition" "$H_CODE $(h_viewer_prop .component)" "the lab report's page"
   assert_eq "< 5 mg/L, Positive, no information" "$(h_viewer_prop '.props.composition.value.document | fromjson
     | [.. | objects | select(.archetype_node_id == "at0001" and ._type == "ELEMENT" and .name.value == "Messwert")
