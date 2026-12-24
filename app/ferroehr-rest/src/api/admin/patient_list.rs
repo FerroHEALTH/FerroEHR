@@ -177,8 +177,10 @@ guarded_handler! {
                                           is not a date, `ehr_id` is not a UUID, \
                                           `subject_namespace` comes without a \
                                           `subject_id`, \
-                                          `limit` is outside 1 to 100, or the search \
-                                          matches more than 1,000 patients.",
+                                          `limit` is outside 1 to 100, the search \
+                                          matches more than 1,000 patients, or the \
+                                          deployment maps no path for the `name` or \
+                                          `birth_date` searched (`search-unmapped`).",
              body = serde_json::Value),
             AdminRefusal,
             JsonBodyRequired

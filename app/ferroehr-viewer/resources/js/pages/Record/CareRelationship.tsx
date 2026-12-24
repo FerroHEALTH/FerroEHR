@@ -301,7 +301,7 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
                         </CardContent>
                     </Card>
                 )}
-                <VersionsCard revisions={revisions} system={t.system} created={t.created} />
+                <VersionsCard revisions={revisions} created={t.created} />
             </div>
             {shown ? (
                 <>

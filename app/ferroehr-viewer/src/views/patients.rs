@@ -107,6 +107,9 @@ pub struct Patients {
     pub search: String,
     /// The filters the page keeps.
     pub narrowing: Narrowing,
+    /// Whether the CDR refused the search because its deployment does not say
+    /// where a patient's name or date of birth is.
+    pub unsearchable: bool,
     /// The page.
     pub listing: Part<Listing>,
     /// The moment the page was drawn, an RFC 3339 instant, which a last commit

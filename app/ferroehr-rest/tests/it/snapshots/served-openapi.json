@@ -3471,7 +3471,7 @@
             }
           },
           "400": {
-            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `subject_namespace` comes without a `subject_id`, `limit` is outside 1 to 100, or the search matches more than 1,000 patients.",
+            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `subject_namespace` comes without a `subject_id`, `limit` is outside 1 to 100, the search matches more than 1,000 patients, or the deployment maps no path for the `name` or `birth_date` searched (`search-unmapped`).",
             "content": {
               "application/problem+json": {
                 "schema": {

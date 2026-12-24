@@ -429,7 +429,11 @@ a URL, a proxy log or a browser history.
   "total": 1 }
 ```
 
-The EHRs come newest first, and `total` counts the whole list. The subject's
+The EHRs come newest first, and `total` counts the whole list. A record under a
+restriction of processing (GDPR Art. 18) is left out of the list, of every
+search and of `total`. A search by a name or a date of birth the mapping has no
+path for is refused with **400**
+[`search-unmapped`](using-the-api/problems.md#search-unmapped). The subject's
 `PERSON` is the one its `EHR_STATUS.subject` names by id, or the one that
 declares the subject as a record subject, and `name`, `birth_date` and `sex`
 are read at the paths of the same names in

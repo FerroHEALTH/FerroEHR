@@ -296,9 +296,22 @@ impl CdrError {
         if let Ok(refused) = serde_json::from_slice::<Refused>(body.raw()) {
             return Some(refused.refusal);
         }
+        self.is_problem(RESTRICTED).then(|| RESTRICTED.to_owned())
+    }
+
+    /// Whether the CDR answered a problem of its own type `slug`, the last
+    /// segment of the type's URI.
+    #[must_use]
+    pub fn is_problem(&self, slug: &str) -> bool {
+        let (Self::Status { body, .. }
+        | Self::Call {
+            source: ClientError::Forbidden { body, .. },
+        }) = self
+        else {
+            return false;
+        };
         body.problem()
-            .is_some_and(|problem| problem.problem_type().ends_with(RESTRICTED))
-            .then(|| RESTRICTED.to_owned())
+            .is_some_and(|problem| problem.problem_type().ends_with(slug))
     }
 
     /// Whether the CDR refused the content sent to it for the node at `path`,

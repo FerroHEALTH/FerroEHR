@@ -25,7 +25,7 @@ import type { ReactNode } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
-import { stateTone, type Readiness } from '@/lib/server';
+import { livenessOf, stateTone, type Readiness } from '@/lib/server';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
 
@@ -76,19 +76,9 @@ export default function Health({ live, readiness, checked }: Readonly<Props>) {
                 />
                 <div className="grid gap-4 sm:grid-cols-3">
                     <Figure title={t.liveness}>
-                        {live.state === 'read' ? (
-                            <StatusBadge tone={live.value ? 'ok' : 'bad'}>
-                                {live.value ? t.answers : t.down}
-                            </StatusBadge>
-                        ) : (
-                            <StatusBadge tone="bad">
-                                {live.failure.status !== null
-                                    ? fill(t.refuses, { status: live.failure.status })
-                                    : live.failure.kind === 'unreadable'
-                                      ? t.unreadable
-                                      : t.silent}
-                            </StatusBadge>
-                        )}
+                        <StatusBadge tone={live.state === 'read' && live.value ? 'ok' : 'bad'}>
+                            {livenessOf(live, t)}
+                        </StatusBadge>
                     </Figure>
                     <Figure
                         title={server.readiness}

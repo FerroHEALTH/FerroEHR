@@ -17,21 +17,18 @@ import {
 
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
+import { useCommitter } from '@/lib/committer';
 import type { Part, Revision } from '@/types/view';
 
 /**
  * The versions of one of a record's own objects, newest first: each one's number, commit time,
- * committer and the reason given for it. A version the CDR committed itself names no committer, so
- * it names the system the CDR runs as, `system`. `created` says how the first version came to be where
- * the object was not made with the EHR.
+ * committer and the reason given for it. `created` says how the first version came to be where the
+ * object was not made with the EHR.
  */
-export function VersionsCard({
-    revisions,
-    system,
-    created,
-}: Readonly<{ revisions: Part<Revision[]>; system: string; created?: string }>) {
+export function VersionsCard({ revisions, created }: Readonly<{ revisions: Part<Revision[]>; created?: string }>) {
     const t = useViewerMessages().ehrStatus;
     const { moment } = useFormat();
+    const committerOf = useCommitter();
     const changes = created === undefined ? t.changes : { ...t.changes, creation: created };
     return (
         <Card className="min-w-0">
@@ -62,7 +59,10 @@ export function VersionsCard({
                                                 label: t.committed,
                                                 value: revision.commit ? moment(revision.commit.committed) : '',
                                             },
-                                            { label: t.committer, value: revision.commit?.committer ?? system },
+                                            {
+                                                label: t.committer,
+                                                value: revision.commit ? committerOf(revision.commit) : '',
+                                            },
                                         ]}
                                     >
                                         {revision.number === null ? '' : `v${revision.number}`}
@@ -70,7 +70,9 @@ export function VersionsCard({
                                     <TableCell phone="under" oneLine>
                                         {revision.commit ? moment(revision.commit.committed) : ''}
                                     </TableCell>
-                                    <TableCell phone="under">{revision.commit?.committer ?? system}</TableCell>
+                                    <TableCell phone="under">
+                                        {revision.commit ? committerOf(revision.commit) : ''}
+                                    </TableCell>
                                     <TableCell>
                                         {revision.commit
                                             ? (revision.commit.description ??

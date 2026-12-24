@@ -10,6 +10,9 @@ test('the status of a record and its versions', async ({ page }) => {
     await page.getByRole('link', { name: 'Status', exact: true }).click();
     await expect(page.getByText('Queryable set to yes')).toBeVisible();
     await expect(page.getByText('example.cdr', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    // The first version is the person's own (`PARTY_SELF`), never the system's.
+    await expect(page.getByText('The patient', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Migration › Batch', { exact: false })).toBeVisible();
     await capture(page, 'record-status');
 });
 

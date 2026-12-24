@@ -126,7 +126,34 @@ async fn a_search_the_cdr_finds_too_broad_is_drawn_as_its_refusal() {
         .await;
     page.assert_ok();
     page.assert_inertia()
+        .equals("patients.unsearchable", false)
         .equals("patients.listing.state", "failed")
+        .equals("patients.listing.failure.status", 400);
+}
+
+/// A CDR whose configuration does not say where a name is refuses the search
+/// under a problem type of its own, which is no search that matched nobody.
+#[tokio::test]
+async fn a_search_the_cdr_has_no_path_for_is_told_apart() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(LIST))
+        .respond_with(ResponseTemplate::new(400).set_body_raw(
+            r#"{"type":"https://example.org/problems/search-unmapped","title":"The deployment maps no path for this search","status":400}"#,
+            "application/problem+json",
+        ))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .post("/patients")
+        .form(BTreeMap::from([("q", "jordan")]))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("patients.unsearchable", true)
         .equals("patients.listing.failure.status", 400);
 }
 

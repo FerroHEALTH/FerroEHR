@@ -11,6 +11,7 @@ test('the patient list', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
     await expect(page.getByText('Jordan Sample')).toBeVisible();
     await expect(page.getByText('No demographics')).toBeVisible();
+    await expect(page.getByText('Records under a restriction of processing', { exact: false })).toBeVisible();
     await capture(page, 'patients');
 });
 

@@ -41,6 +41,28 @@ pub(crate) fn party_name(party: &PartyProxy) -> Option<String> {
     }
 }
 
+/// Who a committer is to the record, which says who a nameless one is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CommittedBy {
+    /// The record's own person, `PARTY_SELF`, which holds no name.
+    Person,
+    /// Somebody related to the person, `PARTY_RELATED`, as a representative is.
+    Representative,
+    /// Anybody else, the CDR itself among them.
+    Other,
+}
+
+impl From<&PartyProxy> for CommittedBy {
+    fn from(party: &PartyProxy) -> Self {
+        match party {
+            PartyProxy::PartySelf(_) => Self::Person,
+            PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(_)) => Self::Representative,
+            PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(_)) => Self::Other,
+        }
+    }
+}
+
 /// How a version was committed (RM 1.2.0 common, `AUDIT_DETAILS`).
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +71,8 @@ pub struct Commit {
     pub committed: String,
     /// The committer's name, when the audit names one.
     pub committer: Option<String>,
+    /// Who that is to the record.
+    pub by: CommittedBy,
     /// The change type's text: creation, amendment, modification, deleted.
     pub change: String,
     /// The audit's own description of the change.
@@ -80,6 +104,7 @@ impl From<&AuditDetails> for Commit {
         Self {
             committed: at.clone(),
             committer: party_name(by),
+            by: CommittedBy::from(by),
             change: change.clone(),
             description: description.map(|text| self::text(text).to_owned()),
         }

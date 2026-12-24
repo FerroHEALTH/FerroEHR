@@ -325,7 +325,7 @@ export default function MembershipPage({ uid, membership, revisions }: Readonly<
                 ) : (
                     <Membership uid={uid} membership={membership.value} />
                 )}
-                <VersionsCard revisions={revisions} system={t.system} created={t.created} />
+                <VersionsCard revisions={revisions} created={t.created} />
                 <LoggedNote>{t.logged}</LoggedNote>
             </div>
         </>

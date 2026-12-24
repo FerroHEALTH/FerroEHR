@@ -20,7 +20,6 @@ export const membership = {
     ownerProvider: 'The identity provider',
     owned: 'The identity provider keeps this membership. Change it there: a change made here would not last.',
     states: { live: 'In force', planned: 'Not begun', ended: 'Ended' } as Record<string, string>,
-    system: 'The CDR',
     created: 'Added',
     logged: 'Your view of this membership is logged.',
     add: 'Add a membership',
