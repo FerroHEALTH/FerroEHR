@@ -476,7 +476,7 @@ pub(super) fn live_response(
     read: VersionRead,
 ) -> Result<ServiceResponse, ServiceError> {
     if read.deleted() {
-        return Ok(ServiceResponse::plain(serde_json::Value::Null));
+        return Ok(ServiceResponse::plain(Value::Null));
     }
     Ok(version_response(vo_id, read)?)
 }

@@ -181,12 +181,11 @@ impl FerroEhrService {
                     phrase.terminology_id.value.as_str(),
                     phrase.code_string.as_str(),
                 );
-                let refused = match held.get(&key) {
-                    Some(refused) => *refused,
-                    None => {
-                        let refusal = self.scope_code_refusal(in_force.care(), code).await;
-                        *held.entry(key).or_insert(refusal.is_some())
-                    }
+                let refused = if let Some(refused) = held.get(&key) {
+                    *refused
+                } else {
+                    let refusal = self.scope_code_refusal(in_force.care(), code).await;
+                    *held.entry(key).or_insert(refusal.is_some())
                 };
                 if refused {
                     paths.push(code.path.as_str());

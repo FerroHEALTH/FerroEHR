@@ -53,9 +53,9 @@ pub struct Tie {
     pub grant: Option<Arc<Grant>>,
 }
 
-/// The role the access log names for a relationship whose attested role nobody
-/// could check: `unknown` of the openEHR terminology's null flavours, which is
-/// no care role. No openEHR spec says how to name an unknown care role: our own
+/// The role the access log names for an attested role nobody could check.
+///
+/// It is `unknown` of the openEHR terminology's null flavours, which is no care role. No openEHR spec says how to name an unknown care role: our own
 /// design.
 #[must_use]
 pub fn unknown_role() -> ForeignCode {

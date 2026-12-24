@@ -15,8 +15,6 @@
               fragment the seam produced once; stored-content serving"
 )]
 
-use serde_json::Value;
-
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::VoId;

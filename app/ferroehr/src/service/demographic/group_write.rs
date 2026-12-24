@@ -21,7 +21,6 @@ use crate::service::demographic::group_provision::{
 };
 use crate::service::demographic::held::Held;
 use crate::service::demographic::template::TemplateFit;
-use crate::service::demographic::types::PartyKind;
 use crate::service::demographic::user_write::ScimCommit;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;

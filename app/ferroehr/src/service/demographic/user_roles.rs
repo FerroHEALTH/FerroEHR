@@ -50,8 +50,10 @@ pub struct UserRole {
     pub code: String,
 }
 
-/// What a SCIM client writes of a User's roles: the terminology its grant
-/// codes roles in, the codes the request adds and the codes it ends. Every other
+/// What a SCIM client writes of a User's roles.
+///
+/// It holds the terminology the client's grant codes roles in, the codes the
+/// request adds and the codes it ends. Every other
 /// role of the User is left as it is, whatever changed since the request read it.
 #[derive(Debug, Clone)]
 pub struct RoleWrite {
