@@ -22,7 +22,9 @@ use uuid::Uuid;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 
-use crate::admin_fixture::{count_for_ehr, party_relationship, repository, seed_full_ehr};
+use crate::admin_fixture::{
+    archive_dir, count_for_ehr, party_relationship, repository, seed_full_ehr,
+};
 use crate::fixtures::uid;
 use crate::fixtures::{qn, query_version, uv, version_pattern};
 use crate::typed_body::typed;
@@ -1323,7 +1325,7 @@ async fn the_notices_of_a_version_follow_it() {
         .expect("record the notices");
     svc.archive_ehrs(&[ehr]).await.expect("archive the EHR");
 
-    let dir = std::env::temp_dir().join(format!("ferroehr-notices-{}", Uuid::new_v4()));
+    let dir = archive_dir();
     svc.export_ehrs(
         dir.clone(),
         ferroehr::service::admin::types::ExportSpec::canonical_json(1),

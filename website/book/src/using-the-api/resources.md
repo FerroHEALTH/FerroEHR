@@ -183,6 +183,32 @@ validation. A body that constructs but fails **semantic** validation (template
 constraints, RM invariants, terminology bindings) returns **422 Unprocessable
 Entity** with the errors; an unknown EHR, **404**.
 
+#### Codes nobody could check
+
+A template can constrain a code to a terminology by name. The name is compared
+without its case and version, so `SNOMED-CT(2026-07-31)` is `SNOMED-CT`. openEHR
+defines `local` and `openehr` itself, so a code of either where the template
+names another terminology is a **422**, and the other way round. Between two
+other names nothing is certain: `SNOMED-CT` and `SNOMED_CT` mean one terminology,
+`LOINC` and `SNOMED-CT` do not (BASE base types, "Equivalence"). FerroEHR then
+stores the composition and says that nobody checked the code:
+
+```
+ferroehr-notices: not-checked=1
+Link: </ferroehr/rest/extensions/v1/ehr/{ehr_id}/composition/{version_uid}/notices>; rel="https://ferroehr.eu/rel/notices"
+```
+
+The answers of a `POST` and a `PUT` of a composition and of a `POST` of a
+contribution carry them, a contribution with one link per version that has such
+codes. Without any, both headers are absent. The linked list gives for each code
+its archetype path, the code, its terminology and the terminologies the template
+names. It needs the same rights as the version itself, and it is kept with the
+version, in an [archive](../storage-admin-apis.md) too. No openEHR
+specification governs the header or the list: both are FerroEHR's own.
+
+In an ADL 2 template a value set marked `extensible`, `preferred` or `example`
+admits any code, so nothing is refused or reported there.
+
 ### Retrieve a composition
 
 ```shell

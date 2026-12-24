@@ -450,7 +450,11 @@ fn a_code_whose_terminology_may_be_the_constrained_one_is_accepted() {
 /// ones the constraint names, with no violation beside them.
 fn unchecked(instance: &Value, root: &WebTemplateNode) -> Vec<(String, Vec<String>)> {
     let found = conformance(instance, &wt_of(root.clone()));
-    assert_eq!(found.violations, Vec::<ValidationMessage>::new());
+    assert_eq!(
+        found.violations,
+        Vec::<ValidationMessage>::new(),
+        "nothing is refused"
+    );
     let codes = found.unchecked.into_iter();
     codes.map(|code| (code.terminology, code.named)).collect()
 }
