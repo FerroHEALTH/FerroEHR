@@ -81,6 +81,17 @@ pub fn validate_archetype_conformance_incomplete(
     node_ids::run(v, composition, wt).out
 }
 
+/// What `node` refuses of `value`, one data value of an instance.
+///
+/// It is the check [`validate_archetype_conformance`] makes of that value, for a
+/// client that has to say which of its fields the template refuses.
+#[must_use]
+pub fn validate_datum(value: &Value, node: &WebTemplateNode) -> Vec<ValidationMessage> {
+    let mut validator = Validator::default();
+    validator.walk(value, node);
+    validator.out
+}
+
 /// One terminology-server question the template's archetype constraint
 /// bindings raise about a coded value in this instance.
 ///
@@ -895,13 +906,24 @@ impl Validator {
         trailing: &[Selector],
         members: &[&WebTemplateNode],
     ) {
+        // Most groups end at their own node, which needs no list of one.
+        if trailing.is_empty() {
+            self.visit(node, members);
+            return;
+        }
         let mut targets = Vec::new();
         compiled::reach(node, trailing, &mut targets);
         for target in targets {
-            match members {
-                [only] => self.walk(target, only),
-                _ => self.visit_choice(target, members),
-            }
+            self.visit(target, members);
+        }
+    }
+
+    /// Validates `target` against the one constraint of its group, or against
+    /// its alternatives.
+    fn visit<'i, I: Instance<'i>>(&mut self, target: I, members: &[&WebTemplateNode]) {
+        match members {
+            [only] => self.walk(target, only),
+            _ => self.visit_choice(target, members),
         }
     }
 

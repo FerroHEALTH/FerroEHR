@@ -149,6 +149,21 @@ does not mean an empty record. The read is in the
 EHR's access log under the caller, and the `PERSON` it showed has a record of
 its own.
 
+A person can have more than one EHR, as after a merge at the patient index.
+`other_ehrs` then lists the ids of the others that the caller may read, and is
+absent when there is none to tell: an EHR the caller may not read leaves nothing
+in the answer. `GET /ehr?subject_id=…&subject_namespace=…` still answers the one
+EHR whose `EHR_STATUS` names the reference, and names each other one in a header:
+
+```http
+Link: </ferroehr/rest/openehr/v1/ehr/2f0a9f0e-6f0b-4b43-8a55-3c6b1c0f7d11>; rel="related"
+```
+
+A `404` carries the header too, when the person has an EHR under another
+reference. FerroEHR knows that two EHRs are of one person by the `PERSON` that
+declares both references as its `record_subject`s, so a store without that
+`PERSON` names none. ITS-REST has no text on this: it is our own design.
+
 ### Status version history
 
 The `versioned_ehr_status` sub-resource exposes the full version history:
