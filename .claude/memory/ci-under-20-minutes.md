@@ -13,8 +13,8 @@ The merge queue proves the merged tree builds, never the whole suite again
 (owner ruling 2026-11-25): a `merge_group` run is light, with change
 detection, rustfmt, lint, the guards, cargo-deny, clippy with the slim
 server feature combos (owner decision 2026-12-09, FerroEHR #7350, after a
-semantic merge conflict put a lint failure on `main`), the bin link, the test
-archive and a smoke set of the unit tests and the server's wiring tests, and
+semantic merge conflict put a lint failure on `main`), the bin link,
+and a smoke set of the unit tests and the server's wiring tests, and
 `conclusion` judges the group on that set. The full test shards, perf, the
 browser lanes, conformance, the deployment harness and chart boot run on the
 pull request; a push to `main` the queue verified writes caches and
