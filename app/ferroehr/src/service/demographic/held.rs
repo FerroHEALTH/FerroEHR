@@ -37,7 +37,7 @@ use crate::versioning::lifecycle::state;
 /// The stored version a write replaces.
 #[derive(Clone, Copy)]
 pub(super) struct Held<'a> {
-    body: &'a Value,
+    pub(super) body: &'a Value,
     /// Whether it may lack what its template or the RM demands
     /// (RM common master06 §Incomplete Content).
     incomplete: bool,

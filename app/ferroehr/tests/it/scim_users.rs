@@ -495,12 +495,7 @@ fn active(active: bool) -> UserUpdate {
 
 /// Stores the User `id` with `fault` in it through a server that checks no
 /// template, as content stored before a rule came is.
-async fn store_a_fault(
-    db: &testkit::TestDb,
-    svc: &FerroEhrService,
-    id: VoId,
-    fault: fn(&mut Value),
-) {
+async fn store_a_fault(svc: &FerroEhrService, id: VoId, fault: fn(&mut Value)) {
     use ferroehr::service::demographic::types::PartyKind;
     use ferroehr::service::version_update::WriteRequest;
     let user = svc
@@ -510,8 +505,9 @@ async fn store_a_fault(
         .expect("the User");
     let mut body = user.body;
     fault(&mut body);
-    let unchecked =
-        FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()));
+    let unchecked = svc
+        .clone()
+        .with_mapped_party_templates(MappedPartyTemplates::default());
     let mut write = WriteRequest::new(crate::typed_body::typed(&body));
     write.lifecycle_state = Some(user.row.lifecycle_state);
     write.preceding = Some(user.version_uid.parse().expect("an OBJECT_VERSION_ID"));
@@ -541,7 +537,7 @@ fn text_for_an_identifier(body: &mut Value) {
 /// gets wrong is refused.
 #[tokio::test]
 async fn a_stored_fault_never_blocks_a_deactivation() {
-    let (db, svc) = service().await;
+    let (_db, svc) = service().await;
     let new = user(
         LOGIN,
         "5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e",
@@ -554,7 +550,7 @@ async fn a_stored_fault_never_blocks_a_deactivation() {
         .expect("created")
         .row
         .party;
-    store_a_fault(&db, &svc, id, text_for_an_identifier).await;
+    store_a_fault(&svc, id, text_for_an_identifier).await;
 
     let wrong = UserUpdate {
         set: vec![(
@@ -587,7 +583,7 @@ async fn a_stored_fault_never_blocks_a_deactivation() {
 /// wrong in it is none of the values it lacks.
 #[tokio::test]
 async fn a_stored_fault_never_blocks_an_incomplete_user() {
-    let (db, svc) = service().await;
+    let (_db, svc) = service().await;
     let mut new = user(
         LOGIN,
         "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
@@ -599,7 +595,7 @@ async fn a_stored_fault_never_blocks_an_incomplete_user() {
     let created = provision(&svc, LOGIN, new).await.expect("created");
     let id = created.row.party;
     assert_eq!(created.row.lifecycle_state, "553");
-    store_a_fault(&db, &svc, id, text_for_an_identifier).await;
+    store_a_fault(&svc, id, text_for_an_identifier).await;
     let read = svc
         .provisioned_user(LOGIN, id)
         .await

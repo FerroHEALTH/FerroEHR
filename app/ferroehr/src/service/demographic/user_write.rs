@@ -119,25 +119,16 @@ impl FerroEhrService {
             return Ok(None);
         };
         expect_version(&user, update.expected.as_deref())?;
-        let template = user
-            .body
-            .pointer("/archetype_details/template_id/value")
-            .and_then(Value::as_str)
-            .ok_or_else(|| ServiceError::exception(format!("the PERSON {id} names no template")))?
-            .to_owned();
-        let mut body = self
-            .mapped_party_body(Some(&user.body), &template, &update.set)
-            .await?;
-        for (path, identifier) in &update.clear {
-            let identifier = identifier.as_ref().map(|(t, i)| (t.as_str(), i.as_str()));
-            clear_mapped_value(&mut body, path, identifier);
-        }
-        let changed = body != user.body;
+        // A deactivation that changes nothing else answers for none of the content.
+        let only_ends =
+            update.active == Some(false) && update.set.is_empty() && update.clear.is_empty();
         let held = Held::new(&user.body, &user.row.lifecycle_state);
-        let fits = matches!(
-            self.party_change_fit(&body, &template, held).await?,
-            TemplateFit::Complete
-        );
+        let (body, fits) = if only_ends {
+            (user.body.clone(), false)
+        } else {
+            self.updated(id, &update, held).await?
+        };
+        let changed = body != user.body;
         let outcome = transition(&user.row.lifecycle_state, update.active, changed, fits).map_err(
             |refused| {
                 ServiceError::content_invalid(
@@ -160,9 +151,12 @@ impl FerroEhrService {
             // NOTE: RM common master06 §Abandoned and Inactive States, an abandoned
             // item is one that lost relevance while incomplete, so its content is.
             let incomplete = matches!(*lifecycle, state::INCOMPLETE | state::ABANDONED);
-            let typed = decoded(Kind::Person, body.clone(), incomplete)?;
-            self.demographic_change_check(Kind::Person, (id, &typed), held, incomplete)
-                .await?;
+            // The content a deactivation leaves as it is stays the stored value.
+            let typed = decoded(Kind::Person, body.clone(), incomplete || only_ends)?;
+            if !only_ends {
+                self.demographic_change_check(Kind::Person, (id, &typed), held, incomplete)
+                    .await?;
+            }
             let tree = self.head_tree(id).await?;
             let envelope = WriteEnvelope {
                 lifecycle_state: Some((*lifecycle).to_owned()),
@@ -179,6 +173,34 @@ impl FerroEhrService {
             self.commit_scim(commit, set).await?;
         }
         Ok(self.provisioned_user(binding_issuer, id).await?)
+    }
+
+    /// The body `held`, the version of the `PERSON` `id`, has after `update`, and
+    /// whether it fits its template in full.
+    ///
+    /// # Errors
+    /// The `422` of a value `update` makes wrong; the
+    /// [`FerroEhrService::web_template`] refusals.
+    async fn updated(
+        &self,
+        id: VoId,
+        update: &UserUpdate,
+        held: Held<'_>,
+    ) -> Result<(Value, bool), ServiceError> {
+        let template = held
+            .body
+            .pointer("/archetype_details/template_id/value")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ServiceError::exception(format!("the PERSON {id} names no template")))?;
+        let mut body = self
+            .mapped_party_body(Some(held.body), template, &update.set)
+            .await?;
+        for (path, identifier) in &update.clear {
+            let identifier = identifier.as_ref().map(|(t, i)| (t.as_str(), i.as_str()));
+            clear_mapped_value(&mut body, path, identifier);
+        }
+        let fit = self.party_change_fit(&body, template, held).await?;
+        Ok((body, matches!(fit, TemplateFit::Complete)))
     }
 
     /// Logically deletes the User `id` of the client of `binding_issuer`:
