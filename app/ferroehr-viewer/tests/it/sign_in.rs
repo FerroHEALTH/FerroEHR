@@ -6,8 +6,10 @@
 use std::collections::BTreeMap;
 
 use app::config::Config;
+use ferrohealth_smart::jws::algorithm::Algorithm;
 use laravel::testing::MakesHttpRequests as _;
 
+use crate::provider::Provider;
 use crate::support::{SESSION_COOKIE, Viewer};
 
 #[tokio::test]
@@ -116,4 +118,33 @@ async fn an_unknown_path_answers_the_not_found_page() {
     let page = viewer.app.get("/no-such-page").await;
     page.assert_not_found();
     page.assert_inertia().component("Error");
+}
+
+#[tokio::test]
+async fn no_address_of_the_sign_in_names_the_page_it_was_asked_from() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let page = "/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions?page=1";
+    viewer.app.get(page).await.assert_redirect_to("/sign-in");
+    viewer
+        .app
+        .get(page)
+        .cookie(SESSION_COOKIE, "synthetic-ended-session")
+        .await
+        .assert_redirect_to("/session-expired");
+}
+
+#[tokio::test]
+async fn a_list_of_ml_dsa_alone_takes_no_classical_id_token() {
+    let post_quantum = Provider::post_quantum().await.expect("a provider");
+    let viewer = Viewer::verifying(post_quantum, vec![Algorithm::MlDsa65])
+        .await
+        .expect("the viewer starts");
+    viewer.sign_in().await.expect("an ML-DSA-65 token signs in");
+
+    let classical = Provider::start().await.expect("a provider");
+    let viewer = Viewer::verifying(classical, vec![Algorithm::MlDsa65])
+        .await
+        .expect("the viewer starts");
+    let refused = viewer.sign_in().await.expect_err("an ES256 token");
+    assert_eq!(refused.to_string(), "a session cookie", "no session begins");
 }

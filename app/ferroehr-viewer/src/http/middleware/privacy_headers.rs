@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! `Cache-Control` and `Referrer-Policy: no-referrer` on every response:
-//! `no-store` on all of them but the built assets, whose names carry the
-//! hash of their content.
+//! `Cache-Control`, `Referrer-Policy: no-referrer` and
+//! `Cross-Origin-Opener-Policy: same-origin` on every response: `no-store` on
+//! all of them but the built assets, whose names carry the hash of their
+//! content.
 
 use http::{HeaderValue, StatusCode};
 use laravel::http::{Next, Request, Response, middleware};
@@ -20,12 +21,14 @@ const NO_STORE: HeaderValue = HeaderValue::from_static("no-store");
 /// What a built asset says: a year, and never asked for again within it.
 const IMMUTABLE: HeaderValue = HeaderValue::from_static("public, max-age=31536000, immutable");
 
-/// Sends `no-store` and `no-referrer`, so no page or document the viewer
-/// answers is kept in a browser or proxy cache, and no address of the
-/// viewer, no identifier among them, reaches another site as a referrer. A
-/// built asset is the same bytes for everybody and is kept.
+/// Sends `no-store`, `no-referrer` and a same-origin opener policy, so no page
+/// or document the viewer answers is kept in a browser or proxy cache, no
+/// address of the viewer, no identifier among them, reaches another site as a
+/// referrer, and no page of another site that opened the viewer keeps a handle
+/// on its window. A built asset is the same bytes for everybody and is kept.
 // NOTE: RFC 9111 §5.2.2.5, RFC 8246 §2 and W3C Referrer Policy §3.1: a cache stores no part of a
 // no-store response, an immutable one is not revalidated, and no-referrer sends no Referer.
+// NOTE: HTML Living Standard §7.1.3 "Cross-origin opener policies".
 #[middleware]
 pub async fn privacy_headers(request: Request, next: Next) -> Response {
     let asset = is_hashed_asset(request.uri().path());
@@ -38,6 +41,7 @@ pub async fn privacy_headers(request: Request, next: Next) -> Response {
     response
         .with_header(http::header::CACHE_CONTROL, cache)
         .with_header(http::header::REFERRER_POLICY, "no-referrer")
+        .with_header("cross-origin-opener-policy", "same-origin")
 }
 
 /// Whether `path` names a built file by its content: one file right under
