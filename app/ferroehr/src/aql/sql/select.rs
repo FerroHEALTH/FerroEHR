@@ -644,13 +644,15 @@ impl Builder<'_> {
     ) -> Result<Expr, AqlError> {
         match arg {
             None => Ok(aggregate_expr(func, None, distinct)),
-            Some(target) => {
-                let value = self.aggregate_over(func, target, distinct)?;
-                Ok(match aggregate_mode(func, target) {
-                    ValueMode::Dated => super::coerce::written(value),
-                    _ => value,
-                })
+            Some(target) if aggregate_mode(func, target) == ValueMode::Dated => {
+                if let Some(stored) = self.stored_extreme(func, target)? {
+                    return Ok(stored);
+                }
+                Ok(super::coerce::written(
+                    self.aggregate_over(func, target, distinct)?,
+                ))
             }
+            Some(target) => self.aggregate_over(func, target, distinct),
         }
     }
 

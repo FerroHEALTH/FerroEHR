@@ -35,6 +35,7 @@ mod contained;
 mod defer;
 mod entry;
 pub(crate) mod expr;
+mod extreme;
 mod fold;
 mod folder_refs;
 mod from;
