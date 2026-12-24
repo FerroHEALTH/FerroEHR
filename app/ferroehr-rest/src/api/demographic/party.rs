@@ -406,7 +406,7 @@ pub(crate) async fn delete(
     let (vo_id, precondition) = super::delete_target(
         &p.uid_based_id,
         kind.rm_type(),
-        crate::overview::version_id::if_match(h).as_deref(),
+        crate::overview::version_id::if_match(h)?.as_deref(),
     )?;
     match state
         .backend()

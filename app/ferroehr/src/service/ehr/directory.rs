@@ -50,7 +50,8 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError::NotFound`] when the EHR has no directory, no version
     /// existed at `at`, or the sub-folder path does not resolve;
-    /// [`ServiceError::Database`] on a storage failure.
+    /// [`ServiceError::BadRequest`] when the path has an empty segment or names
+    /// more than one FOLDER; [`ServiceError::Database`] on a storage failure.
     pub(in crate::service) async fn directory_at_time(
         &self,
         ehr_id: EhrId,
@@ -74,6 +75,7 @@ impl FerroEhrService {
         at: Option<jiff::Timestamp>,
         path: Option<&str>,
     ) -> Result<RawServiceResponse, ServiceError> {
+        let path = subfolder_path(path)?;
         // The current read folds the `ehr_folder` slot resolution into the
         // version statement; the as-of read keeps the two-step so the slot is
         // still chosen by CURRENT state.
@@ -113,7 +115,8 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError::NotFound`] when the version does not exist, belongs
     /// to another EHR, or the sub-folder path does not resolve;
-    /// [`ServiceError::Database`] on a storage failure.
+    /// [`ServiceError::BadRequest`] when the path has an empty segment or names
+    /// more than one FOLDER; [`ServiceError::Database`] on a storage failure.
     pub(in crate::service) async fn directory_version(
         &self,
         ehr_id: EhrId,
@@ -121,6 +124,7 @@ impl FerroEhrService {
         version: TreeId,
         path: Option<&str>,
     ) -> Result<RawServiceResponse, ServiceError> {
+        let path = subfolder_path(path)?;
         let raw = self
             .tree_version_raw(ehr_id, Kind::Folder, vo_id, version)
             .await?
@@ -145,12 +149,13 @@ impl FerroEhrService {
 
     /// The directory read of `raw`, of `ehr_id`, with the metadata `meta`,
     /// without the references to objects the caller may not read
-    /// ([`super::folder_refs`]), navigated to the sub-folder `path` when one is
-    /// named, which parses the stored text.
+    /// ([`super::folder_refs`]), navigated to the sub-folder `path`
+    /// ([`subfolder_path`]) when one is named, which parses the stored text.
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] when the sub-folder path does not resolve,
-    /// and the identifier and body faults of the stored version.
+    /// [`ServiceError::BadRequest`] when it names more than one FOLDER, and the
+    /// identifier and body faults of the stored version.
     async fn folder_served(
         &self,
         ehr_id: EhrId,
@@ -167,7 +172,7 @@ impl FerroEhrService {
             self.leave_hidden_out(ehr_id, &mut folder).await?;
             body = ReadBody::Value(folder);
         }
-        let Some(path) = path.map(str::trim).filter(|p| !p.is_empty() && *p != "/") else {
+        let Some(path) = path else {
             return Ok(RawServiceResponse {
                 body,
                 meta: Some(meta),
@@ -177,11 +182,11 @@ impl FerroEhrService {
         let folder = body
             .into_value()
             .map_err(|e| ServiceError::internal("read a stored directory body", e))?;
-        let sub = select_subfolder(&folder, path).ok_or_else(|| {
+        let sub = select_subfolder(&folder, path)?.ok_or_else(|| {
             ServiceError::not_found(Missing::VersionedObject, format!("folder path {path:?}"))
         })?;
         Ok(RawServiceResponse {
-            body: ReadBody::Value(sub),
+            body: ReadBody::Value(sub.clone()),
             meta: Some(meta),
             rendered: None,
         })
@@ -266,22 +271,65 @@ impl FerroEhrService {
     }
 }
 
-/// Navigate a FOLDER tree to a sub-folder by name path (`a/b/c`), matching
-/// each segment against child `folders[].name.value` (ITS-REST
-/// `parameters/query/path.yaml`: slash-separated folder names). Returns the
-/// sub-folder JSON.
-fn select_subfolder(folder: &Value, path: &str) -> Option<Value> {
-    let mut current = folder;
-    for segment in path.split('/').filter(|s| !s.is_empty()) {
-        let children = current.get("folders")?.as_array()?;
-        current = children.iter().find(|f| {
-            f.get("name")
-                .and_then(|n| n.get("value"))
-                .and_then(Value::as_str)
-                == Some(segment)
-        })?;
+/// The segments of the wire `path` a read navigates (`a/b/c`), or `None` when it
+/// addresses the root: no path, an empty one, or `/`.
+///
+/// NOTE: no openEHR spec governs one leading slash; our own design accepts it, as
+/// the published CNF directory cases write their paths with it.
+///
+/// # Errors
+/// [`ServiceError::BadRequest`] for an empty segment: a segment is a FOLDER name
+/// (ITS-REST `parameters/query/path.yaml`), and no name is empty (RM
+/// `dv_text.adoc` `Valid_value`).
+fn subfolder_path(path: Option<&str>) -> Result<Option<&str>, ServiceError> {
+    let Some(path) = path.map(str::trim) else {
+        return Ok(None);
+    };
+    let names = path.strip_prefix('/').unwrap_or(path);
+    if names.is_empty() {
+        return Ok(None);
     }
-    Some(current.clone())
+    if names.split('/').any(str::is_empty) {
+        return Err(ServiceError::precondition(
+            "the directory `path` has an empty segment; each segment is the name of a FOLDER",
+        ));
+    }
+    Ok(Some(names))
+}
+
+/// The one FOLDER below `folder` that `path` names, each segment matched against
+/// `folders[].name.value` (ITS-REST `parameters/query/path.yaml`).
+///
+/// # Errors
+/// [`ServiceError::BadRequest`] when the whole path fits more than one FOLDER,
+/// because sibling names may repeat (BASE `architecture_overview` master11
+/// §"Data Paths and Uniqueness").
+fn select_subfolder<'f>(folder: &'f Value, path: &str) -> Result<Option<&'f Value>, ServiceError> {
+    let (name, below) = match path.split_once('/') {
+        Some((name, below)) => (name, Some(below)),
+        None => (path, None),
+    };
+    let children = folder.get("folders").and_then(Value::as_array);
+    let mut named = None;
+    for child in children.into_iter().flatten() {
+        let held = child.get("name").and_then(|n| n.get("value"));
+        if held.and_then(Value::as_str) != Some(name) {
+            continue;
+        }
+        let reached = match below {
+            Some(below) => select_subfolder(child, below)?,
+            None => Some(child),
+        };
+        if let Some(reached) = reached
+            && named.replace(reached).is_some()
+        {
+            return Err(ServiceError::precondition(
+                "the directory `path` names more than one FOLDER, because folders beside each \
+                 other share a name; read the directory without `path`",
+            ));
+        }
+    }
+    Ok(named)
 }
 
 // ── The DIRECTORY call surface ────────────────────────────────────────────────

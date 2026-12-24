@@ -305,8 +305,8 @@ denotes, so `uid="123"` binds the text `123`, as `{"uid": "123"}` does in a
 `POST` body (a value that only starts with a quote keeps its text); any other
 value that parses as a JSON scalar binds as that type (`36` as a number, `true`
 as a boolean) while everything else binds as text; and the reserved keys `q`, `offset`, `fetch`, `ehr_id` and `query_parameters` are
-request controls, never parameters. Where the same name appears both as its own
-key and inside `query_parameters`, the named key wins.
+request controls, never parameters. A parameter given twice is a **400**, also as
+`$name` beside `name`, or as its own key and inside `query_parameters`.
 
 ## Narrowing a query to your caseload
 

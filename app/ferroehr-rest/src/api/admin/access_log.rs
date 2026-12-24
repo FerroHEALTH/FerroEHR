@@ -322,7 +322,7 @@ async fn seals(state: AppState, parts: RequestParts) -> Result<Response, RestErr
 /// The `admin_get_access_log_checkpoint` operation.
 async fn checkpoint(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
     let checkpoints = wired(&state)?;
-    let stored = match crate::params::query_param(parts.query.as_deref(), "sequence") {
+    let stored = match crate::params::query_param(parts.query.as_deref(), "sequence")? {
         Some(raw) => checkpoints.at(sequence(&raw, "sequence")?).await,
         None => checkpoints.latest(None).await,
     }

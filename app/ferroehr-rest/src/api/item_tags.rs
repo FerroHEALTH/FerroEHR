@@ -276,7 +276,7 @@ pub(crate) async fn replace(
 ) -> Result<Response, RestError> {
     let h = &parts.headers;
     let body = crate::overview::negotiate::decode::typed_json(h, &parts.body, "JSON array body")?;
-    let if_match = crate::overview::version_id::if_match(h);
+    let if_match = crate::overview::version_id::if_match(h)?;
     let tags = write(state, target, uid, body, if_match.as_deref()).await?;
     let mut resp = crate::overview::negotiate::prefer::write_collection(
         h,
