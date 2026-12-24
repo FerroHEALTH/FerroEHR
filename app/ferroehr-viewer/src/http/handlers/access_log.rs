@@ -201,7 +201,7 @@ pub async fn export(
     };
     let disposition = format!(
         "attachment; filename=\"access-log-{}.json\"",
-        jiff::Timestamp::now().strftime("%Y-%m-%d")
+        Timestamp::now().strftime("%Y-%m-%d")
     );
     (
         [(http::header::CONTENT_DISPOSITION, disposition)],

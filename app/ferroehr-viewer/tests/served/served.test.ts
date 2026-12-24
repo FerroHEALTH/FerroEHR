@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { readdirSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { expect, test } from 'vite-plus/test';
 
 import type { Answer } from '../e2e/answer.ts';
 import { serves } from './served.ts';
