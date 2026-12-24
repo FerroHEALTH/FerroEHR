@@ -37,7 +37,7 @@ services:
         condition: service_healthy
     environment:
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
-      FERROEHR__API__SYSTEM_ID: ${FERROEHR_SYSTEM_ID:-localhost}
+      FERROEHR__API__SYSTEM_ID:
       FERROEHR__SERVER__LISTEN: 0.0.0.0:8081
       FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       # Each instance opens at most [database] connection_budget, 40 by
