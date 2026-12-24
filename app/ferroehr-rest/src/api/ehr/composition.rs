@@ -212,10 +212,8 @@ pub(crate) async fn create(
     )
     .await?;
     let meta = commit_meta(ehr_id, uid, &committed);
-    let notices = meta.clone();
     let mut resp =
         composition_write_response(&state, h, &base, ehr_id, meta, created, created).await?;
-    set_notices(&mut resp, &state.config().api.extensions_path(), &notices);
     stored_tags.echo(&mut resp);
     Ok(resp)
 }
@@ -509,10 +507,8 @@ pub(crate) async fn update(
             // The minimal-preference update is 204: "If no response body is
             // returned, the service SHOULD use `204 No Content`" (§"Prefer
             // minimal…"); create stays 201-only (composition_create.yaml).
-            let notices = meta.clone();
             let mut resp =
                 composition_write_response(&state, h, &base, ehr_id, meta, no_content, ok).await?;
-            set_notices(&mut resp, &state.config().api.extensions_path(), &notices);
             stored_tags.echo(&mut resp);
             Ok(resp)
         }
@@ -790,7 +786,7 @@ async fn composition_write_response(
     ferroehr::db::acquire::release_held();
     let rendered = async {
         let Some(fmt) = simplified else {
-            return Ok(negotiate::resource::write_read_rm::<Composition>(
+            let mut out = negotiate::resource::write_read_rm::<Composition>(
                 h,
                 base,
                 (minimal, repr),
@@ -798,7 +794,9 @@ async fn composition_write_response(
                 &meta,
                 (read, state.precompressed()),
                 "composition",
-            ));
+            );
+            set_notices(&mut out, &state.config().api.extensions_path(), &meta);
+            return Ok(out);
         };
         let mut out =
             crate::formats::dispatch::composition_simplified_read(state, repr, read, fmt).await?;
@@ -816,6 +814,7 @@ async fn composition_write_response(
         // form (`Accept` decides, not `Prefer`), so the applied preference is
         // representation (§Representation details negotiation).
         negotiate::prefer::set_preference_applied(&mut out, AppliedPreference::Representation);
+        set_notices(&mut out, &state.config().api.extensions_path(), &meta);
         Ok(out)
     };
     stage::instrument(Stage::Encode, rendered).await
