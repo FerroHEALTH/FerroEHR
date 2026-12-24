@@ -205,6 +205,23 @@ jobs:
           tar -xzf /tmp/helm-docs.tar.gz -C /tmp helm-docs
           sudo install -m 0755 /tmp/helm-docs /usr/local/bin/helm-docs
           helm-docs --version
+      # The manifest schema gate needs kubeconform (pinned in
+      # deploy/helm/.tool-versions), and validate.sh fails in CI without it.
+      - name: Install the pinned kubeconform
+        env:
+          VERSION_FILE: deploy/helm/.tool-versions
+          KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+        run: |
+          set -euo pipefail
+          source scripts/gh/retry-net.sh
+          version="$(awk '$1 == "kubeconform" { print $2 }' "$VERSION_FILE")"
+          [ -n "$version" ] || { echo "::error::no kubeconform line in $VERSION_FILE"; exit 1; }
+          retry_read "https://github.com/yannh/kubeconform/releases/download/v${version}/kubeconform-linux-amd64.tar.gz" \
+            -o /tmp/kubeconform.tar.gz
+          echo "${KUBECONFORM_SHA256}  /tmp/kubeconform.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/kubeconform.tar.gz -C /tmp kubeconform
+          sudo install -m 0755 /tmp/kubeconform /usr/local/bin/kubeconform
+          kubeconform -v
       - name: Chart validation + golden renders
         run: bash deploy/helm/validate.sh
 

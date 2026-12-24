@@ -4029,9 +4029,9 @@ guarded_handler! {
                                     and `target_path` pair attributes\"), so two \
                                     entries may share a `key` when their \
                                     `target_path` differs; a DUPLICATE pair inside \
-                                    one body is resolved last-wins (no released \
-                                    rule and no `uniqueItems` — ours, \
-                                    adjudicated). A `target_path` of `\"\"` \
+                                    one body is refused with `422` (no released \
+                                    text states the status: ours). A \
+                                    `target_path` of `\"\"` \
                                     normalizes to ABSENT, so it is the same \
                                     identity as an entry with no `target_path` at \
                                     all: the RM models `target_path` 0..1 with no \
@@ -4374,9 +4374,9 @@ guarded_handler! {
                                     and `target_path` pair attributes\"), so two \
                                     entries may share a `key` when their \
                                     `target_path` differs; a DUPLICATE pair inside \
-                                    one body is resolved last-wins (no released \
-                                    rule and no `uniqueItems` — ours, \
-                                    adjudicated). A `target_path` of `\"\"` \
+                                    one body is refused with `422` (no released \
+                                    text states the status: ours). A \
+                                    `target_path` of `\"\"` \
                                     normalizes to ABSENT, so it is the same \
                                     identity as an entry with no `target_path` at \
                                     all: the RM models `target_path` 0..1 with no \

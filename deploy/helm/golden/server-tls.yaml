@@ -513,7 +513,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: bridge
-          image: "ghcr.io/ferrohealth/ferrobridge@sha256:5381a4b7e8f536a657906139512db33f06581c1688cf731bd0dcde4f22c74392"
+          image: "ghcr.io/ferrohealth/ferrobridge@sha256:7ff00e2def99fba5289e894334b313ed6e28a3cdbcf9b23ecdabb0f323ed0e99"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

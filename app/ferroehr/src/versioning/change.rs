@@ -51,6 +51,7 @@ pub(crate) mod set;
 mod sign;
 mod written;
 
+use precondition::Expected;
 use resolve::{Content, Placing, resolve_create, resolve_delete, resolve_modify};
 use written::{admit_written, root_archetype};
 
@@ -227,7 +228,7 @@ pub(crate) enum Change {
         vo_id: VoId,
         kind: Kind,
         body: Body,
-        expected: Option<TreeId>,
+        expected: Option<Expected>,
         template_id: Option<String>,
         signature: Option<String>,
         lifecycle_state: Option<String>,
@@ -239,8 +240,11 @@ pub(crate) enum Change {
     Delete {
         vo_id: VoId,
         kind: Kind,
-        expected: Option<TreeId>,
+        expected: Option<Expected>,
         signature: Option<String>,
+        /// As on a [`Change::Create`]: a deletion is committed "in the normal
+        /// way" (master06 §Logical Deletion).
+        attestations: Vec<attestation::AttestationInput>,
         other_input_version_uids: Vec<String>,
     },
 }
@@ -390,13 +394,14 @@ struct NextVersion {
 /// - [`ServiceError::NotFound`] when the object does not exist, or its stored
 ///   owner/kind do not match the addressed `(ehr_id, kind)`;
 /// - [`ServiceError::VersionConflict`] when `expected` names a version that
-///   does not exist or has been superseded (a closed lineage tip).
+///   does not exist, one of another creating system included, or has been
+///   superseded (a closed lineage tip).
 async fn next_version(
     tx: &mut PgConnection,
     ehr_id: Option<EhrId>,
     vo_id: VoId,
     kind: Kind,
-    expected: Option<TreeId>,
+    expected: Option<&Expected>,
     local_system_id: &str,
     preplaced: Placed,
 ) -> Result<NextVersion, ServiceError> {
@@ -416,7 +421,7 @@ async fn next_version(
         crate::storage::version_repo::placement::next_placement(
             tx,
             vo_id,
-            expected.map(TreeId::columns),
+            expected.map(|expected| expected.tree.columns()),
         )
         .await?
     };
@@ -433,9 +438,9 @@ async fn next_version(
             .map(preceding_tip)
             .transpose()?;
         return match (expected, current) {
-            (Some(tree), Some(current)) => Err(ServiceError::version_conflict(format!(
-                "expected version {tree}, which does not exist (current is {})",
-                current.tree
+            (Some(expected), Some(current)) => Err(ServiceError::version_conflict(format!(
+                "expected version {}, which does not exist (current is {})",
+                expected.tree, current.tree
             ))),
             _ => Err(ServiceError::not_found(
                 Missing::VersionedObject,
@@ -458,6 +463,11 @@ async fn next_version(
         )));
     }
     let preceding_uid = object_version_id(vo_id, &tip.creating_system_id, tip.tree);
+    if expected.is_some_and(|expected| !expected.is_of(&tip.creating_system_id)) {
+        return Err(ServiceError::version_conflict(format!(
+            "the preceding version named was created by another system than {preceding_uid}"
+        )));
+    }
 
     let tree = if composite_ids_equal(&tip.creating_system_id, local_system_id) {
         // Continue the lineage this system owns; the preceding tip is
@@ -750,6 +760,7 @@ async fn resolve_change(
             kind,
             expected,
             signature,
+            attestations,
             other_input_version_uids,
         } => {
             Box::pin(resolve_delete(
@@ -760,6 +771,7 @@ async fn resolve_change(
                 kind,
                 expected,
                 signature,
+                attestations,
                 other_input_version_uids,
             ))
             .await?
@@ -1145,7 +1157,7 @@ pub(crate) async fn commit_contribution(
                 ehr_id,
                 item.vo_id,
                 item.kind,
-                item.expected,
+                &item.expected,
                 &full,
                 contribution_id,
                 contribution_time,

@@ -211,11 +211,15 @@ point_reads! {
 point_reads! {
     /// The statement [`read_one`] runs for [`VersionAt::Instant`]: the trunk version of an object in force
     /// at an instant.
+    ///
+    /// Two versions one CONTRIBUTION commits share a commit time, and the later in
+    /// the tree is in force from it.
     pub VERSION_AT_SQL, VERSION_AT_RIDE_SQL, VERSION_AT, VERSION_AT_DOOR_SQL, VERSION_AT_RIDE_DOOR_SQL ("$3") = "WHERE v.vo_id = $1 AND v.branch_number = 0 \
      AND v.committed_at <= $2::timestamptz \
      AND NOT EXISTS (SELECT 1 FROM version s \
                      WHERE s.vo_id = v.vo_id AND s.branch_number = 0 \
-                       AND s.committed_at > v.committed_at \
+                       AND s.committed_at >= v.committed_at \
+                       AND (s.committed_at > v.committed_at OR s.trunk_version > v.trunk_version) \
                        AND s.committed_at <= $2::timestamptz)"
 }
 
@@ -504,13 +508,15 @@ point_reads! {
 
 point_reads! {
     /// The statement [`read_one`] runs for [`VersionAt::InstantOfKind`]: the trunk
-    /// version of the EHR's one container of a kind in force at an instant.
+    /// version of the EHR's one container of a kind in force at an instant, by
+    /// the rule of [`VERSION_AT_SQL`].
     VERSION_AT_OF_KIND_SQL, VERSION_AT_OF_KIND_RIDE_SQL, VERSION_AT_OF_KIND ("$4") =
         "WHERE v.ehr_id = $1 AND v.kind = $2 AND v.branch_number = 0 \
      AND v.committed_at <= $3::timestamptz \
      AND NOT EXISTS (SELECT 1 FROM version s \
                      WHERE s.vo_id = v.vo_id AND s.branch_number = 0 \
-                       AND s.committed_at > v.committed_at \
+                       AND s.committed_at >= v.committed_at \
+                       AND (s.committed_at > v.committed_at OR s.trunk_version > v.trunk_version) \
                        AND s.committed_at <= $3::timestamptz)"
 }
 
@@ -532,7 +538,8 @@ point_reads! {
     /// DIRECTORY then, over every hierarchy the EHR ever indexed. The slot is
     /// chosen among the versions in force at the instant as
     /// [`READ_CURRENT_DIRECTORY_SQL`] chooses it among the current ones; of
-    /// two versions one CONTRIBUTION committed at one instant the later holds.
+    /// two versions one CONTRIBUTION committed the later in the tree holds, by the
+    /// rule of [`VERSION_AT_SQL`].
     READ_DIRECTORY_AT_SQL, READ_DIRECTORY_AT_RIDE_SQL, READ_DIRECTORY_AT ("$3") =
         "JOIN ehr_folder f ON f.vo_id = v.vo_id \
      WHERE f.ehr_id = $1 AND v.branch_number = 0 \
@@ -540,8 +547,8 @@ point_reads! {
      AND NOT EXISTS (SELECT 1 FROM version s \
                      WHERE s.vo_id = v.vo_id AND s.branch_number = 0 \
                        AND s.committed_at >= v.committed_at \
-                       AND s.committed_at <= $2::timestamptz \
-                       AND (s.committed_at, s.sys_version) > (v.committed_at, v.sys_version)) \
+                       AND (s.committed_at > v.committed_at OR s.trunk_version > v.trunk_version) \
+                       AND s.committed_at <= $2::timestamptz) \
      ORDER BY (v.lifecycle_state = '523'), f.rank LIMIT 1"
 }
 

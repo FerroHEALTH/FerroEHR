@@ -19,7 +19,7 @@ use openehr_rm::prelude::ItemTag;
 
 use ferroehr::ids::EhrId;
 use ferroehr::service::demographic::types::PartyKind;
-use ferroehr::service::ehr::tags::tags_state;
+use ferroehr::service::ehr::tags::{refuse_repeated_tag, tags_state};
 
 use ferroehr::versioning::object_version_id::parse_uid_based_id;
 
@@ -110,7 +110,7 @@ impl StoredItemTags {
 /// # Errors
 /// [`openehr_its::rest::runtime::ApiError::BadRequest`] for a malformed header
 /// entry; [`openehr_its::rest::runtime::ApiError::Unprocessable`] for an entry
-/// that breaks an RM `ITEM_TAG` invariant.
+/// that breaks an RM `ITEM_TAG` invariant, or a header with one tag twice.
 pub(crate) fn pending(headers: &HeaderMap) -> Result<PendingItemTags, RestError> {
     // `None` = header absent (leave tags intact); `Some(empty)` = empty header
     // value (clear all tags) — the parse helper draws the distinction.
@@ -126,7 +126,7 @@ pub(crate) fn pending(headers: &HeaderMap) -> Result<PendingItemTags, RestError>
 /// Turns one header's parsed entries into the write DTOs, refusing any entry the
 /// RM `ITEM_TAG` invariants reject
 /// ([`crate::overview::params::validate_item_tag_entries`] — the one judgement
-/// every tag family shares).
+/// every tag family shares), and a list that holds one tag twice.
 fn validated_entries(
     entries: Option<Vec<ItemTagHeaderEntry>>,
     name: &str,
@@ -135,16 +135,16 @@ fn validated_entries(
         return Ok(None);
     };
     validate_item_tag_entries(&entries, name)?;
-    Ok(Some(
-        entries
-            .into_iter()
-            .map(|entry| UpdateItemTag {
-                key: entry.key,
-                value: entry.value,
-                target_path: entry.target_path,
-            })
-            .collect(),
-    ))
+    let tags: Vec<UpdateItemTag> = entries
+        .into_iter()
+        .map(|entry| UpdateItemTag {
+            key: entry.key,
+            value: entry.value,
+            target_path: entry.target_path,
+        })
+        .collect();
+    refuse_repeated_tag(&tags)?;
+    Ok(Some(tags))
 }
 
 /// Applies the `openehr-item-tag` / `openehr-version-item-tag` write-wrapper

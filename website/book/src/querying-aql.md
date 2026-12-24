@@ -814,6 +814,25 @@ date-time; a number, boolean or `NULL` literal there, or a string no ISO 8601
 form reads, is refused with **400**. The `VERSION` variable also exposes commit
 metadata: the audit, the committed time, and the version uid.
 
+A `VERSION` needs no class below it. `EHR e CONTAINS VERSION v` answers the
+versions of every object the EHR holds: its compositions, its `EHR_STATUS`,
+its directory and its `EHR_ACCESS`, as far as you may read each. That
+includes the version that logically deletes an object, whose
+`lifecycle_state/value` is `deleted`; a class named below the `VERSION` leaves
+that version out, since it has no content.
+
+```text
+SELECT v/commit_audit/time_committed/value, v/commit_audit/change_type/value,
+       v/contribution/id/value
+FROM EHR e
+    CONTAINS VERSION v[ALL_VERSIONS]
+ORDER BY v/commit_audit/time_committed/value DESC
+```
+
+A `VERSION` with no class below it stands directly under the EHR or a
+`VERSIONED_OBJECT`. Inside a class, under `OR` and under `NOT CONTAINS` it is
+refused with a typed error.
+
 A `VERSIONED_OBJECT` operand between the EHR and the version names the
 versioned object itself. Its variable answers `uid/value`, the object id every
 version of it shares, and `owner_id/id/value`, the EHR that owns it; any other

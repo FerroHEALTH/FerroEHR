@@ -1,0 +1,1 @@
+- The published `ferroehr` and `ferroehr-viewer` images name the date they were built. The viewer's Help said "Not named by this build", and the server's `/management/info` said `unknown`. The date is the time of the built commit, so a rebuild of the same commit names the same date. The new command `ferroehr-viewer --version` prints the release, the commit and that date.

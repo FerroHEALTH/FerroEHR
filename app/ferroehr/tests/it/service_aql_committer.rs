@@ -17,7 +17,7 @@ use ferroehr::service::query::request::AqlQueryRequest;
 use crate::fixtures::{change_type, composition, create_ehr, first_version_uid};
 
 /// Commits one composition as `committer`; returns its version uid.
-async fn commit_as(svc: &FerroEhrService, ehr: EhrId, committer: Value) -> String {
+pub(crate) async fn commit_as(svc: &FerroEhrService, ehr: EhrId, committer: Value) -> String {
     let audit = json!({ "change_type": change_type("249", "creation"), "committer": committer });
     let contribution = json!({
         "_type": "CONTRIBUTION",
@@ -37,7 +37,7 @@ async fn commit_as(svc: &FerroEhrService, ehr: EhrId, committer: Value) -> Strin
 }
 
 /// A `PARTY_IDENTIFIED` named `name` that refers to the person `id`.
-fn person(name: &str, id: &str) -> Value {
+pub(crate) fn person(name: &str, id: &str) -> Value {
     json!({
         "_type": "PARTY_IDENTIFIED",
         "name": name,
