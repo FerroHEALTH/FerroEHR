@@ -9,7 +9,7 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use openehr_sdt::flat::validation::*;
-use openehr_sdt::flat::webtemplate::constraint::{WebTemplateCodeList, WebTemplateExistence};
+use openehr_sdt::flat::webtemplate::constraint::WebTemplateExistence;
 use openehr_sdt::flat::webtemplate::model::{
     WebTemplate, WebTemplateCardinality, WebTemplateCodedValue, WebTemplateInput,
     WebTemplateInputType, WebTemplateNode, WebTemplateRange, WebTemplateValidation,
