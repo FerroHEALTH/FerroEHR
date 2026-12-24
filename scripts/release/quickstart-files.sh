@@ -87,7 +87,7 @@ stage() {
 }
 
 self_test() {
-  local work version
+  local work version held
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' RETURN
   version="$(sed -nE 's/^version = "(.*)"$/\1/p' Cargo.toml | sed -n 1p)"
@@ -106,7 +106,8 @@ self_test() {
     echo "quickstart-files self-test: a set without a version differs from the repository" >&2
     return 1
   fi
-  if ! tar -tzf "$work/release/$EXAMPLES.tar.gz" | grep -qx "$EXAMPLES/vital-signs.json"; then
+  held="$(tar -tzf "$work/release/$EXAMPLES.tar.gz")"
+  if ! grep -qx "$EXAMPLES/vital-signs.json" <<< "$held"; then
     echo "quickstart-files self-test: the examples hold no vital-signs.json" >&2
     return 1
   fi
