@@ -34,7 +34,7 @@
 //!   signer.
 
 use openehr_base::prelude::{ObjectVersionId, TerminologyId};
-use openehr_its::rest::generated::common::{UpdateAttestation, UpdateAudit};
+use openehr_its::rest::generated::common::{UpdateAttestation, UpdateAudit, UpdateItemTag};
 use openehr_rm::prelude::{DvCodedText, DvText};
 use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
 use openehr_rm::v1_2::data_types::text::dv_text::DvTextData;
@@ -110,6 +110,28 @@ pub fn plain_text(value: &str) -> DvText {
     })
 }
 
+/// The item tags a direct write brings in its `openehr-item-tag` and
+/// `openehr-version-item-tag` headers.
+///
+/// Each list replaces the collection of its own target (ITS-REST overview
+/// `Requests_and_responses.md` §"openehr-item-tag and openehr-version-item-tag"):
+/// an empty one clears it, and an absent one leaves it as it stands.
+#[derive(Debug, Clone, Default)]
+pub struct HeaderTags {
+    /// The tags of the `VERSIONED_OBJECT`.
+    pub object: Option<Vec<UpdateItemTag>>,
+    /// The tags of the VERSION the write commits.
+    pub version: Option<Vec<UpdateItemTag>>,
+}
+
+impl HeaderTags {
+    /// Whether the request carried neither header, so no collection is written.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.object.is_none() && self.version.is_none()
+    }
+}
+
 /// The caller's side of one direct write: the content and the commit metadata
 /// the service does not generate.
 ///
@@ -139,6 +161,9 @@ pub struct WriteRequest<T = ()> {
     /// `preceding_version_uid` of `UpdateVersion.yaml`), checked once against
     /// the tip the write locks.
     pub preceding: Option<ObjectVersionId>,
+    /// The item tags the request's headers bring, written in the write's own
+    /// transaction.
+    pub tags: HeaderTags,
 }
 
 impl<T> WriteRequest<T> {
@@ -152,6 +177,7 @@ impl<T> WriteRequest<T> {
             signature: None,
             attestations: Vec::new(),
             preceding: None,
+            tags: HeaderTags::default(),
         }
     }
 
@@ -165,6 +191,7 @@ impl<T> WriteRequest<T> {
             signature: self.signature,
             attestations: self.attestations,
             preceding: self.preceding,
+            tags: self.tags,
         }
     }
 }

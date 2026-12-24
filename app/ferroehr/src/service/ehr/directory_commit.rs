@@ -19,7 +19,7 @@ use crate::error::refusal::Missing;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::service::response::ServiceResponse;
-use crate::service::version_update::WriteRequest;
+use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::service::write::{Materials, Resolved, first_attempt};
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape, Target};
 use crate::storage::version_repo::guarded::{DirectorySlot, Guard};
@@ -47,8 +47,9 @@ impl FerroEhrService {
     pub(in crate::service) async fn commit_new_directory(
         &self,
         ehr_id: EhrId,
-        request: WriteRequest<Folder>,
+        mut request: WriteRequest<Folder>,
     ) -> Result<ServiceResponse, ServiceError> {
+        let tags = std::mem::take(&mut request.tags);
         // 553|incomplete| relaxes the existence/cardinality lower bounds (RM
         // common master06 §Incomplete Content).
         let Resolved {
@@ -72,7 +73,7 @@ impl FerroEhrService {
         let validated = std::sync::Mutex::new(Some(validated));
         let (refs, items, materials, validated) = (&refs, &items, &materials, &validated);
         let committed = self
-            .commit_gated(&self.pool, move || {
+            .commit_gated(&self.pool, tags, move || {
                 async move |conn| {
                     let mut gate = gate::read(conn, directory_ask(ehr_id, items)).await?;
                     self.ensure_gate_policy_held().await?;
@@ -149,8 +150,9 @@ impl FerroEhrService {
     pub(in crate::service) async fn commit_directory_update(
         &self,
         ehr_id: EhrId,
-        request: WriteRequest<Folder>,
+        mut request: WriteRequest<Folder>,
     ) -> Result<ServiceResponse, ServiceError> {
+        let tags = std::mem::take(&mut request.tags);
         // Every content check runs before a connection is held, and its refusal
         // surfaces after the `If-Match` check, in pre-check order.
         let resolved = self.resolve_write(&request, change_type::MODIFICATION, "DIRECTORY update");
@@ -179,7 +181,7 @@ impl FerroEhrService {
         let (materials, unresolved, validated) = (&materials, &unresolved, &validated);
         let unsigned = &AtomicBool::new(false);
         let committed = self
-            .commit_gated(&self.pool, move || {
+            .commit_gated(&self.pool, tags, move || {
                 async move |conn| {
                     let mut gate = gate::read(conn, directory_ask(ehr_id, items)).await?;
                     self.ensure_gate_policy_held().await?;
@@ -266,7 +268,7 @@ impl FerroEhrService {
     ) -> Result<ServiceResponse, ServiceError> {
         let request = &request;
         let committed = self
-            .commit_gated(&self.pool, move || {
+            .commit_gated(&self.pool, HeaderTags::default(), move || {
                 async move |conn| {
                     let mut gate = gate::read(conn, directory_ask(ehr_id, &[])).await?;
                     self.ensure_gate_policy_held().await?;

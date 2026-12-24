@@ -16,7 +16,7 @@ use sqlx::{PgConnection, PgPool};
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
-use crate::service::version_update::WriteRequest;
+use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::fence::FenceHeld;
 use crate::storage::version_repo::guarded::GuardFlags;
@@ -150,6 +150,9 @@ impl FerroEhrService {
     /// other move is judged again from a new gate read, at most [`ATTEMPTS`]
     /// times.
     ///
+    /// `tags`, the item tags the request's headers bring, are written in the
+    /// transaction of the version, so both are stored or neither is.
+    ///
     /// # Errors
     /// The `judge` refusals, the [`commit`] ones, `access-refreshing` for a
     /// moved policy, `service_overloaded` once the attempts are spent, and a
@@ -157,6 +160,7 @@ impl FerroEhrService {
     pub(in crate::service) fn commit_gated<'s, M, J>(
         &'s self,
         pool: &'s PgPool,
+        tags: HeaderTags,
         judge: M,
     ) -> Pin<Box<impl Future<Output = Result<Committed, ServiceError>> + 's>>
     where
@@ -189,7 +193,8 @@ impl FerroEhrService {
                 self.seams.after_gate().await;
                 let fence = guard.fence.clone();
                 let ready = prepare_write(&mut conn, write, guard, &signing_ctx).await?;
-                if unread && ready.needs_transaction(&signing_ctx) {
+                let transaction = ready.needs_transaction(&signing_ctx) || !tags.is_empty();
+                if unread && transaction {
                     return Err(run_again("transaction"));
                 }
                 let facts = Self::written_facts(ehr_id, ready.committed());
@@ -198,10 +203,16 @@ impl FerroEhrService {
                 let held = self.hold_records(&mut conn, (&facts, None)).await?;
                 crate::policy_register::observed::wrote();
                 let recording = held.as_ref().map_or_default(Held::recording);
-                let outcome = if ready.needs_transaction(&signing_ctx) {
+                let outcome = if transaction {
                     let tx = sqlx::Connection::begin(&mut *conn).await?;
-                    self.commit_fenced(tx, ready, &signing_ctx, recording, fence.as_deref())
-                        .await
+                    self.commit_fenced(
+                        tx,
+                        (ready, &tags),
+                        &signing_ctx,
+                        recording,
+                        fence.as_deref(),
+                    )
+                    .await
                 } else {
                     ready.commit(&mut conn, &signing_ctx, recording).await
                 };
@@ -229,25 +240,28 @@ impl FerroEhrService {
         })
     }
 
-    /// Commits `ready` in the transaction `tx`, whose last statement reads the
-    /// access `fence` again before the COMMIT.
+    /// Commits `ready` with the item `tags` of its request in the transaction
+    /// `tx`, whose last statement reads the access `fence` again before the COMMIT.
     ///
     /// # Errors
-    /// The commit's refusals, a moved fence, a record-subject collision at
+    /// The commit's refusals, a refused or failed tag write, a moved fence, a record-subject collision at
     /// the COMMIT, and a failed commit.
     async fn commit_fenced(
         &self,
         mut tx: sqlx::Transaction<'_, sqlx::Postgres>,
-        ready: Ready,
+        (ready, tags): (Ready, &HeaderTags),
         signing_ctx: &SigningCtx<'_>,
         recording: Recording,
         fence: Option<&FenceHeld>,
     ) -> Result<Committed, ServiceError> {
         // NOTE: our own design (#5762, #7557), the records are held (#6256) before this
         // commit and its statement inserts their reservation, or writes them itself.
+        let ehr_id = ready.ehr_id();
         let written = ready.commit(&mut tx, signing_ctx, recording).await;
         self.seams.before_commit_check().await;
         let committed = written?;
+        self.store_header_tags(&mut tx, (ehr_id, &committed), tags)
+            .await?;
         // NOTE: our own design (#6851), the transaction's last statement reads
         // the fences again, past any row lock its guarded statement waited on.
         self.fence_hold(&mut tx, fence).await?;

@@ -33,6 +33,7 @@ use ferroehr::ids::VoId;
 use ferroehr::service::demographic::source::SourceRelationships;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
+use ferroehr::service::version_update::HeaderTags;
 
 /// The `create` operation.
 pub(crate) async fn create(
@@ -48,45 +49,38 @@ pub(crate) async fn create(
     // All per-kind `*CreateParams` are field-identical; reuse one.
     let _p = parts.decode(AgentCreateParams::from_request, AgentCreateParams::PARAMS)?;
     let body = decode_party_body(kind, h, &parts.body, state.config().spec_profile)?;
-    let pending_tags = item_tags::pending(h)?;
-    let resp = state
-        .backend()
-        .party_create(
-            kind,
-            crate::overview::committal::write_request(
-                h,
-                ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
-                body,
-                None,
-            )?,
-        )
-        .await?;
-    // The party must exist first (`item_tag.target_vo_id` FK), so the
-    // request-header tags are persisted after the create.
+    let tags = item_tags::pending(h)?;
+    let mut request = crate::overview::committal::write_request(
+        h,
+        ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
+        body,
+        None,
+    )?;
+    request.tags = tags.clone();
+    let resp = state.backend().party_create(kind, request).await?;
     let statuses = (StatusCode::CREATED, StatusCode::CREATED);
-    respond_written(&state, kind, h, &base, statuses, pending_tags, resp).await
+    respond_written(&state, kind, h, &base, statuses, &tags, resp).await
 }
 
-/// Persists the request-header tags of a committed create or update, adds the
-/// stable-profile `reverse_relationships` to its representation and renders
-/// the write response with the minimal and representation `statuses`.
+/// Adds the stable-profile `reverse_relationships` to the representation of a
+/// committed create or update and renders the write response with the minimal and
+/// representation `statuses`, naming the `tags` stored with it.
 ///
 /// # Errors
-/// The tag write and the index read failures.
+/// The index read failures.
 async fn respond_written(
     state: &AppState,
     kind: PartyKind,
     h: &HeaderMap,
     base: &str,
     statuses: (StatusCode, StatusCode),
-    pending_tags: item_tags::PendingItemTags,
+    tags: &HeaderTags,
     mut resp: ServiceResponse,
 ) -> Result<Response, RestError> {
-    persist_request_tags(state, kind, pending_tags, &mut resp).await?;
     let served = written_reverse_relationships(state, h, &mut resp).await?;
     let held = written_relationships(state, h, &mut resp).await?;
     let mut out = write_party(state, kind, h, base, statuses, &resp);
-    super::set_item_tag_headers(&mut out, &resp);
+    item_tags::echo_written(&mut out, tags);
     super::source::audit(&mut out, served, held);
     Ok(out)
 }
@@ -104,15 +98,14 @@ pub(crate) async fn update(
     crate::formats::dispatch::guard_non_templated(h)?;
     let p = parts.decode(AgentUpdateParams::from_request, AgentUpdateParams::PARAMS)?;
     let body = decode_party_body(kind, h, &parts.body, state.config().spec_profile)?;
-    // Judged before the commit, so a defective tag refuses the request
-    // while nothing is durable.
-    let pending_tags = item_tags::pending(h)?;
-    let request = crate::overview::committal::write_request(
+    let tags = item_tags::pending(h)?;
+    let mut request = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
         body,
         None,
     )?;
+    request.tags = tags.clone();
     let (vo_id, precondition) = super::update_target(&p.uid_based_id, &p.if_match)?;
     match state
         .backend()
@@ -121,7 +114,7 @@ pub(crate) async fn update(
     {
         Ok(resp) => {
             let statuses = (StatusCode::NO_CONTENT, StatusCode::OK);
-            respond_written(&state, kind, h, &base, statuses, pending_tags, resp).await
+            respond_written(&state, kind, h, &base, statuses, &tags, resp).await
         }
         // person_update.yaml: `If-Match` mismatch → 412 + latest version_uid.
         Err(e) if super::is_precondition(&e) => {
@@ -344,42 +337,6 @@ async fn written_relationships(
     let vo_id = parse_uid_based_id(&meta.uid)?.vo_id;
     let at = pinned_instant(true, Some(meta));
     super::source::hold(state, vo_id, at, &mut resp.body).await
-}
-
-/// Stores the `ITEM_TAG` lists the wrapper headers asked for on the just-written
-/// party, and hands the stored lists to the response metadata seam.
-///
-/// # Errors
-/// Whatever the shared write refuses: a server-fault version uid, or a storage
-/// failure.
-async fn persist_request_tags(
-    state: &AppState,
-    kind: PartyKind,
-    pending: item_tags::PendingItemTags,
-    resp: &mut ServiceResponse,
-) -> Result<(), RestError> {
-    if pending.is_empty() {
-        return Ok(());
-    }
-    let Some(version_uid) = resp.meta.as_ref().map(|m| m.uid.clone()) else {
-        return Ok(());
-    };
-    let stored = item_tags::persist(
-        state,
-        item_tags::TagTarget::Party(kind),
-        &version_uid,
-        pending,
-    )
-    .await?;
-    if let Some(meta) = resp.meta.as_mut() {
-        if let Some(tags) = stored.object {
-            meta.item_tags = Some(tags);
-        }
-        if let Some(tags) = stored.version {
-            meta.version_item_tags = Some(tags);
-        }
-    }
-    Ok(())
 }
 
 /// Logically deletes a party: `204` plus the deleted version's `ETag`, and no

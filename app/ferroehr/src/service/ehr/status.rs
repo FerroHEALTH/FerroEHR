@@ -246,8 +246,9 @@ impl FerroEhrService {
     pub async fn replace_ehr_status(
         &self,
         an_ehr_id: EhrId,
-        request: WriteRequest<EhrStatus>,
+        mut request: WriteRequest<EhrStatus>,
     ) -> Result<ResourceMeta, ServiceError> {
+        let tags = std::mem::take(&mut request.tags);
         // NOTE: the ITS-REST wire replaces the whole EHR_STATUS in one PUT; a
         // mismatch → 412.
 
@@ -279,7 +280,7 @@ impl FerroEhrService {
         let (materials, unresolved, validated) = (&materials, &unresolved, &validated);
         let (preceding, sync) = (&preceding, &sync);
         let committed = self
-            .commit_gated(&self.pool, move || {
+            .commit_gated(&self.pool, tags, move || {
                 async move |conn| {
                     // The EHR, its EHR_STATUS found by kind and its tip in ONE statement
                     // (#6257); the guarded commit requires them unchanged.

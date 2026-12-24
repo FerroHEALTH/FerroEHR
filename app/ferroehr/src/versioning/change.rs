@@ -942,10 +942,9 @@ fn folded_shape<'a>(
 /// signature or attestation; `None` otherwise. The tip is the one version the
 /// `If-Match` names, so an earlier version's content is never matched.
 ///
-/// "Any transition requires the commit of a _new version_, even if the content is
-/// otherwise unchanged" (RM common master06 §Version Lifecycle), so a draft
-/// completed as it stands commits. ITS-REST does not govern skipping an identical
-/// commit: our own design.
+/// RM common master06 §Version Lifecycle: "any transition requires the commit of a
+/// _new version_, even if the content is otherwise unchanged". No text governs
+/// skipping an identical commit: our own design.
 fn skipped_resend(r: &ResolvedWrite, audit: &AuditInput) -> Option<Committed> {
     let (Some(preceding), Some(_)) = (&r.preceding, r.shared_from) else {
         return None;

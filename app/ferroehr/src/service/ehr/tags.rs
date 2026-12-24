@@ -36,8 +36,12 @@ use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::version_update::HeaderTags;
 use crate::storage::tag_repo::NewTag;
-use crate::versioning::object_version_id::{UidAddress, VersionIdError, components, version_id};
+use crate::versioning::change::Committed;
+use crate::versioning::object_version_id::{
+    UidAddress, VersionIdError, components, hier_object_id, version_id,
+};
 
 impl FerroEhrService {
     /// `GET /ehr/{ehr_id}/tags` — the tags in an EHR, optionally filtered, of
@@ -182,6 +186,49 @@ impl FerroEhrService {
             .iter()
             .map(|r| Self::stored_item_tag(ehr_id, r))
             .collect::<Result<Vec<_>, _>>()
+    }
+
+    /// Writes the item `tags` a direct write brought in its headers beside the
+    /// version `committed` of it, in the write's own transaction `tx`: the
+    /// `VERSIONED_OBJECT`'s collection and the VERSION's, each replaced whole.
+    ///
+    /// The version and its tags are then stored together or not at all. The target
+    /// is the object the write just judged, so no guard reads it again.
+    ///
+    /// # Errors
+    /// [`ServiceError::Unprocessable`] when a tag violates `Inv_key_valid` or
+    /// `Inv_value_valid`, or a list holds one identity twice; the storage and
+    /// identifier faults of the write.
+    pub(in crate::service) async fn store_header_tags(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        (ehr_id, committed): (Option<EhrId>, &Committed),
+        tags: &HeaderTags,
+    ) -> Result<(), ServiceError> {
+        if tags.is_empty() {
+            return Ok(());
+        }
+        let owner = match ehr_id {
+            Some(ehr_id) => ehr_owner_ref(ehr_id),
+            None => party_owner_ref(&self.effective_system_id())?,
+        };
+        let (vo_id, kind) = (committed.vo_id, committed.kind.as_str());
+        let version = version_id(vo_id, &committed.creating_system_id, committed.tree)?;
+        for (target, list) in [(None, &tags.object), (Some(&version), &tags.version)] {
+            let Some(list) = list else {
+                continue;
+            };
+            let accepted = accepted_tags(list, kind, (vo_id, target), &owner)?;
+            crate::storage::tag_repo::replace_tags(
+                tx,
+                ehr_id,
+                vo_id,
+                tag_target_tail(target),
+                &accepted,
+            )
+            .await?;
+        }
+        Ok(())
     }
 
     /// The tag-target guard: the addressed versioned object must exist in
@@ -403,6 +450,23 @@ fn ehr_owner_ref(ehr_id: EhrId) -> ObjectRef {
         r#type: "EHR".to_owned(),
         id: ObjectId::HierObjectId(HierObjectId::from(ehr_id.0)),
     })
+}
+
+/// The `ITEM_TAG.owner_id` of a demographic (ehr-less) tag — the `OBJECT_REF`
+/// `{namespace: local, type: SYSTEM}` of every released
+/// `schemas/demographic/ItemTagOf<T>.yaml` example, whose `id` carries the
+/// server's configured system identifier. One function so
+/// the shape a tag is VALIDATED under is the shape it is SERVED under.
+///
+/// # Errors
+/// [`VersionIdError`] when the configured `system_id` is not a well-formed
+/// BASE identifier.
+pub(in crate::service) fn party_owner_ref(system_id: &str) -> Result<ObjectRef, VersionIdError> {
+    Ok(ObjectRef::ObjectRef(ObjectRefData {
+        namespace: "local".to_owned(),
+        r#type: "SYSTEM".to_owned(),
+        id: ObjectId::HierObjectId(hier_object_id(system_id)?),
+    }))
 }
 
 /// `target_path: ""` normalizes to ABSENT — one identity, not two.
