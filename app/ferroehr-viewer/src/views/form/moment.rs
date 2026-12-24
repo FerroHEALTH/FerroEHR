@@ -8,7 +8,7 @@ use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTi
 use openehr_base::v1_3::foundation_types::time::iso8601_time::Iso8601Time;
 use openehr_base::validate::Validate;
 
-use crate::views::form::Refusal;
+use crate::views::form::refusal::Refusal;
 
 /// Refuses with `refusal` a `value` that breaks an invariant of its class.
 fn held(value: &impl Validate, refusal: Refusal) -> Result<(), Refusal> {
@@ -58,7 +58,7 @@ pub(super) fn date_time(text: &str) -> Result<(), Refusal> {
 #[cfg(test)]
 mod tests {
     use super::{date, date_time, time};
-    use crate::views::form::Refusal;
+    use crate::views::form::refusal::Refusal;
 
     #[test]
     fn whole_and_partial_moments_are_taken() {

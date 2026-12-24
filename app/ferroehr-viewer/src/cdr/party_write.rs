@@ -20,7 +20,7 @@ use openehr_base::containers::NonEmptyVec;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
-use openehr_its::rest::client::{ClientError, Request, path_segment};
+use openehr_its::rest::client::{ClientError, Request};
 use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
 use openehr_rm::v1_2::data_structures::item_structure::item_tree::ItemTree;
 use openehr_rm::v1_2::data_structures::representation::cluster::Cluster;
@@ -39,7 +39,10 @@ use openehr_rm::v1_2::demographic::party_identity::PartyIdentity;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use openehr_rm::v1_2::demographic::person::Person;
 use openehr_rm::v1_2::demographic::role::Role;
+use openehr_term::codes::VersionLifecycleState;
 
+use crate::cdr::composition::VersionUid;
+use crate::cdr::lifecycle::{VERSION, version_header};
 use crate::cdr::parties::PartyKind;
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
@@ -363,8 +366,8 @@ impl Cdr {
         )
     }
 
-    /// Commits `party` as the version after `replaces` of the party `uid`
-    /// (`PUT {api}demographic/{kind}/{uid_based_id}` with `If-Match`).
+    /// Commits `party` as the version after `replaces`, in the lifecycle
+    /// state `state` (`PUT {api}demographic/{kind}/{uid_based_id}` with `If-Match`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, the `412` of a
@@ -374,17 +377,18 @@ impl Cdr {
         &self,
         credential: &Credential,
         kind: PartyKind,
-        uid: &str,
-        replaces: &str,
+        replaces: &VersionUid,
         party: &Party,
+        state: VersionLifecycleState,
     ) -> Result<Party, CdrError> {
         let mut request = Request::new(
             Method::PUT,
-            format!("/demographic/{}/{}", kind.segment(), path_segment(&uid)),
+            format!("/demographic/{}/{}", kind.segment(), replaces.object()),
         );
         request
             .header("If-Match", &format!("\"{replaces}\""))
             .and_then(|()| request.header("Prefer", "return=representation"))
+            .and_then(|()| request.header(VERSION, &version_header(state)))
             .and_then(|()| request.json_body(party, None))
             .map_err(|source: ClientError| CdrError::Call { source })?;
         self.send(request, credential).await

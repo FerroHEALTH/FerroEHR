@@ -1,0 +1,238 @@
+{
+  "_type": "ORIGINAL_VERSION",
+  "uid": {
+    "_type": "OBJECT_VERSION_ID",
+    "value": "5b1e7c40-3d2a-4f68-9e15-7a2c8d4b6f90::example.cdr::2"
+  },
+  "contribution": {
+    "_type": "OBJECT_REF",
+    "id": {
+      "_type": "HIER_OBJECT_ID",
+      "value": "0d7c3a2b-1e4f-4a5b-9c6d-7e8f9a0b91fe"
+    },
+    "namespace": "local",
+    "type": "CONTRIBUTION"
+  },
+  "commit_audit": {
+    "_type": "AUDIT_DETAILS",
+    "system_id": "example.cdr",
+    "time_committed": {
+      "_type": "DV_DATE_TIME",
+      "value": "2026-12-18T10:44:00Z"
+    },
+    "change_type": {
+      "_type": "DV_CODED_TEXT",
+      "value": "creation",
+      "defining_code": {
+        "_type": "CODE_PHRASE",
+        "terminology_id": {
+          "_type": "TERMINOLOGY_ID",
+          "value": "openehr"
+        },
+        "code_string": "249"
+      }
+    },
+    "committer": {
+      "_type": "PARTY_IDENTIFIED",
+      "name": "Sam Example"
+    }
+  },
+  "lifecycle_state": {
+    "_type": "DV_CODED_TEXT",
+    "value": "complete",
+    "defining_code": {
+      "_type": "CODE_PHRASE",
+      "terminology_id": {
+        "_type": "TERMINOLOGY_ID",
+        "value": "openehr"
+      },
+      "code_string": "532"
+    }
+  },
+  "data": {
+    "_type": "EHR_ACCESS",
+    "archetype_node_id": "openEHR-EHR-EHR_ACCESS.generic.v1",
+    "name": {
+      "_type": "DV_TEXT",
+      "value": "EHR access"
+    },
+    "uid": {
+      "_type": "OBJECT_VERSION_ID",
+      "value": "5b1e7c40-3d2a-4f68-9e15-7a2c8d4b6f90::example.cdr::2"
+    },
+    "settings": {
+      "_type": "ACCESS_DIRECTIVE_SETTINGS",
+      "default_access": {
+        "_type": "DV_CODED_TEXT",
+        "value": "open",
+        "defining_code": {
+          "_type": "CODE_PHRASE",
+          "terminology_id": {
+            "_type": "TERMINOLOGY_ID",
+            "value": "openehr_access"
+          },
+          "code_string": "open"
+        }
+      },
+      "directives": [
+        {
+          "_type": "ACCESS_DIRECTIVE",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "Mental health notes hidden"
+          },
+          "archetype_node_id": "at0001",
+          "kind": {
+            "_type": "DV_CODED_TEXT",
+            "value": "restriction",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "openehr_access"
+              },
+              "code_string": "restriction"
+            }
+          },
+          "effect": {
+            "_type": "DV_CODED_TEXT",
+            "value": "deny",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "HL7_ConsentProvisionType"
+              },
+              "code_string": "deny"
+            }
+          },
+          "data": [
+            {
+              "_type": "ACCESS_DATA_SCOPE",
+              "sensitivities": [
+                {
+                  "_type": "DV_CODED_TEXT",
+                  "value": "mental health",
+                  "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "HL7_ActCode"
+                    },
+                    "code_string": "PSY"
+                  }
+                }
+              ]
+            }
+          ],
+          "time_validity": {
+            "_type": "DV_INTERVAL",
+            "lower": {
+              "_type": "DV_DATE_TIME",
+              "value": "2026-11-30T00:00:00Z"
+            },
+            "lower_unbounded": false,
+            "upper_unbounded": true,
+            "lower_included": true,
+            "upper_included": false
+          },
+          "emergency_override": true
+        },
+        {
+          "_type": "ACCESS_DIRECTIVE",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "No research use"
+          },
+          "archetype_node_id": "at0001",
+          "kind": {
+            "_type": "DV_CODED_TEXT",
+            "value": "opt_out",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "openehr_access"
+              },
+              "code_string": "opt_out"
+            }
+          },
+          "effect": {
+            "_type": "DV_CODED_TEXT",
+            "value": "deny",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "HL7_ConsentProvisionType"
+              },
+              "code_string": "deny"
+            }
+          },
+          "purposes": [
+            {
+              "_type": "DV_CODED_TEXT",
+              "value": "research",
+              "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": {
+                  "_type": "TERMINOLOGY_ID",
+                  "value": "HL7_ActReason"
+                },
+                "code_string": "HRESCH"
+              }
+            }
+          ],
+          "emergency_override": false
+        },
+        {
+          "_type": "ACCESS_DIRECTIVE",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "GP may read everything"
+          },
+          "archetype_node_id": "at0001",
+          "kind": {
+            "_type": "DV_CODED_TEXT",
+            "value": "consent",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "openehr_access"
+              },
+              "code_string": "consent"
+            }
+          },
+          "effect": {
+            "_type": "DV_CODED_TEXT",
+            "value": "permit",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "HL7_ConsentProvisionType"
+              },
+              "code_string": "permit"
+            }
+          },
+          "applies_to": [
+            {
+              "_type": "ACCESS_ACTOR_SCOPE",
+              "party": {
+                "_type": "PARTY_REF",
+                "namespace": "demographic",
+                "type": "PERSON",
+                "id": {
+                  "_type": "HIER_OBJECT_ID",
+                  "value": "4a1c7e52-0b3d-4f6a-9c2e-1d8b5a7f3e01"
+                }
+              }
+            }
+          ],
+          "emergency_override": false
+        }
+      ]
+    }
+  }
+}

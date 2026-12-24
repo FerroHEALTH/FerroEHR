@@ -25,7 +25,9 @@ use anyhow::{Context as _, Result, ensure};
 use app::cdr::compose::{FlatDocument, FlatValue};
 use app::preferences::Locale;
 use app::views::edited::{EditedComposition, Unsaved};
-use app::views::form::{Field, Form, Input, LockReason, Locked, Refusal, Unwritten};
+use app::views::form::precision::Precision;
+use app::views::form::refusal::{Refusal, Unwritten};
+use app::views::form::{Field, Form, Input, LockReason, Locked};
 use openehr_its::json::{from_canonical_value, to_canonical_value};
 use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::model::is_a;
@@ -33,7 +35,9 @@ use openehr_sdt::flat::convert::{rm_from_flat, rm_to_flat};
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::form::form_fields;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
-use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateInputType, WebTemplateNode};
+use openehr_sdt::flat::webtemplate::model::{
+    WebTemplate, WebTemplateInputType, WebTemplateNode, WebTemplateRange,
+};
 use openehr_sdt::rm_instance::{ValidationKind, validate_composition_typed};
 use serde_json::{Value, json};
 
@@ -83,6 +87,15 @@ fn fields(edited: &EditedComposition) -> impl Iterator<Item = &Field> {
     edited.form().groups.iter().flat_map(|group| &group.fields)
 }
 
+/// Whether the template takes whole numbers alone in `field`, in one unit at
+/// least.
+fn takes_whole(field: &Field) -> bool {
+    let whole = |precision: Option<Precision>| precision.is_some_and(|taken| taken.max == Some(0));
+    field.inputs.iter().any(|input| {
+        whole(input.precision) || input.choices.iter().any(|choice| whole(choice.precision))
+    })
+}
+
 /// A text for `input` other than the one it holds, `None` when its list has
 /// no other.
 fn another(field: &Field, input: &Input, held: Option<&str>) -> Option<String> {
@@ -93,6 +106,9 @@ fn another(field: &Field, input: &Input, held: Option<&str>) -> Option<String> {
     let texts = match input.kind {
         WebTemplateInputType::Boolean => ["true", "false"],
         WebTemplateInputType::Integer | WebTemplateInputType::Count => ["7", "8"],
+        WebTemplateInputType::Decimal | WebTemplateInputType::Quantity if takes_whole(field) => {
+            ["7", "8"]
+        }
         WebTemplateInputType::Decimal | WebTemplateInputType::Quantity => ["7.5", "8.5"],
         WebTemplateInputType::Date => ["2020-02-03", "2020-02-04"],
         WebTemplateInputType::Time => ["10:11:12", "10:11:13"],
@@ -263,9 +279,14 @@ fn refill(
     if let Some(status) = &field.status {
         values.remove(&status.key);
     }
-    let next = again
-        .next(&values, wt)
-        .context("cleared, and it takes no value again")?;
+    let next = match again.next(&values, wt) {
+        // The version holds more decimals than its template takes, and nobody types those.
+        Err(Unsaved::Form(Unwritten::Value {
+            refusal: Refusal::Precision,
+            ..
+        })) => return Ok(()),
+        next => next.context("cleared, and it takes no value again")?,
+    };
     let filled = EditedComposition::open(&next, wt, NOW, Locale::En)?.filled();
     for input in &field.inputs {
         ensure!(
@@ -474,7 +495,9 @@ fn a_small_number_is_shown_whole_and_stays_with_its_precision() -> Result<()> {
         (0.0004, 4, "0.0004"),
         (0.000_000_1, 7, "0.0000001"),
         (1.234_567_89, -1, "1.23456789"),
-        (5.0, 1, "5"),
+        (5.0, 1, "5.0"),
+        (7.5, 2, "7.50"),
+        (96.0, 0, "96"),
     ] {
         let (stored, wt) = with_first_element("/quantity_open.opt", |element| {
             element["value"] = json!({
@@ -505,11 +528,10 @@ fn a_small_number_is_shown_whole_and_stays_with_its_precision() -> Result<()> {
 }
 
 /// Puts beside every value of `tree` what the form does not draw: another
-/// participation of each entry, a renamed element with a link and a feeder audit, and of its value a mapping, a
+/// participation of each entry, a link and a feeder audit of each element, and of its value a mapping, a
 /// hyperlink, a status and the ranges and statuses its class has.
 fn with_hidden_parts(tree: &mut Value) {
     if tree.get("_type").and_then(Value::as_str) == Some("ELEMENT") {
-        tree["name"] = json!({"_type": "DV_TEXT", "value": "A name of its own"});
         tree["links"] = json!([{
             "_type": "LINK",
             "meaning": {"_type": "DV_TEXT", "value": "follows"},
@@ -546,6 +568,19 @@ fn with_hidden_parts(tree: &mut Value) {
     match tree {
         Value::Object(members) => members.values_mut().for_each(with_hidden_parts),
         Value::Array(entries) => entries.iter_mut().for_each(with_hidden_parts),
+        _ => {}
+    }
+}
+
+/// Renames every element of `tree`. It is for a template that tells no two
+/// elements apart by their name alone: a renamed one of those is any of them.
+fn with_other_names(tree: &mut Value) {
+    if tree.get("_type").and_then(Value::as_str) == Some("ELEMENT") {
+        tree["name"] = json!({"_type": "DV_TEXT", "value": "A name of its own"});
+    }
+    match tree {
+        Value::Object(members) => members.values_mut().for_each(with_other_names),
+        Value::Array(entries) => entries.iter_mut().for_each(with_other_names),
         _ => {}
     }
 }
@@ -609,6 +644,7 @@ fn each_data_type_keeps_the_parts_the_form_does_not_draw() -> Result<()> {
         };
         let mut stored = to_canonical_value(&composition(&example)?);
         with_hidden_parts(&mut stored);
+        with_other_names(&mut stored);
         let stored = to_canonical_value(&composition(&stored)?);
         hold(&name, &stored, &wt, Scope::Every)?;
         let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
@@ -639,6 +675,196 @@ fn each_data_type_keeps_the_parts_the_form_does_not_draw() -> Result<()> {
             "no form edits a stored {class}"
         );
     }
+    Ok(())
+}
+
+/// Puts on the composition `tree` and its entries what no field shows: who
+/// and where, whom an entry is about, the workflow it is of, and where it came
+/// from. The facility and the provider are references to no `PERSON`, which
+/// FLAT has no key for.
+fn with_surroundings(tree: &mut Value) {
+    let party = |class: &str, id: &str| {
+        json!({
+            "_type": "PARTY_REF",
+            "namespace": "demographic",
+            "type": class,
+            "id": {"_type": "HIER_OBJECT_ID", "value": id},
+        })
+    };
+    let id = "0190a6b2-0000-7000-8000-00000000000a";
+    if tree.get("_type").and_then(Value::as_str) == Some("COMPOSITION") {
+        tree["links"] = json!([{
+            "_type": "LINK",
+            "meaning": {"_type": "DV_TEXT", "value": "follows"},
+            "type": {"_type": "DV_TEXT", "value": "problem"},
+            "target": {"_type": "DV_EHR_URI", "value": "ehr:tree/x"},
+        }]);
+        tree["feeder_audit"] = json!({
+            "_type": "FEEDER_AUDIT",
+            "originating_system_audit": {
+                "_type": "FEEDER_AUDIT_DETAILS",
+                "system_id": "example.lab",
+                "location": {
+                    "_type": "PARTY_IDENTIFIED",
+                    "name": "Example Laboratory",
+                    "external_ref": party("ORGANISATION", id),
+                },
+            },
+        });
+        if let Some(context) = tree.get_mut("context") {
+            context["location"] = json!("Room 4");
+            context["health_care_facility"] = json!({
+                "_type": "PARTY_IDENTIFIED",
+                "name": "Example Hospital",
+                "external_ref": party("ORGANISATION", id),
+                "identifiers": [
+                    {"_type": "DV_IDENTIFIER", "issuer": "example.org", "id": "H-1"},
+                ],
+            });
+            context["participations"] = json!([{
+                "_type": "PARTICIPATION",
+                "function": {"_type": "DV_TEXT", "value": "witness"},
+                "performer": {
+                    "_type": "PARTY_IDENTIFIED",
+                    "name": "Sam Example",
+                    "external_ref": party("PERSON", id),
+                },
+            }]);
+        }
+    }
+    if tree.get("subject").is_some() {
+        tree["subject"] = json!({
+            "_type": "PARTY_RELATED",
+            "name": "Synthetic Foetus",
+            "relationship": {
+                "_type": "DV_CODED_TEXT",
+                "value": "foetus",
+                "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {"_type": "TERMINOLOGY_ID", "value": "openehr"},
+                    "code_string": "3",
+                },
+            },
+        });
+        tree["provider"] = json!({
+            "_type": "PARTY_IDENTIFIED",
+            "name": "Example Device",
+            "external_ref": party("AGENT", id),
+        });
+        tree["workflow_id"] = json!({
+            "_type": "OBJECT_REF",
+            "namespace": "example",
+            "type": "WORKFLOW",
+            "id": {"_type": "GENERIC_ID", "scheme": "example", "value": "w-1"},
+        });
+    }
+    match tree {
+        Value::Object(members) => members.values_mut().for_each(with_surroundings),
+        Value::Array(entries) => entries.iter_mut().for_each(with_surroundings),
+        _ => {}
+    }
+}
+
+/// Holds a composition of the CKM template `file`, with surroundings and hidden
+/// parts in every entry, to one field of each data type: an entry about a foetus
+/// stays about the foetus, and where and by whom it was recorded stays.
+fn keeps_surroundings(file: &str) -> Result<()> {
+    let path = corpus("ckm", file)?;
+    let wt = web_template(path.first().context("the template")?)?;
+    let example = to_canonical_value(&composition(&example_composition(
+        &wt,
+        DetailLevel::Complete,
+    )?)?);
+    let with = |changes: &[fn(&mut Value)]| -> Result<Value> {
+        let mut stored = example.clone();
+        for change in changes {
+            change(&mut stored);
+        }
+        Ok(to_canonical_value(&composition(&stored)?))
+    };
+    let stored = with(&[with_surroundings, with_hidden_parts])?;
+    hold(file, &stored, &wt, Scope::OnePerType).with_context(|| {
+        let opens = |change: fn(&mut Value)| {
+            let changed = with(&[change]).and_then(|stored| composition(&stored));
+            changed.is_ok_and(|changed| {
+                EditedComposition::open(&changed, &wt, NOW, Locale::En).is_ok()
+            })
+        };
+        format!(
+            "it opens with the surroundings alone: {}, with the hidden parts alone: {}",
+            opens(with_surroundings),
+            opens(with_hidden_parts)
+        )
+    })
+}
+
+/// A case for each CKM template, so they run side by side and each names itself.
+macro_rules! surroundings_stay {
+    ($($case:ident => $file:literal),+ $(,)?) => {
+        $(
+            #[test]
+            fn $case() -> Result<()> {
+                keeps_surroundings($file)
+            }
+        )+
+
+        #[test]
+        fn every_ckm_template_has_a_case_for_its_surroundings() -> Result<()> {
+            let named = [$($file),+];
+            for path in corpus("ckm", ".opt")? {
+                let path = path.to_string_lossy();
+                ensure!(named.iter().any(|file| path.ends_with(file)), "{path} has no case");
+            }
+            Ok(())
+        }
+    };
+}
+
+surroundings_stay! {
+    surroundings_stay_in_a_breast_cancer_report => "/bc-breast-cancer-report.opt",
+    surroundings_stay_in_a_ccta_report => "/ccta-report.opt",
+    surroundings_stay_in_a_congenital_syphilis_case => "/congenital-syphilis-case-investigation.opt",
+    surroundings_stay_in_a_covid19_report => "/covid19-infection-report.opt",
+    surroundings_stay_in_a_diphtheria_case => "/diphtheria-case-investigation.opt",
+    surroundings_stay_in_an_eprescription => "/eprescription-fhir.opt",
+    surroundings_stay_in_an_ereferral => "/ereferral.opt",
+    surroundings_stay_in_a_lab_result => "/generic-lab-test-result.opt",
+    surroundings_stay_in_a_gp_data_set => "/gp-data-set.opt",
+    surroundings_stay_in_a_patient_summary => "/international-patient-summary.opt",
+    surroundings_stay_in_a_medicines_list => "/medicines-list.opt",
+    surroundings_stay_in_a_poisoning_case => "/poisoning-case-investigation.opt",
+    surroundings_stay_in_a_problem_list => "/problem-list.opt",
+    surroundings_stay_in_a_sars_notification => "/sars-event-notification.opt",
+    surroundings_stay_in_a_treat_registry_report => "/treat-registry-report.opt",
+    surroundings_stay_in_vital_signs => "/vital-signs.opt",
+}
+
+/// RM 1.2.0 common, "Incomplete Content": a draft may lack what the template
+/// asks, so its form takes a cleared required value, and the finished version
+/// does not.
+#[test]
+fn a_required_value_is_cleared_in_a_draft_alone() -> Result<()> {
+    let path = corpus("ckm", "/vital-signs.opt")?;
+    let wt = web_template(path.first().context("the template")?)?;
+    let example = composition(&example_composition(&wt, DetailLevel::Complete)?)?;
+    let open = || EditedComposition::open(&example, &wt, NOW, Locale::En);
+    let edited = open()?;
+    let field = fields(&edited)
+        .find(|field| field.mandatory && field.clearing.is_some())
+        .context("a required element")?;
+    let values = cleared(field, &untouched(&edited));
+    assert!(matches!(
+        edited.next(&values, &wt),
+        Err(Unsaved::Form(Unwritten::Value {
+            refusal: Refusal::Required,
+            ..
+        }))
+    ));
+    let draft = to_canonical_value(&open()?.with_draft(true).next(&values, &wt)?);
+    let (mut before, mut after) = (Vec::new(), Vec::new());
+    elements(&to_canonical_value(&example), &mut before);
+    elements(&draft, &mut after);
+    assert_eq!(after.len() + 1, before.len(), "the one element goes");
     Ok(())
 }
 
@@ -738,6 +964,131 @@ fn a_stored_status_is_an_input_and_a_changed_value_keeps_only_what_the_form_says
     values.insert(status, None);
     let element = first_element(&to_canonical_value(&edited.next(&values, &wt)?))?;
     assert!(element["value"].get("magnitude_status").is_none());
+    Ok(())
+}
+
+/// The precision of a quantity typed as `text`, over one stored with `stored`
+/// as its precision, in the unit whose template takes `taken` decimals;
+/// `None` for a typed text the field refuses for its decimals.
+fn precision_of(
+    text: &str,
+    stored: Option<i64>,
+    taken: Option<(i64, i64)>,
+) -> Result<Option<Value>> {
+    let (stored, mut wt) = with_first_element("/quantity_open.opt", |element| {
+        let mut value = json!({"_type": "DV_QUANTITY", "magnitude": 5.0, "units": "mm[Hg]"});
+        if let (Some(members), Some(stored)) = (value.as_object_mut(), stored) {
+            members.insert(String::from("precision"), json!(stored));
+        }
+        element["value"] = value;
+    })?;
+    if let Some((min, max)) = taken {
+        take_decimals(&mut wt.tree, min, max);
+    }
+    let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
+    let field = fields(&edited)
+        .find(|field| field.rm_type == "DV_QUANTITY")
+        .context("the quantity")?;
+    let mut values = untouched(&edited);
+    let key = format!("{}|magnitude", field.key);
+    values.insert(key.clone(), Some(text.to_owned()));
+    match edited.next(&values, &wt) {
+        Ok(next) => {
+            let element = first_element(&to_canonical_value(&next))?;
+            let value = element.get("value").context("the quantity")?;
+            Ok(Some(value.get("precision").cloned().unwrap_or_default()))
+        }
+        Err(Unsaved::Form(Unwritten::Value {
+            key: at,
+            refusal: Refusal::Precision,
+        })) => {
+            assert_eq!(at, key, "the number itself is refused");
+            Ok(None)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Makes every quantity below `node` take `min` to `max` decimals.
+fn take_decimals(node: &mut WebTemplateNode, min: i64, max: i64) {
+    for input in &mut node.inputs {
+        if input.suffix.as_deref() == Some("magnitude") {
+            let validation = input.validation.get_or_insert_default();
+            validation.precision = Some(WebTemplateRange {
+                min_op: Some(String::from(">=")),
+                min: Some(json!(min)),
+                max_op: Some(String::from("<=")),
+                max: Some(json!(max)),
+            });
+        }
+    }
+    for child in &mut node.children {
+        take_decimals(child, min, max);
+    }
+}
+
+/// RM 1.2.0 `DV_QUANTITY.precision`: the number of decimals a value is
+/// expressed in, 0 for a whole number.
+#[test]
+fn a_typed_number_is_stored_with_the_decimals_it_states() -> Result<()> {
+    let none = Some(Value::Null);
+    for (text, taken, precision) in [
+        ("6.0", None, Some(json!(1))),
+        ("7.50", None, Some(json!(2))),
+        ("6", None, none.clone()),
+        ("6", Some((0, 0)), Some(json!(0))),
+        ("6.5", Some((0, 0)), None),
+        ("6.50", Some((0, 1)), None),
+        ("6.5", Some((0, 1)), Some(json!(1))),
+        ("6", Some((0, 1)), none.clone()),
+        ("6.5", Some((6, 6)), none),
+        ("6.50", Some((-1, -1)), Some(json!(2))),
+    ] {
+        let given = precision_of(text, None, taken)?;
+        assert_eq!(given, precision, "{text} under {taken:?}");
+    }
+    Ok(())
+}
+
+/// A changed number states its own decimals, and those of the old one go.
+#[test]
+fn a_changed_number_does_not_keep_the_old_precision() -> Result<()> {
+    assert_eq!(precision_of("5.25", Some(1), None)?, Some(json!(2)));
+    assert_eq!(precision_of("5", Some(1), None)?, Some(Value::Null));
+    assert_eq!(precision_of("5.0", Some(1), None)?, Some(json!(1)));
+    Ok(())
+}
+
+/// RM 1.2.0 `DV_PROPORTION.precision` is of the numerator and the denominator
+/// both, so 12.5 to 400 states none: `400.0` would be a measurement nobody made.
+#[test]
+fn a_proportion_states_a_precision_both_its_numbers_have() -> Result<()> {
+    let path = corpus("", "/proportion_ratio_range.opt")?;
+    let wt = web_template(path.first().context("the template")?)?;
+    let form = Form::of(&wt);
+    let field = form
+        .groups
+        .iter()
+        .flat_map(|group| &group.fields)
+        .find(|field| field.rm_type == "DV_PROPORTION")
+        .context("the proportion")?;
+    for (numerator, denominator, precision) in [
+        ("12.5", "400", None),
+        ("12.5", "400.0", Some(FlatValue::Integer(1))),
+        ("12", "400", None),
+    ] {
+        let values = [
+            ("numerator", numerator),
+            ("denominator", denominator),
+            ("type", "0"),
+        ]
+        .map(|(part, text)| (format!("{}|{part}", field.key), Some(text.to_owned())));
+        let document = form
+            .document(&Values::from(values), new_context(), Locale::En)
+            .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+        let stated = document.get(&format!("{}|precision", field.key));
+        assert_eq!(stated, precision.as_ref(), "{numerator} to {denominator}");
+    }
     Ok(())
 }
 
@@ -1035,6 +1386,7 @@ fn an_entry_stays_when_its_only_value_is_cleared() -> Result<()> {
     )?)?;
     let mut stored = version.get("data").context("a composition")?.clone();
     with_hidden_parts(&mut stored);
+    with_other_names(&mut stored);
     let stored = to_canonical_value(&composition(&stored)?);
     let path = corpus("ckm", "/vital-signs.opt")?;
     let wt = web_template(path.first().context("the template")?)?;
