@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { pick } from '../pick';
 
 test('a composition read by template path', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');
@@ -46,7 +47,7 @@ test('the new composition form', async ({ page }) => {
     await page.getByRole('link', { name: 'New composition' }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'New composition' })).toBeVisible();
     await page.getByRole('combobox', { name: 'Template' }).click();
-    await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
+    await pick(page.getByRole('option', { name: 'Example vital signs.v1' }));
     await expect(page.getByText('OBSERVATION.body_temperature.v2')).toBeVisible();
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
     await capture(page, 'composition-new');
@@ -142,7 +143,7 @@ test('a value stored as less than 5 stays so through a save that changes nothing
     await page.goto(edit(2));
     await weight.fill('5');
     await status.click();
-    await page.getByRole('option', { name: '< less than' }).click();
+    await pick(page.getByRole('option', { name: '< less than' }));
     await reason.fill('Below what the scale reads');
     await page.getByRole('button', { name: 'Save version 3' }).click();
     await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();

@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { capture } from '../capture';
+import { pick } from '../pick';
 
 /** The invented code system of the terminology server. */
 const FINDINGS = 'http://example.org/fhir/CodeSystem/findings';
@@ -11,7 +12,7 @@ const FINDINGS = 'http://example.org/fhir/CodeSystem/findings';
 /** Names the invented code system, which the list does not offer. */
 async function chooseFindings(page: Page) {
     await page.getByRole('combobox', { name: 'Code system' }).click();
-    await page.getByRole('option', { name: 'Another one' }).click();
+    await pick(page.getByRole('option', { name: 'Another one' }));
     await page.getByLabel('URL of the code system').fill(FINDINGS);
 }
 

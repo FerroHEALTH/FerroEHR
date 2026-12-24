@@ -4,17 +4,18 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { pick } from '../pick';
 
 test('a query is built from a template and runs', async ({ page }) => {
     await page.goto('/queries/build');
     await page.getByRole('combobox', { name: 'Template' }).click();
-    await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
+    await pick(page.getByRole('option', { name: 'Example vital signs.v1' }));
     await expect(page.getByRole('radio', { name: /Data points/ })).toBeChecked();
     await page.getByRole('combobox', { name: 'Data point' }).first().click();
-    await page.getByRole('option', { name: /^Systolic/ }).click();
+    await pick(page.getByRole('option', { name: /^Systolic/ }));
     await page.getByRole('button', { name: 'Add a condition' }).click();
     await page.getByRole('combobox', { name: 'Data point' }).nth(1).click();
-    await page.getByRole('option', { name: /^Systolic/ }).click();
+    await pick(page.getByRole('option', { name: /^Systolic/ }));
     // A condition without a value holds the run back and says so.
     await expect(page.getByText('Fill in a value, or remove the condition.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
@@ -73,12 +74,12 @@ test('a query about everyone says whose an entry is, and a point of several unit
     await expect(written).toContainText('o/subject_is_self AS about_patient');
     await page.getByRole('button', { name: 'Add a condition' }).click();
     await page.getByRole('combobox', { name: 'Data point' }).nth(1).click();
-    await page.getByRole('option', { name: /^Weight/ }).click();
+    await pick(page.getByRole('option', { name: /^Weight/ }));
     await page.getByRole('textbox', { name: 'Value', exact: true }).fill('70');
     await expect(page.getByText('Give the unit.', { exact: false })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
     await capture(page, 'query-build-unfinished');
     await page.getByRole('combobox', { name: 'Unit' }).click();
-    await page.getByRole('option', { name: 'kg', exact: true }).click();
+    await pick(page.getByRole('option', { name: 'kg', exact: true }));
     await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
 });

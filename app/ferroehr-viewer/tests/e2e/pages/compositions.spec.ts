@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { pick } from '../pick';
 
 test('the compositions of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
@@ -17,7 +18,7 @@ test('the compositions of a record', async ({ page }) => {
 test('the compositions of a record narrowed by a template', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');
     await page.getByRole('button', { name: 'Template' }).click();
-    await page.getByRole('option', { name: 'example.vital_signs.v2' }).click();
+    await pick(page.getByRole('option', { name: 'example.vital_signs.v2' }));
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: /Template/ })).toHaveText(/Template\s*1/);
     await expect(page.getByRole('link', { name: 'Vital signs' }).first()).toBeVisible();

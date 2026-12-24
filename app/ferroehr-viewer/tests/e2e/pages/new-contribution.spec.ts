@@ -4,30 +4,28 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { pick } from '../pick';
 
 test('several changes are committed as one contribution', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/contributions');
     await page.getByRole('link', { name: 'Commit several changes' }).click();
     await page.getByRole('button', { name: 'Stage a change' }).click();
-    await page.getByRole('menuitem', { name: 'New composition' }).click();
+    await pick(page.getByRole('menuitem', { name: 'New composition' }));
     await page.getByRole('combobox', { name: 'Template' }).click();
-    await page.getByRole('option').first().click();
+    await pick(page.getByRole('option').first());
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
     await capture(page, 'record-contribution-stage');
     await page.getByRole('button', { name: 'Stage this change' }).click();
     await page.getByRole('button', { name: 'Stage a change' }).click();
-    await page.getByRole('menuitem', { name: 'EHR status' }).click();
+    await pick(page.getByRole('menuitem', { name: 'EHR status' }));
     await expect(page.getByText('A change is open and not staged.', { exact: false })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Commit 1 change' })).toBeDisabled();
     await page.getByRole('switch', { name: 'Queryable' }).click();
     await page.getByRole('button', { name: 'Stage this change' }).click();
     await page.getByRole('button', { name: 'Stage a change' }).click();
-    await page.getByRole('menuitem', { name: 'New version of a composition' }).click();
+    await pick(page.getByRole('menuitem', { name: 'New version of a composition' }));
     await page.getByRole('combobox', { name: 'Composition' }).click();
-    await page
-        .getByRole('option', { name: /^Vital signs/ })
-        .first()
-        .click();
+    await pick(page.getByRole('option', { name: /^Vital signs/ }).first());
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('999');
     await page.getByRole('button', { name: 'Stage this change' }).click();
     await page

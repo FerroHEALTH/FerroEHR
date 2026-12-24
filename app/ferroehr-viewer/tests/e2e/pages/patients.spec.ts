@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { pick } from '../pick';
 
 test('the patient list', async ({ page }) => {
     await page.goto('/');
@@ -29,7 +30,7 @@ test('a patient search', async ({ page }) => {
 test('the patient list narrowed to the records that need attention', async ({ page }) => {
     await page.goto('/patients');
     await page.getByRole('button', { name: 'Status' }).click();
-    await page.getByRole('option', { name: 'Needs attention' }).click();
+    await pick(page.getByRole('option', { name: 'Needs attention' }));
     await page.keyboard.press('Escape');
     await expect(page.getByText('Not queryable').filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText('Jordan Sample')).toHaveCount(0);
@@ -74,7 +75,7 @@ test('a subject without its namespace is refused on the form', async ({ page }) 
 test('a record is deleted after its id is typed', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('button', { name: 'More actions' }).click();
-    await page.getByRole('menuitem', { name: 'Delete EHR…' }).click();
+    await pick(page.getByRole('menuitem', { name: 'Delete EHR…' }));
     await expect(page.getByRole('alertdialog', { name: 'Delete this EHR?' })).toBeVisible();
     await expect(page.getByText('Type the first 8 characters of the EHR id:')).toBeVisible();
     await page.getByRole('alertdialog').getByRole('textbox').fill('7d2f9a1c');

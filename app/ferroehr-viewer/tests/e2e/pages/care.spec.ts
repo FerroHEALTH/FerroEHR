@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { pick } from '../pick';
 
 test('the care relationships of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
@@ -27,7 +28,7 @@ test('a care relationship is added', async ({ page }) => {
     await sheet.getByRole('searchbox', { name: 'Carer' }).press('Enter');
     await sheet.getByRole('list', { name: 'Carer' }).getByRole('button').first().click();
     await sheet.getByRole('combobox', { name: 'Care role' }).click();
-    await page.getByRole('option', { name: 'consultant · CON' }).click();
+    await pick(page.getByRole('option', { name: 'consultant · CON' }));
     await sheet.getByRole('searchbox', { name: 'Provider' }).fill('Acme');
     await sheet.getByRole('searchbox', { name: 'Provider' }).press('Enter');
     await sheet.getByRole('list', { name: 'Provider' }).getByRole('button').first().click();
