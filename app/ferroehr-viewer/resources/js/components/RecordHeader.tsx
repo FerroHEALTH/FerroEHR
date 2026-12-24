@@ -24,10 +24,10 @@ import { fill, initials } from '@/lib/format';
 import { ageAt } from '@/lib/recorded';
 import { useRecorded } from '@/lib/use-recorded';
 import { recordTabs, type RecordView } from '@/lib/record-tabs';
-import type { Failure, Part, RecordHead } from '@/types/view';
+import type { Failure, Part, PatientRow } from '@/types/view';
 
 /** The facts every page of a record leads with (`views::patients::Head`). A phone leaves the namespace out beside a name. */
-function Facts({ record, now }: Readonly<{ record: RecordHead; now: string }>) {
+function Facts({ record, now }: Readonly<{ record: PatientRow; now: string }>) {
     const t = useViewerMessages().record;
     const { day } = useRecorded();
     const beside = record.name === null ? '' : 'hidden sm:inline';
@@ -94,7 +94,7 @@ export function RecordHeader({
 }: Readonly<{
     ehrId: string;
     /** Whom the record is about, `null` for a record the patient list leaves out. */
-    record: Part<RecordHead> | null;
+    record: Part<PatientRow> | null;
     active: RecordView;
     now: string;
     /** The one primary action of the view, drawn in the header. */

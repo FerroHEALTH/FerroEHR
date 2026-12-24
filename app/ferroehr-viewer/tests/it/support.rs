@@ -31,9 +31,6 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 use crate::provider::Provider;
 use crate::stub::Stub;
 
-/// Where the CDR answers whom one EHR is about.
-pub(crate) const SUBJECT: &str = "^/ferroehr/rest/extensions/v1/ehr/[0-9a-f-]+/subject$";
-
 /// The synthetic access token every test user signs in with.
 pub(crate) const ACCESS: &str = "synthetic-user-access-token";
 
@@ -434,24 +431,9 @@ impl Viewer {
         Ok(())
     }
 
-    /// Mounts whom a record is about, the invented patient for each EHR.
-    pub(crate) async fn serve_subject(&self) -> Result<(), Box<dyn Error>> {
-        Mock::given(method("GET"))
-            .and(path_regex(SUBJECT))
-            .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_raw(fixture("record-subject.json")?, "application/json"),
-            )
-            .mount(&self.cdr)
-            .await;
-        Ok(())
-    }
-
-    /// Mounts the reads of the record of the invented EHR: whom it is
-    /// about, its row of the patient list and each summary query.
+    /// Mounts the reads of the record of the invented EHR: its row of the
+    /// patient list and each summary query.
     pub(crate) async fn serve_record(&self) -> Result<(), Box<dyn Error>> {
-        self.serve_subject().await?;
         Mock::given(method("POST"))
             .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
             .respond_with(
@@ -480,6 +462,20 @@ impl Viewer {
                 .mount(&self.cdr)
                 .await;
         }
+        self.serve_subject().await
+    }
+
+    /// Mounts whom a record is about, the invented patient for each EHR.
+    pub(crate) async fn serve_subject(&self) -> Result<(), Box<dyn Error>> {
+        Mock::given(method("GET"))
+            .and(path_regex(SUBJECT))
+            .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_raw(fixture("record-subject.json")?, "application/json"),
+            )
+            .mount(&self.cdr)
+            .await;
         Ok(())
     }
 
@@ -580,3 +576,6 @@ pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dy
         .await;
     Ok(())
 }
+
+/// Where the CDR answers whom one EHR is about.
+pub(crate) const SUBJECT: &str = "^/ferroehr/rest/extensions/v1/ehr/[0-9a-f-]+/subject$";

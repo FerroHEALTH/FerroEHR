@@ -22,7 +22,7 @@ import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { CompositionRow, Part, RecordHead } from '@/types/view';
+import type { CompositionRow, Part, PatientRow } from '@/types/view';
 
 /** One composition of the page. */
 type Row = CompositionRow;
@@ -58,7 +58,7 @@ export default function RecordCompositions({
     record,
     compositions,
     now,
-}: Readonly<{ ehrId: string; record: Part<RecordHead>; compositions: Compositions; now: string }>) {
+}: Readonly<{ ehrId: string; record: Part<PatientRow>; compositions: Compositions; now: string }>) {
     const t = useViewerMessages().compositions;
     const { number } = useFormat();
     const locale = useLocale();
@@ -228,7 +228,7 @@ export default function RecordCompositions({
     );
 }
 
-RecordCompositions.layout = (props: { record: Part<RecordHead>; ehrId: string }): FrameProps => ({
+RecordCompositions.layout = (props: { record: Part<PatientRow>; ehrId: string }): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
         props.record.state === 'read' && props.record.value.name

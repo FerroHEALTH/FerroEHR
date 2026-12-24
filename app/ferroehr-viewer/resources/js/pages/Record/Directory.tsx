@@ -35,7 +35,7 @@ import { keyAt, pathOf } from '@/lib/directory';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { DirectoryView, Failure, FolderRow, Part, RecordHead, Revision } from '@/types/view';
+import type { DirectoryView, Failure, FolderRow, Part, PatientRow, Revision } from '@/types/view';
 
 /** The versions listed before Show older versions. */
 const FIRST_VERSIONS = 3;
@@ -43,7 +43,7 @@ const FIRST_VERSIONS = 3;
 /** The page's props (`handlers::directory::show`). */
 type Props = {
     ehrId: string;
-    record: Part<RecordHead>;
+    record: Part<PatientRow>;
     directory: Part<DirectoryView | null>;
     /** How the read of the compositions' names failed, when it did. */
     unnamed: Failure | null;

@@ -17,7 +17,7 @@ export type CdrState = { state: 'up'; version: string; sandbox: Sandbox | null }
 export type Sandbox = { open: number | null };
 
 /** Whom a record is about, the head of its pages (`views::patients::Head`). */
-export type RecordHead = {
+export type PatientRow = {
     ehrId: string;
     name: string | null;
     birthDate: string | null;
@@ -30,7 +30,7 @@ export type RecordHead = {
 };
 
 /** One EHR of the patient list (`views::patients::Row`). */
-export type PatientRow = RecordHead & { compositions: number; lastCommitted: string | null };
+export type ListedPatient = PatientRow & { compositions: number; lastCommitted: string | null };
 
 /** One composition of a record's list (`views::compositions::Row`). */
 export type CompositionRow = {

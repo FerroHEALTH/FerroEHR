@@ -31,12 +31,12 @@ import { recordHref } from '@/lib/ehr';
 import { instant, localMinute } from '@/lib/minute';
 import { postedValues, startingValues, type Values } from '@/lib/form';
 import type { FrameProps } from '@/types/global';
-import type { Part, RecordHead, TemplateForm } from '@/types/view';
+import type { Part, PatientRow, TemplateForm } from '@/types/view';
 
 /** The page's props (`handlers::compose::new`). */
 type Props = {
     ehrId: string;
-    record: Part<RecordHead>;
+    record: Part<PatientRow>;
     templates: Part<string[]>;
     template: string | null;
     form: Part<TemplateForm> | null;

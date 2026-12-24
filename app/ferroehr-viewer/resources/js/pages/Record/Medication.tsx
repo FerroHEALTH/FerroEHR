@@ -15,12 +15,12 @@ import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
-import type { Order, Part, RecordHead } from '@/types/view';
+import type { Order, Part, PatientRow } from '@/types/view';
 
 /** The page's props (`handlers::record::medication`). */
 type Props = {
     ehrId: string;
-    record: Part<RecordHead>;
+    record: Part<PatientRow>;
     orders: Part<Order[]>;
     unnamed: number;
     cut: boolean;

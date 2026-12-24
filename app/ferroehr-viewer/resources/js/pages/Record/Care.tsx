@@ -23,7 +23,7 @@ import { recordHref } from '@/lib/ehr';
 import { useRecorded } from '@/lib/use-recorded';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Part, RecordHead } from '@/types/view';
+import type { Part, PatientRow } from '@/types/view';
 
 /** One care relationship of a record (`views::care::Row`). */
 type CareRow = {
@@ -40,7 +40,7 @@ type CareRow = {
 /** The page's props (`handlers::care::index`). */
 type Props = {
     ehrId: string;
-    record: Part<RecordHead>;
+    record: Part<PatientRow>;
     care: Part<CareRow[] | null>;
     at: string;
     /** Today in the site's time zone, where a new relationship starts. */

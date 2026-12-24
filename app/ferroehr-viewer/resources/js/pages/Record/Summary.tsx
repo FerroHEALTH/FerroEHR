@@ -35,7 +35,7 @@ import { useRecorded } from '@/lib/use-recorded';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { About, Order, Part, RecordHead, Problem, Reading } from '@/types/view';
+import type { About, Order, Part, PatientRow, Problem, Reading } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = { composition: string | null; name: string | null; composer: string | null; start: string | null };
@@ -137,7 +137,7 @@ export default function RecordSummary({
     now,
 }: Readonly<{
     ehrId: string;
-    record: Part<RecordHead>;
+    record: Part<PatientRow>;
     summary: Summary;
     units: Record<string, string>;
     now: string;
@@ -330,7 +330,7 @@ export default function RecordSummary({
     );
 }
 
-RecordSummary.layout = (props: { record: Part<RecordHead> }): FrameProps => ({
+RecordSummary.layout = (props: { record: Part<PatientRow> }): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
         props.record.state === 'read' && props.record.value.name
