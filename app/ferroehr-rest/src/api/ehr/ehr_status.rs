@@ -16,7 +16,6 @@
 
 use axum::response::Response;
 use http::StatusCode;
-use serde_json::Value;
 
 use openehr_its::rest::generated::ehr::{
     EhrStatusGetAtTimeParams, EhrStatusGetByVersionIdParams, EhrStatusTagsDeleteParams,
