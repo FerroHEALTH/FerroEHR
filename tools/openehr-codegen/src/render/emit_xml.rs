@@ -641,10 +641,16 @@ fn emit_read_accumulators(b: &mut String, fields: &[XmlField], attrs: &BTreeSet<
         match read_shape(f, attrs) {
             ReadShape::Attribute | ReadShape::ComplexHash => {}
             ReadShape::StringHash { ordered: true } => {
-                let _ = writeln!(b, "let mut {var} = indexmap::IndexMap::new();");
+                let _ = writeln!(
+                    b,
+                    "let mut {var} = indexmap::IndexMap::<String, String>::new();"
+                );
             }
             ReadShape::StringHash { ordered: false } => {
-                let _ = writeln!(b, "let mut {var} = std::collections::BTreeMap::new();");
+                let _ = writeln!(
+                    b,
+                    "let mut {var} = std::collections::BTreeMap::<String, String>::new();"
+                );
             }
             ReadShape::Multiple => {
                 let _ = writeln!(b, "let mut {var} = Vec::new();");
@@ -674,12 +680,15 @@ fn emit_read_loop(
     attrs: &BTreeSet<String>,
     children: &ChildRules,
 ) {
-    b.push_str("loop { match reader.read()? {\n");
-    b.push_str("crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {\n");
+    let _ = writeln!(
+        b,
+        "while let Some(__c) = reader.child(\"{spec}\")? {{ match __c.name.as_str() {{"
+    );
     for f in fields {
         let var = acc_var(&f.rust_name);
         let wire = &f.wire_name;
         let pattern = read_pattern(spec, wire);
+        let once = format!("reader.refuse_repeat({var}.is_some(), \"{spec}\")?;");
         match read_shape(f, attrs) {
             ReadShape::Attribute => {}
             // A complex-valued hash has no canonical-XML reading, but its element is
@@ -688,10 +697,12 @@ fn emit_read_loop(
                 let _ = writeln!(b, "\"{wire}\" => reader.skip_element()?,");
             }
             // StringDictionaryItem: `<name id="key">value</name>`, `id` use="required".
+            // The schema admits a repeated `id`, and a hash keeps one value per key, so
+            // only a repeat with another value would lose one.
             ReadShape::StringHash { .. } => {
                 let _ = writeln!(
                     b,
-                    "\"{wire}\" => {{ let __k = __c.attr(\"id\").ok_or_else(|| reader.missing_start_attribute(\"StringDictionaryItem\", \"id\"))?.to_string(); let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?; {var}.insert(__k, __v); }}"
+                    "\"{wire}\" => {{ let __k = __c.attr(\"id\").ok_or_else(|| reader.missing_start_attribute(\"StringDictionaryItem\", \"id\"))?.to_string(); let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?; reader.refuse_second_value({var}.get(&__k).is_some_and(|__held| *__held != __v), \"{spec}\")?; {var}.insert(__k, __v); }}"
                 );
             }
             ReadShape::Multiple => {
@@ -703,19 +714,19 @@ fn emit_read_loop(
             ReadShape::Single if xml_value_wrapped(spec, wire).is_some() => {
                 let _ = writeln!(
                     b,
-                    "{pattern} => {{ {var} = Some(crate::xml::runtime::read_value_wrapped(reader, &__c)?); }}"
+                    "{pattern} => {{ {once} {var} = Some(crate::xml::runtime::read_value_wrapped(reader, &__c)?); }}"
                 );
             }
             ReadShape::Single if children.nonempty.contains(wire) => {
                 let _ = writeln!(
                     b,
-                    "{pattern} => {{ {var} = Some(crate::xml::runtime::read_nonempty_text(reader, &__c)?); }}"
+                    "{pattern} => {{ {once} {var} = Some(crate::xml::runtime::read_nonempty_text(reader, &__c)?); }}"
                 );
             }
             ReadShape::Single => {
                 let _ = writeln!(
                     b,
-                    "{pattern} => {{ {var} = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }}"
+                    "{pattern} => {{ {once} {var} = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }}"
                 );
             }
         }
@@ -733,10 +744,6 @@ fn emit_read_loop(
         b,
         "_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild {{ owner: \"{spec}\".to_owned(), child: __c.name.clone() }}),"
     );
-    b.push_str("},\n");
-    b.push_str("crate::xml::runtime::XmlEvent::End => break,\n");
-    b.push_str("crate::xml::runtime::XmlEvent::Text(_) => {}\n");
-    b.push_str("crate::xml::runtime::XmlEvent::Eof => return Err(crate::xml::runtime::XmlError::Parse(\"unexpected EOF\".into())),\n");
     b.push_str("} }\n");
 }
 

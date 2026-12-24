@@ -85,8 +85,10 @@ pub(super) fn to_start_tag(e: &BytesStart<'_>) -> Result<(StartTag, bool), XmlEr
         let a = a.map_err(|e| XmlError::parse_source("reading a start-tag attribute", e))?;
         let k = a.key.as_ref().to_owned();
         foreign |= k.contains(':') && !USUAL_PREFIXES.iter().any(|usual| k.starts_with(usual));
-        let v = quick_xml::escape::unescape(a.value.as_ref())
-            .map_err(|e| XmlError::parse_source("unescaping an attribute value", e))?
+        // NOTE: XML 1.0 §3.3.3, white space written as itself reads as a space.
+        let v = a
+            .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+            .map_err(|e| XmlError::parse_source("reading an attribute value", e))?
             .into_owned();
         attrs.push((k, v));
     }

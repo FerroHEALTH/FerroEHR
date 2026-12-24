@@ -13,6 +13,7 @@ use openehr_its::opt14::types::{
     Constraintbindingset, FlatArchetypeOntology, Intervalofinteger, OperationalTemplate,
     TermBindingItem, Termbindingset,
 };
+use serde_json::Value;
 
 use ferroehr::error::ServiceError;
 use ferroehr::validation::validate_opt_artefact;
@@ -464,7 +465,7 @@ fn vttbk_names_each_wrong_key_and_its_binding() {
 #[test]
 fn vttbk_accepts_the_paths_the_template_has() {
     let found = violations_of(&binding(&["/category", "/context/start_time"]));
-    assert!(found.is_empty(), "{found:?}");
+    assert_eq!(found, Vec::<InvariantViolation>::new());
     let found = violations_of(&binding(&["/category[at7777]/defining_code"]));
     assert_eq!(found.len(), 1, "{found:?}");
 }
@@ -493,7 +494,7 @@ fn every_seeded_template_passes() {
     let root = PathBuf::from(manifest()).join("../..");
     let seed = std::fs::read_to_string(root.join("scripts/sandbox/seed/manifest.json"))
         .expect("the seed manifest");
-    let seed: serde_json::Value = serde_json::from_str(&seed).expect("the manifest is JSON");
+    let seed: Value = serde_json::from_str(&seed).expect("the manifest is JSON");
     let mut files: Vec<PathBuf> = seed["adl14_templates"]
         .as_array()
         .expect("the ADL 1.4 templates")
@@ -513,8 +514,15 @@ fn every_seeded_template_passes() {
     for file in files {
         let xml = std::fs::read_to_string(&file)
             .unwrap_or_else(|e| panic!("read {}: {e}", file.display()));
+        // Read as an upload is, which refuses what a type cannot hold.
+        let _sender = openehr_base::omission::from_sender();
         let found = violations_of(&parse(&xml));
-        assert!(found.is_empty(), "{}: {found:?}", file.display());
+        assert_eq!(
+            found,
+            Vec::<InvariantViolation>::new(),
+            "{}",
+            file.display()
+        );
     }
 }
 

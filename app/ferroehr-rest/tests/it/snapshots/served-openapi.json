@@ -30570,6 +30570,26 @@
   },
   "components": {
     "schemas": {
+      "ArchiveFault": {
+        "type": "object",
+        "description": "What an `archive-invalid` refusal names: the archive entry that cannot be\nread, or the logical format the manifest declares.",
+        "properties": {
+          "entry": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The entry inside the archive: `manifest.json`, a segment, a blob, or\nthe container file itself."
+          },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The logical format the manifest declares, which names no export format."
+          }
+        }
+      },
       "CategoriesInForce": {
         "type": "object",
         "description": "The category map in force, beside the templates this store holds.",
