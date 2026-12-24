@@ -2162,7 +2162,7 @@
         },
         "responses": {
           "200": {
-            "description": "The archive was written. The body is the list of fail reports the operation returns — EMPTY when every EHR was dumped successfully.",
+            "description": "The archive was written. The body is the list of fail reports the operation returns — EMPTY when every EHR was dumped successfully. The archive gets the name a load looks for only when it is complete, so a dump that was cut off leaves none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2205,6 +2205,16 @@
           },
           "405": {
             "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The location holds an archive already. It is left as it is; name another location.",
             "content": {
               "application/problem+json": {
                 "schema": {

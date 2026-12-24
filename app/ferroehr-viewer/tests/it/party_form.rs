@@ -15,7 +15,7 @@ use openehr_rm::v1_2::demographic::party::Party;
 use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, serve_party};
 
 /// Where the CDR answers an ad hoc query.
 const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
@@ -67,7 +67,7 @@ async fn answers(viewer: &Viewer, marker: &str, rows: &[usize]) -> Result<(), Bo
 
 /// Serves the ward and the name of its hospital.
 async fn serve_form(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
-    answers(viewer, "LIKE $uid", &[1]).await?;
+    serve_party(viewer, WARD).await?;
     answers(viewer, "LIKE $p0", &[0]).await
 }
 

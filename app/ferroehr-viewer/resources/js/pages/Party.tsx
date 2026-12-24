@@ -7,6 +7,7 @@ import {
     CardContent,
     CardHeader,
     CardTitle,
+    ConfirmDialog,
     DataTable,
     DefinitionList,
     LoggedNote,
@@ -35,6 +36,8 @@ import { AddMembership } from '@/components/AddMembership';
 import { AddRelationship } from '@/components/AddRelationship';
 import type { OfferedRoles } from '@/components/CareRoleField';
 import { FailureNote } from '@/components/FailureNote';
+import { RefusalAlert } from '@/components/RefusalAlert';
+import { RekeyPerson } from '@/components/RekeyPerson';
 import { useViewerMessages } from '@/lang';
 import { readCareRoles } from '@/lib/care';
 import { fill, initials } from '@/lib/format';
@@ -304,10 +307,36 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
     );
 }
 
+/** The kinds the viewer archives; the server refuses any other. */
+const ARCHIVED_KINDS = ['ORGANISATION', 'GROUP', 'AGENT'];
+
 /** The header every tab shares: name, kind, identifier with Reveal for a person, and version. */
 function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps['tab'] }>) {
     const t = useViewerMessages().party;
     const kinds = useViewerMessages().parties.kinds;
+    // The refusal of a move alone: a dialog of the page draws its own, and the page's errors hold either.
+    const [refused, setRefused] = useState<string>();
+    const [moving, setMoving] = useState<'archive' | 'restore' | null>(null);
+    const [rekeying, setRekeying] = useState(false);
+    const [processing, setProcessing] = useState(false);
+    const move = () => {
+        if (!moving) return;
+        router.post(
+            partyHref(header.uid, 'archive'),
+            { way: moving },
+            {
+                onStart: () => {
+                    setProcessing(true);
+                    setRefused(undefined);
+                },
+                onError: (errors) => setRefused(errors.cdr),
+                onFinish: () => {
+                    setProcessing(false);
+                    setMoving(null);
+                },
+            },
+        );
+    };
     const reveal = async () => {
         const identifier = await revealIdentifier(header.uid);
         if (identifier === null) toast(t.revealRefused);
@@ -335,25 +364,51 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
         </span>
     );
     return (
-        <PageHeader
-            title={header.name ?? t.unnamed}
-            avatar={header.kind === 'PERSON' ? initials(header.name) : undefined}
-            description={description}
-            primary={
-                // The Relationships tab has a main action of its own.
-                <Link
-                    href={partyHref(header.uid, 'edit')}
-                    className={buttonVariants({ variant: tab === 'relationships' ? 'outline' : 'default' })}
-                >
-                    <PencilIcon aria-hidden="true" />
-                    {t.edit}
-                </Link>
-            }
-        >
-            <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge tone="neutral">{kinds[header.kind] ?? header.kind}</StatusBadge>
-            </div>
-        </PageHeader>
+        <div className="flex flex-col gap-4">
+            <RefusalAlert code={refused} />
+            <PageHeader
+                title={header.name ?? t.unnamed}
+                avatar={header.kind === 'PERSON' ? initials(header.name) : undefined}
+                description={description}
+                primary={
+                    // The Relationships tab has a main action of its own.
+                    <Link
+                        href={partyHref(header.uid, 'edit')}
+                        className={buttonVariants({ variant: tab === 'relationships' ? 'outline' : 'default' })}
+                    >
+                        <PencilIcon aria-hidden="true" />
+                        {t.edit}
+                    </Link>
+                }
+                more={[
+                    ...(header.kind === 'PERSON'
+                        ? [{ id: 'rekey', label: t.rekey, onSelect: () => setRekeying(true) }]
+                        : []),
+                    ...(ARCHIVED_KINDS.includes(header.kind)
+                        ? [{ id: 'archive', label: t.archive, onSelect: () => setMoving('archive') }]
+                        : []),
+                    { id: 'restore', label: t.restore, onSelect: () => setMoving('restore') },
+                ]}
+            >
+                <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge tone="neutral">{kinds[header.kind] ?? header.kind}</StatusBadge>
+                </div>
+            </PageHeader>
+            <ConfirmDialog
+                open={moving !== null}
+                onOpenChange={(open) => !open && setMoving(null)}
+                title={moving === 'restore' ? t.restoreTitle : t.archiveTitle}
+                description={moving === 'restore' ? t.restoreLine : t.archiveLine}
+                confirmLabel={moving === 'restore' ? t.restoreConfirm : t.archiveConfirm}
+                onConfirm={move}
+                processing={processing}
+            >
+                <p className="text-muted-foreground text-sm">{t.adminRole}</p>
+            </ConfirmDialog>
+            {header.kind === 'PERSON' ? (
+                <RekeyPerson uid={header.uid} open={rekeying} onOpenChange={setRekeying} />
+            ) : null}
+        </div>
     );
 }
 

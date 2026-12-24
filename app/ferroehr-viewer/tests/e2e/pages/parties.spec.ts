@@ -150,3 +150,15 @@ test('a membership is not added as a plain relationship, and the dialog says why
     await expect(dialog.getByLabel('Relationship', { exact: true })).toHaveValue('member');
     await capture(page, 'party-relationship-refused', { fullPage: false });
 });
+
+test('a binding key another person holds is refused in the dialog', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003');
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Change binding key…' }).click();
+    await expect(page.getByRole('alertdialog', { name: 'Change the binding key?' })).toBeVisible();
+    await page.getByLabel('Issuer', { exact: true }).fill('https://login.example/tenant');
+    await page.getByLabel('Id at the issuer').fill('SYN-LOGIN-7731');
+    await page.getByRole('button', { name: 'Change key', exact: true }).click();
+    await expect(page.getByText(/the new key belongs to someone else/)).toBeVisible();
+    await capture(page, 'party-binding-key', { fullPage: false });
+});
