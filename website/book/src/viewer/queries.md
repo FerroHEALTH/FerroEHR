@@ -70,6 +70,9 @@ is typed the way your language writes it: `7.5` in English, `7,5` in Dutch. A co
 shows as "fewer than 10", and so does a count the CDR withholds under its
 own small-cell threshold.
 
+A problem or a result counts only when it is the patient's: an entry about a
+foetus, a donor or a family member is left out (RM 1.2.0 `ENTRY.subject`).
+
 A result stored with a bound counts only when the bound puts it above the
 value: "< 150" does not count as above 100, and "> 100" does.
 

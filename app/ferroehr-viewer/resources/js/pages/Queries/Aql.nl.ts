@@ -41,6 +41,10 @@ export const query: typeof en.query = {
     table: 'Tabel',
     chart: 'Grafiek',
     chartSummary: '{rows} rijen over {x}.',
+    chartUnplaced: {
+        one: '{count} rij met alleen een datum of een uur staat alleen in de tabel.',
+        other: '{count} rijen met alleen een datum of een uur staan alleen in de tabel.',
+    },
     noCard: 'Geen demografie',
     saveTitle: 'Opslaan in het CDR als opgeslagen query',
     saveLine: 'Een opgeslagen naam en versie veranderen nooit; sla een nieuwe versie op om iets te wijzigen.',
