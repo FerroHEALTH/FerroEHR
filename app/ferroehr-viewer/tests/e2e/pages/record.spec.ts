@@ -12,10 +12,13 @@ test('the summary of a record', async ({ page }) => {
     await expect(page.getByText('Community-acquired pneumonia')).toBeVisible();
     await expect(page.getByText('Amoxicillin 500 mg')).toBeVisible();
     await expect(page.getByText('3 active, 5 resolved')).toBeVisible();
-    await expect(page.getByText('4 active', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^5 active/)).toBeVisible();
     await expect(page.getByText('NEWS2 score 5', { exact: false })).toBeVisible();
     await expect(page.getByText('38.6', { exact: true })).toBeVisible();
     await expect(page.getByText('Your view is logged')).toBeVisible();
+    await expect(page.getByText('About foetus (Foetus 1), not the patient')).toBeVisible();
+    await expect(page.getByText('Naproxen 250 mg')).toBeHidden();
+    await expect(page.getByText('Ibuprofen 400 mg')).toBeVisible();
     await capture(page, 'record-summary');
 });
 
@@ -36,6 +39,10 @@ test('the medication of a record', async ({ page }) => {
     await page.getByRole('link', { name: 'Medication', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Enoxaparin 40 mg' })).toBeVisible();
     await expect(page.getByText('Stopped', { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('Cancelled', { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(
+        page.getByText('1 step in this record ended or halted an order and does not say which.'),
+    ).toBeVisible();
     await capture(page, 'record-medication');
 });
 
@@ -44,6 +51,10 @@ test('the laboratory results of a record', async ({ page }) => {
     await page.getByRole('link', { name: 'Results', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'C-reactive protein' })).toBeVisible();
     await expect(page.getByText('reference range 0 to 10', { exact: false })).toBeVisible();
+    // The record holds several results of one day and one three weeks earlier: a day stands on the axis once.
+    const drawn = page.locator('[data-slot="chart"] svg text');
+    await expect(drawn.filter({ hasText: '27 Nov' })).toHaveCount(1);
+    await expect(drawn.filter({ hasText: '18 Dec' })).toHaveCount(1);
     await capture(page, 'record-results');
     await page.getByRole('button', { name: /Potassium/ }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Potassium' })).toBeVisible();
@@ -68,6 +79,20 @@ test('the laboratory results of a record', async ({ page }) => {
     await page.getByRole('button', { name: /Extended-spectrum beta-lactamase/ }).click();
     await expect(page.getByRole('heading', { level: 2, name: /Extended-spectrum beta-lactamase/ })).toBeVisible();
     await capture(page, 'record-results-long');
+    await page.getByRole('button', { name: /Ferritin/ }).click();
+    for (const time of [
+        '18 Dec 2026, 10 h',
+        '17 Dec 2026, 10:42',
+        '16 Dec 2026, 10:42 UTC+02:00',
+        '10 Dec 2026, 09:15',
+        '9 Dec 2026, 08:15 UTC',
+        'May 2026',
+        'before the summer (not a readable date)',
+    ])
+        await expect(page.getByRole('cell', { name: time, exact: true })).toBeVisible();
+    await expect(page.getByTitle('2026-12-10T08:15:00Z')).toHaveText('10 Dec 2026, 09:15');
+    await expect(page.getByText('3 results with a bound', { exact: false })).toBeVisible();
+    await capture(page, 'record-results-times');
 });
 
 test('a record the CDR refuses is its refusal, never an empty record', async ({ page }) => {

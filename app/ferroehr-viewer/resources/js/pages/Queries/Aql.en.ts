@@ -38,6 +38,10 @@ export const query = {
     table: 'Table',
     chart: 'Chart',
     chartSummary: '{rows} rows over {x}.',
+    chartUnplaced: {
+        one: '{count} row with a date or an hour alone is in the table only.',
+        other: '{count} rows with a date or an hour alone are in the table only.',
+    },
     noCard: 'No demographics',
     saveTitle: 'Save to the CDR as a stored query',
     saveLine: 'A stored name and version never change; save a new version to change it.',
