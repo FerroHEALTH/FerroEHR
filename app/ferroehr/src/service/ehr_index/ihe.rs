@@ -45,13 +45,6 @@ pub enum IdentitySourceError {
     /// The PIX Manager refused or failed the ITI-83 exchange.
     #[error("the identity source did not answer the cross-reference")]
     Pixm(#[from] PixmError),
-    /// The PIX Manager answered more than one identifier in the clinical
-    /// domain, which FerroEHR has no way to choose between.
-    #[error("the identity source answered {count} identifiers in the clinical domain")]
-    Ambiguous {
-        /// How many identifiers it answered.
-        count: usize,
-    },
     /// The PIX Manager's capabilities interaction (FHIR R4 http.html
     /// §capabilities) failed: no answer, a refusal, or no FHIR R4
     /// `CapabilityStatement`.
@@ -153,20 +146,23 @@ impl IheIdentitySource {
         Ok(())
     }
 
-    /// The identifier the clinical domain holds for the patient that `value`
-    /// names in the domain `system`, or `None` when the source does not know
-    /// the patient or holds no clinical identifier for them (ITI-83
-    /// §2:3.83.4.2.2.1, §2:3.83.4.2.2.2).
+    /// The identifiers the clinical domain holds for the patient that `value`
+    /// names in the domain `system`, none when the source does not know the
+    /// patient or holds none for them (ITI-83 §2:3.83.4.2.2.1,
+    /// §2:3.83.4.2.2.2).
+    ///
+    /// A patient merged at the source has several, since the answer holds "one
+    /// parameter element" for each business identifier (PIXm 3.1.0
+    /// §2:3.83.4.2.2.1), and an EHR can name the patient by any of them.
     ///
     /// # Errors
-    /// [`IdentitySourceError::Input`] for a `system` that is no absolute URI,
-    /// [`IdentitySourceError::Pixm`] for every refusal or failure, and
-    /// [`IdentitySourceError::Ambiguous`] for more than one clinical identifier.
-    pub async fn clinical_identifier(
+    /// [`IdentitySourceError::Input`] for a `system` that is no absolute URI, and
+    /// [`IdentitySourceError::Pixm`] for every refusal or failure.
+    pub async fn clinical_identifiers(
         &self,
         system: &str,
         value: &str,
-    ) -> Result<Option<SecretString>, IdentitySourceError> {
+    ) -> Result<Vec<SecretString>, IdentitySourceError> {
         let source = SourceIdentifier::new(system, SecretString::from(value.to_owned()))?;
         let answer = self
             .pixm
@@ -178,13 +174,11 @@ impl IheIdentitySource {
             )
             .await?;
         let CrossReference::Matched(found) = answer else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
-        let mut clinical: Vec<_> = found.in_domain(self.domain.as_str()).collect();
-        match clinical.len() {
-            0 => Ok(None),
-            1 => Ok(clinical.pop().map(|id| id.value().clone())),
-            count => Err(IdentitySourceError::Ambiguous { count }),
-        }
+        Ok(found
+            .in_domain(self.domain.as_str())
+            .map(|id| id.value().clone())
+            .collect())
     }
 }

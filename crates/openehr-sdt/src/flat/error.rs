@@ -226,6 +226,28 @@ pub enum FlatError {
     },
 }
 
+impl FlatError {
+    /// This refusal with `path` before the key it names, where the builder that
+    /// refused knows only the suffix.
+    #[must_use]
+    pub(crate) fn under(self, path: impl FnOnce() -> String) -> Self {
+        match self {
+            Self::InvalidValue { path: key, reason }
+                if key.is_empty() || key.starts_with(['|', '/']) =>
+            {
+                Self::InvalidValue {
+                    path: path() + &key,
+                    reason,
+                }
+            }
+            Self::MissingRequiredSuffix { key } if key.starts_with(['|', '/']) => {
+                Self::MissingRequiredSuffix { key: path() + &key }
+            }
+            other => other,
+        }
+    }
+}
+
 /// The hint a [`FlatError::ValueWithoutInput`] gives: where the value goes.
 fn value_hint(alternatives: &[String]) -> String {
     if alternatives.is_empty() {

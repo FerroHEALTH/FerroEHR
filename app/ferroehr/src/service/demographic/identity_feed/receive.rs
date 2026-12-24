@@ -88,28 +88,31 @@ fn referenced_id(reference: &str) -> String {
 }
 
 /// The stored form of `identity` reported as `kind`: its id, its
-/// identifiers, its `active` and the survivor its `replaced-by` link names.
-fn event(kind: ChangeKind, identity: &PatientIdentity) -> FeedEvent {
+/// identifiers, with those of the clinical `domain` apart as its pseudonyms, its
+/// `active` and the survivor its `replaced-by` link names.
+fn event(kind: ChangeKind, identity: &PatientIdentity, domain: Option<&str>) -> FeedEvent {
     let id = identity
         .id()
         .map_or_default(|id| id.expose_secret().to_owned());
+    let (pseudonyms, identifiers) = identity
+        .identifiers()
+        .iter()
+        // NOTE: PMIR 1.6.0 §2:3.93.4.1.1, `Patient.id` is the Master Patient Identification
+        // Domain's identifier; its echo in `Patient.identifier` names the identity, no PERSON.
+        .filter(|identifier| identifier.value().expose_secret() != id)
+        .filter_map(|identifier| {
+            // NOTE: an identifier without a system names no domain, so no patient
+            // PERSON carries it under an issuer and nothing resolves by it.
+            Some(Identifier {
+                system: identifier.system()?.to_owned(),
+                value: identifier.value().expose_secret().to_owned(),
+            })
+        })
+        .partition(|identifier| Some(identifier.system.as_str()) == domain);
     FeedEvent {
         kind,
-        identifiers: identity
-            .identifiers()
-            .iter()
-            // NOTE: PMIR 1.6.0 §2:3.93.4.1.1, `Patient.id` is the Master Patient Identification
-            // Domain's identifier; its echo in `Patient.identifier` names the identity, no PERSON.
-            .filter(|identifier| identifier.value().expose_secret() != id)
-            .filter_map(|identifier| {
-                // NOTE: an identifier without a system names no domain, so no patient
-                // PERSON carries it under an issuer and nothing resolves by it.
-                Some(Identifier {
-                    system: identifier.system()?.to_owned(),
-                    value: identifier.value().expose_secret().to_owned(),
-                })
-            })
-            .collect(),
+        identifiers,
+        pseudonyms,
         id,
         active: identity.active(),
         replaced_by: identity
@@ -123,19 +126,19 @@ fn event(kind: ChangeKind, identity: &PatientIdentity) -> FeedEvent {
 /// The stored form of the changes of `feed`, in history order. The reader
 /// holds every created, updated and merged `Patient` to stating `active`,
 /// so the state of each is read from the message alone (§2:3.93.4.1.2.4).
-fn events(feed: &Feed) -> Vec<FeedEvent> {
+fn events(feed: &Feed, domain: Option<&str>) -> Vec<FeedEvent> {
     feed.events()
         .iter()
         .filter_map(|change| match change {
-            Event::Created(identity) => Some(event(ChangeKind::Create, identity)),
-            Event::Updated(identity) => Some(event(ChangeKind::Update, identity)),
-            Event::Deleted(identity) => Some(event(ChangeKind::Delete, identity)),
+            Event::Created(identity) => Some(event(ChangeKind::Create, identity, domain)),
+            Event::Updated(identity) => Some(event(ChangeKind::Update, identity, domain)),
+            Event::Deleted(identity) => Some(event(ChangeKind::Delete, identity, domain)),
             Event::Merged {
                 subsumed,
                 surviving,
             } => Some(FeedEvent {
                 replaced_by: Some(referenced_id(surviving.expose_secret())),
-                ..event(ChangeKind::Merge, subsumed)
+                ..event(ChangeKind::Merge, subsumed, domain)
             }),
             _ => None,
         })
@@ -184,9 +187,8 @@ impl FerroEhrService {
                 return Err(ReceiveError::Malformed { error, outcome });
             }
         };
-        let stored = self
-            .pmir_store(sender, feed.message_id(), &events(&feed))
-            .await?;
+        let events = events(&feed, self.ehr_index.pseudonym_domain());
+        let stored = self.pmir_store(sender, feed.message_id(), &events).await?;
         let response = ResponseId::new(&Uuid::now_v7().to_string())
             .map_err(|e| ServiceError::internal("minting the response message id", e))?;
         Ok(Received {
@@ -276,7 +278,8 @@ impl FerroEhrService {
     /// The identifiers and record subjects `events` split off a `PERSON`:
     /// those an update or a delete no longer announces, and the record
     /// subjects a standing merge moved when a message about the merged
-    /// identity states anything but that merge. Read on `tx` before the
+    /// identity states anything but that merge, its pseudonyms among them
+    /// wherever they are declared. Read on `tx` before the
     /// message is applied, so the split holds from receipt.
     async fn splits(
         tx: &mut PgConnection,
@@ -301,6 +304,20 @@ impl FerroEhrService {
                         namespace,
                         value,
                     }));
+                }
+                for pseudonym in &event.pseudonyms {
+                    let holders = plan::declarers(tx, pseudonym).await?;
+                    splits.extend(
+                        holders
+                            .into_iter()
+                            .filter(|holder| Some(*holder) != merge.merged_person)
+                            .map(|holder| Split {
+                                holder,
+                                kind: "subject",
+                                namespace: pseudonym.system.clone(),
+                                value: pseudonym.value.clone(),
+                            }),
+                    );
                 }
             }
             if matches!(event.kind, ChangeKind::Merge) || merged_into.is_some() {

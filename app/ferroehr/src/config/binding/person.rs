@@ -235,6 +235,10 @@ pub struct PatientSection {
     /// The path of the `ELEMENT` holding the patient's identifiers, each a
     /// `DV_IDENTIFIER` in `details` of any type and issuer.
     pub identifier: String,
+    /// The path of the `ELEMENT` holding a record subject, the reference by
+    /// which an EHR names this patient: a `DV_IDENTIFIER` directly in `details`,
+    /// where the `[pix]` feed writes the pseudonym of a `PERSON` it makes.
+    pub record_subject: Option<String>,
     /// The path of the patient's name, a `DV_TEXT` in `identities`.
     pub name: Option<String>,
     /// The purposes that mark the legal one of a person's several names, the
@@ -253,6 +257,7 @@ impl Default for PatientSection {
         Self {
             template_id: String::new(),
             identifier: String::new(),
+            record_subject: None,
             name: None,
             legal_purposes: LEGAL_PURPOSES.map(str::to_owned).to_vec(),
             birth_date: None,
@@ -505,6 +510,7 @@ impl Sections<'_> {
                     patient.birth_date.as_deref(),
                     patient.sex.as_deref(),
                 )?
+                .with_record_subject(&patient.template_id, patient.record_subject.as_deref())
                 .with_legal_purposes(&patient.legal_purposes);
         }
         Ok(mapping.with_policy())
@@ -604,6 +610,7 @@ fn patient_errors(patient: &PatientSection, errors: &mut Vec<String>) {
         errors.push("authz.party_binding.patient.legal_purposes holds an empty purpose".to_owned());
     }
     for (key, path) in [
+        ("record_subject", &patient.record_subject),
         ("name", &patient.name),
         ("birth_date", &patient.birth_date),
         ("sex", &patient.sex),
