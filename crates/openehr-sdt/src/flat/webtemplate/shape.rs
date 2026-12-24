@@ -237,10 +237,16 @@ fn merge_into(acc: &mut WebTemplateNode, other: WebTemplateNode) {
     } else {
         acc.max.max(other.max)
     };
-    // The closed-local reading survives only if EVERY alternative scopes its
-    // code list to `local` (AOM 1.4 `c_coded_text` §C_CODED_TEXT: a code list is
-    // scoped to the terminology it names).
-    acc.coded_terminology_local &= other.coded_terminology_local;
+    // A code conforms when one alternative names its terminology, so the names
+    // are joined, and an alternative that names none leaves them open.
+    acc.coded_terminologies = acc
+        .coded_terminologies
+        .take()
+        .zip(other.coded_terminologies)
+        .map(|(mut held, named)| {
+            held.extend(named);
+            held
+        });
     merge_inputs(&mut acc.inputs, other.inputs);
     merge_children(acc, other.children);
     merge_existence(&mut acc.existence, other.existence);
