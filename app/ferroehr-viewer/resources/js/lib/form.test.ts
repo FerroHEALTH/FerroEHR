@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import type { FormField, FormInput, TemplateForm } from '@/types/view';
 
-import { controlType, postedValues, startingValues } from './form';
+import { controlType, postedValues, startingSetting, startingValues } from './form';
 
 const input = (key: string, suffix: string | null, choices: string[] = []): FormInput => ({
     key,
@@ -26,10 +26,19 @@ const weight: FormField = {
 const form = (field: FormField): TemplateForm => ({
     template: 't',
     language: 'en',
+    settings: ['225', '238'],
     groups: [{ name: 'g', archetype: null, fields: [field] }],
 });
 
 const stored = { 'w|magnitude': '71.5', 'w|units': 'kg', 'w|magnitude_status': '~' };
+
+describe('the care setting of a new composition', () => {
+    it('is picked by a person, unless the template allows one alone', () => {
+        expect(startingSetting(form(weight))).toBe('');
+        expect(startingSetting({ ...form(weight), settings: ['228'] })).toBe('228');
+        expect(startingSetting({ ...form(weight), settings: [] })).toBe('');
+    });
+});
 
 describe('the values of a form', () => {
     it('post what was stored when nobody touched them', () => {

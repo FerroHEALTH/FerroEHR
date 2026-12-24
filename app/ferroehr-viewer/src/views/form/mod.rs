@@ -12,6 +12,7 @@
 //! design, as the canvas draws one card per archetype.
 
 mod duration;
+mod event;
 pub(crate) mod kinds;
 mod moment;
 pub(crate) mod number;
@@ -297,6 +298,8 @@ pub struct Form {
     pub template: String,
     /// The template's language, which the composition is written in.
     pub language: String,
+    /// The codes of the care settings a composition of the template may name.
+    pub settings: Vec<&'static str>,
     /// The groups of fields, in the template's order.
     pub groups: Vec<Group>,
 }
@@ -666,6 +669,7 @@ impl Form {
         let mut form = Self {
             template: wt.template_id.clone(),
             language: wt.default_language.clone(),
+            settings: event::settings(wt),
             groups,
         };
         let shared = Shared::of(wt);

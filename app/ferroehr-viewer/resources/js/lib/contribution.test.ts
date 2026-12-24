@@ -34,9 +34,17 @@ const status: StagedChange = {
 const amendment: StagedChange = {
     id: 'change-2',
     kind: 'version',
-    form: { template: 'example.note.v1', language: 'en', groups: [] },
-    version: { uid: '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1', number: 1, name: 'Note', template: null },
+    form: { template: 'example.note.v1', language: 'en', settings: [], groups: [] },
+    version: {
+        uid: '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1',
+        number: 1,
+        name: 'Note',
+        template: null,
+        lifecycle: '553',
+        nextStates: ['553', '532', '801'],
+    },
     changeType: '250',
+    lifecycle: '553',
     values: { 'note/unknown': 'x' },
 };
 
@@ -58,7 +66,7 @@ describe('the FLAT lines of a composition', () => {
     ]);
     const lines = (fields: FormField[], values: Record<string, string>, locale: string) =>
         flatLines(
-            { template: 't', language: 'en', groups: [{ name: 'T', archetype: null, fields }] },
+            { template: 't', language: 'en', settings: [], groups: [{ name: 'T', archetype: null, fields }] },
             values,
             decimalMark(locale),
         ).map(({ key, json }) => `${key}: ${json}`);
@@ -104,6 +112,7 @@ describe('a staged change', () => {
             kind: 'version',
             version: replacedVersion(amendment),
             changeType: '250',
+            lifecycle: '553',
             values: {},
         });
     });

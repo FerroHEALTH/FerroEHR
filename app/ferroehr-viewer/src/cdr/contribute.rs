@@ -94,6 +94,8 @@ pub struct Change {
     pub kind: AuditChangeType,
     /// The version it replaces, `None` for an object's first version.
     pub replaces: Option<VersionUid>,
+    /// The lifecycle state the version is committed in.
+    pub state: VersionLifecycleState,
     /// The version's content.
     pub data: Versionable,
 }
@@ -166,15 +168,14 @@ impl Audit {
         })
     }
 
-    /// The contribution that commits `changes`, each a complete version
-    /// (RM 1.2.0 common, "Change Control Package") with the contribution's
-    /// description in its own audit.
+    /// The contribution that commits `changes`, each a version in its own
+    /// lifecycle state with the contribution's description in its audit
+    /// (RM 1.2.0 common, "Change Control Package").
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] for a replaced version whose id is no
     /// `OBJECT_VERSION_ID`.
     pub fn contribution(&self, changes: Vec<Change>) -> Result<NewContribution, CdrError> {
-        let complete = VersionLifecycleState::Complete;
         let versions = changes
             .into_iter()
             .map(|change| {
@@ -186,7 +187,7 @@ impl Audit {
                 Ok(UpdateVersion {
                     preceding_version_uid,
                     signature: None,
-                    lifecycle_state: coded(complete.code(), complete.rubric()),
+                    lifecycle_state: coded(change.state.code(), change.state.rubric()),
                     attestations: None,
                     data: Some(change.data),
                     commit_audit: self.of(change.kind),

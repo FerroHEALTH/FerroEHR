@@ -20,6 +20,7 @@ function words(field: Partial<FormField>, values: Record<string, string> = {}, g
     const form = {
         template: 't',
         language: 'en',
+        settings: [],
         groups: [{ name: 'Pulse', archetype: null, fields: [{ ...rate, ...field }], ...group }],
     };
     const markup = renderToStaticMarkup(

@@ -11,7 +11,14 @@ import type { EditedVersion, EhrStatusView, FormInput, TemplateForm } from '@/ty
 /** A change staged in the browser until its contribution is committed; `id` holds while the list changes. */
 export type StagedChange = { id: string } & (
     | { kind: 'creation'; form: TemplateForm; event: CareEvent; values: Values }
-    | { kind: 'version'; form: TemplateForm; version: EditedVersion; changeType: string; values: Values }
+    | {
+          kind: 'version';
+          form: TemplateForm;
+          version: EditedVersion;
+          changeType: string;
+          lifecycle: string;
+          values: Values;
+      }
     | { kind: 'status'; current: EhrStatusView; status: StatusChange }
 );
 
@@ -31,6 +38,7 @@ export function postedChange(change: StagedChange) {
                 kind: change.kind,
                 version: change.version.uid,
                 changeType: change.changeType,
+                lifecycle: change.lifecycle,
                 values: postedValues(change.form, change.values),
             };
         case 'status':

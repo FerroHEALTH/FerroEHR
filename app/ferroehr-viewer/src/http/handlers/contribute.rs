@@ -25,7 +25,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_its::rest::generated::ehr::Versionable;
-use openehr_term::codes::AuditChangeType;
+use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -33,11 +33,12 @@ use crate::cdr::composition::VersionUid;
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::contribute::{Audit, Change, Committer, Provider, composition};
 use crate::cdr::dashboard::Adl;
+use crate::cdr::lifecycle::next_state;
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::http::handlers::compose::{
-    CHANGE_TYPES, Edited, Event, OpenedForm, Refused, Settings, context, template_of,
+    CHANGE_TYPES, Edited, Event, OpenedForm, Refused, context, template_of,
 };
 use crate::http::handlers::composition::version_uid;
 use crate::http::handlers::record::header;
@@ -121,7 +122,7 @@ async fn draft(
     if let Some(template) = query.template {
         let read = cdr.web_template(credential, template.trim()).await;
         return Ok(Some(Draft::Creation {
-            form: Part::of("template", read, |wt| Form::of(&wt)),
+            form: Part::of("template", read, |wt| Form::blank(&wt)),
         }));
     }
     if let Some(version) = query.version {
@@ -186,7 +187,6 @@ pub async fn new(
                 rows.into_iter().map(Row::from).collect::<Vec<_>>()
             }),
             draft => draft?,
-            settings => Settings::all(),
             changeTypes => CHANGE_TYPES.map(AuditChangeType::code),
             contributionTypes => CONTRIBUTION_TYPES.map(AuditChangeType::code),
             now => jiff::Timestamp::now().to_string(),
@@ -218,6 +218,10 @@ pub struct Staged {
     /// openEHR "audit change type" group.
     #[serde(default)]
     change_type: String,
+    /// The lifecycle state of a composition's new version, a code of the
+    /// openEHR "version lifecycle state" group.
+    #[serde(default)]
+    lifecycle: String,
     /// Each input's text of a composition, by its FLAT key.
     #[serde(default)]
     values: BTreeMap<String, Option<String>>,
@@ -331,12 +335,12 @@ impl Desk<'_> {
             .cdr
             .web_template(self.credential, staged.template.trim())
             .await?;
-        let form = Form::of(&wt);
+        let form = Form::blank(&wt);
         let event = Event {
             start: &staged.start,
             setting: &staged.setting,
         };
-        let context = context(self.site, self.user.as_ref(), &form.language, event)?;
+        let context = context(self.site, self.user.as_ref(), &form, event)?;
         let document = form
             .document(&staged.values, context, self.locale)
             .map_err(Refused::from)?;
@@ -345,6 +349,7 @@ impl Desk<'_> {
         Ok(Change {
             kind: AuditChangeType::Creation,
             replaces: None,
+            state: VersionLifecycleState::Complete,
             data: Versionable::Composition(built),
         })
     }
@@ -360,6 +365,8 @@ impl Desk<'_> {
             .cdr
             .composition_version(self.credential, self.ehr_id, &uid)
             .await?;
+        let state =
+            next_state(&read, &staged.lifecycle).ok_or_else(|| field("lifecycle", "lifecycle"))?;
         let template = template_of(&read).ok_or_else(|| field("template", "none"))?;
         let stored = read.data.ok_or_else(|| field("template", "none"))?;
         let wt = self.cdr.web_template(self.credential, &template).await?;
@@ -369,6 +376,7 @@ impl Desk<'_> {
         Ok(Change {
             kind,
             replaces: Some(uid),
+            state,
             data: Versionable::Composition(next),
         })
     }
@@ -387,6 +395,7 @@ impl Desk<'_> {
         Ok(Change {
             kind: AuditChangeType::Modification,
             replaces: Some(uid),
+            state: VersionLifecycleState::Complete,
             data: Versionable::EhrStatus(status),
         })
     }

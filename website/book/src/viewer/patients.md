@@ -239,8 +239,9 @@ value the others take none. Clear it to fill another. This holds for the edit of
 a composition too.
 
 The context block names the composer (you), the facility (`site.organisation`)
-and the language (the template's). **Start time** defaults to now and
-**Setting** to *Other care*. **Commit composition** sends the form as a FLAT
+and the language (the template's). **Start time** defaults to now.
+**Setting** starts empty, so pick where the care took place; it is filled in only
+when the template allows a single setting. **Commit composition** sends the form as a FLAT
 document of the template, with the composer, the facility, the language, the
 site's territory (`site.territory`), the setting and the start time as its
 context (`POST /ehr/{ehr_id}/composition` with
@@ -338,10 +339,18 @@ its envelope: signature, lifecycle state, change and attestations.
 composition's template at `.../{version_uid}/edit`, filled from the
 version. Pick the change type, *Amendment* (the
 form's first) or *Modification*, and say why the composition changes.
+
+**State of the new version** names the lifecycle state it is saved in (RM common,
+"Version Lifecycle"). It starts on the state the version has, so a draft
+(*Incomplete*) stays a draft until you pick *Complete*. The list holds the states
+the version may go to: a complete one may become a draft or *Inactive*, and a
+draft may be *Abandoned*. An inactive or abandoned version cannot stay so once
+you edit it, so the form asks for the state.
+
 **Save** commits the next version with `If-Match` naming the version the form
-showed, the change type and the reason as its audit details
+showed, the state, and the change type and the reason as its audit details
 (`PUT /ehr/{ehr_id}/composition/{versioned_object_uid}` with
-`openehr-audit-details`). The reason
+`openehr-version` and `openehr-audit-details`). The reason
 travels in a header, so it takes letters without accents, digits and
 punctuation, and no double quote. When someone saved a newer version since
 the form opened, the form keeps your input and says so; any other refusal

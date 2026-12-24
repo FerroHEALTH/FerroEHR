@@ -150,8 +150,7 @@ async fn the_page_lists_the_templates_before_one_is_picked() {
         .has_count("templates.value", 3)
         .equals("templates.value.0", "Example vital signs.v1")
         .equals("template", Option::<String>::None)
-        .equals("form", Option::<String>::None)
-        .equals("settings.chosen", "238");
+        .equals("form", Option::<String>::None);
 }
 
 #[tokio::test]
@@ -170,6 +169,7 @@ async fn a_template_builds_its_form_by_item() {
         .equals("template", TEMPLATE)
         .equals("form.state", "read")
         .equals("form.value.language", "en")
+        .has_count("form.value.settings", 14)
         .equals("form.value.groups.0.name", "Body temperature")
         .equals(
             "form.value.groups.0.archetype",
@@ -371,6 +371,20 @@ async fn a_unit_outside_the_template_list_is_refused() {
     commit(&viewer, &session, &form)
         .await
         .assert_invalid_messages(&[(key.as_str(), "choice")]);
+}
+
+/// The setting is the one a person picked: none is assumed.
+#[tokio::test]
+async fn a_composition_without_a_setting_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    refuse_commits(&viewer, 500).await;
+    let mut form = posted();
+    form.setting = "";
+    commit(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[("setting", "setting")]);
 }
 
 #[tokio::test]

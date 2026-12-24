@@ -19,11 +19,12 @@ use openehr_its::rest::generated::ehr::{NewContribution, Versionable};
 use openehr_rm::v1_2::common::generic::party_identified::PartyIdentified;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
+use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
 use wiremock::matchers::{header, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::amend::{corrected, stored, untouched};
+use crate::amend::{corrected, stored, untouched, version_in};
 use crate::compose::{TEMPERATURE, UNIT, vital_signs};
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
@@ -60,8 +61,14 @@ async fn answer(viewer: &Viewer, at: &str, accept: Option<&str>, body: String) {
     .await;
 }
 
-/// Mounts the reads of the page and of every change.
+/// Mounts the reads of the page and of every change, the composition's
+/// version complete.
 async fn serve(viewer: &Viewer) {
+    serve_in(viewer, VersionLifecycleState::Complete).await;
+}
+
+/// [`serve`] with the composition's version in the lifecycle state `state`.
+async fn serve_in(viewer: &Viewer, state: VersionLifecycleState) {
     viewer.serve_record().await.expect("the record's reads");
     let api = "/ferroehr/rest/openehr/v1";
     let object = VERSION.split("::").next().expect("a version id");
@@ -86,7 +93,7 @@ async fn serve(viewer: &Viewer) {
         viewer,
         &format!("{api}/ehr/{EHR}/versioned_composition/{object}/version/{VERSION}"),
         None,
-        read("composition-version-1.json"),
+        version_in(state),
     )
     .await;
     answer(
@@ -127,6 +134,7 @@ enum Staged {
     Version {
         version: &'static str,
         change_type: &'static str,
+        lifecycle: &'static str,
         values: BTreeMap<String, String>,
     },
     Status {
@@ -168,11 +176,17 @@ fn creation(magnitude: &'static str) -> Staged {
 /// An amendment of the stored version, its temperature corrected and the
 /// other inputs as the page fills them.
 fn amendment() -> Staged {
+    amendment_in("532")
+}
+
+/// [`amendment`] committed in the lifecycle state of the code `lifecycle`.
+fn amendment_in(lifecycle: &'static str) -> Staged {
     let mut values = untouched(&stored());
     values.extend(temperature("37.9"));
     Staged::Version {
         version: VERSION,
         change_type: "250",
+        lifecycle,
         values,
     }
 }
@@ -492,11 +506,48 @@ async fn a_required_value_is_not_cleared_in_a_contribution() {
     let form = posted(vec![Staged::Version {
         version: VERSION,
         change_type: "250",
+        lifecycle: "532",
         values,
     }]);
     commit(&viewer, &session, &form)
         .await
         .assert_invalid_messages(&[(&format!("changes.0.values.{TEMPERATURE}"), "required")]);
+    assert!(committed(&viewer).await.is_empty(), "nothing is committed");
+}
+
+/// ITS-REST 1.1.0 `UPDATE_VERSION.lifecycle_state`: each version of a
+/// contribution states its own.
+#[tokio::test]
+async fn a_corrected_draft_stays_a_draft_in_a_contribution() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_in(&viewer, VersionLifecycleState::Incomplete).await;
+    commits_answer(&viewer, 201).await;
+    commit(
+        &viewer,
+        &session,
+        &posted(vec![creation("37.5"), amendment_in("553")]),
+    )
+    .await
+    .assert_redirect_to(format!("/patients/{EHR}/contributions"));
+    let sent = committed(&viewer).await;
+    let states: Vec<_> = sent
+        .iter()
+        .flat_map(|contribution| &contribution.versions)
+        .map(|version| version.lifecycle_state.defining_code.code_string.as_str())
+        .collect();
+    assert_eq!(states, ["532", "553"]);
+}
+
+#[tokio::test]
+async fn a_state_that_may_not_follow_is_refused_at_its_change() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer).await;
+    commits_answer(&viewer, 201).await;
+    commit(&viewer, &session, &posted(vec![amendment_in("801")]))
+        .await
+        .assert_invalid_messages(&[("changes.0.lifecycle", "lifecycle")]);
     assert!(committed(&viewer).await.is_empty(), "nothing is committed");
 }
 

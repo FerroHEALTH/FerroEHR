@@ -35,6 +35,7 @@ pub mod give;
 pub mod grants;
 pub mod identity;
 pub mod integrity;
+pub mod lifecycle;
 pub mod marks;
 pub mod parties;
 pub mod party;

@@ -13,11 +13,12 @@ import {
     SelectValue,
 } from '@ferrohealth/ui';
 
-/** A labelled select over `codes`, each written with its word of `words`. */
+/** A labelled select over `codes`, each written with its word of `words`; an empty `value` shows the `placeholder`. */
 export function CodeSelect({
     id,
     label,
     description,
+    placeholder,
     codes,
     words,
     value,
@@ -27,6 +28,7 @@ export function CodeSelect({
     id: string;
     label: string;
     description?: string;
+    placeholder?: string;
     codes: string[];
     words: Record<string, string>;
     value: string;
@@ -39,11 +41,11 @@ export function CodeSelect({
             <FieldLabel htmlFor={id}>{label}</FieldLabel>
             <Select
                 items={items}
-                value={value}
+                value={value === '' ? null : value}
                 onValueChange={(next: string | null) => next !== null && onChange(next)}
             >
-                <SelectTrigger id={id} className="w-full">
-                    <SelectValue />
+                <SelectTrigger id={id} aria-invalid={error ? true : undefined} className="w-full">
+                    <SelectValue placeholder={placeholder} />
                 </SelectTrigger>
                 <SelectContent>
                     {items.map((item) => (

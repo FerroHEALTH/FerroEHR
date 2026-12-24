@@ -286,6 +286,9 @@ export type EditedVersion = {
     number: number | null;
     name: string | null;
     template: string | null;
+    /** The code of its lifecycle state, and those the next version may have. */
+    lifecycle: string | null;
+    nextStates: string[];
 };
 
 /** The numeric bounds a value keeps to, either end open (`views::form::Bounds`). */
@@ -346,7 +349,13 @@ export type FormGroup = {
 };
 
 /** The form a template builds (`views::form::Form`). */
-export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
+export type TemplateForm = {
+    template: string;
+    language: string;
+    /** The codes of the care settings a composition of the template may name. */
+    settings: string[];
+    groups: FormGroup[];
+};
 
 /** The form of a version and the text each of its inputs holds (`handlers::compose::OpenedForm`). */
 export type OpenedForm = { form: TemplateForm; filled: Record<string, string> };

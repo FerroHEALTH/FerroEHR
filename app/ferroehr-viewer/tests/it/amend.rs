@@ -4,7 +4,8 @@
 //! A composition edited as a new version over a `wiremock` CDR: the form of
 //! its template is filled from the version, and a save is a `PUT` of the
 //! version's composition in canonical JSON with the changed fields in it,
-//! with `If-Match` the version it replaces and the change type and reason in
+//! with `If-Match` the version it replaces, its lifecycle state in
+//! `openehr-version` and the change type and reason in
 //! `openehr-audit-details` (ITS-REST 1.1.0 EHR API).
 //!
 //! The version is the invented `composition-version-1.json`, of the template
@@ -24,6 +25,7 @@ use laravel::testing::MakesHttpRequests as _;
 use openehr_its::json::{from_canonical_value, to_canonical_value};
 use openehr_rm::prelude::Composition;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
+use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
 use serde_json::{Value, json};
 use wiremock::matchers::{body_json, header, headers, method, path, path_regex};
@@ -99,18 +101,32 @@ pub(crate) fn untouched(composition: &Value) -> BTreeMap<String, String> {
         .filled()
 }
 
-/// Mounts the record header, the version and its template.
+/// The version in the lifecycle state `state`, as the CDR answers it.
+pub(crate) fn version_in(state: VersionLifecycleState) -> String {
+    let version = fixture("composition-version-1.json").expect("a fixture");
+    let mut version: Value = serde_json::from_slice(version.as_ref()).expect("a version");
+    version["lifecycle_state"]["value"] = json!(state.rubric());
+    version["lifecycle_state"]["defining_code"]["code_string"] = json!(state.code());
+    version.to_string()
+}
+
+/// Mounts the record header, the version, which is complete, and its template.
 async fn serve_version(viewer: &Viewer) {
+    serve_version_in(viewer, VersionLifecycleState::Complete).await;
+}
+
+/// Mounts the record header, the version in the lifecycle state `state` and
+/// its template.
+async fn serve_version_in(viewer: &Viewer, state: VersionLifecycleState) {
     viewer.serve_record().await.expect("the record's reads");
     Mock::given(method("GET"))
         .and(path(format!(
             "/ferroehr/rest/openehr/v1/ehr/{EHR}/versioned_composition/{OBJECT}/version/{VERSION}"
         )))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            fixture("composition-version-1.json").expect("a fixture"),
-            "application/json",
-        ))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(version_in(state), "application/json"),
+        )
         .mount(&viewer.cdr)
         .await;
     Mock::given(method("GET"))
@@ -128,6 +144,7 @@ async fn serve_version(viewer: &Viewer) {
 #[serde(rename_all = "camelCase")]
 struct Posted {
     change_type: &'static str,
+    lifecycle: &'static str,
     reason: &'static str,
     values: BTreeMap<String, String>,
 }
@@ -138,6 +155,7 @@ fn posted() -> Posted {
     values.insert(String::from(TEMPERATURE), String::from("37.9"));
     Posted {
         change_type: "250",
+        lifecycle: "532",
         reason: "Corrected the reading",
         values,
     }
@@ -163,9 +181,20 @@ async fn refuse_saves(viewer: &Viewer, status: u16) {
         .await;
 }
 
-/// Mounts a save that answers the version `SAVED`, matched on `composition`
-/// and the audit pair `change`.
+/// Mounts a save of a complete version that answers the version `SAVED`,
+/// matched on `composition` and the audit pair `change`.
 async fn expect_save(viewer: &Viewer, composition: &Value, change: &str) {
+    expect_save_in(viewer, VersionLifecycleState::Complete, composition, change).await;
+}
+
+/// [`expect_save`] of a version in the lifecycle state `state`.
+async fn expect_save_in(
+    viewer: &Viewer,
+    state: VersionLifecycleState,
+    composition: &Value,
+    change: &str,
+) {
+    let state = format!("lifecycle_state.code_string=\"{}\"", state.code());
     Mock::given(method("PUT"))
         .and(path(format!(
             "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition/{OBJECT}"
@@ -174,6 +203,7 @@ async fn expect_save(viewer: &Viewer, composition: &Value, change: &str) {
         .and(header("if-match", format!("\"{VERSION}\"").as_str()))
         .and(header("content-type", "application/json"))
         .and(header("prefer", "return=minimal"))
+        .and(header("openehr-version", state.as_str()))
         // NOTE: wiremock splits a header value at its commas, so the two pairs are matched apart.
         .and(headers(
             "openehr-audit-details",
@@ -221,7 +251,88 @@ async fn the_form_is_filled_from_the_version() {
         .equals(&format!("form.value.filled.{WEIGHT}|units"), "kg")
         .equals(&format!("form.value.filled.{WEIGHT}|magnitude_status"), "~")
         .equals("changeTypes.0", "250")
-        .equals("changeTypes.1", "251");
+        .equals("changeTypes.1", "251")
+        .equals("version.value.lifecycle", "532")
+        .equals("version.value.nextStates.0", "532");
+}
+
+/// The states an edit page offers after each state (RM 1.2.0 common,
+/// "Version Lifecycle"): the stored one first where a version may stay in it.
+#[tokio::test]
+async fn the_page_names_the_state_and_offers_those_that_may_follow() {
+    use VersionLifecycleState::{Abandoned, Complete, Inactive, Incomplete};
+    for (state, next) in [
+        (Complete, vec!["532", "553", "800"]),
+        (Incomplete, vec!["553", "532", "801"]),
+        (Inactive, vec!["532", "553"]),
+        (Abandoned, vec!["553"]),
+    ] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve_version_in(&viewer, state).await;
+        viewer
+            .app
+            .get(edit_page())
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_inertia()
+            .equals("version.value.lifecycle", state.code())
+            .equals("version.value.nextStates", next);
+    }
+}
+
+/// ITS-REST 1.1.0 overview, "openehr-version and openehr-audit-details": a
+/// save that names no state makes the version complete.
+#[tokio::test]
+async fn a_corrected_draft_stays_a_draft() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let draft = VersionLifecycleState::Incomplete;
+    serve_version_in(&viewer, draft).await;
+    expect_save_in(
+        &viewer,
+        draft,
+        &corrected(),
+        "change_type.code_string=\"250\"",
+    )
+    .await;
+    let mut form = posted();
+    form.lifecycle = draft.code();
+    save(&viewer, &session, &form)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/compositions/{SAVED}"));
+}
+
+#[tokio::test]
+async fn a_draft_is_completed_by_the_choice_of_that_state() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_version_in(&viewer, VersionLifecycleState::Incomplete).await;
+    expect_save(&viewer, &corrected(), "change_type.code_string=\"250\"").await;
+    save(&viewer, &session, &posted())
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/compositions/{SAVED}"));
+}
+
+#[tokio::test]
+async fn a_state_that_may_not_follow_is_refused_and_no_save_is_sent() {
+    for (state, chosen) in [
+        (VersionLifecycleState::Incomplete, ""),
+        (VersionLifecycleState::Complete, "801"),
+        (VersionLifecycleState::Complete, "523"),
+        (VersionLifecycleState::Inactive, "800"),
+        (VersionLifecycleState::Abandoned, "532"),
+    ] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve_version_in(&viewer, state).await;
+        refuse_saves(&viewer, 500).await;
+        let mut form = posted();
+        form.lifecycle = chosen;
+        save(&viewer, &session, &form)
+            .await
+            .assert_invalid_messages(&[("lifecycle", "lifecycle")]);
+    }
 }
 
 /// A person whose language writes a decimal comma reads and types one. The

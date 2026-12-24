@@ -29,7 +29,7 @@ import { TemplateFields } from '@/components/TemplateFields';
 import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { instant, localMinute } from '@/lib/minute';
-import { postedValues, startingValues, type Values } from '@/lib/form';
+import { postedValues, startingSetting, startingValues, type Values } from '@/lib/form';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow, TemplateForm } from '@/types/view';
 
@@ -40,7 +40,6 @@ type Props = {
     templates: Part<string[]>;
     template: string | null;
     form: Part<TemplateForm> | null;
-    settings: { chosen: string; codes: string[] };
     now: string;
 };
 
@@ -82,13 +81,11 @@ function TemplatePicker({
 function Compose({
     ehrId,
     form: templateForm,
-    settings,
     now,
     picker,
 }: Readonly<{
     ehrId: string;
     form: TemplateForm;
-    settings: Props['settings'];
     now: string;
     picker: ReactNode;
 }>) {
@@ -98,7 +95,7 @@ function Compose({
     const form = useForm({
         template: templateForm.template,
         start: localMinute(now),
-        setting: settings.chosen,
+        setting: startingSetting(templateForm),
         values: startingValues(templateForm),
     });
     const errors: Partial<Record<string, string>> = form.errors;
@@ -126,7 +123,7 @@ function Compose({
                         {picker}
                         <EventFields
                             event={form.data}
-                            settings={settings.codes}
+                            settings={templateForm.settings}
                             errors={errors}
                             onChange={(change) => form.setData((data) => ({ ...data, ...change }))}
                         />
@@ -167,7 +164,7 @@ function Compose({
  * A new composition of a record: a template is picked, the form it builds is filled, and the commit
  * posts it to the CDR as a FLAT document of that template. A refusal is drawn beside the kept input.
  */
-export default function NewComposition({ ehrId, record, templates, template, form, settings, now }: Readonly<Props>) {
+export default function NewComposition({ ehrId, record, templates, template, form, now }: Readonly<Props>) {
     const t = useViewerMessages().newComposition;
     const picker =
         templates.state === 'read' ? (
@@ -187,14 +184,7 @@ export default function NewComposition({ ehrId, record, templates, template, for
                     ‹ {t.back}
                 </Link>
                 {form?.state === 'read' ? (
-                    <Compose
-                        key={form.value.template}
-                        ehrId={ehrId}
-                        form={form.value}
-                        settings={settings}
-                        now={now}
-                        picker={picker}
-                    />
+                    <Compose key={form.value.template} ehrId={ehrId} form={form.value} now={now} picker={picker} />
                 ) : (
                     <div className="flex max-w-3xl flex-col gap-4">
                         <h2 className="text-xl font-semibold">{t.title}</h2>

@@ -34,6 +34,12 @@ export function startingValues(form: TemplateForm, filled: Values = {}): Values 
     return { ...values, ...filled };
 }
 
+/** The care setting a new composition starts with: the one its template allows, or empty when a person picks it. */
+export function startingSetting(form: TemplateForm): string {
+    const [only = '', ...others] = form.settings;
+    return others.length === 0 ? only : '';
+}
+
 /** Whether `field` holds no value: the unit or the kind the form chose for it is none. */
 export function isEmpty(field: FormField, values: Values): boolean {
     const alone = reading(field)?.key;

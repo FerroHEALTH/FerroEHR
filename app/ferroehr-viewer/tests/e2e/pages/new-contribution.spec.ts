@@ -12,6 +12,8 @@ test('several changes are committed as one contribution', async ({ page }) => {
     await page.getByRole('menuitem', { name: 'New composition' }).click();
     await page.getByRole('combobox', { name: 'Template' }).click();
     await page.getByRole('option').first().click();
+    await page.getByRole('combobox', { name: 'Setting' }).click();
+    await page.getByRole('option', { name: 'Secondary medical care' }).click();
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
     await capture(page, 'record-contribution-stage');
     await page.getByRole('button', { name: 'Stage this change' }).click();

@@ -1,0 +1,2 @@
+- **Viewer:** a draft corrected in the composition form stays a draft. The form names the state of the version it opens, keeps it, and offers the states the version may go to; completing a draft is a choice of its own. Before this fix each save made the version complete, in a contribution too.
+- **Viewer:** the care setting of a new composition starts empty and is asked for, unless the template allows a single one. It used to start on "Other care", which nobody had picked.

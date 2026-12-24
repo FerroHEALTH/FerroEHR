@@ -25,10 +25,12 @@ use openehr_its::rest::etag::EntityTag;
 use openehr_rm::v1_2::composition::composition::Composition;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
+use openehr_term::codes::VersionLifecycleState;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::cdr::composition::{Format, VersionUid};
+use crate::cdr::lifecycle::{VERSION, version_header};
 use crate::cdr::status::AUDIT_DETAILS;
 use crate::cdr::{Cdr, CdrError, Credential};
 
@@ -138,8 +140,9 @@ impl Cdr {
     }
 
     /// Commits `composition` as the next version of the composition whose
-    /// latest version is `replaces`, with `audit` as its
-    /// `openehr-audit-details`, and answers the version id the CDR gave it
+    /// latest version is `replaces`, in the lifecycle state `state` and with
+    /// `audit` as its `openehr-audit-details`, and answers the version id the
+    /// CDR gave it
     /// (`PUT {api}ehr/{ehr_id}/composition/{versioned_object_uid}` with
     /// `If-Match` the version it replaces). The body is canonical JSON, the
     /// one form that holds every part of a composition.
@@ -148,14 +151,15 @@ impl Cdr {
     /// Returns [`CdrError::Status`] for any answer but `204`, among them the
     /// `412` of a `replaces` that is no longer the latest version, the `400`
     /// of a composition the CDR cannot read and the `422` of one the
-    /// template refuses, [`CdrError::Shape`] for an answer without the
-    /// version id in its `ETag`, and the errors of the call.
+    /// template or the lifecycle refuses, [`CdrError::Shape`] for an answer
+    /// without the version id in its `ETag`, and the errors of the call.
     pub async fn update_composition(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
         replaces: &VersionUid,
         composition: &Composition,
+        state: VersionLifecycleState,
         audit: &str,
     ) -> Result<VersionUid, CdrError> {
         let mut request = Request::new(
@@ -164,6 +168,7 @@ impl Cdr {
         );
         request
             .header("If-Match", &format!("\"{replaces}\""))
+            .and_then(|()| request.header(VERSION, &version_header(state)))
             .and_then(|()| request.header(AUDIT_DETAILS, audit))
             .and_then(|()| request.json_body(composition, None))
             .map_err(|source: ClientError| CdrError::Call { source })?;

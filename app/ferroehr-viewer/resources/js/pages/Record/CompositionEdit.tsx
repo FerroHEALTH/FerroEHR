@@ -20,6 +20,7 @@ import type { FormEvent } from 'react';
 
 import { CodeSelect } from '@/components/CodeSelect';
 import { FailureNote } from '@/components/FailureNote';
+import { LifecycleSelect } from '@/components/LifecycleSelect';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { TemplateFields } from '@/components/TemplateFields';
@@ -27,6 +28,7 @@ import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { postedValues, startingValues, type Values } from '@/lib/form';
 import { fill } from '@/lib/format';
+import { keptState } from '@/lib/lifecycle';
 import type { FrameProps } from '@/types/global';
 import type { EditedVersion, OpenedForm, Part, PatientRow, TemplateForm } from '@/types/view';
 
@@ -66,6 +68,7 @@ function Amend({
     const next = version.number === null ? null : version.number + 1;
     const form = useForm({
         changeType: changeTypes[0] ?? '',
+        lifecycle: keptState(version),
         reason: '',
         values: startingValues(templateForm, filled),
     });
@@ -118,6 +121,12 @@ function Amend({
                         value={form.data.changeType}
                         error={errors.changeType ? t.errors.changeType : undefined}
                         onChange={(code) => form.setData('changeType', code)}
+                    />
+                    <LifecycleSelect
+                        version={version}
+                        value={form.data.lifecycle}
+                        error={errors.lifecycle}
+                        onChange={(code) => form.setData('lifecycle', code)}
                     />
                     <Field data-invalid={errors.reason ? true : undefined}>
                         <FieldLabel htmlFor="reason">{t.reason}</FieldLabel>

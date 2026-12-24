@@ -9,8 +9,42 @@ const REFUSED_MAGNITUDE = 999;
 /** The version id the stub gives a new composition: the invented base version. */
 const CREATED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1';
 
+/** The lifecycle states a version may have, by code, as the openEHR terminology names them. */
+const STATES: Record<string, string> = {
+    '532': 'complete',
+    '553': 'incomplete',
+    '800': 'inactive',
+    '801': 'abandoned',
+};
+
+/** The invented compositions that are not complete, each by its object id with the state of its version 2. */
+const UNFINISHED: Record<string, string> = {
+    '5d0c7a2e-9f31-4e68-b2a7-c4d1e8f60a35': '553',
+    '6e1d8b3f-0a42-4f79-83b8-d5e2f9a71b46': '800',
+};
+
+/** A version as its `ORIGINAL_VERSION` in the invented files, as far as the stub changes it. */
+type Version = {
+    lifecycle_state: { value: string; defining_code: { code_string: string } };
+    data: { name: { value: string } };
+};
+
 /** Each saved version of a composition by its id, so a page that opens it again reads what was sent. */
-const savedVersions = new Map<string, unknown>();
+const savedVersions = new Map<string, { data: Version['data']; state: string }>();
+
+/** `version` in the lifecycle state `code`. */
+function inState(version: Version, code: string): Version {
+    const { lifecycle_state: state } = version;
+    const defining_code = { ...state.defining_code, code_string: code };
+    return { ...version, lifecycle_state: { ...state, value: STATES[code] ?? code, defining_code } };
+}
+
+/** The version 2 of an unfinished composition in the state `code`, under a long name. */
+function unfinished(code: string): Version {
+    const version = read<Version>('composition-version-2.json');
+    const name = { ...version.data.name, value: 'Vital signs of the evening round, noted at the bedside of ward B2' };
+    return inState({ ...version, data: { ...version.data, name } }, code);
+}
 
 /** The id of the version after `replaces`, an `If-Match` value. */
 function nextVersion(replaces: string): string {
@@ -51,7 +85,9 @@ export const answers: Answer[] = [
         const uid = parts[0] ?? '';
         const name = uid.endsWith('::1') ? 'composition-version-1.json' : 'composition-version-2.json';
         const saved = savedVersions.get(uid);
-        return saved === undefined ? fixture(name) : json({ ...read<object>(name), data: saved });
+        if (saved) return json(inState({ ...read<Version>(name), data: saved.data }, saved.state));
+        const state = UNFINISHED[uid.split('::')[0] ?? ''];
+        return state === undefined ? fixture(name) : json(unfinished(state));
     }),
     get(
         /openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_composition\/[0-9a-f-]+\/revision_history/,
@@ -62,11 +98,12 @@ export const answers: Answer[] = [
             ? json({ message: 'the template refuses the composition' }, 422)
             : { status: 201, headers: { etag: `W/"${CREATED}"` } },
     ),
-    put(/openehr\/v1\/ehr\/[0-9a-f-]+\/composition\/[^/]+/, ({ body, ifMatch }) => {
-        const document: unknown = JSON.parse(body);
+    put(/openehr\/v1\/ehr\/[0-9a-f-]+\/composition\/[^/]+/, ({ body, ifMatch, lifecycle }) => {
+        const document = JSON.parse(body) as Version['data'];
         if (refused(document)) return json({ message: 'a newer version of the composition is saved' }, 412);
         const saved = nextVersion(ifMatch);
-        savedVersions.set(saved, document);
+        // ITS-REST 1.1.0 overview: a write that names no state makes a complete version.
+        savedVersions.set(saved, { data: document, state: lifecycle || '532' });
         return { ...done, headers: { etag: `"${saved}"` } };
     }),
 ];
