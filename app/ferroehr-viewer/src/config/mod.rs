@@ -287,7 +287,7 @@ pub struct Settings {
 /// page (`503`).
 ///
 /// A call to the CDR ends sooner, so that a page says which part did not read.
-// NOTE: laravel-rust 0.4 middleware.md, "Timeouts": the framework's own limit is as long, and it
+// NOTE: laravel-rust 0.5 middleware.md, "Timeouts": the framework's own limit is as long, and it
 // offers no value to read it from.
 pub const REQUEST_LIMIT: Duration = Duration::from_secs(30);
 
