@@ -407,7 +407,7 @@ mod tests {
     }
 
     /// The line of each scope of `scopes`.
-    fn lines(scopes: &[Vec<super::Facet>]) -> Vec<String> {
+    fn lines(scopes: &[Vec<Facet>]) -> Vec<String> {
         scopes.iter().map(|scope| line(scope)).collect()
     }
 
