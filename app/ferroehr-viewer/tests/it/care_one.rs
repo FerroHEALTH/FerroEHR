@@ -9,9 +9,11 @@ use laravel::testing::MakesHttpRequests as _;
 use openehr_rm::v1_2::data_types::quantity::date_time::dv_date::DvDate;
 use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
+use openehr_term::codes::VersionLifecycleState;
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
+use crate::relationship_state::{Stored, serve_state_of};
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// The invented EHR.
@@ -81,6 +83,7 @@ async fn viewer() -> (Viewer, String) {
         .respond_with(ResponseTemplate::new(200).set_body_raw(listed(), "application/json"))
         .mount(&viewer.cdr)
         .await;
+    serve_state_of(&viewer, Stored::Care, VersionLifecycleState::Complete).await;
     (viewer, session)
 }
 

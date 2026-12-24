@@ -105,6 +105,8 @@ mod record;
 #[cfg(test)]
 mod refused_record;
 #[cfg(test)]
+mod relationship_state;
+#[cfg(test)]
 mod repository;
 #[cfg(test)]
 mod retention;

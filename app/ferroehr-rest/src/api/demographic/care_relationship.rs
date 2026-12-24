@@ -170,7 +170,8 @@ guarded_handler! {
         params(
             ("relationship_uid" = String, Path, description = "The relationship's container id."),
             ("If-Match" = String, Header, description = "REQUIRED: the current version uid."),
-            ("Prefer" = Option<String>, Header, description = "`return=representation`, `return=identifier` or `return=minimal` (the default).")
+            ("Prefer" = Option<String>, Header, description = "`return=representation`, `return=identifier` or `return=minimal` (the default)."),
+            ("openehr-version" = Option<String>, Header, description = "Committal metadata of the VERSION.")
         ),
         request_body(content = serde_json::Value, description = "The new version, an under_care_of PARTY_RELATIONSHIP of the same subject."),
         responses(

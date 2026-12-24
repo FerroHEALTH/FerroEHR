@@ -26,6 +26,7 @@ export const careRelationship = {
     removeConfirm: 'Remove relationship',
     stale: 'A newer version was saved since this page opened. Open the relationship again.',
     notBegun: 'This relationship has not begun, so it cannot be ended. Change its period or remove it.',
+    outOfUse: 'This relationship is stored as inactive or abandoned, so it is not changed here.',
     endRefused:
         'The access policy did not accept this end, so the carer still has access. Remove the relationship to stop the access now.',
     errors: {

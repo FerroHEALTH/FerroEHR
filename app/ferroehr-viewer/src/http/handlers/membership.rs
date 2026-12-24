@@ -28,7 +28,7 @@ use crate::cdr::parties::{PartyKind, parts};
 use crate::cdr::party_write::Referred;
 use crate::cdr::stored_relationship::Resource;
 use crate::cdr::{Cdr, CdrError, Credential};
-use crate::http::handlers::care_one::cdr_day;
+use crate::http::handlers::care_one::{cdr_day, version_of};
 use crate::http::handlers::party::read;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
@@ -283,8 +283,9 @@ pub struct EndInput {
 /// # Errors
 /// Fails with a `404` as [`show`] does; fails validation with `until` for a
 /// last day before the first, `owner` for a membership an identity provider
-/// keeps, `version` when a newer version was saved meanwhile, and `cdr` for
-/// any other refusal or failure of the CDR.
+/// keeps, `version` when a newer version was saved meanwhile, `lifecycle` for
+/// one that is inactive or abandoned, and `cdr` for any other refusal or
+/// failure of the CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
@@ -350,7 +351,8 @@ pub async fn end(
 ///
 /// # Errors
 /// Fails validation with `version` when a newer version was saved meanwhile,
-/// and with `cdr` for any other refusal or failure of the CDR.
+/// with `lifecycle` for a version that is inactive or abandoned, and with
+/// `cdr` for any other refusal or failure of the CDR.
 async fn save(
     cdr: &Cdr,
     credential: &Credential,
@@ -358,8 +360,14 @@ async fn save(
     (replaces, relationship): (&str, &PartyRelationship),
     write: &'static str,
 ) -> laravel::Result<()> {
+    let version = version_of(replaces, uid)?;
+    let state = match cdr.kept_state(credential, Resource::Party, &version).await {
+        Ok(Some(state)) => state,
+        Ok(None) => invalid!(lifecycle => "lifecycle"),
+        Err(error) => return version_refused(&error, write),
+    };
     match cdr
-        .change_relationship(credential, Resource::Party, uid, replaces, relationship)
+        .change_relationship(credential, Resource::Party, &version, relationship, state)
         .await
     {
         Ok(()) => Ok(()),

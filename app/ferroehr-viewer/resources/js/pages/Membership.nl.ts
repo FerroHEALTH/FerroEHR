@@ -56,6 +56,7 @@ export const membership: typeof en.membership = {
     endConfirm: 'Lidmaatschap beëindigen',
     stale: 'Iemand heeft een nieuwere versie bewaard sinds deze pagina openging. Open het lidmaatschap opnieuw.',
     notBegun: 'Dit lidmaatschap is nog niet begonnen en kan dus niet worden beëindigd. Wijzig de periode.',
+    outOfUse: 'Dit lidmaatschap is opgeslagen als inactief of afgebroken en wordt daarom hier niet gewijzigd.',
     errors: {
         other: 'Kies een persoon en een zorgteam of afdeling.',
         from: 'Geef de eerste dag.',

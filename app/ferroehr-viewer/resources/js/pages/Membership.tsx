@@ -117,6 +117,7 @@ function ChangeForm({
             <FieldGroup className="flex-1 overflow-y-auto px-4">
                 <RefusalAlert code={errors.cdr} explain={t.refusals} />
                 {errors.version ? <FieldError>{t.stale}</FieldError> : null}
+                {errors.lifecycle ? <FieldError>{t.outOfUse}</FieldError> : null}
                 {errors.owner ? <FieldError>{t.owned}</FieldError> : null}
                 {membership.takesRole ? (
                     <CareRoleField
@@ -206,7 +207,15 @@ function Membership({ uid, membership }: Readonly<{ uid: string; membership: Mem
     // A membership an identity provider keeps has no days at all (RFC 7643 names none).
     const undated = membership.until === null ? t.spanless : fill(t.spanTo, { until });
     const period = membership.from === null ? undated : fill(t.span, { from: written(membership.from), until });
-    const failed = errors?.version ? t.stale : errors?.owner ? t.owned : errors?.end ? t.notBegun : null;
+    const failed = errors?.version
+        ? t.stale
+        : errors?.owner
+          ? t.owned
+          : errors?.end
+            ? t.notBegun
+            : errors?.lifecycle
+              ? t.outOfUse
+              : null;
     const change = () => {
         setAsked('change');
         if (membership.takesRole && (offered === null || offered.failure)) void readCareRoles().then(setOffered);

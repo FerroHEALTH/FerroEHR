@@ -5954,6 +5954,18 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "openehr-version",
+            "in": "header",
+            "description": "Committal metadata of the VERSION.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "requestBody": {

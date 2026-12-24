@@ -51,6 +51,7 @@ export const membership = {
     endConfirm: 'End membership',
     stale: 'Someone saved a newer version since this page opened. Open the membership again.',
     notBegun: 'This membership has not begun, so it cannot be ended. Change its period.',
+    outOfUse: 'This membership is stored as inactive or abandoned, so it is not changed here.',
     errors: {
         other: 'Choose a person and a care team or unit.',
         from: 'Give the first day.',

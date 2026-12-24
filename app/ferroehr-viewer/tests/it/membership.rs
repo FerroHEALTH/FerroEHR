@@ -9,9 +9,11 @@ use std::error::Error;
 
 use laravel::testing::MakesHttpRequests as _;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
+use openehr_term::codes::VersionLifecycleState;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
+use crate::relationship_state::{Stored, serve_state_of};
 use crate::support::{SESSION_COOKIE, Viewer, fixture, serve_party};
 
 /// The relationships stored on their own.
@@ -46,6 +48,7 @@ async fn holding(name: &str) -> (Viewer, String) {
         .respond_with(answer(name))
         .mount(&viewer.cdr)
         .await;
+    serve_state_of(&viewer, Stored::Membership, VersionLifecycleState::Complete).await;
     (viewer, session)
 }
 

@@ -123,6 +123,7 @@ function ChangeForm({
             <FieldGroup className="flex-1 overflow-y-auto px-4">
                 <RefusalAlert code={errors.cdr} explain={t.refusals} />
                 {errors.version ? <FieldError>{t.stale}</FieldError> : null}
+                {errors.lifecycle ? <FieldError>{t.outOfUse}</FieldError> : null}
                 <CareRoleField
                     offered={offered}
                     chosen={role}
@@ -201,7 +202,13 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
     const day = (value: string | null) => (value === null ? care.open : written(value));
     // The header says the CDR refused and with which status; a refused period needs a way on too.
     const refusedPeriod = errors?.cdr?.endsWith(':422') ? t.endRefused : null;
-    const failed = errors?.version ? t.stale : errors?.end ? t.notBegun : refusedPeriod;
+    const failed = errors?.version
+        ? t.stale
+        : errors?.end
+          ? t.notBegun
+          : errors?.lifecycle
+            ? t.outOfUse
+            : refusedPeriod;
     const facts = (one: CareDetail) => [
         {
             id: 'carer',
