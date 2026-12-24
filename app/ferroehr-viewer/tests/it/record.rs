@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use app::cdr::record::{PROBLEMS, VITALS};
-use laravel::testing::MakesHttpRequests as _;
+use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde::Serialize;
 use wiremock::matchers::{body_partial_json, header, method, path, path_regex, query_param};
 use wiremock::{Mock, ResponseTemplate};
@@ -513,4 +513,79 @@ async fn the_size_of_a_record_is_told_to_an_administrator_alone() {
     size()
         .await
         .assert_json_path("compositions", Option::<u64>::None);
+}
+
+/// Since when the CDR says the invented record is archived.
+const ARCHIVED: &str = "2026-12-20T08:30:00Z";
+
+/// Serves the record as an archived one, to a user the CDR refuses the patient
+/// list, and opens its page `page`.
+async fn open_archived(page: &str) -> TestResponse {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    refuse_the_list(&viewer).await;
+    let subject = format!(
+        r#"{{"ehr_id":"{EHR}","is_queryable":true,"is_modifiable":true,"archived_at":"{ARCHIVED}"}}"#
+    );
+    Mock::given(method("GET"))
+        .and(path_regex(SUBJECT))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(subject, "application/json"))
+        .with_priority(1)
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer.serve_record().await.expect("the record's reads");
+    viewer
+        .app
+        .get(format!("/patients/{EHR}{page}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+}
+
+/// AQL answers nothing of archived content, so a clinician must not take an
+/// archived record for an empty one (#8224).
+#[tokio::test]
+async fn an_archived_record_says_so_on_every_page() {
+    for page in [
+        "",
+        "/problems",
+        "/medication",
+        "/results",
+        "/compositions",
+        "/status",
+    ] {
+        let answer = open_archived(page).await;
+        answer.assert_ok();
+        answer
+            .assert_inertia()
+            .equals("record.state", "read")
+            .equals("record.value.archivedAt", ARCHIVED);
+    }
+}
+
+/// The pages an administrator opens on a record they may not read take its head
+/// from the patient list.
+#[tokio::test]
+async fn an_archived_record_says_so_to_an_administrator() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let row = format!(
+        r#"{{"patients":[{{"ehr_id":"{EHR}","time_created":"2026-12-01T09:15:00Z","is_queryable":true,"is_modifiable":true,"compositions":12,"archived_at":"{ARCHIVED}"}}],"total":1}}"#
+    );
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(row, "application/json"))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer.serve_record().await.expect("the record's reads");
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/status"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("record.state", "read")
+        .equals("record.value.archivedAt", ARCHIVED);
 }

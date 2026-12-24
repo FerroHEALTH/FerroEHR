@@ -65,6 +65,7 @@ const shell = {
     notices: {
         bindingKeyChanged: 'The binding key is changed.',
         ehrDeleted: 'The CDR deleted the EHR.',
+        ehrArchived: 'The CDR archived the EHR.',
         ehrRestored: 'The CDR restored the EHR from its archive.',
         partyArchived: 'The CDR archived the party.',
         partyRestored: 'The CDR restored the party from its archive.',
@@ -152,7 +153,16 @@ const shell = {
         deleteType: 'Type the first 8 characters of the EHR id:',
         deleteRole: "Needs the CDR's admin API and ADMIN role. The deletion is recorded in the audit trail.",
         export: 'Export as EHR Extract',
+        archive: 'Archive…',
         restore: 'Restore from archive…',
+        archiveTitle: 'Archive this EHR?',
+        archiveLine:
+            'The CDR moves the EHR to its archival storage. The record still opens and says that it is archived. Its lists and every query leave its content out until you restore it.',
+        archiveConfirm: 'Archive EHR',
+        archived: 'This record is archived since {since}',
+        archivedLine: 'Its archived content is not shown in any list, so a list can be empty or incomplete.',
+        archivedAsk: 'An administrator of the CDR can restore it.',
+        archivedEmpty: 'This record is archived. Its content is not shown.',
         restoreTitle: 'Restore this EHR?',
         restoreLine: 'The CDR brings the EHR back from its archival storage, so queries find it again.',
         restoreConfirm: 'Restore EHR',
@@ -252,6 +262,8 @@ const shell = {
             twin: 'The template has this field twice, and a stored value does not say which one it is. Use the first.',
         } as Record<string, string>,
         stays: 'It stays as it is.',
+        // A stored value the template does not allow, in a field that stays open.
+        unlisted: 'The template does not allow the stored value {value}. Pick another one, or leave the field empty.',
         more: {
             one: '{count} more stored value is not shown here. It stays as it is.',
             other: '{count} more stored values are not shown here. They stay as they are.',
@@ -313,6 +325,7 @@ const shell = {
             time: 'Enter a time such as 14:30.',
             dateTime: 'Enter a date and time such as 2026-12-23T14:30.',
             choice: 'Pick a value from the list.',
+            unlisted: 'The CDR did not save the composition. Its template does not allow this value.',
             locked: 'The form cannot write this value.',
             required: 'This value cannot be left empty.',
             taken: 'An element has one kind of value. Clear the other one first.',

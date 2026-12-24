@@ -27,7 +27,10 @@ impl Cdr {
         &self,
         credential: &Credential,
     ) -> Result<Vec<OriginalVersion<AccessPolicy>>, CdrError> {
-        let request = Request::new(Method::GET, String::from("/admin/access_policy/history"));
+        let request = super::detailed(Request::new(
+            Method::GET,
+            String::from("/admin/access_policy/history"),
+        ))?;
         super::decode(
             &self
                 .answer(&self.extensions, request, credential, StatusCode::OK)

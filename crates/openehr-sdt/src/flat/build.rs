@@ -22,7 +22,7 @@ use std::sync::LazyLock;
 
 use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::access;
-use openehr_rm::v1_2::access::{RmObject, RmValue};
+use openehr_rm::v1_2::access::{RmObject, RmRef, RmValue};
 use openehr_rm::v1_2::paths::PathSegment;
 use openehr_rm::v1_2::typing::base_name;
 use serde_json::Value;
@@ -36,6 +36,7 @@ use crate::flat::identity::{
 };
 
 use crate::flat::map;
+use crate::flat::refs::RefDefaults;
 use crate::flat::rmpath;
 use crate::flat::sim::{SimDocument, SimNode};
 use crate::flat::typed::{self, Build, Obj, o, s};
@@ -157,11 +158,12 @@ pub(crate) fn composition_tree(
     let explicit_event_context = has_explicit_event_context(merged_ctx.as_ref());
     let mut defaults = ctx::resolve(merged_ctx.as_ref(), now)?;
     apply_root_raw(&mut defaults, data_root, root_id)?;
-    apply_root_composer(&mut defaults, ctx_node, data_root)?;
+    let refs = RefDefaults::of(ctx_node);
+    apply_root_composer(&mut defaults, ctx_node, data_root, refs)?;
 
     // The template's narrowings of the folded wrappers, so a re-materialised
     // node takes its constrained type (master04 §Level Removal).
-    let build_ctx = BuildCtx::new(wt, options);
+    let build_ctx = BuildCtx::new(wt, options).with_defaults(&defaults, refs);
 
     let mut comp = match build(&wt.tree, data_root, root_id, &build_ctx)? {
         Some(built) => built,
@@ -401,6 +403,7 @@ fn apply_root_composer(
     defaults: &mut ctx::CtxDefaults,
     ctx_node: Option<&SimNode>,
     data_root: &SimNode,
+    refs: RefDefaults<'_>,
 ) -> Result<(), FlatError> {
     let explicit = ctx_node.is_some_and(|ctx| {
         ["composer_name", "composer_id", "composer_self"]
@@ -411,7 +414,10 @@ fn apply_root_composer(
         return Ok(());
     };
     if node.raw.is_none() && map::parties::exceeds_ctx(node) && !explicit {
-        defaults.composer = Some(map::parties::build_party(node, "PERSON")?);
+        defaults.composer = Some(
+            map::parties::build_party(&refs.party(node), "PERSON")
+                .map_err(|e| e.under(|| "composer".to_owned()))?,
+        );
     }
     Ok(())
 }
@@ -445,7 +451,12 @@ fn leaf_consumes_segment(base: &str, seg: &str) -> bool {
     matches!(
         seg,
         map::parties::RELATIONSHIP_TABLE_SEGMENT | map::parties::IDENTIFIER_SEGMENT
-    ) && matches!(
+    ) && is_party(base)
+}
+
+/// Whether `base` is a class the master05 party tables build.
+fn is_party(base: &str) -> bool {
+    matches!(
         base,
         "PARTY_PROXY" | "PARTY_SELF" | "PARTY_IDENTIFIED" | "PARTY_RELATED"
     )
@@ -474,6 +485,12 @@ struct BuildCtx<'a> {
     slots_fingerprint: std::cell::OnceCell<u64>,
     /// The value written into every `archetype_details.rm_version`.
     rm_version: &'a str,
+    /// Whether `ctx/instruction_narrative` supplies `INSTRUCTION.narrative` (master06).
+    narrative_in_ctx: bool,
+    /// Whether `ctx/action_ism_transition_current_state` supplies the ISM state (master06).
+    state_in_ctx: bool,
+    /// What the context supplies to a reference (master06 §ID Namespace and Scheme).
+    refs: RefDefaults<'a>,
 }
 
 impl<'a> BuildCtx<'a> {
@@ -484,7 +501,18 @@ impl<'a> BuildCtx<'a> {
             slots: std::cell::OnceCell::new(),
             slots_fingerprint: std::cell::OnceCell::new(),
             rm_version: options.rm_version,
+            narrative_in_ctx: false,
+            state_in_ctx: false,
+            refs: RefDefaults::default(),
         }
+    }
+
+    /// This context, with what `defaults` and `refs` supply known.
+    fn with_defaults(mut self, defaults: &ctx::CtxDefaults, refs: RefDefaults<'a>) -> Self {
+        self.refs = refs;
+        self.narrative_in_ctx = defaults.instruction_narrative.is_some();
+        self.state_in_ctx = defaults.action_ism_current_state.is_some();
+        self
     }
 
     /// The fingerprint a prepared walk plan's wrappers must carry to be read.
@@ -576,7 +604,7 @@ fn build(
     ctx: &BuildCtx<'_>,
 ) -> Result<Option<Obj>, FlatError> {
     if node.has_input() {
-        return build_leaf(node, sim, path);
+        return build_leaf(node, sim, path, ctx.refs);
     }
     if is_interval_value(node) && is_null_flavoured(sim) {
         return Ok(None);
@@ -598,13 +626,14 @@ fn build(
     let mut history_origin: Option<String> = None;
 
     walk_template_children(node, sim, path, ctx, &mut *obj)?;
-    apply_container_attrs(node, sim, path, &mut *obj, &mut history_origin)?;
+    apply_container_attrs(node, sim, path, ctx.refs, &mut *obj, &mut history_origin)?;
     // A container takes a datum only as `|raw` (master04 §Raw canonical JSON)
     // or a suffix the master05 tables place on it.
     if let Some(raw) = &sim.raw {
         return typed::raw_object(raw, path).map(Some);
     }
     map::apply_container_datum_attrs(node, sim, path, &mut *obj)?;
+    require_stated(&*obj, path, ctx)?;
 
     finish_identity(&mut *obj, node, false, "", ctx.rm_version)?;
     // Applied after HISTORY exists, so the datum wins the default.
@@ -617,20 +646,60 @@ fn build(
     Ok(Some(obj))
 }
 
+/// Refuses an `INSTRUCTION`, `ACTION` or `INTERVAL_EVENT` without the statement
+/// only its sender can make: the narrative, the state of the action, and the
+/// width of the interval.
+///
+/// NOTE: master05 §§INSTRUCTION, ACTION, ISM_TRANSITION, INTERVAL_EVENT mark each `Required: yes`
+/// and no text states a default; master06 lets `ctx/` supply the first two.
+///
+/// # Errors
+/// [`FlatError::MissingRequiredSuffix`] naming the FLAT key.
+fn require_stated(obj: &dyn RmObject, path: &str, ctx: &BuildCtx<'_>) -> Result<(), FlatError> {
+    let missing = match obj.rm_type() {
+        "INSTRUCTION" if !ctx.narrative_in_ctx && !obj.is_set("narrative") => "narrative",
+        "ACTION" if !ctx.state_in_ctx && !states_ism(obj) => "ism_transition/current_state|code",
+        "INTERVAL_EVENT" if !obj.is_set("width") => "width",
+        _ => return Ok(()),
+    };
+    Err(FlatError::MissingRequiredSuffix {
+        key: format!("{path}/{missing}"),
+    })
+}
+
+/// Whether `action` states the current state of its transition.
+fn states_ism(action: &dyn RmObject) -> bool {
+    matches!(
+        action.attribute("ism_transition"),
+        Some(RmRef::Object(transition)) if transition.is_set("current_state")
+    )
+}
+
 /// Builds the DATA_VALUE of a leaf node; `Ok(None)` for [`is_null_flavoured`].
 /// ELEMENT-level `_` attributes go to the ELEMENT by [`place`].
 ///
 /// # Errors
 /// [`FlatError`] from the leaf build or an unusable RM attribute.
-fn build_leaf(node: &WebTemplateNode, sim: &SimNode, path: &str) -> Result<Option<Obj>, FlatError> {
+fn build_leaf(
+    node: &WebTemplateNode,
+    sim: &SimNode,
+    path: &str,
+    refs: RefDefaults<'_>,
+) -> Result<Option<Obj>, FlatError> {
     if is_null_flavoured(sim) {
         return Ok(None);
     }
     let base = base_name(&node.rm_type);
-    let mut dv = map::build_datum(sim, base, Some(node), path)?;
+    let stated = if is_party(base) {
+        refs.party(sim)
+    } else {
+        Cow::Borrowed(sim)
+    };
+    let mut dv = map::build_datum(&stated, base, Some(node), path)?;
     for (seg, child) in &sim.children {
         if seg.starts_with('_') && !is_element_level(seg) && !leaf_consumes_segment(base, seg) {
-            apply_rm_attr(&mut *dv, seg, &child.occurrences, base, path)?;
+            let occurrences = refs.family(seg, &child.occurrences);
+            apply_rm_attr(&mut *dv, seg, &occurrences, base, path)?;
         }
     }
     Ok(Some(dv))
@@ -691,6 +760,7 @@ fn apply_container_attrs(
     node: &WebTemplateNode,
     sim: &SimNode,
     path: &str,
+    refs: RefDefaults<'_>,
     obj: &mut dyn RmObject,
     history_origin: &mut Option<String>,
 ) -> Result<(), FlatError> {
@@ -700,7 +770,8 @@ fn apply_container_attrs(
             continue;
         }
         if seg.starts_with('_') {
-            apply_rm_attr(obj, seg, &child.occurrences, base_name(&node.rm_type), path)?;
+            let occurrences = refs.family(seg, &child.occurrences);
+            apply_rm_attr(obj, seg, &occurrences, base_name(&node.rm_type), path)?;
             continue;
         }
         let known = node.children.iter().any(|c| {
@@ -941,8 +1012,10 @@ fn place_direct_rm_path(
         }
         DirectPath::HistoryOrigin => {
             *history_origin = occ
-                .and_then(SimNode::bare)
-                .and_then(Value::as_str)
+                .map(|node| node.text(""))
+                .transpose()
+                .map_err(|e| e.under(|| sub_path.clone()))?
+                .flatten()
                 .map(str::to_owned);
         }
         DirectPath::Performer => {
@@ -981,17 +1054,15 @@ fn build_party_ref(node: &SimNode, path: &str) -> Result<Obj, FlatError> {
         });
     }
     let required = |suffix: &str| {
-        node.attrs
-            .get(suffix)
-            .and_then(Value::as_str)
-            .ok_or_else(|| FlatError::MissingRequiredSuffix {
-                key: format!("{path}|{suffix}"),
-            })
+        map::parties::required(node, suffix).map_err(|e| e.under(|| path.to_owned()))
     };
     let id = required("id")?;
     let namespace = required("namespace")?;
     let party_type = required("type")?;
-    let id_obj = match node.attrs.get("id_scheme").and_then(Value::as_str) {
+    let scheme = node
+        .text("id_scheme")
+        .map_err(|e| e.under(|| path.to_owned()))?;
+    let id_obj = match scheme {
         Some(scheme) => typed::make("GENERIC_ID", [("value", s(id)), ("scheme", s(scheme))])?,
         None => typed::hier_object_id(id, &format!("{path}|id"))?,
     };
@@ -1011,10 +1082,10 @@ fn build_party_ref(node: &SimNode, path: &str) -> Result<Obj, FlatError> {
 /// # Errors
 /// [`FlatError`] from the leaf build.
 fn coded_group_value(node: &SimNode, group: &str, sub_path: &str) -> Result<Obj, FlatError> {
-    let bound =
-        node.attrs.get("code").and_then(Value::as_str).filter(|_| {
-            !node.attrs.contains_key("value") && !node.attrs.contains_key("terminology")
-        });
+    let bound = node
+        .text("code")
+        .map_err(|e| e.under(|| sub_path.to_owned()))?
+        .filter(|_| !node.attrs.contains_key("value") && !node.attrs.contains_key("terminology"));
     match bound {
         Some(code) => map::coded_from_group(group, code),
         None => map::build_leaf(node, "DV_CODED_TEXT", sub_path),
@@ -1054,10 +1125,11 @@ fn build_ism_transition(node: &SimNode, path: &str) -> Result<Obj, FlatError> {
 /// resolving its rubric from `group`.
 fn build_ism_coded(node: &SimNode, group: Option<&str>, path: &str) -> Result<Obj, FlatError> {
     let has_value = node.attrs.contains_key("value");
-    let terminology = node.attrs.get("terminology").and_then(Value::as_str);
+    let text = |suffix: &str| node.text(suffix).map_err(|e| e.under(|| path.to_owned()));
+    let terminology = text("terminology")?;
     if !has_value
         && let Some(group) = group
-        && let Some(code) = node.attrs.get("code").and_then(Value::as_str)
+        && let Some(code) = text("code")?
         && matches!(terminology, None | Some("openehr"))
     {
         return map::coded_from_group(group, code);
@@ -1214,7 +1286,7 @@ fn place_own_level(
     // The ELEMENT wrapper's own `_` attribute family (master05 §ELEMENT), which
     // `place_single_attribute` applies where it writes the ELEMENT's `value`.
     if p.rel.last().is_none_or(|last| last.attribute != "value") {
-        apply_element_attrs(&mut *el, p.occ, p.path)?;
+        apply_element_attrs(&mut *el, p.occ, p.path, p.ctx.refs)?;
     }
     cur.push_obj(&seg.attribute, el)
 }
@@ -1285,7 +1357,7 @@ fn place_single_attribute(
         if wraps_element {
             // The object receiving `value` is the compacted-away ELEMENT
             // wrapper; apply its `_` attribute family (master05 §ELEMENT).
-            apply_element_attrs(cur, p.occ, p.path)?;
+            apply_element_attrs(cur, p.occ, p.path, p.ctx.refs)?;
         }
         return Ok(());
     }
@@ -1315,10 +1387,12 @@ fn apply_element_attrs(
     element: &mut dyn RmObject,
     occ: &SimNode,
     path: &str,
+    refs: RefDefaults<'_>,
 ) -> Result<(), FlatError> {
     for (seg, child) in &occ.children {
         if is_element_level(seg) {
-            apply_rm_attr(element, seg, &child.occurrences, "ELEMENT", path)?;
+            let occurrences = refs.family(seg, &child.occurrences);
+            apply_rm_attr(element, seg, &occurrences, "ELEMENT", path)?;
         }
     }
     Ok(())
@@ -1604,8 +1678,6 @@ fn fill_mandatory_entry_attributes(
         "EVALUATION" | "ADMIN_ENTRY" => obj.or_put("data", || {
             Ok(o(structural_from_stub(node, "data", "ITEM_TREE", "Tree")?))
         }),
-        // NOTE: master06 §§instruction_narrative, action_ism_transition_current_state make
-        // `INSTRUCTION.narrative` and the ISM state ctx defaults, so complete_tree fills them last.
         "ACTION" => {
             obj.or_put("time", || Ok(o(typed::dv_date_time(DEFAULT_TIME)?)))?;
             obj.or_put("description", || {
@@ -1792,13 +1864,14 @@ fn fill_structural_mandatory(obj: &mut dyn RmObject, rm_type: &str) -> Result<()
         "INTERVAL_EVENT" => {
             obj.or_put("time", || date_time(DEFAULT_TIME))?;
             obj.or_put("data", empty_item_tree)?;
-            // width + math_function are RM-mandatory on INTERVAL_EVENT but
-            // never data-entry leaves (openEHR `146` = "mean").
+            // NOTE: master04 §"Conditionally Collapsed Wrapper Types" leaves a collapsed event no key
+            // for its `width`, so one without a node of its own reads as P0D: our own design.
             obj.or_put("width", || {
                 Ok(o(typed::make("DV_DURATION", [("value", s("P0D"))])?))
             })?;
+            // RM `interval_event.adoc`, math_function: "Default value 640|actual|".
             obj.or_put("math_function", || {
-                Ok(o(typed::dv_coded_text("mean", "openehr", "146")?))
+                Ok(o(typed::dv_coded_text("actual", "openehr", "640")?))
             })
         }
         // ITEM_SINGLE's mandatory `item`: a null-flavoured ELEMENT, `253` "unknown".
@@ -1820,13 +1893,6 @@ fn fill_structural_mandatory(obj: &mut dyn RmObject, rm_type: &str) -> Result<()
             obj.or_put("action_archetype_id", || Ok(s("/.*/")))?;
             obj.or_put("description", empty_item_tree)
         }
-        "ISM_TRANSITION" => obj.or_put("current_state", || {
-            Ok(o(typed::dv_coded_text("initial", "openehr", "524")?))
-        }),
-        "INSTRUCTION" => obj.or_put("narrative", || Ok(o(typed::dv_text("<narrative>")?))),
-        "ACTION" => obj.or_put("ism_transition", || {
-            Ok(o(access::construct("ISM_TRANSITION")?))
-        }),
         // The ITEM_TREE / ITEM_LIST / CLUSTER `items` and the ITEM_TABLE `rows`
         // stay unwritten when empty (ITS-REST Resources.md §JSON Format).
         _ => Ok(()),

@@ -39,6 +39,8 @@ pub struct RecordSubject {
     pub birth_date: Option<String>,
     /// The subject's sex.
     pub sex: Option<String>,
+    /// Since when the EHR is archived, whole or in part, when it is.
+    pub archived_at: Option<String>,
 }
 
 impl fmt::Debug for RecordSubject {
@@ -61,6 +63,7 @@ impl From<Patient> for RecordSubject {
             name: patient.name,
             birth_date: patient.birth_date,
             sex: patient.sex,
+            archived_at: patient.archived_at,
         }
     }
 }

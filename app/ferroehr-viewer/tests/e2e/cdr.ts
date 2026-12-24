@@ -12,7 +12,8 @@ import { roleReply } from './roles.ts';
 import { readdirSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 
-import { answered, json, type Answer, type Asked, type Filed, type Reply } from './answer.ts';
+import { answered, json, problem, type Answer, type Asked, type Filed, type Reply } from './answer.ts';
+import { serves } from '../served/served.ts';
 
 /** Where the CDR listens; the viewer's `[cdr]` names the same root. */
 const BASE = 'http://127.0.0.1:18080';
@@ -35,9 +36,9 @@ for (const file of readdirSync(pages).filter((name) => name.endsWith('.cdr.ts'))
 }
 
 /**
- * The CDR account a Basic request names, or none. Two invented accounts draw the overview's other
- * states: `synthetic-empty` reads a CDR that holds nothing, and `synthetic-refused` has every read
- * but the sign-in check refused.
+ * The CDR account a Basic request names, or none. Three invented accounts draw other states:
+ * `synthetic-empty` reads a CDR that holds nothing, `synthetic-refused` has every read but the
+ * sign-in check refused, and `synthetic-no-role` lacks the site's admin role.
  */
 function account(request: IncomingMessage): string | null {
     const header = request.headers.authorization ?? '';
@@ -84,12 +85,25 @@ async function asked(request: IncomingMessage, url: URL): Promise<Asked> {
     };
 }
 
+/** The reads that need the CDR's admin role. */
+const ADMIN_READS = new Set(['extensions/v1/admin/access-log', 'extensions/v1/admin/retention/policy']);
+
 /** What `who` is answered whatever it asks, or null for an account that reads the invented CDR. */
 function accountReply(who: string | null, one: Asked): Reply | null {
     // The sandbox band stands on every page of either account, and counts from this document.
     if (one.below === '/management/status') return null;
     if (`${one.method} ${one.below}` === SIGN_IN_CHECK) return null;
     if (who === 'synthetic-refused') return json({ message: 'the stub CDR refuses this account' }, 503);
+    if (who === 'synthetic-no-role' && ADMIN_READS.has(one.below)) {
+        return problem({
+            type: 'about:blank',
+            title: 'Forbidden',
+            status: 403,
+            detail: "operation requires the 'Records administrator' role",
+            required_role: 'Records administrator',
+            roles: ['CLINICIAN'],
+        });
+    }
     // An empty CDR holds no record; its status and its management surface answer as any other's.
     if (who !== 'synthetic-empty' || one.below === 'status' || one.below.startsWith('/')) return null;
     if (one.aql) return json({ columns: [{ name: 'count' }], rows: [[0]] });
@@ -127,6 +141,9 @@ async function reply(request: IncomingMessage): Promise<Reply> {
     const url = new URL(request.url ?? '/', BASE);
     if (request.method === 'GET' && url.pathname === '/up') return { status: 204 };
     const one = await asked(request, url);
+    if (!serves(one.method, one.below)) {
+        return json({ message: `the CDR serves no ${one.method} ${one.below}` }, 500);
+    }
     return (
         accountReply(account(request), one) ??
         roleReply(account(request), one) ??

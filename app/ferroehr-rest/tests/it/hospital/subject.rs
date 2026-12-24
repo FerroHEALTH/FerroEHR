@@ -97,3 +97,33 @@ async fn who_may_not_read_the_record_learns_no_name() {
         assert_eq!(about.json().get("name"), None::<&Value>, "{caller}");
     }
 }
+
+/// Since when Eva's record is archived reads the same for each caller who may
+/// read it, and a refused one does not learn that it is (#8224).
+#[tokio::test]
+async fn who_may_read_the_record_learns_that_it_is_archived() {
+    let world = Box::pin(world()).await;
+    let archive = format!("{EXT}/admin/archive/ehrs");
+    let named = json!({ "ehr_ids": [world.ehr] });
+    let moved = call(&world.app, "hans", "POST", &archive, None, Some(&named)).await;
+    assert_eq!(moved.status, StatusCode::NO_CONTENT, "{}", moved.body);
+
+    let route = format!("{EXT}/ehr/{}/subject", world.ehr);
+    let clinician = read(&world, "jansen", &route).await;
+    assert_eq!(clinician.status, StatusCode::OK, "{}", clinician.body);
+    let since = clinician.json()["archived_at"].clone();
+    assert!(since.is_string(), "{}", clinician.body);
+    let patient = format!("eva:{}", world.ehr);
+    let own = call(&world.app, &patient, "GET", &route, None, None).await;
+    assert_eq!(own.status, StatusCode::OK, "{}", own.body);
+    assert_eq!(own.json()["archived_at"], since, "{}", own.body);
+    for caller in ["bakker", "gina"] {
+        let refused = read(&world, caller, &route).await;
+        assert_ne!(refused.status, StatusCode::OK, "{caller}: {}", refused.body);
+        assert!(
+            !refused.body.contains("archived"),
+            "{caller}: {}",
+            refused.body
+        );
+    }
+}

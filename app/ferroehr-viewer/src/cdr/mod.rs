@@ -17,6 +17,7 @@ pub mod access_settings;
 pub mod archetypes;
 pub mod archive;
 pub mod audit;
+pub mod audit_delivery;
 pub mod audit_record;
 pub mod caller;
 pub mod care;
@@ -46,6 +47,7 @@ pub mod party_name;
 pub mod party_relate;
 pub mod party_write;
 pub mod patients;
+pub mod policy_registers;
 pub mod purpose;
 pub mod query;
 pub mod reach;
@@ -302,6 +304,17 @@ impl std::fmt::Display for Failure {
     }
 }
 
+/// The role an operation the CDR refused needs, and the user's own.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NeededRole {
+    /// The role, as the site names it.
+    #[serde(rename(serialize = "role", deserialize = "required_role"))]
+    pub role: String,
+    /// The user's roles, which the CDR holds in upper case.
+    #[serde(rename(serialize = "held", deserialize = "roles"))]
+    pub held: Vec<String>,
+}
+
 /// The most characters of the CDR's own words a refused form carries back,
 /// which [`CdrError::said`] states as a number.
 const SAID: usize = 600;
@@ -324,15 +337,7 @@ impl CdrError {
         struct Refused {
             refusal: String,
         }
-        let body = match self {
-            Self::Status { body, .. }
-            | Self::Call {
-                source: ClientError::Forbidden { body, .. },
-            } => body,
-            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => {
-                return None;
-            }
-        };
+        let body = self.body()?;
         // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without one is
         // a refusal the CDR gave no code for.
         if let Ok(refused) = serde_json::from_slice::<Refused>(body.raw()) {
@@ -354,6 +359,29 @@ impl CdrError {
         };
         body.problem()
             .is_some_and(|problem| problem.problem_type().ends_with(slug))
+    }
+
+    /// The role the refused operation needs and the user's own roles, `None`
+    /// when the CDR names neither: a refusal for another cause, or a request
+    /// that did not carry `Prefer: return=representation`.
+    #[must_use]
+    pub fn needed_role(&self) -> Option<NeededRole> {
+        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without both is
+        // a refusal for another cause than a role.
+        serde_json::from_slice(self.body()?.raw()).ok()
+    }
+
+    /// The body of the CDR's refusal, `None` for a failure without one.
+    fn body(&self) -> Option<&ErrorBody> {
+        match self {
+            Self::Status { body, .. }
+            | Self::Call {
+                source: ClientError::Forbidden { body, .. },
+            } => Some(body),
+            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => {
+                None
+            }
+        }
     }
 
     /// Whether the CDR refused the content sent to it for the node at `path`,
@@ -643,6 +671,17 @@ impl Cdr {
         }
         answer
     }
+}
+
+/// `request`, asking for the details of a refusal: the role an operation
+/// needs and the user's own ([`CdrError::needed_role`]).
+fn detailed(mut request: Request) -> Result<Request, CdrError> {
+    // NOTE: ITS-REST 1.1.0 overview Requests_and_responses.md: a service adds its error details
+    // to the answer of a request with this preference.
+    request
+        .header("Prefer", "return=representation")
+        .map_err(|source: ClientError| CdrError::Call { source })?;
+    Ok(request)
 }
 
 /// `answer` when the CDR answered `expected`, else its status as a refusal.

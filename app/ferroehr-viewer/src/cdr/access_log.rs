@@ -11,6 +11,8 @@
 //! the package's own `ACCESS_LOG_RECORD` in its ITS-JSON form, and every read
 //! of either resource is itself recorded in the log.
 
+use std::collections::BTreeSet;
+
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{Request, path_segment};
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
@@ -38,6 +40,18 @@ pub struct WholeLog {
     pub entries: Vec<Box<RawValue>>,
 }
 
+/// The uid of a record (`ACCESS_LOG_RECORD.uid`).
+#[derive(Deserialize)]
+struct Identified {
+    uid: Uid,
+}
+
+/// A `HIER_OBJECT_ID` as its value.
+#[derive(Deserialize)]
+struct Uid {
+    value: String,
+}
+
 impl std::fmt::Debug for WholeLog {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("WholeLog")
@@ -56,38 +70,48 @@ pub struct Span {
 }
 
 impl Cdr {
-    /// Reads every record of the record's access log up to `to`, the subject's
-    /// own reads of their log among them, page after page of
+    /// Reads every record of the record's access log, the subject's own reads of
+    /// their log among them, page after page of
     /// `GET {extensions}ehr/{ehr_id}/access_log`.
     ///
-    /// Each page is a read the log records too, so every page ends at `to`:
-    /// without it the records would shift from one page to the next.
+    /// The log grows while it is read, by each of these reads as well. It is
+    /// answered newest first, so a new record moves the older ones down: a page
+    /// can repeat records of the page before and never skips one. A repeated
+    /// record is left out by its uid, and no clock decides where the log ends.
     ///
     /// # Errors
-    /// The errors of [`Cdr::access_log_page`], of the first page that fails.
+    /// The errors of [`Cdr::access_log_page`], of the first page that fails, and
+    /// [`CdrError::Shape`] for a record without a uid.
     pub async fn access_log_whole(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
-        to: &str,
     ) -> Result<WholeLog, CdrError> {
         let mut whole = WholeLog::default();
+        let mut held = BTreeSet::new();
+        let mut offset = 0;
         loop {
             let mut request = Request::new(Method::GET, format!("/ehr/{ehr_id}/access_log"));
-            request.query("to", to);
             request.query("include_self", true);
-            request.query("offset", whole.entries.len());
+            request.query("offset", offset);
             request.query("fetch", PAGE_ROWS);
             let page: WholeLog = self
                 .answer(&self.extensions, request, credential, StatusCode::OK)
                 .await?
                 .json()
                 .map_err(|source| CdrError::Call { source })?;
-            let last = page.entries.len() < usize::from(PAGE_ROWS);
-            whole.entries.extend(page.entries);
-            if last {
+            let read = page.entries.len();
+            for entry in page.entries {
+                let Identified { uid } =
+                    serde_json::from_str(entry.get()).map_err(|_unnamed| CdrError::Shape)?;
+                if held.insert(uid.value) {
+                    whole.entries.push(entry);
+                }
+            }
+            if read < usize::from(PAGE_ROWS) {
                 return Ok(whole);
             }
+            offset += read;
         }
     }
 

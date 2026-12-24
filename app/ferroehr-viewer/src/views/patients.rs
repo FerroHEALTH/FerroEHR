@@ -31,6 +31,8 @@ pub struct Row {
     pub compositions: u64,
     /// The last commit to one of them.
     pub last_committed: Option<String>,
+    /// Whether the subject's `PERSON` is archived.
+    pub person_archived: bool,
 }
 
 impl fmt::Debug for Row {
@@ -46,6 +48,7 @@ impl From<Patient> for Row {
         Self {
             compositions: patient.compositions,
             last_committed: patient.last_committed.clone(),
+            person_archived: patient.person_archived_at.is_some(),
             head: Head::from(RecordSubject::from(patient)),
         }
     }
@@ -71,6 +74,9 @@ pub struct Head {
     pub queryable: bool,
     /// The current `EHR_STATUS.is_modifiable`.
     pub modifiable: bool,
+    /// Since when the record is archived, whole or in part. The lists of an
+    /// archived record leave its archived content out, whatever they show.
+    pub archived_at: Option<String>,
 }
 
 impl fmt::Debug for Head {
@@ -94,6 +100,7 @@ impl From<RecordSubject> for Head {
             namespace: about.subject_namespace,
             queryable: about.is_queryable,
             modifiable: about.is_modifiable,
+            archived_at: about.archived_at,
         }
     }
 }
@@ -143,11 +150,17 @@ pub struct Patients {
     pub now: String,
 }
 
-/// The filters of the list the canvas draws (`EHR-FindPatient`): a status that
-/// needs attention, a commit in the last two days and more than 100
-/// compositions. No specification governs them: our own design.
+/// The filters of the list.
+///
+/// The canvas draws three (`EHR-FindPatient`): a status that needs attention, a
+/// commit in the last two days and more than 100 compositions. The fourth
+/// leaves archived records out. No specification governs them: our own design.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a filter of its own, on or off in any combination"
+)]
 pub struct Narrowing {
     /// Only EHRs whose status is not queryable or not modifiable.
     pub attention: bool,
@@ -155,6 +168,8 @@ pub struct Narrowing {
     pub recent: bool,
     /// Only EHRs holding more than 100 compositions.
     pub large: bool,
+    /// Only EHRs, and in a search only patients, that are not archived.
+    pub unarchived: bool,
 }
 
 impl Narrowing {
@@ -166,6 +181,7 @@ impl Narrowing {
             .recent
             .then(|| (now - jiff::SignedDuration::from_hours(48)).to_string());
         query.compositions_over = self.large.then_some(100);
+        query.not_archived = self.unarchived;
         query
     }
 }
@@ -343,9 +359,11 @@ mod tests {
             attention: true,
             recent: true,
             large: true,
+            unarchived: true,
         }
         .apply(PatientQuery::default(), now);
         assert!(query.needs_attention);
+        assert!(query.not_archived);
         assert_eq!(
             query.committed_since.as_deref(),
             Some("2026-12-16T10:00:00Z")

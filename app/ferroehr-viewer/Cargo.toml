@@ -73,7 +73,7 @@ jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 futures.workspace = true
 reqwest.workspace = true
 serde.workspace = true
-# An exported access log keeps each entry as the CDR wrote it (`raw_value`).
+# Kept as the CDR wrote it (`raw_value`): a register's document and an exported access log.
 serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

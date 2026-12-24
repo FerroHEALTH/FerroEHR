@@ -191,11 +191,7 @@ pub async fn export(
     Signed(credential): Signed,
     Valid(input): Valid<ExportInput>,
 ) -> Response {
-    let now = Timestamp::now();
-    let whole = match cdr
-        .access_log_whole(&credential, input.ehr_id, &now.to_string())
-        .await
-    {
+    let whole = match cdr.access_log_whole(&credential, input.ehr_id).await {
         Ok(whole) => whole,
         Err(error) => {
             let failure = error.failure();
@@ -205,7 +201,7 @@ pub async fn export(
     };
     let disposition = format!(
         "attachment; filename=\"access-log-{}.json\"",
-        now.strftime("%Y-%m-%d")
+        Timestamp::now().strftime("%Y-%m-%d")
     );
     (
         [(http::header::CONTENT_DISPOSITION, disposition)],

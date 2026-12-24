@@ -28,10 +28,17 @@ export type PatientRow = {
     namespace: string | null;
     queryable: boolean;
     modifiable: boolean;
+    /** Since when the record is archived, whole or in part; its lists leave its archived content out. */
+    archivedAt: string | null;
 };
 
 /** One EHR of the patient list (`views::patients::Row`). */
-export type ListedPatient = PatientRow & { compositions: number; lastCommitted: string | null };
+export type ListedPatient = PatientRow & {
+    compositions: number;
+    lastCommitted: string | null;
+    /** Whether the subject's `PERSON` is archived. */
+    personArchived: boolean;
+};
 
 /** One composition of a record's list (`views::compositions::Row`). */
 export type CompositionRow = {
@@ -371,6 +378,8 @@ export type FormField = {
     goes?: string[];
     /** The stored value and why the form does not write the field. */
     locked?: { reason: 'kind' | 'otherKind' | 'unlisted' | 'part' | 'place' | 'twin'; texts: string[] };
+    /** The stored value the template does not allow, by the input that holds it: the field stays open. */
+    unlisted?: { key: string; value: string; label: string };
     /** The keys of the fields for the other kinds of value its element may hold. */
     otherKinds?: string[];
     /** Whether the stored value cannot be cleared. */

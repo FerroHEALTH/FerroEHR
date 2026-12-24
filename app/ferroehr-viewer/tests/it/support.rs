@@ -356,6 +356,7 @@ impl Viewer {
         cdr: MockServer,
         away: Option<Away>,
     ) -> Result<Self, Box<dyn Error>> {
+        crate::served::guard(&cdr).await?;
         // NOTE: RM 1.2.0 EHR_STATUS.is_queryable and ITS-REST 1.1.0 docs/query/Request.md: a CDR
         // reads a query that names no EHR as one over the population, so a stub that answered it
         // would hide a record drawn as empty.
@@ -612,6 +613,23 @@ pub(crate) fn refusal(code: &str) -> impl wiremock::Respond + use<> {
     );
     let unnamed =
         format!(r#"{{"type":"about:blank","title":"Forbidden","status":403,"detail":"{code}"}}"#);
+    preferring(named, unnamed)
+}
+
+/// The CDR's `403` for want of the role `required` to a user with `roles`,
+/// which it names only to a request that prefers the representation.
+pub(crate) fn role_refusal(required: &str, roles: &str) -> impl wiremock::Respond + use<> {
+    preferring(
+        format!(
+            r#"{{"type":"about:blank","title":"Forbidden","status":403,"required_role":"{required}","roles":{roles}}}"#
+        ),
+        String::from(r#"{"type":"about:blank","title":"Forbidden","status":403}"#),
+    )
+}
+
+/// A `403` with the body `named` to a request that prefers the
+/// representation and `unnamed` to any other.
+fn preferring(named: String, unnamed: String) -> impl wiremock::Respond {
     move |request: &wiremock::Request| {
         let prefers = request
             .headers

@@ -36,6 +36,8 @@ mod archive;
 #[cfg(test)]
 mod audit;
 #[cfg(test)]
+mod audit_delivery;
+#[cfg(test)]
 mod audit_record;
 #[cfg(test)]
 mod build;
@@ -63,6 +65,7 @@ mod contributions;
 mod dashboard;
 #[cfg(test)]
 mod directory;
+#[cfg(test)]
 mod edited;
 #[cfg(test)]
 mod ehrs;
@@ -78,6 +81,8 @@ mod identity;
 mod justified;
 #[cfg(test)]
 mod launch;
+#[cfg(test)]
+mod lines;
 #[cfg(test)]
 mod log;
 #[cfg(test)]
@@ -99,6 +104,8 @@ mod party_relationship;
 #[cfg(test)]
 mod patients;
 #[cfg(test)]
+mod policy_registers;
+#[cfg(test)]
 mod preferences;
 #[cfg(test)]
 mod privacy;
@@ -119,6 +126,8 @@ mod repository;
 mod retention;
 #[cfg(test)]
 mod sandbox;
+#[cfg(test)]
+mod served;
 #[cfg(test)]
 mod server;
 #[cfg(test)]

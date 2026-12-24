@@ -16,7 +16,9 @@
 //! `PERSON` is under a restriction of processing (GDPR Art. 18), with nothing
 //! that tells the two apart. The answer holds no count and no commit time,
 //! since either could tell of data a restriction hides (Regulation (EU)
-//! 2025/327, EHDS, Art. 8). No openEHR spec governs this read: our own design.
+//! 2025/327, EHDS, Art. 8). It says since when the EHR is archived, which is
+//! the same for every reader and names nothing of what was archived (#8224). No
+//! openEHR spec governs this read: our own design.
 
 use std::fmt;
 
@@ -27,6 +29,7 @@ use crate::service::FerroEhrService;
 use crate::service::ehr::object::EhrObject;
 use crate::service::ehr::status::SubjectColumns;
 use crate::storage::access_projection::EhrSubject;
+use crate::storage::ehr_repo::archived_at;
 
 /// Whom a record is about, and whether it is queryable and modifiable.
 #[derive(Clone, PartialEq, Eq)]
@@ -41,6 +44,8 @@ pub struct RecordSubject {
     pub person: Option<VoId>,
     /// The subject's card; empty without a `PERSON` of the patient template.
     pub card: PatientCard,
+    /// Since when the EHR is archived, whole or in part, when it is.
+    pub archived_at: Option<jiff::Timestamp>,
 }
 
 impl fmt::Debug for RecordSubject {
@@ -51,6 +56,7 @@ impl fmt::Debug for RecordSubject {
             .field("subject", &self.subject.is_some())
             .field("person", &self.person.is_some())
             .field("card", &self.card)
+            .field("archived_at", &self.archived_at)
             .finish()
     }
 }
@@ -71,7 +77,7 @@ impl FerroEhrService {
             .iter()
             .map(|subject| (ehr_id, subject.clone()))
             .collect();
-        let (person, card) = self
+        let (person, card, _) = self
             .subject_persons(&subjects)
             .await?
             .remove(&ehr_id)
@@ -82,6 +88,7 @@ impl FerroEhrService {
             subject,
             person,
             card,
+            archived_at: archived_at(&self.pool, ehr_id).await?,
         })
     }
 }

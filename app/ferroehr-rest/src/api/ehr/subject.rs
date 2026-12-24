@@ -79,6 +79,9 @@ struct Answer {
     /// The subject's sex.
     #[serde(skip_serializing_if = "Option::is_none")]
     sex: Option<String>,
+    /// Since when the EHR is archived, whole or in part.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    archived_at: Option<String>,
 }
 
 guarded_handler! {
@@ -95,7 +98,10 @@ guarded_handler! {
                                           `name`, `birth_date` and `sex` of the subject's \
                                           `PERSON` at the `[authz.party_binding.patient]` \
                                           paths. A subject this server shows no such \
-                                          `PERSON` for carries none of the three.",
+                                          `PERSON` for carries none of the three. \
+                                          `archived_at` says since when the EHR is \
+                                          archived, whole or in part, and is absent when \
+                                          it is not; AQL answers none of what is archived.",
              body = serde_json::Value,
              example = json!({ "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
                  "is_queryable": true, "is_modifiable": true,
@@ -138,5 +144,6 @@ fn answer(ehr_id: uuid::Uuid, about: RecordSubject) -> Answer {
         name: about.card.name,
         birth_date: about.card.birth_date,
         sex: about.card.sex,
+        archived_at: about.archived_at.map(|at| at.to_string()),
     }
 }

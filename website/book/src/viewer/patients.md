@@ -18,7 +18,8 @@ Each row shows:
 - **Compositions and Last commit:** the compositions the EHR holds and when
   one was last committed.
 - **Status:** *Queryable*, or *Not queryable*, *Not modifiable* or both as the
-  current `EHR_STATUS` says.
+  current `EHR_STATUS` says. *Archived* stands beside it for an archived EHR,
+  and *Person archived* for a patient whose person is archived.
 
 The search box takes a part of a name, a date of birth (`1980-01-31` or
 `31-01-1980`), a whole subject id or an EHR id, alone or together. The
@@ -34,10 +35,11 @@ it never tells whether this search met one. A patient you do not find can still
 have a record, so ask before you make a new EHR.
 
 Three filters above the list narrow it: **Status** to *Needs attention*
-(an EHR that is not queryable or not modifiable), **Last commit** to the
+(an EHR that is not queryable or not modifiable) or *Not archived*, **Last commit** to the
 *Last 2 days* and **Compositions** to *Over 100*. They travel in the same
 `POST` body as a search and combine with it. **View** hides or shows the
-columns past the name, all shown at first.
+columns past the name, all shown at first. *Not archived* leaves out the
+archived EHRs, and in a search the patients whose person is archived as well.
 
 The list is the CDR's `POST {extensions}/admin/patient-list`, read with your
 own credential, so it needs the CDR's admin API (`api.admin`) and, with
@@ -473,9 +475,19 @@ fields you change put into it:
   contribution do the same.
 - A value the form cannot carry is shown without a control, with the reason.
   That holds for multimedia, an interval, a duration with a fraction or below
-  zero, a value outside the template's list, and an ordinal or a scale whose
-  template does not number its values. The second of two fields the template has
+  zero, and an ordinal or a scale whose template does not number its values. The second of two fields the template has
   twice is locked as well, since a stored value does not say which one it is.
+- A stored value can be one its template does not allow, such as a code outside
+  the list or of another terminology. The field shows it, says so, and takes a
+  listed value or none. The form never replaces it by itself. The CDR judges the
+  whole composition, so it can refuse a save that leaves such a value, and the
+  form then names the field.
+- A new entry needs what only you can state: the narrative of an instruction,
+  the state of an action, the width of an interval event. The form names the
+  field that is missing.
+- A version that is no draft states the `archetype_details` of each entry. A
+  draft may lack them, and no field asks for them: they follow from the
+  entry's archetype.
 - The form draws the first of what repeats. When an item holds more stored
   values than the form shows, it says how many. They stay as they are.
 - A version the form cannot read entry by entry is not opened for an edit.
@@ -775,7 +787,7 @@ else changed meanwhile is refused and nothing is overwritten.
   (`DELETE {extensions}/care_relationship/{uid}`). The CDR keeps its earlier
   versions.
 
-## Export and restore
+## Export and archive
 
 **Export as EHR Extract** in the header's More menu saves the record as one
 JSON file: a canonical `EXTRACT` with every versioned object of the EHR,
@@ -785,13 +797,18 @@ portability (GDPR Art. 15(3) and Art. 20; EHDS Regulation (EU) 2025/327
 Art. 3). The file opens in **Import an EHR Extract** on another FerroEHR. A
 refusal shows the CDR's status on the record.
 
-An EHR can be archived through the CDR's API
-([Archiving](../operations-admin-apis.md#archiving)). AQL does not read
-archived content, and the lists of a record are AQL, so **the lists of an
-archived record are empty, and no page says why**. The viewer therefore does not
-archive a record. **Restore from archive…** in the More menu brings an archived
-one back after a confirmation (`POST /admin/archive/ehrs/restore`). It needs the
-CDR's admin role and changes nothing on a record that is not archived.
+**Archive…** moves the EHR to the CDR's archival storage after a confirmation
+(`POST /admin/archive/ehrs`), and **Restore from archive…** brings it back
+(`POST /admin/archive/ehrs/restore`). Both need the CDR's admin role. The menu
+offers the one that applies.
+
+The lists of a record are AQL, and AQL does not read archived content
+([Archiving](../operations-admin-apis.md#archiving)). So **every page of an
+archived record says that it is archived and since when**, and an empty list
+says that archived content is not shown. A write to an archived record brings
+part of it back. The notice then stays until the record is restored, because
+its lists look complete and are not. Everyone who may read the record sees the
+notice, with no administrator's role.
 
 ## Access log
 

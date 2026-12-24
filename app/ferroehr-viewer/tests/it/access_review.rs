@@ -15,7 +15,7 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{body_partial_json, method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, carried, fixture};
+use crate::support::{SESSION_COOKIE, Viewer, carried, fixture, role_refusal};
 
 /// The review's route.
 const REVIEW: &str = "/ferroehr/rest/extensions/v1/admin/access-log";
@@ -474,4 +474,28 @@ async fn neither_act_is_open_to_a_visitor() {
     for route in ["/access-log/checkpoint", "/access-log/erase"] {
         viewer.app.post(route).await.assert_redirect_to("/sign-in");
     }
+}
+
+#[tokio::test]
+async fn a_review_that_needs_a_role_names_it_and_the_users_own() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    Mock::given(method("GET"))
+        .and(path(REVIEW))
+        .respond_with(role_refusal("Beheerder", r#"["CLINICIAN"]"#))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get("/access-log")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_forbidden();
+    page.assert_inertia()
+        .component("Error")
+        .equals("error.status", 403)
+        .equals("needed.role", "Beheerder")
+        .equals("needed.held.0", "CLINICIAN");
 }

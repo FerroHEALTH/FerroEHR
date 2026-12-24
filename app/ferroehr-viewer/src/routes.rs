@@ -46,6 +46,7 @@ pub fn web(route: &mut Router) {
         handlers::archetypes::routes(route);
         handlers::archive::routes(route);
         handlers::audit::routes(route);
+        handlers::audit_delivery::routes(route);
         handlers::audit_record::routes(route);
         handlers::build::routes(route);
         handlers::care::routes(route);
@@ -76,6 +77,7 @@ pub fn web(route: &mut Router) {
         handlers::party_form::routes(route);
         handlers::party_relationship::routes(route);
         handlers::patients::routes(route);
+        handlers::policy_registers::routes(route);
         handlers::preferences::routes(route);
         handlers::record::routes(route);
         handlers::repository::routes(route);

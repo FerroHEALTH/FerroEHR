@@ -27,9 +27,9 @@ use openehr_rm::draft::access_control::terminology::{
 use serde::Serialize;
 
 use crate::cdr::{Cdr, CdrError, Credential};
-use crate::http::handlers::access_policy::admitted;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::http::no_access::admitted;
 use crate::views::access_policy::Policy;
 use crate::views::part::Part;
 use crate::views::policy_changes::{Change, changes};
@@ -250,7 +250,8 @@ fn form(
 /// # Errors
 /// A `403`, the no-access page, when the CDR refuses the user the policy.
 pub async fn edit(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Result<Page> {
-    let history = admitted(cdr.access_policy_history(&credential).await)?;
+    let history = cdr.access_policy_history(&credential).await;
+    admitted(&history)?;
     Ok(form(history, None))
 }
 

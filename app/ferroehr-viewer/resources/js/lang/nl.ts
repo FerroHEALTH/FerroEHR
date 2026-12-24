@@ -64,6 +64,7 @@ const shell: ShellWords = {
     notices: {
         bindingKeyChanged: 'De koppelsleutel is gewijzigd.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
+        ehrArchived: 'Het CDR heeft het EHR gearchiveerd.',
         ehrRestored: 'Het CDR heeft het EHR uit het archief teruggezet.',
         partyArchived: 'Het CDR heeft de partij gearchiveerd.',
         partyRestored: 'Het CDR heeft de partij uit zijn archief gehaald.',
@@ -153,7 +154,16 @@ const shell: ShellWords = {
         deleteType: 'Typ de eerste 8 tekens van het EHR-id:',
         deleteRole: 'Vraagt de admin-API en de ADMIN-rol van het CDR. De verwijdering staat in het auditspoor.',
         export: 'Exporteren als EHR Extract',
+        archive: 'Archiveren…',
         restore: 'Terugzetten uit archief…',
+        archiveTitle: 'Dit EHR archiveren?',
+        archiveLine:
+            'Het CDR verplaatst het EHR naar zijn archiefopslag. Het dossier gaat nog open en meldt dat het gearchiveerd is. De lijsten en elke zoekvraag laten de inhoud weg tot u het terugzet.',
+        archiveConfirm: 'EHR archiveren',
+        archived: 'Dit dossier is gearchiveerd sinds {since}',
+        archivedLine: 'De gearchiveerde inhoud staat in geen enkele lijst, dus een lijst kan leeg of onvolledig zijn.',
+        archivedAsk: 'Een beheerder van het CDR kan het terugzetten.',
+        archivedEmpty: 'Dit dossier is gearchiveerd. De inhoud wordt niet getoond.',
         restoreTitle: 'Dit EHR terugzetten?',
         restoreLine: 'Het CDR haalt het EHR terug uit zijn archiefopslag, zodat zoekvragen het weer vinden.',
         restoreConfirm: 'EHR terugzetten',
@@ -253,6 +263,8 @@ const shell: ShellWords = {
             twin: 'Het template heeft dit veld twee keer en een opgeslagen waarde zegt niet welke het is. Gebruik het eerste.',
         } as Record<string, string>,
         stays: 'Ze blijft zoals ze is.',
+        // A stored value the template does not allow, in a field that stays open.
+        unlisted: 'Het template staat de opgeslagen waarde {value} niet toe. Kies een andere, of laat het veld leeg.',
         more: {
             one: 'Nog {count} opgeslagen waarde staat hier niet. Ze blijft zoals ze is.',
             other: 'Nog {count} opgeslagen waarden staan hier niet. Ze blijven zoals ze zijn.',
@@ -314,6 +326,7 @@ const shell: ShellWords = {
             time: 'Vul een tijd in zoals 14:30.',
             dateTime: 'Vul een datum en tijd in zoals 2026-12-23T14:30.',
             choice: 'Kies een waarde uit de lijst.',
+            unlisted: 'Het CDR heeft de compositie niet opgeslagen. Het template staat deze waarde niet toe.',
             locked: 'Het formulier kan deze waarde niet schrijven.',
             required: 'Deze waarde kan niet leeg blijven.',
             taken: 'Een element heeft één soort waarde. Maak eerst de andere leeg.',
