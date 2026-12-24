@@ -244,8 +244,8 @@ identifier whose system is the clinical domain, `[pixm] assigning_authority`:
 the reference by which an EHR names its patient. Under
 `record.subject_index = "local"` there is no such domain, and the feed makes no `PERSON`. A patient
 announced without one gets none, so FerroEHR keeps a `PERSON` only for
-somebody registered for it. When a `PERSON` nobody else is bound to carries an
-announced identifier already, it takes the pseudonym and none is made. The new
+somebody registered for it. When a `PERSON` carries an announced
+identifier already, it takes the pseudonym and none is made. The new
 `PERSON` holds the pseudonym and the identifiers: name, date of birth and sex
 stay empty until somebody writes them. A pseudonym that another patient's
 `PERSON` declares is never moved, but by a merge and its revert.
