@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+use crate::stub::Stub;
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, carried};
 
 /// Where the CDR serves its own extensions.
@@ -173,7 +174,7 @@ async fn a_dump_with_no_location_is_refused_before_the_cdr() {
 
 #[tokio::test]
 async fn a_load_has_a_limit_of_its_own() {
-    let cdr = MockServer::start().await;
+    let cdr = Stub::from(MockServer::start().await);
     Mock::given(method("POST"))
         .and(path(format!("{EXTENSIONS}/admin/load")))
         .respond_with(
