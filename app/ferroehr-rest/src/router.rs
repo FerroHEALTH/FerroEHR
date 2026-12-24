@@ -158,12 +158,7 @@ pub(crate) async fn release_after_handler(
 /// request is recorded as a system-domain access, `/management/loggers` writes
 /// included.
 fn audited_management(state: AppState, authenticator: Arc<Authenticator>) -> Router {
-    management::router(ManagementState::from_app_state(
-        &state,
-        authenticator,
-        management_rbac(&state),
-    ))
-    .layer(from_fn_with_state(
+    management_routes(&state, authenticator).layer(from_fn_with_state(
         state,
         crate::system_log::middleware::middleware,
     ))
@@ -461,6 +456,7 @@ fn mount_public_surface(
                     authenticator: Arc::clone(authenticator),
                     rbac: management_rbac(state),
                     level,
+                    grants: Arc::clone(state.backend().grants()),
                 },
                 management::guard::access_middleware,
             )));
@@ -483,6 +479,18 @@ fn management_rbac(state: &AppState) -> ferroehr::config::authz::RbacConfig {
         })
 }
 
+/// The management endpoints, each refusal written for its request
+/// ([`problem::finish`]): on the main listener and on a port of their own
+/// alike.
+fn management_routes(state: &AppState, authenticator: Arc<Authenticator>) -> Router {
+    management::router(ManagementState::from_app_state(
+        state,
+        authenticator,
+        management_rbac(state),
+    ))
+    .layer(from_fn_with_state(FhirBase::default(), problem::finish))
+}
+
 /// Builds the standalone management application for separate-port mode, with
 /// a request timeout that fits the longest flamegraph window and its render.
 pub fn management_router(state: &AppState, authenticator: Arc<Authenticator>) -> Router {
@@ -491,12 +499,7 @@ pub fn management_router(state: &AppState, authenticator: Arc<Authenticator>) ->
         observability.health.clone(),
         observability.lifecycle.clone(),
     );
-    let routes = management::router(ManagementState::from_app_state(
-        state,
-        authenticator,
-        management_rbac(state),
-    ))
-    .layer(from_fn_with_state(FhirBase::default(), problem::finish));
+    let routes = management_routes(state, authenticator);
     let server = &state.config().server;
     let section = ServerSection {
         request_timeout: management::flamegraph::own_listener_timeout(

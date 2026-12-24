@@ -99,7 +99,9 @@ The integrity page at `/server/integrity` runs the CDR's storage sweep
 (`POST /admin/integrity/verify`) when you choose Verify now, over every stored
 version or one EHR's. The sweep compares each version's stored body with the
 rows the query engine reads, and the page shows the result, the counts, the
-time it took and each version whose two copies disagree.
+time it took and each version whose two copies disagree. A sweep that read no
+version, as for an EHR id the CDR does not hold, says that there was nothing
+to check.
 
 ## API and SMART
 

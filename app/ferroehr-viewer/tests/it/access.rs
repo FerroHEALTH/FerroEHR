@@ -258,10 +258,11 @@ async fn the_grants_read_each_role_its_performer_and_whether_it_is_in_force() {
         .equals("roles.value.rows.0.operations.1", "commit_composition")
         .equals("roles.value.rows.0.qualifiers.0.code", "scope")
         .equals("roles.value.rows.0.qualifiers.0.text", "ward4")
+        .equals("roles.value.rows.0.qualifiers.0.operation", ())
         .equals("roles.value.rows.0.validity.lower", "2019-01-01")
-        .equals("roles.value.rows.0.inForce", true)
+        .equals("roles.value.rows.0.standing", "inForce")
         .equals("roles.value.rows.4.name", "Locum physician")
-        .equals("roles.value.rows.4.inForce", false)
+        .equals("roles.value.rows.4.standing", "ended")
         .equals("unnamed", None::<u16>);
 }
 
@@ -278,6 +279,7 @@ async fn the_system_agents_read_their_client_and_the_providers_they_act_for() {
     page.assert_ok();
     page.assert_inertia()
         .has_count("agents.value.rows", 4)
+        .equals("linksCapped", false)
         .equals("agents.value.rows.0.name", "Laboratory interface")
         .equals("agents.value.rows.0.clientId", "svc-lab-interface")
         .equals("agents.value.rows.0.issuer", "https://smart.acme.example")
@@ -395,7 +397,7 @@ async fn a_role_reads_its_grants_its_performer_and_its_versions() {
         .has_count("role.value.grants", 2)
         .equals("role.value.grants.0.operation", "hold_scopes")
         .equals("role.value.grants.0.qualifiers.0.code", "scope")
-        .equals("role.value.grants.0.inForce", true)
+        .equals("role.value.grants.0.standing", "inForce")
         .equals("role.value.performer.name", "Ward 4 nursing team")
         .equals("role.value.history.value.versions", 2)
         .equals(

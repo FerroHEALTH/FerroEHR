@@ -23,6 +23,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use ferroehr::config::authz::AuthzConfig;
+use ferroehr::party_binding::BindingMapping;
 use ferroehr::system_log::config::AuditConfig;
 use ferroehr::system_log::sender::{AuditHandle, start};
 use ferroehr::system_log::store::AuditStore;
@@ -75,6 +76,11 @@ fn basic(name: &str) -> String {
 /// whose emergency justification for `ETREAT` names the medic, and the IPS
 /// template uploaded.
 pub(crate) async fn app() -> (testkit::TestDb, PgPool, Router) {
+    app_mapped(crate::party_binding_http::mapping()).await
+}
+
+/// [`app`] whose service binds logins by `mapping`.
+pub(crate) async fn app_mapped(mapping: BindingMapping) -> (testkit::TestDb, PgPool, Router) {
     let (db, pool) = common::migrated_pool().await;
     let audit = AuditConfig {
         purpose_codes: vec!["TREAT".to_owned(), "ETREAT".to_owned()],
@@ -85,6 +91,7 @@ pub(crate) async fn app() -> (testkit::TestDb, PgPool, Router) {
         .expect("the audit sender");
     let svc = Arc::new(
         common::binding_service(&pool)
+            .with_binding_mapping(mapping)
             .with_audit(sender)
             .with_audit_store(AuditStore::new(pool.clone())),
     );
@@ -375,6 +382,10 @@ async fn a_restricted_composition_reads_as_absent_until_lifted() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(status, unknown_status);
     assert_eq!(error_kind(&body), error_kind(&unknown_body));
+    for member in ["required_role", "roles"] {
+        let told: Value = serde_json::from_str(&body).expect("an error body");
+        assert!(told.get(member).is_none(), "{member} is told: {body}");
+    }
     assert!(!body.to_lowercase().contains("restrict"), "{body}");
     for path in [
         format!("{BASE}/ehr/{ehr}/versioned_composition/{hidden}"),

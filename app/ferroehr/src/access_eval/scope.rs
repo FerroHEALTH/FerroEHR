@@ -121,7 +121,7 @@ pub struct CategoryMatch {
 
 impl CategoryMatch {
     /// Whether `object` is of the category.
-    fn holds(&self, object: &Object<'_>) -> bool {
+    pub(crate) fn holds(&self, object: &Object<'_>) -> bool {
         let template = object.template.map(str::to_lowercase);
         if let Some(template) = &template {
             if self.templates.contains(template) {
@@ -694,12 +694,7 @@ impl Scopes {
     pub fn priority(&self) -> Pred {
         let categories = ehds_logging::category::Category::PRIORITY
             .iter()
-            .map(|category| {
-                self.categories.category(&ForeignCode {
-                    terminology: category.system().to_owned(),
-                    code: category.code().to_owned(),
-                })
-            })
+            .map(|category| self.categories.held_by(category))
             .collect();
         Pred::Data(
             Arc::new(DataMatch {

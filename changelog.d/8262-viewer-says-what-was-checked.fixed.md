@@ -1,0 +1,6 @@
+- **The viewer says only what the CDR checked, read or counted.**
+  - The import check shows *Not checked* for each check the CDR did not make, where a refused extract used to pass them, and counts composition versions.
+  - An integrity check that read no version, as for an EHR id the CDR does not hold, no longer says *Passed*.
+  - Roles and grants tells a grant that has yet to begin from one that has ended, names every party of its lists, writes a condition with the one operation it limits, and gives no count for a list that did not read.
+  - A contribution is not committed while a change is open and not staged, and the EHR status form refuses an emptied subject namespace.
+  - A quantity's units each show their own range, the counts of compositions say they cover those you may read, a quantile past the histogram's last bound reads as more than it, the health page tells a refusal from silence, and the preferences say when the purposes of use did not read.

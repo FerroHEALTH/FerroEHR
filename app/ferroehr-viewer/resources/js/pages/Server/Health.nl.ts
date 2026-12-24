@@ -10,7 +10,10 @@ export const serverHealth: typeof en.serverHealth = {
     checkAgain: 'Opnieuw controleren',
     liveness: 'Bereikbaarheid',
     answers: 'Het CDR antwoordt',
+    down: 'Het CDR meldt dat het niet werkt',
     silent: 'Het CDR antwoordt niet',
+    refuses: 'Het CDR antwoordt {status}',
+    unreadable: 'Het antwoord is niet te lezen',
     ready: 'Gereed',
     notReady: 'Niet gereed',
     passing: (up: number, degraded: number, of: number) =>
