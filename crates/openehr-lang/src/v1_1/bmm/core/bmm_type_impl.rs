@@ -121,7 +121,7 @@ pub(in crate::v1_1) fn split_type(a_type_name: &str) -> (&str, Vec<&str>) {
 }
 
 /// Splits a generic parameter list on its TOP-LEVEL separators, so a nested
-/// generic parameter stays one item.
+/// generic parameter stays one item and an empty one stays an empty item.
 fn split_generic_parameters(inner: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut depth = 0usize;
@@ -142,7 +142,6 @@ fn split_generic_parameters(inner: &str) -> Vec<&str> {
     if let Some(part) = inner.get(start..) {
         out.push(part.trim());
     }
-    out.retain(|part| !part.is_empty());
     out
 }
 

@@ -53,6 +53,14 @@ use openehr_base::containers::present;
 /// use everywhere else, so it is what this surface accepts.
 const PROPERTY_PATH_DELIMITER: char = '/';
 
+/// The root and generic parameters of a type name, less an empty LAST
+/// parameter: `Interval<>` names none, and `Interval<,Time>` names two.
+fn root_and_parameters(a_type_name: &str) -> (&str, Vec<&str>) {
+    let (root, mut parameters) = split_type(a_type_name);
+    parameters.pop_if(|last| last.is_empty());
+    (root, parameters)
+}
+
 /// Whether `a_type_name` is an OPEN generic parameter name rather than a class
 /// name: `BMM_GENERIC_PARAMETER` invariant `Inv_generic_name`
 /// (`org.openehr.lang.bmm.bmm_generic_parameter.adoc` §Invariants) pins the
@@ -324,8 +332,8 @@ impl BmmModel {
     /// (`org.openehr.lang.bmm3.bmm_generic_class.adoc` §Functions), else `Any`.
     #[must_use]
     pub fn type_conforms_to(&self, a_desc_type: &str, an_anc_type: &str) -> bool {
-        let (descendant_root, descendant_parameters) = split_type(a_desc_type);
-        let (ancestor_root, ancestor_parameters) = split_type(an_anc_type);
+        let (descendant_root, descendant_parameters) = root_and_parameters(a_desc_type);
+        let (ancestor_root, ancestor_parameters) = root_and_parameters(an_anc_type);
         if !self.base_class_conforms_to(descendant_root, ancestor_root) {
             return false;
         }
