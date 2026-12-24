@@ -38,7 +38,8 @@ import { useViewerMessages } from '@/lang';
 import { readCareRoles } from '@/lib/care';
 import { fill } from '@/lib/format';
 import { membershipHref, partyHref } from '@/lib/party';
-import { savedBound, useCalendarDay } from '@/lib/period';
+import { savedBound } from '@/lib/period';
+import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
 import type { CareRole, Part, Revision } from '@/types/view';
 
@@ -84,7 +85,7 @@ function ChangeForm({
     onClose,
 }: Readonly<{ href: string; membership: MembershipDetail; offered: OfferedRoles; onClose: () => void }>) {
     const t = useViewerMessages().membership;
-    const date = useCalendarDay();
+    const { day: written } = useRecorded();
     const [role, setRole] = useState<CareRole | null>(storedRole(membership));
     const form = useForm({
         version: membership.version ?? '',
@@ -101,7 +102,7 @@ function ChangeForm({
     };
     // A bound that is a year or a month is no day the field can hold, so the page says it stays.
     const kept = (stored: string | null, day: string | null) =>
-        stored !== null && day === null ? fill(t.kept, { value: date(stored) }) : undefined;
+        stored !== null && day === null ? fill(t.kept, { value: written(stored) }) : undefined;
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.put(href, { preserveScroll: true, onSuccess: onClose });
@@ -193,7 +194,7 @@ function EndLink({ end }: Readonly<{ end: End }>) {
 /** The membership as it stands, with the sheet that changes it and the confirmation that ends it. */
 function Membership({ uid, membership }: Readonly<{ uid: string; membership: MembershipDetail }>) {
     const t = useViewerMessages().membership;
-    const date = useCalendarDay();
+    const { day: written } = useRecorded();
     const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
     const [asked, setAsked] = useState<'change' | 'end' | null>(null);
     const [processing, setProcessing] = useState(false);
@@ -201,10 +202,10 @@ function Membership({ uid, membership }: Readonly<{ uid: string; membership: Mem
     const href = membershipHref(uid);
     const { member, team, role, state, provisioned } = membership;
     const names = { member: member.name ?? t.unnamed, team: team.name ?? t.unnamed };
-    const until = membership.until === null ? t.open : date(membership.until);
+    const until = membership.until === null ? t.open : written(membership.until);
     // A membership an identity provider keeps has no days at all (RFC 7643 names none).
     const undated = membership.until === null ? t.spanless : fill(t.spanTo, { until });
-    const period = membership.from === null ? undated : fill(t.span, { from: date(membership.from), until });
+    const period = membership.from === null ? undated : fill(t.span, { from: written(membership.from), until });
     const failed = errors?.version ? t.stale : errors?.owner ? t.owned : errors?.end ? t.notBegun : null;
     const change = () => {
         setAsked('change');

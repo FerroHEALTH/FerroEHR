@@ -3,6 +3,8 @@
 
 //! The calls to the FHIR terminology server through `ferrobridge-term`.
 
+use std::collections::BTreeMap;
+
 use ferrobridge_term::client::Client;
 use ferrobridge_term::config::WireVersion;
 use ferrobridge_term::error::{Error, UpstreamError};
@@ -232,31 +234,38 @@ impl FhirTerminologyProvider {
     }
 }
 
+/// The term of the expansion member `member`, whose code is `code`; an
+/// abstract one says so in its `abstract` attribute.
+fn term_entry(member: &ExpansionContains, code: &str) -> TermEntry {
+    let code_system = member
+        .system
+        .as_deref()
+        .map(|system| hl7::identifier(system).unwrap_or(system).to_owned());
+    match &member.display {
+        Some(text) => TermEntry::Defined(DefinedTerm {
+            code: code.to_owned(),
+            code_system,
+            text: text.clone(),
+            language: None,
+            is_preferred_term: None,
+            // NOTE: FHIR R4 ValueSet.expansion.contains.abstract: no user selects such a code, which
+            // "should not be understood to exclude its use for searching", so it stays a member.
+            attributes: (member.r#abstract == Some(true))
+                .then(|| BTreeMap::from([("abstract".to_owned(), "true".to_owned())])),
+        }),
+        None => TermEntry::Bare(TermCode {
+            code: code.to_owned(),
+            code_system,
+        }),
+    }
+}
+
 /// Collect one expansion member (and its descendants) into the flat `terms`
 /// map, recording a `Term_relationship` from the member to each direct child
 /// so the `$expand` hierarchy is not lost.
 pub(super) fn collect(member: &ExpansionContains, out: &mut Expansion) {
     if let Some(code) = &member.code {
-        let code_system = member
-            .system
-            .as_deref()
-            .map(|system| hl7::identifier(system).unwrap_or(system).to_owned());
-        let entry = match &member.display {
-            Some(text) => TermEntry::Defined(DefinedTerm {
-                code: code.clone(),
-                code_system,
-                text: text.clone(),
-                language: None,
-                is_preferred_term: None,
-                attributes: None,
-            }),
-            None => TermEntry::Bare(TermCode {
-                code: code.clone(),
-                code_system,
-            }),
-        };
-        out.terms.insert(code.clone(), entry);
-
+        out.terms.insert(code.clone(), term_entry(member, code));
         let child_codes: Vec<String> = member
             .contains
             .iter()

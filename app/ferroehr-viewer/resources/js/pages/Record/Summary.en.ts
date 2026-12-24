@@ -27,6 +27,10 @@ export const summary = {
     allMedication: 'All {count} medication orders of this record',
     problemsLine: '{active} active, {resolved} resolved',
     medicationLine: '{active} active',
+    others: {
+        one: '{count} entry is about another person than the patient.',
+        other: '{count} entries are about another person than the patient.',
+    },
     vitals: 'Vital signs',
     trends: 'Trends',
     noVitals: 'The CDR returned no vital signs.',

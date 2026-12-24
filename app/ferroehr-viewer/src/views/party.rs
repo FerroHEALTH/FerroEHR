@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
+use openehr_rm::v1_2::data_structures::representation::element::Element;
 use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
 use openehr_rm::v1_2::data_types::quantity::date_time::dv_date::DvDate;
 use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
@@ -202,9 +203,30 @@ fn decimal(value: f64, precision: Option<i32>) -> String {
     }
 }
 
+/// `text` with the accuracy of its value, half a range in the value's own
+/// unit or in percent (`DV_AMOUNT.accuracy`, RM 1.2.0, where -1 is none).
+fn accurate(text: &str, accuracy: Option<f64>, is_percent: Option<bool>) -> String {
+    match accuracy {
+        Some(half) if half >= 0.0 => {
+            let unit = if is_percent == Some(true) { " %" } else { "" };
+            format!("{text} ± {half}{unit}")
+        }
+        _ => text.to_owned(),
+    }
+}
+
+/// Why `element` has no value: its null flavour and the reason it gives.
+fn absence(element: &Element) -> Option<String> {
+    let flavour = &element.null_flavour.as_ref()?.value;
+    Some(match element.null_reason.as_deref() {
+        Some(reason) => format!("({flavour}, {})", text_of(reason)),
+        None => format!("({flavour})"),
+    })
+}
+
 /// The text of `value`; an identifier, which has its own list, has none, and
 /// a value that is no text or number is named by its class.
-fn value_text(value: &DataValue) -> Option<String> {
+pub(crate) fn value_text(value: &DataValue) -> Option<String> {
     let text = match value {
         DataValue::DvIdentifier(_) => return None,
         DataValue::DvText(text) => text_of(text).to_owned(),
@@ -215,14 +237,25 @@ fn value_text(value: &DataValue) -> Option<String> {
         DataValue::DvDuration(span) => bounded(span.magnitude_status.as_deref(), &span.value),
         DataValue::DvCount(count) => bounded(
             count.magnitude_status.as_deref(),
-            &count.magnitude.to_string(),
+            &accurate(
+                &count.magnitude.to_string(),
+                count.accuracy,
+                count.accuracy_is_percent,
+            ),
         ),
         DataValue::DvQuantity(quantity) => bounded(
             quantity.magnitude_status.as_deref(),
-            &format!(
-                "{} {}",
-                decimal(quantity.magnitude, quantity.precision),
-                quantity.units
+            &accurate(
+                &format!(
+                    "{} {}",
+                    decimal(quantity.magnitude, quantity.precision),
+                    quantity
+                        .units_display_name
+                        .as_ref()
+                        .unwrap_or(&quantity.units)
+                ),
+                quantity.accuracy,
+                quantity.accuracy_is_percent,
             ),
         ),
         DataValue::DvProportion(part) => bounded(
@@ -254,7 +287,10 @@ fn lines(structure: &ItemStructure) -> Vec<Line> {
         .filter_map(|element| {
             Some(Line {
                 label: text_of(&element.name).to_owned(),
-                value: value_text(element.value.as_deref()?)?,
+                value: match element.value.as_deref() {
+                    Some(value) => value_text(value)?,
+                    None => absence(element)?,
+                },
             })
         })
         .collect()
@@ -519,6 +555,16 @@ mod tests {
         assert_eq!("5", super::decimal(5.0, None));
         assert_eq!("5", super::decimal(5.0, Some(-1)));
         assert_eq!("0.04", super::decimal(0.04, Some(1)));
+    }
+
+    #[test]
+    fn an_accuracy_is_written_where_one_was_recorded() {
+        assert_eq!(
+            "82 kg ± 5 %",
+            super::accurate("82 kg", Some(5.0), Some(true))
+        );
+        assert_eq!("82 kg ± 0.5", super::accurate("82 kg", Some(0.5), None));
+        assert_eq!("82 kg", super::accurate("82 kg", Some(-1.0), None));
     }
 
     #[test]

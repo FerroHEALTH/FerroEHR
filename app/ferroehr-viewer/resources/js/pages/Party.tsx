@@ -39,7 +39,7 @@ import { useViewerMessages } from '@/lang';
 import { readCareRoles } from '@/lib/care';
 import { fill, initials } from '@/lib/format';
 import { membershipHref, partyHref, revealIdentifier } from '@/lib/party';
-import { useCalendarDay } from '@/lib/period';
+import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
 import type { Part, PartyRow, Revision } from '@/types/view';
 
@@ -147,7 +147,7 @@ function Rows({ caption, head, rows }: Readonly<{ caption: string; head: Column[
 /** The period of a relationship: its first and last days, or "open" while it holds. */
 function usePeriod() {
     const t = useViewerMessages().party;
-    const written = useCalendarDay();
+    const { day: written } = useRecorded();
     return (from: string | null, to: string | null) =>
         fill(t.periodRange, { from: from ? written(from) : t.unknown, to: to ? written(to) : t.open });
 }

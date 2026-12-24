@@ -24,7 +24,7 @@ config:
 
 ```shell
 helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc15 -n ferroehr --reuse-values \
+  --version 45.0.0-rc16 -n ferroehr --reuse-values \
   --set config.record.query.plan_cache_capacity=512
 ```
 
@@ -208,7 +208,7 @@ running. It is the Helm equivalent of the
 
 ```shell
 helm upgrade --install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc15 -n ferroehr --reuse-values \
+  --version 45.0.0-rc16 -n ferroehr --reuse-values \
   --set terminology.enabled=true
 ```
 
@@ -254,11 +254,12 @@ rather than a blank.
 
 **Out of the box it serves the shaped seed**, which is synthetic content under
 the reserved `example.test` domain: two code systems and two value sets, the
-same content the conformance lane binds to. The chart carries those files and
-mounts them as a ConfigMap, so a fresh install from the registry serves
+same content the conformance lane binds to, **and HL7's value set of the care
+roles**, `v3-ParticipationType` (CC0 1.0), which the viewer offers for a care
+relationship. The chart carries those files and mounts them as a ConfigMap, so a fresh install from the registry serves
 terminology with no repository checkout.
 `terminology.codeSystems.existingConfigMap` swaps in a ConfigMap of your own FHIR
-JSON. No licensed terminology ships with FerroEHR or FerroTERM. One caveat with
+JSON; put HL7's two files in it too, or the viewer lists no care roles. No licensed terminology ships with FerroEHR or FerroTERM. One caveat with
 a ConfigMap of your own: the pod's rollout annotation hashes the chart's own seed
 files and the NAME you gave, not the contents of an object the chart does not
 own, so editing that ConfigMap updates the volume while the running pods keep

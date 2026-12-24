@@ -16,7 +16,7 @@ use sea_query::{Expr, ExprTrait};
 use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{
     ArchetypeConstraint, Bind, Coercion, EhrField, LikePattern, NameConstraint, NodeConstraint,
-    Operand, PathTarget, RmSource, StdPredicate, TypedLit,
+    Operand, PathTarget, RmSource, SUBJECT_IS_SELF, StdPredicate, TypedLit,
 };
 use crate::db::iden::{Ehr, Node};
 use openehr_query::ast::{BuiltinFunction, DateTimeFunction, NumericFunction, StringFunction};
@@ -24,7 +24,7 @@ use openehr_query::lexer::CompOp;
 
 use super::archetype::archetype_predicate;
 use super::coerce::{RawPartner, coerce_rhs, coerce_value, numeric_value, raw_key, target_types};
-use super::compact::version_uid_text;
+use super::compact::{subject_is_self, version_uid_text};
 use super::expr::{aql_like_to_sql, binoper, cast, col, fragment_source, jsonb_path};
 use super::from::is_vo_root_type;
 use super::jsonpath::jsonpath;
@@ -434,8 +434,12 @@ impl Builder<'_> {
         }
         let jp = jsonpath(&sp.path);
         let refs = self.folder_refs();
-        let source = fragment_source(node, Some(&jp), root.as_deref(), refs.as_ref());
-        let base = jsonb_path(source, &jp, None);
+        let base = if sp.path == [SUBJECT_IS_SELF] {
+            subject_is_self(node)
+        } else {
+            let source = fragment_source(node, Some(&jp), root.as_deref(), refs.as_ref());
+            jsonb_path(source, &jp, None)
+        };
         let types = sp.types.names();
         if sp.coercion == Coercion::Raw {
             let partner = RawPartner::of(value, types);

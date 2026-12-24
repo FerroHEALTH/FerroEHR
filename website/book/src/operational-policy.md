@@ -458,10 +458,11 @@ under its `commit_composition` grants and exports under its
 `export_ehr_extract` grants
 ([What a system client may do](#what-a-system-client-may-do)).
 
-**Reading one subject's access log.** `GET /fhir/r4/AuditEvent` admits a
-caller outside the administrator role that holds a `read_subject_audit`
-grant, for one subject at a time: the `patient` parameter names exactly one
-subject, and without it the call is `403`
+**Reading one subject's access log.** `GET /fhir/r4/AuditEvent`, or the same
+search by `POST /fhir/r4/AuditEvent/_search`, admits a caller outside the
+administrator role that holds a `read_subject_audit` grant, for one subject at a
+time: the `patient` parameter names exactly one subject, and without it the call
+is `403`
 ([Audit trail](audit-integrity.md#retrieving-audit-records-iti-81)).
 
 **Acting as an access service.** A caller with an `access_service` grant is

@@ -3,13 +3,7 @@
 
 import { expect, test } from 'vite-plus/test';
 
-import { calendarDay, savedBound } from './period';
-
-test('a day is written as the day it is, and a month or a year as it is stored', () => {
-    expect(calendarDay('2027-03-31', 'en', 'medium')).toBe('31 Mar 2027');
-    expect(calendarDay('2027-03', 'en', 'medium')).toBe('2027-03');
-    expect(calendarDay('2027', 'en', 'medium')).toBe('2027');
-});
+import { savedBound } from './period';
 
 test('a stored month the field cannot show stays the last day', () => {
     expect(savedBound('', '2027-03', null)).toBe('2027-03');

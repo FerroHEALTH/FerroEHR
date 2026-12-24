@@ -40,6 +40,7 @@ import { SaveQueryDialog } from '@/components/SaveQueryDialog';
 import { useViewerMessages } from '@/lang';
 import { checkAql } from '@/lib/aql';
 import { OPERATORS, compose, type Condition, type Operator, type Order, type Shape, type Spec } from '@/lib/build';
+import type { Exported } from '@/lib/export';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { AqlChecked, BuildPoint, Built, NamedPatient, Part, StoredRan } from '@/types/view';
@@ -375,6 +376,7 @@ export default function Build({ templates, template, built, run, patients }: Rea
     const [spec, setSpec] = useState<Spec>(() => started(read));
     const [checked, setChecked] = useState<AqlChecked | null>(null);
     const [saving, setSaving] = useState(false);
+    const [exported, setExported] = useState<Exported | null>(null);
     const composed = useMemo(() => (read ? compose(read, spec) : null), [read, spec]);
     const form = useForm({ template: template ?? '', aql: '', parameters: {} as Record<string, string>, page: 0 });
     const aql = composed?.aql ?? '';
@@ -394,8 +396,14 @@ export default function Build({ templates, template, built, run, patients }: Rea
     const valid = composed !== null && checked !== null && checked.diagnostics.length === 0;
     const send = (page: number) => {
         if (!composed || !template) return;
-        form.transform(() => ({ template, aql: composed.aql, parameters: composed.parameters, page }));
-        form.post('/queries/build', { preserveState: true, preserveScroll: true });
+        // An export is of what ran, whatever the form writes by then.
+        const run = { aql: composed.aql, parameters: composed.parameters };
+        form.transform(() => ({ template, ...run, page }));
+        form.post('/queries/build', {
+            preserveState: true,
+            preserveScroll: true,
+            onSuccess: () => setExported({ action: '/queries/export', run }),
+        });
     };
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -478,7 +486,14 @@ export default function Build({ templates, template, built, run, patients }: Rea
                     </Card>
                 </div>
                 <LoggedNote />
-                <QueryResult run={run} patients={patients} notRun={t.notRun} busy={form.processing} onPage={send} />
+                <QueryResult
+                    run={run}
+                    patients={patients}
+                    notRun={t.notRun}
+                    busy={form.processing}
+                    exported={exported}
+                    onPage={send}
+                />
             </form>
             {composed ? <SaveQueryDialog aql={composed.aql} open={saving} onOpenChange={setSaving} /> : null}
         </>

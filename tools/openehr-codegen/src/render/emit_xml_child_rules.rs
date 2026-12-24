@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::load::xsd::XsdModel;
 use crate::plan::XmlField;
+use crate::plan::xml_overrides::xml_schema_spelling;
 use crate::render::emit_xml::xsd_shape;
 
 /// What the read loop does with the children the fields alone do not settle.
@@ -70,7 +71,14 @@ pub(super) fn xsd_unmodeled_elements(
     let Some(shape) = xsd_shape(spec, xsd) else {
         return Vec::new();
     };
-    let modeled: BTreeSet<&str> = fields.iter().map(|f| f.wire_name.as_str()).collect();
+    let modeled: BTreeSet<&str> = fields
+        .iter()
+        .flat_map(|f| {
+            let wire = f.wire_name.as_str();
+            [Some(wire), xml_schema_spelling(spec, wire)]
+        })
+        .flatten()
+        .collect();
     let (_, elems) = xsd.flattened(shape);
     elems
         .into_iter()

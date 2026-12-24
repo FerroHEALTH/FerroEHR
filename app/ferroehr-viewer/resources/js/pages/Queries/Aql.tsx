@@ -25,6 +25,7 @@ import { QueryResult } from '@/components/QueryResult';
 import { SaveQueryDialog } from '@/components/SaveQueryDialog';
 import { useViewerMessages } from '@/lang';
 import { checkAql } from '@/lib/aql';
+import type { Exported } from '@/lib/export';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { AqlChecked, NamedPatient, Part, StoredRan } from '@/types/view';
@@ -93,6 +94,7 @@ export default function Aql({ aql, checked, run, patients }: Readonly<Props>) {
     });
     const [live, setLive] = useState<AqlChecked>(checked);
     const [saving, setSaving] = useState(false);
+    const [exported, setExported] = useState<Exported | null>(null);
     const text = form.data.aql;
     useEffect(() => {
         const controller = new AbortController();
@@ -109,7 +111,13 @@ export default function Aql({ aql, checked, run, patients }: Readonly<Props>) {
     const valid = text.trim() !== '' && live.diagnostics.length === 0;
     const send = (page: number) => {
         form.transform((data) => ({ ...data, page }));
-        form.post('/queries/aql', { preserveState: true, preserveScroll: true });
+        // An export is of what ran, whatever the editor holds by then.
+        const run = { aql: form.data.aql, parameters: form.data.parameters };
+        form.post('/queries/aql', {
+            preserveState: true,
+            preserveScroll: true,
+            onSuccess: () => setExported({ action: '/queries/export', run }),
+        });
     };
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -192,6 +200,7 @@ export default function Aql({ aql, checked, run, patients }: Readonly<Props>) {
                     notRun={t.notRun}
                     note={live.windowed && run?.state === 'read' ? t.ownWindow : undefined}
                     busy={form.processing}
+                    exported={exported}
                     onPage={send}
                 />
             </form>

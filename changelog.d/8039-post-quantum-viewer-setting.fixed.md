@@ -1,0 +1,1 @@
+- The post-quantum page names the viewer's setting that takes an ID Token signed with ML-DSA alone: `[oidc] algorithms`, in place of a switch the viewer does not have.
