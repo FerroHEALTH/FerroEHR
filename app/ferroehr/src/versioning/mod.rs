@@ -49,6 +49,7 @@ pub(crate) mod external;
 pub(crate) mod import;
 pub(crate) mod integrity;
 pub(crate) mod lifecycle;
+pub mod notice;
 pub mod object_version_id;
 pub mod origins;
 pub(crate) mod party_refs;

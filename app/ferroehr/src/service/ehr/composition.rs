@@ -69,7 +69,7 @@ impl FerroEhrService {
         let tags = std::mem::take(&mut request.tags);
         let Resolved {
             audit,
-            envelope,
+            mut envelope,
             incomplete,
         } = self.resolve_write(&request, change_type::CREATION, "COMPOSITION creation")?;
         let mut composition = Body::composition(request.data);
@@ -78,13 +78,9 @@ impl FerroEhrService {
         // after the EHR gates, in pre-check order. 553|incomplete| relaxes its
         // strictness (master06 §Version Lifecycle). A valid body's large media
         // go to the blob store before a connection is held.
-        let validated = match self
-            .accept_body(Kind::Composition, &mut composition, incomplete)
-            .await?
-        {
-            Ok(()) => self.placement_declared(ehr_id, &composition).await,
-            refused => refused,
-        };
+        let validated = self
+            .accept_placed(ehr_id, &mut composition, &mut envelope, incomplete)
+            .await?;
         let persistent = persistent_template(&composition);
         let plain = validated.is_ok()
             && persistent.is_none()
@@ -411,19 +407,19 @@ impl FerroEhrService {
         // transaction — validation may consult the template store and the
         // routed terminology servers, so no pool connection or advisory lock
         // is held across it; both results surface below in pre-check order.
-        let resolved =
+        let mut resolved =
             self.resolve_write(&request, change_type::MODIFICATION, "COMPOSITION update");
         let mut composition = Body::composition(request.data);
         // A valid body's large media go to the blob store before a connection is held.
-        let validated = match &resolved {
+        let validated = match &mut resolved {
             Ok(parts) => Some(
-                match self
-                    .accept_body(Kind::Composition, &mut composition, parts.incomplete)
-                    .await?
-                {
-                    Ok(()) => self.placement_declared(ehr_id, &composition).await,
-                    refused => refused,
-                },
+                self.accept_placed(
+                    ehr_id,
+                    &mut composition,
+                    &mut parts.envelope,
+                    parts.incomplete,
+                )
+                .await?,
             ),
             Err(_) => None,
         };

@@ -9583,6 +9583,96 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/composition/{uid_based_id}/notices": {
+      "get": {
+        "tags": [
+          "COMPOSITION"
+        ],
+        "summary": "What the commit of a COMPOSITION version accepted without anyone checking it\n(`GET /ehr/{ehr_id}/composition/{uid_based_id}/notices`).",
+        "description": "Our own extension: no openEHR spec governs it. The answer of the commit\ncounts the notices in `ferroehr-notices` and links here with\n`rel=\"https://ferroehr.eu/rel/notices\"`. The COMPOSITION never holds them.\n\nIt is judged and recorded as a read of the version. A version without\nnotices, and one committed before they were kept, answers an empty list.",
+        "operationId": "composition_notices",
+        "parameters": [
+          {
+            "name": "ehr_id",
+            "in": "path",
+            "description": "The EHR, by `EHR.ehr_id.value`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "7d44b88c-4199-4bad-97dc-d78268e01398"
+          },
+          {
+            "name": "uid_based_id",
+            "in": "path",
+            "description": "The `version_uid` of the COMPOSITION, an `OBJECT_VERSION_ID`. A `versioned_object_uid` names no one version and is a `400`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notices of the version, OUR OWN payload shape, `application/json` only. A `not-checked` entry is a code whose `terminology` has another name than the ones the template constrains it to (`constrained_to`). Two names can mean one terminology (BASE base_types, §\"Equivalence\"), so the code was accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notices"
+                },
+                "example": {
+                  "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1",
+                  "notices": [
+                    {
+                      "kind": "not-checked",
+                      "counted": true,
+                      "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1]/data[at0001]/items[at0002]/value",
+                      "terminology": "SNOMED_CT",
+                      "code": "44054006",
+                      "constrained_to": [
+                        "SNOMED-CT"
+                      ],
+                      "reason": "other-terminology-name"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`ehr_id` is not a UUID, or the version uid is no `OBJECT_VERSION_ID`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such EHR, or no such version of a COMPOSITION in it, answered as the read of the version answers it.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "The `Accept` header asks for something other than `application/json`, the one form of this extension's payload.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/contribution": {
       "get": {
         "tags": [
@@ -23175,6 +23265,12 @@
                 },
                 "description": "The creating CONTRIBUTION's commit instant as an HTTP-date — \"derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
               },
+              "Link": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION: one link per version with such codes, to their list, with `rel=\"https://ferroehr.eu/rel/notices\"`; absent when there is none."
+              },
               "Location": {
                 "schema": {
                   "type": "string"
@@ -23186,6 +23282,12 @@
                   "type": "string"
                 },
                 "description": "`return=minimal` | `return=identifier` | `return=representation` — the preference the service honoured (§\"Representation details negotiation\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): how many codes of the commit nobody could check, as `not-checked=<count>`; absent when there is none."
               },
               "openehr-item-tag": {
                 "schema": {
@@ -23961,6 +24063,12 @@
                 },
                 "description": "The commit instant of the new version as an HTTP-date — \"derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
               },
+              "Link": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION: one link per version with such codes, to their list, with `rel=\"https://ferroehr.eu/rel/notices\"`; absent when there is none."
+              },
               "Location": {
                 "schema": {
                   "type": "string"
@@ -23972,6 +24080,12 @@
                   "type": "string"
                 },
                 "description": "`return=minimal` | `return=identifier` | `return=representation` — the preference the service honoured (§\"Representation details negotiation\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): how many codes of the commit nobody could check, as `not-checked=<count>`; absent when there is none."
               },
               "openehr-item-tag": {
                 "schema": {
@@ -24153,6 +24267,12 @@
                 },
                 "description": "The commit instant of the new version as an HTTP-date (§\"ETag and Last-Modified\")."
               },
+              "Link": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION: one link per version with such codes, to their list, with `rel=\"https://ferroehr.eu/rel/notices\"`; absent when there is none."
+              },
               "Location": {
                 "schema": {
                   "type": "string"
@@ -24164,6 +24284,12 @@
                   "type": "string"
                 },
                 "description": "`return=minimal` — the preference the service honoured (§\"Representation details negotiation\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): how many codes of the commit nobody could check, as `not-checked=<count>`; absent when there is none."
               },
               "openehr-item-tag": {
                 "schema": {
@@ -25089,6 +25215,12 @@
                 },
                 "description": "The commit instant of this CONTRIBUTION's audit, as an HTTP-date. §\"ETag and Last-Modified\": \"Both `ETag` and `Last-Modified` SHOULD be included in responses for VERSION, VERSIONED_OBJECT, or other resources that have versioning or unique state identifiers\", the value \"derived from `VERSION.commit_audit.time_committed.value`\" — a CONTRIBUTION is immutable and the 201 already names its unique identifier, so the committal is its one modification instant. Emitted under every `Prefer` setting; under `return=minimal` it is the only channel the instant has, since that branch returns no body."
               },
+              "Link": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION: one link per version with such codes, to their list, with `rel=\"https://ferroehr.eu/rel/notices\"`; absent when there is none."
+              },
               "Location": {
                 "schema": {
                   "type": "string"
@@ -25100,6 +25232,12 @@
                   "type": "string"
                 },
                 "description": "`return=minimal` | `return=identifier` | `return=representation` — the preference the service honoured (§\"Representation details negotiation\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): how many codes of the commit nobody could check, as `not-checked=<count>`; absent when there is none."
               }
             },
             "content": {
@@ -31390,6 +31528,27 @@
               "type": "string"
             },
             "description": "The templates the map puts in the category, in lower case."
+          }
+        }
+      },
+      "Notices": {
+        "type": "object",
+        "description": "What a commit accepted without anyone checking it, for one version.",
+        "required": [
+          "version_uid",
+          "notices"
+        ],
+        "properties": {
+          "notices": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "The notices, empty for a version without any."
+          },
+          "version_uid": {
+            "type": "string",
+            "description": "The version the notices are of."
           }
         }
       },

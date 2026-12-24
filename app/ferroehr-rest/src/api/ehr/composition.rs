@@ -47,7 +47,7 @@ use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::negotiate::prefer::AppliedPreference;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::Tree;
+use crate::overview::negotiate::resource::{Tree, set_notices};
 use crate::overview::version_id::{
     if_match_field, object_id_uuid, parse_ehr_id, parse_version_uid, require_if_match,
 };
@@ -674,6 +674,7 @@ fn commit_meta(ehr_id: EhrId, uid: String, committed: &Committed) -> ResourceMet
     ResourceMeta::new(ehr_id.to_string(), uid)
         .with_last_modified(committed.time_committed)
         .with_content(committed.content_ids().into_iter().collect())
+        .with_unchecked([committed])
 }
 
 /// The typed value of a read body; the stored text is our own jsonb
@@ -775,5 +776,7 @@ async fn composition_write_response(
         negotiate::prefer::set_preference_applied(&mut out, AppliedPreference::Representation);
         out
     };
-    stage::instrument(Stage::Encode, rendered).await
+    let mut out = stage::instrument(Stage::Encode, rendered).await;
+    set_notices(&mut out, &state.config().api.extensions_path(), &meta);
+    out
 }

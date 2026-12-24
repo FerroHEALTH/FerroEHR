@@ -38,6 +38,7 @@ use crate::versioning::body::Body;
 use crate::versioning::lifecycle::{
     reject_deleted_with_data, resolve_lifecycle, validate_transition,
 };
+use crate::versioning::notice::Notice;
 use crate::versioning::object_version_id::{TreeId, VersionIdError, object_version_id};
 use crate::versioning::{Kind, SigningCtx, restriction};
 
@@ -102,6 +103,9 @@ pub struct Committed {
     /// Whether an `EHR_STATUS` commit moved the EHR's subject, which the EHR's
     /// access copy is revised by; `false` for every other write.
     pub subject_moved: bool,
+    /// How many codes of the version nobody could check
+    /// ([`crate::versioning::notice`]).
+    pub not_checked: usize,
 }
 
 /// The outcome of one CONTRIBUTION commit.
@@ -220,6 +224,8 @@ pub(crate) enum Change {
         /// Wire `UPDATE_VERSION.attestations` committed with this version
         /// (master06 §Attestation "Signing content at committal").
         attestations: Vec<attestation::AttestationInput>,
+        /// What the commit accepts without anyone checking it.
+        notices: Vec<Notice>,
         /// `ORIGINAL_VERSION.other_input_version_uids` (master06 §Version Merging).
         other_input_version_uids: Vec<String>,
     },
@@ -233,6 +239,7 @@ pub(crate) enum Change {
         signature: Option<String>,
         lifecycle_state: Option<String>,
         attestations: Vec<attestation::AttestationInput>,
+        notices: Vec<Notice>,
         other_input_version_uids: Vec<String>,
     },
     /// Logically delete an object (a content-less `deleted` version — master06
@@ -285,6 +292,8 @@ pub(crate) struct WriteEnvelope {
     pub(crate) signature: Option<String>,
     /// `UPDATE_VERSION.attestations` committed with the version.
     pub(crate) attestations: Vec<attestation::AttestationInput>,
+    /// What the validation accepted without anyone checking it.
+    pub(crate) notices: Vec<Notice>,
 }
 
 /// The preceding lineage tip read for a tree-placement decision — mapped from
@@ -565,6 +574,8 @@ struct ResolvedWrite {
     episodes: Vec<super::episode::EpisodeKey>,
     /// `UPDATE_VERSION.attestations` committed with this version.
     attestations: Vec<attestation::AttestationInput>,
+    /// What the commit accepts without anyone checking it.
+    notices: Vec<Notice>,
     /// SHA-256 over the canonical body with the root `uid` removed
     /// (`version.content_digest`); `None` on a logical delete.
     content_digest: Option<[u8; 32]>,
@@ -721,6 +732,7 @@ async fn resolve_change(
             signature,
             lifecycle_state,
             attestations,
+            notices,
             other_input_version_uids,
         } => {
             let content = Content {
@@ -731,6 +743,7 @@ async fn resolve_change(
                 template_id,
                 signature,
                 attestations,
+                notices,
                 other_input_version_uids,
             };
             Box::pin(resolve_create(tx, ctx, at, content)).await?
@@ -744,6 +757,7 @@ async fn resolve_change(
             signature,
             lifecycle_state,
             attestations,
+            notices,
             other_input_version_uids,
         } => {
             let content = Content {
@@ -754,6 +768,7 @@ async fn resolve_change(
                 template_id,
                 signature,
                 attestations,
+                notices,
                 other_input_version_uids,
             };
             Box::pin(resolve_modify(tx, ctx, at, vo_id, expected, content)).await?
@@ -969,30 +984,8 @@ fn skipped_resend(r: &ResolvedWrite, audit: &AuditInput) -> Option<Committed> {
         content_digest: r.content_digest,
         deleted: None,
         subject_moved: false,
+        not_checked: 0,
     })
-}
-
-/// Write the one PHI-free event-outbox row a single-object commit announces,
-/// when eventing is enabled (our own extension; no openEHR spec governs it — the
-/// row is skipped entirely, envelope included, when no consumer is configured).
-async fn write_single_outbox(
-    tx: &mut PgConnection,
-    ctx: &SigningCtx<'_>,
-    contribution_id: Uuid,
-    ehr_id: Option<EhrId>,
-    committed: &Committed,
-) -> Result<(), ServiceError> {
-    if ctx.outbox_enabled {
-        crate::storage::version_repo::commit::write_outbox(
-            tx,
-            contribution_id,
-            ehr_id,
-            committed.time_committed,
-            vec![committed.envelope_entry()],
-        )
-        .await?;
-    }
-    Ok(())
 }
 
 /// One single-object write under its own CONTRIBUTION.
@@ -1058,7 +1051,7 @@ pub(crate) async fn commit(
     crate::versioning::party_refs::check(tx, &references).await?;
     crate::party_binding::grants::caller::subject::settle(tx, [committed.kind]).await?;
     if !committed.skipped && outbox {
-        write_single_outbox(tx, ctx, contribution_id, ehr_id, &committed).await?;
+        project::write_single_outbox(tx, ctx, contribution_id, ehr_id, &committed).await?;
     }
     Ok(committed)
 }

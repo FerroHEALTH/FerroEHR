@@ -83,37 +83,45 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
         .await?;
     // 201_CONTRIBUTION: ETag(contribution_uid) + Location; body per
     // Prefer, in the negotiated inner form on a Simplified `Accept`.
-    match negotiate::resolve_accept(h, CONTRIBUTION_FORMATS, WireFormat::CanonicalJson) {
-        Some(fmt @ (WireFormat::Flat | WireFormat::Structured)) if want_repr => {
-            let mut out = crate::formats::dispatch::contribution_to_simplified(
-                &state, created, &resp.body, fmt,
-            )
-            .await?;
-            if let Some(meta) = &resp.meta {
-                negotiate::resource::set_resource_headers(
+    let mut out =
+        match negotiate::resolve_accept(h, CONTRIBUTION_FORMATS, WireFormat::CanonicalJson) {
+            Some(fmt @ (WireFormat::Flat | WireFormat::Structured)) if want_repr => {
+                let mut out = crate::formats::dispatch::contribution_to_simplified(
+                    &state, created, &resp.body, fmt,
+                )
+                .await?;
+                if let Some(meta) = &resp.meta {
+                    negotiate::resource::set_resource_headers(
+                        &mut out,
+                        &base,
+                        Tree::Ehr,
+                        Some("contribution"),
+                        meta,
+                    );
+                }
+                // This branch is `want_repr` only, so the applied
+                // preference is representation (§Representation details
+                // negotiation).
+                negotiate::prefer::set_preference_applied(
                     &mut out,
-                    &base,
-                    Tree::Ehr,
-                    Some("contribution"),
-                    meta,
+                    AppliedPreference::Representation,
                 );
+                out
             }
-            // This branch is `want_repr` only, so the applied
-            // preference is representation (§Representation details
-            // negotiation).
-            negotiate::prefer::set_preference_applied(&mut out, AppliedPreference::Representation);
-            Ok(out)
-        }
-        _ => Ok(negotiate::resource::write_rm::<Contribution>(
-            h,
-            &base,
-            created,
-            created,
-            Some("contribution"),
-            &resp,
-            CONTRIBUTION_ROOT_TAG,
-        )),
+            _ => negotiate::resource::write_rm::<Contribution>(
+                h,
+                &base,
+                created,
+                created,
+                Some("contribution"),
+                &resp,
+                CONTRIBUTION_ROOT_TAG,
+            ),
+        };
+    if let Some(meta) = &resp.meta {
+        negotiate::resource::set_notices(&mut out, &state.config().api.extensions_path(), meta);
     }
+    Ok(out)
 }
 
 /// The `contribution_get` operation.

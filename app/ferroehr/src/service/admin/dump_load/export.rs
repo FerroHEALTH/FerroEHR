@@ -345,6 +345,7 @@ impl FerroEhrService {
             item_tags: dump_repo::read::item_tags(&mut tx, scope).await?,
             archives: dump_repo::read::archives(&mut tx, scope).await?,
             attestations: dump_repo::read::attestations(&mut tx, scope).await?,
+            notices: dump_repo::read::notices(&mut tx, ehr_id).await?,
         };
         // NOTE: our own design (#5762), a read-only snapshot that writes nothing.
         tx.commit().await?;

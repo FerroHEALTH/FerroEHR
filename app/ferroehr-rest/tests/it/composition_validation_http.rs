@@ -124,7 +124,7 @@ async fn composition_with_a_value_less_element_is_422_naming_the_invariant() {
 /// An operational template whose `ITEM_TREE.items` holds one object
 /// constraint of RM type `slot` at `at0004` (AM ADL 1.4 `C_OBJECT`
 /// `rm_type_name`), the shape of the CNF item type narrowing case.
-fn item_narrowing_opt(template_id: &str, uid: &str, slot: &str) -> String {
+pub(crate) fn item_narrowing_opt(template_id: &str, uid: &str, slot: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <template xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="http://schemas.openehr.org/v1">
@@ -150,7 +150,7 @@ fn item_narrowing_opt(template_id: &str, uid: &str, slot: &str) -> String {
 }
 
 /// A COMPOSITION of `template_id` whose `ITEM_TREE` holds `item`.
-fn item_narrowing_composition(template_id: &str, item: &Value) -> Value {
+pub(crate) fn item_narrowing_composition(template_id: &str, item: &Value) -> Value {
     serde_json::json!({
         "_type": "COMPOSITION",
         "name": { "_type": "DV_TEXT", "value": "Minimal" },

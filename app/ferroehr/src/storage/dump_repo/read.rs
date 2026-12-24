@@ -18,7 +18,7 @@ use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::dump_repo::{
     ArchiveRow, AttestationRow, AuditRow, ContributionRow, EhrRow, FolderRankRow, ItemTagRow,
-    Scope, VersionRecord,
+    NoticeRow, Scope, VersionRecord,
 };
 use crate::storage::error::StorageError;
 
@@ -155,7 +155,7 @@ pub async fn ehr_ids_after(
     )
     .bind(after)
     .bind(limit)
-    .fetch_all(&mut *acquire(pool).await?)
+    .fetch_all(&mut *conn)
     .await?)
 }
 
@@ -402,6 +402,35 @@ pub async fn attestations(
     };
     let rows = query.fetch_all(&mut *conn).await?;
     decode_all(&rows, attestation_row)
+}
+
+/// The `version_notice` rows of `ehr_id`'s versions, in version order.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure or a row that does not
+/// decode.
+pub async fn notices(
+    conn: &mut PgConnection,
+    ehr_id: EhrId,
+) -> Result<Vec<NoticeRow>, StorageError> {
+    let rows = sqlx::query(
+        "SELECT n.vo_id, n.sys_version, n.notices FROM version_notice n \
+         JOIN version v \
+             ON v.tier = n.tier AND v.vo_id = n.vo_id AND v.sys_version = n.sys_version \
+         WHERE v.ehr_id = $1 ORDER BY n.vo_id, n.sys_version",
+    )
+    .bind(ehr_id)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    rows.iter()
+        .map(|r| {
+            Ok(NoticeRow {
+                vo_id: r.try_get("vo_id")?,
+                sys_version: r.try_get("sys_version")?,
+                notices: r.try_get::<sqlx::types::Json<_>, _>("notices")?.0,
+            })
+        })
+        .collect()
 }
 
 /// The `ehr_folder` membership rows of `ehr_id`, in rank order.

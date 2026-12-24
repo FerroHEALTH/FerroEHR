@@ -446,6 +446,83 @@ fn a_code_whose_terminology_may_be_the_constrained_one_is_accepted() {
     }
 }
 
+/// The codes of `instance` nobody could judge, each as its terminology and the
+/// ones the constraint names, with no violation beside them.
+fn unchecked(instance: &Value, root: &WebTemplateNode) -> Vec<(String, Vec<String>)> {
+    let found = conformance(instance, &wt_of(root.clone()));
+    assert_eq!(
+        found.violations,
+        Vec::<ValidationMessage>::new(),
+        "nothing is refused"
+    );
+    let codes = found.unchecked.into_iter();
+    codes.map(|code| (code.terminology, code.named)).collect()
+}
+
+/// BASE `master05-identification_package.adoc` §Equivalence: "two different
+/// identifiers may also indicate the same terminology", so the code is accepted
+/// and reported, with a list and without.
+#[test]
+fn a_code_under_another_external_name_is_accepted_and_reported() {
+    for codes in [&["73211009"][..], &[]] {
+        let mut n = coded_node(codes);
+        n.coded_terminologies = Some(vec!["SNOMED-CT".to_owned()]);
+        assert_eq!(
+            unchecked(&coded_as("SNOMED_CT", "1"), &n),
+            [("SNOMED_CT".to_owned(), vec!["SNOMED-CT".to_owned()])]
+        );
+        for judged in ["SNOMED-CT", "snomed-ct(2026-07-31)"] {
+            assert_eq!(unchecked(&coded_as(judged, "73211009"), &n), []);
+        }
+    }
+}
+
+/// An alternative that judges the code wins over one that cannot, in either
+/// order.
+#[test]
+fn a_code_one_alternative_judges_is_not_reported() {
+    let of = |terminology: &str| {
+        let mut n = coded_node(&[]);
+        n.coded_terminologies = Some(vec![terminology.to_owned()]);
+        n
+    };
+    for (first, second) in [("SNOMED-CT", "LOINC"), ("LOINC", "SNOMED-CT")] {
+        let mut n = of(first);
+        n.alternatives = vec![of(second)];
+        assert_eq!(unchecked(&coded_as("LOINC", "8480-6"), &n), []);
+        assert_eq!(unchecked(&coded_as("ICD10", "I10"), &n).len(), 1);
+    }
+}
+
+/// A `C_CODE_PHRASE` on another coded attribute follows the same rule, with or
+/// without a list.
+#[test]
+fn a_media_type_of_another_terminology_is_judged_by_its_name() {
+    for codes in [vec!["image/png".to_owned()], Vec::new()] {
+        let mut n = node("DV_MULTIMEDIA", "/media");
+        n.inputs = vec![WebTemplateInput::new(WebTemplateInputType::Text, None)];
+        n.code_lists = vec![WebTemplateCodeList {
+            attr: "media_type".to_owned(),
+            terminology: Some("IANA_media-types".to_owned()),
+            codes,
+        }];
+        let media = |terminology: &str| {
+            json!({
+                "_type": "DV_MULTIMEDIA", "size": 1,
+                "media_type": {"_type": "CODE_PHRASE",
+                    "terminology_id": {"_type": "TERMINOLOGY_ID", "value": terminology},
+                    "code_string": "image/png"}
+            })
+        };
+        assert_eq!(unchecked(&media("IANA_media-types"), &n), []);
+        assert_eq!(unchecked(&media("MIME"), &n).len(), 1);
+        assert_eq!(
+            kinds(&walk_only(&media("local"), &n)),
+            vec![ValidationKind::CodedValue]
+        );
+    }
+}
+
 /// BASE `master05-identification_package.adoc` §Terminology Identifiers: two ids
 /// are the same terminology "disregarding the version part", in any case.
 #[test]
@@ -1614,6 +1691,27 @@ fn a_scale_symbol_of_another_terminology_is_off_the_list() {
             "the finding names the terminology: {found:?}"
         );
     }
+}
+
+/// A symbol under another external name than the listed ones cannot be judged,
+/// as any other code.
+#[test]
+fn an_ordinal_symbol_under_another_external_name_is_accepted_and_reported() {
+    let mut n = ordinal_node("DV_ORDINAL", false);
+    for cv in n.inputs.iter_mut().flat_map(|input| input.list.iter_mut()) {
+        cv.terminology = Some("SNOMED-CT".to_owned());
+    }
+    let mut value = ordinal_value("DV_ORDINAL", &json!(0), "at0014");
+    value["symbol"]["defining_code"]["terminology_id"]["value"] = json!("SNOMED_CT");
+    assert_eq!(
+        unchecked(&value, &n),
+        [("SNOMED_CT".to_owned(), vec!["SNOMED-CT".to_owned()])]
+    );
+    value["symbol"]["defining_code"]["terminology_id"]["value"] = json!("local");
+    assert_eq!(
+        kinds(&walk_only(&value, &n)),
+        vec![ValidationKind::CodedValue]
+    );
 }
 
 // ── C_STRING fail-closed with fancy-regex fallback ─────────────────

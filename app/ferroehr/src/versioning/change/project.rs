@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The projections a committed version updates in the commit's own
-//! transaction. No openEHR spec governs a projection: our own design.
+//! transaction, and the event row it announces itself with. No openEHR spec
+//! governs either: our own design.
 
 use sqlx::PgConnection;
+use uuid::Uuid;
 
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::ehr::access_projection::AccessCommit;
+use crate::storage::version_repo::commit::write_outbox;
 use crate::versioning::SigningCtx;
 use crate::versioning::change::Committed;
 
@@ -40,6 +43,29 @@ pub(super) async fn committed(
             party_facts,
             held,
         ))
+        .await?;
+    }
+    Ok(())
+}
+
+/// Write the one PHI-free event-outbox row a single-object commit announces,
+/// when eventing is enabled (our own extension; no openEHR spec governs it — the
+/// row is skipped entirely, envelope included, when no consumer is configured).
+pub(super) async fn write_single_outbox(
+    tx: &mut PgConnection,
+    ctx: &SigningCtx<'_>,
+    contribution_id: Uuid,
+    ehr_id: Option<EhrId>,
+    committed: &Committed,
+) -> Result<(), ServiceError> {
+    if ctx.outbox_enabled {
+        write_outbox(
+            tx,
+            contribution_id,
+            ehr_id,
+            committed.time_committed,
+            vec![committed.envelope_entry()],
+        )
         .await?;
     }
     Ok(())

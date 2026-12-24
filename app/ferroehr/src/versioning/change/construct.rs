@@ -30,6 +30,7 @@ impl Change {
             signature: envelope.signature,
             lifecycle_state: envelope.lifecycle_state,
             attestations: envelope.attestations,
+            notices: envelope.notices,
             other_input_version_uids: Vec::new(),
         }
     }
@@ -51,6 +52,7 @@ impl Change {
             signature: envelope.signature,
             lifecycle_state: envelope.lifecycle_state,
             attestations: envelope.attestations,
+            notices: envelope.notices,
             other_input_version_uids: Vec::new(),
         }
     }
@@ -74,6 +76,7 @@ impl Change {
             signature: envelope.signature,
             lifecycle_state: envelope.lifecycle_state,
             attestations: envelope.attestations,
+            notices: envelope.notices,
             other_input_version_uids: Vec::new(),
         }
     }

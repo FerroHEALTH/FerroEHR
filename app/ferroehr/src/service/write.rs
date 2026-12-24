@@ -96,6 +96,7 @@ impl FerroEhrService {
                 lifecycle_state: request.lifecycle_state.clone(),
                 signature: request.signature.clone(),
                 attestations,
+                notices: Vec::new(),
             },
         })
     }
