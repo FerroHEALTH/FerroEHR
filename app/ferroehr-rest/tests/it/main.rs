@@ -151,6 +151,7 @@ mod management_flamegraph_signing;
 mod message_extension_http;
 #[cfg(feature = "multimedia")]
 mod multimedia_spool_http;
+mod other_records_http;
 mod outbox_http;
 mod overload_http;
 mod own_access_http;
