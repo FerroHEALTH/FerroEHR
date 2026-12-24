@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The patient list: `GET /patients` pages the whole list, `POST /patients`
-//! searches it, and `POST /patients/{ehr_id}/subject` reveals one subject id.
+//! The patient list, its search and what it tells of one EHR.
+//!
+//! `GET /patients` pages the whole list and `POST /patients` searches it.
+//! `POST /patients/{ehr_id}/subject` reveals one subject id, and
 //! `POST /patients/{ehr_id}/size` counts what a delete would remove.
 //!
 //! A search term travels only in a `POST` body, and the CDR writes every

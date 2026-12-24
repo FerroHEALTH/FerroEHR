@@ -89,9 +89,10 @@ impl Cdr {
     }
 
     /// Reads whom the EHR `ehr_id` is about for a page an administrator opens
-    /// on a record they may not read: its row of the patient list, `None` for a
-    /// record the list leaves out, and for a user the list is refused to, as
-    /// [`Cdr::record`].
+    /// on a record they may not read.
+    ///
+    /// That is its row of the patient list, `None` for a record the list leaves
+    /// out. A user the list is refused to gets the answer of [`Cdr::record`].
     ///
     /// # Errors
     /// Returns the errors of [`Cdr::listed`] but its `403`, and those of
