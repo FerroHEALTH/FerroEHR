@@ -687,13 +687,13 @@ FerroEHR's own log of these acts is in the database you lost. An external audit
 repository has them, when you run one ([Sinks](audit.md#sinks)): it receives a
 record of each act as it happens. With `REPOSITORY` its FHIR address and `SINCE`
 the moment of the backup, such as `2026-12-24T01:00:00Z`, this lists them with the
-time, the act and the ids the record names:
+time, the act and the ids the record names, a patient by the pseudonym:
 
 <!-- smoke:restore-withdrawn -->
 ```shell
 for acts in \
-  "subtype=admin_ehr_delete,admin_party_delete,admin_ehr_access_commit,admin_restrict_processing,admin_research_objection,role_update,role_delete,person_update,scim_user_delete,scim_user_patch,scim_user_replace" \
-  "entity.identifier=ehr-delete:ehr-wide"; do
+  "entity.identifier=ehr-delete:ehr-wide,ehr-access:ehr-wide,restriction:ehr-wide,research-objection:ehr-wide" \
+  "subtype=admin_ehr_delete,admin_party_delete,admin_restrict_processing,role_update,role_delete,person_update,scim_user_delete,scim_user_patch,scim_user_replace"; do
   curl --fail-with-body -sS -G "$REPOSITORY/AuditEvent" \
     --data-urlencode "date=ge$SINCE" --data-urlencode "$acts" -d outcome=0 -d _count=1000
 done | jq -r '.entry[]?.resource
@@ -703,10 +703,12 @@ done | jq -r '.entry[]?.resource
 - **An erased record or party** is erased again with
   `DELETE /ferroehr/rest/openehr/v1/admin/ehr/{ehr_id}` or
   `DELETE /ferroehr/rest/extensions/v1/admin/party/{party_id}`.
-- **A restriction, an opt-out or an objection:** the repository says for which
-  record and when, and not what the patient asked for. Take that from the request
-  you keep, and set it again
+- **An opt-out or another access setting** (`ehr-access`), **a restriction and an
+  objection:** the repository says for which patient and when, and not what the
+  patient asked for. Take that from the request you keep, and set it again
   ([Legal marks](operations-admin-apis.md#legal-marks-restriction-objection-and-retention)).
+  A restriction of one document shows as `admin_restrict_processing` alone; the
+  record of the same moment in the repository names the patient and the document.
 - **An ended grant or role** is a change of a role, a person or a user. Look at each
   one listed and end it again.
 - **FerroPIX** keeps its own list of merges, and FerroSMART its own audit records.

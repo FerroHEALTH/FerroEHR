@@ -104,14 +104,18 @@ admit() {
       --data-binary @- "$REST/openehr/v1/ehr" | cut -d '"' -f 2
 }
 
-# The EHR and the systolic pressure FerroEHR answers for the hospital number
-# `$1`, which it asks FerroPIX about (POST /query/cohort).
+# The EHR and the systolic pressure of the patient with the hospital number
+# `$1`, as an application finds them: FerroPIX answers the pseudonym, FerroEHR
+# the EHR that names it, and a query the value.
 found_by_number() {
-  local number="$1"
-  jq -nc --arg s "$HOSPITAL" --arg n "$number" '{
-      q: "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]",
-      subjects: [{id: $n, namespace: $s}]}' \
-    | curl -fsS -u ferroehr:ferroehr -H 'Content-Type: application/json' --data-binary @- "$EXT/query/cohort" \
+  local number="$1" pseudonym ehr
+  pseudonym="$(pseudonym_of "$number")"
+  ehr="$(curl -fsS -u ferroehr:ferroehr -G "$REST/openehr/v1/ehr" --data-urlencode "subject_id=$pseudonym" \
+    --data-urlencode "subject_namespace=$CLINICAL" | jq -er .ehr_id.value)"
+  jq -nc --arg ehr "$ehr" '{
+      q: "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]",
+      query_parameters: {ehr_id: $ehr}}' \
+    | curl -fsS -u ferroehr:ferroehr -H 'Content-Type: application/json' --data-binary @- "$REST/openehr/v1/query/aql" \
     | jq -c '.rows'
 }
 
@@ -180,12 +184,16 @@ echo "==> A record is erased after the backup, and the audit repository knows"
 # shellcheck disable=SC2034 # the block of the page reads it
 SINCE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 erase "$ERASED_EHR"
+# The first patient objects to the use of the record for research (GDPR Art. 21).
+jq -nc --arg ehr "$FIRST_EHR" '{ehr_id: $ehr, objected: true}' | curl -fsS -o /dev/null -u ferroehr:ferroehr \
+  -H 'Content-Type: application/json' --data-binary @- "$EXT/admin/research-objection"
 # FerroEHR answers a query of its own trail as the external repository does
 # that receives the same documents.
 # shellcheck disable=SC2034 # the block of the page reads both
 REPOSITORY="${REST/http:\/\//http://ferroehr:ferroehr@}/fhir/r4"
 follow "$BACKUP" restore-withdrawn
 grep -qF "$ERASED_EHR" "$ANSWER" || fail "the list of withdrawals does not name the erased record"
+grep -F research-objection "$ANSWER" | grep -cF "$(pseudonym_of "$FIRST")" > /dev/null || fail "the list of withdrawals does not name the patient who objected"
 echo "==> The machine is gone"
 throw_away
 rm -r "${SITE:?}"
@@ -211,7 +219,8 @@ follow "$BACKUP" restore-databases
 if docker compose up --wait --wait-timeout 180 ferropix; then
   fail "FerroPIX serves a store that was sealed under another key"
 fi
-docker compose logs ferropix | grep -qF "db.data_key_file holds key" || fail "FerroPIX does not say that the sealing key is another one"
+docker compose logs ferropix > "$ANSWER"
+grep -qF "db.data_key_file holds key" "$ANSWER" || fail "FerroPIX does not say that the sealing key is another one"
 throw_away
 
 echo "==> The restore of the page"
