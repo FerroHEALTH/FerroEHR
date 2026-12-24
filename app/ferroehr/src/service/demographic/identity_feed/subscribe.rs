@@ -28,7 +28,6 @@ use ihe_iti::pdqm::PdqmClient;
 use ihe_iti::pdqm::error::PdqmError;
 use ihe_iti::pdqm::matches::Retrieved;
 use ihe_iti::pmir::PmirSubscriber;
-use ihe_iti::pmir::feed::{Identifier, Link, LinkType, PatientIdentity};
 use ihe_iti::pmir::subscription::{
     Criteria, Current, Subscribed, SubscriptionRequest, SubscriptionStatus, Switch,
 };
@@ -144,16 +143,14 @@ impl Subscription {
 
     /// What the Registry states of the patient `id` (ITI-78, PDQm 3.2.0
     /// §2:3.78.4.3); `None` when it has no such patient to show.
-    pub(super) async fn patient(&self, id: &str) -> Result<Option<PatientIdentity>, PdqmError> {
-        let retrieved = self
-            .patients
+    pub(super) async fn patient(&self, id: &str) -> Result<Option<Retrieved>, PdqmError> {
+        self.patients
             .retrieve(
                 &SecretString::from(id.to_owned()),
                 &OnBehalfOf::System,
                 self.timeout,
             )
-            .await?;
-        Ok(retrieved.map(|retrieved| identity(&retrieved)))
+            .await
     }
 
     /// The subscription at the stored `location` as the Registry holds it, and the
@@ -287,32 +284,5 @@ impl FerroEhrService {
         switched?;
         tracing::warn!("the PMIR subscription was in error and is switched on again");
         Ok(SubscribeOutcome::Resumed)
-    }
-}
-
-/// What identifies the patient `retrieved` and their state, as a message of the
-/// feed gives it: the resource id, the business identifiers, `active` and the
-/// `replaced-by` link, and none of the demographics the `Patient` carries.
-fn identity(retrieved: &Retrieved) -> PatientIdentity {
-    let patient = retrieved.patient();
-    // NOTE: FHIR R4 Identifier.value is 0..1; an identifier with no value identifies nothing, so
-    // it is left out as the feed's reader leaves it out.
-    let identifiers = patient
-        .identifier
-        .iter()
-        .filter_map(|identifier| {
-            let value = identifier.value.as_ref()?.value.clone()?;
-            let system = identifier.system.as_ref().and_then(|uri| uri.value.clone());
-            Some(Identifier::new(system, SecretString::from(value)))
-        })
-        .collect();
-    let links = retrieved
-        .replaced_by()
-        .map(|survivor| Link::new(LinkType::ReplacedBy, survivor));
-    let identity = PatientIdentity::new(patient.id.clone().map(SecretString::from), identifiers)
-        .with_links(links.into_iter().collect());
-    match patient.active.as_ref().and_then(|active| active.value) {
-        Some(active) => identity.with_active(active),
-        None => identity,
     }
 }

@@ -19,6 +19,7 @@
 use std::collections::BTreeSet;
 
 use ihe_iti::pdqm::error::PdqmError;
+use ihe_iti::pmir::feed::PatientIdentity;
 use sqlx::{Connection as _, PgConnection};
 use uuid::Uuid;
 
@@ -332,20 +333,33 @@ impl FerroEhrService {
         registry: &Subscription,
         patient: &str,
     ) -> Result<Option<FeedEvent>, ReadBackError> {
-        match registry.patient(patient).await {
-            Ok(found) => Ok(found
-                .and_then(|identity| state(&identity, self.ehr_index.pseudonym_domain()))
-                .filter(|event| event.id == patient)),
+        let retrieved = match registry.patient(patient).await {
+            Ok(Some(retrieved)) => retrieved,
+            Ok(None) => return Ok(None),
             // NOTE: our own design, an answer that is no Patient will not become one by asking
             // again, so an operator hears of it and the reading goes on.
             Err(error @ (PdqmError::Malformed(_) | PdqmError::NoId)) => {
-                tracing::warn!(
-                    error = %crate::error::ErrorChain::new(&error),
-                    "the Registry's answer for a tied patient does not read"
-                );
+                unreadable(&error);
+                return Ok(None);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        match PatientIdentity::read(0, retrieved.patient()) {
+            Ok(identity) => Ok(state(&identity, self.ehr_index.pseudonym_domain())
+                .filter(|event| event.id == patient)),
+            Err(error) => {
+                unreadable(&error);
                 Ok(None)
             }
-            Err(error) => Err(error.into()),
         }
     }
+}
+
+/// Logs that the Registry's answer for a tied patient does not read, for `error`,
+/// which names no value.
+fn unreadable(error: &(dyn std::error::Error + 'static)) {
+    tracing::warn!(
+        error = %crate::error::ErrorChain::new(error),
+        "the Registry's answer for a tied patient does not read"
+    );
 }
