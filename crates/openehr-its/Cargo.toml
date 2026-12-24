@@ -146,6 +146,7 @@ rest-client = [
 serde_json = { workspace = true, features = ["raw_value"] }   # `RawValue`: a contribution over pre-encoded version data
 tokio = { workspace = true }      # the async runtime the client contract tests run on
 tower.workspace = true            # `ServiceExt::oneshot`: drives a generated router without a socket
+stub-server = { path = "../../tools/stub-server" }   # the wiremock server a test lets go of without hanging
 wiremock.workspace = true         # the ITS-REST client contract tests: one mock per documented response shape
 insta.workspace = true   # canonical-output determinism snapshots (the contract gate)
 testkit = { path = "../../tools/testkit" }   # the shared canonical-json-literals gate scanner (path-only: stripped at packaging)

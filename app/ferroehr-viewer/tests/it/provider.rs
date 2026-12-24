@@ -19,10 +19,9 @@ use ferrohealth_smart::jws::algorithm::Algorithm;
 use ferrohealth_smart::jws::compact::{Header, encode};
 use ferrohealth_smart::jws::key::{PrivateKey, SigningKey};
 use serde::Serialize;
+use stub_server::MockServer;
 use wiremock::matchers::{body_string_contains, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
-
-use crate::stub::Stub;
+use wiremock::{Mock, ResponseTemplate};
 
 /// The viewer's client id at the test provider.
 pub(crate) const CLIENT_ID: &str = "ferroehr-viewer";
@@ -55,7 +54,7 @@ struct Grant<'a> {
 /// A test OpenID Provider: its server, publishing its key set, and the key
 /// that signs its ID Tokens.
 pub(crate) struct Provider {
-    server: Stub,
+    server: MockServer,
     key: SigningKey,
 }
 
@@ -98,10 +97,7 @@ impl Provider {
             ))
             .mount(&server)
             .await;
-        Ok(Self {
-            server: server.into(),
-            key,
-        })
+        Ok(Self { server, key })
     }
 
     /// The provider's issuer identifier, its base URL.

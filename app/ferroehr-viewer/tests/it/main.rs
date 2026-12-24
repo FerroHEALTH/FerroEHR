@@ -138,8 +138,6 @@ mod status;
 #[cfg(test)]
 mod stored;
 #[cfg(test)]
-mod stub;
-#[cfg(test)]
 mod support;
 #[cfg(test)]
 mod tags;

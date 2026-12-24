@@ -17,8 +17,9 @@
 
 use std::time::Duration;
 
+use stub_server::MockServer;
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use crate::fixtures::{composition, uv};
 use ferroehr::extensions::outbox::OutboxDomain;

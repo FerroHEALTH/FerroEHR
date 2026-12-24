@@ -19,8 +19,9 @@ use ferrohealth_smart::client::ClientAuth;
 use ferrohealth_smart::config::credentials::OauthSection;
 use secrecy::SecretString;
 use serde_json::json;
+use stub_server::MockServer;
 use wiremock::matchers::{body_string_contains, header, header_exists, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use crate::terminology_wire::operation;
 

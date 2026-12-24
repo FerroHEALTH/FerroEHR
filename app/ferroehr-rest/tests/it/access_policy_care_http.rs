@@ -21,8 +21,9 @@ use ferroehr::service::terminology::fhir::FhirTerminologyProvider;
 use http::{StatusCode, header};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use stub_server::MockServer;
 use wiremock::matchers::{body_string_contains, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use crate::access_policy_http::{call, create, policy, replica_of};
 use crate::common;
