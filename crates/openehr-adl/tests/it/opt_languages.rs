@@ -12,6 +12,8 @@
     reason = "integration-test fixture plumbing outside #[test] fns, which the clippy.toml allow-*-in-tests scoping does not reach"
 )]
 
+use std::fmt::Write as _;
+
 use openehr_adl::artefact::ArchetypeRepository;
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::opt::create_opt;
@@ -33,11 +35,11 @@ const PUBLISHED: [&str; 3] = ["en", "nl", "pt-br"];
 fn terminology(languages: &[&str], codes: &[&str]) -> String {
     let mut out = "terminology\n    term_definitions = <\n".to_owned();
     for language in languages {
-        out.push_str(&format!("        [\"{language}\"] = <\n"));
+        write!(out, "        [\"{language}\"] = <\n").expect("a string takes text");
         for code in codes {
-            out.push_str(&format!(
+            write!(out, 
                 "            [\"{code}\"] = <text = <\"{code} {language}\">; description = <\"{code} in {language}\">>\n"
-            ));
+            ).expect("a string takes text");
         }
         out.push_str("        >\n");
     }
@@ -52,10 +54,10 @@ fn authored(languages: &[&str]) -> String {
     if !translations.is_empty() {
         out.push_str("    translations = <\n");
         for language in translations {
-            out.push_str(&format!(
+            write!(out, 
                 "        [\"{language}\"] = <\n            language = <[ISO_639-1::{language}]>\n            \
                  author = <\n                [\"name\"] = <\"Synthetic translator\">\n            >\n        >\n"
-            ));
+            ).expect("a string takes text");
         }
         out.push_str("    >\n");
     }

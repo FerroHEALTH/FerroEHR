@@ -167,7 +167,7 @@ fn no_path_asks_for_an_id_its_class_cannot_have() {
     assert_eq!(found, Vec::<String>::new());
 }
 
-/// A composition has one context, which master05 §EVENT_CONTEXT addresses as
+/// A composition has one context, which master05 §`EVENT_CONTEXT` addresses as
 /// `<composition>/context`.
 #[test]
 fn a_template_has_at_most_one_context_and_it_is_named_context() {
@@ -190,9 +190,14 @@ fn a_template_has_at_most_one_context_and_it_is_named_context() {
 fn elements(v: &Value, out: &mut Vec<(String, String)>) {
     match v {
         Value::Object(members) => {
-            let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-            if v["_type"] == "ELEMENT" {
-                out.push((text(&v["archetype_node_id"]), text(&v["value"]["_type"])));
+            let text = |pointer: &str| {
+                v.pointer(pointer)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            if text("/_type") == "ELEMENT" {
+                out.push((text("/archetype_node_id"), text("/value/_type")));
             }
             members.values().for_each(|m| elements(m, out));
         }
@@ -306,8 +311,9 @@ fn report_with_a_filled_slot(wt: &WebTemplate) -> Value {
     let mut record = composition_from_flat(&report_flat(), wt, NOW)
         .unwrap_or_else(|e| panic!("the document builds: {e}"));
     let text = |value: &str| json!({"_type": "DV_TEXT", "value": value});
-    record["context"]["other_context"]["items"]
-        .as_array_mut()
+    record
+        .pointer_mut("/context/other_context/items")
+        .and_then(Value::as_array_mut)
         .unwrap_or_else(|| panic!("the context has items"))
         .push(json!({
             "_type": "CLUSTER",
@@ -349,7 +355,7 @@ fn a_filled_open_slot_refuses_the_simplified_read() {
     for refusal in refusals {
         match refusal {
             Err(FlatError::ContentWithoutPath { path, .. }) => {
-                assert_eq!(path, "/context/other_context/items[3]/items[1]/value")
+                assert_eq!(path, "/context/other_context/items[3]/items[1]/value");
             }
             other => panic!("the read is refused, got {other:?}"),
         }
