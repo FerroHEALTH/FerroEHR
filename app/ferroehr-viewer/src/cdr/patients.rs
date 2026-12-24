@@ -32,6 +32,9 @@ pub struct PatientQuery {
     /// A whole subject id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subject_id: Option<String>,
+    /// The namespace that issued the subject id, whole; it goes with a subject id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject_namespace: Option<String>,
     /// One EHR.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ehr_id: Option<Uuid>,
@@ -56,6 +59,7 @@ impl fmt::Debug for PatientQuery {
             .field("name", &self.name.is_some())
             .field("birth_date", &self.birth_date.is_some())
             .field("subject_id", &self.subject_id.is_some())
+            .field("subject_namespace", &self.subject_namespace)
             .field("ehr_id", &self.ehr_id.is_some())
             .field("needs_attention", &self.needs_attention)
             .field("committed_since", &self.committed_since)
