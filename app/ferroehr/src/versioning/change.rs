@@ -36,7 +36,7 @@ use crate::versioning::attestation::{self, PendingAttest};
 use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
 use crate::versioning::lifecycle::{
-    reject_deleted_with_data, resolve_lifecycle, validate_transition,
+    reject_deleted_with_data, resolve_lifecycle, state, validate_transition,
 };
 use crate::versioning::notice::Notice;
 use crate::versioning::object_version_id::{TreeId, VersionIdError, object_version_id};
