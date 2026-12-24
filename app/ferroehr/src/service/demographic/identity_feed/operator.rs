@@ -426,7 +426,7 @@ const RETRY: &str = "admin_pmir_message_retry";
 const SETTLE: &str = "admin_pmir_message_settle";
 
 /// The operator of the current request: its committer's subject.
-fn operator() -> Result<String, ServiceError> {
+pub(super) fn operator() -> Result<String, ServiceError> {
     crate::versioning::committer::current_committer()
         .map(|committer| committer.subject)
         .filter(|subject| !subject.trim().is_empty())

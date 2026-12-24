@@ -86,6 +86,8 @@ pub const ATNA_AUDIT_PARKED: &str = "atna_audit_parked";
 pub const ATNA_AUDIT_REFUSALS_UNWRITTEN: &str = "atna_audit_refusals_unwritten";
 /// Refused ITI-93 messages still to retry or settle, sampled as a gauge.
 pub const PMIR_MESSAGES_REFUSED: &str = "pmir_messages_refused";
+/// Undone merges a person still has to look at, sampled as a gauge.
+pub const PMIR_UNDONE_MERGES_OPEN: &str = "pmir_undone_merges_open";
 /// For how long the PMIR feed may have missed changes, 0 while it is whole,
 /// sampled as a gauge.
 pub const PMIR_FEED_BEHIND_SECONDS: &str = "pmir_feed_behind_seconds";
@@ -203,6 +205,8 @@ pub struct Metrics {
     pub atna_audit_refusals_unwritten: Counter<u64>,
     /// Refused ITI-93 messages still to retry or settle.
     pub pmir_messages_refused: Gauge<u64>,
+    /// Undone merges a person still has to look at.
+    pub pmir_undone_merges_open: Gauge<u64>,
     /// For how long the PMIR feed may have missed changes, 0 while it is whole.
     pub pmir_feed_behind_seconds: Gauge<u64>,
 }
@@ -337,6 +341,10 @@ impl Metrics {
                 .u64_gauge(PMIR_MESSAGES_REFUSED)
                 .with_description("Refused ITI-93 messages still to retry or settle")
                 .build(),
+            pmir_undone_merges_open: meter
+                .u64_gauge(PMIR_UNDONE_MERGES_OPEN)
+                .with_description("Undone merges a person still has to look at")
+                .build(),
             pmir_feed_behind_seconds: meter
                 .u64_gauge(PMIR_FEED_BEHIND_SECONDS)
                 .with_description(
@@ -435,6 +443,7 @@ mod tests {
             ATNA_AUDIT_SENT,
             ATNA_AUDIT_REFUSALS_UNWRITTEN,
             PMIR_MESSAGES_REFUSED,
+            PMIR_UNDONE_MERGES_OPEN,
             PMIR_FEED_BEHIND_SECONDS,
             PROCESS_START_TIME,
             TOKIO_WORKERS,

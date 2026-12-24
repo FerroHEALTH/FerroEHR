@@ -13,12 +13,12 @@
 
 use axum::response::Response;
 use ferroehr::party_binding::card::Untold;
+use ferroehr::privacy::masked;
 use ferroehr::service::ehr::subject::RecordSubject;
 use http::StatusCode;
 use openehr_its::rest::runtime::ApiError;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::api::admin::patient_list::masked;
 use crate::api::refusals::{ResponseMap, json_responses};
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;

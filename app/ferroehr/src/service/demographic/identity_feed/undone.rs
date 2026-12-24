@@ -1,0 +1,754 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! What was written while a merge stood that has been undone (#8332).
+//!
+//! While two persons are merged, a lookup of either one arrives at the
+//! survivor's record, and what is written about the other goes there. FerroEHR
+//! cannot know whose a document is, so undoing the merge moves none. It names
+//! every document written to either record in that time, and a person decides on
+//! each. What it cannot tell it says so: a review answers `cannot-tell` with why,
+//! never an empty list in its place.
+//!
+//! The merge row in the party store is the review; the decisions stand in the
+//! clinical store beside the documents, under the merge's id and no person's.
+//! Which records are whose is read from the record subjects each person declared
+//! when the merge was applied. PMIR leaves the Consumer's handling to its
+//! capabilities (PMIR 1.6.0 §2:3.93.4.1.3): our own design.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::body::SubjectRef;
+use super::operator::{REASON_LIMIT, operator};
+use crate::db::acquire::acquire;
+use crate::error::ServiceError;
+use crate::error::refusal::Missing;
+use crate::ids::{EhrId, VoId};
+use crate::service::FerroEhrService;
+use crate::storage::access_projection::EhrSubject;
+use crate::storage::error::StorageError;
+use crate::storage::subject_ehrs::ehrs_of_subjects;
+use crate::storage::undone_merge::{WrittenVersion, leave, written};
+use crate::system_log::event::EventActionCode;
+use crate::versioning::object_version_id::{TreeId, object_version_id};
+
+/// The most versions one answer names; the undecided come first, so what is
+/// left out shows once those named are decided on.
+const VERSIONS: i64 = 500;
+
+/// The most reviews one list names, the undecided first.
+const REVIEWS: i64 = 200;
+
+/// What an access record of a decision names beside the object.
+const REGISTER: &str = "undone-merge";
+
+/// Where a review stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum State {
+    /// Nobody has decided on some of what was written.
+    Open,
+    /// Every document has a decision, or a person closed the review.
+    Decided,
+    /// Nothing was written to either record while the merge stood.
+    NothingWritten,
+    /// What was written cannot be told in full, for the reasons it gives, and
+    /// nothing that is known waits for a decision.
+    CannotTell,
+}
+
+/// Why a review cannot tell everything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Untold {
+    /// The person who was merged had no `PERSON` here, so which record is theirs
+    /// is not known.
+    MergedPatientUnknown,
+    /// The person who survived had no `PERSON` here, so which record was written
+    /// to is not known.
+    SurvivingPatientUnknown,
+    /// One of the records is not shown to this caller.
+    RecordNotShown,
+}
+
+/// One undone merge as the list names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UndoneMerge {
+    /// The merge's id.
+    pub id: Uuid,
+    /// The Registry's `Patient.id` of the person who was merged.
+    pub merged: String,
+    /// That of the person they were merged into.
+    pub survivor: String,
+    /// From when a lookup of the merged person may have arrived at the survivor.
+    pub from: jiff::Timestamp,
+    /// When the undoing was applied here.
+    pub until: jiff::Timestamp,
+    /// Whether a person still has to decide something; absent until the merge was
+    /// looked into.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review: Option<String>,
+}
+
+/// The undone merges.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UndoneMerges {
+    /// Those with something to decide first, the newest of them first.
+    pub undone_merges: Vec<UndoneMerge>,
+}
+
+/// Whose record a document was written to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Side {
+    /// The record of the person who survived.
+    Survivor,
+    /// The record of the person who was merged.
+    Merged,
+}
+
+/// Whom a document names as the subject its data was received for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReceivedFor {
+    /// The identifier, all but its last characters masked.
+    pub id: String,
+    /// Its namespace or issuer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
+}
+
+/// One version of a document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Written {
+    /// Its `OBJECT_VERSION_ID`.
+    pub version_uid: String,
+    /// When it was committed.
+    pub committed_at: jiff::Timestamp,
+    /// The `AUDIT_DETAILS.change_type` code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change_type: Option<String>,
+    /// The `AUDIT_DETAILS.system_id`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system_id: Option<String>,
+    /// The `AUDIT_DETAILS.committer`, a `PARTY_PROXY`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub committer: Option<Box<serde_json::value::RawValue>>,
+    /// The system its data came from (`FEEDER_AUDIT.originating_system_audit`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub originating_system_id: Option<String>,
+    /// Whom that system names as the subject of the data
+    /// (`FEEDER_AUDIT_DETAILS.subject`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub received_for: Option<ReceivedFor>,
+}
+
+/// What a person decided on a document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Decided {
+    /// `leave`.
+    pub decision: String,
+    /// Why.
+    pub reason: String,
+    /// Who decided.
+    pub by: String,
+    /// When.
+    pub at: jiff::Timestamp,
+}
+
+/// One document written while the merge stood, with its versions of that time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Document {
+    /// The versioned object.
+    pub object_id: Uuid,
+    /// Its kind, such as `COMPOSITION`.
+    pub kind: String,
+    /// The EHR it stands in.
+    pub ehr_id: Uuid,
+    /// Whose record that is.
+    pub record_of: Side,
+    /// Whether it also has a version from before that time or from after it, so a
+    /// part of it may be right where it stands.
+    pub mixed: bool,
+    /// The versions, oldest first.
+    pub versions: Vec<Written>,
+    /// What was decided; absent until somebody does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided: Option<Decided>,
+}
+
+/// Who closed a review by hand.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Closed {
+    /// Who.
+    pub by: String,
+    /// Why.
+    pub reason: String,
+}
+
+/// One of the two records.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReviewedRecord {
+    /// The EHR.
+    pub ehr_id: Uuid,
+    /// Whose record it is.
+    pub record_of: Side,
+    /// The query of the access log, under the extension root, that answers who
+    /// read it while the merge stood.
+    pub access_log: String,
+}
+
+/// One undone merge with everything written while it stood.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Review {
+    /// The merge.
+    #[serde(flatten)]
+    pub merge: UndoneMerge,
+    /// Where the review stands.
+    pub state: State,
+    /// Why it cannot tell everything.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cannot_tell: Vec<Untold>,
+    /// Who closed a review that has no document to decide on, and why.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub closed: Option<Closed>,
+    /// The documents, the undecided first.
+    pub documents: Vec<Document>,
+    /// Whether there are more versions than an answer names.
+    pub truncated: bool,
+    /// The two records.
+    pub records: Vec<ReviewedRecord>,
+}
+
+/// A `pmir_merge` row a review is made of.
+#[derive(Debug, sqlx::FromRow)]
+struct Row {
+    id: Uuid,
+    merged_pix: String,
+    survivor_pix: String,
+    merged_person: Option<Uuid>,
+    survivor_person: Option<Uuid>,
+    subjects: sqlx::types::Json<Vec<SubjectRef>>,
+    survivor_subjects: Option<sqlx::types::Json<Vec<SubjectRef>>>,
+    stood_from: jiff_sqlx::Timestamp,
+    stood_until: jiff_sqlx::Timestamp,
+    review: Option<String>,
+    review_closed_by: Option<String>,
+    review_reason: Option<String>,
+}
+
+/// The statement that reads reviews, ending in `$tail`.
+macro_rules! review_sql {
+    ($tail:literal) => {
+        concat!(
+            "SELECT m.id, m.merged_pix, m.survivor_pix, m.merged_person, \
+     m.survivor_person, m.subjects, m.survivor_subjects, \
+     COALESCE(m.stood_from, merging.received_at) AS stood_from, \
+     COALESCE(undoing.settled_at, undoing.received_at) AS stood_until, \
+     m.review, m.review_closed_by, m.review_reason \
+     FROM pmir_merge m \
+     JOIN pmir_message merging ON merging.message_id = m.message_id \
+     JOIN pmir_message undoing ON undoing.message_id = m.reverted_by ",
+            $tail
+        )
+    };
+}
+
+impl Row {
+    fn merge(&self) -> UndoneMerge {
+        UndoneMerge {
+            id: self.id,
+            merged: self.merged_pix.clone(),
+            survivor: self.survivor_pix.clone(),
+            from: self.stood_from.to_jiff(),
+            until: self.stood_until.to_jiff(),
+            review: self.review.clone(),
+        }
+    }
+}
+
+/// The records of a review the caller is shown, whose each is, and why it
+/// cannot tell everything.
+type Records = (BTreeMap<EhrId, Side>, Vec<Untold>);
+
+impl FerroEhrService {
+    /// The undone merges, those with something to decide first.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the store does not answer.
+    pub async fn undone_merges(&self) -> Result<UndoneMerges, ServiceError> {
+        let mut conn = acquire(&self.demographic_pool).await?;
+        let rows: Vec<Row> = sqlx::query_as(review_sql!(
+            "ORDER BY m.review IS NOT DISTINCT FROM 'closed', stood_until DESC, m.id LIMIT $1"
+        ))
+        .bind(REVIEWS)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(StorageError::from)?;
+        Ok(UndoneMerges {
+            undone_merges: rows.iter().map(Row::merge).collect(),
+        })
+    }
+
+    /// The undone merge `id` with what was written while it stood, of the records
+    /// the running request may read.
+    ///
+    /// # Errors
+    /// [`ServiceError::NotFound`] for no such undone merge, and [`ServiceError`]
+    /// when a store does not answer.
+    pub async fn undone_merge(&self, id: Uuid) -> Result<Review, ServiceError> {
+        let row: Option<Row> = {
+            let mut conn = acquire(&self.demographic_pool).await?;
+            sqlx::query_as(review_sql!("WHERE m.id = $1"))
+                .bind(id)
+                .fetch_optional(&mut *conn)
+                .await
+                .map_err(StorageError::from)?
+        };
+        let row = row.ok_or_else(|| {
+            ServiceError::not_found(Missing::VersionedObject, format!("no undone merge {id}"))
+        })?;
+        self.reviewed(row).await
+    }
+
+    /// Leaves the documents `objects` of the undone merge `id` where they stand,
+    /// for `reason`. With none it closes a review that has no document to decide
+    /// on, such as one that cannot tell.
+    ///
+    /// # Errors
+    /// [`ServiceError::BadRequest`] for an empty or overlong reason or outside a
+    /// request naming its operator, [`ServiceError::NotFound`] for no such merge
+    /// or for an object the review does not name, [`ServiceError::Conflict`] for
+    /// one decided on before or a review that still has documents to decide on,
+    /// and [`ServiceError`] when a store does not answer.
+    pub async fn undone_merge_leave(
+        &self,
+        id: Uuid,
+        objects: &[Uuid],
+        reason: &str,
+    ) -> Result<Review, ServiceError> {
+        let operator = operator()?;
+        let reason = reason.trim();
+        if reason.is_empty() || reason.chars().count() > REASON_LIMIT {
+            return Err(ServiceError::precondition(format!(
+                "a decision needs a reason of 1 to {REASON_LIMIT} characters"
+            )));
+        }
+        let review = self.undone_merge(id).await?;
+        if objects.is_empty() {
+            if review.state == State::Open {
+                return Err(ServiceError::conflict(
+                    "the review names documents nobody has decided on: name the ones to leave in \
+                     `objects`"
+                        .to_owned(),
+                ));
+            }
+            self.close_review(id, &operator, reason).await?;
+        } else {
+            self.leave_documents(&review, objects, (&operator, reason))
+                .await?;
+        }
+        let review = self.undone_merge(id).await?;
+        self.keep_review(&review).await?;
+        self.undone_merge(id).await
+    }
+
+    /// Looks into the undone merges nobody has looked into, as the server itself,
+    /// so one with nothing to decide is closed and the others are counted; how
+    /// many are open.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when a store does not answer.
+    pub async fn undone_merges_open(&self) -> Result<u64, ServiceError> {
+        let unseen: Vec<Row> = {
+            let mut conn = acquire(&self.demographic_pool).await?;
+            sqlx::query_as(review_sql!(
+                "WHERE m.review IS NULL ORDER BY m.applied_at LIMIT $1"
+            ))
+            .bind(REVIEWS)
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(StorageError::from)?
+        };
+        for row in unseen {
+            let review = self.reviewed(row).await?;
+            self.keep_review(&review).await?;
+        }
+        let mut conn = acquire(&self.demographic_pool).await?;
+        let open: i64 = sqlx::query_scalar("SELECT count(*) FROM pmir_merge WHERE review = 'open'")
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(StorageError::from)?;
+        let open = u64::try_from(open)
+            .map_err(|error| ServiceError::internal("counting the open reviews", error))?;
+        crate::telemetry::metrics::metrics()
+            .pmir_undone_merges_open
+            .record(open, &[]);
+        Ok(open)
+    }
+
+    /// The review `row` is of.
+    async fn reviewed(&self, row: Row) -> Result<Review, ServiceError> {
+        let (records, cannot_tell) = self.records_of(&row).await?;
+        let ehrs: Vec<EhrId> = records.keys().copied().collect();
+        let mut versions = written(
+            &self.pool,
+            row.id,
+            &ehrs,
+            (row.stood_from, row.stood_until),
+            VERSIONS.saturating_add(1),
+        )
+        .await?;
+        let most = usize::try_from(VERSIONS).unwrap_or(usize::MAX);
+        let truncated = versions.len() > most;
+        versions.truncate(most);
+        let documents = documents(versions, &records);
+        let closed = row
+            .review_closed_by
+            .clone()
+            .zip(row.review_reason.clone())
+            .map(|(by, reason)| Closed { by, reason });
+        let state = if documents.iter().any(|document| document.decided.is_none()) {
+            State::Open
+        } else if !documents.is_empty() || closed.is_some() {
+            State::Decided
+        } else if cannot_tell.is_empty() {
+            State::NothingWritten
+        } else {
+            State::CannotTell
+        };
+        Ok(Review {
+            merge: row.merge(),
+            state,
+            cannot_tell,
+            closed,
+            documents,
+            truncated,
+            records: records
+                .into_iter()
+                .map(|(ehr_id, record_of)| ReviewedRecord {
+                    ehr_id: ehr_id.0,
+                    record_of,
+                    access_log: format!(
+                        "/admin/access-log?ehr_id={ehr_id}&from={}&to={}",
+                        row.stood_from.to_jiff(),
+                        row.stood_until.to_jiff()
+                    ),
+                })
+                .collect(),
+        })
+    }
+
+    /// The records of the two persons of `row`, by the record subjects each had
+    /// when the merge was applied and by their `PERSON` itself.
+    async fn records_of(&self, row: &Row) -> Result<Records, ServiceError> {
+        let mut records = BTreeMap::new();
+        let mut untold = Vec::new();
+        let stored = row.survivor_subjects.as_ref().map(|subjects| &subjects.0);
+        for (person, subjects, side, unknown) in [
+            (
+                row.merged_person,
+                Some(&row.subjects.0),
+                Side::Merged,
+                Untold::MergedPatientUnknown,
+            ),
+            (
+                row.survivor_person,
+                stored,
+                Side::Survivor,
+                Untold::SurvivingPatientUnknown,
+            ),
+        ] {
+            let Some(person) = person else {
+                untold.push(unknown);
+                continue;
+            };
+            let current = self.subject_references(&[person]).await?;
+            let own = self.grants.namespace();
+            // A merge applied before its survivor's subjects were kept is read by those the
+            // survivor declares now, but for the ones the merge had moved to it.
+            let mut references: Vec<EhrSubject> = current
+                .into_keys()
+                .filter(|subject| {
+                    *subject.namespace == *own
+                        || (subjects.is_none()
+                            && !super::body::named(
+                                &row.subjects.0,
+                                &(subject.namespace.clone(), subject.id.clone()),
+                            ))
+                })
+                .collect();
+            references.extend(
+                subjects
+                    .into_iter()
+                    .flatten()
+                    .map(|(namespace, id)| EhrSubject::new(namespace, id)),
+            );
+            for (_, ehr_id) in ehrs_of_subjects(&self.pool, &references).await? {
+                if self.may_be_told(ehr_id).await? {
+                    records.entry(ehr_id).or_insert(side);
+                } else if !untold.contains(&Untold::RecordNotShown) {
+                    untold.push(Untold::RecordNotShown);
+                }
+            }
+        }
+        untold.sort();
+        Ok((records, untold))
+    }
+
+    /// Records that `operator` leaves `objects` of `review` for `reason`, all or
+    /// none.
+    async fn leave_documents(
+        &self,
+        review: &Review,
+        objects: &[Uuid],
+        (operator, reason): (&str, &str),
+    ) -> Result<(), ServiceError> {
+        let mut conn = self.recorded_conn(&self.pool).await?;
+        let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        let mut records = Vec::with_capacity(objects.len());
+        for object in objects {
+            let document = review
+                .documents
+                .iter()
+                .find(|document| document.object_id == *object)
+                .ok_or_else(|| {
+                    ServiceError::not_found(
+                        Missing::VersionedObject,
+                        format!(
+                            "the review of {} names no document {object}",
+                            review.merge.id
+                        ),
+                    )
+                })?;
+            let (ehr_id, vo_id) = (EhrId(document.ehr_id), VoId(*object));
+            if !leave(
+                &mut tx,
+                review.merge.id,
+                (ehr_id, vo_id),
+                (operator, reason),
+            )
+            .await?
+            {
+                return Err(ServiceError::conflict(format!(
+                    "somebody has decided on {object} already"
+                )));
+            }
+            records.push(self.mark_record(EventActionCode::Update, ehr_id, Some(vo_id), REGISTER));
+        }
+        self.commit_act_recorded(tx, records).await?;
+        tracing::info!(
+            documents = objects.len(),
+            "documents written while two patients were merged are left where they stand"
+        );
+        Ok(())
+    }
+
+    /// Records that `operator` closed the review of `id` for `reason`.
+    async fn close_review(
+        &self,
+        id: Uuid,
+        operator: &str,
+        reason: &str,
+    ) -> Result<(), ServiceError> {
+        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
+        let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        let closed = sqlx::query(
+            "UPDATE pmir_merge SET review = 'closed', review_closed_by = $2, review_reason = $3 \
+             WHERE id = $1 AND review_closed_by IS NULL",
+        )
+        .bind(id)
+        .bind(operator)
+        .bind(reason)
+        .execute(&mut *tx)
+        .await
+        .map_err(StorageError::from)?;
+        if closed.rows_affected() == 0 {
+            return Err(ServiceError::conflict(
+                "somebody has closed the review already".to_owned(),
+            ));
+        }
+        let record = self.party_record(EventActionCode::Update, format!("{REGISTER}:{id}"), None);
+        self.commit_act_recorded(tx, vec![record]).await
+    }
+
+    /// Keeps whether `review` still waits for a person.
+    async fn keep_review(&self, review: &Review) -> Result<(), ServiceError> {
+        let open = match review.state {
+            State::Open | State::CannotTell => true,
+            State::Decided | State::NothingWritten => {
+                review.truncated || review.cannot_tell.contains(&Untold::RecordNotShown)
+            }
+        };
+        let mut conn = acquire(&self.demographic_pool).await?;
+        set_review(
+            &mut conn,
+            review.merge.id,
+            if open { "open" } else { "closed" },
+        )
+        .await?;
+        Ok(())
+    }
+}
+
+/// Sets where the review of the merge `id` stands.
+async fn set_review(conn: &mut PgConnection, id: Uuid, stands: &str) -> Result<(), StorageError> {
+    sqlx::query("UPDATE pmir_merge SET review = $2 WHERE id = $1 AND review IS DISTINCT FROM $2")
+        .bind(id)
+        .bind(stands)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// The documents `versions` are of, in the order each is first named.
+fn documents(versions: Vec<WrittenVersion>, records: &BTreeMap<EhrId, Side>) -> Vec<Document> {
+    let mut documents: Vec<Document> = Vec::new();
+    for version in versions {
+        let Some(record_of) = records.get(&version.ehr_id).copied() else {
+            continue;
+        };
+        let (trunk, branch_number, branch_version) = version.tree;
+        let tree = TreeId::from_columns(trunk, branch_number, branch_version);
+        let source = version.body.as_deref().and_then(Source::read);
+        let written = Written {
+            version_uid: object_version_id(version.vo_id, &version.creating_system_id, tree),
+            committed_at: version.committed_at.to_jiff(),
+            change_type: version.change_type,
+            system_id: version.system_id,
+            committer: version
+                .committer
+                .and_then(|text| serde_json::value::RawValue::from_string(text).ok()),
+            originating_system_id: source.as_ref().and_then(|source| source.system_id.clone()),
+            received_for: source.and_then(|source| source.subject?.named()),
+        };
+        if let Some(document) = documents
+            .iter_mut()
+            .find(|document| document.object_id == version.vo_id.0)
+        {
+            document.versions.push(written);
+            continue;
+        }
+        documents.push(Document {
+            object_id: version.vo_id.0,
+            kind: version.kind,
+            ehr_id: version.ehr_id.0,
+            record_of,
+            mixed: version.mixed,
+            versions: vec![written],
+            decided: version.decided.map(|(decision, reason, by, at)| Decided {
+                decision,
+                reason,
+                by,
+                at: at.to_jiff(),
+            }),
+        });
+    }
+    documents
+}
+
+/// The `FEEDER_AUDIT` of a stored body, as far as a review reads it.
+#[derive(Deserialize)]
+struct Fed {
+    feeder_audit: Option<Feeder>,
+}
+
+#[derive(Deserialize)]
+struct Feeder {
+    originating_system_audit: Option<Source>,
+}
+
+/// A `FEEDER_AUDIT_DETAILS` (RM Common IM): the system and whom the data is of.
+#[derive(Deserialize)]
+struct Source {
+    system_id: Option<String>,
+    subject: Option<Proxy>,
+}
+
+/// A `PARTY_PROXY` by its reference or its first identifier.
+#[derive(Deserialize)]
+struct Proxy {
+    external_ref: Option<Reference>,
+    #[serde(default)]
+    identifiers: Vec<Named>,
+}
+
+#[derive(Deserialize)]
+struct Reference {
+    id: Option<Value>,
+    namespace: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Value {
+    value: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Named {
+    id: Option<String>,
+    issuer: Option<String>,
+}
+
+impl Source {
+    /// The originating system of `body`; `None` when it names none.
+    fn read(body: &str) -> Option<Self> {
+        // NOTE: our own design, a stored body is canonical JSON the codec wrote; one that names no
+        // feeder reads as none, which is what the review then says of it.
+        serde_json::from_str::<Fed>(body)
+            .ok()?
+            .feeder_audit?
+            .originating_system_audit
+    }
+}
+
+impl Proxy {
+    /// Whom it names, masked.
+    fn named(self) -> Option<ReceivedFor> {
+        let by_reference = self
+            .external_ref
+            .and_then(|reference| Some((reference.id?.value?, reference.namespace)));
+        let (id, namespace) = by_reference.or_else(|| {
+            self.identifiers
+                .into_iter()
+                .find_map(|named| Some((named.id?, named.issuer)))
+        })?;
+        Some(ReceivedFor {
+            id: crate::privacy::masked(&id),
+            namespace,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn received(body: &str) -> Option<ReceivedFor> {
+        Source::read(body)?.subject?.named()
+    }
+
+    #[test]
+    fn a_body_names_whom_its_data_was_received_for_masked() {
+        let referenced = r#"{"_type":"COMPOSITION","feeder_audit":{"originating_system_audit":
+            {"system_id":"lab-1","subject":{"_type":"PARTY_IDENTIFIED",
+             "external_ref":{"namespace":"urn:oid:2.999.4","id":{"value":"NAT-000123"}}}}}}"#;
+        assert_eq!(
+            received(referenced),
+            Some(ReceivedFor {
+                id: "****0123".to_owned(),
+                namespace: Some("urn:oid:2.999.4".to_owned()),
+            })
+        );
+        let identified = r#"{"feeder_audit":{"originating_system_audit":{"system_id":"lab-1",
+            "subject":{"identifiers":[{"id":"NAT-000456","issuer":"lab"}]}}}}"#;
+        assert_eq!(
+            received(identified).map(|named| named.id).as_deref(),
+            Some("****0456")
+        );
+        assert_eq!(received(r#"{"_type":"COMPOSITION"}"#), None);
+    }
+}

@@ -379,3 +379,18 @@ fn is_uuid(value: &str) -> bool {
     uuid::Uuid::try_parse(value)
         .is_ok_and(|parsed| parsed.hyphenated().to_string().eq_ignore_ascii_case(value))
 }
+
+/// The characters of an id a masked one shows.
+const SHOWN: usize = 4;
+
+/// `id` with every character but its last [`SHOWN`] replaced by `*`, and
+/// wholly masked when it has no more than that.
+#[must_use]
+pub fn masked(id: &str) -> String {
+    let count = id.chars().count();
+    if count <= SHOWN {
+        return "*".repeat(SHOWN);
+    }
+    let tail: String = id.chars().skip(count.saturating_sub(SHOWN)).collect();
+    format!("{}{tail}", "*".repeat(SHOWN))
+}

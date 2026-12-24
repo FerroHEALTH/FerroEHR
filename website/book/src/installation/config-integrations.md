@@ -320,6 +320,38 @@ merge nor a removal, so FerroEHR changes nothing for such a patient. One message
 refused as `unanswered` names them all. Look them up at the Registry; a retry of
 that message has every tied patient read back again, and `discard` closes it.
 
+**Documents written while a merge stood are looked at by a person.** While two
+patients are merged, a lookup of either one arrives at the survivor's record, so
+what is written about the other goes there. When the merge is undone, FerroEHR
+gives the references and identifiers back and moves no document: it cannot know
+whose one is. It opens a review instead, and the `pmir_undone_merges_open` gauge
+counts the ones that wait. An administrator works it off over the admin API:
+
+| Step | Admin API |
+|---|---|
+| List the undone merges, those with something to decide first | `GET /admin/pmir/undone-merges` |
+| Read one: every document of either record with a version from that time, by whom and through which system it was written, and the query of the access log that says who read the record then | `GET /admin/pmir/undone-merges/{merge_id}` |
+| Leave documents where they stand, with a reason | `POST /admin/pmir/undone-merges/{merge_id}/decisions` with `{"decision": "leave", "objects": […], "reason": …}` |
+
+- The time runs from the receipt of the merge until its undoing was applied here.
+  A merge found by reading back counts from the last check that found the feed
+  whole.
+- FerroEHR does not know under which number somebody looked the record up. Where
+  the document itself names whom its data was received for
+  (`FEEDER_AUDIT_DETAILS.subject`), the review shows it, masked.
+- `nothing-written` and `cannot-tell` are two answers. The second says why: a
+  patient who had no `PERSON` here, or a record that is not shown to you. Close
+  such a review with a decision that names no `objects`.
+- A document that belongs to the other patient is written into their record and
+  then deleted from this one, with the reason in both audits. openEHR names logical
+  deletion for just this: "information about a different patient has been
+  incorrectly committed to a record" (RM Common IM, Logical Deletion). Both
+  histories stay.
+- A `mixed` document also has a version from before or after that time, so a part of
+  it is right where it stands. Do it by hand: commit a version here that holds what
+  belongs to this patient, write what belongs to the other patient into their
+  record, and leave the document with that reason.
+
 **An operator settles a refused message.** A refused message keeps what it
 split unresolved until an administrator acts on it, through the admin API
 (the Admin class and `[auth] product_scope`, with `[api] admin` on) or the

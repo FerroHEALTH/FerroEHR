@@ -24,6 +24,7 @@ use std::collections::BTreeMap;
 use axum::response::Response;
 use ferroehr::ids::EhrId;
 use ferroehr::party_binding::card::Untold;
+use ferroehr::privacy::masked;
 use ferroehr::service::admin::patient_list::{PatientListRequest, PatientPage};
 use ferroehr::storage::patient_list::PatientFilter;
 use http::StatusCode;
@@ -47,9 +48,6 @@ const DEFAULT_LIMIT: u16 = 25;
 
 /// The most EHRs one page holds.
 const MAX_LIMIT: u16 = 100;
-
-/// The characters of a subject id the list shows.
-const SHOWN: usize = 4;
 
 /// The patient list route — **no ITS-REST contract** (module docs).
 pub(crate) fn patient_list_routes() -> OpenApiRouter<AppState> {
@@ -319,17 +317,6 @@ fn answer(page: PatientPage) -> Answer {
             .collect(),
         total: page.total,
     }
-}
-
-/// `id` with every character but its last [`SHOWN`] replaced by `*`, and
-/// wholly masked when it has no more than that.
-pub(crate) fn masked(id: &str) -> String {
-    let count = id.chars().count();
-    if count <= SHOWN {
-        return "*".repeat(SHOWN);
-    }
-    let tail: String = id.chars().skip(count.saturating_sub(SHOWN)).collect();
-    format!("{}{tail}", "*".repeat(SHOWN))
 }
 
 #[cfg(test)]

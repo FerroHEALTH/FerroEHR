@@ -164,7 +164,10 @@ impl FerroEhrService {
 
     /// Whether the running request learns that the EHR `ehr_id` is there: it is
     /// admitted to it, and a read of it answers.
-    async fn may_be_told(&self, ehr_id: EhrId) -> Result<bool, ServiceError> {
+    pub(in crate::service) async fn may_be_told(
+        &self,
+        ehr_id: EhrId,
+    ) -> Result<bool, ServiceError> {
         // NOTE: EHDS Art. 8 (`docs/law/eu/ehds/text.html`), an EHR hidden from the caller leaves
         // no trace in the answer; that it was hidden is noted for the request's access record.
         if self.ehr_hidden_from_lookup(ehr_id).await? {
