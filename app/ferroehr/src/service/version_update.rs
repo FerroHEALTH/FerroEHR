@@ -40,6 +40,7 @@ use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
 use openehr_rm::v1_2::data_types::text::dv_text::DvTextData;
 
 use crate::versioning::audit::OPENEHR;
+use crate::versioning::coded::{CHANGE_TYPE, LIFECYCLE_STATE};
 use crate::versioning::lifecycle;
 
 /// A `DV_CODED_TEXT` over an openEHR-terminology code, carrying `rubric` as
@@ -79,6 +80,20 @@ pub fn lifecycle_state_coded(code: &str) -> DvCodedText {
 #[must_use]
 pub fn change_type_coded(code: &str) -> DvCodedText {
     openehr_coded(crate::versioning::audit::change_type_rubric(code), code)
+}
+
+/// Why `text` cannot stand beside the `version_lifecycle_state` code `code`:
+/// openEHR gives it to another code of the group, so the two name two states
+/// (RM `data_types`, `DV_CODED_TEXT`).
+#[must_use]
+pub fn lifecycle_state_contradiction(code: &str, text: &str) -> Option<String> {
+    LIFECYCLE_STATE.contradiction(code, text)
+}
+
+/// [`lifecycle_state_contradiction`] for the `audit_change_type` code `code`.
+#[must_use]
+pub fn change_type_contradiction(code: &str, text: &str) -> Option<String> {
+    CHANGE_TYPE.contradiction(code, text)
 }
 
 /// The "the client stated no code" placeholder a **header-derived** envelope

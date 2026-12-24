@@ -406,6 +406,28 @@ fn a_rubric_beside_its_code_is_read() {
     );
 }
 
+/// A rubric openEHR gives another code of the group names a second change or
+/// state beside the code's (RM `data_types` `DV_CODED_TEXT`).
+#[test]
+fn a_rubric_of_another_code_is_unprocessable() {
+    for (header, value) in [
+        (
+            H_AUDIT_DETAILS,
+            r#"change_type.code_string="250",change_type.value="modification""#,
+        ),
+        (
+            H_VERSION,
+            r#"lifecycle_state.code_string="532",lifecycle_state.value="incomplete""#,
+        ),
+    ] {
+        let refused = write_request(&headers(&[(header, value)]), party("p"), (), None);
+        assert!(
+            matches!(refused, Err(ApiError::Unprocessable(_))),
+            "{value}: {refused:?}"
+        );
+    }
+}
+
 fn party(name: &str) -> PartyProxy {
     openehr_its::json::from_canonical_value(
         &serde_json::json!({ "_type": "PARTY_IDENTIFIED", "name": name }),

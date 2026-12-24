@@ -40,7 +40,8 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::{DvCodedText, PartyIdentified, PartyIdentifiedData, PartyProxy};
 
 use ferroehr::service::version_update::{
-    WriteRequest, change_type_coded, lifecycle_state_coded, plain_text, unstated_code,
+    WriteRequest, change_type_coded, change_type_contradiction, lifecycle_state_coded,
+    lifecycle_state_contradiction, plain_text, unstated_code,
 };
 use ferroehr::versioning::audit::audit_base_mut;
 
@@ -120,10 +121,18 @@ fn apply_attrs(
     attrs: &Attributes,
 ) -> Result<(), ApiError> {
     let audit = audit_base_mut(commit_audit);
-    if let Some(code) = code(attrs, H_VERSION, "lifecycle_state")? {
+    if let Some(code) = code(
+        attrs,
+        (H_VERSION, "lifecycle_state"),
+        lifecycle_state_contradiction,
+    )? {
         *lifecycle_state = lifecycle_state_coded(code);
     }
-    if let Some(code) = code(attrs, H_AUDIT_DETAILS, "change_type")? {
+    if let Some(code) = code(
+        attrs,
+        (H_AUDIT_DETAILS, "change_type"),
+        change_type_contradiction,
+    )? {
         *audit.change_type = change_type_coded(code);
     }
     if let Some(text) = description(attrs)? {
@@ -142,20 +151,29 @@ fn apply_attrs(
     Ok(())
 }
 
-/// The stated code of the coded attribute `attribute`.
+/// The stated code of a coded attribute, given as its header and its path.
 ///
 /// Its `value` is the rubric of that code, and the version carries the openEHR
 /// terminology's own (RM `data_types` `DV_CODED_TEXT`: "value must be the
-/// rubric"), so `value` beside the code changes nothing and alone names no code.
+/// rubric"), so `value` alone names no code, and beside the code it is held to
+/// `contradiction`.
 ///
 /// # Errors
-/// [`ApiError::BadRequest`] for a rubric without its code, and an empty code.
+/// [`ApiError::BadRequest`] for a rubric without its code, and an empty code;
+/// [`ApiError::Unprocessable`] for a rubric of another code.
 fn code<'a>(
     attrs: &'a Attributes,
-    header: &str,
-    attribute: &str,
+    (header, attribute): (&str, &str),
+    contradiction: fn(&str, &str) -> Option<String>,
 ) -> Result<Option<&'a str>, ApiError> {
     let stated = |member: &str| attrs.get(&format!("{attribute}.{member}"));
+    if let (Some(code), Some(text)) = (stated("code_string"), stated("value"))
+        && let Some(why) = contradiction(code, text)
+    {
+        return Err(ApiError::Unprocessable(format!(
+            "the header {header} {why} in its {attribute}"
+        )));
+    }
     match stated("code_string").map(String::as_str) {
         Some("") => Err(ApiError::BadRequest(format!(
             "the header {header} gives {attribute}.code_string no code"
@@ -233,7 +251,8 @@ const DELETED_LIFECYCLE: &str = "523";
 /// # Errors
 /// [`ApiError::BadRequest`] for an attribute the header does not take, one given
 /// twice, a list [`key_value_pairs`] cannot read, half of an attribute and a
-/// malformed identifier; [`ApiError::Unprocessable`] for an empty description.
+/// malformed identifier; [`ApiError::Unprocessable`] for an empty description
+/// and a rubric of another code.
 fn merged_committal(
     headers: &HeaderMap,
     committer: PartyProxy,

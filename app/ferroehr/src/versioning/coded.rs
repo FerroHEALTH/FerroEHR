@@ -9,16 +9,20 @@
 //! refused: another terminology, a rubric in the place of the code, or a mapping
 //! to other codes.
 //!
-//! NOTE: RM `data_types` `DV_CODED_TEXT` makes `value` "the rubric … from a
-//! terminology service", so a version is served with the rubric openEHR gives its
-//! code. A stated rubric that differs is accepted, since the published CNF data
-//! holds `249` with the rubric "modification" among its valid contributions.
+//! NOTE: RM `data_types` `DV_CODED_TEXT` makes `value` the rubric of its code, so a
+//! text that is the rubric of another code of the group contradicts the code and is
+//! refused (#8302 names the published CNF data that does so). Any other text, such as
+//! a translation openEHR does not publish, is accepted, and the version is served with
+//! openEHR's rubric.
 
 use openehr_rm::prelude::DvCodedText;
 use openehr_term::bundle::openehr;
 
 use crate::error::{ServiceError, Violation};
 use crate::versioning::audit::OPENEHR;
+
+/// The languages the openEHR terminology is published in.
+const LANGUAGES: [&str; 5] = ["en", "es", "ja", "pt", "zh"];
 
 /// A coded attribute of a version or its audit.
 #[derive(Debug, Clone, Copy)]
@@ -50,7 +54,8 @@ impl Coded {
     ///
     /// # Errors
     /// [`ServiceError::Unprocessable`] for a code of another terminology, one that
-    /// carries mappings, and the refusal of [`Self::member`].
+    /// carries mappings, one whose text names another code of the group, and the
+    /// refusal of [`Self::member`].
     pub(crate) fn code(self, stated: &DvCodedText) -> Result<&str, ServiceError> {
         let terminology = stated.defining_code.terminology_id.name();
         if terminology != OPENEHR {
@@ -63,7 +68,35 @@ impl Coded {
         if stated.mappings.is_some() {
             return Err(self.refusal("carries mappings, which a version does not keep".to_owned()));
         }
-        self.member(&stated.defining_code.code_string)
+        let code = self.member(&stated.defining_code.code_string)?;
+        match self.contradiction(code, &stated.value) {
+            Some(why) => Err(self.refusal(why)),
+            None => Ok(code),
+        }
+    }
+
+    /// Why `text` cannot stand beside `code`: it is the rubric openEHR gives
+    /// another code of the group, in any language and case, and not one of `code`.
+    pub(crate) fn contradiction(self, code: &str, text: &str) -> Option<String> {
+        let text = text.to_lowercase();
+        let named = |code: &str| {
+            LANGUAGES.iter().any(|language| {
+                openehr()
+                    .rubric(self.group, code, language)
+                    .is_some_and(|rubric| rubric.to_lowercase() == text)
+            })
+        };
+        if named(code) {
+            return None;
+        }
+        let other = openehr()
+            .concepts_in_group(self.group)
+            .iter()
+            .find(|concept| named(&concept.id))?;
+        Some(format!(
+            "states the code {code:?} with the text {text:?}, which openEHR gives the code {:?}",
+            other.id
+        ))
     }
 
     /// `code`, once it is a code of the group.
@@ -109,12 +142,53 @@ mod tests {
 
     #[test]
     fn a_code_of_the_group_is_read_whatever_its_rubric() {
-        for rubric in ["creation", "criação", "modification"] {
+        for rubric in ["creation", "criação", "Creation", "aanmaak"] {
             let stated = openehr_coded_text("249", rubric.to_owned());
             assert_eq!(CHANGE_TYPE.code(&stated).expect("a code"), "249");
         }
         let draft = openehr_coded_text("553", "incomplete".to_owned());
         assert_eq!(LIFECYCLE_STATE.code(&draft).expect("a code"), "553");
+    }
+
+    #[test]
+    fn a_text_that_names_another_code_is_refused_with_both() {
+        for (coded, code, text, other) in [
+            (CHANGE_TYPE, "249", "modification", "251"),
+            (CHANGE_TYPE, "249", "Modification", "251"),
+            (CHANGE_TYPE, "251", "criação", "249"),
+            (CHANGE_TYPE, "523", "创建", "249"),
+            (LIFECYCLE_STATE, "532", "incomplete", "553"),
+        ] {
+            let stated = openehr_coded_text(code, text.to_owned());
+            assert!(refused(coded, &stated), "{code} {text}");
+            let why = coded.contradiction(code, text).expect("a contradiction");
+            assert!(why.contains(code) && why.contains(other), "{why}");
+        }
+    }
+
+    #[test]
+    fn every_language_openehr_publishes_is_read() {
+        let assets = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/openehr-term/assets"
+        );
+        let mut published: Vec<String> = std::fs::read_dir(assets)
+            .expect("the terminology assets")
+            .map(|entry| entry.expect("an asset").path())
+            .filter(|path| path.join("openehr_terminology.xml").is_file())
+            .filter_map(|path| Some(path.file_name()?.to_str()?.to_owned()))
+            .collect();
+        published.sort_unstable();
+        assert_eq!(published, LANGUAGES);
+        for language in LANGUAGES {
+            for coded in [CHANGE_TYPE, LIFECYCLE_STATE] {
+                assert!(
+                    openehr().rubric(coded.group, "523", language).is_some(),
+                    "{} in {language}",
+                    coded.group
+                );
+            }
+        }
     }
 
     #[test]

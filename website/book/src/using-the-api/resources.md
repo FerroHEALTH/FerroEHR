@@ -402,7 +402,8 @@ These things about the payload are worth calling out:
   `change_type` is a `DV_CODED_TEXT` naming a code of the openEHR *audit change
   type* group, such as `249` (creation), `251` (modification), `523` (deleted)
   or `666` (attestation); a code outside the group, a code of another
-  terminology, a rubric in the place of the code and a mapped code are a
+  terminology, a rubric in the place of the code, a mapped code and a text that
+  openEHR gives another code of the group ("modification" beside `249`) are a
   **422**. The version carries the rubric openEHR gives the code. The server
   fills in `time_committed`, and `system_id` when you do not supply one. A
   `system_id` that is not a string is a **400**, and an empty one a **422**.
