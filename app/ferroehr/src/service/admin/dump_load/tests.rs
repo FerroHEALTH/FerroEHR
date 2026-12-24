@@ -26,10 +26,10 @@ fn segments(sizes: &[usize], limit: usize) -> Vec<usize> {
             .push(record.as_bytes(), &mut write)
             .expect("the segment is taken");
     }
-    let named = segments
+    let listed = segments
         .finish(&mut write)
         .expect("the last segment is taken");
-    assert_eq!(named, names, "every segment is named, in order");
+    assert_eq!(listed, names, "every segment is named, in order");
     let expected: Vec<String> = (0..names.len())
         .map(|n| format!("segment-{n:04}.json"))
         .collect();

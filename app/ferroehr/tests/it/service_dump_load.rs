@@ -2121,6 +2121,10 @@ async fn an_archive_whose_access_settings_break_an_invariant_is_refused() {
 ///
 /// So every version of the record has its contribution and its commit audit,
 /// and the next record sees the commit.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test reads the database on a raw pool connection, outside any request"
+)]
 #[tokio::test]
 async fn a_commit_between_two_reads_of_a_record_is_in_none_of_them() {
     use ferroehr::storage::dump_repo::{Scope, read};

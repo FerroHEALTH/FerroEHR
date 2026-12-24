@@ -310,7 +310,7 @@ pub(crate) async fn load(state: AppState, parts: RequestParts) -> Result<Respons
     // build no operation record, so the one record has the outcome of the whole.
     let reports = recorder::with_recorder(
         WriteRecorder::default(),
-        state.backend().load_ehrs(file_sys_loc),
+        Box::pin(state.backend().load_ehrs(file_sys_loc)),
     )
     .await?;
     Ok(negotiate::body::respond(
