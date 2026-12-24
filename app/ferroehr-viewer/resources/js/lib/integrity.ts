@@ -49,8 +49,7 @@ export function after(sweep: Sweep, step: Step | null): Sweep {
             return {
                 ...sweep,
                 mismatchCount: sweep.mismatchCount + 1,
-                mismatches:
-                    sweep.mismatches.length < KEPT ? [...sweep.mismatches, step.found] : sweep.mismatches,
+                mismatches: sweep.mismatches.length < KEPT ? [...sweep.mismatches, step.found] : sweep.mismatches,
             };
         case 'read':
             return {
@@ -69,11 +68,7 @@ export function after(sweep: Sweep, step: Step | null): Sweep {
  * stands after each step. Answers false for an `ehr` the viewer does not take as an EHR id. Aborting
  * `signal` ends the sweep, which the CDR runs for as long as somebody reads it.
  */
-export async function runSweep(
-    ehr: string,
-    onSweep: (sweep: Sweep) => void,
-    signal: AbortSignal,
-): Promise<boolean> {
+export async function runSweep(ehr: string, onSweep: (sweep: Sweep) => void, signal: AbortSignal): Promise<boolean> {
     let sweep = BEGUN;
     const show = (step: Step | null) => {
         sweep = after(sweep, step);

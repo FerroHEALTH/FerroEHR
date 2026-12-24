@@ -9,10 +9,7 @@ import type { Part } from '@/types/view';
  * the first one `goesOn` answers false for. A stream that ends without one answers null, since
  * nobody knows then how the work ended.
  */
-export async function lastStep<S>(
-    lines: ReadableStream<Uint8Array>,
-    goesOn: (step: S) => boolean,
-): Promise<S | null> {
+export async function lastStep<S>(lines: ReadableStream<Uint8Array>, goesOn: (step: S) => boolean): Promise<S | null> {
     const reader = lines.getReader();
     const decoder = new TextDecoder();
     let held = '';

@@ -59,6 +59,8 @@ use ferroehr::service::admin::types::{
     CompressionFormat, DumpLoadFailReport, ExportFormat, ExportSpec,
 };
 use ferroehr::system_log::access_context;
+use ferroehr::system_log::event::AuditEvent;
+use ferroehr::system_log::recorder::{self, WriteFacts, WriteRecorder};
 
 use super::body::{AdminDisabled, NotAdminClass};
 use crate::api::refusals::JsonBodyRequired;
@@ -66,6 +68,8 @@ use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::{RestError, detail_of};
 use crate::state::AppState;
+use crate::system_log::middleware::outcome_from_status;
+use crate::system_log::written::learn_object;
 
 /// The dump/load extension routes as a native `utoipa-axum` router — **no
 /// ITS-REST contract** (see the module docs). Group-relative paths (nested
@@ -278,10 +282,11 @@ pub(crate) async fn dump(state: AppState, parts: RequestParts) -> Result<Respons
     let h = &parts.headers;
     let body = negotiate::decode::json_value(h, &parts.body)?;
     let file_sys_loc = file_sys_loc(&body)?;
+    learn_object(&file_sys_loc);
     let spec = export_spec(&body)?;
     if negotiate::accepts_ndjson(h) {
         let prepared = FerroEhrService::prepare_export(&file_sys_loc, &spec)?;
-        return Ok(stream(&state, Work::Dump(prepared)));
+        return Ok(stream(&state, Work::Dump(prepared), file_sys_loc));
     }
     let reports = state.backend().export_ehrs(file_sys_loc, spec).await?;
     Ok(negotiate::body::respond(
@@ -296,11 +301,18 @@ pub(crate) async fn load(state: AppState, parts: RequestParts) -> Result<Respons
     let h = &parts.headers;
     let body = negotiate::decode::json_value(h, &parts.body)?;
     let file_sys_loc = file_sys_loc(&body)?;
+    learn_object(&file_sys_loc);
     if negotiate::accepts_ndjson(h) {
         let prepared = FerroEhrService::prepare_load(&file_sys_loc)?;
-        return Ok(stream(&state, Work::Load(prepared)));
+        return Ok(stream(&state, Work::Load(prepared), file_sys_loc));
     }
-    let reports = state.backend().load_ehrs(file_sys_loc).await?;
+    // The load commits many times. Under a recorder of their own the commits
+    // build no operation record, so the one record has the outcome of the whole.
+    let reports = recorder::with_recorder(
+        WriteRecorder::default(),
+        state.backend().load_ehrs(file_sys_loc),
+    )
+    .await?;
     Ok(negotiate::body::respond(
         h,
         StatusCode::OK,
@@ -359,9 +371,17 @@ const STREAM_BUFFER: usize = 4;
 ///
 /// The work is a task of its own that carries the request's caller, origin and
 /// declarations ([`access_context::carried`]), so its access records name them.
-/// Neither a slow client nor one that left holds it up.
-fn stream(state: &AppState, work: Work) -> Response {
+/// Neither a slow client nor one that left holds it up. It writes the
+/// request's operation record, on the archive at `location`, when it ends and
+/// before its last line, so the record has the outcome of the work.
+fn stream(state: &AppState, work: Work, location: String) -> Response {
     let service = state.backend_handle();
+    let records = recorder::current().map_or_default(|recorder| {
+        recorder.records_for(&WriteFacts {
+            object_id: Some(location),
+            ..WriteFacts::default()
+        })
+    });
     let (lines, mut waiting) = tokio::sync::mpsc::channel::<Bytes>(STREAM_BUFFER);
     drop(tokio::spawn(access_context::carried(async move {
         let name = work.name();
@@ -382,7 +402,7 @@ fn stream(state: &AppState, work: Work) -> Response {
                 }
             }
         };
-        let last = match outcome {
+        let (last, status) = match outcome {
             Ok(done) => {
                 tracing::info!(
                     operation = name,
@@ -391,7 +411,7 @@ fn stream(state: &AppState, work: Work) -> Response {
                     failed = done.reports.len(),
                     "the streamed archive operation finished"
                 );
-                summary_line(&done, started.elapsed())
+                (summary_line(&done, started.elapsed()), StatusCode::OK)
             }
             Err(error) => {
                 tracing::error!(
@@ -399,7 +419,19 @@ fn stream(state: &AppState, work: Work) -> Response {
                     error = %ErrorChain::new(&error),
                     "the streamed archive operation stopped before its end"
                 );
-                error_line(&RestError::from(error))
+                let refusal = RestError::from(error);
+                (error_line(&refusal), refusal.status())
+            }
+        };
+        let last = match record(&service, records, status).await {
+            Ok(()) => last,
+            Err(error) => {
+                tracing::error!(
+                    operation = name,
+                    error = %ErrorChain::new(&error),
+                    "the record of the streamed archive operation could not be written"
+                );
+                unrecorded_line()
             }
         };
         if lines.send(line(&last)).await.is_err() {
@@ -417,6 +449,21 @@ fn stream(state: &AppState, work: Work) -> Response {
         HeaderValue::from_static(negotiate::APPLICATION_NDJSON),
     );
     response
+}
+
+/// Writes `records`, the operation record of work that ended with `status`.
+///
+/// # Errors
+/// [`ServiceError::Unrecorded`] when the audit trail does not take it.
+async fn record(
+    service: &FerroEhrService,
+    mut records: Vec<AuditEvent>,
+    status: StatusCode,
+) -> Result<(), ServiceError> {
+    for record in &mut records {
+        record.outcome = outcome_from_status(status);
+    }
+    service.record_events(records).await
 }
 
 /// One line of the stream: `value` and its terminator.
@@ -459,6 +506,16 @@ fn error_line(refusal: &RestError) -> Value {
         "the work stopped before its end; see the server log".to_owned()
     };
     json!({ "type": "error", "status": status.as_u16(), "message": message })
+}
+
+/// The last line of a run whose record could not be written: no answer reports
+/// an act the audit trail does not hold.
+fn unrecorded_line() -> Value {
+    json!({
+        "type": "error",
+        "status": StatusCode::SERVICE_UNAVAILABLE.as_u16(),
+        "message": "the work ended, but the audit trail could not record it; see the server log",
+    })
 }
 
 /// Read the mandatory `file_sys_loc` that both operations take. An absent or

@@ -281,3 +281,82 @@ async fn an_extract_import_writes_an_import_entry() {
     let imported = of(&pool, "9d1e6a7c-2f04-4c1b-9a41-0d5c7f2b8e10", "import").await;
     assert_eq!(imported[0].result.as_deref(), Some("granted"));
 }
+
+/// A load is one event in the system log, answered or streamed: who asked for
+/// it, the archive it read and how the whole of it ended.
+///
+/// A refused one is recorded too, and so is one that stops after its answer
+/// began. The archive holds a party, whose commit writes no record of its own.
+#[tokio::test]
+async fn a_load_is_recorded_once_with_its_archive_and_its_outcome() {
+    let (_db, pool, app, _ehr) = common::audited_app(SUBJECT, "root").await;
+    let person = crate::demographic_tags_http::person_body().to_string();
+    let (status, answer) = send(&app, "POST", "/demographic/person", Some(person)).await;
+    assert_eq!(status, StatusCode::CREATED, "person: {answer}");
+    let base = std::env::temp_dir().join(format!("ferroehr-load-record-{}", uuid::Uuid::now_v7()));
+    let whole = base.join("whole");
+    let absent = base.join("absent").to_string_lossy().into_owned();
+    let dir = whole.to_string_lossy().into_owned();
+    let spec = json!({ "file_sys_loc": dir }).to_string();
+    let (status, answer) = send(&app, "POST", "/admin/dump", Some(spec)).await;
+    assert_eq!(status, StatusCode::OK, "dump: {answer}");
+
+    let load = async |location: &str, accept: &str| {
+        let request = as_root(Request::post(common::full("/admin/load")))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ACCEPT, accept)
+            .body(Body::from(json!({ "file_sys_loc": location }).to_string()))
+            .expect("the request");
+        let (_status, headers, _answer) = common::send(&app, request).await;
+        headers
+            .get("x-request-id")
+            .and_then(|id| id.to_str().ok())
+            .expect("the request's id")
+            .to_owned()
+    };
+    let recorded = async |request: &str| -> Vec<(Option<String>, Option<String>, i16)> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let found = sqlx::query_as(
+                "SELECT principal, resource_id, outcome FROM audit.audit_event \
+                  WHERE operation = 'admin_load' AND request_id = $1",
+            )
+            .bind(request)
+            .fetch_all(&pool)
+            .await
+            .expect("the system log reads");
+            if !found.is_empty() {
+                break found;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the load {request} has a record"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    let event = |location: &str, outcome: i16| {
+        vec![(Some("root".to_owned()), Some(location.to_owned()), outcome)]
+    };
+    let forms = ["application/json", "application/x-ndjson"];
+    for accept in forms {
+        let done = load(&dir, accept).await;
+        assert_eq!(recorded(&done).await, event(&dir, 0), "{accept}: a load");
+        let refused = load(&absent, accept).await;
+        assert_eq!(
+            recorded(&refused).await,
+            event(&absent, 8),
+            "{accept}: no archive at the location"
+        );
+    }
+    std::fs::write(whole.join("segment-0000.json"), "[").expect("cut the segment off");
+    for accept in forms {
+        let damaged = load(&dir, accept).await;
+        assert_eq!(
+            recorded(&damaged).await,
+            event(&dir, 4),
+            "{accept}: a damaged archive"
+        );
+    }
+    std::fs::remove_dir_all(&base).expect("remove the archives");
+}
