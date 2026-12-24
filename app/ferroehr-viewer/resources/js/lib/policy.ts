@@ -1,23 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import type { Commit } from '@/types/view';
+import type { AccessDirective, Commit, ScopeFacet } from '@/types/view';
 
 /** Where the access policy's pages are. */
 export const POLICY = '/access-policy';
-
-/** Who a list of actor scopes admits (`views::access_policy::Who`). */
-export type Who = { named: string[]; parties: number; anyone: boolean };
-
-/** A directive (`views::access_policy::Directive`). */
-export type Directive = {
-    name: string;
-    kind: string;
-    effect: string;
-    who: Who;
-    operations: string[];
-    emergencyOverride: boolean;
-};
 
 /** A legal bound on the log's retention (`views::access_policy::Bound`). */
 export type Bound = { period: string; ground: string };
@@ -30,14 +17,15 @@ export type Policy = {
     commit: Commit;
     care: { required: boolean; grace: string | null; purposes: string[]; selfDeclared: string | null };
     purposeRequired: boolean;
-    grounds: { purposes: string[]; emergency: boolean; who: Who }[];
-    classifications: { name: string; data: string[]; labels: string[] }[];
+    grounds: { purposes: string[]; emergency: boolean; names: ScopeFacet[][] }[];
+    classifications: { name: string; data: ScopeFacet[]; labels: string[] }[];
     concealed: string[];
     concealedCodes: string[];
-    rules: Directive[];
-    catalogue: Directive[];
+    rules: AccessDirective[];
+    catalogue: AccessDirective[];
     logRestrictions: { name: string; accessors: string[]; withheld: string[]; grounds: string[] }[];
     logRetention: { inUnion: boolean; period: string | null; floors: Bound[]; ceilings: Bound[] } | null;
+    undrawn: string[];
 };
 
 /** One attribute and its value (`views::policy_changes::Line`). */
@@ -124,12 +112,12 @@ export const blankDirective: DirectiveRow = {
 
 /** The form over `policy`, every item kept as it is stored. */
 export function formOf(policy: Policy): PolicyForm {
-    const kept = (rows: Directive[]) =>
+    const kept = (rows: AccessDirective[]) =>
         rows.map((row, place) => ({
             ...blankDirective,
             kept: place,
             name: row.name,
-            emergency: row.emergencyOverride,
+            emergency: row.emergency,
         }));
     return {
         version: policy.uid,

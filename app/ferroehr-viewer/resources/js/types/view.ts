@@ -223,18 +223,24 @@ export type StoredRan = {
 /** One attribute of a scope with its values (`views::access::Facet`). */
 export type ScopeFacet = { kind: string; values: string[] };
 
-/** One directive of a record's access settings (`views::access::Directive`). */
+/** An access directive (`views::access_rules::Directive`): of a record's settings or of the policy. */
 export type AccessDirective = {
     name: string;
     kind: string;
     effect: string;
     covers: ScopeFacet[][];
     names: ScopeFacet[][];
+    operations: string[];
     purposes: string[];
     from: string | null;
     until: string | null;
     emergency: boolean;
+    exceptions: AccessDirective[];
+    undrawn: string[];
 };
+
+/** The controller's marking of a record (`views::access_settings::Marking`). */
+export type Marking = { level: string; at: string; by: string | null; reason: string | null };
 
 /** A record's access settings (`views::access::Settings`). */
 export type AccessSettings =
@@ -244,6 +250,9 @@ export type AccessSettings =
           number: number | null;
           defaultAccess: string;
           directives: AccessDirective[];
+          marking: Marking | null;
+          exclusions: AccessDirective[];
+          undrawn: string[];
       }
     | { kind: 'other'; scheme: string | null };
 
