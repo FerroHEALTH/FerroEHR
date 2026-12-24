@@ -38,7 +38,7 @@ pub struct Product {
 }
 
 /// Whether the CDR answers, as the top bar's pill shows it, read from its
-/// public status document.
+/// public status document, at most [`HELD`](crate::cdr::standing::HELD) old.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase", tag = "state")]
 pub enum CdrState {
@@ -66,11 +66,11 @@ impl CdrState {
     /// The state `cdr` answers to the user holding `credential`; a failure
     /// is logged once, by its kind and status.
     pub async fn of(cdr: &Cdr, credential: &Credential) -> Self {
-        match cdr.status().await {
+        match cdr.standing().await {
             Ok(status) => {
                 let sandbox = match status.deployment.profile {
                     Profile::Sandbox => Some(Sandbox {
-                        open: Self::open(cdr, credential).await,
+                        open: cdr.open_safeguards(credential).await,
                     }),
                     Profile::Production => None,
                 };
@@ -83,20 +83,6 @@ impl CdrState {
                 let failure = error.failure();
                 tracing::warn!(kind = ?failure.kind, status = ?failure.status, "the CDR's status did not read");
                 Self::Down
-            }
-        }
-    }
-
-    /// The count of open safeguards the full status document names.
-    async fn open(cdr: &Cdr, credential: &Credential) -> Option<usize> {
-        // NOTE: no specification governs this: our own design; a management surface that is
-        // off or refuses the user leaves the count legitimately unknown, and the band says so.
-        match cdr.full_status(credential).await {
-            Ok(full) => Some(full.deployment.gaps.len()),
-            Err(error) => {
-                let failure = error.failure();
-                tracing::debug!(kind = ?failure.kind, status = ?failure.status, "the CDR's full status did not read");
-                None
             }
         }
     }
@@ -145,12 +131,13 @@ impl inertia::Middleware for HandleInertiaRequests {
                 })
         });
         async move {
-            // NOTE: no specification governs this: our own design; only a page behind a live
-            // session reads the CDR's state, so a page without one makes no call to the CDR.
-            let state = match signed {
+            // NOTE: laravel-rust 0.4 inertia.md, "Lazy and other props": a lazy prop is read after the
+            // handler, so a call of the page that failed is known to the state beside it. Only a page
+            // behind a live session reads the state: our own design.
+            let state = inertia::lazy(async move || match signed {
                 Some(credential) => Some(CdrState::of(&cdr, &credential).await),
                 None => None,
-            };
+            });
             Ok(props! {
                 locale => locale,
                 preferences => preferences,

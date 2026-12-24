@@ -265,7 +265,8 @@ beside it.
 HTML: a CSP that admits a script only by the request's nonce
 (`script-src 'nonce-…' 'strict-dynamic'`) and refuses framing
 (`frame-ancestors 'none'`), `Referrer-Policy: no-referrer`, and
-`Cache-Control: no-store` on every response (the [viewer
+`Cache-Control: no-store` on every response but the built scripts, styles and
+fonts, which are the same for everybody (the [viewer
 chapter](viewer/index.md#browser-security-headers) lists them). The viewer
 reaches the CDR from its own server, never from the browser.
 
