@@ -13,7 +13,7 @@
 //! No specification governs the precision a time is stored at: our own
 //! design.
 
-use jiff::{RoundMode, Timestamp, TimestampRound, Unit};
+use jiff::{RoundMode, SignedDuration, Timestamp, TimestampRound, Unit};
 use openehr_query::lexer::CompOp;
 
 /// The digits of a second's fraction the store keeps.
@@ -23,23 +23,29 @@ const DIGITS: usize = 6;
 const BEFORE_ALL: &str = "0001-01-01T00:00:00Z";
 
 /// The last time the store can hold that is not after `at`: what an upper
-/// bound, or the time a record is read at, compares as.
+/// bound, or the time a record is read at, compares as; `at` itself at the
+/// start of the range, which no stored time reaches.
 #[must_use]
 pub fn at_or_before(at: Timestamp) -> Timestamp {
-    whole(at, RoundMode::Floor)
+    at.round(
+        TimestampRound::new()
+            .smallest(Unit::Microsecond)
+            .mode(RoundMode::Floor),
+    )
+    .unwrap_or(at)
 }
 
 /// The first time the store can hold that is not before `at`: what a lower
-/// bound compares as.
+/// bound compares as; `at` itself at the end of the range, which no stored
+/// time reaches.
 #[must_use]
 pub fn at_or_after(at: Timestamp) -> Timestamp {
-    whole(at, RoundMode::Ceil)
-}
-
-/// `at` in whole microseconds by `mode`; `at` itself at the end of the range,
-/// which no stored time reaches.
-fn whole(at: Timestamp, mode: RoundMode) -> Timestamp {
-    at.round(TimestampRound::new().smallest(Unit::Microsecond).mode(mode))
+    let before = at_or_before(at);
+    if before == at {
+        return at;
+    }
+    before
+        .checked_add(SignedDuration::from_micros(1))
         .unwrap_or(at)
 }
 
