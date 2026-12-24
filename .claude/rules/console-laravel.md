@@ -9,16 +9,16 @@ paths: ["app/*-console/**", "app/*/resources/**", "app/*/package.json", "app/*/v
 
 The reference a worker reads before touching a FerroHEALTH console
 (FerroPIX first, then FerroTERM, FerroBRIDGE, FerroFED, FerroTASK and the
-FerroEHR viewer). It covers `laravel-rust` 0.4.0 with Inertia 3, React 19,
+FerroEHR viewer). It covers `laravel-rust` 0.5.0 with Inertia 3, React 19,
 shadcn on Base UI, Tailwind 4 and Vite Plus. It ships in FerroUI's agent kit
 (`agent-kit/README.md`), and a product copies it unchanged.
 
 Citation keys:
 
-- `FW <doc> §<section>`: the framework guide at tag v0.4.0, the same
+- `FW <doc> §<section>`: the framework guide at tag v0.5.0, the same
   Markdown the crate bundles (`<docs>/<doc>.md`, located with
   `docs-path.mjs`, section 11).
-- `FW src <path>`: framework source at v0.4.0.
+- `FW src <path>`: framework source at v0.5.0.
 - **ref app**: a production laravel-rust 0.4 application with Inertia,
   React 19 and shadcn on Base UI that the owner built and whose patterns
   this playbook reuses. It is cited without name or path.
@@ -175,7 +175,7 @@ event and listener, the queue worker script. Do not enable `database-*`,
 Cargo caches lean).
 
 ```toml
-laravel-rust = { version = "=0.4.0", features = ["opentelemetry"] }  # defaults: inertia, minijinja
+laravel-rust = { version = "=0.5.0", features = ["opentelemetry"] }  # defaults: inertia, minijinja
 [profile.release]
 debug = "line-tables-only"   # file and line in error frames (FW errors §Reporting errors)
 ```
@@ -486,8 +486,13 @@ token in a prop or in the laravel session.
   rule without `.message` shows the framework's English text, so every rule
   carries a key (FW validation §Custom messages and labels).
 - **Server-rendered strings** (titles, mail, exports) come from
-  `lang/<locale>/<area>.json`, included with `include_str!` per locale; the
-  framework has no translation API (none in the FW docs).
+  `lang/<locale>/<area>.json`, included with `include_str!` per locale.
+- **The framework's own translations are not used** (`lang/*.json`,
+  `lang::get!`, `APP_LOCALE`; FW localization). A console's words are the
+  typed catalog of the page, the server sends keys, and the locale is the
+  session's, so a second catalog would hold the same words twice (our own
+  design). A validation message passes through the framework's translations
+  since 0.5.0 and stays the key, as long as no `lang/` folder names it.
 - **Formatting.** `useFormat()` builds `Intl.NumberFormat` and
   `Intl.DateTimeFormat` from the page locale.
 - **Switcher.** A shadcn `DropdownMenuRadioGroup` whose change does
@@ -628,12 +633,15 @@ and Fluent goes, because every page string now renders in React.
   new `<docs>/upgrade.md` in full; apply every section newer than the start,
   oldest first; update local skill copies; `cargo fmt`, `cargo clippy
   --all-targets`, `cargo test`, `cargo run -- route:list`.
-- Family rules: one issue and one PR per product per upgrade; pin `=0.4.0`
-  (Judgement, stricter than `"0.4"` plus the lockfile); re-read the
+- Family rules: one issue and one PR per product per upgrade; pin `=0.5.0`
+  (Judgement, stricter than `"0.5"` plus the lockfile); re-read the
   CHANGELOG and docs index for features that replace own code, filing a
-  Task for each one not adopted; copy the eight skills verbatim from the
+  Task for each one not adopted; copy the skills verbatim from the
   starter kit `laravel/rust` at the matching tag and record the commit (ref
   app rule).
+- 0.5.0 items for consoles: `Request::ip_network()` for an own rate limit
+  key, since a guest's limit and the login throttle count an IPv6 `/64` as
+  one address (FW upgrade §v0.5.0).
 - 0.4.0 items for consoles: `one_of(["a", "b"])` array syntax,
   Precognition, request guards with `or`, `or_session`, `optional`,
   `Response::error` for JSON errors, `Inertia::back()` ignoring
@@ -643,10 +651,11 @@ and Fluent goes, because every page string now renders in React.
 ## 11. Agents
 
 - **Shipped with the scaffold.** `AGENTS.md` (layout, commands,
-  conventions), `CLAUDE.md` importing `@AGENTS.md`, eight skills:
+  conventions), `CLAUDE.md` importing `@AGENTS.md`, nine skills:
   `writing-laravel-rust-apps` (with `scripts/docs-path.mjs`),
   `database-and-models`, `validation-and-input`, `auth-and-authorization`,
-  `queues-and-workflows`, `testing-laravel-rust-apps`, `inertia-frontend`,
+  `queues-and-workflows`, `ai-sdk`, `testing-laravel-rust-apps`,
+  `inertia-frontend`,
   `upgrading-laravel-rust` (FW development §Project instructions and
   skills). A console uses the first, the third, the fourth (pages and
   request guards only), the sixth, the seventh and the last.
@@ -701,7 +710,7 @@ and Fluent goes, because every page string now renders in React.
 2. Scaffold once with `laravel new scratch --rust` outside the repo; record
    the CLI version and the starter-kit commit.
 3. Create `app/<product>-console` as a workspace member from the minimal
-   set; `laravel-rust = "=0.4.0"` with `opentelemetry`; `[lib] name =
+   set; `laravel-rust = "=0.5.0"` with `opentelemetry`; `[lib] name =
    "app"`; BUSL-1.1 SPDX headers.
 4. `src/app.rs`: AES-256-GCM; head title template; logging
    (`continue_incoming_traces(false)`, path-free exporter); errors

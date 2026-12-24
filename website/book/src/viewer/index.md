@@ -250,12 +250,14 @@ secret from that file.
 
 | Key | Default | Meaning |
 |---|---|---|
+| `server.trusted_proxies` | empty | The proxies in front of the viewer, each an address or a CIDR block, whose `X-Forwarded-*` headers are believed. Empty, the headers of every request are ignored, and the viewer takes a request a proxy sent for plain `http` ([Serve the viewer over HTTPS](../installation/https-proxy.md)). |
 | `site.organisation` | empty | The organisation, under the product name in the sidebar. |
 | `site.profile_url` | none | The user's profile page, the user menu's **Profile**. |
 | `site.time_zone` | `UTC` | The IANA time zone dates are shown in for a user who chose none. A zone the time zone database does not hold is a startup error. |
 | `site.territory` | none | The country the site cares in, an ISO 3166-1 alpha-2 code (`NL`), which every composition the viewer writes records as its territory. Without it the viewer writes no composition. A code ISO 3166-1 does not hold is a startup error. |
 | `site.products` | empty | The other FerroHEALTH products the site runs, `{ id, url }` each, for the product switcher. |
 | `cdr.base_url` | `http://127.0.0.1:8080/ferroehr/rest/` | The CDR's product root. The viewer reads ITS-REST under `openehr/v1/` and the status under `status`. A URL with user information is a startup error. |
+| `cdr.public_base_url` | none | The CDR's product root as a browser reaches it. The [Server](server.md) pages link to the CDR below this address alone; without it they show paths and no link. The Helm chart sets it from `config.server.public_base_url`. A URL with user information is a startup error. |
 | `cdr.management_base_url` | `/management/` on the origin of `cdr.base_url` | The CDR's management surface, its base path included. Set it when the CDR serves that surface on its own listener (`management.listen`) or under another path (`management.base_path`). The [Server](server.md) pages read it. A URL with user information is a startup error. |
 | `cdr.timeout` | `20s` | How long one call to the CDR may take. Zero is a startup error, and so is 30 seconds or more: the viewer ends a whole request after 30 seconds. |
 | `cdr.purpose_of_use` | none | The purpose of use every request a user makes declares, a code the CDR accepts (`TREAT`; [`[audit] purpose_codes`](../installation/config-audit.md)). The viewer sends it in the header the CDR names. Without it the viewer declares none, and an access policy that requires a purpose refuses every record. |
@@ -272,7 +274,7 @@ Laravel for Rust reads its own variables beside these:
 | `APP_KEY` | `base64:` and 32 random bytes, the key the cookies are sealed with. Required. |
 | `APP_URL` | The address a browser reaches the viewer at. The viewer answers 400 to a request for any host but this one and its subdomains. |
 | `SERVER_HOST`, `SERVER_PORT` | The listener; the image listens on `0.0.0.0:3000`. |
-| `LOG_FORMAT`, `LOG_LEVEL` | `text` or `json`, and the level of the lines on stderr. |
+| `LOG_FORMAT`, `LOG_LEVEL` | `text`, or `json` as the image sets it, and the level of the lines on stdout. One line per request names the method, the route's template, the status, the duration and the request id, never the address. |
 
 ### Commands
 

@@ -311,6 +311,8 @@ async fn the_api_page_names_the_interfaces_and_the_smart_configuration() {
         .component("Server/Api")
         .equals("bases.openehr", "/ferroehr/rest/openehr/v1")
         .equals("bases.management", "/management")
+        .equals("bases.openapi", "/ferroehr/rest/api-docs/openapi.json")
+        .equals("bases.openapiUrl", serde_json::Value::Null)
         .equals("smart.value.issuer", "https://auth.example.org")
         .equals("smart.value.challengeMethods.0", "S256")
         .has("build.value.spec.itsRest")
@@ -378,9 +380,7 @@ async fn the_metrics_page_reads_each_exported_metric() {
         .equals("metrics.value.traffic.routes.0.template", "/query/aql")
         .equals("metrics.value.gauges.0.labels", "pool=runtime, state=idle")
         .has_count("metrics.value.gauges", 5)
-        .satisfies("prometheus", |url: String| {
-            url.ends_with("/management/prometheus")
-        });
+        .equals("prometheus", "/management/prometheus");
 }
 
 #[tokio::test]

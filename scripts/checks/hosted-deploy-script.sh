@@ -212,7 +212,7 @@ launcher_posture() {
     rc=1
   fi
   if ! yq -e '.services.identity-issuer.networks.shared.aliases[] | select(. == "ferroehr")' "$compose" >/dev/null 2>&1 \
-    || ! yq -e '.services.caddy.networks[] | select(. == "shared")' "$compose" >/dev/null 2>&1; then
+    || [[ "$(yq '.services.caddy.networks | has("shared")' "$compose")" != true ]]; then
     echo "::error::$compose does not put the issuer (as ferroehr) and caddy on the shared network" >&2
     rc=1
   fi
@@ -238,6 +238,33 @@ launcher_posture() {
   if [[ "$(sed -nE 's/^\| [0-9]+ \| `([0-9a-f-]{36})` \| `([a-z0-9-]+)` \|.*/\1 \2/p' "$readme")" \
     != "$(jq -r '.ehrs[] | "\(.ehr_id) \(.subject)"' "$manifest")" ]]; then
     echo "::error::the launch set in $readme is not the ehr_id and subject list of $manifest" >&2
+    rc=1
+  fi
+  return "$rc"
+}
+
+# The viewer believes Caddy at its fixed address, the CDR believes Caddy and the
+# viewer at theirs, and neither believes anything wider (#8108, #8119). Every
+# container on their network has a fixed address, since Docker could give one
+# without it the address of another. $1 compose, $2 the CDR's and $3 the
+# viewer's configuration.
+proxy_addresses() {
+  local compose="$1" cdr="$2" viewer="$3" caddy_at viewer_at loose rc=0
+  caddy_at="$(yq '.services.caddy.networks.front.ipv4_address // ""' "$compose")"
+  viewer_at="$(yq '.services.viewer.networks.front.ipv4_address // ""' "$compose")"
+  if [[ -z "$caddy_at" ]] || ! grep -Fxq "trusted_proxies = [\"$caddy_at\"]" "$viewer"; then
+    echo "::error::$viewer does not name Caddy's address in $compose (${caddy_at:-none}) as its one trusted proxy" >&2
+    rc=1
+  fi
+  if [[ -z "$viewer_at" ]] || ! grep -Fxq "trusted_proxies = [\"$caddy_at\", \"$viewer_at\"]" "$cdr"; then
+    echo "::error::$cdr does not name Caddy (${caddy_at:-none}) and the viewer (${viewer_at:-none}) of $compose as its trusted proxies" >&2
+    rc=1
+  fi
+  loose="$(yq -o=json '.services' "$compose" | jq -r 'to_entries[]
+    | select((.value.networks // {}) | if type == "array" then index("front") != null
+        else has("front") and .front.ipv4_address == null end) | .key')"
+  if [[ -n "$loose" ]]; then
+    echo "::error::$compose puts these on the front network without a fixed address: ${loose//$'\n'/, }" >&2
     rc=1
   fi
   return "$rc"
@@ -327,7 +354,7 @@ EOF
   yq '.services.ferroehr.ports = ["8080:8080"]' deploy/hosted/docker-compose.yml > "$scratch/ported.yml"
   sed '/^launch.ferrohealth.eu {$/,/^}$/{/import security_headers/d;}' deploy/hosted/Caddyfile > "$scratch/Caddyfile"
   yq '.networks.launcher-cdr.internal = false' deploy/hosted/docker-compose.yml > "$scratch/routed.yml"
-  yq '.services.caddy.networks += ["launcher-cdr"]' deploy/hosted/docker-compose.yml > "$scratch/joined.yml"
+  yq '.services.caddy.networks.launcher-cdr = {}' deploy/hosted/docker-compose.yml > "$scratch/joined.yml"
   jq '.ehrs[0].ehr_id = "00000000-0000-4000-8000-000000000000"' scripts/sandbox/seed/manifest.json > "$scratch/manifest.json"
   for seeded in "$scratch/ported.yml 1" "$scratch/routed.yml 1" "$scratch/joined.yml 1" "$scratch/Caddyfile 2" "$scratch/manifest.json 4"; do
     files=("${LAUNCHER_FILES[@]}")
@@ -338,6 +365,23 @@ EOF
     fi
   done
   launcher_posture "${LAUNCHER_FILES[@]}" >/dev/null
+  # The trusted addresses: Caddy or the viewer moved, a container without a
+  # fixed address, or a configuration that trusts the whole network.
+  readonly TRUST_FILES=(deploy/hosted/docker-compose.yml deploy/hosted/ferroehr.sandbox.toml deploy/hosted/ferroehr-viewer.sandbox.toml)
+  yq '.services.caddy.networks.front.ipv4_address = "10.213.0.5"' deploy/hosted/docker-compose.yml > "$scratch/moved.yml"
+  yq '.services.viewer.networks.front.ipv4_address = "10.213.0.5"' deploy/hosted/docker-compose.yml > "$scratch/viewer-moved.yml"
+  yq 'del(.services.identity-issuer.networks.front.ipv4_address)' deploy/hosted/docker-compose.yml > "$scratch/loose.yml"
+  sed 's/^trusted_proxies = .*/trusted_proxies = ["10.213.0.0\/29"]/' deploy/hosted/ferroehr.sandbox.toml > "$scratch/cdr.toml"
+  sed 's/^trusted_proxies = .*/trusted_proxies = ["10.213.0.0\/29"]/' deploy/hosted/ferroehr-viewer.sandbox.toml > "$scratch/viewer.toml"
+  for seeded in "$scratch/moved.yml 1" "$scratch/viewer-moved.yml 1" "$scratch/loose.yml 1" "$scratch/cdr.toml 2" "$scratch/viewer.toml 3"; do
+    files=("${TRUST_FILES[@]}")
+    files[${seeded##* } - 1]="${seeded% *}"
+    if proxy_addresses "${files[@]}" >/dev/null 2>&1; then
+      echo "::error::the self-test's seeded ${seeded% *} was not caught by the check of the trusted addresses" >&2
+      exit 1
+    fi
+  done
+  proxy_addresses "${TRUST_FILES[@]}" >/dev/null
   echo "hosted-deploy-script: self-test OK (a seeded unquoted expansion, an unbaked compose path, a verb the script lacks, a verbs answer that disagrees, an identities verb whose seed names subjects outside privacy.subject_namespaces, a published CDR port, a launcher network with a route out or a second service, a launch site without the security headers and a misnamed launch set are caught, the committed files pass)."
   exit 0
 fi
@@ -368,6 +412,8 @@ seed_subjects "$script_tmp" deploy/hosted/ferroehr.sandbox.toml deploy/hosted/fe
 rm -f "$script_tmp"
 launcher_posture deploy/hosted/docker-compose.yml deploy/hosted/Caddyfile deploy/hosted/README.md \
   scripts/sandbox/seed/manifest.json || missing=1
+proxy_addresses deploy/hosted/docker-compose.yml deploy/hosted/ferroehr.sandbox.toml \
+  deploy/hosted/ferroehr-viewer.sandbox.toml || missing=1
 
 # An explicit exit: bash before 4.1 does not stop on a failing [[ ]] under set -e.
 if [[ "$missing" -ne 0 ]]; then

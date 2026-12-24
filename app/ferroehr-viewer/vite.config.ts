@@ -15,8 +15,6 @@ export default defineConfig({
     // The Playwright journeys under tests/e2e run apart, with `npm run test:e2e`, in CI only.
     test: {
         include: ['resources/js/**/*.test.{ts,tsx}'],
-        // The bundle takes this alias from the Laravel plugin, which the unit tests run without.
-        alias: { '@': new URL('./resources/js', import.meta.url).pathname },
     },
     fmt: {
         printWidth: 120,
@@ -32,14 +30,7 @@ export default defineConfig({
             'tests/fixtures/**',
         ],
     },
-    // The unit tests run the components alone: no dev server, no bundle, no SSR.
-    plugins: lazyPlugins(() => (process.env.VITEST === undefined ? app() : [react()])),
-    server: { host: 'localhost', watch: { ignored: ['**/storage/**', '**/target/**'] } },
-});
-
-/** The plugins that serve and build the viewer's pages. */
-function app() {
-    return [
+    plugins: lazyPlugins(() => [
         laravel({ input: 'resources/js/app.tsx', refresh: ['resources/views/**'], detectTls: false }),
         // The SSR server answers the viewer on loopback only.
         inertia({ ssr: { host: '127.0.0.1', port: 13714, sourcemap: false } }),
@@ -47,5 +38,6 @@ function app() {
         // One self-contained SSR bundle: `node bootstrap/ssr/app.js` runs without node_modules.
         { name: 'ferroehr:ssr-bundle', config: () => ({ ssr: { noExternal: true } }) },
         tailwindcss(),
-    ];
-}
+    ]),
+    server: { host: 'localhost', watch: { ignored: ['**/storage/**', '**/target/**'] } },
+});

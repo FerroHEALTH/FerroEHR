@@ -88,7 +88,8 @@ time it took and each version whose two copies disagree.
 
 The API and SMART page at `/server/api` lists the interfaces the CDR serves,
 with the openEHR releases its build names (`GET /management/info`) and the
-base paths the viewer reaches them at, and links the CDR's OpenAPI document.
+paths they are at. With `cdr.public_base_url` set, it links the CDR's OpenAPI
+document at that address.
 Below them it shows the SMART discovery document
 (`GET /.well-known/smart-configuration`, SMART App Launch 2.2.0): the issuer,
 the grant types, the PKCE methods, the scopes and the capabilities.
@@ -100,9 +101,8 @@ management surface now (`GET /management/metrics` and
 `/management/metrics/{name}`). The requests, the server errors and the
 slowest routes come from the request duration histogram since the CDR
 started, each route's p50 and p95 read from its buckets. Every gauge follows
-with its labels and value. The page links the Prometheus endpoint
-(`GET /management/prometheus`), where your metrics stack keeps the series
-over time.
+with its labels and value. The page names the path your
+metrics stack scrapes for the series over time (`GET /management/prometheus`).
 
 ## Logging
 

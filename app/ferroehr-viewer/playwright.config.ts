@@ -19,7 +19,6 @@ const viewer = (port: number, config: string) => ({
     SERVER_HOST: '127.0.0.1',
     SERVER_PORT: `${port}`,
     INERTIA_SSR: 'false',
-    OTEL_SDK_DISABLED: 'true',
     FERROEHR_VIEWER_CONFIG: config,
 });
 

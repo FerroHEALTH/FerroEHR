@@ -58,6 +58,8 @@
 /docker/                            @rubentalstra
 /docker-compose.yml                 @rubentalstra
 /docker-compose.keycloak.yml        @rubentalstra
+/docker-compose.caddy.yml           @rubentalstra
+/Caddyfile                          @rubentalstra
 /docker-compose.observability.yml   @rubentalstra
 /docker-compose.dev.yml        @rubentalstra
 

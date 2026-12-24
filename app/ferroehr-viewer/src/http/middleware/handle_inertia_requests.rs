@@ -112,7 +112,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             Some(Held::SignedIn(session)) => Some(session.left()),
             _ => None,
         };
-        let signed = held.and_then(credential);
+        let signed = held.and_then(|held| credential(held, request.ip()));
         let whose = held.and_then(whose);
         let locale = Locale::of(request);
         let preferences = Preferences::of(request);
@@ -161,7 +161,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         }
     }
 
-    // NOTE: laravel-rust 0.4 inertia.md, "History encryption": a page's props reach the
+    // NOTE: laravel-rust 0.5 inertia.md, "History encryption": a page's props reach the
     // browser's history encrypted, and the sign-out clears the key.
     fn configure(&self, config: inertia::Config) -> inertia::Config {
         config.encrypt_history(true)

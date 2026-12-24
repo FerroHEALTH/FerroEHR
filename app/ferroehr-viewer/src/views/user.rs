@@ -6,6 +6,7 @@
 
 use std::fmt::Write as _;
 use std::future::ready;
+use std::net::IpAddr;
 
 use axum::extract::FromRequestParts;
 use ferrohealth_session::record::{self, Held};
@@ -82,14 +83,14 @@ impl User {
     }
 }
 
-/// The credential of a live session, `None` for any other.
+/// The credential of a live session used from `address`, `None` for any other.
 #[must_use]
-pub fn credential(held: &Held) -> Option<Credential> {
+pub fn credential(held: &Held, address: IpAddr) -> Option<Credential> {
     match held {
         Held::SignedIn(session) => Some(match session.credential() {
-            record::Credential::Bearer(token) => Credential::bearer(token.clone()),
+            record::Credential::Bearer(token) => Credential::bearer(token.clone(), address),
             record::Credential::Basic { username, password } => {
-                Credential::basic(username.clone(), password.clone())
+                Credential::basic(username.clone(), password.clone(), address)
             }
         }),
         Held::TokenExpired | Held::Ended | Held::Absent => None,
