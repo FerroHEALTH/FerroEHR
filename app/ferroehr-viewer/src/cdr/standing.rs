@@ -68,12 +68,22 @@ struct Until<T> {
     answer: T,
 }
 
+/// A period whose commits a [`Reader`] counted.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Counted {
+    reader: Reader,
+    /// The instant after which a commit counts.
+    from: Timestamp,
+    /// The last instant at which one does.
+    to: Timestamp,
+}
+
 /// The held answers, one set for every clone of a [`Cdr`].
 #[derive(Clone, Default)]
 pub(super) struct Standing {
     status: Arc<Mutex<Option<Until<PublicStatus>>>>,
     open: Arc<Mutex<BTreeMap<Reader, Until<Option<usize>>>>>,
-    committed: Arc<Mutex<BTreeMap<(Reader, Timestamp, Timestamp), Until<u64>>>>,
+    committed: Arc<Mutex<BTreeMap<Counted, Until<u64>>>>,
 }
 
 impl std::fmt::Debug for Standing {
@@ -186,13 +196,17 @@ impl Cdr {
         to: Timestamp,
     ) -> Result<u64, CdrError> {
         let (now, ends) = span(HELD_DAY);
-        let key = (Reader::of(credential), from, to);
+        let period = Counted {
+            reader: Reader::of(credential),
+            from,
+            to,
+        };
         let held = self
             .standing
             .committed
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(&key)
+            .get(&period)
             .filter(|held| held.ends > now)
             .cloned();
         if let Some(held) = held {
@@ -209,7 +223,7 @@ impl Cdr {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             committed.retain(|_, held| held.ends > now);
-            committed.insert(key, Until { ends, answer });
+            committed.insert(period, Until { ends, answer });
         }
         Ok(answer)
     }
