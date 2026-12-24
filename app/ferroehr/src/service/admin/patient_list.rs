@@ -85,6 +85,8 @@ pub struct PatientEntry {
     pub person: Option<VoId>,
     /// The subject's card; empty without a `PERSON` of the patient template.
     pub card: PatientCard,
+    /// Since when that `PERSON` is archived, when it is.
+    pub person_archived_at: Option<jiff::Timestamp>,
 }
 
 /// A page of the list.
@@ -95,6 +97,10 @@ pub struct PatientPage {
     /// How many EHRs the whole list holds.
     pub total: u64,
 }
+
+/// The subject of a listed EHR: its `PERSON`, its card, and since when that
+/// `PERSON` is archived.
+pub(in crate::service) type Subject = (Option<VoId>, PatientCard, Option<jiff::Timestamp>);
 
 impl FerroEhrService {
     /// The page `request` asks for.
@@ -152,8 +158,14 @@ impl FerroEhrService {
         let entries = rows
             .into_iter()
             .map(|ehr| {
-                let (person, card) = persons.remove(&ehr.id).unwrap_or_default();
-                PatientEntry { ehr, person, card }
+                let (person, card, person_archived_at) =
+                    persons.remove(&ehr.id).unwrap_or_default();
+                PatientEntry {
+                    ehr,
+                    person,
+                    card,
+                    person_archived_at,
+                }
             })
             .collect();
         Ok(PatientPage { entries, total })
@@ -184,6 +196,7 @@ impl FerroEhrService {
         let terms = SearchTerms {
             name: name.as_deref(),
             birth_date: birth_date.as_deref(),
+            not_archived: request.filter.not_archived,
         };
         let cap = i64::try_from(SEARCH_CAP)
             .unwrap_or(i64::MAX)
@@ -221,12 +234,12 @@ impl FerroEhrService {
         Ok(ehrs.into_iter().collect())
     }
 
-    /// The `PERSON` and card of each of `subjects`, an EHR with the subject its
-    /// status names, the party store holds, by EHR.
+    /// The `PERSON`, the card and the archive instant of each of `subjects`,
+    /// an EHR with the subject its status names, the party store holds, by EHR.
     pub(in crate::service) async fn subject_persons(
         &self,
         subjects: &[(EhrId, EhrSubject)],
-    ) -> Result<BTreeMap<EhrId, (Option<VoId>, PatientCard)>, ServiceError> {
+    ) -> Result<BTreeMap<EhrId, Subject>, ServiceError> {
         if subjects.is_empty() {
             return Ok(BTreeMap::new());
         }
@@ -262,21 +275,21 @@ impl FerroEhrService {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
-        let mut cards: BTreeMap<Uuid, PatientCard> = BTreeMap::new();
-        for (vo, body) in patient_list::person_bodies(&mut conn, &wanted).await? {
+        let mut cards: BTreeMap<Uuid, (PatientCard, Option<jiff::Timestamp>)> = BTreeMap::new();
+        for (vo, body, archived) in patient_list::person_bodies(&mut conn, &wanted).await? {
             let card = self
                 .binding
                 .patient_card(&body)
                 .map_err(|e| ServiceError::internal("read a stored PERSON body", e))?;
-            cards.insert(vo, card.unwrap_or_default());
+            cards.insert(vo, (card.unwrap_or_default(), archived));
         }
         Ok(candidates
             .into_iter()
             .filter_map(|(ehr, persons)| {
-                let (vo, card) = persons
+                let (vo, (card, archived)) = persons
                     .iter()
-                    .find_map(|vo| cards.get(vo).map(|card| (*vo, card.clone())))?;
-                Some((ehr, (Some(VoId(vo)), card)))
+                    .find_map(|vo| cards.get(vo).map(|held| (*vo, held.clone())))?;
+                Some((ehr, (Some(VoId(vo)), card, archived)))
             })
             .collect())
     }

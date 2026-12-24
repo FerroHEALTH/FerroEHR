@@ -28,10 +28,17 @@ export type PatientRow = {
     namespace: string | null;
     queryable: boolean;
     modifiable: boolean;
+    /** Since when the record is archived, whole or in part; its lists leave its archived content out. */
+    archivedAt: string | null;
 };
 
 /** One EHR of the patient list (`views::patients::Row`). */
-export type ListedPatient = PatientRow & { compositions: number; lastCommitted: string | null };
+export type ListedPatient = PatientRow & {
+    compositions: number;
+    lastCommitted: string | null;
+    /** Whether the subject's `PERSON` is archived. */
+    personArchived: boolean;
+};
 
 /** One composition of a record's list (`views::compositions::Row`). */
 export type CompositionRow = {

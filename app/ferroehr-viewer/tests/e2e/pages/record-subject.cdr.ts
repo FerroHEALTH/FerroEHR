@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { get, json, read, type Answer, type Asked, type Reply } from '../answer.ts';
+import { isArchived } from '../archived.ts';
+import { archivedRow } from './patients.cdr.ts';
 import { noCareRelationship, REFUSED_EHR, restricted, RESTRICTED_EHR } from './status.cdr.ts';
 
 /** An invented record whose status names a subject this CDR holds no person for, in no patient list. */
@@ -22,9 +24,15 @@ function subject({ parts, purpose, reason }: Asked): Reply {
         });
     }
     const { patients } = read<{ patients: Record<string, unknown>[] }>('patients.json');
-    const found = patients.find((one) => one.ehr_id === id);
+    const found = isArchived(id) ? { ...archivedRow, ehr_id: id } : patients.find((one) => one.ehr_id === id);
     if (!found) return json({ message: 'the stub CDR holds no such EHR' }, 404);
-    const { compositions: _count, last_committed: _last, time_created: _created, ...shown } = found;
+    const {
+        compositions: _count,
+        last_committed: _last,
+        time_created: _created,
+        person_archived_at: _person,
+        ...shown
+    } = found as Record<string, unknown>;
     return json(shown);
 }
 

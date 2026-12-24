@@ -47,6 +47,9 @@ pub struct PatientQuery {
     /// Only EHRs holding more than this many compositions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compositions_over: Option<u64>,
+    /// Only EHRs, and in a search only patients, that are not archived.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub not_archived: bool,
     /// The EHRs of the list before the page.
     pub offset: u32,
     /// The most EHRs the page holds.
@@ -64,6 +67,7 @@ impl fmt::Debug for PatientQuery {
             .field("needs_attention", &self.needs_attention)
             .field("committed_since", &self.committed_since)
             .field("compositions_over", &self.compositions_over)
+            .field("not_archived", &self.not_archived)
             .field("offset", &self.offset)
             .field("limit", &self.limit)
             .finish()
@@ -95,6 +99,10 @@ pub struct Patient {
     pub compositions: u64,
     /// The last commit to one of them.
     pub last_committed: Option<String>,
+    /// Since when the EHR is archived, whole or in part.
+    pub archived_at: Option<String>,
+    /// Since when the subject's `PERSON` is archived.
+    pub person_archived_at: Option<String>,
 }
 
 impl fmt::Debug for Patient {

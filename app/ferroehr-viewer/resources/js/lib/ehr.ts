@@ -4,11 +4,16 @@
 import { toast } from '@ferrohealth/ui';
 
 import { csrfToken } from '@/lib/session';
-import type { Failure } from '@/types/view';
+import type { Failure, Part, PatientRow } from '@/types/view';
 
 /** The address of a record's page `view` (the summary when absent); the path holds the EHR id alone. */
 export function recordHref(ehrId: string, view?: string): string {
     return view ? `/patients/${ehrId}/${view}` : `/patients/${ehrId}`;
+}
+
+/** Since when `record` is archived, null when it is not or its head was refused. */
+export function archivedSince(record: Part<PatientRow>): string | null {
+    return record.state === 'read' ? record.value.archivedAt : null;
 }
 
 /** Puts `ehrId` on the clipboard and says so with `copied`. */

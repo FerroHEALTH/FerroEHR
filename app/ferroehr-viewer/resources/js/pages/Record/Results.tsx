@@ -20,6 +20,7 @@ import { useState } from 'react';
 
 import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RecordedTime } from '@/components/RecordedTime';
@@ -295,7 +296,7 @@ export default function RecordResults({ ehrId, record, cut, results, units, now 
                 {results.state === 'failed' ? (
                     <FailureNote failure={results.failure} />
                 ) : all.length === 0 || !shown ? (
-                    <p className="text-muted-foreground text-sm">{t.none}</p>
+                    <EmptyList record={record} none={t.none} />
                 ) : (
                     <div className="flex flex-col gap-4">
                         <CutNote cut={cut} count={results.value.length} />

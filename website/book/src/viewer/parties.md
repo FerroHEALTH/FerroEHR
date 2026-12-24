@@ -85,12 +85,10 @@ The header's More menu holds the operator's actions. Each asks for a
 confirmation, needs the CDR's admin API and its admin role, and shows the
 CDR's status when it refuses.
 
-- **Archive…**, on an organisation, a group or an agent, moves the party to
-  the CDR's archival storage (`POST /admin/archive/parties`). Its page still
-  opens, and its relationships stay where they are. AQL no longer finds it, so
-  lists and pickers no longer offer it. **The viewer does not archive a
-  person**: a patient whose person is archived is not found by name or date of
-  birth.
+- **Archive…** moves the party to the CDR's archival storage
+  (`POST /admin/archive/parties`). Its page still opens, and its relationships
+  stay where they are. AQL no longer finds it, so lists and pickers no longer
+  offer it. The patient search still finds a patient whose person is archived.
 - **Restore from archive…** brings it back
   (`POST /admin/archive/parties/restore`). The CDR does not say whether a
   party is archived, so the menu offers it on every party. To restore a party you no

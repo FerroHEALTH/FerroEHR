@@ -76,7 +76,11 @@ pub(crate) async fn ehr_of(svc: &FerroEhrService, body: &Value) -> ferroehr::ids
     create_ehr_for_party(svc, person).await
 }
 
-fn request(name: Option<&str>, birth_date: Option<&str>, limit: u16) -> PatientListRequest {
+pub(crate) fn request(
+    name: Option<&str>,
+    birth_date: Option<&str>,
+    limit: u16,
+) -> PatientListRequest {
     PatientListRequest {
         name: name.map(str::to_owned),
         birth_date: birth_date.map(|date| date.parse().expect("a date")),
@@ -89,7 +93,7 @@ fn request(name: Option<&str>, birth_date: Option<&str>, limit: u16) -> PatientL
     }
 }
 
-async fn page(svc: &FerroEhrService, request: &PatientListRequest) -> PatientPage {
+pub(crate) async fn page(svc: &FerroEhrService, request: &PatientListRequest) -> PatientPage {
     svc.admin_patient_list(request)
         .await
         .expect("the patient list reads")

@@ -1,0 +1,1 @@
+- An archived EHR says since when it is archived: `GET /ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject`, which each reader of the record may ask, and its row of the patient list carry `archived_at`.
