@@ -17,7 +17,7 @@ use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::ehr::object::EhrObject;
 
 use crate::admin_fixture::{archive_dir, repository, seed_full_ehr};
-use crate::fixtures::{composition, create_ehr_for_party, uid, uv};
+use crate::fixtures::{composition, create_ehr, create_ehr_for_party, uid, uv};
 use crate::patient_list::{FEMALE, page, patient, request, service};
 use crate::policy_fixtures::create;
 
@@ -69,7 +69,7 @@ async fn an_archived_ehr_says_since_when_until_it_is_restored() {
 #[tokio::test]
 async fn an_ehr_a_write_brought_back_in_part_stays_marked() {
     let (_db, _pool, svc) = repository().await;
-    let ehr = seed_full_ehr(&svc).await;
+    let ehr = create_ehr(&svc).await;
     svc.archive_ehrs(&[ehr]).await.expect("archive");
     let since = archived_at(&svc, ehr).await;
     assert!(since.is_some());
