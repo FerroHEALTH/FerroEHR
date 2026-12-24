@@ -34,7 +34,11 @@ async fn archived_at(svc: &FerroEhrService, ehr: EhrId) -> Option<jiff::Timestam
         .ehr
         .archived_at;
     let read = svc.ehr_read(ehr).await.expect("the EHR reads");
-    assert_eq!(read.meta.and_then(|meta| meta.archived_since), row);
+    assert_eq!(
+        read.meta.and_then(|meta| meta.archived_since),
+        row,
+        "the read of the EHR and its row say the same"
+    );
     row
 }
 
