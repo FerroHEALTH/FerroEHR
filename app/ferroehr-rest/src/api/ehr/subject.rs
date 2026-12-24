@@ -86,6 +86,9 @@ struct Answer {
     /// Since when the EHR is archived, whole or in part.
     #[serde(skip_serializing_if = "Option::is_none")]
     archived_at: Option<String>,
+    /// The other EHRs of the same person the caller may read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    other_ehrs: Vec<uuid::Uuid>,
 }
 
 guarded_handler! {
@@ -109,7 +112,11 @@ guarded_handler! {
                                           none of the four. \
                                           `archived_at` says since when the EHR is \
                                           archived, whole or in part, and is absent when \
-                                          it is not; AQL answers none of what is archived.",
+                                          it is not; AQL answers none of what is archived. \
+                                          `other_ehrs` lists the ids of the other EHRs of \
+                                          the same person that the caller may read, as \
+                                          after a merge at the patient index, and is \
+                                          absent when there is none to tell.",
              body = serde_json::Value,
              example = json!({ "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
                  "is_queryable": true, "is_modifiable": true,
@@ -154,5 +161,6 @@ fn answer(ehr_id: uuid::Uuid, about: RecordSubject) -> Answer {
         birth_date: about.card.birth_date,
         sex: about.card.sex,
         archived_at: about.archived_at.map(|at| at.to_string()),
+        other_ehrs: about.other_ehrs.into_iter().map(|ehr| ehr.0).collect(),
     }
 }
