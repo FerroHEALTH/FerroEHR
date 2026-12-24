@@ -265,7 +265,7 @@ impl FerroEhrService {
             })?;
             let mut request = WriteRequest::new(());
             request.audit = Some(
-                self.moving_audit(change_type::DELETED, format!("{deleted} {}", begun.reason)),
+                self.moving_audit(change_type::DELETED, &format!("{deleted} {}", begun.reason)),
             );
             Box::pin(self.delete_composition(document.from, &version, request, &Unscoped)).await?;
         }
@@ -312,7 +312,7 @@ impl FerroEhrService {
         request.lifecycle_state = Some(document.lifecycle_state.clone());
         request.audit = Some(self.moving_audit(
             change_type::CREATION,
-            format!("{described} {}", begun.reason),
+            &format!("{described} {}", begun.reason),
         ));
         let copied = Box::pin(self.create_composition(begun.to_ehr_id, request)).await?;
         Ok(copied.version_uid())
@@ -320,12 +320,12 @@ impl FerroEhrService {
 
     /// The audit of one of the two writes of a move: the person who ordered it,
     /// and `description`.
-    fn moving_audit(&self, change_type: &str, description: String) -> UpdateAudit {
+    fn moving_audit(&self, change_type: &str, description: &str) -> UpdateAudit {
         UpdateAudit::UpdateAudit(UpdateAuditData {
             _type: None,
             system_id: None,
             change_type: change_type_coded(change_type),
-            description: Some(plain_text(&description)),
+            description: Some(plain_text(description)),
             committer: request_committer(&self.effective_system_id()),
             additional_properties: BTreeMap::new(),
         })

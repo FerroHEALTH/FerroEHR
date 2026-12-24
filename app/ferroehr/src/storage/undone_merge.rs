@@ -49,7 +49,7 @@ pub struct WrittenVersion {
 #[derive(Debug, Clone)]
 pub struct Decision {
     /// `leave` or `move`.
-    pub decision: String,
+    pub kind: String,
     /// Why.
     pub reason: String,
     /// Who decided.
@@ -120,10 +120,10 @@ pub async fn written(
     .await?;
     rows.iter()
         .map(|row| {
-            let decision: Option<String> = row.try_get("decision")?;
-            let decided = match decision {
-                Some(decision) => Some(Decision {
-                    decision,
+            let kind: Option<String> = row.try_get("decision")?;
+            let decided = match kind {
+                Some(kind) => Some(Decision {
+                    kind,
                     reason: row.try_get("reason")?,
                     by: row.try_get("decided_by")?,
                     at: row.try_get("decided_at")?,

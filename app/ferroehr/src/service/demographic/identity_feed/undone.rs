@@ -205,7 +205,7 @@ pub struct Decided {
 impl From<Decision> for Decided {
     fn from(decision: Decision) -> Self {
         Self {
-            decision: decision.decision,
+            decision: decision.kind,
             reason: decision.reason,
             by: decision.by,
             at: decision.at.to_jiff(),
