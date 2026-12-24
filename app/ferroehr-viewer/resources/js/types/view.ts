@@ -434,3 +434,15 @@ export type GrantView = {
 
 /** A purpose of use the CDR accepts (`cdr::purpose::Code`). */
 export type Purpose = { code: string; display: string | null };
+
+/** A concept beside another in its hierarchy (`cdr::terminology::Neighbour`). */
+export type Neighbour = { code: string; text: string | null };
+
+/** A concept with its names, its parents and its children (`cdr::terminology::Concept`). */
+export type Concept = {
+    code: string;
+    text: string | null;
+    designations: { language: string | null; use: string | null; text: string }[];
+    parents: Neighbour[];
+    children: Neighbour[];
+};

@@ -17,6 +17,8 @@ const PAGES: [string, string][] = [
     ['template-web', '/templates/Example%20vital%20signs.v1/web'],
     ['template-compositions', '/templates/Example%20vital%20signs.v1/compositions'],
     ['value-set', '/terminology/value-sets/composition_category'],
+    ['value-sets', '/terminology/value-sets'],
+    ['terminology', '/terminology?system=http%3A%2F%2Fexample.org%2Ffhir%2FCodeSystem%2Ffindings&q=lung&code=F100'],
     ['stored-queries', '/queries/stored'],
     ['stored-query', '/queries/stored/org.example.vitals::latest_blood_pressure'],
     ['stored-query-versions', '/queries/stored/org.example.vitals::latest_blood_pressure/versions'],

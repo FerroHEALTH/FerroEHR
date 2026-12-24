@@ -241,8 +241,24 @@ impl From<Patient> for Person {
     }
 }
 
+/// The characters of a subject id a page shows, as many as the CDR's patient
+/// list leaves unmasked.
+const SHOWN: usize = 4;
+
+/// The last characters of the subject id `id`; `None` for one so short that
+/// they would be the whole of it.
+#[must_use]
+pub fn last_of(id: &str) -> Option<String> {
+    let hidden = id
+        .chars()
+        .count()
+        .checked_sub(SHOWN)
+        .filter(|&hidden| hidden > 0)?;
+    Some(id.chars().skip(hidden).collect())
+}
+
 /// Whom a row of another list names as its patient.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "state")]
 pub enum Subject {
     /// The row names no patient.
@@ -253,14 +269,43 @@ pub enum Subject {
         person: Person,
     },
     /// The patient list holds no EHR of the patient.
-    Unlisted,
+    #[serde(rename_all = "camelCase")]
+    Unlisted {
+        /// The last characters of the subject id the row names, when it does.
+        subject_last: Option<String>,
+    },
+    /// The row names a subject id and not the namespace that issued it.
+    #[serde(rename_all = "camelCase")]
+    Unplaced {
+        /// The last characters of the subject id.
+        subject_last: Option<String>,
+    },
     /// The patient list could not be read for the patient.
     Unread,
+}
+
+impl fmt::Debug for Subject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::None => "None",
+            Self::Known { .. } => "Known",
+            Self::Unlisted { .. } => "Unlisted",
+            Self::Unplaced { .. } => "Unplaced",
+            Self::Unread => "Unread",
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_subject_id_shows_its_end_and_never_the_whole() {
+        assert_eq!(last_of("SYN-000-4821").as_deref(), Some("4821"));
+        assert_eq!(last_of("4821"), None);
+        assert_eq!(last_of(""), None);
+    }
 
     #[test]
     fn each_filter_sets_what_the_cdr_keeps() {
