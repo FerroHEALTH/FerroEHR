@@ -200,11 +200,12 @@ impl FerroEhrService {
                 self.export_blobs_of(&mut archive, &self.pool, &record.versions, &mut blobs)
                     .await?;
                 if format == ExportFormat::OpenehrCanonicalXml {
+                    let r = &mut record;
                     externalize_versions(
                         &mut archive,
-                        &record.audits,
-                        &record.attestations,
-                        &mut record.versions,
+                        &r.audits,
+                        &r.attestations,
+                        &mut r.versions,
                     )?;
                 }
                 let bytes = serde_json::to_vec(&record).map_err(ServiceError::from)?;
@@ -233,11 +234,12 @@ impl FerroEhrService {
                 self.export_blobs_of(&mut archive, pool, &record.versions, &mut blobs)
                     .await?;
                 if format == ExportFormat::OpenehrCanonicalXml {
+                    let r = &mut record;
                     externalize_versions(
                         &mut archive,
-                        &record.audits,
-                        &record.attestations,
-                        &mut record.versions,
+                        &r.audits,
+                        &r.attestations,
+                        &mut r.versions,
                     )?;
                 }
                 let bytes = serde_json::to_vec(&record).map_err(ServiceError::from)?;
