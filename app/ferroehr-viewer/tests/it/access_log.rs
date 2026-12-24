@@ -8,7 +8,7 @@
 //! failure.
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{method, path, query_param, query_param_contains};
+use wiremock::matchers::{method, path, query_param, query_param_contains, query_param_is_missing};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
@@ -247,24 +247,37 @@ struct Export {
     ehr_id: &'static str,
 }
 
-/// A page of `count` invented records, each written with the spaces another
-/// writer would leave out.
-fn page(count: usize) -> String {
-    let entries = vec![r#"{ "_type": "ACCESS_LOG_ENTRY", "n": 1.0 }"#; count].join(",");
-    format!(r#"{{"offset":0,"fetch":1000,"entries":[{entries}]}}"#)
+/// The invented record `number`, written with the spaces another writer would
+/// leave out.
+fn record(number: usize) -> String {
+    format!(
+        r#"{{ "_type": "ACCESS_LOG_ENTRY", "uid": {{ "value": "synthetic-{number}" }}, "n": 1.0 }}"#
+    )
+}
+
+/// A page of the invented records `numbers`, newest first.
+fn page(numbers: impl Iterator<Item = usize>) -> String {
+    let entries: Vec<String> = numbers.map(record).collect();
+    format!(
+        r#"{{"offset":0,"fetch":1000,"entries":[{}]}}"#,
+        entries.join(",")
+    )
 }
 
 #[tokio::test]
-async fn the_export_holds_every_record_as_the_cdr_wrote_it() {
+async fn the_export_holds_every_record_once_while_the_log_grows_and_asks_by_no_clock() {
     let (viewer, session) = signed_in().await;
-    for (offset, count) in [("0", 1000), ("1000", 2)] {
+    // The log holds the records 1 to 1002, and two more reach its head between the two pages, so
+    // the second page repeats the last two of the first.
+    for (offset, answered) in [("0", page((3..=1002).rev())), ("1000", page((1..=4).rev()))] {
         Mock::given(method("GET"))
             .and(path(LOG))
             .and(query_param("include_self", "true"))
             .and(query_param("offset", offset))
             .and(query_param("fetch", "1000"))
-            .and(query_param_contains("to", "T"))
-            .respond_with(ResponseTemplate::new(200).set_body_raw(page(count), "application/json"))
+            .and(query_param_is_missing("from"))
+            .and(query_param_is_missing("to"))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(answered, "application/json"))
             .expect(1)
             .mount(&viewer.cdr)
             .await;
@@ -286,13 +299,32 @@ async fn the_export_holds_every_record_as_the_cdr_wrote_it() {
         !named.contains("7d2f9a1c"),
         "the name says nothing of whose log it is"
     );
-    let written = file.text();
+    let every: Vec<String> = (1..=1002).rev().map(record).collect();
     assert_eq!(
-        written
-            .matches(r#"{ "_type": "ACCESS_LOG_ENTRY", "n": 1.0 }"#)
-            .count(),
-        1002
+        file.text(),
+        format!(r#"{{"entries":[{}]}}"#, every.join(",")),
+        "each record once, newest first, in the text the CDR sent"
     );
+}
+
+#[tokio::test]
+async fn an_export_of_records_without_a_uid_is_no_file() {
+    let (viewer, session) = signed_in().await;
+    Mock::given(method("GET"))
+        .and(path(LOG))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(r#"{"entries":[{"n":1}]}"#, "application/json"),
+        )
+        .mount(&viewer.cdr)
+        .await;
+    let refused = viewer
+        .app
+        .post("/access-log/export")
+        .cookie(SESSION_COOKIE, &session)
+        .json(Export { ehr_id: EHR })
+        .await;
+    assert_eq!(refused.status(), http::StatusCode::BAD_GATEWAY);
+    assert!(refused.header("content-disposition").is_none());
 }
 
 #[tokio::test]
@@ -301,7 +333,7 @@ async fn an_export_with_a_page_that_fails_is_no_file() {
     for (offset, answer) in [
         (
             "0",
-            ResponseTemplate::new(200).set_body_raw(page(1000), "application/json"),
+            ResponseTemplate::new(200).set_body_raw(page((3..=1002).rev()), "application/json"),
         ),
         ("1000", ResponseTemplate::new(409)),
     ] {
