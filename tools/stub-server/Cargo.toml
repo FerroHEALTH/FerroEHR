@@ -12,7 +12,7 @@ keywords.workspace = true
 categories.workspace = true
 publish = false
 
-# Apart from `testkit`, which depends on the CDR: the viewer and `openehr-its`
+# Apart from `testkit`, which depends on the CDR: the viewer and `ferroehr-ext`
 # stub a server without building one.
 [dependencies]
 wiremock = { workspace = true }
