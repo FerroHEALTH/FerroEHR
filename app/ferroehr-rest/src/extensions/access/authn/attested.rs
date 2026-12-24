@@ -14,7 +14,11 @@
 use std::sync::Arc;
 
 use axum::response::Response;
-use ferroehr::party_binding::grants::caller::attestation::Attestation;
+use ferroehr::access_policy::PolicyInForce;
+use ferroehr::error::ServiceError;
+use ferroehr::party_binding::grants::caller::attestation::{
+    Attestation, AttestedRole, AttestingAgreement,
+};
 use ferroehr::service::ehr_index::types::SubjectRef;
 use ferrohealth_smart::federation::{Attribute, Code, External, Field};
 use ferrohealth_smart::kind::CallerKind;
@@ -29,10 +33,19 @@ use super::{AuthError, AuthLayer, Principal};
 #[derive(Debug, Clone)]
 pub(crate) struct Attested(pub(crate) Arc<Attestation>);
 
+/// The uid of the access policy version an external caller's attestation was
+/// read under, `None` when no version was committed.
+///
+/// The agreements that attest, the value set of the attested role and the rules
+/// that name it are parts of one policy, so a request is judged by the version
+/// its attestation was read under and by no other.
+#[derive(Debug, Clone)]
+pub(crate) struct ReadUnder(pub(crate) Option<String>);
+
 /// Reads the treatment context the external person of `principal` attests
-/// under the agreement it was admitted by, and carries it as [`Attested`];
-/// the refusal when the attested patient cannot be resolved, `None`
-/// otherwise.
+/// under the agreement it was admitted by, and carries it as [`Attested`]
+/// beside the policy version it was read under ([`ReadUnder`]); the refusal when
+/// the policy or the attested patient cannot be read, `None` otherwise.
 pub(super) async fn attest(
     layer: &AuthLayer,
     principal: &mut Principal,
@@ -43,25 +56,23 @@ pub(super) async fn attest(
     let CallerKind::ExternalPerson(external) = caller.kind() else {
         return None;
     };
-    // NOTE: our own design (#6078), with no agreement named in attested_care the path is off,
-    // so no credential's patient is resolved.
-    if layer
-        .service
-        .access_policy()
-        .in_force()
-        .care()
-        .attested_agreements()
-        .is_empty()
-    {
-        return None;
-    }
-    let context = Context::of(external)?;
-    let ehrs = match layer.service.patient_ehrs(&context.patient).await {
-        Ok(ehrs) => ehrs,
+    // NOTE: our own design (#6251), the policy is confirmed before its agreements are read, so
+    // an agreement and a rule on its callers committed together decide together.
+    let read = match layer.service.confirm_policy(false, true).await {
+        Ok(()) => {
+            let policy = layer.service.access_policy().in_force();
+            attestation(layer, agreement, external, &policy)
+                .await
+                .map(|attested| (attested, policy.uid.clone()))
+        }
+        Err(error) => Err(error),
+    };
+    let (attested, uid) = match read {
+        Ok(read) => read,
         Err(error) => {
             tracing::warn!(
                 error = %ferroehr::error::ErrorChain::new(&error),
-                "the EHR of an attested patient could not be resolved"
+                "the treatment context a credential attests could not be read"
             );
             let refusal = AuthError::PartyUnavailable { retry_after: None };
             return Some(super::refusal::refused(
@@ -72,22 +83,51 @@ pub(super) async fn attest(
             ));
         }
     };
-    let attestation = Attestation {
+    let mut caller = Caller::clone(caller).with_extension(ReadUnder(uid));
+    if let Some(attested) = attested {
+        caller = caller.with_extension(Attested(Arc::new(attested)));
+    }
+    principal.access = Access::Caller(Arc::new(caller));
+    None
+}
+
+/// The attestation of `external` under `agreement` and `policy`; `None` when the
+/// policy names no such agreement or the credential states no complete context.
+///
+/// # Errors
+/// The failure to resolve the attested patient to its EHRs.
+async fn attestation(
+    layer: &AuthLayer,
+    agreement: AttestingAgreement,
+    external: &External,
+    policy: &PolicyInForce,
+) -> Result<Option<Attestation>, ServiceError> {
+    // NOTE: our own design (#6078), with no agreement named in attested_care the path is off,
+    // so no credential's patient is resolved.
+    let agreements = policy.care().attested_agreements();
+    if agreements.is_empty() {
+        return Ok(None);
+    }
+    let Some(context) = Context::of(external) else {
+        return Ok(None);
+    };
+    let mut attestation = Attestation {
         agreement,
         assertion: context.assertion,
         assertion_issuer: context.assertion_issuer,
         not_before: context.not_before,
         not_on_or_after: context.not_on_or_after,
-        role: layer
-            .service
-            .attested_care_role(context.care_role.as_ref())
-            .await,
-        ehrs,
+        role: AttestedRole::Unnamed,
+        ehrs: layer.service.patient_ehrs(&context.patient).await?,
     };
-    principal.access = Access::Caller(Arc::new(
-        Caller::clone(caller).with_extension(Attested(Arc::new(attestation))),
-    ));
-    None
+    if !attestation.named_by(agreements) {
+        return Ok(None);
+    }
+    attestation.role = layer
+        .service
+        .attested_care_role(policy, context.care_role.as_ref())
+        .await;
+    Ok(Some(attestation))
 }
 
 /// The treatment context a credential states.

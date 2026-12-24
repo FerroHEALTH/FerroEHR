@@ -30,7 +30,7 @@ use crate::versioning::{Kind, SigningCtx};
 /// Judges the commit `committed` of a standalone `PARTY_RELATIONSHIP` holding
 /// `facts` (`None` for a logical delete) against the protection rules under
 /// `mapping` and, for a care relationship, its writer's grant, then brings
-/// its reverse-relationship index and, at its trunk head, its representation
+/// its reverse-relationship index and, when it is the head, its representation
 /// row and its care fact to it, on its commit transaction `tx`. `done` names
 /// what the commit's guarded statement and gate read already did and read.
 ///
@@ -76,7 +76,7 @@ pub(super) async fn committed(
         let targets = facts.map_or(&[][..], |f| f.targets.as_slice());
         party_reverse::replace(tx, committed.vo_id, targets, committed.time_committed).await?;
     }
-    let (lifecycle_state, trunk_head) = match done.trunk_lifecycle {
+    let (lifecycle_state, trunk_head) = match done.head_lifecycle {
         Some(lifecycle_state) => (lifecycle_state, Some(committed.sys_version)),
         None => head_of(tx, committed.vo_id).await?,
     };

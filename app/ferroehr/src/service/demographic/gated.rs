@@ -362,18 +362,60 @@ impl FerroEhrService {
         )))
     }
 
-    /// The live standalone relationships whose source is the party `vo_id`.
+    /// The deletion of each live standalone relationship whose source is the
+    /// party `vo_id`, for the deletion of that party by a SCIM client.
+    ///
+    /// A policy relationship, such as one naming whom the party acts for, stays
+    /// ([`Self::without_policy`]). It gives nobody access: it is reached through the
+    /// party's login key, which the deletion retires.
     ///
     /// # Errors
     /// A storage failure.
-    pub(super) async fn relationships_sourced(
+    pub(super) async fn relationships_ended(
         &self,
         vo_id: VoId,
+    ) -> Result<Vec<Change>, ServiceError> {
+        let sourced: Vec<VoId> = {
+            let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
+            crate::storage::party_source::relationships_of(&mut conn, vo_id, None, true)
+                .await?
+                .into_iter()
+                .map(|held| held.container)
+                .collect()
+        };
+        Ok(self
+            .without_policy(vo_id, sourced)
+            .await?
+            .into_iter()
+            .map(|relationship| Change::delete(relationship, Kind::PartyRelationship, None))
+            .collect())
+    }
+
+    /// `parties`, which the end of the access of the party `vo_id` ends too, without
+    /// the policy parties among them: those are an administrator's to end, so each
+    /// stays as it is and is reported.
+    ///
+    /// # Errors
+    /// A storage failure.
+    pub(super) async fn without_policy(
+        &self,
+        vo_id: VoId,
+        mut parties: Vec<VoId>,
     ) -> Result<Vec<VoId>, ServiceError> {
+        if parties.is_empty() || !self.binding.names_policy() {
+            return Ok(parties);
+        }
         let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
-        let held =
-            crate::storage::party_source::relationships_of(&mut conn, vo_id, None, true).await?;
-        Ok(held.into_iter().map(|held| held.container).collect())
+        for kept in crate::party_binding::policy_mark::marked_among(&mut conn, &parties).await? {
+            parties.retain(|party| *party != kept);
+            tracing::warn!(
+                party = %vo_id,
+                %kept,
+                "the access of a party ended, and it keeps a policy party that only an \
+                 administrator ends"
+            );
+        }
+        Ok(parties)
     }
 
     /// `write` of the existing `target` guarded, placed and marked as its

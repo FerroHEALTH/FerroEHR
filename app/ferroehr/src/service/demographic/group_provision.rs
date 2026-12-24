@@ -47,6 +47,7 @@ use crate::party_binding::provisioned::{self, GroupClient, GroupFilter, GroupRow
 use crate::party_binding::rows::HeldMembership;
 use crate::service::FerroEhrService;
 use crate::service::demographic::mapped_write::{clear_mapped_value, name_coded};
+use crate::service::demographic::support;
 use crate::service::demographic::types::PartyKind;
 use crate::service::demographic::user_write::{ScimCommit, UserWriteError};
 use crate::storage::version_repo;
@@ -55,6 +56,7 @@ use crate::versioning::audit::change_type;
 use crate::versioning::body::decoded;
 use crate::versioning::change::{Change, WriteEnvelope};
 use crate::versioning::lifecycle::state;
+use crate::versioning::object_version_id::TreeId;
 
 /// A Group of a SCIM client: its side-table row and its `GROUP`'s head.
 #[derive(Debug, Clone)]
@@ -73,6 +75,9 @@ pub struct ProvisionedGroup {
     pub members: Vec<VoId>,
     /// The head version's canonical body.
     pub body: Value,
+    /// The head version's tree id, which the next version names as the one it
+    /// follows.
+    pub(super) tree: TreeId,
 }
 
 impl ProvisionedGroup {
@@ -249,9 +254,8 @@ impl FerroEhrService {
     /// The change that adds (`join`) a membership of the `PERSON` `member` in
     /// the `GROUP` `group`, carrying `member_of` when the group is a care team
     /// (`care_team`), or deletes (`!join`) each it holds; none when it
-    /// already holds what is asked, and for a drop from a `PERSON` that is
-    /// not `complete` or `incomplete`, whose memberships its deactivation
-    /// already dropped.
+    /// already holds what is asked. A deactivated `PERSON` keeps its care
+    /// memberships, so a drop from it deletes them as from any other.
     ///
     /// RM common `master06-change_control_package.adoc` §Version Lifecycle
     /// draws no update of an `inactive` or `abandoned` version, so such a
@@ -275,10 +279,7 @@ impl FerroEhrService {
             return Ok(Vec::new());
         }
         let lifecycle = self.head_lifecycle(member).await?;
-        if !matches!(lifecycle.as_str(), state::COMPLETE | state::INCOMPLETE) {
-            if !join {
-                return Ok(Vec::new());
-            }
+        if join && !matches!(lifecycle.as_str(), state::COMPLETE | state::INCOMPLETE) {
             return Err(ServiceError::content_invalid(
                 Violation::new(format!(
                     "the member {member} is not active: reactivate the User first, with active \
@@ -407,10 +408,14 @@ impl FerroEhrService {
 
     /// The Group the side-table row `row` names, read from its `GROUP` and
     /// its live memberships.
-    async fn group_of(&self, row: GroupRow) -> Result<ProvisionedGroup, ServiceError> {
-        let read = self
-            .read_party(PartyKind::Group, row.party, None, None)
+    async fn group_of(&self, mut row: GroupRow) -> Result<ProvisionedGroup, ServiceError> {
+        let version = self
+            .load_party_version(PartyKind::Group, row.party, None, None)
             .await?;
+        // The state is that of the body read, which may be newer than the row.
+        row.lifecycle_state.clone_from(&version.lifecycle_state);
+        let tree = version.tree;
+        let read = support::live_response(row.party, version)?;
         let meta = read.meta.ok_or_else(|| {
             ServiceError::exception(format!("the GROUP {} has no current version", row.party))
         })?;
@@ -439,6 +444,7 @@ impl FerroEhrService {
             version_uid: format!("{}+{revision}", meta.uid),
             created,
             last_modified,
+            tree,
             body: read.body,
         })
     }

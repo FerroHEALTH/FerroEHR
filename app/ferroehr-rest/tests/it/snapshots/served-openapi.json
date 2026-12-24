@@ -2968,7 +2968,7 @@
         },
         "responses": {
           "200": {
-            "description": "The archive was read. The body is the list of fail reports the operation returns: one entry per entity that did NOT load — notably \"import EHRs with duplicate EHR ids will fail\", which is reported per EHR and skipped, never fatal, and so is a record whose externalized `versions/*.xml` payload will not read. EMPTY when the whole archive loaded.",
+            "description": "The archive was read. The body is the list of fail reports the operation returns: one entry per entity that did NOT load — notably \"import EHRs with duplicate EHR ids will fail\", which is reported per EHR and skipped, never fatal, and so is a record whose externalized `versions/*.xml` payload will not read. An EHR that loaded with access settings naming a code outside its value set, or one that could not be checked, has an entry with `dump_status` `true`. EMPTY when the whole archive loaded without either.",
             "content": {
               "application/json": {
                 "schema": {
