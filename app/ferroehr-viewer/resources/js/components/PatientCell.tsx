@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { dateWriter, useLocale, utcDay } from '@ferrohealth/ui';
-import { Link, usePage } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 
 import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
+import { useRecorded } from '@/lib/use-recorded';
 
 /** The patient a record names, as the patient list answers it (`views::audit::Subject`). */
 export type Subject =
@@ -23,10 +23,7 @@ export type Subject =
  */
 export function PatientCell({ subject, ehrId }: Readonly<{ subject: Subject; ehrId?: string | null }>) {
     const t = useViewerMessages().audit;
-    const locale = useLocale();
-    const { preferences } = usePage().props;
-    // A date of birth is a calendar day, so it is written in no time zone of its own.
-    const born = dateWriter(locale, 'UTC', preferences.dateFormat);
+    const { day: born } = useRecorded();
     switch (subject.state) {
         case 'none':
             return null;
@@ -36,11 +33,9 @@ export function PatientCell({ subject, ehrId }: Readonly<{ subject: Subject; ehr
             return <span className="text-muted-foreground">{t.unread}</span>;
         case 'known': {
             const { name, birthDate, sex, subjectLast } = subject.person;
-            const line = [
-                sex,
-                birthDate ? born.date(utcDay(birthDate)) : null,
-                subjectLast ? `•••• ${subjectLast}` : null,
-            ].filter(Boolean);
+            const line = [sex, birthDate ? born(birthDate) : null, subjectLast ? `•••• ${subjectLast}` : null].filter(
+                Boolean,
+            );
             const shown = name ?? t.noCard;
             return (
                 <span className="flex flex-col">

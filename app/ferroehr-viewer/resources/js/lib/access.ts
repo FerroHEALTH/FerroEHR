@@ -5,6 +5,7 @@ import { useFormat, useLocale } from '@ferrohealth/ui';
 
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
+import { useRecorded } from '@/lib/use-recorded';
 import type { AccessDirective, ScopeFacet } from '@/types/view';
 
 /** A directive that limits nothing, which a form's new row fills in. */
@@ -38,12 +39,13 @@ export function once(lines: readonly string[]): string[] {
 export function useDirectiveWords() {
     const t = useViewerMessages().access;
     const locale = useLocale();
-    const { moment, number } = useFormat();
+    const { number } = useFormat();
+    const { written } = useRecorded();
     const period = ({ from, until }: Readonly<{ from: string | null; until: string | null }>) => {
-        if (from === null) return until === null ? t.always : fill(t.until, { until: moment(until) });
+        if (from === null) return until === null ? t.always : fill(t.until, { until: written(until) });
         return until === null
-            ? fill(t.from, { from: moment(from) })
-            : fill(t.span, { from: moment(from), until: moment(until) });
+            ? fill(t.from, { from: written(from) })
+            : fill(t.span, { from: written(from), until: written(until) });
     };
     const facet = ({ kind, values }: ScopeFacet) => {
         const [first = ''] = values;

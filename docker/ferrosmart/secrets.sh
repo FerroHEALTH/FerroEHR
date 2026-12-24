@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: BUSL-1.1
 # Makes the secret files of the FerroSMART overlays (docker-compose.ferrosmart.yml
 # and an upstream overlay beside it) into DIR, default ./secrets/ferrosmart. A
-# file that exists is kept, so a second run changes nothing.
+# file that exists is kept, except the viewer's client document, which holds no
+# secret and is written again with the scopes of this release.
 #
 #   postgres_password        FerroSMART's own PostgreSQL
 #   database_url             the URL FerroSMART reaches it by
@@ -81,22 +82,20 @@ fi
 if ! keep viewer_key.pem; then
   openssl_ml_dsa genpkey -algorithm ML-DSA-65 > "$dir/viewer_key.pem"
 fi
-if ! keep viewer_client.json; then
-  # RFC 9881 §4: the public key is the last 1952 octets of the ML-DSA-65
-  # SubjectPublicKeyInfo, the `pub` of an AKP key (RFC 9964 §3).
-  public="$(openssl_ml_dsa pkey -pubout -outform DER < "$dir/viewer_key.pem" | tail -c 1952 |
-    openssl base64 -A | tr '+/' '-_' | tr -d '=')"
-  jq -n --arg pub "$public" '{
-    client_id: "ferroehr-viewer",
-    client_name: "FerroEHR Viewer",
-    token_endpoint_auth_method: "private_key_jwt",
-    jwks: {keys: [{kty: "AKP", kid: "ferroehr-viewer", alg: "ML-DSA-65", use: "sig", pub: $pub}]},
-    redirect_uris: ["http://localhost:3000/auth/callback"],
-    scope: "openid user/composition-*.rs user/aql-*.rs user/template-*.r system/launch.c",
-    grant_types: ["authorization_code"],
-    resources: ["http://localhost:8080/ferroehr/rest/openehr/v1"]
-  }' > "$dir/viewer_client.json"
-fi
+# RFC 9881 §4: the public key is the last 1952 octets of the ML-DSA-65
+# SubjectPublicKeyInfo, the `pub` of an AKP key (RFC 9964 §3).
+public="$(openssl_ml_dsa pkey -pubout -outform DER < "$dir/viewer_key.pem" | tail -c 1952 |
+  openssl base64 -A | tr '+/' '-_' | tr -d '=')"
+jq -n --arg pub "$public" '{
+  client_id: "ferroehr-viewer",
+  client_name: "FerroEHR Viewer",
+  token_endpoint_auth_method: "private_key_jwt",
+  jwks: {keys: [{kty: "AKP", kid: "ferroehr-viewer", alg: "ML-DSA-65", use: "sig", pub: $pub}]},
+  redirect_uris: ["http://localhost:3000/auth/callback"],
+  scope: "openid user/composition-*.cruds user/aql-*.cruds user/template-*.cruds __ferroehr.platform system/launch.c",
+  grant_types: ["authorization_code"],
+  resources: ["http://localhost:8080/ferroehr/rest/openehr/v1"]
+}' > "$dir/viewer_client.json"
 # Only the files: a directory a caller keeps beside them must stay traversable.
 find "$dir" -maxdepth 1 -type f -exec chmod 0644 {} +
 echo "the FerroSMART secrets are in $dir"

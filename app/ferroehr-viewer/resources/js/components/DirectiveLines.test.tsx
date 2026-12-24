@@ -2,11 +2,17 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { DirectiveLines } from '@/components/DirectiveLines';
 import { once, openDirective } from '@/lib/access';
 import type { AccessDirective } from '@/types/view';
+
+// The lines write a recorded time in the user's zone and format, which the page they stand on holds.
+vi.mock('@inertiajs/react', async (actual) => ({
+    ...(await actual<typeof import('@inertiajs/react')>()),
+    usePage: () => ({ props: { preferences: { timeZone: null, dateFormat: 'medium' }, site: { time_zone: 'UTC' } } }),
+}));
 
 /** The words the lines of a deny with `set` draw, their markup left out. */
 function words(set: Partial<AccessDirective>): string {

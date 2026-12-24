@@ -36,7 +36,9 @@ export const care = {
     unnamed: 'No name',
     chooseRole: 'Choose a role',
     rolesReading: 'Reading the care roles…',
-    rolesUnread: 'The CDR lists no care roles, so only the general role is offered.',
+    rolesUnread: 'The care roles could not be read, so only the general role is offered.',
+    rolesMissing:
+        'The terminology server has no care roles, so only the general role is offered. An administrator loads the value set {set} there.',
     from: 'From',
     until: 'Until',
     untilLine: 'Empty leaves the end to the access policy.',
