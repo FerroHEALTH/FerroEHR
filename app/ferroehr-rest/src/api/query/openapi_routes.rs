@@ -65,6 +65,10 @@ use crate::api::guarded_handler;
 use crate::api::query::execute::{Execution, serve};
 use crate::state::AppState;
 
+mod examples;
+mod parameters;
+mod refusals;
+
 /// The Query API group as a native `utoipa-axum` router (group-relative paths).
 pub(crate) fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -151,10 +155,7 @@ guarded_handler! {
                             no EHR a `404`.",
              example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
             ("offset" = Option<i64>, Query,
-             description = "\"The row number in result-set to start result-set from \
-                            (`0`-based), default is `0`\" (ITS-REST \
-                            `specifications/parameters/query/offset.yaml`). A \
-                            negative value is rejected `400`.",
+             description = parameters::OFFSET,
              example = 10),
             ("fetch" = Option<i64>, Query,
              description = "\"Number of rows to fetch (the default depends on the \
@@ -401,24 +402,10 @@ guarded_handler! {
                             is a `400` (no released text assigns a precedence).",
              example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
             ("ehr_id" = Option<String>, Query,
-             description = "\"An optional parameter to execute the query within an \
-                            EHR context\" (ITS-REST \
-                            `specifications/parameters/query/ehr_id_Query.yaml`); \
-                            it \"MUST NOT be supplied for 'population queries' and \
-                            similar multi-patient queries\" (`Request.md` §About \
-                            the `ehr_id` parameter). May instead be the \
-                            `openehr-ehr-id` header (both only when they agree; a \
-                            conflict is a `400`). Malformed → `400`; well-formed \
-                            but naming no EHR → `404`.",
+             description = parameters::EHR_SCOPE,
              example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
             ("offset" = Option<i64>, Query,
-             description = "\"The row number in result-set to start result-set from \
-                            (`0`-based), default is `0`\" (ITS-REST \
-                            `specifications/parameters/query/offset.yaml`). \
-                            Accepted here as well as in the body, because the \
-                            released parameter list covers \"all query execution \
-                            requests\"; a value in both carriers must agree or the \
-                            request is a `400` (OUR OWN precedence handling).",
+             description = parameters::OFFSET_BESIDE_BODY,
              example = 10),
             ("fetch" = Option<i64>, Query,
              description = "\"Number of rows to fetch (the default depends on the \
@@ -662,33 +649,13 @@ guarded_handler! {
                             version.",
              example = "org.openehr::compositions"),
             ("openehr-ehr-id" = Option<String>, Header,
-             description = "The EHR scope in its header form: clients \"MAY supply \
-                            it as a query parameter `ehr_id` or alternatively as a \
-                            request header named `openehr-ehr-id`\" \
-                            (`docs/query/Request.md` §About the `ehr_id` \
-                            parameter). The deprecated MixedCase spelling \
-                            `openEHR-EHR-id` resolves identically \
-                            (`Requests_and_responses.md` §\"Deprecated headers\"; \
-                            RFC 9110 §5.1). Accepted alongside the `ehr_id` query \
-                            parameter only when both name the same EHR; a conflict \
-                            is a `400` (no released text assigns a precedence).",
+             description = parameters::EHR_SCOPE_HEADER,
              example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
             ("ehr_id" = Option<String>, Query,
-             description = "\"An optional parameter to execute the query within an \
-                            EHR context\" (ITS-REST \
-                            `specifications/parameters/query/ehr_id_Query.yaml`); \
-                            it \"MUST NOT be supplied for 'population queries' and \
-                            similar multi-patient queries\" (`Request.md` §About \
-                            the `ehr_id` parameter). May instead be the \
-                            `openehr-ehr-id` header (both only when they agree; a \
-                            conflict is a `400`). Malformed → `400`; well-formed \
-                            but naming no EHR → `404`.",
+             description = parameters::EHR_SCOPE,
              example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
             ("offset" = Option<i64>, Query,
-             description = "\"The row number in result-set to start result-set from \
-                            (`0`-based), default is `0`\" (ITS-REST \
-                            `specifications/parameters/query/offset.yaml`). A \
-                            negative value is rejected `400`.",
+             description = parameters::OFFSET,
              example = 10),
             ("fetch" = Option<i64>, Query,
              description = "\"Number of rows to fetch (the default depends on the \
@@ -798,27 +765,7 @@ guarded_handler! {
                                     Shape: \
                                     `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`.")
                 ),
-                content((serde_json::Value = "application/json", example = json!({
-                    "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
-                    "meta": {
-                        "_type": "RESULTSET",
-                        "_schema_version": "1.1.0",
-                        "_created": "2026-07-26T09:12:44.512331Z",
-                        "_executed_aql": "SELECT e/ehr_id/value, c/context/start_time/value AS startTime, c/uid/value FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c/context/start_time/value >= '2026-01-01'"
-                    },
-                    "name": "org.openehr::compositions",
-                    "q": "SELECT e/ehr_id/value, c/context/start_time/value AS startTime, c/uid/value FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c/context/start_time/value >= $from",
-                    "columns": [
-                        { "name": "#0", "path": "/ehr_id/value" },
-                        { "name": "startTime", "path": "/context/start_time/value" },
-                        { "name": "#2", "path": "/uid/value" }
-                    ],
-                    "rows": [
-                        [ "7d44b88c-4199-4bad-97dc-d78268e01398",
-                          "2026-02-16T13:50:11.308+01:00",
-                          "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" ]
-                    ]
-                })))
+                content((serde_json::Value = "application/json", example = json!(examples::compositions())))
             ),
             (status = 400, description = "The released trigger, verbatim: `400 Bad \
                                           Request` \"is returned when the server \
@@ -894,49 +841,16 @@ guarded_handler! {
                             Executed at its latest version.",
              example = "org.openehr::compositions"),
             ("openehr-ehr-id" = Option<String>, Header,
-             description = "The EHR scope in its header form: clients \"MAY supply \
-                            it as a query parameter `ehr_id` or alternatively as a \
-                            request header named `openehr-ehr-id`\" \
-                            (`docs/query/Request.md` §About the `ehr_id` \
-                            parameter) — the `Query` body has no `ehr_id` member. \
-                            The deprecated MixedCase spelling `openEHR-EHR-id` \
-                            resolves identically (`Requests_and_responses.md` \
-                            §\"Deprecated headers\"; RFC 9110 §5.1). Accepted \
-                            alongside the `ehr_id` query parameter only when both \
-                            name the same EHR; a conflict is a `400` \
-                            (no released text assigns a precedence).",
+             description = parameters::EHR_SCOPE_HEADER_BESIDE_BODY,
              example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
             ("ehr_id" = Option<String>, Query,
-             description = "\"An optional parameter to execute the query within an \
-                            EHR context\" (ITS-REST \
-                            `specifications/parameters/query/ehr_id_Query.yaml`); \
-                            it \"MUST NOT be supplied for 'population queries' and \
-                            similar multi-patient queries\" (`Request.md` §About \
-                            the `ehr_id` parameter). May instead be the \
-                            `openehr-ehr-id` header (both only when they agree; a \
-                            conflict is a `400`). Malformed → `400`; well-formed \
-                            but naming no EHR → `404`.",
+             description = parameters::EHR_SCOPE,
              example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
             ("offset" = Option<i64>, Query,
-             description = "\"The row number in result-set to start result-set from \
-                            (`0`-based), default is `0`\" (ITS-REST \
-                            `specifications/parameters/query/offset.yaml`). \
-                            Accepted here as well as in the body, because the \
-                            released parameter list covers \"all query execution \
-                            requests\"; a value in both carriers must agree or the \
-                            request is a `400` (OUR OWN precedence handling).",
+             description = parameters::OFFSET_BESIDE_BODY,
              example = 10),
             ("fetch" = Option<i64>, Query,
-             description = "\"Number of rows to fetch (the default depends on the \
-                            implementation)\" (ITS-REST \
-                            `specifications/parameters/query/fetch.yaml`); it \
-                            \"cannot be combined with AQL-top\" (`Request.md` \
-                            §Common Headers and Query Parameters) — a `400` when \
-                            the stored AQL uses the deprecated `TOP` modifier. Its \
-                            relation to AQL `LIMIT`/`OFFSET` is unlegislated; this \
-                            server composes the REST page OVER the AQL-shaped \
-                            result set (OUR OWN reading). Accepted here as well as \
-                            in the body, with the same must-agree rule as `offset`.",
+             description = parameters::STORED_QUERY_FETCH_BESIDE_BODY,
              example = 10),
             ("query_parameters" = Option<String>, Query,
              description = "AQL `$name` binds supplied in the URL — the named form \
@@ -1057,26 +971,7 @@ guarded_handler! {
                                     Emitted only on this success path. Shape: \
                                     `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`.")
                 ),
-                content((serde_json::Value = "application/json", example = json!({
-                    "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
-                    "meta": {
-                        "_type": "RESULTSET",
-                        "_schema_version": "1.1.0",
-                        "_created": "2026-07-26T09:12:44.512331Z",
-                        "_executed_aql": "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v1] WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= 36 AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units = 'Cel'"
-                    },
-                    "name": "com.vendor::compositions",
-                    "q": "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v1] WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $temperature_from AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units = $temperature_unit",
-                    "columns": [
-                        { "name": "#0", "path": "/ehr_id/value" },
-                        { "name": "systolic", "path": "/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude" },
-                        { "name": "#2", "path": "/name" }
-                    ],
-                    "rows": [
-                        [ "7d44b88c-4199-4bad-97dc-d78268e01398", 140,
-                          { "_type": "DV_TEXT", "value": "Blood pressure" } ]
-                    ]
-                })))
+                content((serde_json::Value = "application/json", example = json!(examples::blood_pressures())))
             ),
             (status = 400, description = "The released trigger, verbatim: `400 Bad \
                                           Request` \"is returned when the server \
@@ -1121,18 +1016,7 @@ guarded_handler! {
              body = serde_json::Value),
             refusals::ResultSetNotAcceptable,
             refusals::QueryTimeout,
-            (status = 415, description = "The request `Content-Type` is not one \
-                                          this operation can process: the body is a \
-                                          `Query` in `application/json` only, so \
-                                          any other media type — `application/xml` \
-                                          included, there being no canonical-XML \
-                                          request shape for it — is refused \
-                                          (`Resources.md` §\"JSON Format\": \"If \
-                                          the service cannot process the request \
-                                          payload as JSON format, it MUST respond \
-                                          with HTTP status code `415 Unsupported \
-                                          Media Type`\").",
-             body = serde_json::Value),
+            refusals::QueryMediaTypeUnsupported,
             refusals::SpecProfileConflict
         )
     )]
@@ -1154,17 +1038,7 @@ guarded_handler! {
         get, path = "/query/{qualified_query_name}/{version}", tag = "Query",
         params(
             ("qualified_query_name" = String, Path,
-             description = "\"The (fully qualified) name of the query to be \
-                            executed, in a format of `[{namespace}::]{query-name}`\" \
-                            (ITS-REST \
-                            `specifications/parameters/path/qualified_query_name.yaml`); \
-                            the optional `namespace` \"should be in a form of a \
-                            reverse domain name\" and \"the `query-name` may \
-                            include any combination of characters, matched by the \
-                            pattern `[a-zA-Z0-9_.-]`\", except that \"the \
-                            `query-name` value must not be `aql` \
-                            (case-insensitive), as that is a reserved name\" \
-                            (`docs/query/Qualified_query_name.md`; SPECITS-46).",
+             description = parameters::QUERY_NAME_OF_VERSION,
              example = "org.openehr::compositions"),
             ("version" = String, Path,
              description = "\"A SEMVER version number. This can be an exact version \
@@ -1184,33 +1058,13 @@ guarded_handler! {
                             `responses/400_Query.yaml`, refused before any lookup.",
              example = "1.0"),
             ("openehr-ehr-id" = Option<String>, Header,
-             description = "The EHR scope in its header form: clients \"MAY supply \
-                            it as a query parameter `ehr_id` or alternatively as a \
-                            request header named `openehr-ehr-id`\" \
-                            (`docs/query/Request.md` §About the `ehr_id` \
-                            parameter). The deprecated MixedCase spelling \
-                            `openEHR-EHR-id` resolves identically \
-                            (`Requests_and_responses.md` §\"Deprecated headers\"; \
-                            RFC 9110 §5.1). Accepted alongside the `ehr_id` query \
-                            parameter only when both name the same EHR; a conflict \
-                            is a `400` (no released text assigns a precedence).",
+             description = parameters::EHR_SCOPE_HEADER,
              example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
             ("ehr_id" = Option<String>, Query,
-             description = "\"An optional parameter to execute the query within an \
-                            EHR context\" (ITS-REST \
-                            `specifications/parameters/query/ehr_id_Query.yaml`); \
-                            it \"MUST NOT be supplied for 'population queries' and \
-                            similar multi-patient queries\" (`Request.md` §About \
-                            the `ehr_id` parameter). May instead be the \
-                            `openehr-ehr-id` header (both only when they agree; a \
-                            conflict is a `400`). Malformed → `400`; well-formed \
-                            but naming no EHR → `404`.",
+             description = parameters::EHR_SCOPE,
              example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
             ("offset" = Option<i64>, Query,
-             description = "\"The row number in result-set to start result-set from \
-                            (`0`-based), default is `0`\" (ITS-REST \
-                            `specifications/parameters/query/offset.yaml`). A \
-                            negative value is rejected `400`.",
+             description = parameters::OFFSET,
              example = 10),
             ("fetch" = Option<i64>, Query,
              description = "\"Number of rows to fetch (the default depends on the \
@@ -1315,27 +1169,7 @@ guarded_handler! {
                                     Emitted only on this success path. Shape: \
                                     `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`.")
                 ),
-                content((serde_json::Value = "application/json", example = json!({
-                    "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
-                    "meta": {
-                        "_type": "RESULTSET",
-                        "_schema_version": "1.1.0",
-                        "_created": "2026-07-26T09:12:44.512331Z",
-                        "_executed_aql": "SELECT e/ehr_id/value, c/context/start_time/value AS startTime, c/uid/value FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c/context/start_time/value >= '2026-01-01'"
-                    },
-                    "name": "org.openehr::compositions",
-                    "q": "SELECT e/ehr_id/value, c/context/start_time/value AS startTime, c/uid/value FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c/context/start_time/value >= $from",
-                    "columns": [
-                        { "name": "#0", "path": "/ehr_id/value" },
-                        { "name": "startTime", "path": "/context/start_time/value" },
-                        { "name": "#2", "path": "/uid/value" }
-                    ],
-                    "rows": [
-                        [ "7d44b88c-4199-4bad-97dc-d78268e01398",
-                          "2026-02-16T13:50:11.308+01:00",
-                          "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" ]
-                    ]
-                })))
+                content((serde_json::Value = "application/json", example = json!(examples::compositions())))
             ),
             (status = 400, description = "The released trigger, verbatim: `400 Bad \
                                           Request` \"is returned when the server \
@@ -1403,17 +1237,7 @@ guarded_handler! {
         post, path = "/query/{qualified_query_name}/{version}", tag = "Query",
         params(
             ("qualified_query_name" = String, Path,
-             description = "\"The (fully qualified) name of the query to be \
-                            executed, in a format of `[{namespace}::]{query-name}`\" \
-                            (ITS-REST \
-                            `specifications/parameters/path/qualified_query_name.yaml`); \
-                            the optional `namespace` \"should be in a form of a \
-                            reverse domain name\" and \"the `query-name` may \
-                            include any combination of characters, matched by the \
-                            pattern `[a-zA-Z0-9_.-]`\", except that \"the \
-                            `query-name` value must not be `aql` \
-                            (case-insensitive), as that is a reserved name\" \
-                            (`docs/query/Qualified_query_name.md`; SPECITS-46).",
+             description = parameters::QUERY_NAME_OF_VERSION,
              example = "org.openehr::compositions"),
             ("version" = String, Path,
              description = "\"A SEMVER version number. This can be an exact version \
@@ -1430,49 +1254,16 @@ guarded_handler! {
                             prefix (`v1.x`, a leading zero) is the `400`.",
              example = "1.0"),
             ("openehr-ehr-id" = Option<String>, Header,
-             description = "The EHR scope in its header form: clients \"MAY supply \
-                            it as a query parameter `ehr_id` or alternatively as a \
-                            request header named `openehr-ehr-id`\" \
-                            (`docs/query/Request.md` §About the `ehr_id` \
-                            parameter) — the `Query` body has no `ehr_id` member. \
-                            The deprecated MixedCase spelling `openEHR-EHR-id` \
-                            resolves identically (`Requests_and_responses.md` \
-                            §\"Deprecated headers\"; RFC 9110 §5.1). Accepted \
-                            alongside the `ehr_id` query parameter only when both \
-                            name the same EHR; a conflict is a `400` \
-                            (no released text assigns a precedence).",
+             description = parameters::EHR_SCOPE_HEADER_BESIDE_BODY,
              example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
             ("ehr_id" = Option<String>, Query,
-             description = "\"An optional parameter to execute the query within an \
-                            EHR context\" (ITS-REST \
-                            `specifications/parameters/query/ehr_id_Query.yaml`); \
-                            it \"MUST NOT be supplied for 'population queries' and \
-                            similar multi-patient queries\" (`Request.md` §About \
-                            the `ehr_id` parameter). May instead be the \
-                            `openehr-ehr-id` header (both only when they agree; a \
-                            conflict is a `400`). Malformed → `400`; well-formed \
-                            but naming no EHR → `404`.",
+             description = parameters::EHR_SCOPE,
              example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
             ("offset" = Option<i64>, Query,
-             description = "\"The row number in result-set to start result-set from \
-                            (`0`-based), default is `0`\" (ITS-REST \
-                            `specifications/parameters/query/offset.yaml`). \
-                            Accepted here as well as in the body, because the \
-                            released parameter list covers \"all query execution \
-                            requests\"; a value in both carriers must agree or the \
-                            request is a `400` (OUR OWN precedence handling).",
+             description = parameters::OFFSET_BESIDE_BODY,
              example = 10),
             ("fetch" = Option<i64>, Query,
-             description = "\"Number of rows to fetch (the default depends on the \
-                            implementation)\" (ITS-REST \
-                            `specifications/parameters/query/fetch.yaml`); it \
-                            \"cannot be combined with AQL-top\" (`Request.md` \
-                            §Common Headers and Query Parameters) — a `400` when \
-                            the stored AQL uses the deprecated `TOP` modifier. Its \
-                            relation to AQL `LIMIT`/`OFFSET` is unlegislated; this \
-                            server composes the REST page OVER the AQL-shaped \
-                            result set (OUR OWN reading). Accepted here as well as \
-                            in the body, with the same must-agree rule as `offset`.",
+             description = parameters::STORED_QUERY_FETCH_BESIDE_BODY,
              example = 10),
             ("query_parameters" = Option<String>, Query,
              description = "AQL `$name` binds supplied in the URL — the named form \
@@ -1593,26 +1384,7 @@ guarded_handler! {
                                     Emitted only on this success path. Shape: \
                                     `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`.")
                 ),
-                content((serde_json::Value = "application/json", example = json!({
-                    "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
-                    "meta": {
-                        "_type": "RESULTSET",
-                        "_schema_version": "1.1.0",
-                        "_created": "2026-07-26T09:12:44.512331Z",
-                        "_executed_aql": "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v1] WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= 36 AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units = 'Cel'"
-                    },
-                    "name": "com.vendor::compositions",
-                    "q": "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v1] WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $temperature_from AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units = $temperature_unit",
-                    "columns": [
-                        { "name": "#0", "path": "/ehr_id/value" },
-                        { "name": "systolic", "path": "/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude" },
-                        { "name": "#2", "path": "/name" }
-                    ],
-                    "rows": [
-                        [ "7d44b88c-4199-4bad-97dc-d78268e01398", 140,
-                          { "_type": "DV_TEXT", "value": "Blood pressure" } ]
-                    ]
-                })))
+                content((serde_json::Value = "application/json", example = json!(examples::blood_pressures())))
             ),
             (status = 400, description = "The released trigger, verbatim: `400 Bad \
                                           Request` \"is returned when the server \
@@ -1663,18 +1435,7 @@ guarded_handler! {
              body = serde_json::Value),
             refusals::ResultSetNotAcceptable,
             refusals::QueryTimeout,
-            (status = 415, description = "The request `Content-Type` is not one \
-                                          this operation can process: the body is a \
-                                          `Query` in `application/json` only, so \
-                                          any other media type — `application/xml` \
-                                          included, there being no canonical-XML \
-                                          request shape for it — is refused \
-                                          (`Resources.md` §\"JSON Format\": \"If \
-                                          the service cannot process the request \
-                                          payload as JSON format, it MUST respond \
-                                          with HTTP status code `415 Unsupported \
-                                          Media Type`\").",
-             body = serde_json::Value),
+            refusals::QueryMediaTypeUnsupported,
             refusals::SpecProfileConflict
         )
     )]
@@ -1790,9 +1551,3 @@ guarded_handler! {
             serve(state, parts, Execution::Cohort)
         }
 }
-
-// ── Shared response maps ──────────────────────────────────────────────────────
-
-/// The answers several query operations declare word for word, each as a
-/// response map an operation's `responses(...)` names.
-mod refusals;
