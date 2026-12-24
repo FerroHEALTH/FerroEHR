@@ -10,6 +10,8 @@ test('the audit trail', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
     await expect(page.getByText('Jordan Sample').first()).toBeVisible();
     await expect(page.getByText('svc-ferrotask').filter({ visible: true }).first()).toBeVisible();
+    // The same id in another namespace is another patient, whom the list does not hold.
+    await expect(page.getByText('Not in the patient list').filter({ visible: true })).toHaveCount(1);
     await expect(page.getByText('SYN-000-4821')).toHaveCount(0);
     await expect(page.getByText('Reading the audit trail is itself logged.')).toBeVisible();
     await capture(page, 'audit');

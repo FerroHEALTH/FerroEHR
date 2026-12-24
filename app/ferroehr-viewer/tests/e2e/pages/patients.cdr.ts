@@ -9,6 +9,7 @@ type PatientQuery = {
     birth_date?: string;
     ehr_id?: string;
     subject_id?: string;
+    subject_namespace?: string;
     needs_attention?: boolean;
     committed_since?: string;
     compositions_over?: number;
@@ -20,6 +21,7 @@ type PatientQuery = {
 type Patient = {
     ehr_id: string;
     subject_id?: string;
+    subject_namespace?: string;
     name?: string;
     birth_date?: string;
     is_queryable: boolean;
@@ -36,6 +38,7 @@ function patientPage(query: PatientQuery) {
             (!query.birth_date || patient.birth_date === query.birth_date) &&
             (!query.ehr_id || patient.ehr_id === query.ehr_id) &&
             (!query.subject_id || (patient.subject_id ?? '').slice(-4) === query.subject_id.slice(-4)) &&
+            (!query.subject_namespace || patient.subject_namespace === query.subject_namespace) &&
             (!query.needs_attention || !(patient.is_queryable && patient.is_modifiable)) &&
             (!query.committed_since ||
                 (patient.last_committed !== null && patient.last_committed >= query.committed_since)) &&
