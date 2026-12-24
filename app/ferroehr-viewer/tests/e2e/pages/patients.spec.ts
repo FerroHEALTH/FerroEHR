@@ -86,10 +86,10 @@ test('a record is deleted after its id is typed', async ({ page }) => {
 });
 
 test('a record whose patient has no name here says so and shows the subject id', async ({ page }) => {
-    await page.goto('/patients/5c0d8e17-3a9f-4b2e-8c7d-6f1e0a2b3368');
+    await page.goto('/patients/3e7a9c52-6d18-4b0f-a2c4-9f5b1e8d7063');
     await expect(page.getByRole('heading', { level: 1, name: 'Name not known here' })).toBeVisible();
     await expect(page.getByText(/^This CDR shows no personal details of the subject/)).toBeVisible();
     await expect(page.getByText('example.pseudonym /')).toBeVisible();
-    await expect(page.getByText('3368').first()).toBeVisible();
+    await expect(page.getByText('7063').first()).toBeVisible();
     await capture(page, 'record-nameless');
 });
