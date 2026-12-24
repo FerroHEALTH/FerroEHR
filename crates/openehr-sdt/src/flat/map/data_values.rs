@@ -638,8 +638,9 @@ pub(super) fn build_interval(node: &SimNode, t: &str, path: &str) -> Result<Obj,
 }
 
 /// master05 §REFERENCE_RANGE: a `range` (DV_INTERVAL`<T>`) + a `meaning` (DV_TEXT,
-/// or DV_CODED_TEXT when coded). `pub(super)` — reused for the
-/// `_other_reference_ranges:i` family in [`super::structures`].
+/// or DV_CODED_TEXT when coded).
+///
+/// `pub(super)`, reused for the `_other_reference_ranges:i` family in [`super::structures`].
 ///
 /// # Errors
 /// As [`build_interval`], and [`FlatError::MissingRequiredSuffix`] without a

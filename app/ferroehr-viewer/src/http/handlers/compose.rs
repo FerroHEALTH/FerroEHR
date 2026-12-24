@@ -550,22 +550,6 @@ pub async fn update(
         .or_else(|error| Refused::from(error).raise())?;
     let sent = cdr
         .update_composition(&credential, ehr_id, &uid, &next, state, &audit)
-<<<<<<< HEAD
-        .await
-    {
-        Ok(saved) => Ok(Redirect::to(page(ehr_id, &saved)).with(NOTICE, "compositionSaved")),
-        Err(error) => {
-            // NOTE: our own design (#8276), the CDR judges the whole composition, so a stored value its
-            // template refuses stops the save of any other field, and the form names that value.
-            if error.refused() == Some(StatusCode::UNPROCESSABLE_ENTITY)
-                && let Some(key) = edited.unlisted(&input.values)
-            {
-                return Refused::new(format!("values.{key}"), "unlisted").raise();
-            }
-            refused(WRITE, &error)
-        }
-    }
-=======
         .await;
     let saved = match sent {
         Ok(saved) => saved,
@@ -584,11 +568,23 @@ pub async fn update(
                 .await;
             match landed.and_then(|version| version.parse().ok()) {
                 Some(saved) => saved,
-                None => return refused(WRITE, &error),
+                None => return unsaved(WRITE, &error, edited.unlisted(&input.values)),
             }
         }
     };
     Ok(Redirect::to(page(ehr_id, &saved)).with(NOTICE, "compositionSaved"))
+}
+
+/// The form error of a save the CDR refused: `unlisted` at `kept`, the stored
+/// value its template does not allow, for a `422`, else as [`refused`].
+///
+/// NOTE: our own design (#8276), the CDR judges the whole composition, so such a value stops
+/// the save of any other field.
+fn unsaved<T>(write: &'static str, error: &CdrError, kept: Option<&str>) -> laravel::Result<T> {
+    match kept.filter(|_| error.refused() == Some(StatusCode::UNPROCESSABLE_ENTITY)) {
+        Some(key) => Refused::new(format!("values.{key}"), "unlisted").raise(),
+        None => refused(write, error),
+    }
 }
 
 /// The composition the version `version` of the record `ehr_id` holds, in
@@ -603,5 +599,4 @@ async fn committed(
     let version = cdr.composition_version(credential, ehr_id, &uid).await?;
     let state = state_of(&version);
     InState::held(version.data.ok_or(CdrError::Shape)?, state)
->>>>>>> 92e7985719db256ea69a36b135f0df600ba95f72
 }

@@ -212,9 +212,10 @@ impl EditedComposition {
     }
 
     /// The next version of the composition: the stored one with the fields
-    /// the posted `values` change. Unchanged values give the stored
-    /// composition. A version that is no draft states the archetype of each
-    /// entry.
+    /// the posted `values` change.
+    ///
+    /// Unchanged values give the stored composition. A version that is no draft
+    /// states the archetype of each entry.
     ///
     /// # Errors
     /// Returns [`Unsaved::Form`] for a key that is no input of the form, a
