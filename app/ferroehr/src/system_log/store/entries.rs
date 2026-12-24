@@ -218,7 +218,7 @@ impl AuditStore {
         for record in &mut records {
             if record.entry.is_none() && crate::access_log::entry::writes_entry(&record.event) {
                 record.event.timestamp =
-                    crate::system_log::event::stored_instant(record.event.timestamp);
+                    crate::system_log::content_digest::to_microsecond(record.event.timestamp);
                 let policy = writing.of(&record.event).compiled().await?;
                 record.entry = crate::access_log::entry::for_store(
                     &record.event,
