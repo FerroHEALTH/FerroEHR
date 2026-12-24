@@ -56,10 +56,15 @@ kind = "openehr"
 
 # Policy as content (FerroSMART docs/architecture.md §13.6 item 5): the scopes
 # a person holding each upstream role may be granted. The SMART on openEHR
-# scope families are the ITS-REST draft's (master08 §Resource Scopes).
+# scope families are the ITS-REST draft's (master08 §Resource Scopes), and
+# `__ferroehr.platform` is FerroEHR's product scope, which its ADMIN and
+# DEMOGRAPHIC APIs need: the viewer's patient list is one of the ADMIN API's
+# routes. The quickstart runs no role gate, so it gives the demo clinician
+# what the quickstart user has. A deployment gives the product scope to its
+# administrators' role alone.
 [[ferrosmart.role]]
 name = "CLINICIAN"
-scopes = ["user/composition-*.cruds", "user/aql-*.cruds", "user/template-*.r"]
+scopes = ["user/composition-*.cruds", "user/aql-*.cruds", "user/template-*.cruds", "__ferroehr.platform"]
 
 [[ferrosmart.role]]
 name = "PATIENT"

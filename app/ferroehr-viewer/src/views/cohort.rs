@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use crate::cdr::subject::of_the_patient;
 use crate::preferences::Locale;
 use crate::views::number::shown;
 
@@ -118,6 +119,7 @@ pub fn counting(criteria: &[Criterion], since: &dyn Fn(u16) -> String) -> Counti
                 contained.push(format!(
                     "COMPOSITION c{n} CONTAINS EVALUATION p{n}[{PROBLEM}]"
                 ));
+                clauses.push(of_the_patient(&format!("p{n}")));
                 let at = format!("p{n}/data[at0001]/items[at0002]/value/defining_code");
                 if *subtypes {
                     // NOTE: AQL 1.1.0 TERMINOLOGY(): the expansion is three string literals, so
@@ -141,6 +143,7 @@ pub fn counting(criteria: &[Criterion], since: &dyn Fn(u16) -> String) -> Counti
                     "COMPOSITION c{n} CONTAINS OBSERVATION r{n}[{RESULT}] \
                      CONTAINS CLUSTER a{n}[{ANALYTE}]"
                 ));
+                clauses.push(of_the_patient(&format!("r{n}")));
                 // NOTE: RM 1.2.0 DV_QUANTIFIED.magnitude_status: "< 150" is not known to lie above
                 // 100, and "> 100" is, so a bound decides beside the magnitude.
                 clauses.push(format!(

@@ -15,27 +15,29 @@ import {
     TableHead,
     TableHeader,
     TableRow,
-    dateWriter,
     useFormat,
     useLocale,
-    utcDay,
 } from '@ferrohealth/ui';
-import { usePage } from '@inertiajs/react';
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { ExportResult } from '@/components/ExportResult';
 import { FailureNote } from '@/components/FailureNote';
+import { RecordedTime } from '@/components/RecordedTime';
 import { useViewerMessages } from '@/lang';
+import type { Exported } from '@/lib/export';
 import { counted, fill } from '@/lib/format';
+import { useRecorded } from '@/lib/use-recorded';
 import { magnitudeWriter } from '@/lib/magnitude';
+import { TIME } from '@/lib/build';
 import { chartOf } from '@/lib/result';
 import { around, valueColumns, type ValueColumn } from '@/lib/valued';
 import type { NamedPatient, Part, StoredRan } from '@/types/view';
 
 /** A cell of a result row: a patient by name, text as written, a number in the locale, else JSON. */
 function Cell({ value, patients }: Readonly<{ value: unknown; patients: readonly NamedPatient[] }>) {
+    const { day } = useRecorded();
     const locale = useLocale();
-    const { preferences } = usePage().props;
     const t = useViewerMessages().query;
     if (value === null || value === undefined)
         return <span className="text-muted-foreground text-xs italic">{t.noValue}</span>;
@@ -43,15 +45,11 @@ function Cell({ value, patients }: Readonly<{ value: unknown; patients: readonly
     if (typeof value === 'string') {
         const patient = patients.find((candidate) => candidate.ehrId === value);
         if (!patient) return <>{value}</>;
-        // A date of birth is a calendar day, so it is written in no time zone of its own.
-        const day = dateWriter(locale, 'UTC', preferences.dateFormat);
         return (
             <span className="flex flex-col">
                 <span className="font-medium">{patient.name ?? t.noCard}</span>
                 <span className="text-muted-foreground text-xs">
-                    {[patient.birthDate ? day.date(utcDay(patient.birthDate)) : null, patient.sex]
-                        .filter(Boolean)
-                        .join(' · ')}
+                    {[patient.birthDate ? day(patient.birthDate) : null, patient.sex].filter(Boolean).join(' · ')}
                 </span>
                 <code className="text-muted-foreground font-mono text-xs" title={value}>
                     {value.slice(0, 8)}…
@@ -76,6 +74,7 @@ export function QueryResult({
     built = false,
     changed = false,
     busy,
+    exported,
     onPage,
 }: Readonly<{
     run: Part<StoredRan> | null;
@@ -86,12 +85,15 @@ export function QueryResult({
     /** Whether the form asks for something else than what ran by now. */
     changed?: boolean;
     busy: boolean;
+    /** What the rows on screen are of, for the export of all of them. */
+    exported: Exported | null;
     /** Draws another page of what ran; none while the page does not hold what that was. */
     onPage: ((page: number) => void) | null;
 }>) {
     const t = useViewerMessages().query;
     const locale = useLocale();
-    const { number, dayMonth, moment } = useFormat();
+    const { number } = useFormat();
+    const { dayMonth, written } = useRecorded();
     const [view, setView] = useState('table');
     const ran = run?.state === 'read' ? run.value : null;
     const named = patients?.state === 'read' ? patients.value : [];
@@ -112,10 +114,14 @@ export function QueryResult({
                 summary={[
                     fill(t.chartSummary, { rows: number(chart.points.length), x: chart.x }),
                     chart.bounded > 0 ? counted(locale, chart.bounded, t.chartBounded, number(chart.bounded)) : '',
+                    chart.unplaced > 0 ? counted(locale, chart.unplaced, t.chartUnplaced, number(chart.unplaced)) : '',
                 ]
                     .filter(Boolean)
                     .join(' ')}
-                timeAxis={{ tick: dayMonth, point: moment }}
+                timeAxis={{
+                    tick: (at) => dayMonth(chart.recorded.get(at) ?? at),
+                    point: (at) => written(chart.recorded.get(at) ?? at),
+                }}
             />
         );
     else
@@ -140,7 +146,12 @@ export function QueryResult({
                                     {columns.map((column) => {
                                         const value = row[column.at];
                                         const { before, after } = around(column, row);
-                                        const cell = <Cell value={value} patients={named} />;
+                                        const cell =
+                                            built && column.name === TIME && typeof value === 'string' ? (
+                                                <RecordedTime at={value} />
+                                            ) : (
+                                                <Cell value={value} patients={named} />
+                                            );
                                         return (
                                             <TableCell key={column.at}>
                                                 {value === null || value === undefined || !(before || after) ? (
@@ -195,6 +206,7 @@ export function QueryResult({
                 ) : null}
             </div>
             {ran ? <code className="text-muted-foreground font-mono text-xs">{ran.request}</code> : null}
+            {ran && ran.rows.length > 0 && exported ? <ExportResult exported={exported} /> : null}
             {patients?.state === 'failed' ? <FailureNote failure={patients.failure} /> : null}
             {ran && changed ? (
                 <Alert role="status">

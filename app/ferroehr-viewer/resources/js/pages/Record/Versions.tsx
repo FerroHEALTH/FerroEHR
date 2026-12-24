@@ -28,7 +28,7 @@ import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
-import { magnitudeWriter } from '@/lib/magnitude';
+import { useReadingWords } from '@/lib/reading';
 import { compare, readComposition, type UnitSymbols } from '@/lib/rm';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow, Revision, ShownVersion } from '@/types/view';
@@ -53,11 +53,11 @@ function Changes({
 }: Readonly<{ version: ShownVersion; previous: Part<ShownVersion> | null; units: UnitSymbols }>) {
     const t = useViewerMessages().versions;
     const number = version.number ?? 0;
-    const write = magnitudeWriter(useLocale());
+    const how = useReadingWords(units);
     if (number <= 1 || previous === null) return <p className="text-muted-foreground text-sm">{t.first}</p>;
     if (previous.state === 'failed') return <FailureNote failure={previous.failure} />;
-    const before = previous.value.document ? readComposition(previous.value.document, units, write) : null;
-    const after = version.document ? readComposition(version.document, units, write) : null;
+    const before = previous.value.document ? readComposition(previous.value.document, how) : null;
+    const after = version.document ? readComposition(version.document, how) : null;
     const changes = after ? compare(before, after) : [];
     const changed = changes.filter((change) => change.before !== change.after);
     const added = changed.filter((change) => change.after !== null).length;
@@ -134,10 +134,10 @@ export default function RecordVersions({
 }: Readonly<Props>) {
     const t = useViewerMessages().versions;
     const locale = useLocale();
-    const write = magnitudeWriter(locale);
+    const how = useReadingWords(units);
     const { moment, number } = useFormat();
     const shown = version.state === 'read' ? version.value : null;
-    const reading = shown?.document ? readComposition(shown.document, units, write) : null;
+    const reading = shown?.document ? readComposition(shown.document, how) : null;
     const list = revisions.state === 'read' ? revisions.value : [];
     const latest = list[0];
     const name = shown?.name ?? '';

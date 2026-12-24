@@ -223,6 +223,7 @@ export default function Aql({ aql, checked, run, patients }: Readonly<Props>) {
                     notRun={t.notRun}
                     changed={ran.changed}
                     busy={form.processing}
+                    exported={asked && { action: '/queries/export', run: asked }}
                     onPage={asked && ((page) => send(asked, page))}
                 />
             </form>

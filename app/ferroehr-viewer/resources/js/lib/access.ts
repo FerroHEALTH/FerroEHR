@@ -1,16 +1,15 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { useFormat } from '@ferrohealth/ui';
-
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
+import { useRecorded } from '@/lib/use-recorded';
 import type { AccessDirective, ScopeFacet } from '@/types/view';
 
 /** The words a directive's row draws, shared by the access page and its edit form. */
 export function useDirectiveWords() {
     const t = useViewerMessages().access;
-    const { moment } = useFormat();
+    const { written } = useRecorded();
     const scopes = (list: ScopeFacet[][], empty: string) =>
         list.length === 0
             ? empty
@@ -33,10 +32,10 @@ export function useDirectiveWords() {
             .filter((part): part is string => part !== null)
             .join(' · ');
     const period = (directive: Pick<AccessDirective, 'from' | 'until'>) => {
-        if (directive.from === null) return directive.until === null ? t.always : moment(directive.until);
+        if (directive.from === null) return directive.until === null ? t.always : written(directive.until);
         return directive.until === null
-            ? fill(t.from, { from: moment(directive.from) })
-            : fill(t.span, { from: moment(directive.from), until: moment(directive.until) });
+            ? fill(t.from, { from: written(directive.from) })
+            : fill(t.span, { from: written(directive.from), until: written(directive.until) });
     };
     return {
         covers: (directive: AccessDirective) => scopes(directive.covers, t.wholeRecord),

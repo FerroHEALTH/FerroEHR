@@ -298,9 +298,11 @@ pub fn judge(
         return Ok(());
     }
     Err(ServiceError::not_permitted(
-        "AUDIT_DETAILS.committer: the server writes who committed; send no committer, the \
-         placeholder naming the authenticated caller, or a committer that states nothing the \
-         server's does not (RM common master04 §Audit Details; EHDS Art. 13(4))",
+        "AUDIT_DETAILS.committer: the server writes who committed. A request body names a \
+         committer: send a PARTY_IDENTIFIED holding one identifier, the issuer and id of your \
+         own login, or a committer that states nothing the server's does not. The \
+         openehr-audit-details header needs none (ITS-REST UpdateAudit; RM common master04 \
+         §Audit Details; EHDS Art. 13(4))",
     ))
 }
 

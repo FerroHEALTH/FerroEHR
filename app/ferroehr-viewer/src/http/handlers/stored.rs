@@ -79,10 +79,33 @@ impl std::fmt::Debug for RunInput {
 
 /// The stored query `name` names, or the not-found page for a name outside
 /// the grammar.
-fn named(name: &str) -> laravel::Result<QualifiedQueryName> {
+pub(crate) fn named(name: &str) -> laravel::Result<QualifiedQueryName> {
     match name.parse() {
         Ok(name) => Ok(name),
         Err(_) => laravel::abort!(404),
+    }
+}
+
+/// The version pattern a run in `mode` with the posted `version` sends; none
+/// for the latest.
+///
+/// # Errors
+/// Fails validation with `version` for one outside the grammar `mode` takes.
+pub(crate) fn pattern(
+    mode: Mode,
+    version: Option<&str>,
+) -> laravel::Result<Option<VersionPattern>> {
+    // NOTE: ITS-REST 1.1.0, Query API, version: text that is no version pattern is refused below, in the words of its mode.
+    let posted = version.and_then(|version| version.trim().parse::<VersionPattern>().ok());
+    match (mode, posted) {
+        (Mode::Latest, _) => Ok(None),
+        (
+            Mode::Prefix,
+            Some(posted @ (VersionPattern::Major(_) | VersionPattern::MajorMinor(..))),
+        )
+        | (Mode::Exact, Some(posted @ VersionPattern::Exact(_))) => Ok(Some(posted)),
+        (Mode::Prefix, _) => invalid!(version => "prefix"),
+        (Mode::Exact, _) => invalid!(version => "exact"),
     }
 }
 
@@ -205,27 +228,7 @@ pub async fn run(
     Valid(input): Valid<RunInput>,
 ) -> laravel::Result<Page> {
     let name = named(&name)?;
-    let version = match input.mode {
-        Mode::Latest => None,
-        Mode::Prefix => match input.version.as_deref().map(str::trim).map(str::parse) {
-            Some(Ok(VersionPattern::Major(major))) => Some(VersionPattern::Major(major)),
-            Some(Ok(VersionPattern::MajorMinor(major, minor))) => {
-                Some(VersionPattern::MajorMinor(major, minor))
-            }
-            _ => invalid!(version => "prefix"),
-        },
-        Mode::Exact => {
-            let Some(Ok(version)) = input
-                .version
-                .as_deref()
-                .map(str::trim)
-                .map(str::parse::<QueryVersion>)
-            else {
-                invalid!(version => "exact");
-            };
-            Some(VersionPattern::Exact(version))
-        }
-    };
+    let version = pattern(input.mode, input.version.as_deref())?;
     let query = query(&cdr, &credential, &name).await?;
     let checked = if let Part::Read { value } = &query {
         let Some(revision) = value.reached(version) else {

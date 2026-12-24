@@ -682,6 +682,27 @@ mod tests {
         }
 
         #[test]
+        fn an_abstract_entry_is_a_member_that_says_so() {
+            let mut grouper = entry(
+                Some("_Group"),
+                Some("Group"),
+                vec![entry(Some("O"), Some("Occlusal"), Vec::new())],
+            );
+            grouper.r#abstract = Some(true);
+            let ext = expansion(&[grouper]).into_extract("http://example/vs/abstract");
+            let terms = ext.terms.expect("terms");
+            let marked = |code: &str| match terms.get(code) {
+                Some(TermEntry::Defined(term)) => term.attributes.clone(),
+                other => panic!("{code} is a defined member, got {other:?}"),
+            };
+            assert_eq!(
+                marked("_Group"),
+                Some([("abstract".to_owned(), "true".to_owned())].into())
+            );
+            assert_eq!(marked("O"), None);
+        }
+
+        #[test]
         fn an_abstract_grouper_without_a_code_still_holds_its_members() {
             let vs = expansion(&[entry(
                 None,

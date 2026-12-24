@@ -31,6 +31,8 @@ export const query = {
     bindHint: 'Values are bound when you run. Quote a number to send it as text.',
     results: 'Results',
     ranMeta: '{rows} · page {page}',
+    exports: { csv: 'Export CSV', json: 'Export JSON' },
+    exportTooLarge: 'An export holds every row or none. If the query selects too many, narrow it or give it a LIMIT.',
     rows: { one: '{count} row', other: '{count} rows' },
     ownWindow: 'the query carries its own LIMIT',
     noRows: 'The query answered no rows.',
@@ -47,6 +49,10 @@ export const query = {
     chartBounded: {
         one: '{count} value with a bound such as < 5, or of an interval such as a mean, is in the table only.',
         other: '{count} values with a bound such as < 5, or of an interval such as a mean, are in the table only.',
+    },
+    chartUnplaced: {
+        one: '{count} row with a date or an hour alone is in the table only.',
+        other: '{count} rows with a date or an hour alone are in the table only.',
     },
     noCard: 'No demographics',
     saveTitle: 'Save to the CDR as a stored query',

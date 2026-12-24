@@ -35,23 +35,24 @@ metadata:
 automountServiceAccountToken: false
 {{- if not .Values.terminology.codeSystems.existingConfigMap }}
 ---
-# The licence-free shaped seed this repository ships: two code systems and two
-# value sets under the reserved example.test domain (IETF RFC 6761 §6.2), the
-# same content the conformance lane binds to. No licensed terminology is
-# distributed with FerroEHR or FerroTERM.
+# The licence-free shaped seed this repository ships (two code systems and two
+# value sets under the reserved example.test domain, IETF RFC 6761 §6.2, the
+# same content the conformance lane binds to) and HL7's value set of the care
+# roles with its code system (hl7.terminology.r4, CC0 1.0). No licensed
+# terminology is distributed with FerroEHR or FerroTERM.
 #
 # Delivered as a ConfigMap built from the chart's own files, so a fresh
 # `helm install` from the registry serves terminology with no repository
-# checkout and no init container. The canonical copy is
-# docker/terminology/seed/ and scripts/checks/terminology-seed-drift.sh holds
-# the two byte-identical.
+# checkout and no init container. The canonical copies are
+# docker/terminology/seed/ and docker/terminology/hl7/, and
+# scripts/checks/terminology-seed-drift.sh holds the chart's byte-identical.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "ferroehr.terminologyCodeSystemsConfigMap" . }}
   annotations:
     kubernetes.io/description: >-
-      Synthetic, licence-free FHIR code systems and value sets under the reserved example.test domain, mounted read-only as FerroTERM's code-system directory. Replace it with terminology.codeSystems.existingConfigMap to serve your own.
+      Synthetic, licence-free FHIR code systems and value sets under the reserved example.test domain, and HL7's value set of the care roles (CC0 1.0), mounted read-only as FerroTERM's code-system directory. Replace it with terminology.codeSystems.existingConfigMap to serve your own.
   labels:
     {{- include "ferroehr.terminologyLabels" . | nindent 4 }}
 data:

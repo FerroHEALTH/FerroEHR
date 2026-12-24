@@ -29,7 +29,44 @@ describe('chartOf', () => {
         );
         expect(chart?.x).toBe('time');
         expect(chart?.series).toEqual(['systolic']);
-        expect(chart?.points[0]).toEqual({ time: '2026-12-16T19:40:00Z', systolic: 131 });
+        expect(chart?.points[0]).toEqual({ time: '2026-12-16T19:40:00.000Z', systolic: 131 });
+    });
+
+    it('orders the points by the moment and not by its text, two of one day among them', () => {
+        const rows = [
+            ['2026-12-18T00:30:00+01:00', 3],
+            ['2026-12-17T23:45:00Z', 4],
+            ['2026-11-27T08:10:00Z', 1],
+            ['2026-12-17T06:00:00Z', 2],
+        ];
+        expect(chartOf(ran(['time', 'n'], rows))?.points.map((point) => point.n)).toEqual([1, 2, 3, 4]);
+    });
+
+    it('leaves out a time that is a span, and keeps what was recorded of the others', () => {
+        const rows = [
+            ['2026-05', 1],
+            ['2026-12-18T10', 2],
+            ['2026-12-18T10:42:00,5+01', 3],
+            ['2026-12-17T10:42', 4],
+        ];
+        const chart = chartOf(ran(['time', 'n'], rows));
+        expect(chart?.points.map((point) => point.n)).toEqual([4, 3]);
+        expect(chart?.unplaced).toBe(2);
+        expect(chart?.recorded.get('2026-12-18T09:42:00.500Z')).toBe('2026-12-18T10:42:00,5+01');
+        expect(chartOf(ran(['time', 'n'], rows.slice(0, 3)))).toBeNull();
+    });
+
+    it('draws a column of days at its days, and takes no column of codes for years', () => {
+        const days = [
+            ['2026-12-18', 2],
+            ['20261217', 1],
+        ];
+        expect(chartOf(ran(['day', 'n'], days))?.points.map((point) => point.n)).toEqual([1, 2]);
+        const codes = [
+            ['1234', 2],
+            ['1235', 1],
+        ];
+        expect(chartOf(ran(['code', 'n'], codes))).toBeNull();
     });
 
     it('leaves out a value with a bound, and a column in more than one unit', () => {
@@ -41,7 +78,10 @@ describe('chartOf', () => {
             ]),
         );
         expect(chart?.series).toEqual(['crp']);
-        expect(chart?.points).toEqual([{ time: '2026-12-16T19:40:00Z' }, { time: '2026-12-18T10:42:00Z', crp: 104 }]);
+        expect(chart?.points).toEqual([
+            { time: '2026-12-16T19:40:00.000Z' },
+            { time: '2026-12-18T10:42:00.000Z', crp: 104 },
+        ]);
         expect(chart?.bounded).toBe(1);
     });
 
@@ -57,9 +97,9 @@ describe('chartOf', () => {
             ),
         );
         expect(chart?.points).toEqual([
-            { time: '2026-12-16T19:40:00Z', pulse: 71 },
-            { time: '2026-12-17T19:40:00Z' },
-            { time: '2026-12-18T10:42:00Z' },
+            { time: '2026-12-16T19:40:00.000Z', pulse: 71 },
+            { time: '2026-12-17T19:40:00.000Z' },
+            { time: '2026-12-18T10:42:00.000Z' },
         ]);
         expect(chart?.bounded).toBe(1);
     });
@@ -75,7 +115,7 @@ describe('chartOf', () => {
             ),
         );
         expect(chart?.series).toEqual(['n', 'n (2)']);
-        expect(chart?.points[0]).toEqual({ time: '2026-12-18', n: 1, 'n (2)': 10 });
+        expect(chart?.points[0]).toEqual({ time: '2026-12-18T00:00:00.000Z', n: 1, 'n (2)': 10 });
     });
 
     it('draws no chart without a column of instants', () => {

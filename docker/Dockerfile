@@ -182,7 +182,9 @@ COPY deploy/hosted/docker-compose.yml deploy/hosted/Caddyfile \
 # whole image, FERROTERM__TERMINOLOGY__CODE_SYSTEMS naming this directory in
 # it), so a box that holds no checkout still serves the code systems the seed
 # binds to.
-COPY docker/terminology/seed/ /opt/sandbox-posture/terminology/
+# HL7's own value sets (docker/terminology/hl7/, CC0 1.0) lie beside it, their
+# provenance record included.
+COPY docker/terminology/seed/ docker/terminology/hl7/ /opt/sandbox-posture/terminology/
 
 # ── runtime-from-source: compose/local (COPY the in-image build) ───────────────
 FROM runtime-base AS runtime-from-source

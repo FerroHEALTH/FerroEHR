@@ -668,6 +668,7 @@ export default function Build({ templates, template, built, run, patients }: Rea
                     built
                     changed={ran.changed}
                     busy={form.processing}
+                    exported={asked && { action: '/queries/export', run: asked }}
                     onPage={asked && ((page) => send(asked, page))}
                 />
             </form>

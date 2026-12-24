@@ -18,6 +18,9 @@ export type Condition = { key: string; op: Operator; value: string; unit: string
 /** Conditions that hold together inside the others: all of them, or any one. */
 export type Group = { all: boolean; conditions: Condition[] };
 
+/** The column of the document's start time (`EVENT_CONTEXT.start_time`). */
+export const TIME = 'time';
+
 /** What a magnitude's column name takes for the column of its bound (`DV_QUANTIFIED.magnitude_status`). */
 export const BOUND = '_bound';
 
@@ -163,7 +166,7 @@ export function compose(built: Built, spec: Spec): Composed {
     const from = (point: BuildPoint) => at(point.root.key);
     const isContained = (key: string) => !at(key).startsWith('c');
 
-    const names = new Set(['time', 'uid']);
+    const names = new Set([TIME, 'uid']);
     const named = (id: string, ...more: string[]) => {
         let name = identifier(id);
         for (let index = 2; names.has(name); index++) name = `${identifier(id)}_${String(index)}`;
@@ -213,8 +216,8 @@ export function compose(built: Built, spec: Spec): Composed {
     if (spec.shape === 'count') select = 'COUNT(DISTINCT c/uid/value) AS n';
     else if (spec.shape === 'ehrs') select = 'DISTINCT e/ehr_id/value AS ehr_id';
     else if (spec.shape === 'compositions')
-        select = 'c/context/start_time/value AS time, c/name/value AS name, c/uid/value AS uid';
-    else select = ['c/context/start_time/value AS time', ...columns, 'c/uid/value AS uid'].join(',\n  ');
+        select = `c/context/start_time/value AS ${TIME}, c/name/value AS name, c/uid/value AS uid`;
+    else select = [`c/context/start_time/value AS ${TIME}`, ...columns, 'c/uid/value AS uid'].join(',\n  ');
     let source = `FROM EHR e CONTAINS COMPOSITION c[${built.composition}]`;
     if (contained.length === 1) source += `\n  CONTAINS ${contained[0] ?? ''}`;
     else if (contained.length > 1)
