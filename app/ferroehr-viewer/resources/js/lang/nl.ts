@@ -49,6 +49,12 @@ const shell: ShellWords = {
         line: 'FerroEHR Viewer {version}, gemaakt door {manufacturer}',
         about: 'Over',
     },
+    managementOff: {
+        title: 'Dit deel van het CDR staat uit',
+        line: 'Het CDR houdt zijn beheeradressen dicht tot de configuratie ze opent. Zet deze regels in ferroehr.toml en herstart het CDR om te zien wat hier ontbreekt:',
+        elsewhere:
+            'Biedt het CDR ze op een eigen adres aan? Zet dat adres dan in de configuratie van de viewer, als management_base_url onder [cdr].',
+    },
     sandbox: {
         title: 'Sandbox:',
         open: { one: '{count} productiewaarborg staat open.', other: '{count} productiewaarborgen staan open.' },
@@ -71,12 +77,6 @@ const shell: ShellWords = {
         close: 'Een venster of menu sluiten',
         dashboard: 'Overzicht',
         help: 'Help',
-    },
-    managementOff: {
-        title: 'Dit deel van het CDR staat uit',
-        line: 'Het CDR houdt zijn beheeradressen dicht tot de configuratie ze opent. Zet deze regels in ferroehr.toml en herstart het CDR om te zien wat hier ontbreekt:',
-        elsewhere:
-            'Biedt het CDR ze op een eigen adres aan? Zet dat adres dan in de configuratie van de viewer, als management_base_url onder [cdr].',
     },
     failure: {
         forbidden: 'Het CDR weigerde uw account voor deze lezing.',

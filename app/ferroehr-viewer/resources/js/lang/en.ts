@@ -50,6 +50,12 @@ const shell = {
         line: 'FerroEHR Viewer {version}, made by {manufacturer}',
         about: 'About',
     },
+    managementOff: {
+        title: 'This part of the CDR is switched off',
+        line: 'The CDR leaves its management endpoints closed until its configuration opens them. To see what is missing here, add these lines to ferroehr.toml and restart the CDR:',
+        elsewhere:
+            "If the CDR serves them at an address of their own, name that address in the viewer's configuration, as management_base_url under [cdr].",
+    },
     sandbox: {
         title: 'Sandbox:',
         open: { one: '{count} production safeguard is open.', other: '{count} production safeguards are open.' },
@@ -72,12 +78,6 @@ const shell = {
         close: 'Close a dialog or menu',
         dashboard: 'Overview',
         help: 'Help',
-    },
-    managementOff: {
-        title: 'This part of the CDR is switched off',
-        line: 'The CDR leaves its management endpoints closed until its configuration opens them. To see what is missing here, add these lines to ferroehr.toml and restart the CDR:',
-        elsewhere:
-            "If the CDR serves them at an address of their own, name that address in the viewer's configuration, as management_base_url under [cdr].",
     },
     failure: {
         forbidden: 'The CDR refused your account for this read.',
