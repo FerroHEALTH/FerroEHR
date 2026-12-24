@@ -74,7 +74,6 @@ use crate::v1_1::bmm::core::bmm_property::BmmProperty;
 use crate::v1_1::bmm::core::bmm_property::BmmPropertyData;
 use crate::v1_1::bmm::core::bmm_simple_type::BmmSimpleType;
 use crate::v1_1::bmm::core::bmm_type::BmmType;
-use crate::v1_1::bmm::core::bmm_type_impl::split_type;
 use crate::v1_1::bmm_persistence::error::PBmmReadError;
 use crate::v1_1::bmm_persistence::generic_binding::ActualParameter;
 use crate::v1_1::bmm_persistence::p_bmm_base_type::PBmmBaseType;
@@ -257,7 +256,7 @@ impl<'a> Builder<'a> {
                     .map(|class| (class, false)),
             )
         {
-            check_type_name(class)?;
+            class.check_type_name()?;
             classes
                 .entry(class.name().to_uppercase())
                 .or_insert(ClassEntry {
@@ -1028,32 +1027,6 @@ pub(super) fn qualify(prefix: &str, name: &str) -> String {
             crate::v1_1::bmm::core::bmm_definitions::BmmDefinitionsData::PACKAGE_NAME_DELIMITER
         )
     }
-}
-
-/// Refuses a class whose type name has an empty generic parameter, in its own
-/// name or among its formal generic parameters.
-///
-/// # Errors
-/// [`PBmmReadError::EmptyGenericParameter`] for such a class.
-fn check_type_name(class: &PBmmClass) -> Result<(), PBmmReadError> {
-    let formals: Vec<&str> = class
-        .generic_parameter_defs()
-        .into_iter()
-        .flat_map(IndexMap::values)
-        .map(|parameter| parameter.name.as_str())
-        .collect();
-    let type_name = if formals.is_empty() {
-        class.name().to_owned()
-    } else {
-        format!("{}<{}>", class.name(), formals.join(","))
-    };
-    if split_type(&type_name).is_some() {
-        return Ok(());
-    }
-    Err(PBmmReadError::EmptyGenericParameter {
-        class: class.name().to_owned(),
-        type_name,
-    })
 }
 
 /// The error context naming one class property.
