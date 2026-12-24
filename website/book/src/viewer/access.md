@@ -27,11 +27,20 @@ the CDR's admin role you meet the no-access page.
   give, and names the confidentiality levels whose refused records read as
   absent.
 - **Rules** and **Catalogue** list the controller's directives and those a
-  patient can accept by identifier: kind, effect, who, the operations and
-  whether an emergency overrides them.
+  patient can accept by identifier. Each has its kind, its effect, whether an
+  emergency overrides it, and what the rule says: whom it names, the
+  operations, the data, the purposes and the period it covers, and its
+  exceptions. A part that limits nothing says so, as "Whole record" does. A
+  caller or the data have to match everything joined by "and"; of the scopes
+  between semicolons one is enough. What a directive holds and the page does
+  not draw, such as its legal grounds, is named under **Not shown here**.
 - **Access log** lists what the patient's view of their access log
   withholds under national law, and the page ends with how long the log
   keeps each entry and the legal bounds on that period.
+
+A version can hold members the page does not draw, such as rules on a conflict
+of interest or the periods of care relationships. The page then ends with
+their names, since the CDR evaluates them too.
 
 A duration is written in your language, so `P14D` reads as 14 days.
 
