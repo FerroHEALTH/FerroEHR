@@ -22,7 +22,8 @@ use crate::common::{compositions, opt_dirs, opt_files, web_templates};
 
 /// The STRUCTURED document parser as it stood before the text parser
 /// (`crates/openehr-sdt/src/flat/sim/structured.rs` at `d8a02456a6`), copied
-/// whole as the oracle.
+/// whole as the oracle, with the rules decided since: a data value stands in an
+/// array, and three suffixes keep an empty text.
 mod oracle {
     use openehr_sdt::flat::error::FlatError;
     use openehr_sdt::flat::path::FlatKey;
@@ -45,14 +46,19 @@ mod oracle {
             if key == CTX {
                 parse_ctx(value, root.occurrence_mut(CTX, None))?;
             } else {
-                parse_child_property(&mut root, key, value)?;
+                parse_child_property(&mut root, key, value, true)?;
             }
         }
         root.prune_empty();
         Ok(root)
     }
 
-    fn parse_child_property(node: &mut SimNode, key: &str, value: &Value) -> Result<(), FlatError> {
+    fn parse_child_property(
+        node: &mut SimNode,
+        key: &str,
+        value: &Value,
+        is_root: bool,
+    ) -> Result<(), FlatError> {
         if key.is_empty() {
             node.attrs.insert("".into(), value.clone());
             return Ok(());
@@ -99,13 +105,27 @@ mod oracle {
                     parse_occurrence(occ, item)?;
                 }
             }
-            // Lenient: a single occurrence without its array wrapper.
-            other => {
+            other if is_root => {
                 let occ = node.occurrence_mut(&segment.name, segment.index);
                 parse_occurrence(occ, other)?;
             }
+            _ => {
+                return Err(FlatError::MalformedPath {
+                    path: key.to_owned(),
+                    reason: "a STRUCTURED data value stands in an array, even when it is the only \
+                             one (master04 §Structured format, rule 5)"
+                        .to_owned(),
+                });
+            }
         }
         Ok(())
+    }
+
+    /// Whether `val` is the empty unit of a dimensionless quantity (RM
+    /// `master06-quantity_package.adoc` §`DV_QUANTITY`) or the empty `system_id` a
+    /// stored feeder audit holds.
+    fn keeps_empty(key: &str, val: &Value) -> bool {
+        matches!(key, "|units" | "|unit" | "|system_id") && val.as_str() == Some("")
     }
 
     /// One occurrence value: a scalar (bare-only leaf) or a nested object.
@@ -113,10 +133,10 @@ mod oracle {
         match value {
             Value::Object(map) => {
                 for (key, val) in map {
-                    if !is_present(val) {
+                    if !is_present(val) && !keeps_empty(key, val) {
                         continue;
                     }
-                    parse_child_property(occ, key, val)?;
+                    parse_child_property(occ, key, val, false)?;
                 }
                 Ok(())
             }
@@ -356,16 +376,16 @@ const CORNER_CASES: &[(&str, &str)] = &[
     ),
     (
         "array holes",
-        r#"{"a": {"b": [null, {}, "", [], {"c": 1}, {"c": null}]}}"#,
+        r#"{"a": {"b": [null, {}, "", [], {"c": [1]}, {"c": null}]}}"#,
     ),
     ("a hole-only array", r#"{"a": {"b": [null, null]}}"#),
     ("one absent element", r#"{"a": {"b": [null]}}"#),
     ("an indexed absent element", r#"{"a": {"b:3": [null]}}"#),
     (
         "an explicit index",
-        r#"{"a": {"b:2": [{"c": 1}, {"c": 2}]}}"#,
+        r#"{"a": {"b:2": [{"c": [1]}, {"c": [2]}]}}"#,
     ),
-    ("an indexed single object", r#"{"a": {"b:1": {"c": 1}}}"#),
+    ("an indexed single object", r#"{"a": {"b:1": {"c": [1]}}}"#),
     (
         "an unwrapped occurrence",
         r#"{"a": {"b": {"c": [{"": "x", "|code": "y"}]}}}"#,
@@ -373,7 +393,7 @@ const CORNER_CASES: &[(&str, &str)] = &[
     ("an unwrapped scalar", r#"{"a": {"b": "x"}}"#),
     (
         "a repeated index",
-        r#"{"a": {"b:0": [{"c": 1}], "b": [{"d": 2}]}}"#,
+        r#"{"a": {"b:0": [{"c": [1]}], "b": [{"d": [2]}]}}"#,
     ),
     (
         "nested arrays as a value",
@@ -409,13 +429,16 @@ const CORNER_CASES: &[(&str, &str)] = &[
     ),
     (
         "repeated keys",
-        r#"{"a": {"b": [{"c": 1}], "b": [{"d": 2}]}, "a": {"e": [3]}}"#,
+        r#"{"a": {"b": [{"c": [1]}], "b": [{"d": [2]}]}, "a": {"e": [3]}}"#,
     ),
     (
         "a repeated key at depth",
-        r#"{"a": {"b": [{"c": 1, "c": null, "d": 2}]}}"#,
+        r#"{"a": {"b": [{"c": [1], "c": null, "d": [2]}]}}"#,
     ),
-    ("a repeating data root", r#"{"a": [{"b": 1}, {"b": 2}]}"#),
+    (
+        "a repeating data root",
+        r#"{"a": [{"b": [1]}, {"b": [2]}]}"#,
+    ),
     (
         "ctx scalars",
         r#"{"ctx": {"language": "en", "territory": "US", "composer_name": ""}}"#,

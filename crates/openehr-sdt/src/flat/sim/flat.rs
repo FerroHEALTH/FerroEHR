@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 
 use crate::flat::error::FlatError;
 use crate::flat::path::FlatKey;
-use crate::flat::sim::{RawDatum, SimDocument, SimNode, is_present};
+use crate::flat::sim::{RawDatum, SimDocument, SimNode, is_present, keeps_empty};
 use serde_json::value::RawValue;
 
 /// Parse a FLAT document into the simplified tree; absent-valued entries are
@@ -29,7 +29,7 @@ use serde_json::value::RawValue;
 pub fn parse_flat(map: &Map<String, Value>) -> Result<SimDocument, FlatError> {
     let mut root = SimNode::default();
     for (key, value) in map {
-        if !is_present(value) && !is_empty_unit_datum(key, value) {
+        if !is_present(value) && !is_kept_empty(key, value) {
             continue;
         }
         well_formed(key)?;
@@ -116,7 +116,7 @@ impl<'de> serde::de::Visitor<'de> for FlatVisitor {
             if refusal.is_some() {
                 continue;
             }
-            if !is_present(&value) && !is_empty_unit_datum(&key, &value) {
+            if !is_present(&value) && !is_kept_empty(&key, &value) {
                 continue;
             }
             match well_formed(&key) {
@@ -332,16 +332,11 @@ fn each_node_datum<E>(
     each_child_node(node, key, f)
 }
 
-/// Whether `value` is an explicitly present empty `DV_QUANTITY` `|units`, or its
-/// deprecated alias `|unit`, which survives the parse: an empty `units` is a
-/// dimensionless quantity's value (RM `master06-quantity_package.adoc` §DV_QUANTITY).
-fn is_empty_unit_datum(key: &str, value: &Value) -> bool {
+/// Whether `value` is an empty text its suffix keeps ([`keeps_empty`]).
+fn is_kept_empty(key: &str, value: &Value) -> bool {
     matches!(value, Value::String(s) if s.is_empty())
-        && FlatKey::parse(key).is_ok_and(|k| {
-            k.suffixes
-                .last()
-                .is_some_and(|s| s.name == "units" || s.name == DEPRECATED_UNITS_SUFFIX)
-        })
+        && FlatKey::parse(key)
+            .is_ok_and(|k| k.suffixes.last().is_some_and(|s| keeps_empty(&s.name)))
 }
 
 #[cfg(test)]

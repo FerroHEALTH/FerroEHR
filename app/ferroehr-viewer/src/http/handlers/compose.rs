@@ -501,8 +501,10 @@ impl std::fmt::Debug for NewVersionInput {
 /// state the version after `uid` cannot have, `reason` for a reason no header
 /// carries, `template` for a version of no template,
 /// `values` or `values.{key}` for a form that gives no document, `version`
-/// when a newer version was saved since the form was drawn, and `cdr` for
-/// any other refusal or failure of the CDR.
+/// when a newer version was saved since the form was drawn, `values.{key}`
+/// with `unlisted` when the CDR refuses a composition that keeps a value its
+/// template does not allow, and `cdr` for any other refusal or failure of the
+/// CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
     (Signed(credential), Extension(held), provider): Writer,
@@ -543,8 +545,8 @@ pub async fn update(
     let Ok(edited) = EditedComposition::open(&composition, &wt, &now, locale) else {
         invalid!(values => "unopened");
     };
+    let edited = edited.with_draft(state == VersionLifecycleState::Incomplete);
     let next = edited
-        .with_draft(state == VersionLifecycleState::Incomplete)
         .next(&input.values, &wt)
         .or_else(|error| Refused::from(error).raise())?;
     let sent = cdr
@@ -569,11 +571,23 @@ pub async fn update(
                 .await;
             match landed.and_then(|version| version.parse().ok()) {
                 Some(saved) => saved,
-                None => return refused(WRITE, &error),
+                None => return unsaved(WRITE, &error, edited.unlisted(&input.values)),
             }
         }
     };
     Ok(Redirect::to(page(ehr_id, &saved)).with(NOTICE, "compositionSaved"))
+}
+
+/// The form error of a save the CDR refused: `unlisted` at `kept`, the stored
+/// value its template does not allow, for a `422`, else as [`refused`].
+///
+/// NOTE: our own design (#8276), the CDR judges the whole composition, so such a value stops
+/// the save of any other field.
+fn unsaved<T>(write: &'static str, error: &CdrError, kept: Option<&str>) -> laravel::Result<T> {
+    match kept.filter(|_| error.refused() == Some(StatusCode::UNPROCESSABLE_ENTITY)) {
+        Some(key) => Refused::new(format!("values.{key}"), "unlisted").raise(),
+        None => refused(write, error),
+    }
 }
 
 /// The composition the version `version` of the record `ehr_id` holds, in

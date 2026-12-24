@@ -539,6 +539,14 @@ const DURATION_FIELDS: [(&str, char); 7] = [
     ("second", 'S'),
 ];
 
+/// The per-field inputs of a `DV_DURATION` nothing constrains.
+pub(super) fn open_duration_inputs() -> Vec<WebTemplateInput> {
+    DURATION_FIELDS
+        .iter()
+        .map(|(name, _)| WebTemplateInput::new(WebTemplateInputType::Integer, Some(name)))
+        .collect()
+}
+
 /// The per-field `DV_DURATION` inputs, each field's `defaultValue` taken from
 /// the matching component of the constraint's assumed ISO 8601 duration.
 fn duration_inputs(co: &CObject) -> Vec<WebTemplateInput> {
