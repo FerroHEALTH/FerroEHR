@@ -22,7 +22,8 @@ use crate::common::{compositions, opt_dirs, opt_files, web_templates};
 
 /// The STRUCTURED document parser as it stood before the text parser
 /// (`crates/openehr-sdt/src/flat/sim/structured.rs` at `d8a02456a6`), copied
-/// whole as the oracle.
+/// whole as the oracle, with the rules decided since: a data value stands in an
+/// array, and three suffixes keep an empty text.
 mod oracle {
     use openehr_sdt::flat::error::FlatError;
     use openehr_sdt::flat::path::FlatKey;
@@ -120,12 +121,19 @@ mod oracle {
         Ok(())
     }
 
+    /// Whether `val` is the empty unit of a dimensionless quantity (RM
+    /// `master06-quantity_package.adoc` §DV_QUANTITY) or the empty `system_id` a
+    /// stored feeder audit holds.
+    fn keeps_empty(key: &str, val: &Value) -> bool {
+        matches!(key, "|units" | "|unit" | "|system_id") && val.as_str() == Some("")
+    }
+
     /// One occurrence value: a scalar (bare-only leaf) or a nested object.
     fn parse_occurrence(occ: &mut SimNode, value: &Value) -> Result<(), FlatError> {
         match value {
             Value::Object(map) => {
                 for (key, val) in map {
-                    if !is_present(val) {
+                    if !is_present(val) && !keeps_empty(key, val) {
                         continue;
                     }
                     parse_child_property(occ, key, val, false)?;
