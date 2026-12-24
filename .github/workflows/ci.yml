@@ -392,7 +392,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           components: rustfmt
           # rustfmt compiles nothing — a restored target/registry cache is
@@ -434,7 +434,7 @@ jobs:
       # check that reads workflows. It needs `changes` for the verified push alone.
       - name: zizmor
         if: ${{ !cancelled() }}
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: zizmor@1.33.1
       - name: zizmor / Audit .github/workflows + .github/actions + .github/dependabot.yml
@@ -595,7 +595,7 @@ jobs:
       # builds proc-macro2, quote and syn alone.
       - name: forwarders
         if: ${{ !cancelled() }}
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache: false
       - name: forwarders / Forwarder ratchet self-test
@@ -649,9 +649,15 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           JSONSCHEMA_CLI_VERSION: 0.52.0
+          JSONSCHEMA_CLI_SHA256: 66f124c0ebbc014326ce5d670345c2dc9d7965d80d97d4f7e5805b606f822656
         run: |
           set -euo pipefail
-          cargo install jsonschema-cli --version "${JSONSCHEMA_CLI_VERSION}" --locked
+          source scripts/gh/retry-net.sh
+          retry_read "https://github.com/Stranger6667/jsonschema/releases/download/cli-v${JSONSCHEMA_CLI_VERSION}/jsonschema-cli-x86_64-unknown-linux-gnu.tar.gz" \
+            -o "$RUNNER_TEMP/jsonschema-cli.tar.gz"
+          echo "${JSONSCHEMA_CLI_SHA256}  $RUNNER_TEMP/jsonschema-cli.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/jsonschema-cli.tar.gz" -C "$RUNNER_TEMP" jsonschema-cli
+          sudo install -m 0755 "$RUNNER_TEMP/jsonschema-cli" /usr/local/bin/jsonschema-cli
       - name: citation-guard / Validate CITATION.cff (CFF 1.2.0 schema)
         if: ${{ !cancelled() }}
         run: |
@@ -787,7 +793,7 @@ jobs:
       # The lane is a committed script so local and CI run the identical check.
       - name: shellcheck
         if: ${{ !cancelled() }}
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: shellcheck@0.11.0
       - name: shellcheck / Every shell program is clean at severity=style
@@ -927,7 +933,7 @@ jobs:
       # posture path the script reads out of the image.
       - name: hosted-deploy-script
         if: ${{ !cancelled() }}
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: shellcheck@0.11.0
       # The seed-subject check reads privacy.subject_namespaces with the runner's
@@ -1454,10 +1460,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-deny@0.22.2
           # The newest cargo-deny the pinned action's manifest lists, installed
@@ -1500,7 +1506,7 @@ jobs:
       # rust-cache (not sccache) is load-bearing here: sccache cannot cache
       # clippy-driver invocations (mozilla/sccache#539), so the restored
       # target dir is the only compile cache clippy gets.
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           components: clippy
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -1538,7 +1544,7 @@ jobs:
           persist-credentials: false
       # rust-cache, for the reason the clippy job states: sccache cannot cache
       # clippy-driver invocations (mozilla/sccache#539).
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           components: clippy
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -1566,7 +1572,7 @@ jobs:
       # No cache of its own: it restores clippy's entry read-only, whose
       # dependency metadata rustdoc reads (#6388). RUSTDOCFLAGS stays on the
       # steps, since rust-cache hashes every RUST* variable into its key.
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache-shared-key: clippy
           cache-save-if: false
@@ -1608,7 +1614,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           # sccache holds the compiled crates when its bucket exists (#6521).
           cache-targets: ${{ vars.SCCACHE_BUCKET == '' }}
@@ -1649,7 +1655,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         # A release-profile lane keeps no cache of its own: it restores main's
         # `build-tests` entry for the registry and writes nothing (#6388).
         with:
@@ -1664,7 +1670,7 @@ jobs:
           access-key-id: ${{ github.event_name == 'pull_request' && secrets.SCCACHE_RO_ACCESS_KEY_ID || secrets.SCCACHE_RW_ACCESS_KEY_ID }}
           secret-access-key: ${{ github.event_name == 'pull_request' && secrets.SCCACHE_RO_SECRET_ACCESS_KEY || secrets.SCCACHE_RW_SECRET_ACCESS_KEY }}
           read-only: ${{ github.event_name == 'pull_request' }}
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest
       - name: Read a document at the nesting limit on the smallest stack, release
@@ -1689,7 +1695,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           # sccache holds the compiled crates when its bucket exists (#6521).
           cache-targets: ${{ vars.SCCACHE_BUCKET == '' }}
@@ -1701,7 +1707,7 @@ jobs:
           access-key-id: ${{ github.event_name == 'pull_request' && secrets.SCCACHE_RO_ACCESS_KEY_ID || secrets.SCCACHE_RW_ACCESS_KEY_ID }}
           secret-access-key: ${{ github.event_name == 'pull_request' && secrets.SCCACHE_RO_SECRET_ACCESS_KEY || secrets.SCCACHE_RW_SECRET_ACCESS_KEY }}
           read-only: ${{ github.event_name == 'pull_request' }}
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest
       - name: The vendor cache uses a held file at its pin with no download and refuses one off it
@@ -1830,11 +1836,11 @@ jobs:
       - name: xmllint
         run: command -v xmllint >/dev/null || bash scripts/lib/apt-install.sh libxml2-utils
       # The toolchain without a cache: the codegen drift tests run rustfmt.
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           components: rustfmt
           cache: false
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1921,11 +1927,11 @@ jobs:
           done
       - name: xmllint
         run: command -v xmllint >/dev/null || bash scripts/lib/apt-install.sh libxml2-utils
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           components: rustfmt
           cache: false
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1999,11 +2005,11 @@ jobs:
       - name: xmllint
         run: command -v xmllint >/dev/null || bash scripts/lib/apt-install.sh libxml2-utils
       # The toolchain without a cache: the codegen drift tests run rustfmt.
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           components: rustfmt
           cache: false
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -2030,7 +2036,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           # sccache holds the compiled crates when its bucket exists (#6521).
           cache-targets: ${{ vars.SCCACHE_BUCKET == '' }}
@@ -2067,7 +2073,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         # A release-profile lane keeps no cache of its own: it restores main's
         # `build-tests` entry for the registry and writes nothing (#6388).
         with:
@@ -2170,7 +2176,7 @@ jobs:
         # An advisory published today says nothing about how two changes combine.
         if: ${{ !cancelled() && github.event_name != 'merge_group' && needs.changes.outputs.queue_verified != 'true' }}
         run: npm audit --omit=dev --audit-level=high
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           # sccache holds the compiled crates when its bucket exists (#6521).
           cache-targets: ${{ vars.SCCACHE_BUCKET == '' }}
@@ -2182,7 +2188,7 @@ jobs:
           access-key-id: ${{ github.event_name == 'pull_request' && secrets.SCCACHE_RO_ACCESS_KEY_ID || secrets.SCCACHE_RW_ACCESS_KEY_ID }}
           secret-access-key: ${{ github.event_name == 'pull_request' && secrets.SCCACHE_RO_SECRET_ACCESS_KEY || secrets.SCCACHE_RW_SECRET_ACCESS_KEY }}
           read-only: ${{ github.event_name == 'pull_request' }}
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest
       # Built ahead so the Playwright server timeout covers the start alone.
@@ -2378,7 +2384,7 @@ jobs:
           load: true
           tags: ferroehr-postgres:deploy-probe
       - name: Install the pinned ferrohealth-sop, which generates the probes' signing keys
-        run: bash scripts/sop.sh install
+        uses: ./.github/actions/sop # zizmor: ignore[self-repository] actionlint 1.7.12 refuses the $/ form (rhysd/actionlint#711)
       - name: Probe the deployment
         env:
           FERROEHR_IMAGE: ferroehr:deploy-probe
@@ -2410,18 +2416,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
-          cache-targets: false
+          # The entry ci.yml's `test-viewer` writes on main: the same crates in the
+          # same profile. No lane writes sccache entries of this profile, so
+          # sccache answered none of its 771 compiles here.
+          cache-shared-key: test-viewer
           cache-save-if: false
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - name: Build the viewer
-        env:
-          SCCACHE_GHA_ENABLED: "true"
-          SCCACHE_GHA_RW_MODE: READ_ONLY
-          RUSTC_WRAPPER: sccache
-          CARGO_INCREMENTAL: "0"
-          SCCACHE_SKIP_CACHE_CHECK: "true"
         run: |
           set -euo pipefail
           cargo build --locked -p ferroehr-viewer --bin ferroehr-viewer
@@ -2495,7 +2497,7 @@ jobs:
           load: true
           tags: ferroehr-postgres:deploy-probe
       - name: Install the pinned ferrohealth-sop, which generates the probes' signing keys
-        run: bash scripts/sop.sh install
+        uses: ./.github/actions/sop # zizmor: ignore[self-repository] actionlint 1.7.12 refuses the $/ form (rhysd/actionlint#711)
       - name: Probe the hospital scenario
         env:
           FERROEHR_IMAGE: ferroehr:deploy-probe
@@ -2536,7 +2538,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-machete
       # The binary itself, not the `cargo` proxy: through the proxy,
@@ -2729,13 +2731,13 @@ jobs:
           persist-credentials: false
       # The judge builds rustdoc JSON in its own target directory, which no
       # other lane shares, so it restores and writes no cache.
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache: false
       - id: semver-pin
         name: Read the cargo-semver-checks pin
         run: echo "version=$(bash scripts/checks/semver.sh --pin)" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-semver-checks@${{ steps.semver-pin.outputs.version }}
       - name: Install the public-API diff (cargo-public-api and its nightly)
@@ -3051,9 +3053,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+          # The entry the job `test-viewer` writes on main: the same build.
+          cache-shared-key: test-viewer
+          cache-save-if: false
       - name: The runner's yq
         env:
           YQ_MIN_VERSION: 4.53.3

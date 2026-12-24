@@ -28,7 +28,7 @@
 //!
 //! [cdr]
 //! base_url = "https://cdr.example.org/ferroehr/rest/"
-//! timeout = "30s"
+//! timeout = "20s"
 //!
 //! [cdr.tls]
 //! trust_roots_file = "/etc/ferroehr-cdr-ca/ca.crt"
@@ -194,7 +194,7 @@ pub struct Cdr {
     /// management surface: our own design.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub management_base_url: Option<String>,
-    /// How long one call to the CDR may take.
+    /// How long one call to the CDR may take, less than [`REQUEST_LIMIT`].
     pub timeout: ferrohealth_config::units::Duration,
     /// The purpose of use every request a user makes declares, a code the CDR
     /// lists at `GET {extensions}access/purposes`; without it the viewer
@@ -212,7 +212,7 @@ impl Default for Cdr {
             base_url: String::from("http://127.0.0.1:8080/ferroehr/rest/"),
             public_base_url: None,
             management_base_url: None,
-            timeout: ferrohealth_config::units::Duration::from_secs(30),
+            timeout: ferrohealth_config::units::Duration::from_secs(20),
             purpose_of_use: None,
             tls: TlsClientSection::default(),
         }
@@ -283,6 +283,14 @@ pub struct Settings {
     pub launch: Option<crate::launch::Launcher>,
 }
 
+/// How long the viewer works on one request before it ends it with its error
+/// page (`503`).
+///
+/// A call to the CDR ends sooner, so that a page says which part did not read.
+// NOTE: laravel-rust 0.4 middleware.md, "Timeouts": the framework's own limit is as long, and it
+// offers no value to read it from.
+pub const REQUEST_LIMIT: Duration = Duration::from_secs(30);
+
 /// `[cdr]` checked.
 #[derive(Debug, Clone)]
 pub struct CdrSettings {
@@ -332,6 +340,7 @@ impl Config {
     /// # Errors
     /// Returns [`Error::Url`] or [`Error::UrlShape`] for an address that is
     /// not an http or https root, [`Error::Zero`] for a zero timeout,
+    /// [`Error::CdrTimeout`] for one that is not below [`REQUEST_LIMIT`],
     /// [`Error::Purpose`] for a purpose of use that is no code,
     /// [`Error::TimeZone`] for a zone the IANA database does not hold,
     /// [`Error::Territory`] for a territory of no ISO 3166-1 code,
@@ -359,6 +368,11 @@ impl Config {
             0 => return Err(Error::Zero { key: "cdr.timeout" }),
             millis => Duration::from_millis(millis),
         };
+        if timeout >= REQUEST_LIMIT {
+            return Err(Error::CdrTimeout {
+                limit: REQUEST_LIMIT.as_secs(),
+            });
+        }
         if let Some(code) = &self.cdr.purpose_of_use
             && (code.is_empty() || !code.bytes().all(|byte| byte.is_ascii_graphic()))
         {
@@ -535,6 +549,27 @@ mod tests {
             ),
             "{refused:?}"
         );
+    }
+
+    #[test]
+    fn a_cdr_timeout_stays_below_the_limit_of_a_request() {
+        for refused in ["30s", "2min"] {
+            let error = resolved(&format!("[cdr]\ntimeout = \"{refused}\"\n"))
+                .expect_err("a timeout that cannot take effect");
+            assert_eq!(
+                error.to_string(),
+                "`cdr.timeout` must be less than 30 seconds, after which the viewer ends a request",
+                "{refused}"
+            );
+        }
+        for held in ["29s", "20s"] {
+            assert!(
+                resolved(&format!("[cdr]\ntimeout = \"{held}\"\n")).is_ok(),
+                "{held}"
+            );
+        }
+        let default: Duration = Duration::from_millis(Cdr::default().timeout.as_millis());
+        assert!(default < REQUEST_LIMIT, "the default takes effect");
     }
 
     #[test]

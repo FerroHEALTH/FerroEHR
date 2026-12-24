@@ -72,6 +72,7 @@ async fn every_answer_sends_no_referrer_and_refuses_framing_and_sniffing() {
     );
     for answer in &answers {
         answer.assert_header("referrer-policy", "no-referrer");
+        answer.assert_header("cross-origin-opener-policy", "same-origin");
         answer.assert_header("x-content-type-options", "nosniff");
         answer.assert_header("x-frame-options", "SAMEORIGIN");
     }

@@ -169,8 +169,9 @@ is declared to start only once that probe reports healthy, so `docker compose up
 
 Out of the box FerroTERM serves the licence-free shaped seed this repository
 ships (two code systems and two value sets under the reserved `example.test`
-domain, the content the conformance lane binds to), mounted read-only straight
-out of the `ferroehr` image. No licensed terminology is distributed with
+domain, the content the conformance lane binds to) and HL7's value set of the
+care roles, `v3-ParticipationType` (CC0 1.0), which the viewer offers for a care
+relationship. Both are mounted read-only straight out of the `ferroehr` image. No licensed terminology is distributed with
 FerroEHR or FerroTERM. To serve a release you hold a licence for, build its
 index once into the named volume and tell the server to open it:
 

@@ -50,6 +50,7 @@ readonly TREES=(
   docs/specs/dicom-ps3-15
   docs/specs/rfc-independent
   docs/specs/nen-7513-sources
+  docker/terminology/hl7
 )
 
 fail=0

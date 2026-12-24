@@ -38,6 +38,13 @@ How to move a running deployment to a new release, and how long a release is sup
   writer of the version that held it, so caller facts, Group members and
   access decisions are the same before and after. Loading an archive written
   before runs the same step once the archive's parties are in.
+- **The viewer waits less long since v6.0.0-rc12.** A session without activity
+  ends after 30 minutes, where it was one hour; `idle_timeout = "1h"` under
+  `[session]` in the viewer's own file keeps the hour. A request the viewer
+  cannot answer in 30 seconds ends with its error page, where it had 60, and
+  the limit is no setting any more: the viewer refuses a file that names
+  `[server] request_timeout`. A call to the CDR ends after 20 seconds, where it
+  had 30, and `[cdr] timeout` takes no value of 30 seconds or more.
 - **Bound the DDL yourself.** Every pooled connection carries the
   `[database] statement_timeout` value (60 seconds by default), and the migration
   step runs on that pool, so a runaway statement is cut off, but there is **no

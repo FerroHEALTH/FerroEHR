@@ -62,6 +62,8 @@ PROBE_OUT="${PROBE_OUT:-docs/conformance/deployment/compose.json}"
 . scripts/deploy-probes/hospital.sh
 # shellcheck source=scripts/deploy-probes/hospital_pix.sh
 . scripts/deploy-probes/hospital_pix.sh
+# shellcheck source=scripts/deploy-probes/ferrosmart_shipped.sh
+. scripts/deploy-probes/ferrosmart_shipped.sh
 # shellcheck source=scripts/deploy-probes/reset.sh
 . scripts/deploy-probes/reset.sh
 
@@ -169,7 +171,7 @@ run_family replicas && probes_replicas
 # The hospital scenario runs behind FerroSMART with an upstream provider, its
 # own CI job per provider (deploy-probe-hospital), so only PROBE_ONLY=hospital
 # runs it.
-[[ "${PROBE_ONLY:-}" = hospital ]] && probes_hospital
+[[ "${PROBE_ONLY:-}" = hospital ]] && probes_hospital && probes_ferrosmart_shipped
 # The Caddy overlay runs the viewer, whose image that job alone packages.
 [[ "${PROBE_ONLY:-}" = caddy ]] && probes_caddy
 # Last: it deletes the stack's volumes, which is the procedure under test.

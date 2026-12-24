@@ -9,9 +9,11 @@ import {
     type SignInProvider,
 } from '@ferrohealth/ui';
 import { Head, useForm, usePage } from '@inertiajs/react';
+import { useEffect } from 'react';
 
 import { useViewerMessages } from '@/lang';
 import { useAuthFrame } from '@/lib/auth';
+import { keepPage } from '@/lib/return';
 
 /** The account of a public demo (`config::DemoAccount`). */
 type Demo = { username: string; password: string; note?: string; links?: { label: string; href: string }[] };
@@ -26,6 +28,7 @@ function demoAccount({ password, ...demo }: Demo): DemoAccount {
 
 /** Sign in, through FerroSMART, with a CDR account where the viewer offers one, or both. */
 export default function SignIn({ offer }: Readonly<{ offer: Offer }>) {
+    useEffect(keepPage, []);
     const t = useViewerMessages();
     const { site } = usePage().props;
     const form = useForm({ username: '', password: '' });

@@ -36,6 +36,14 @@ pub enum Error {
         /// The key.
         key: &'static str,
     },
+    /// A limit on one call to the CDR that the limit on a request cuts off.
+    #[error(
+        "`cdr.timeout` must be less than {limit} seconds, after which the viewer ends a request"
+    )]
+    CdrTimeout {
+        /// The limit on a request, in seconds.
+        limit: u64,
+    },
     /// A purpose of use that is empty or holds a character no code has.
     #[error("`cdr.purpose_of_use` is no code: it is empty or holds a space or a control character")]
     Purpose,
