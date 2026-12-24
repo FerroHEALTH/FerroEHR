@@ -115,7 +115,7 @@ const PRIMITIVES: [&str; 6] = [
 ///
 /// # Errors
 /// [`SqlError::UncoercibleComparison`] for a value the leaf's type does not
-/// compare with, and [`SqlError::Unsupported`] for a date/time, a whole data
+/// compare with, and [`SqlError::UnsupportedStepLeaf`] for a date/time, a whole data
 /// value or a mixed-type leaf, which a jsonpath filter would compare by its
 /// serialized JSON.
 fn jsonpath_operand(
@@ -151,11 +151,7 @@ fn jsonpath_operand(
 /// The refusal of a predicate whose leaf a jsonpath filter cannot compare as
 /// WHERE does.
 fn unsupported_leaf(sp: &StdPredicate) -> AqlError {
-    SqlError::Unsupported(format!(
-        "a comparison of `{}` in a predicate on a path step below a node (move it to WHERE)",
-        sp.path.join("/")
-    ))
-    .into()
+    SqlError::UnsupportedStepLeaf(sp.path.join("/")).into()
 }
 
 /// The bound `vars` jsonb argument of a jsonpath call, `None` when the path

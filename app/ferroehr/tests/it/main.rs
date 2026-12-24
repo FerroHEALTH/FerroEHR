@@ -104,6 +104,7 @@ mod audit_text;
 mod audit_token_plans;
 mod bulk_statistics;
 mod caller_facts;
+mod candidate_upgrade;
 mod canonical_json_literals;
 mod care_bounds;
 mod care_caseload_plans;
