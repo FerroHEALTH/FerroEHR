@@ -23,6 +23,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use ferroehr::config::authz::AuthzConfig;
+use ferroehr::party_binding::BindingMapping;
 use ferroehr::system_log::config::AuditConfig;
 use ferroehr::system_log::sender::{AuditHandle, start};
 use ferroehr::system_log::store::AuditStore;
@@ -75,6 +76,11 @@ fn basic(name: &str) -> String {
 /// whose emergency justification for `ETREAT` names the medic, and the IPS
 /// template uploaded.
 pub(crate) async fn app() -> (testkit::TestDb, PgPool, Router) {
+    app_mapped(crate::party_binding_http::mapping()).await
+}
+
+/// [`app`] whose service binds logins by `mapping`.
+pub(crate) async fn app_mapped(mapping: BindingMapping) -> (testkit::TestDb, PgPool, Router) {
     let (db, pool) = common::migrated_pool().await;
     let audit = AuditConfig {
         purpose_codes: vec!["TREAT".to_owned(), "ETREAT".to_owned()],
@@ -85,6 +91,7 @@ pub(crate) async fn app() -> (testkit::TestDb, PgPool, Router) {
         .expect("the audit sender");
     let svc = Arc::new(
         common::binding_service(&pool)
+            .with_binding_mapping(mapping)
             .with_audit(sender)
             .with_audit_store(AuditStore::new(pool.clone())),
     );

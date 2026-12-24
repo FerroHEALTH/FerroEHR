@@ -456,6 +456,7 @@ fn mount_public_surface(
                     authenticator: Arc::clone(authenticator),
                     rbac: management_rbac(state),
                     level,
+                    grants: Arc::clone(state.backend().grants()),
                 },
                 management::guard::access_middleware,
             )));

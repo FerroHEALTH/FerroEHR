@@ -38,7 +38,7 @@ use ferrohealth_smart::party::Outcome;
 use ferrohealth_smart::resource::{Access, Via};
 
 use super::build::RoleIssuers;
-use super::{AuthError, AuthLayer, Principal, upper_cased};
+use super::{AuthError, AuthLayer, Authenticator, Principal, upper_cased};
 
 /// The capabilities of the caller of `principal` under `grants`, after
 /// reading the grant rows when this replica's copy is stale; a caller bound
@@ -216,6 +216,20 @@ pub(super) fn basic(
         .with_granted_scope(&scopes)
         .with_granted_roles(&roles);
     Principal::new(Access::Caller(Arc::new(holding)), held, principal.honoured)
+}
+
+impl Authenticator {
+    /// The roles the caller of `principal` holds, the ones of its `hold_roles`
+    /// grants in `grants` among them ([`basic`]); `None` when the party store
+    /// cannot answer.
+    pub(crate) async fn roles_held(
+        &self,
+        grants: &LiveGrants,
+        principal: &Principal,
+    ) -> Option<Vec<String>> {
+        let granted = resolve(grants, principal, None).await.ok()?;
+        Some(basic(principal.clone(), &granted, &self.role_issuers).roles)
+    }
 }
 
 /// Confirms the copies `grants` holds against the party store

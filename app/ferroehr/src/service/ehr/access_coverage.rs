@@ -28,13 +28,17 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ehds_logging::category::Category;
+use openehr_base::containers::NonEmptyVec;
+use openehr_base::prelude::TerminologyId;
 use openehr_base::serde_support::OpenSubtype;
 use openehr_rm::draft::access_control::access_control::access_data_scope::AccessDataScope;
+use openehr_rm::draft::access_control::access_control::access_directive::AccessDirective;
 use openehr_rm::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings;
 use openehr_rm::draft::access_control::terminology::{
     Refusal, TERMINOLOGY_ID_CONSENT_PROVISION_TYPE,
 };
-use serde_json::{Value, json};
+use openehr_rm::prelude::{CodePhrase, DvCodedText, DvText, DvTextData};
+use serde_json::Value;
 
 use crate::access_eval::procedure::Outcome;
 use crate::access_eval::scope::{CategoryIndex, Object, Polarity, Pred, Scopes};
@@ -42,9 +46,7 @@ use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::party_binding::policy_mark::TERMINOLOGY;
 use crate::service::FerroEhrService;
-use crate::service::ehr::access_settings::{
-    EhrAccessSettings, SETTINGS_TYPE, check_written_settings,
-};
+use crate::service::ehr::access_settings::{EhrAccessSettings, check_written_settings};
 use crate::service::ehr::access_view::SettingsView;
 use crate::service::ehr::object::EhrObject;
 use crate::storage::access_facts::{self, HeadFacts};
@@ -108,25 +110,12 @@ pub fn read_scopes(scopes: &[Value]) -> Result<Vec<AccessDataScope>, ServiceErro
     if scopes.is_empty() {
         return Ok(Vec::new());
     }
-    let coded = |terminology: &str, code: &str| {
-        json!({ "_type": "DV_CODED_TEXT", "value": code,
-                "defining_code": { "_type": "CODE_PHRASE",
-                    "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology },
-                    "code_string": code } })
-    };
-    let settings = json!({
-        "_type": SETTINGS_TYPE,
-        "default_access": coded(TERMINOLOGY, "open"),
-        "directives": [{
-            "_type": "ACCESS_DIRECTIVE",
-            "name": { "_type": "DV_TEXT", "value": "coverage" },
-            "archetype_node_id": "at0001",
-            "kind": coded(TERMINOLOGY, "restriction"),
-            "effect": coded(TERMINOLOGY_ID_CONSENT_PROVISION_TYPE, "deny"),
-            "emergency_override": false,
-            "data": scopes,
-        }],
-    });
+    let mut settings = openehr_its::json::to_canonical_value(&restriction());
+    settings
+        .pointer_mut("/directives/0")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| ServiceError::exception("the built settings hold no directive"))?
+        .insert("data".to_owned(), Value::from(scopes));
     check_written_settings(&settings)?;
     let read: AccessDirectiveSettings = serde_json::from_value(settings)
         .map_err(|error| ServiceError::bad_request("the data scopes do not read", error))?;
@@ -138,6 +127,66 @@ pub fn read_scopes(scopes: &[Value]) -> Result<Vec<AccessDataScope>, ServiceErro
         .flat_map(|directive| directive.data.as_deref().unwrap_or_default())
         .cloned()
         .collect())
+}
+
+/// Settings of one restriction that names no data yet.
+fn restriction() -> AccessDirectiveSettings {
+    AccessDirectiveSettings {
+        marking: None,
+        exclusions: None,
+        default_access: coded(TERMINOLOGY, "open"),
+        gate_keepers: None,
+        directives: Some(NonEmptyVec::of(AccessDirective {
+            name: DvText::DvText(DvTextData {
+                value: "coverage".to_owned(),
+                hyperlink: None,
+                formatting: None,
+                mappings: None,
+                language: None,
+                encoding: None,
+            }),
+            archetype_node_id: "at0001".to_owned(),
+            uid: None,
+            links: None,
+            archetype_details: None,
+            feeder_audit: None,
+            kind: coded(TERMINOLOGY, "restriction"),
+            effect: coded(TERMINOLOGY_ID_CONSENT_PROVISION_TYPE, "deny"),
+            applies_to: None,
+            operations: None,
+            purposes: None,
+            data: None,
+            time_validity: None,
+            emergency_override: false,
+            exceptions: None,
+            instructed_by: None,
+            instructed: None,
+            legal_grounds: None,
+            evidence: None,
+            identifiers: None,
+            details: None,
+        })),
+        labels: None,
+    }
+}
+
+/// The coded text of `code` in `terminology`.
+fn coded(terminology: &str, code: &str) -> DvCodedText {
+    DvCodedText {
+        value: code.to_owned(),
+        hyperlink: None,
+        formatting: None,
+        mappings: None,
+        language: None,
+        encoding: None,
+        defining_code: CodePhrase {
+            terminology_id: TerminologyId {
+                value: terminology.to_owned(),
+            },
+            code_string: code.to_owned(),
+            preferred_term: None,
+        },
+    }
 }
 
 /// A template of this store, as a composition of it is judged.

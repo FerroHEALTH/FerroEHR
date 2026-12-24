@@ -15,8 +15,9 @@
 use axum::Router;
 use http::{HeaderMap, StatusCode, header};
 use serde_json::{Value, json};
+use sqlx::PgPool;
 
-use crate::access_restriction_http::{app, commit, ehr, send};
+use crate::access_restriction_http::{app_mapped, commit, ehr, send};
 use crate::common;
 use crate::common::{BASE, EXT};
 
@@ -28,6 +29,13 @@ const SUMMARIES: &str = "Patient-Summaries";
 const REPORTS: &str = "Laboratory-Reports";
 /// An EHR id no EHR holds.
 const UNKNOWN_EHR: &str = "66666666-7777-4888-9999-000000000000";
+
+/// The app of the restriction cases, whose service knows the administrator's role,
+/// as a server does: the settings are the administrator's to read.
+async fn app() -> (testkit::TestDb, PgPool, Router) {
+    let mapping = crate::party_binding_http::mapping().with_admin_role("ADMIN");
+    app_mapped(mapping).await
+}
 
 /// An `ACCESS_DATA_SCOPE` naming the priority category `code`.
 fn category(code: &str) -> Value {
