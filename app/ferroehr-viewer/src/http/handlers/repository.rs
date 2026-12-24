@@ -4,21 +4,20 @@
 //! The operator's actions on the repository and on a person's binding key.
 //!
 //! `POST /server/repository/dump` and `POST /server/repository/load` answer
-//! one JSON object a line while the CDR works, each a [`Step`] the page draws
-//! in place, and `POST /parties/{uid}/binding-key` goes back to the person. The CDR's
-//! admin role decides each. Where they sit is our own design.
+//! one JSON object a line while the CDR works ([`crate::http::steps`]), and
+//! `POST /parties/{uid}/binding-key` goes back to the person. The CDR's admin role decides each. Where they sit is our own design.
 
 use axum::extract::Path;
 use ferrohealth_secret::secret::Secret;
-use futures::StreamExt as _;
 use laravel::http::Streamed;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use uuid::Uuid;
 
-use crate::cdr::repository::{Compression, Dump, Format, NDJSON, Step, Transfer, Work};
-use crate::cdr::{Cdr, CdrError};
+use crate::cdr::Cdr;
+use crate::cdr::repository::{Compression, Dump, Format, Transfer};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::http::steps::steps;
 use crate::views::user::Signed;
 
 /// The routes of this module's actions, inside the signed-in group of [`crate::routes::web`].
@@ -26,29 +25,6 @@ pub fn routes(route: &mut Router) {
     route.post("/server/repository/dump", dump);
     route.post("/server/repository/load", load);
     route.post("/parties/{uid}/binding-key", rekey);
-}
-
-/// The answer to the browser: one line for each step of `begun`, or the one
-/// line of work the CDR did not begin. A browser that leaves ends the answer,
-/// and the CDR goes on.
-fn steps(what: &'static str, begun: Result<Work, CdrError>) -> Streamed {
-    let (refused, work) = match begun {
-        Ok(work) => (None, Some(work)),
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(write = what, kind = ?failure.kind, status = ?failure.status, "the CDR did not begin the work");
-            (Some(Step::Failed { failure }), None)
-        }
-    };
-    let working = futures::stream::unfold(work, |work: Option<Work>| async move {
-        let mut work = work?;
-        let step = work.next().await?;
-        Some((step, Some(work)))
-    });
-    let lines = futures::stream::iter(refused)
-        .chain(working)
-        .map(|step| format!("{}\n", serde_json::json!(step)));
-    Streamed::new(lines).content_type(NDJSON)
 }
 
 /// A dump as the dialog posts it.

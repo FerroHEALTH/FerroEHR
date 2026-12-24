@@ -7,7 +7,10 @@
 //! extension), each read standing alone.
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{body_string_contains, method, path, query_param};
+use serde_json::{Value, json};
+use wiremock::matchers::{
+    body_string_contains, header, method, path, query_param, query_param_is_missing,
+};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
@@ -212,43 +215,88 @@ async fn the_integrity_page_runs_no_sweep_until_asked() {
         .cookie(SESSION_COOKIE, &session)
         .await;
     page.assert_ok();
-    page.assert_inertia()
-        .component("Server/Integrity")
-        .equals("report", None::<u8>);
+    page.assert_inertia().component("Server/Integrity");
+}
+
+/// Posts a sweep over `ehr` to the viewer, for which the CDR answers `answer`,
+/// and returns the lines the viewer answers.
+async fn swept(ehr: &str, answer: ResponseTemplate) -> Vec<Value> {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let asked = Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/integrity/verify"))
+        .and(header("accept", "application/x-ndjson"));
+    let asked = if ehr.is_empty() {
+        asked.and(query_param_is_missing("ehr_id"))
+    } else {
+        asked.and(query_param("ehr_id", ehr))
+    };
+    asked
+        .respond_with(answer)
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let answer = viewer
+        .app
+        .post("/server/integrity")
+        .json(&json!({ "ehr": ehr }))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    answer.assert_ok();
+    answer
+        .text()
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("every line is one JSON object"))
+        .collect()
+}
+
+/// A stream of the CDR: `lines`, one JSON object each.
+fn stream(lines: &[Value]) -> ResponseTemplate {
+    let body: String = lines.iter().map(|line| format!("{line}\n")).collect();
+    ResponseTemplate::new(200).set_body_raw(body, "application/x-ndjson")
 }
 
 #[tokio::test]
 async fn a_sweep_over_one_ehr_names_each_mismatch() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/integrity/verify"))
-        .and(query_param(
-            "ehr_id",
-            "7d2f9a1c-0b1e-4c2d-9f3a-5e6b7c8d9e0f",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            fixture("integrity-verify.json").expect("a fixture"),
-            "application/json",
-        ))
-        .expect(1)
-        .mount(&viewer.cdr)
-        .await;
-    let page = viewer
-        .app
-        .post("/server/integrity")
-        .header("referer", "http://localhost/server/integrity")
-        .form(std::collections::BTreeMap::from([(
-            "ehr",
-            "7d2f9a1c-0b1e-4c2d-9f3a-5e6b7c8d9e0f",
-        )]))
-        .cookie(SESSION_COOKIE, &session)
-        .await;
-    page.assert_ok();
-    page.assert_inertia()
-        .equals("report.value.checked", 1_203_962)
-        .equals("report.value.mismatchCount", 1)
-        .equals("report.value.mismatches.0.defect", "content_differs");
+    let object = "8849182c-82ad-4088-a07f-48ead4180515";
+    let steps = swept(
+        "7d2f9a1c-0b1e-4c2d-9f3a-5e6b7c8d9e0f",
+        stream(&[
+            json!({"type": "mismatch", "vo_id": object, "sys_version": 2,
+                   "kind": "COMPOSITION", "defect": "content_differs"}),
+            json!({"type": "progress", "versions_checked": 500, "versions_with_body": 498,
+                   "versions_without_body": 2, "mismatch_count": 1}),
+            json!({"type": "summary", "versions_checked": 1_203_962, "versions_with_body": 1_203_960,
+                   "versions_without_body": 2, "mismatch_count": 1, "elapsed_ms": 2_460_000}),
+        ]),
+    )
+    .await;
+    assert_eq!(
+        steps,
+        [
+            json!({"state": "mismatch", "found": {
+                "object": object, "version": 2, "kind": "COMPOSITION", "defect": "content_differs"}}),
+            json!({"state": "running", "checked": 500, "mismatchCount": 1}),
+            json!({"state": "read", "value": {
+                "checked": 1_203_962, "withBody": 1_203_960, "mismatchCount": 1, "elapsedMs": 2_460_000}}),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_sweep_without_its_last_line_is_stopped_and_no_pass() {
+    let progress = json!({"type": "progress", "versions_checked": 500, "versions_with_body": 500,
+                          "versions_without_body": 0, "mismatch_count": 0});
+    let error = json!({"type": "error", "message": "the sweep failed before it completed"});
+    for lines in [vec![progress.clone()], vec![progress, error]] {
+        assert_eq!(
+            swept("", stream(&lines)).await,
+            [
+                json!({"state": "running", "checked": 500, "mismatchCount": 0}),
+                json!({"state": "stopped"}),
+            ]
+        );
+    }
 }
 
 #[tokio::test]
@@ -267,24 +315,10 @@ async fn a_sweep_scope_that_is_not_an_ehr_id_is_refused() {
 
 #[tokio::test]
 async fn a_sweep_the_cdr_refuses_is_drawn_as_its_refusal() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/integrity/verify"))
-        .respond_with(ResponseTemplate::new(404))
-        .mount(&viewer.cdr)
-        .await;
-    let page = viewer
-        .app
-        .post("/server/integrity")
-        .header("referer", "http://localhost/server/integrity")
-        .form(std::collections::BTreeMap::from([("ehr", "")]))
-        .cookie(SESSION_COOKIE, &session)
-        .await;
-    page.assert_ok();
-    page.assert_inertia()
-        .equals("report.state", "failed")
-        .equals("report.failure.status", 404);
+    assert_eq!(
+        swept("", ResponseTemplate::new(404)).await,
+        [json!({"state": "failed", "failure": {"kind": "refused", "status": 404}})]
+    );
 }
 
 #[tokio::test]

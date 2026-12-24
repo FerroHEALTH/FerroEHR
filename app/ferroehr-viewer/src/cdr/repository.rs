@@ -8,18 +8,17 @@
 //! and `POST admin/party/binding-key`. No ITS-REST operation governs them:
 //! the CDR's served OpenAPI document describes each.
 //!
-//! A dump and a load are asked for as `application/x-ndjson`: the CDR answers
-//! at once, says every two seconds how far it is, and ends with a line that
-//! says how the work ended. So neither has a limit but the silence of the
-//! CDR, which is `cdr.timeout`.
+//! A dump and a load are read as they run ([`crate::cdr::work`]): the CDR says
+//! every two seconds how far it is.
 
 use ferrohealth_secret::secret::Secret;
-use http::{HeaderMap, Method, StatusCode, header};
+use http::{Method, StatusCode};
 use laravel::prelude::Enum;
-use openehr_its::rest::client::{ClientError, ErrorBody, Request, TransportError};
+use openehr_its::rest::client::{ClientError, Request};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::cdr::work::{Stepped, Work};
 use crate::cdr::{Cdr, CdrError, Credential, Failure, FailureKind};
 
 /// How a dump writes the content of each version.
@@ -89,9 +88,6 @@ pub struct Failed {
     pub error: Option<String>,
 }
 
-/// The media type of an answer of one JSON object a line.
-pub const NDJSON: &str = "application/x-ndjson";
-
 /// One line of a dump or a load the CDR streams, as its served `OpenAPI`
 /// document describes it.
 #[derive(Deserialize)]
@@ -139,110 +135,41 @@ pub enum Step {
     },
 }
 
-impl Step {
-    /// The step of an answer that ended without saying how the work did.
-    const fn failed(kind: FailureKind) -> Self {
-        Self::Failed {
-            failure: Failure { kind, status: None },
-        }
-    }
-}
-
-/// A dump or a load at work, read line by line.
-pub struct Work {
-    answer: reqwest::Response,
-    /// What arrived after the last whole line.
-    held: Vec<u8>,
-    ended: bool,
-}
-
-impl std::fmt::Debug for Work {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Work")
-            .field("ended", &self.ended)
-            .finish_non_exhaustive()
-    }
-}
-
-impl Work {
-    /// The next step, and `None` after the one that ended the work. An
-    /// answer that ends or breaks before the CDR said how the work ended is
-    /// [`FailureKind::Unreachable`], never a success.
-    pub async fn next(&mut self) -> Option<Step> {
-        if self.ended {
-            return None;
-        }
-        loop {
-            if let Some(end) = self.held.iter().position(|byte| *byte == b'\n') {
-                let line: Vec<u8> = self.held.drain(..=end).collect();
-                return Some(self.step(&line));
-            }
-            match self.answer.chunk().await {
-                Ok(Some(chunk)) => self.held.extend_from_slice(&chunk),
-                Ok(None) => {
-                    tracing::warn!("the CDR's answer ended before its last line");
-                    break;
-                }
-                Err(error) => {
-                    tracing::warn!(error = %error.without_url(), "the CDR's answer broke off");
-                    break;
-                }
-            }
-        }
-        self.ended = true;
-        Some(Step::failed(FailureKind::Unreachable))
-    }
-
-    /// The step `line` says; any but a progress line ends the work.
-    fn step(&mut self, line: &[u8]) -> Step {
-        let said = serde_json::from_slice::<Line>(line);
-        self.ended = !matches!(said, Ok(Line::Progress { .. }));
-        match said {
-            Ok(Line::Progress {
+impl Stepped for Step {
+    fn read(line: &[u8]) -> Result<Self, serde_json::Error> {
+        Ok(match serde_json::from_slice(line)? {
+            Line::Progress {
                 ehrs,
                 ehrs_total,
                 parties,
-            }) => Step::Running {
+            } => Self::Running {
                 ehrs,
                 ehrs_total,
                 parties,
             },
-            Ok(Line::Summary { reports }) => Step::Read { value: reports },
-            Ok(Line::Error { status }) => {
+            Line::Summary { reports } => Self::Read { value: reports },
+            Line::Error { status } => {
                 tracing::warn!(status, "the CDR stopped a dump or a load before its end");
-                Step::Failed {
+                Self::Failed {
                     failure: Failure {
                         kind: FailureKind::Refused,
                         status: Some(status),
                     },
                 }
             }
-            Err(error) => {
-                // NOTE: a line may name an EHR, so the log says where it does not read, not what it holds.
-                tracing::warn!(
-                    line = error.line(),
-                    column = error.column(),
-                    "a line of the CDR's answer does not read"
-                );
-                Step::failed(FailureKind::Unreadable)
-            }
-        }
+        })
     }
-}
 
-/// The error of a call `path` that did not complete.
-fn unsent(path: &str, source: reqwest::Error) -> CdrError {
-    let source = Box::new(source.without_url());
-    CdrError::Call {
-        source: ClientError::Transport {
-            method: Method::POST,
-            path: path.to_owned(),
-            source: if source.is_timeout() {
-                TransportError::Timeout { source }
-            } else {
-                TransportError::Send { source }
-            },
-        },
+    fn goes_on(&self) -> bool {
+        matches!(self, Self::Running { .. })
+    }
+
+    fn refused(failure: Failure) -> Self {
+        Self::Failed { failure }
+    }
+
+    fn cut_off(failure: Failure) -> Self {
+        Self::Failed { failure }
     }
 }
 
@@ -272,57 +199,16 @@ impl Cdr {
         &self,
         credential: &Credential,
         transfer: &Transfer,
-    ) -> Result<Work, CdrError> {
+    ) -> Result<Work<Step>, CdrError> {
         let path = match transfer {
             Transfer::Dump(_) => "/admin/dump",
             Transfer::Load { .. } => "/admin/load",
         };
-        let called = |source: ClientError| CdrError::Call { source };
         let mut request = Request::new(Method::POST, path.to_owned());
-        request.json_body(transfer, None).map_err(called)?;
-        request.header("accept", NDJSON).map_err(called)?;
-        self.declare(&mut request, credential).await?;
-        let authorization = credential.credentials().header_value().map_err(|source| {
-            called(ClientError::InvalidCredentials {
-                method: Method::POST,
-                path: path.to_owned(),
-                source,
-            })
-        })?;
-        let base = self.extensions.as_str().trim_end_matches('/');
-        self.tls.clear(&self.root).await;
-        let answer = self
-            .streaming
-            .post(format!("{base}{path}"))
-            .headers(HeaderMap::clone(request.headers()))
-            .header(header::AUTHORIZATION, authorization)
-            .body(request.body().unwrap_or_default().to_vec())
-            .send()
-            .await
-            .map_err(|source| unsent(path, source))?;
-        let status = answer.status();
-        if status != StatusCode::OK {
-            let body = answer
-                .bytes()
-                .await
-                .map_err(|source| unsent(path, source))?;
-            return Err(CdrError::Status {
-                status,
-                body: ErrorBody::from_bytes(body),
-            });
-        }
-        if answer
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .is_none_or(|media| !media.as_bytes().starts_with(NDJSON.as_bytes()))
-        {
-            return Err(CdrError::Shape);
-        }
-        Ok(Work {
-            answer,
-            held: Vec::new(),
-            ended: false,
-        })
+        request
+            .json_body(transfer, None)
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        self.begin(credential, request).await
     }
 
     /// Gives the person `party` the binding key `id` of `issuer`, by which a

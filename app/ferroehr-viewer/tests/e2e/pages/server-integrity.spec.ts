@@ -12,3 +12,23 @@ test('the integrity check names each version whose copies disagree', async ({ pa
     await expect(page.getByText('content_differs')).toBeVisible();
     await capture(page, 'server-integrity');
 });
+
+test('a check says how far it is, and that it stopped when its answer is cut off', async ({ page, request }, info) => {
+    const digits = [...info.testId].map((c) => (c.codePointAt(0) ?? 0).toString(16)).join('');
+    const ehr = `00000000-0000-4000-8000-${`${digits}${String(info.retry)}`.padStart(12, '0').slice(-12)}`;
+    await page.goto('/server/integrity');
+    await page.getByLabel('One EHR').click();
+    await page.getByLabel('EHR id').fill(ehr);
+    await page.getByRole('button', { name: 'Verify now' }).click();
+    await expect(page.getByText('Checking', { exact: true })).toBeVisible();
+    await expect(page.getByText('48,500')).toBeVisible();
+    await capture(page, 'server-integrity-at-work');
+    const cut = await request.post('http://127.0.0.1:18080/stub/integrity/cut', {
+        headers: { 'content-type': 'text/plain' },
+        data: ehr,
+    });
+    expect(cut.status()).toBe(204);
+    await expect(page.getByText('Stopped', { exact: true })).toBeVisible();
+    await expect(page.getByText('Passed', { exact: true })).toBeHidden();
+    await capture(page, 'server-integrity-stopped');
+});

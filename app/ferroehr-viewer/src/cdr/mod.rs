@@ -56,6 +56,7 @@ pub mod template_compositions;
 pub mod templates;
 pub mod terminology;
 pub mod units;
+pub mod work;
 
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;

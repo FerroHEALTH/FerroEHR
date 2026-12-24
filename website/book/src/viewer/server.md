@@ -85,8 +85,12 @@ them, with your reason.
 The integrity page at `/server/integrity` runs the CDR's storage sweep
 (`POST /admin/integrity/verify`) when you choose Verify now, over every stored
 version or one EHR's. The sweep compares each version's stored body with the
-rows the query engine reads, and the page shows the result, the counts, the
-time it took and each version whose two copies disagree.
+rows the query engine reads, and the page shows how far it is, each version
+whose two copies disagree as it is found, and at the end the result, the counts
+and the time it took. The check takes as long as it needs; no request limit ends
+it. When you leave the page the check stops. A check that stops before its end
+is shown as **Stopped**: it says nothing of the versions it did not reach, so run
+it again.
 
 ## API and SMART
 
