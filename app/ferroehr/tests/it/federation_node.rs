@@ -166,7 +166,10 @@ async fn a_moved_ehr_keeps_every_object_version_id_and_creating_system_id() {
         .import_ehr(Some(local), extract)
         .await
         .expect("import on B");
-    assert_eq!(landed, local, "B holds the record under the id B chose");
+    assert_eq!(
+        landed.ehr_id, local,
+        "B holds the record under the id B chose"
+    );
 
     let on_b = export_all(&node_b, local).await;
     let received = version_uids(&on_b);
