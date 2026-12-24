@@ -611,7 +611,7 @@ async fn a_duplicate_identity_pair_in_one_tag_list_is_refused() {
 }
 
 /// `return=representation` carries the version the write committed, the one its
-/// `ETag` names (ITS-REST overview `Requests_and_responses.md` §"ETag and
+/// `ETag` names (ITS-REST overview `Requests_and_responses.md` §"`ETag` and
 /// Last-Modified"), when another write lands before the answer is read.
 ///
 /// The first write commits and waits on the item tags its header asks for, so

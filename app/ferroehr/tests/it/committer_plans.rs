@@ -88,7 +88,7 @@ async fn the_versions_of_a_few_committers_are_reached_through_them() {
 
 /// A range of commit times over the audits, as the admin statistics read it,
 /// is served by the index that leads with the shared part, by a skip scan
-/// over the parts (PostgreSQL 18, "Multicolumn Indexes").
+/// over the parts (`PostgreSQL` 18, "Multicolumn Indexes").
 #[tokio::test]
 async fn a_range_of_commit_times_reads_the_index_of_the_shared_parts() {
     let db = testkit::db().await.expect("testkit database");

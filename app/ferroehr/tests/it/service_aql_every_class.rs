@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A `VERSION` with no class below it, executed against a real PostgreSQL 19
+//! A `VERSION` with no class below it, executed against a real `PostgreSQL` 19
 //! (shared testkit harness, #8126).
 //!
 //! AQL's grammar leaves the containment of a class expression optional
