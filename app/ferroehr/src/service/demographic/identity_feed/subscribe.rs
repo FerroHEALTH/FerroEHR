@@ -280,6 +280,7 @@ impl FerroEhrService {
                 subscription.timeout,
             )
             .await;
+        // NOTE: our own design (#5762), the PMIR subscription, which runs in the background.
         tx.commit().await?;
         switched?;
         tracing::warn!("the PMIR subscription was in error and is switched on again");
