@@ -161,12 +161,13 @@ export default function RecordSummary({
         return count === 0 ? null : counted(locale, count, t.others, number(count));
     };
     const unnamed = summary.unnamedSteps;
-    // A count stands on the link only when the list was read whole.
+    // A count stands only when the list was read whole, which none of an archived record is.
+    const whole = (cut: boolean) => !cut && record.archivedAt === null;
     const total = (part: Part<unknown[]>, cut: boolean, words: string) =>
-        part.state === 'read' && !cut ? fill(words, { count: number(part.value.length) }) : null;
+        part.state === 'read' && whole(cut) ? fill(words, { count: number(part.value.length) }) : null;
     const said = (parts: (string | null)[]) => parts.filter((part) => part !== null).join(' · ') || undefined;
     const problemLine = said([
-        problemRows.length > 0 && !summary.cut.problems
+        problemRows.length > 0 && whole(summary.cut.problems)
             ? fill(t.problemsLine, {
                   active: number(activeProblems),
                   resolved: number(own(problemRows).length - activeProblems),
@@ -176,7 +177,7 @@ export default function RecordSummary({
     ]);
     const { noDirections, states, unnamedSteps } = useViewerMessages().medication;
     const orderLine = said([
-        orderRows.length > 0 && !summary.cut.medication
+        orderRows.length > 0 && whole(summary.cut.medication)
             ? fill(t.medicationLine, { active: number(activeOrders) })
             : null,
         others(orderRows),

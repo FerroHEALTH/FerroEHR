@@ -251,14 +251,14 @@ pub fn header(head: Head) -> laravel::Result<Header> {
 /// the patient list leaves out, as it does a record under a restriction of
 /// processing (GDPR Art. 18).
 ///
-/// `held` says that the CDR answered the page's own read of the EHR, which it
+/// `answered` says that the CDR answered the page's own read of the EHR, which it
 /// answers an administrator alone.
 ///
 /// # Errors
 /// Fails with a `404` when the CDR holds no such EHR.
-pub fn header_beside(head: Head, held: bool) -> laravel::Result<Option<Header>> {
+pub fn header_beside(head: Head, answered: bool) -> laravel::Result<Option<Header>> {
     match head.row {
-        Ok(None) if held => Ok(None),
+        Ok(None) if answered => Ok(None),
         _ => header(head).map(Some),
     }
 }

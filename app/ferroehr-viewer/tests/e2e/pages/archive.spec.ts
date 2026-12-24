@@ -27,6 +27,7 @@ test('no page of an archived record says that the CDR returned nothing', async (
         await expect(page.getByText(/^This record is archived since /)).toBeVisible();
         await expect(page.getByText('This record is archived. Its content is not shown.').first()).toBeVisible();
         await expect(page.getByText(/The CDR returned no/)).toHaveCount(0);
+        await expect(page.getByText('All 0', { exact: true })).toHaveCount(0);
         if (list === '') await capture(page, 'archived-record');
     }
 });
