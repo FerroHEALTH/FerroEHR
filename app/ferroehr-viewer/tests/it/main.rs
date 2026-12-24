@@ -46,6 +46,8 @@ mod care_add;
 #[cfg(test)]
 mod care_one;
 #[cfg(test)]
+mod client_address;
+#[cfg(test)]
 mod cohort;
 #[cfg(test)]
 mod compose;
@@ -76,6 +78,8 @@ mod identity;
 mod justified;
 #[cfg(test)]
 mod launch;
+#[cfg(test)]
+mod log;
 #[cfg(test)]
 mod lost_answer;
 #[cfg(test)]

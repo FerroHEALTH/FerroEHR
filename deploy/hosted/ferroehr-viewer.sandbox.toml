@@ -8,15 +8,23 @@
 # public REST base alone, so what it shows is what the public API serves, and
 # a visitor signs in with the demo account the API takes (ferroehr / ferroehr).
 
+[server]
+# Caddy, at its fixed address on the compose file's `front` network. Without it
+# the viewer takes every request for plain http, and a refused form does not go
+# back to its page.
+trusted_proxies = ["10.213.0.2"]
+
 [site]
 organisation = "FerroEHR sandbox"
 time_zone = "Europe/Amsterdam"
 territory = "NL"
 
 [cdr]
-# The public product root: the viewer calls the same origin a visitor's own
-# tooling calls, never a private channel.
-base_url = "https://sandbox.ferroehr.eu/ferroehr/rest/"
+# The CDR on the compose file's `front` network. The viewer calls it directly,
+# because Caddy would replace the visitor's address the viewer names. The API
+# is the one a visitor's own tooling calls, at the public address below.
+base_url = "http://ferroehr-front:8080/ferroehr/rest/"
+public_base_url = "https://sandbox.ferroehr.eu/ferroehr/rest/"
 
 [sign_in]
 # The CDR account form, checked by the CDR with HTTP Basic.

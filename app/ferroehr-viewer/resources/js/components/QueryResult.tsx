@@ -7,7 +7,6 @@ import {
     Button,
     Card,
     CardContent,
-    ChartCard,
     SegmentedChoice,
     Table,
     TableBody,
@@ -21,6 +20,7 @@ import {
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { MeasuredChart } from '@/components/MeasuredChart';
 import { ExportResult } from '@/components/ExportResult';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordedTime } from '@/components/RecordedTime';
@@ -93,7 +93,6 @@ export function QueryResult({
     const t = useViewerMessages().query;
     const locale = useLocale();
     const { number } = useFormat();
-    const { dayMonth, written } = useRecorded();
     const [view, setView] = useState('table');
     const ran = run?.state === 'read' ? run.value : null;
     const named = patients?.state === 'read' ? patients.value : [];
@@ -106,22 +105,19 @@ export function QueryResult({
     else if (run.value.rows.length === 0) body = <p className="text-muted-foreground text-sm">{t.noRows}</p>;
     else if (chart && view === 'chart')
         body = (
-            <ChartCard
+            <MeasuredChart
                 title={t.results}
                 data={chart.points}
                 xKey={chart.x}
                 series={chart.series.map((key) => ({ key, label: key }))}
                 summary={[
                     fill(t.chartSummary, { rows: number(chart.points.length), x: chart.x }),
-                    chart.bounded > 0 ? counted(locale, chart.bounded, t.chartBounded, number(chart.bounded)) : '',
+                    chart.summed > 0 ? counted(locale, chart.summed, t.chartSummed, number(chart.summed)) : '',
                     chart.unplaced > 0 ? counted(locale, chart.unplaced, t.chartUnplaced, number(chart.unplaced)) : '',
                 ]
                     .filter(Boolean)
                     .join(' ')}
-                timeAxis={{
-                    tick: (at) => dayMonth(chart.recorded.get(at) ?? at),
-                    point: (at) => written(chart.recorded.get(at) ?? at),
-                }}
+                recorded={chart.recorded}
             />
         );
     else

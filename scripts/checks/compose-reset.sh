@@ -92,6 +92,18 @@ stack_of() {
       echo -f
       echo docker-compose.ferrosmart.yml
       ;;
+    docker-compose.caddy.yml)
+      # The viewer joins the issuer's network namespace and always runs.
+      echo ferroehr-viewer
+      echo -p
+      echo ferroehr
+      echo --project-directory
+      echo "$ROOT"
+      echo -f
+      echo docker-compose.yml
+      echo -f
+      echo docker-compose.caddy.yml
+      ;;
     *) return 1 ;;
   esac
 }

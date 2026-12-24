@@ -77,14 +77,17 @@ reimport your data into it.
 
 The viewer of v6 is a new application with a configuration of its own
 ([Configuration](viewer/index.md#configuration)). It refuses a file that holds a
-key it does not know, so remove `server.tls`, the rest of `[server]` and
-`[telemetry]` from a 5.x file, or the viewer does not start.
+key it does not know, so remove `server.tls`, every other key of `[server]` but
+`trusted_proxies`, and `[telemetry]` from a 5.x file, or the viewer does not
+start.
 
 The viewer no longer ends TLS itself, asks for no client certificate and has no
 `[telemetry]` section, which the viewer of 5.7.0 had (#8108):
 
 - Put a proxy in front of the viewer that ends TLS and, where you need it, asks
-  for the client certificate.
+  for the client certificate, and name it in `[server] trusted_proxies`. For
+  Docker the release ships one, the Caddy overlay ([Serve the viewer over
+  HTTPS](installation/https-proxy.md)).
 - Protect the hop from the proxy to the viewer. It is plain HTTP and carries the
   session cookie and what the pages show, so run the two on one host or on a
   network that encrypts, such as a service mesh.

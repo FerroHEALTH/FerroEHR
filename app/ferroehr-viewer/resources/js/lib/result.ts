@@ -9,9 +9,9 @@ import type { StoredRan } from '@/types/view';
 
 /**
  * The chart of a result over time: up to five numeric columns against the column `x` of times, oldest
- * first; the recorded time of each point by its place, and how many rows have none. It leaves out a
- * value for the bound its `_bound` column holds or for what an interval made of it, such as a mean,
- * by its `_function` column, and says how many.
+ * first; the recorded time of each point by its place, and how many rows have none. A value's
+ * bound and unit stand in its point under the names of their `_bound` and `_unit` columns. What an
+ * interval made of a value, such as a mean, is left out by its `_function` column, and counted.
  */
 export type ResultChart = {
     x: string;
@@ -19,7 +19,7 @@ export type ResultChart = {
     points: ChartPoint[];
     recorded: ReadonlyMap<string, string>;
     unplaced: number;
-    bounded: number;
+    summed: number;
 };
 
 /**
@@ -61,9 +61,8 @@ export function chartOf(ran: StoredRan): ResultChart | null {
         for (let index = 2; taken.has(key); index++) key = `${name} (${String(index)})`;
         keys.set(column, key);
     }
-    const measured = (row: readonly unknown[], name: string) =>
-        (row[ran.columns.indexOf(name + BOUND)] ?? '=') === '=' &&
-        (row[ran.columns.indexOf(name + FUNCTION)] ?? 'actual') === 'actual';
+    const beside = (row: readonly unknown[], name: string) => row[ran.columns.indexOf(name)] ?? null;
+    const actual = (row: readonly unknown[], name: string) => (beside(row, name + FUNCTION) ?? 'actual') === 'actual';
     const days = every(at, (value) => isDay(String(value)));
     const placed = ran.rows.flatMap((row) => {
         const text = String(row[at]);
@@ -74,20 +73,28 @@ export function chartOf(ran: StoredRan): ResultChart | null {
     if (placed.length < 2) return null;
     placed.sort((a, b) => a.place - b.place);
     const recorded = new Map<string, string>();
-    let bounded = 0;
+    let summed = 0;
     const drawn = placed.map(({ place, text, row }) => {
         const when = new Date(place).toISOString();
         recorded.set(when, text);
         const point: ChartPoint = { [x]: when };
         for (const { name, column } of numeric) {
             if (row[column] === null) continue;
-            if (measured(row, name)) point[keys.get(column) ?? name] = row[column] as number;
-            else bounded += 1;
+            if (!actual(row, name)) {
+                summed += 1;
+                continue;
+            }
+            const key = keys.get(column) ?? name;
+            point[key] = row[column] as number;
+            for (const part of [BOUND, UNIT]) {
+                const text = beside(row, name + part);
+                if (typeof text === 'string') point[key + part] = text;
+            }
         }
         return point;
     });
     // A row without a value to draw would break the line, and leave a value between two of them unseen.
     const points = drawn.filter((point) => Object.keys(point).length > 1);
     if (points.length < 2) return null;
-    return { x, series: [...keys.values()], points, recorded, unplaced: ran.rows.length - placed.length, bounded };
+    return { x, series: [...keys.values()], points, recorded, unplaced: ran.rows.length - placed.length, summed };
 }

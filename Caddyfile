@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+#
+# The proxy of docker-compose.caddy.yml. It ends TLS for the viewer and, below
+# /ferroehr, for the CDR's API. A public host name gets its certificate from an
+# ACME CA; localhost gets one from Caddy's own CA.
+{
+	admin off
+	persist_config off
+	skip_install_trust
+	# There is no access log, and Caddy's own log leaves out the lines of a
+	# failed request: they name its address, which can name a record.
+	log default {
+		exclude http.log http.handlers
+	}
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$FERROEHR_HOST:localhost} {
+	encode zstd gzip
+	header -Server
+	# A browser applies this to every port of a host, so localhost gets none.
+	@public not host localhost
+	header @public Strict-Transport-Security "max-age=31536000"
+
+	# reverse_proxy replaces the X-Forwarded-* headers a client sends with its
+	# own, and both servers believe them from 127.0.0.1 alone. The health and
+	# management surfaces have no route here.
+	@cdr path /ferroehr/* /.well-known/*
+	handle @cdr {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}

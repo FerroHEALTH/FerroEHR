@@ -89,8 +89,8 @@ COPY --chown=0:0 --chmod=0555 --from=bundle /viewer/public /app/public
 COPY --chown=0:0 --chmod=0555 --from=bundle /viewer/resources/views /app/resources/views
 # Laravel for Rust listens on loopback by default, so the image listens on
 # every interface on the documented port. The viewer's own settings are
-# FERROEHR_VIEWER__<SECTION>__<KEY>.
-ENV APP_ENV=production APP_DEBUG=false SERVER_HOST=0.0.0.0 SERVER_PORT=3000
+# FERROEHR_VIEWER__<SECTION>__<KEY>. LOG_FORMAT=json writes one object per line.
+ENV APP_ENV=production APP_DEBUG=false LOG_FORMAT=json SERVER_HOST=0.0.0.0 SERVER_PORT=3000
 EXPOSE 3000
 # Shell-less image: the healthcheck is the binary's own subcommand, which asks
 # its own GET /up over loopback and exits 0 on 200, 1 otherwise.

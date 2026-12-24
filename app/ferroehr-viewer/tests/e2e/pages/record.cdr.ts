@@ -31,7 +31,14 @@ function manyProblems(): Problems {
     return { ...list, rows };
 }
 
-/** The results of a record: the fixture's, with one below its limit of detection and one that is a text. */
+/** An invented analyte with a name longer than its column. */
+const LONG_ANALYTE =
+    'Extended-spectrum beta-lactamase producing Escherichia coli and Klebsiella pneumoniae by nucleic acid amplification';
+
+/**
+ * The results of a record: the fixture's, and one of each kind a page writes in its own way: below the
+ * limit of detection, a text, a code's name, a small number, a stated precision and a long name.
+ */
 function results(): { columns: unknown[]; rows: unknown[][] } {
     const list = read<{ columns: unknown[]; rows: unknown[][] }>('record-results.json');
     const [uid] = list.rows[0] ?? [];
@@ -77,7 +84,40 @@ function results(): { columns: unknown[]; rows: unknown[][] } {
         ferritin(39, '2026-05'),
         ferritin(35, 'before the summer'),
     ];
-    return { ...list, rows: [...list.rows, troponin, influenza, ...times] };
+    // Beyond the laboratory stand the bound, the text, a symbol, a proportion, a null flavour and the precision.
+    const measured = (precision: number) => [null, null, null, null, null, null, null, precision];
+    const bare = [null, null, null, null, null];
+    const potassium = (value: number, time: string, precision: number) => [
+        uid,
+        self,
+        'Blood tests',
+        'Potassium',
+        value,
+        'mmol/L',
+        null,
+        3.5,
+        5.1,
+        '3.5 to 5.1 mmol/L',
+        time,
+        'City Lab',
+        ...measured(precision),
+    ];
+    const extra = [
+        potassium(4, '2026-12-17T22:00:00Z', 1),
+        [uid, self, 'Blood tests', 'Blood group', null, ...bare, ...at, null, 'Example'],
+        [uid, self, 'Blood tests', 'Thyrotropin', 0.0004, 'mIU/L', 'LL', 0.4, 4, '0.4 to 4 mIU/L', ...at],
+        [uid, self, 'Swab', LONG_ANALYTE, null, ...bare, ...at, null, 'Not detected'],
+    ];
+    // The oldest C-reactive protein, three weeks before the others, was below what the test measures.
+    const listed = list.rows.map((row) =>
+        row[3] === 'C-reactive protein' && String(row[10]).startsWith('2026-11-27')
+            ? [...row.slice(0, 4), 5, ...row.slice(5), '<']
+            : row,
+    );
+    // The query answers the newest first; the column at index 10 holds the time.
+    const time = (row: unknown[]) => Date.parse(String(row[10]));
+    const dated = [...listed, troponin, influenza, ...extra].sort((a, b) => time(b) - time(a));
+    return { ...list, rows: [...dated, ...times] };
 }
 
 /** Rows of a record's list, and the answers that hold them. */

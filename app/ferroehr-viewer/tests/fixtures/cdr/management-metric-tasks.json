@@ -1,0 +1,6 @@
+{
+  "name": "tokio_alive_tasks",
+  "metric_type": "gauge",
+  "help": "Tokio alive tasks",
+  "measurements": [{ "labels": { "otel_scope_name": "ferroehr" }, "value": 412 }]
+}

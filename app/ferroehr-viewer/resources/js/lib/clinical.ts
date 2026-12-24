@@ -152,3 +152,14 @@ export function writtenAccuracy(recorded: Recorded, write: WriteMagnitude): stri
     if (!recorded.accuracy) return '';
     return ` ± ${write(Number(recorded.accuracy.half), null)}${recorded.accuracy.percent ? ' %' : ''}`;
 }
+
+/**
+ * Which side of the stated magnitude the real value lies, for the mark of a chart: `under` for "<" and
+ * "<=", `over` for ">" and ">=", `about` for "~", and nothing for a measured one (RM 1.2.0
+ * `DV_QUANTIFIED.magnitude_status`, absent means "=").
+ */
+export function boundSide(status: string | null): 'under' | 'over' | 'about' | undefined {
+    if (status === '<' || status === '<=') return 'under';
+    if (status === '>' || status === '>=') return 'over';
+    return status === '~' ? 'about' : undefined;
+}

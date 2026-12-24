@@ -45,13 +45,15 @@ build your own EHR on the CDR.
   grants and versions, and the registers the policy reads.
 - **[Retention](retention.md)**, at `/retention`: the retention register and
   the EHRs due for disposal.
-- **[Server](server.md)**, at `/server`, `/server/health` and
-  `/server/api`, `/server/metrics`, `/server/repository`, `/server/identity`
-  and `/server/integrity`: the CDR's production safeguards, readiness,
-  components, build and licence, each check of its readiness probe, its
-  interfaces and SMART configuration, its traffic and gauges, the repository's identity and
-  contents, the refused patient identity messages with Retry and Settle, and
-  the storage integrity sweep.
+- **[Server](server.md)**, at `/server` and its pages: the CDR's production
+  safeguards, readiness, components, build and licence (`/server`), each
+  check of its readiness probe (`/server/health`), its interfaces and SMART
+  configuration (`/server/api`), its traffic and gauges (`/server/metrics`),
+  what it does now (`/server/activity`), its log filter with Apply and Reset
+  (`/server/logging`), the repository's identity and contents
+  (`/server/repository`), the refused patient identity messages with Retry
+  and Settle (`/server/identity`), the storage integrity sweep
+  (`/server/integrity`) and the configuration it runs with (`/settings`).
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they
@@ -107,6 +109,7 @@ them.
 A management surface that is off, or that refuses your account, leaves the
 count out. A CDR of the `production` profile raises no band. The hosted
 sandbox and the quickstart run as `sandbox`.
+The viewer uses an answer for one minute before it asks again.
 
 ## Running it
 
@@ -247,12 +250,14 @@ secret from that file.
 
 | Key | Default | Meaning |
 |---|---|---|
+| `server.trusted_proxies` | empty | The proxies in front of the viewer, each an address or a CIDR block, whose `X-Forwarded-*` headers are believed. Empty, the headers of every request are ignored, and the viewer takes a request a proxy sent for plain `http` ([Serve the viewer over HTTPS](../installation/https-proxy.md)). |
 | `site.organisation` | empty | The organisation, under the product name in the sidebar. |
 | `site.profile_url` | none | The user's profile page, the user menu's **Profile**. |
 | `site.time_zone` | `UTC` | The IANA time zone dates are shown in for a user who chose none. A zone the time zone database does not hold is a startup error. |
 | `site.territory` | none | The country the site cares in, an ISO 3166-1 alpha-2 code (`NL`), which every composition the viewer writes records as its territory. Without it the viewer writes no composition. A code ISO 3166-1 does not hold is a startup error. |
 | `site.products` | empty | The other FerroHEALTH products the site runs, `{ id, url }` each, for the product switcher. |
 | `cdr.base_url` | `http://127.0.0.1:8080/ferroehr/rest/` | The CDR's product root. The viewer reads ITS-REST under `openehr/v1/` and the status under `status`. A URL with user information is a startup error. |
+| `cdr.public_base_url` | none | The CDR's product root as a browser reaches it. The [Server](server.md) pages link to the CDR below this address alone; without it they show paths and no link. The Helm chart sets it from `config.server.public_base_url`. A URL with user information is a startup error. |
 | `cdr.management_base_url` | `/management/` on the origin of `cdr.base_url` | The CDR's management surface, its base path included. Set it when the CDR serves that surface on its own listener (`management.listen`) or under another path (`management.base_path`). The [Server](server.md) pages read it. A URL with user information is a startup error. |
 | `cdr.timeout` | `20s` | How long one call to the CDR may take. Zero is a startup error, and so is 30 seconds or more: the viewer ends a whole request after 30 seconds. |
 | `cdr.archive_timeout` | `12h` | How long a dump or a load of the repository may take, in place of `cdr.timeout`. The CDR ends either at its own [`server.request_timeout`](../installation/config-server.md), so raise that one as well. Zero is a startup error. |
@@ -270,7 +275,7 @@ Laravel for Rust reads its own variables beside these:
 | `APP_KEY` | `base64:` and 32 random bytes, the key the cookies are sealed with. Required. |
 | `APP_URL` | The address a browser reaches the viewer at. The viewer answers 400 to a request for any host but this one and its subdomains. |
 | `SERVER_HOST`, `SERVER_PORT` | The listener; the image listens on `0.0.0.0:3000`. |
-| `LOG_FORMAT`, `LOG_LEVEL` | `text` or `json`, and the level of the lines on stderr. |
+| `LOG_FORMAT`, `LOG_LEVEL` | `text`, or `json` as the image sets it, and the level of the lines on stdout. One line per request names the method, the route's template, the status, the duration and the request id, never the address. |
 
 ### Commands
 

@@ -4,7 +4,7 @@ paths: ["app/ferroehr-viewer/**"]
 
 # The FerroEHR Viewer's own rules (`app/ferroehr-viewer`)
 
-The viewer is a Laravel for Rust app (`laravel-rust`, pinned `=0.4.0`)
+The viewer is a Laravel for Rust app (`laravel-rust`, pinned `=0.5.0`)
 whose pages are React components that Inertia hands their props, drawn with
 `@ferrohealth/ui`, the family's React library on shadcn
 (FerroHEALTH/FerroUI), pinned exactly in the viewer's `package.json`. No

@@ -11,6 +11,13 @@ const shell: ShellWords = {
         hourAlone: '{hour} uur',
         unreadable: '{text} (geen leesbare datum)',
     },
+    chartPeriod: {
+        names: { 7: '7 dagen', 30: '30 dagen', 90: '90 dagen', 365: '1 jaar', all: 'Alles' },
+        older: {
+            one: '{count} oudere waarde valt buiten deze periode en staat in de tabel.',
+            other: '{count} oudere waarden vallen buiten deze periode en staan in de tabel.',
+        },
+    },
     product: 'FerroEHR Viewer',
     provider: 'FerroSMART',
     signInHint: 'Het klinische dossiersysteem van uw organisatie. Toegang wordt vastgelegd.',
@@ -41,6 +48,12 @@ const shell: ShellWords = {
     foot: {
         line: 'FerroEHR Viewer {version}, gemaakt door {manufacturer}',
         about: 'Over',
+    },
+    managementOff: {
+        title: 'Dit deel van het CDR staat uit',
+        line: 'Het CDR houdt zijn beheeradressen dicht tot de configuratie ze opent. Zet deze regels in ferroehr.toml en herstart het CDR om te zien wat hier ontbreekt:',
+        elsewhere:
+            'Biedt het CDR ze op een eigen adres aan? Zet dat adres dan in de configuratie van de viewer, als management_base_url onder [cdr].',
     },
     sandbox: {
         title: 'Sandbox:',

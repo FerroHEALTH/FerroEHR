@@ -1,0 +1,1 @@
+{ "filter": "info,ferroehr=info,ferroehr::aql=debug,ferroehr_server::http::handlers::openehr::versioned_composition::contribution=trace", "boot_filter": "info,ferroehr=info" }

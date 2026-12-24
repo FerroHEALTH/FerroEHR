@@ -11,6 +11,14 @@ const shell = {
         hourAlone: '{hour} h',
         unreadable: '{text} (not a readable date)',
     },
+    /** The period a chart over time draws (`lib/chart-period.ts`). */
+    chartPeriod: {
+        names: { 7: '7 days', 30: '30 days', 90: '90 days', 365: '1 year', all: 'All' },
+        older: {
+            one: '{count} older value is not in this period; the table has it.',
+            other: '{count} older values are not in this period; the table has them.',
+        },
+    },
     product: 'FerroEHR Viewer',
     provider: 'FerroSMART',
     signInHint: 'The clinical data repository of your organisation. Access is logged.',
@@ -41,6 +49,12 @@ const shell = {
     foot: {
         line: 'FerroEHR Viewer {version}, made by {manufacturer}',
         about: 'About',
+    },
+    managementOff: {
+        title: 'This part of the CDR is switched off',
+        line: 'The CDR leaves its management endpoints closed until its configuration opens them. To see what is missing here, add these lines to ferroehr.toml and restart the CDR:',
+        elsewhere:
+            "If the CDR serves them at an address of their own, name that address in the viewer's configuration, as management_base_url under [cdr].",
     },
     sandbox: {
         title: 'Sandbox:',

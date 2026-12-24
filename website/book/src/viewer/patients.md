@@ -342,8 +342,8 @@ the record's laboratory results
 (`openEHR-EHR-CLUSTER.laboratory_test_analyte.v1` inside
 `openEHR-EHR-OBSERVATION.laboratory_test_result.v1`), newest first, with one
 AQL query. The analytes are listed with their latest value and flag; pick one
-to see its results over time, each at its own moment, with the normal range as
-a band (a dashed line where it has one limit), and a table of each result with its time, value, flag and
+to see its results over time, each a mark at its own moment, with the normal range as
+a band between its two limits (a dashed line where it has one), and a table of each result with its time, value, flag and
 receiving laboratory. Units are written by their UCUM print symbol, as on the
 Summary. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
@@ -352,10 +352,18 @@ composition that holds it.
 
 A result with a bound shows it, such as "< 5 ng/L", and is flagged from the
 normal range only when every value it can be lies outside it. The chart joins
-measured values of one unit, so a bounded result or a mean over an interval
-stands in the table only,
-and the line under the chart counts what it leaves out. A result that is a text, a coded text, an
-ordinal or a proportion shows as that, and an absent one with the reason the
+values of one unit. A bounded result has an open mark with a stroke towards the
+side the real value lies on, and dashed lines to its neighbours
+(RM 1.2.0 `DV_QUANTIFIED.magnitude_status`). A mean over an interval stands in
+the table only, and the line under the chart counts what it leaves out.
+
+The chart opens on the shortest period that holds the five latest results: 7,
+30 or 90 days or a year, counted back from the newest, or all of them. The line
+under it says how many older results lie outside that period, and the table
+lists every result. No specification governs this: our own design, so that a
+result of weeks ago does not press the latest ones together.
+
+A result that is a text, a coded text, an ordinal or a proportion shows as that, and an absent one with the reason the
 laboratory gave. A value the tab cannot write reads "In the composition".
 
 ![A record's laboratory results, with C-reactive protein over time against its reference range](img/record-results.png)
@@ -768,7 +776,7 @@ CDR's admin role and changes nothing on a record that is not archived.
 ## Access log
 
 The **Access log** tab at `/patients/{ehr_id}/access-log` lists who accessed
-the record in the last 30 days, newest first, as the CDR recorded it: when,
+the record, newest first, as the CDR recorded it: when,
 the accessor with their kind, roles and organisation, the action, what the
 access reached and its outcome, marked **Justified** or **Emergency** when it
 stood on an access justification or emergency access. Narrow the list by
@@ -785,8 +793,20 @@ The log is the draft access log package's resource
 (`GET /ehr/{ehr_id}/access_log` and `.../access_log/{uid}` below
 `extensions/v1`, `docs/specifications/access-log`). The CDR serves it to the
 person, their representative and a reviewer, and records each read of it in the log
-itself, so opening this page is logged. A window with more than 1000
-entries lists the newest 1000 and says so.
+itself, so opening this page is logged.
+
+The tab opens on the last 30 days. **Period** offers the last 90 days, the last
+year and everything the CDR holds, and **Own period** any two days, whole days
+in the site's time zone. A person has the right to know who accessed their data
+for at least three years after each access (Regulation (EU) 2025/327, EHDS,
+Art. 9). The address holds the period and no name.
+
+The CDR answers at most 1000 accesses at once and no total. A longer period
+comes in parts of 1000, with **Older accesses** and **Newer accesses** between
+them; the page says which part it shows and whether older ones can follow. Every
+part ends at the moment you opened the period, so an access recorded since does
+not shift the others. The filters narrow the part on the page, and the page says
+so.
 
 **Export the whole log** saves every entry since the record began, not the last
 30 days alone, as JSON. Each entry is what the CDR answers you, unchanged, so it

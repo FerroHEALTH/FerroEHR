@@ -83,6 +83,8 @@ struct Counted {
 pub(super) struct Standing {
     status: Arc<Mutex<Option<Until<PublicStatus>>>>,
     open: Arc<Mutex<BTreeMap<Reader, Until<Option<usize>>>>>,
+    /// Until when the full status counts as switched off, which it is for everybody.
+    off: Arc<Mutex<Option<Timestamp>>>,
     committed: Arc<Mutex<BTreeMap<Counted, Until<u64>>>>,
 }
 
@@ -149,6 +151,14 @@ impl Cdr {
     /// when the CDR does not serve it to them.
     pub async fn open_safeguards(&self, credential: &Credential) -> Option<usize> {
         let (now, ends) = span(HELD);
+        let off = *self
+            .standing
+            .off
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if off.is_some_and(|until| until > now) {
+            return None;
+        }
         let reader = Reader::of(credential);
         let held = self
             .standing
@@ -168,6 +178,13 @@ impl Cdr {
             Err(error) => {
                 let failure = error.failure();
                 tracing::debug!(kind = ?failure.kind, status = ?failure.status, "the CDR's full status did not read");
+                if error.switched_off() {
+                    *self
+                        .standing
+                        .off
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner) = Some(ends);
+                }
                 // A refusal stands as long as an answer; a CDR out of reach is asked again.
                 failure.status?;
                 None

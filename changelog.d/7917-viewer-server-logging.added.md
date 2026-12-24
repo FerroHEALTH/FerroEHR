@@ -1,0 +1,1 @@
+- The viewer shows the CDR's log filter per module, replaces it and resets it to the configured filter.

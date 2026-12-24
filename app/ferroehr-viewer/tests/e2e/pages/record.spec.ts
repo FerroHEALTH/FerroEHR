@@ -51,19 +51,49 @@ test('the laboratory results of a record', async ({ page }) => {
     await page.getByRole('link', { name: 'Results', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'C-reactive protein' })).toBeVisible();
     await expect(page.getByText('reference range 0 to 10', { exact: false })).toBeVisible();
-    // The record holds several results of one day and one three weeks earlier: a day stands on the axis once.
+    // The latest results open on their own week, and the one of three weeks earlier is a period away.
     const drawn = page.locator('[data-slot="chart"] svg text');
+    await expect(
+        page.getByText('1 older value is not in this period; the table has it.', { exact: false }),
+    ).toBeVisible();
+    await expect(drawn.filter({ hasText: '27 Nov' })).toHaveCount(0);
+    await expect(page.getByRole('cell', { name: '< 5 mg/L', exact: true })).toBeVisible();
+    await capture(page, 'record-results');
+    await page.getByRole('button', { name: 'All', exact: true }).click();
+    // Several results of one day and one three weeks earlier: a day stands on the axis once.
     await expect(drawn.filter({ hasText: '27 Nov' })).toHaveCount(1);
     await expect(drawn.filter({ hasText: '18 Dec' })).toHaveCount(1);
-    await capture(page, 'record-results');
+    // The one result with a bound, "< 5", has its own mark in the plot; the legend repeats that mark as its key.
+    await expect(page.locator('[data-slot="chart-bound"][data-bound="under"] .recharts-line-dot')).toHaveCount(1);
+    await expect(page.getByText('At most the value shown')).toBeVisible();
+    await capture(page, 'record-results-all');
     await page.getByRole('button', { name: /Potassium/ }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Potassium' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '4.0 mmol/L', exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('cell', { name: '4 mmol/L', exact: true }).first()).toBeVisible();
+    // Pointed at, the newest point reads as the table writes it.
+    const chart = page.locator('[data-slot="chart"]');
+    await chart.scrollIntoViewIfNeeded();
+    const newest = await chart.locator('.recharts-line-dot').last().boundingBox();
+    if (newest === null) throw new Error('the chart draws no point');
+    await page.mouse.move(newest.x + newest.width / 2, newest.y + newest.height / 2);
+    await expect(chart.getByText('4.1 mmol/L', { exact: true })).toBeVisible();
+    // A full page is captured in another size, which takes the pointed value away.
+    await capture(page, 'record-results-pointed', { fullPage: false });
     await capture(page, 'record-results-potassium');
     await page.getByRole('button', { name: /Troponin T/ }).click();
     await expect(page.getByRole('cell', { name: '< 5 ng/L', exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Influenza A RNA/ }).click();
     await expect(page.getByRole('cell', { name: 'Not detected', exact: true })).toBeVisible();
     await capture(page, 'record-results-text');
+    await page.getByRole('button', { name: /Blood group/ }).click();
+    await expect(page.getByRole('cell', { name: 'Example', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Thyrotropin/ }).click();
+    await expect(page.getByRole('cell', { name: '0.0004 mIU/L', exact: true })).toBeVisible();
+    await capture(page, 'record-results-small');
+    await page.getByRole('button', { name: /Extended-spectrum beta-lactamase/ }).click();
+    await expect(page.getByRole('heading', { level: 2, name: /Extended-spectrum beta-lactamase/ })).toBeVisible();
+    await capture(page, 'record-results-long');
     await page.getByRole('button', { name: /Ferritin/ }).click();
     for (const time of [
         '18 Dec 2026, 10 h',
@@ -76,7 +106,11 @@ test('the laboratory results of a record', async ({ page }) => {
     ])
         await expect(page.getByRole('cell', { name: time, exact: true })).toBeVisible();
     await expect(page.getByTitle('2026-12-10T08:15:00Z')).toHaveText('10 Dec 2026, 09:15');
-    await expect(page.getByText('3 results with a bound', { exact: false })).toBeVisible();
+    // The newest result has no minutes, so the line under the chart names the last one drawn.
+    await expect(page.getByText('to 17 Dec 2026, the last of them 46 ug/L.', { exact: false })).toBeVisible();
+    await expect(
+        page.getByText('3 results are in the table only: their time is not complete.', { exact: false }),
+    ).toBeVisible();
     await capture(page, 'record-results-times');
 });
 

@@ -68,6 +68,7 @@ pub fn web(route: &mut Router) {
         handlers::integrity::routes(route);
         handlers::justification::routes(route);
         handlers::launch::routes(route);
+        handlers::logging::routes(route);
         handlers::marks::routes(route);
         handlers::parties::routes(route);
         handlers::party::routes(route);
@@ -78,6 +79,7 @@ pub fn web(route: &mut Router) {
         handlers::repository::routes(route);
         handlers::retention::routes(route);
         handlers::server::routes(route);
+        handlers::settings::routes(route);
         handlers::status::routes(route);
         handlers::stored::routes(route);
         handlers::tags::routes(route);

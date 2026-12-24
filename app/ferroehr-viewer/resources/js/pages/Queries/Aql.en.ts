@@ -46,9 +46,9 @@ export const query = {
     table: 'Table',
     chart: 'Chart',
     chartSummary: '{rows} rows over {x}.',
-    chartBounded: {
-        one: '{count} value with a bound such as < 5, or of an interval such as a mean, is in the table only.',
-        other: '{count} values with a bound such as < 5, or of an interval such as a mean, are in the table only.',
+    chartSummed: {
+        one: '{count} value of an interval, such as a mean, is in the table only.',
+        other: '{count} values of an interval, such as a mean, are in the table only.',
     },
     chartUnplaced: {
         one: '{count} row with a date or an hour alone is in the table only.',

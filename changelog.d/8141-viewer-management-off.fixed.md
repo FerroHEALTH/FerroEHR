@@ -1,0 +1,1 @@
+- The viewer says that a CDR has its management endpoints switched off, with the settings that open them, where it showed an error before. The Health page then reads the public readiness. A page no longer asks the CDR for its full status each time: an answer is used for a minute.
