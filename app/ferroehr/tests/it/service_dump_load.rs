@@ -2031,7 +2031,7 @@ async fn an_archive_whose_head_directive_names_an_unknown_party_is_refused() {
         .await
         .expect("an earlier version naming nobody and a head naming an archived party load");
     assert!(
-        matches!(&reports[..], [one] if one.dump_status
+        matches!(&*reports, [one] if one.dump_status
             && one.error.as_deref().is_some_and(|said| said.contains(NOBODY))),
         "the EHR loaded, and its report names the party nobody holds: {reports:?}"
     );
