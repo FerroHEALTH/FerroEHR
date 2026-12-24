@@ -219,6 +219,10 @@ async fn a_restricted_record_is_not_shown_and_said_so() {
     assert_eq!(review.cannot_tell, [Untold::RecordNotShown]);
     assert!(review.documents.is_empty(), "{:?}", review.documents);
     assert_eq!(svc.undone_merges_open().await.expect("they are counted"), 1);
+    let closed = leave(&svc, &review, &[], "asked the privacy officer")
+        .await
+        .expect("it is closed");
+    assert_eq!(closed.merge.review.as_deref(), Some("closed"));
 }
 
 /// What a connected system states of its data is shown, its subject masked.

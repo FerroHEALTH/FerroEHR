@@ -590,6 +590,7 @@ impl FerroEhrService {
     /// Keeps whether `review` still waits for a person.
     async fn keep_review(&self, review: &Review) -> Result<(), ServiceError> {
         let open = match review.state {
+            _ if review.closed.is_some() => false,
             State::Open | State::CannotTell => true,
             State::Decided | State::NothingWritten => {
                 review.truncated || review.cannot_tell.contains(&Untold::RecordNotShown)
