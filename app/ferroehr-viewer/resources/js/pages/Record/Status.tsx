@@ -26,9 +26,9 @@ import { Head, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { OtherDetails } from '@/components/OtherDetails';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
-import { StatusDetails } from '@/components/StatusDetails';
 import { StatusFields } from '@/components/StatusFields';
 import { SubjectMask } from '@/components/SubjectMask';
 import { VersionsCard } from '@/components/VersionsCard';
@@ -209,7 +209,7 @@ export default function RecordStatus({ ehrId, record, status, ehr, revisions, no
                                     {
                                         id: 'other',
                                         label: t.otherDetails,
-                                        value: <StatusDetails document={status.value.otherDetails} />,
+                                        value: <OtherDetails document={status.value.otherDetails} />,
                                     },
                                 ]}
                             />

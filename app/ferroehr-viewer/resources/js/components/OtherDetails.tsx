@@ -9,7 +9,7 @@ import { readStructure } from '@/lib/rm';
  * The `other_details` of a record's status, one line for each element, each unit by its code.
  * `document` is their canonical JSON, `null` when the status has none.
  */
-export function StatusDetails({ document }: Readonly<{ document: string | null }>) {
+export function OtherDetails({ document }: Readonly<{ document: string | null }>) {
     const none = useViewerMessages().ehrStatus.none;
     const how = useReadingWords({});
     const lines = document === null ? [] : readStructure(document, how);
