@@ -394,7 +394,310 @@
           "_type": "DV_DURATION",
           "value": "P5Y"
         }
-      }
+      },
+      "rules": [
+        {
+          "_type": "ACCESS_DIRECTIVE",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "No export of mental health notes from the emergency department"
+          },
+          "archetype_node_id": "id15",
+          "kind": {
+            "_type": "DV_CODED_TEXT",
+            "value": "controller rule",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "openehr_access"
+              },
+              "code_string": "controller_rule"
+            }
+          },
+          "effect": {
+            "_type": "DV_CODED_TEXT",
+            "value": "deny",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "HL7_ConsentProvisionType"
+              },
+              "code_string": "deny"
+            }
+          },
+          "emergency_override": false,
+          "applies_to": [
+            {
+              "_type": "ACCESS_ACTOR_SCOPE",
+              "role": {
+                "_type": "DV_CODED_TEXT",
+                "value": "nurse",
+                "defining_code": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "example_roles"
+                  },
+                  "code_string": "nurse"
+                }
+              },
+              "organisation_type": {
+                "_type": "DV_CODED_TEXT",
+                "value": "emergency department",
+                "defining_code": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "example_organisations"
+                  },
+                  "code_string": "ed"
+                }
+              }
+            },
+            {
+              "_type": "ACCESS_ACTOR_SCOPE",
+              "care_roles": [
+                {
+                  "_type": "DV_CODED_TEXT",
+                  "value": "case manager",
+                  "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "example_care_roles"
+                    },
+                    "code_string": "cm"
+                  }
+                },
+                {
+                  "_type": "DV_CODED_TEXT",
+                  "value": "social worker",
+                  "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "example_care_roles"
+                    },
+                    "code_string": "sw"
+                  }
+                }
+              ]
+            }
+          ],
+          "operations": [
+            {
+              "_type": "DV_CODED_TEXT",
+              "value": "export",
+              "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": {
+                  "_type": "TERMINOLOGY_ID",
+                  "value": "openehr_access"
+                },
+                "code_string": "export"
+              }
+            }
+          ],
+          "data": [
+            {
+              "_type": "ACCESS_DATA_SCOPE",
+              "archetypes": [
+                {
+                  "_type": "ARCHETYPE_ID",
+                  "value": "openEHR-EHR-COMPOSITION.multidisciplinary_consultation_sexual_health_report.v1"
+                }
+              ]
+            }
+          ],
+          "time_validity": {
+            "_type": "DV_INTERVAL",
+            "lower": {
+              "_type": "DV_DATE_TIME",
+              "value": "2026-11-01T00:00:00Z"
+            },
+            "upper": {
+              "_type": "DV_DATE_TIME",
+              "value": "2027-05-01T00:00:00Z"
+            },
+            "lower_unbounded": false,
+            "upper_unbounded": false,
+            "lower_included": true,
+            "upper_included": false
+          },
+          "exceptions": [
+            {
+              "_type": "ACCESS_DIRECTIVE",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Except the treating psychiatrist"
+              },
+              "archetype_node_id": "id15",
+              "kind": {
+                "_type": "DV_CODED_TEXT",
+                "value": "controller rule",
+                "defining_code": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "openehr_access"
+                  },
+                  "code_string": "controller_rule"
+                }
+              },
+              "effect": {
+                "_type": "DV_CODED_TEXT",
+                "value": "permit",
+                "defining_code": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "HL7_ConsentProvisionType"
+                  },
+                  "code_string": "permit"
+                }
+              },
+              "emergency_override": false,
+              "applies_to": [
+                {
+                  "_type": "ACCESS_ACTOR_SCOPE",
+                  "role": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "psychiatrist",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "example_roles"
+                      },
+                      "code_string": "psychiatrist"
+                    }
+                  },
+                  "relationship": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "care",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr_access"
+                      },
+                      "code_string": "care"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "legal_grounds": [
+            {
+              "_type": "DV_CODED_TEXT",
+              "value": "Example Health Act, section 12",
+              "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": {
+                  "_type": "TERMINOLOGY_ID",
+                  "value": "example_law"
+                },
+                "code_string": "s12"
+              }
+            }
+          ]
+        },
+        {
+          "_type": "ACCESS_DIRECTIVE",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "No research on data of the regional laboratory"
+          },
+          "archetype_node_id": "id15",
+          "kind": {
+            "_type": "DV_CODED_TEXT",
+            "value": "controller rule",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "openehr_access"
+              },
+              "code_string": "controller_rule"
+            }
+          },
+          "effect": {
+            "_type": "DV_CODED_TEXT",
+            "value": "deny",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "HL7_ConsentProvisionType"
+              },
+              "code_string": "deny"
+            }
+          },
+          "emergency_override": false,
+          "purposes": [
+            {
+              "_type": "DV_CODED_TEXT",
+              "value": "research",
+              "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": {
+                  "_type": "TERMINOLOGY_ID",
+                  "value": "HL7_ActReason"
+                },
+                "code_string": "HRESCH"
+              }
+            }
+          ],
+          "data": [
+            {
+              "_type": "ACCESS_DATA_SCOPE",
+              "origins": [
+                "lab.region.example.org"
+              ]
+            }
+          ]
+        }
+      ],
+      "caseload": false,
+      "episode_shared": [
+        {
+          "_type": "ACCESS_DATA_SCOPE",
+          "categories": [
+            {
+              "_type": "DV_CODED_TEXT",
+              "value": "patient summary",
+              "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": {
+                  "_type": "TERMINOLOGY_ID",
+                  "value": "example_categories"
+                },
+                "code_string": "summary"
+              }
+            }
+          ]
+        }
+      ],
+      "conflict_rules": [
+        {
+          "_type": "ACCESS_CONFLICT_RULE",
+          "conflict": {
+            "_type": "DV_CODED_TEXT",
+            "value": "the professional is the subject",
+            "defining_code": {
+              "_type": "CODE_PHRASE",
+              "terminology_id": {
+                "_type": "TERMINOLOGY_ID",
+                "value": "openehr_access"
+              },
+              "code_string": "self"
+            }
+          }
+        }
+      ]
     }
   }
 ]

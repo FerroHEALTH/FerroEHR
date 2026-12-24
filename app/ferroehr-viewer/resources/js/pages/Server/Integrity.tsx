@@ -55,9 +55,13 @@ function Result({ report }: Readonly<{ report: IntegrityReport }>) {
         <div className="flex flex-col gap-4">
             <dl>
                 <Fact term={t.result}>
-                    <StatusBadge tone={report.mismatchCount === 0 ? 'ok' : 'bad'}>
-                        {report.mismatchCount === 0 ? t.passed : t.failed}
-                    </StatusBadge>
+                    {report.checked === 0 ? (
+                        <StatusBadge tone="neutral">{t.nothing}</StatusBadge>
+                    ) : (
+                        <StatusBadge tone={report.mismatchCount === 0 ? 'ok' : 'bad'}>
+                            {report.mismatchCount === 0 ? t.passed : t.failed}
+                        </StatusBadge>
+                    )}
                 </Fact>
                 <Fact term={t.checked}>
                     <span className="tabular-nums">{number(report.checked)}</span>
@@ -74,6 +78,7 @@ function Result({ report }: Readonly<{ report: IntegrityReport }>) {
                         : duration(Math.floor(report.elapsedMs / 1000))}
                 </Fact>
             </dl>
+            {report.checked === 0 ? <p className="text-muted-foreground text-sm">{t.nothingLine}</p> : null}
             {report.mismatches.length > 0 ? (
                 <Table>
                     <TableHeader>

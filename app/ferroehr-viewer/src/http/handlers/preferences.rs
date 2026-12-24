@@ -10,6 +10,7 @@ use laravel::prelude::*;
 use crate::cdr::Cdr;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::preferences::{DateFormat, Density, Locale, Preferences, TimeZoneName};
+use crate::views::part::Part;
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -55,17 +56,13 @@ pub struct PreferencesInput {
 }
 
 /// `GET /preferences`: the user's choices, which the shared props carry, and
-/// the purposes of use the CDR lets them choose from, none when it takes none
-/// or could not say.
+/// the purposes of use the CDR lets them choose from, none when it takes none.
 pub async fn show(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
-    let purposes = match cdr.offered(&credential).await {
-        Ok(offered) => offered.map_or_else(Vec::new, |offered| offered.codes),
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(kind = ?failure.kind, status = ?failure.status, "the purposes of use did not read");
-            Vec::new()
-        }
-    };
+    let purposes = Part::of(
+        "purposes of use",
+        cdr.offered(&credential).await,
+        |offered| offered.map_or_else(Vec::new, |offered| offered.codes),
+    );
     inertia::render("Preferences", props! { purposes => purposes })
 }
 

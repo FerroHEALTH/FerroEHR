@@ -96,6 +96,8 @@ async fn the_access_page_draws_each_directive_and_the_versions() {
         .equals("settings.value.directives.1.purposes.0", "research")
         .has_count("settings.value.directives.1.covers", 0)
         .equals("settings.value.directives.2.names.0.0.kind", "party")
+        .equals("settings.value.marking", Option::<String>::None)
+        .has_count("settings.value.exclusions", 0)
         .has_count("revisions.value", 2)
         .equals("revisions.value.0.number", 2);
 }
@@ -142,6 +144,70 @@ async fn settings_of_another_scheme_are_named_and_not_read() {
     page.assert_inertia()
         .equals("settings.value.kind", "other")
         .equals("settings.value.scheme", "EXAMPLE_SCHEME");
+}
+
+#[tokio::test]
+async fn a_directive_says_its_operations_and_its_exceptions_and_the_settings_what_they_hold_beside()
+{
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_access(&viewer).await;
+    let term = |rubric: &str, code: &str| {
+        format!(
+            r#"{{"_type":"DV_CODED_TEXT","value":"{rubric}","defining_code":{{"_type":"CODE_PHRASE","terminology_id":{{"_type":"TERMINOLOGY_ID","value":"example"}},"code_string":"{code}"}}}}"#
+        )
+    };
+    let directive = |name: &str, effect: &str, set: &str| {
+        format!(
+            r#"{{"_type":"ACCESS_DIRECTIVE","name":{{"_type":"DV_TEXT","value":"{name}"}},"archetype_node_id":"at0001","kind":{},"effect":{},"emergency_override":false{set}}}"#,
+            term("restriction", "restriction"),
+            term(effect, effect)
+        )
+    };
+    let except = directive(
+        "Except the GP",
+        "permit",
+        &format!(
+            r#","applies_to":[{{"_type":"ACCESS_ACTOR_SCOPE","role":{}}}]"#,
+            term("general practitioner", "gp")
+        ),
+    );
+    let deny = directive(
+        "No export",
+        "deny",
+        &format!(
+            r#","operations":[{}],"legal_grounds":[{}],"exceptions":[{except}]"#,
+            term("export", "export"),
+            term("Example Act", "s12")
+        ),
+    );
+    let access = access_with(&format!(
+        r#"{{"_type":"ACCESS_DIRECTIVE_SETTINGS","default_access":{},"marking":{{"_type":"CONFIDENTIALITY_MARKING","confidentiality":{},"set_by":{{"_type":"PARTY_IDENTIFIED","name":"Example Hospital"}},"set_at":{{"_type":"DV_DATE_TIME","value":"2026-12-01T00:00:00Z"}}}},"exclusions":[{deny}],"gate_keepers":[{{"_type":"PARTY_IDENTIFIED","name":"Dr Pat Example"}}],"directives":[{deny}]}}"#,
+        term("open", "open"),
+        term("restricted", "R")
+    ));
+    Mock::given(method("GET"))
+        .and(path(access_path()))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(access, "application/json"))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/access"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("settings.value.directives.0.operations", ["export"])
+        .equals("settings.value.directives.0.undrawn", ["legal_grounds"])
+        .equals(
+            "settings.value.directives.0.exceptions.0.names.0.0.values.0",
+            "general practitioner",
+        )
+        .equals("settings.value.marking.level", "R")
+        .equals("settings.value.marking.by", "Example Hospital")
+        .equals("settings.value.exclusions.0.operations", ["export"])
+        .equals("settings.value.undrawn", ["gate_keepers"]);
 }
 
 #[tokio::test]
