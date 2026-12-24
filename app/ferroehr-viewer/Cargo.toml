@@ -82,7 +82,9 @@ uuid.workspace = true
 # A stored query's parameters are read from its AQL with the CDR's own lexer,
 # and every AQL the viewer sends is parsed by its parser in a test.
 openehr-query = { path = "../../crates/openehr-query" }
-# The digest a template page shows beside its source.
+# The mark that tells one user from the next, and the digest a template page
+# shows beside its source.
+hmac.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
@@ -91,7 +93,6 @@ anyhow.workspace = true
 aws-lc-rs.workspace = true
 # A case moves the clock past the end of a stated reason.
 ferrohealth-session = { workspace = true, features = ["test-clock"] }
-jsonwebtoken.workspace = true
 # The SMART launch tests sign their client assertions with a key made for the run.
 rcgen.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
