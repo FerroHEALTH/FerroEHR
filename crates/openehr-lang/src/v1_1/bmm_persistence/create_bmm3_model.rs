@@ -54,6 +54,7 @@ use crate::v1_1::bmm_persistence::create_model::check_enumeration_validity;
 use crate::v1_1::bmm_persistence::create_model::multiplicity_of;
 use crate::v1_1::bmm_persistence::create_model::property_context;
 use crate::v1_1::bmm_persistence::create_model::qualify;
+use crate::v1_1::bmm_persistence::create_model::stated;
 use crate::v1_1::bmm_persistence::error::PBmmReadError;
 use crate::v1_1::bmm_persistence::generic_binding::ActualParameter;
 use crate::v1_1::bmm_persistence::generic_binding::parameter_bindings;
@@ -905,15 +906,13 @@ fn build_property(
         }
         PBmmProperty::PBmmSinglePropertyOpen(open) => {
             let context = property_context(class_name, &open.name);
-            let parameter = match (open.type_ref.as_ref(), open.r#type.as_deref()) {
-                (Some(type_ref), _) => type_ref.r#type.as_str(),
-                (None, Some(name)) => name,
-                (None, None) => {
-                    return Err(PBmmReadError::TypeDefinitionMissing { context });
-                }
-            };
+            let parameter = stated(&context, open.type_def())?;
             let r#type = BmmUnitaryType::BmmParameterType(Box::new(open_parameter_type(
-                builder, owner, &open.name, parameter, visiting,
+                builder,
+                owner,
+                &open.name,
+                &parameter.r#type,
+                visiting,
             )?));
             Ok(BmmProperty::BmmUnitaryProperty(unitary_property(
                 &open.name,
@@ -926,9 +925,7 @@ fn build_property(
         }
         PBmmProperty::PBmmGenericProperty(generic) => {
             let context = property_context(class_name, &generic.name);
-            let Some(type_def) = generic.type_def.as_ref() else {
-                return Err(PBmmReadError::TypeDefinitionMissing { context });
-            };
+            let type_def = stated(&context, generic.type_def.as_ref())?;
             let r#type = BmmUnitaryType::BmmGenericType(build_generic_type(
                 builder, &context, type_def, owner, visiting,
             )?);
@@ -945,9 +942,7 @@ fn build_property(
             container,
         )) => {
             let context = property_context(class_name, &container.name);
-            let Some(type_def) = container.type_def.as_ref() else {
-                return Err(PBmmReadError::TypeDefinitionMissing { context });
-            };
+            let type_def = stated(&context, container.type_def.as_ref())?;
             let r#type = build_container_type(builder, &context, type_def, owner, visiting)?;
             Ok(BmmProperty::BmmContainerProperty(
                 BmmContainerProperty::BmmContainerProperty(BmmContainerPropertyData {
@@ -973,9 +968,7 @@ fn build_property(
             PBmmContainerProperty::PBmmIndexedContainerProperty(indexed),
         ) => {
             let context = property_context(class_name, &indexed.name);
-            let Some(type_def) = indexed.type_def.as_ref() else {
-                return Err(PBmmReadError::TypeDefinitionMissing { context });
-            };
+            let type_def = stated(&context, indexed.type_def.as_ref())?;
             let r#type =
                 build_indexed_container_type(builder, &context, type_def, owner, visiting)?;
             Ok(BmmProperty::BmmContainerProperty(
@@ -1411,12 +1404,7 @@ fn build_function(
     visiting: &mut BTreeSet<String>,
 ) -> Result<BmmFunction, PBmmReadError> {
     let context = format!("class `{}` function `{}`", owner.name(), function.name);
-    let result = function
-        .result
-        .as_ref()
-        .ok_or_else(|| PBmmReadError::TypeDefinitionMissing {
-            context: context.clone(),
-        })?;
+    let result = stated(&context, function.result.as_ref())?;
     let result_type = BmmType::from(build_unitary_type(
         builder, &context, result, owner, visiting,
     )?);

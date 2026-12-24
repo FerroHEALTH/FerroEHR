@@ -37,6 +37,8 @@ use crate::v1_1::bmm::core::bmm_property::BmmProperty;
 use crate::v1_1::bmm::core::bmm_schema_core::BmmSchemaCore;
 use crate::v1_1::bmm::core::bmm_type::BmmType;
 use crate::v1_1::bmm::core::bmm_type_impl::ANY_TYPE_NAME;
+use crate::v1_1::bmm::core::bmm_type_impl::definition_of;
+use crate::v1_1::bmm::core::bmm_type_impl::split_type;
 use crate::v1_1::bmm_persistence::p_bmm_schema_impl::compose_schema_id;
 use openehr_base::containers::present;
 
@@ -50,58 +52,6 @@ use openehr_base::containers::present;
 /// ids (`"::"`) and package paths (`"."`). `'/'` is the separator openEHR paths
 /// use everywhere else, so it is what this surface accepts.
 const PROPERTY_PATH_DELIMITER: char = '/';
-
-/// The root name of a type reference, i.e. the type name with any generic part
-/// removed: `class_definition` is specified for a name "which may contain a
-/// generic part" (`org.openehr.lang.bmm.bmm_model.adoc` §Functions).
-fn type_root(a_type_name: &str) -> &str {
-    a_type_name.split('<').next().unwrap_or(a_type_name).trim()
-}
-
-/// Splits a type name into its root and its top-level generic parameters:
-/// `Hash<String,Interval<Time>>` → `("Hash", ["String", "Interval<Time>"])`.
-///
-/// Delimiters per `org.openehr.lang.bmm3.bmm_definitions.adoc` §Constants
-/// (`Generic_left_delimiter` `'<'`, `Generic_separator` `','`,
-/// `Generic_right_delimiter` `'>'`).
-fn split_type(a_type_name: &str) -> (&str, Vec<&str>) {
-    let trimmed = a_type_name.trim();
-    let (Some(open), Some(close)) = (trimmed.find('<'), trimmed.rfind('>')) else {
-        return (trimmed, Vec::new());
-    };
-    let (Some(root), Some(inner)) = (trimmed.get(..open), trimmed.get(open + 1..close)) else {
-        return (trimmed, Vec::new());
-    };
-    (root.trim(), split_generic_parameters(inner))
-}
-
-/// Splits a generic parameter list on its TOP-LEVEL separators, so a nested
-/// generic parameter stays one item.
-fn split_generic_parameters(inner: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut depth: usize = 0;
-    let mut start: usize = 0;
-    for (index, character) in inner.char_indices() {
-        match character {
-            '<' => depth += 1,
-            '>' => depth = depth.saturating_sub(1),
-            ',' if depth == 0 => {
-                if let Some(part) = inner.get(start..index) {
-                    out.push(part.trim());
-                }
-                start = index + 1;
-            }
-            _ => {}
-        }
-    }
-    if let Some(part) = inner.get(start..) {
-        let part = part.trim();
-        if !part.is_empty() {
-            out.push(part);
-        }
-    }
-    out
-}
 
 /// Whether `a_type_name` is an OPEN generic parameter name rather than a class
 /// name: `BMM_GENERIC_PARAMETER` invariant `Inv_generic_name`
@@ -142,16 +92,7 @@ impl BmmModel {
     /// key wins without a scan.
     #[must_use]
     pub fn class_definition(&self, a_type_name: &str) -> Option<&BmmClass> {
-        let definitions = self.class_definitions.as_ref()?;
-        let root = type_root(a_type_name);
-        if let Some(class) = definitions.get(root) {
-            return Some(class);
-        }
-        let folded = root.to_uppercase();
-        definitions
-            .iter()
-            .find(|(key, _)| key.to_uppercase() == folded)
-            .map(|(_, class)| class)
+        definition_of(self.class_definitions.as_ref()?, a_type_name)
     }
 
     /// `BMM_MODEL.enumeration_definition`: "Retrieve the enumeration definition

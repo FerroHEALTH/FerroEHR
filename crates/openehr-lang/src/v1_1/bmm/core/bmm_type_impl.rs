@@ -30,7 +30,9 @@
 //! lives beside its own generated types in
 //! [`crate::v1_1::bmm3::core::entity::bmm_type_impl`], sharing no impl with this
 //! one, because they are different classes
-//! (`LANG/docs/bmm3/master00-amendment_record.adoc` SPECLANG-14).
+//! (`LANG/docs/bmm3/master00-amendment_record.adoc` SPECLANG-14). The lexis of
+//! a type NAME is one rule for both, so `split_type` and `definition_of`
+//! serve the two `BMM_MODEL`s.
 //!
 //! NOTE: v2's `flattened_type_list` flattens the WHOLE expression, container
 //! class included (`org.openehr.lang.bmm.bmm_classifier.adoc` §Functions,
@@ -39,6 +41,8 @@
 //! core, so the v2 reading is implemented, with duplicates collapsed per v3's
 //! stated logical-set intent (v2 is silent on duplicates,
 //! `org.openehr.lang.bmm3.bmm_signature.adoc` §Functions).
+
+use std::collections::BTreeMap;
 
 use crate::v1_1::bmm::core::bmm_class::BmmClass;
 use crate::v1_1::bmm::core::bmm_container_type::BmmContainerType;
@@ -66,6 +70,79 @@ fn unique(names: Vec<String>) -> Vec<String> {
             out.push(name);
         }
     }
+    out
+}
+
+/// The root name of a type reference: the type name with any generic part
+/// removed.
+///
+/// "Names of classes are just the root name, even if the class is generic"
+/// (`org.openehr.lang.bmm3.bmm_class.adoc` §Attributes).
+fn type_root(a_type_name: &str) -> &str {
+    a_type_name.split('<').next().unwrap_or(a_type_name).trim()
+}
+
+/// The entry of `definitions` for `a_type_name`, whose generic part is
+/// stripped first.
+///
+/// Matching is case-insensitive with underscores significant
+/// (`LANG/docs/bmm3/master05-core-model.adoc` §Naming Convention); an exact key
+/// wins without a scan.
+pub(in crate::v1_1) fn definition_of<'a, C>(
+    definitions: &'a BTreeMap<String, C>,
+    a_type_name: &str,
+) -> Option<&'a C> {
+    let root = type_root(a_type_name);
+    if let Some(class) = definitions.get(root) {
+        return Some(class);
+    }
+    let folded = root.to_uppercase();
+    definitions
+        .iter()
+        .find(|(key, _)| key.to_uppercase() == folded)
+        .map(|(_, class)| class)
+}
+
+/// Splits a type name into its root and its TOP-LEVEL generic parameters:
+/// `Hash<String,Interval<Time>>` → `("Hash", ["String", "Interval<Time>"])`.
+///
+/// Delimiters per `org.openehr.lang.bmm3.bmm_definitions.adoc` §Constants
+/// (`Generic_left_delimiter` `'<'`, `Generic_separator` `','`,
+/// `Generic_right_delimiter` `'>'`).
+pub(in crate::v1_1) fn split_type(a_type_name: &str) -> (&str, Vec<&str>) {
+    let trimmed = a_type_name.trim();
+    let (Some(open), Some(close)) = (trimmed.find('<'), trimmed.rfind('>')) else {
+        return (trimmed, Vec::new());
+    };
+    let (Some(root), Some(inner)) = (trimmed.get(..open), trimmed.get(open + 1..close)) else {
+        return (trimmed, Vec::new());
+    };
+    (root.trim(), split_generic_parameters(inner))
+}
+
+/// Splits a generic parameter list on its TOP-LEVEL separators, so a nested
+/// generic parameter stays one item.
+fn split_generic_parameters(inner: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (index, character) in inner.char_indices() {
+        match character {
+            '<' => depth += 1,
+            '>' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                if let Some(part) = inner.get(start..index) {
+                    out.push(part.trim());
+                }
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    if let Some(part) = inner.get(start..) {
+        out.push(part.trim());
+    }
+    out.retain(|part| !part.is_empty());
     out
 }
 
