@@ -20,7 +20,6 @@ use openehr_its::json::from_canonical_value;
 use openehr_its::opt14;
 use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::model::{class, is_a};
-use openehr_rm::v1_2::paths::RmPath;
 use openehr_sdt::flat::convert::{
     composition_from_flat, composition_from_structured, composition_to_flat,
     composition_to_structured, rm_to_flat, rm_to_flat_text, rm_to_structured_text,
@@ -138,11 +137,6 @@ fn each_node<'a>(node: &'a WebTemplateNode, visit: &mut impl FnMut(&'a WebTempla
     }
 }
 
-fn path_of(text: &str) -> RmPath {
-    text.parse()
-        .unwrap_or_else(|e| panic!("the path {text} parses: {e:?}"))
-}
-
 /// Only a `LOCATABLE` records an `archetype_node_id`, so only its step may ask
 /// for one.
 #[test]
@@ -151,15 +145,8 @@ fn no_path_asks_for_an_id_its_class_cannot_have() {
     for (file, wt) in every_template() {
         each_node(&wt.tree, &mut |node| {
             let base = node.rm_type.split('<').next().unwrap_or_default();
-            if node.aql_path.is_empty() || class(base).is_none() || is_a(base, "LOCATABLE") {
-                return;
-            }
-            let path = path_of(&node.aql_path);
-            if path
-                .segments
-                .last()
-                .is_some_and(|step| step.predicate.archetype_node_id.is_some())
-            {
+            let judged = class(base).is_some() && !is_a(base, "LOCATABLE");
+            if judged && node.aql_path.ends_with(']') {
                 found.push(format!("{file}: {} at {}", node.rm_type, node.aql_path));
             }
         });
@@ -560,11 +547,9 @@ fn both_ids_of_one_alternative_are_refused() {
 fn a_second_occurrence_at_a_single_valued_attribute_is_refused() {
     let wt = converted(REPORT);
     let mut doc = report_flat();
-    for key in ["report/category|code", "report/category:1|code"] {
-        doc.insert(key.to_owned(), json!("433"));
-    }
+    doc.insert("report/context:1/status".to_owned(), json!("draft"));
     match composition_from_flat(&doc, &wt, NOW) {
-        Err(FlatError::TwoValues { place, .. }) => assert_eq!(place, "/category"),
+        Err(FlatError::TwoValues { place, .. }) => assert_eq!(place, "/context"),
         other => panic!("the second value is refused, got {other:?}"),
     }
 }
