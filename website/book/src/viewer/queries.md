@@ -37,9 +37,8 @@ record.
 A record can hold an entry about a foetus, a donor or a relative
 (`ENTRY.subject`). **Entries about** keeps the query to the patient's own unless
 you choose **Everyone**; the rows then say in `about_patient` and
-`relationship` whose an entry is. With two entries listed side by side, an
-entry counts as the patient's when its subject is a `PARTY_SELF`; everywhere
-else one with the relationship `0`, "self", counts too.
+`relationship` whose an entry is. An entry is the patient's when its subject is
+a `PARTY_SELF` or has the relationship `0`, "self".
 
 A document that lacks one of the entries still counts when the match does not
 need it: "match any", or a second data point to list. The AQL reads such an
