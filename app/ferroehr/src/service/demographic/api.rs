@@ -305,7 +305,8 @@ impl FerroEhrService {
         // The released 404 trigger ("when the `uid_based_id` does not exist")
         // plus the kind-checked-routes law: the guard runs on the GET too; an
         // existing target with no tags stays an empty 200 list.
-        self.ensure_party_tag_target(kind, vo_id, version.as_ref())
+        let version = self
+            .ensure_party_tag_target(kind, vo_id, version.as_ref())
             .await?;
         self.policy_read_gate(vo_id).await?;
         self.party_tags(vo_id, tag_target_tail(version.as_ref()))
@@ -313,15 +314,15 @@ impl FerroEhrService {
     }
 
     /// Replace the whole `ITEM_TAG` collection of a party (PUT full-collection
-    /// semantics; an empty list clears all; duplicate keys are last-wins). With
-    /// `if_match`, the value of the request header, only over the collection
-    /// it names.
+    /// semantics; an empty list clears all). With `if_match`, the value of the
+    /// request header, only over the collection it names.
     ///
     /// # Errors
     /// - [`ServiceError`] mapped from `412` — the collection is in another state.
     /// - [`ServiceError`] mapped from `404` — no live party of the routed kind.
-    /// - [`ServiceError`] mapped from `422` — a tag misses its key or violates
-    ///   `Inv_key_valid`/`Inv_value_valid` (RM `common.item_tag`).
+    /// - [`ServiceError`] mapped from `422` — a tag misses its key, violates
+    ///   `Inv_key_valid`/`Inv_value_valid` (RM `common.item_tag`) or is in the
+    ///   list twice.
     /// - [`ServiceError`] on a storage/database fault during the replace.
     pub async fn party_tags_update(
         &self,

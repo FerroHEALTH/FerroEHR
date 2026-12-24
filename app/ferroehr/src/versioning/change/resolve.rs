@@ -13,6 +13,7 @@
 use serde_json::Value;
 use sqlx::PgConnection;
 
+use super::precondition::Expected;
 use super::{
     ResolvedWrite, next_version, reject_deleted_with_data, resolve_lifecycle, validate_transition,
     version_uid,
@@ -39,8 +40,9 @@ pub(super) async fn resolve_delete(
     at: Placing,
     vo_id: VoId,
     kind: Kind,
-    expected: Option<TreeId>,
+    expected: Option<Expected>,
     signature: Option<String>,
+    attestations: Vec<attestation::AttestationInput>,
     other_input_version_uids: Vec<String>,
 ) -> Result<ResolvedWrite, ServiceError> {
     let next = next_version(
@@ -48,7 +50,7 @@ pub(super) async fn resolve_delete(
         at.ehr_id,
         vo_id,
         kind,
-        expected,
+        expected.as_ref(),
         &ctx.system_id,
         at.preplaced,
     )
@@ -84,7 +86,7 @@ pub(super) async fn resolve_delete(
         stable_compatible: true,
         origins: Vec::new(),
         episodes: Vec::new(),
-        attestations: Vec::new(),
+        attestations,
         is_first_folder: false,
         time_committed: at.known_now.unwrap_or(next.now),
     })
@@ -349,7 +351,7 @@ pub(super) async fn resolve_modify(
     ctx: &SigningCtx<'_>,
     at: Placing,
     vo_id: VoId,
-    expected: Option<TreeId>,
+    expected: Option<Expected>,
     mut content: Content,
 ) -> Result<ResolvedWrite, ServiceError> {
     let kind = content.kind;
@@ -359,7 +361,7 @@ pub(super) async fn resolve_modify(
         at.ehr_id,
         vo_id,
         kind,
-        expected,
+        expected.as_ref(),
         &ctx.system_id,
         at.preplaced,
     )
