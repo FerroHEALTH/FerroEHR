@@ -14,8 +14,9 @@ use laravel::validation::invalid;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::cdr::archive::{Move, TierMove};
-use crate::cdr::{Cdr, Credential, Failure};
+use crate::cdr::archive::{Move, TierMove, may_archive};
+use crate::cdr::parties::class_of;
+use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::user::Signed;
 
@@ -97,8 +98,9 @@ pub async fn restore(
 /// or back, and goes back to the party.
 ///
 /// # Errors
-/// Fails validation with `cdr`, the failure's code, when the CDR refuses or
-/// fails the move.
+/// Answers `404` for the archive of a party the CDR does not hold or whose
+/// class [`may_archive`] refuses. Fails validation with `cdr`, the failure's
+/// code, when the CDR refuses or fails the read or the move.
 pub async fn archive_party(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
@@ -109,6 +111,13 @@ pub async fn archive_party(
         Move::Archive => "partyArchived",
         Move::Restore => "partyRestored",
     };
+    if way == Move::Archive {
+        match cdr.party_of_any_kind(&credential, uid).await {
+            Ok(Some(party)) if may_archive(class_of(&party)) => {}
+            Ok(_) => laravel::abort!(404),
+            Err(error) => return refused(notice, &error),
+        }
+    }
     let back = format!("/parties/{uid}");
     moved(&cdr, &credential, TierMove::Party(uid, way), (back, notice)).await
 }
@@ -122,10 +131,14 @@ async fn moved(
 ) -> laravel::Result<Redirect> {
     match cdr.move_tier(credential, step).await {
         Ok(()) => Ok(Redirect::to(back).with(NOTICE, notice)),
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(write = notice, kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
-            invalid!(cdr => failure.to_string());
-        }
+        Err(error) => refused(notice, &error),
     }
+}
+
+/// Fails validation with `cdr`, the code of `error`, which kept `notice` from
+/// being true.
+fn refused(notice: &'static str, error: &CdrError) -> laravel::Result<Redirect> {
+    let failure = error.failure();
+    tracing::warn!(write = notice, kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
+    invalid!(cdr => failure.to_string());
 }

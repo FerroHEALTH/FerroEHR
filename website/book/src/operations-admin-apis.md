@@ -213,6 +213,8 @@ Two consequences to plan for:
   Anything built on AQL shows an archived record as an empty one: the viewer's
   allergy, medication and problem lists of that record hold nothing and do not
   say why. Do not archive a record that is still used for care.
+  The patient search by name or date of birth does not find a patient whose
+  person is archived, so do not archive that party either.
 - **There are three ways back, and only one of them is deliberate.** The
   `…/restore` routes above reverse a whole set on request; a write to an
   archived record thaws just that record as a side effect, whichever route the

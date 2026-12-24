@@ -50,7 +50,7 @@ export const party: typeof en.party = {
     restore: 'Terughalen uit archief…',
     archiveTitle: 'Deze partij archiveren?',
     archiveLine:
-        'Het CDR verplaatst de partij naar zijn archiefopslag. De eigen pagina gaat nog open, maar de partij verdwijnt uit elke lijst en zoekopdracht. Een patiënt van wie de persoon gearchiveerd is, is niet meer te vinden op naam of geboortedatum.',
+        'Het CDR verplaatst de partij naar zijn archiefopslag. De eigen pagina gaat nog open, maar lijsten en keuzelijsten bieden haar niet meer aan.',
     archiveConfirm: 'Partij archiveren',
     restoreTitle: 'Deze partij terughalen?',
     restoreLine: 'Het CDR haalt de partij terug uit zijn archiefopslag, zodat query’s haar weer vinden.',

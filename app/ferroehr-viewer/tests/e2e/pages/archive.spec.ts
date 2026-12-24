@@ -26,3 +26,10 @@ test('a party moves to the archive after a confirmation', async ({ page }) => {
     await expect(page.getByText('The CDR archived the party.')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Ward 4' })).toBeVisible();
 });
+
+test('a person is not sent to the archive, and can come back from it', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003');
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Restore from archive…' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Archive…', exact: true })).toHaveCount(0);
+});

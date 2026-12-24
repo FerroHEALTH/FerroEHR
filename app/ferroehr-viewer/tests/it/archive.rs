@@ -8,13 +8,16 @@ use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use wiremock::matchers::{body_string, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, serve_party};
 
 /// The EHR every case names.
 const EHR: &str = "7d44b88c-4199-4bad-97dc-d78268e01398";
 
-/// The invented party every case moves.
+/// The invented ward, a `GROUP`, every case moves.
 const PARTY: &str = "1f00aa00-0000-4000-8000-000000000002";
+
+/// The invented physician, a `PERSON`.
+const PERSON: &str = "1f00aa00-0000-4000-8000-000000000003";
 
 #[tokio::test]
 async fn the_export_answers_the_extract_the_cdr_serves() {
@@ -151,6 +154,7 @@ async fn a_move_with_no_way_is_refused_before_the_cdr() {
 async fn move_party(way: &str, served: &str, status: u16) -> TestResponse {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_party(&viewer, PARTY).await.expect("the CDR answers");
     Mock::given(method("POST"))
         .and(path(format!("/ferroehr/rest/extensions/v1/{served}")))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
@@ -187,4 +191,47 @@ async fn a_party_archive_the_cdr_refuses_comes_back_with_its_status() {
     move_party("archive", "admin/archive/parties", 404)
         .await
         .assert_invalid_messages(&[("cdr", "refused:404")]);
+}
+
+/// Asks for the archive of `uid` on `viewer`, whose CDR must see no write.
+async fn archive_refused(viewer: &Viewer, uid: &str) -> TestResponse {
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/archive/parties"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .post(format!("/parties/{uid}/archive"))
+        .header("referer", format!("http://localhost/parties/{uid}"))
+        .form([("way", "archive")])
+        .cookie(SESSION_COOKIE, &session)
+        .await
+}
+
+/// A patient whose person is archived is not found by name (#8224).
+#[tokio::test]
+async fn no_address_of_the_viewer_archives_a_person() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    serve_party(&viewer, PERSON).await.expect("the CDR answers");
+    let answer = archive_refused(&viewer, PERSON).await;
+    assert_eq!(answer.status(), http::StatusCode::NOT_FOUND);
+}
+
+/// A party whose class could not be read may be a person.
+#[tokio::test]
+async fn a_party_whose_read_fails_is_not_archived() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/demographic/versioned_party/{PARTY}/version"
+        )))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&viewer.cdr)
+        .await;
+    archive_refused(&viewer, PARTY)
+        .await
+        .assert_invalid_messages(&[("cdr", "forbidden:403")]);
 }

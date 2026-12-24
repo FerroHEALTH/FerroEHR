@@ -48,7 +48,7 @@ export const party = {
     restore: 'Restore from archive…',
     archiveTitle: 'Archive this party?',
     archiveLine:
-        'The CDR moves the party to its archival storage. Its own page still opens, but it leaves every list and search. A patient whose person is archived is no longer found by name or date of birth.',
+        'The CDR moves the party to its archival storage. Its own page still opens, but lists and pickers no longer offer it.',
     archiveConfirm: 'Archive party',
     restoreTitle: 'Restore this party?',
     restoreLine: 'The CDR brings the party back from its archival storage, so queries find it again.',

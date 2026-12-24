@@ -16,6 +16,7 @@ use openehr_its::rest::client::{ClientError, Request};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::cdr::parties::PartyKind;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// Which way a party moves.
@@ -26,6 +27,18 @@ pub enum Move {
     Archive,
     /// Back to the primary tier (its `restore`).
     Restore,
+}
+
+/// Whether the viewer archives a party of `kind`.
+///
+/// A patient whose `PERSON` is archived is not found by name or date of birth
+/// (#8224), so nobody would know that the record exists.
+#[must_use]
+pub fn may_archive(kind: PartyKind) -> bool {
+    matches!(
+        kind,
+        PartyKind::Organisation | PartyKind::Group | PartyKind::Agent
+    )
 }
 
 /// One move between the CDR's tiers that the viewer asks for.
