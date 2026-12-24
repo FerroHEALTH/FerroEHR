@@ -53,12 +53,6 @@ x-hospital-env: &hospital-env
   FERROEHR__AUTHZ__RBAC__ROLE_ISSUERS: ferrosmart
   FERROEHR__AUTHZ__RBAC__ENABLED: "true"
   FERROEHR__AUDIT__PURPOSE_CODES: TREAT,ETREAT
-  # The date of birth of the patient template, which the viewer's cohort counts an age by.
-  FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__ARCHETYPE: openEHR-DEMOGRAPHIC-PERSON.patient.v3
-  FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__NODE: id4
-  FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__KIND: birth_date
-  # The viewer's terminology pages read this extension, which is off by default.
-  FERROEHR__API__TERMINOLOGY: "true"
   FERROEHR__AUTHZ__GRANTS__ALLOWED: commit_composition,query_system_wide,scim_provision,hold_scopes,access_service,write_access_policy,write_care_relationship
   FERROEHR__AUTH__SMART__DISCOVERY: "true"
   FERROEHR__AUTH__DESCRIBED_ISSUER: ferrosmart
@@ -70,6 +64,10 @@ x-hospital-env: &hospital-env
   # ferrohealth-smart logs why it refuses a token at debug, and nowhere else;
   # the telemetry key is set because compose sets it, which outranks RUST_LOG.
   FERROEHR__TELEMETRY__FILTER: info,ferrohealth_smart=debug
+  # The date of birth of the patient template, which the viewer's cohort counts an age by.
+  FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__ARCHETYPE: openEHR-DEMOGRAPHIC-PERSON.patient.v3
+  FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__NODE: id4
+  FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__KIND: birth_date
 services:
   # The quickstart issuer signs FerroPIX's PMIR feed token for FerroEHR's
   # \`ferroehr-system\` audience, which the \`quickstart\` issuer accepts above; any other
