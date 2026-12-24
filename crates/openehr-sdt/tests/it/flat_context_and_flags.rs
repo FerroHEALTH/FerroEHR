@@ -379,9 +379,12 @@ fn an_instruction_or_action_without_its_statement_is_refused_by_name() {
 /// The namespace and scheme every reference below states or takes over.
 const NS: &str = "HOSPITAL-NS";
 
-/// `(FLAT id key, RM attribute)` of each reference master05 places on an entry or
-/// below the event context, with its other required suffixes.
-fn references() -> [(String, &'static str, Vec<(String, Value)>); 6] {
+/// The FLAT key of a reference, its RM attribute, and the other suffixes it
+/// requires.
+type Reference = (String, &'static str, Vec<(String, Value)>);
+
+/// Each reference master05 places on an entry or below the event context.
+fn references() -> [Reference; 6] {
     let entry = |family: &str| format!("{ENTRY}/{family}");
     let context = "test_all_types/context";
     let function = |node: &str| vec![(format!("{node}|function"), json!("requester"))];
