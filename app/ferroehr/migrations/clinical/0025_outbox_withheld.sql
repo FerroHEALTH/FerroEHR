@@ -12,8 +12,10 @@
 -- alone. The feed says nothing while the mark or the denial stands.
 --
 -- The row carries its own copy of the envelope, because the retention prune
--- removes the outbox row once every reader has acknowledged it. The foreign
--- key removes it when its contribution is erased.
+-- removes the outbox row once every reader has acknowledged it. It has no
+-- foreign key into contribution, whose check would run once for every
+-- contribution of a deleted EHR: the statement that deletes the EHR deletes its
+-- rows.
 --
 -- No openEHR spec governs eventing: our own design.
 --
@@ -27,12 +29,10 @@ CREATE TABLE event_outbox_withheld (
     envelope        jsonb  NOT NULL,
     CONSTRAINT pk_event_outbox_withheld PRIMARY KEY (reader, seq),
     CONSTRAINT fk_event_outbox_withheld_reader FOREIGN KEY (reader)
-        REFERENCES event_outbox_reader (reader) ON DELETE CASCADE,
-    CONSTRAINT fk_event_outbox_withheld_contribution FOREIGN KEY (contribution_id)
-        REFERENCES contribution (id) ON DELETE CASCADE
+        REFERENCES event_outbox_reader (reader) ON DELETE CASCADE
 );
--- The erasure of a contribution finds its rows.
-CREATE INDEX idx_event_outbox_withheld_contribution ON event_outbox_withheld (contribution_id);
+-- The deletion of an EHR finds its rows.
+CREATE INDEX idx_event_outbox_withheld_ehr ON event_outbox_withheld (ehr_id);
 
 COMMENT ON TABLE event_outbox_withheld IS 'The commit events a feed reader was not served, because the EHR carried a legal mark or an access rule denied the reader the data. Removed when the event is served or written again for the reader. Our own design (#8334).';
 COMMENT ON COLUMN event_outbox_withheld.seq IS 'The event_outbox.seq the reader was not served.';
