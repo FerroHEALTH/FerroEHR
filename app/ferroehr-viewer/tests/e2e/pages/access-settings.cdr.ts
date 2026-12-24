@@ -3,8 +3,8 @@
 
 import { aql, done, fixture, get, json, put, read, type Answer } from '../answer.ts';
 
-/** An EHR's access settings, or one version of them, below the root. */
-const EHR_ACCESS = /extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access(?:\/[^/]+)?/;
+/** An EHR's access settings, below the root. */
+const EHR_ACCESS = /extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access/;
 
 /** A coded text of an invented terminology. */
 const term = (value: string, code: string) => ({
@@ -57,6 +57,8 @@ const controllers = {
 /** A record's access settings, their versions and a next version. */
 export const answers: Answer[] = [
     get(EHR_ACCESS, json(controllers)),
+    // One version of them.
+    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access\/[^/]+/, json(controllers)),
     get(/extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/revision_history/, fixture('ehr-access-history.json')),
     aql(
         'of the state of a version of the access settings',

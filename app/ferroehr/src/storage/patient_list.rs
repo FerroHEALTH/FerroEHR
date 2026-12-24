@@ -303,9 +303,10 @@ impl fmt::Debug for SearchTerms<'_> {
     }
 }
 
-/// The `PERSON`s, up to `cap`, that hold `terms.name` in their name and
-/// whose date of birth is `terms.birth_date`, each term matching when it is
-/// `None`; read on `conn`. An archived `PERSON` is one like any other unless
+/// The `PERSON`s, up to `cap`, that `terms` match, read on `conn`.
+///
+/// Each holds `terms.name` in its name and has the date of birth
+/// `terms.birth_date`; a term that is `None` matches every one. An archived `PERSON` is one like any other unless
 /// `terms` leave it out.
 ///
 /// A `PERSON` of the template of `search` matches at the mapped paths. Any

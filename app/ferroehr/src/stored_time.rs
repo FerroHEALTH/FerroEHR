@@ -49,9 +49,10 @@ pub fn at_or_after(at: Timestamp) -> Timestamp {
         .unwrap_or(at)
 }
 
-/// The comparison of a stored time with a whole microsecond that holds
-/// exactly when `stored op text` does, for an ISO 8601 `text` finer than a
-/// microsecond; `None` for any other text, which compares as it is.
+/// The comparison with a whole microsecond that holds exactly when `stored op text` does.
+///
+/// It is for an ISO 8601 `text` finer than a microsecond, and `None` for any
+/// other text, which compares as it is.
 ///
 /// Between two microseconds lies no stored time: none equals `text`, and
 /// those before it end with its whole microsecond.
