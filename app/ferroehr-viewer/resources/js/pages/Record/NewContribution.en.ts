@@ -38,7 +38,7 @@ export const newContribution = {
     modifiableTo: 'Modifiable: {value}',
     namespaceTo: 'Subject namespace: {value}',
     subjectNew: 'A new subject id',
-    stale: 'Someone saved a newer version of one of these since you staged it. Nothing was committed and your changes are kept: remove that change and stage it again.',
+    stale: 'A newer version of one of these was saved since you staged it. Nothing was committed and your changes are kept: remove that change and stage it again.',
     errors: {
         description: 'Say why the record changes.',
         descriptionLength: 'Keep the description under 500 characters.',

@@ -40,7 +40,7 @@ export const newContribution: typeof en.newContribution = {
     modifiableTo: 'Wijzigbaar: {value}',
     namespaceTo: 'Naamruimte van de patiënt: {value}',
     subjectNew: 'Een nieuw persoonsnummer',
-    stale: 'Iemand heeft intussen een nieuwere versie van een van deze opgeslagen. Er is niets vastgelegd en je wijzigingen blijven staan: haal die wijziging weg en zet haar opnieuw klaar.',
+    stale: 'Er is intussen een nieuwere versie van een van deze opgeslagen. Er is niets vastgelegd en je wijzigingen blijven staan: haal die wijziging weg en zet haar opnieuw klaar.',
     errors: {
         description: 'Vermeld waarom het dossier wijzigt.',
         descriptionLength: 'Houd de omschrijving onder 500 tekens.',

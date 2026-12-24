@@ -36,7 +36,7 @@ export const partyForm = {
         partOf: 'Choose the party from what a search finds.',
         performer: 'A role names who performs it.',
         version: 'Reload the form to edit the latest version.',
-        stale: 'Someone saved a newer version since you opened the form. Reload it to edit that version.',
+        stale: 'A newer version was saved since you opened the form. Reload it to edit that version.',
     } as Record<string, string>,
 };
 
