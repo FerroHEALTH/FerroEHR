@@ -28,6 +28,8 @@
 # A changed path seeds packages three ways:
 #   * under a member's directory: that member, and every member whose Rust
 #     source names that directory in a string literal (it reads the files);
+#     The CDR's served OpenAPI document also seeds the viewer, whose calls its
+#     suite holds to it;
 #   * elsewhere: every member whose Rust source names the path, or a directory
 #     above it, in a string literal (`"corpus"`, `/../../website/book/src/`,
 #     `"docs/{name}.md"`); a path no Rust source names reaches nothing, so a
@@ -197,6 +199,8 @@ seeds_of() {
       rust-toolchain.toml | clippy.toml | rustfmt.toml | deny.toml | .cargo/* | .config/* | .github/* | scripts/lib/*)
         effect=ALL
         ;;
+      # The viewer's suite holds every call of the viewer to this document (#8140).
+      app/ferroehr-rest/tests/it/snapshots/served-openapi.json) effect="ferroehr-rest $VIEWER" ;;
       app/* | crates/* | tools/*)
         member="$(owner "$path")"
         if [[ -z "$member" ]]; then
@@ -320,6 +324,8 @@ self_test() {
     "+ferroehr-server -ferroehr-viewer -openehr-rm"
   check "a CDR crate reaches the server, not the viewer" "app/ferroehr/src/lib.rs" \
     "+ferroehr +ferroehr-rest +ferroehr-server -ferroehr-viewer"
+  check "the served OpenAPI document reaches the viewer that asks for its routes" \
+    "app/ferroehr-rest/tests/it/snapshots/served-openapi.json" "+ferroehr-rest +ferroehr-server +ferroehr-viewer -openehr-rm"
   check "a mixed change reaches the union" "$(printf '%s\n' app/ferroehr-viewer/src/routes.rs app/ferroehr-rest/src/lib.rs)" \
     "+ferroehr-viewer +ferroehr-rest +ferroehr-server -openehr-rm"
   check "the CI recipe reaches everything" ".github/workflows/ci.yml" "ALL"

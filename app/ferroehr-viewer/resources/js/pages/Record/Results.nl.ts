@@ -17,10 +17,24 @@ export const results: typeof en.results = {
     normal: 'Referentiebereik',
     upper: 'Bovengrens referentiebereik',
     lower: 'Ondergrens referentiebereik',
-    summary: '{count} uitslagen van {name} van {first} tot {last}, de laatste {value} {units}.',
+    summary: '{count} uitslagen van {name} van {first} tot {last}, de laatste daarvan {value}.',
     undrawn: {
-        one: '{count} uitslag met een grens zoals < 5, een waarde over een interval zoals een gemiddelde, een andere eenheid, geen getal of een tijd zonder minuten staat alleen in de tabel.',
-        other: '{count} uitslagen met een grens zoals < 5, een waarde over een interval zoals een gemiddelde, een andere eenheid, geen getal of een tijd zonder minuten staan alleen in de tabel.',
+        time: {
+            one: '{count} uitslag staat alleen in de tabel: de tijd is niet volledig.',
+            other: '{count} uitslagen staan alleen in de tabel: hun tijd is niet volledig.',
+        },
+        unit: {
+            one: '{count} uitslag staat alleen in de tabel: die heeft een andere eenheid.',
+            other: '{count} uitslagen staan alleen in de tabel: ze hebben een andere eenheid.',
+        },
+        interval: {
+            one: '{count} uitslag staat alleen in de tabel: die vat een interval samen, zoals een gemiddelde.',
+            other: '{count} uitslagen staan alleen in de tabel: ze vatten een interval samen, zoals een gemiddelde.',
+        },
+        number: {
+            one: '{count} uitslag staat alleen in de tabel: die is niet één getal.',
+            other: '{count} uitslagen staan alleen in de tabel: ze zijn niet één getal.',
+        },
     },
     absent: 'Niet vastgelegd: {why}',
     inComposition: 'In de compositie',

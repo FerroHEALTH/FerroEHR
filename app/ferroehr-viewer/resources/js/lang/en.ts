@@ -11,6 +11,14 @@ const shell = {
         hourAlone: '{hour} h',
         unreadable: '{text} (not a readable date)',
     },
+    /** The period a chart over time draws (`lib/chart-period.ts`). */
+    chartPeriod: {
+        names: { 7: '7 days', 30: '30 days', 90: '90 days', 365: '1 year', all: 'All' },
+        older: {
+            one: '{count} older value is not in this period; the table has it.',
+            other: '{count} older values are not in this period; the table has them.',
+        },
+    },
     product: 'FerroEHR Viewer',
     provider: 'FerroSMART',
     signInHint: 'The clinical data repository of your organisation. Access is logged.',
@@ -42,6 +50,12 @@ const shell = {
         line: 'FerroEHR Viewer {version}, made by {manufacturer}',
         about: 'About',
     },
+    managementOff: {
+        title: 'This part of the CDR is switched off',
+        line: 'The CDR leaves its management endpoints closed until its configuration opens them. To see what is missing here, add these lines to ferroehr.toml and restart the CDR:',
+        elsewhere:
+            "If the CDR serves them at an address of their own, name that address in the viewer's configuration, as management_base_url under [cdr].",
+    },
     sandbox: {
         title: 'Sandbox:',
         open: { one: '{count} production safeguard is open.', other: '{count} production safeguards are open.' },
@@ -51,11 +65,21 @@ const shell = {
     notices: {
         bindingKeyChanged: 'The binding key is changed.',
         ehrDeleted: 'The CDR deleted the EHR.',
+        ehrArchived: 'The CDR archived the EHR.',
         ehrRestored: 'The CDR restored the EHR from its archive.',
         partyArchived: 'The CDR archived the party.',
         partyRestored: 'The CDR restored the party from its archive.',
         pageExpired: 'The page expired. Please try again.',
     } as Record<string, string>,
+    reach: {
+        administrators: 'The administrator reads this',
+        administratorsLine:
+            'The CDR shows this page to its administrator alone. That is so on every record and says nothing of this one.',
+        barred: 'The access policy does not let your role write: {templates}.',
+        noRecords: 'This account reads no records',
+        noRecordsLine:
+            'You are signed in, but your role gives you nothing to read here. The viewer is for people who work with records. Ask the administrator of the CDR, or log out from the menu with your name.',
+    },
     shortcuts: {
         general: 'General',
         search: 'Search',
@@ -64,6 +88,12 @@ const shell = {
         close: 'Close a dialog or menu',
         dashboard: 'Overview',
         help: 'Help',
+    },
+    committer: {
+        person: 'The patient',
+        representative: 'A representative of the patient',
+        personOrRepresentative: 'The patient or a representative',
+        other: 'Unnamed',
     },
     failure: {
         forbidden: 'The CDR refused your account for this read.',
@@ -86,9 +116,26 @@ const shell = {
             403: 'Your role may not store templates or archetypes. Ask the administrator of the CDR for it.',
         } as Record<string, string>,
     },
+    nameUnknown: {
+        several: {
+            short: 'Several names',
+            title: 'Several names held here',
+            line: 'This CDR holds several names of this person and cannot tell which one is the legal name. Check the subject id.',
+        },
+        parts: {
+            short: 'Name in parts',
+            title: 'Name held in parts',
+            line: 'This CDR holds parts of the name of this person and not the name in full. Check the subject id.',
+        },
+    },
     record: {
         views: 'Views of this record',
-        noCard: 'No demographics',
+        section: 'In “{section}”',
+        sectionUnread: 'Its section could not be read',
+        nameless: 'Name not known here',
+        noPerson: 'This CDR shows no personal details of the subject the record names, so check the subject id.',
+        noSubject: 'The status of this record names no subject.',
+        refusedLine: 'You may not read EHR {ehr}, so its patient is not named.',
         unlisted: 'Record not in the patient list',
         unlistedLine: 'The patient list leaves out a record under a restriction of processing (GDPR Art. 18).',
         born: 'born {date}',
@@ -115,11 +162,22 @@ const shell = {
         launchUnknown: 'This app is not offered here.',
         deleteTitle: 'Delete this EHR?',
         deleteLine: 'This removes the EHR and all {count} compositions, their versions and the directory, for good.',
+        deleteLineAll: 'This removes the EHR and all its compositions, their versions and the directory, for good.',
         deleteConfirm: 'Delete EHR',
         deleteType: 'Type the first 8 characters of the EHR id:',
         deleteRole: "Needs the CDR's admin API and ADMIN role. The deletion is recorded in the audit trail.",
         export: 'Export as EHR Extract',
+        archive: 'Archive…',
         restore: 'Restore from archive…',
+        archiveTitle: 'Archive this EHR?',
+        archiveLine:
+            'The CDR moves the EHR to its archival storage. The record still opens and says that it is archived. Its lists and every query leave its content out until you restore it.',
+        archiveConfirm: 'Archive EHR',
+        archived: 'This record is archived since {since}',
+        archivedLine: 'Its archived content is not shown in any list, so a list can be empty or incomplete.',
+        archivedAsk: 'An administrator of the CDR can restore it.',
+        archivedEmpty: 'This record is archived. Its content is not shown.',
+        archivedName: 'No name, since this record is archived',
         restoreTitle: 'Restore this EHR?',
         restoreLine: 'The CDR brings the EHR back from its archival storage, so queries find it again.',
         restoreConfirm: 'Restore EHR',
@@ -167,6 +225,15 @@ const shell = {
             '>=': '≥ at least',
             '~': '~ about',
         } as Record<string, string>,
+        fewerDecimals: {
+            one: 'The template expects {count} decimal. This is saved as you type it, without a precision.',
+            other: 'The template expects {count} decimals. This is saved as you type it, without a precision.',
+        },
+        moreDecimals: {
+            one: 'The template takes at most {count} decimal.',
+            other: 'The template takes at most {count} decimals.',
+        },
+        wholeNumber: 'The template takes a whole number.',
         goes: 'A new value drops: {parts}.',
         cleared: 'Will be saved without this value. {entry} itself stays.',
         clearedParts: 'Also goes: {parts}.',
@@ -210,6 +277,8 @@ const shell = {
             twin: 'The template has this field twice, and a stored value does not say which one it is. Use the first.',
         } as Record<string, string>,
         stays: 'It stays as it is.',
+        // A stored value the template does not allow, in a field that stays open.
+        unlisted: 'The template does not allow the stored value {value}. Pick another one, or leave the field empty.',
         more: {
             one: '{count} more stored value is not shown here. It stays as it is.',
             other: '{count} more stored values are not shown here. They stay as they are.',
@@ -271,6 +340,7 @@ const shell = {
             time: 'Enter a time such as 14:30.',
             dateTime: 'Enter a date and time such as 2026-12-23T14:30.',
             choice: 'Pick a value from the list.',
+            unlisted: 'The CDR did not save the composition. Its template does not allow this value.',
             locked: 'The form cannot write this value.',
             required: 'This value cannot be left empty.',
             taken: 'An element has one kind of value. Clear the other one first.',

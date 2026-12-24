@@ -623,3 +623,15 @@ async fn an_unlisted_record_is_not_found_without_its_registers() {
             .assert_not_found();
     }
 }
+
+/// A lift that does not say what it covers is refused; an empty one covers the
+/// whole record (#8309).
+#[tokio::test]
+async fn a_lift_that_leaves_what_it_covers_out_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let nothing: [(&str, &str); 0] = [];
+    post(&viewer, &session, "restriction/lift", &nothing)
+        .await
+        .assert_invalid_messages(&[("covers", "covers")]);
+}

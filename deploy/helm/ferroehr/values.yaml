@@ -666,6 +666,10 @@ config:
   # [api] — the openEHR REST API.
   api:
     base_path: /ferroehr/rest/openehr/v1
+    # The system that authors this deployment's data, stamped into every EHR
+    # and version id. Unset, it is the host of server.public_base_url and
+    # changes with it, so name it before the first start:
+    #   system_id: cdr.example.com
     # The largest body the clinical surface accepts, below
     # server.body_limit, which the bulk routes keep. Raise it if
     # compositions embed large DV_MULTIMEDIA data. Over-limit is 413.
@@ -1373,7 +1377,7 @@ viewer:
   # -- Affinity.
   affinity: {}
   log:
-    # -- How the viewer writes its log lines to stderr (`LOG_FORMAT`): `json`
+    # -- How the viewer writes its log lines to stdout (`LOG_FORMAT`): `json`
     # for a cluster log collector, as the server's `config.telemetry.format`.
     format: json
     # -- The viewer's log level (`LOG_LEVEL`). Empty keeps `info`.

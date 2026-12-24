@@ -21,6 +21,7 @@ import { GiveGrant } from '@/components/GiveGrant';
 import { useViewerMessages } from '@/lang';
 import { standingTone, useValidity, written } from '@/lib/grants';
 import { fill } from '@/lib/format';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { Failure, Listing, Part, Performer, Qualifier, Standing, Validity } from '@/types/view';
 
@@ -73,6 +74,7 @@ function agentText(row: AgentRow): string {
  */
 export default function Grants({ roles, agents, linksCapped, unnamed }: Readonly<Props>) {
     const t = useViewerMessages().grants;
+    const { administrator } = useReach();
     const { number } = useFormat();
     const validity = useValidity();
     const [shown, setShown] = useState<Shown>('roles');
@@ -204,7 +206,9 @@ export default function Grants({ roles, agents, linksCapped, unnamed }: Readonly
                     title={t.grantsTitle}
                     description={t.grantsLine}
                     primary={
-                        allRoles.length > 0 ? <Button onClick={() => setGiving(true)}>{t.give}</Button> : undefined
+                        administrator && allRoles.length > 0 ? (
+                            <Button onClick={() => setGiving(true)}>{t.give}</Button>
+                        ) : undefined
                     }
                 />
                 <GiveGrant

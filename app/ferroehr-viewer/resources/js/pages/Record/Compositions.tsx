@@ -15,11 +15,12 @@ import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { Codes } from '@/components/Codes';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordedTime } from '@/components/RecordedTime';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
-import { compositionHref, recordHref } from '@/lib/ehr';
+import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { CompositionRow, Part, PatientRow } from '@/types/view';
@@ -211,14 +212,14 @@ export default function RecordCompositions({
                     }
                     empty={
                         listing.state === 'read' ? (
-                            <p className="text-muted-foreground text-sm">{narrowed ? t.noMatch : t.none}</p>
+                            <EmptyList record={record} none={narrowed ? t.noMatch : t.none} />
                         ) : (
                             <FailureNote failure={listing.failure} />
                         )
                     }
                 />
                 {options.state === 'failed' ? <FailureNote failure={options.failure} /> : null}
-                {read ? (
+                {read && archivedSince(record) === null ? (
                     <p className="text-muted-foreground text-sm">
                         {counted(locale, read.total, t.count, number(read.total))}
                     </p>

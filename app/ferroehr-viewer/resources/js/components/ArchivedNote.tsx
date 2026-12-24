@@ -1,0 +1,30 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import { Alert, AlertDescription, AlertTitle, useFormat } from '@ferrohealth/ui';
+
+import { useViewerMessages } from '@/lang';
+import { archivedSince } from '@/lib/ehr';
+import { fill } from '@/lib/format';
+import type { Part, PatientRow } from '@/types/view';
+
+/**
+ * Says that the record is archived, on every page of it: its lists are AQL, which leaves archived
+ * content out, so a list looks empty, or complete when a later write brought part of it back.
+ */
+export function ArchivedNote({ since }: Readonly<{ since: string }>) {
+    const t = useViewerMessages().record;
+    const { moment } = useFormat();
+    return (
+        <Alert variant="destructive">
+            <AlertTitle>{fill(t.archived, { since: moment(since) })}</AlertTitle>
+            <AlertDescription>{`${t.archivedLine} ${t.archivedAsk}`}</AlertDescription>
+        </Alert>
+    );
+}
+
+/** What an empty list of `record` says: `none`, or that an archived record's content is not shown. */
+export function EmptyList({ record, none }: Readonly<{ record: Part<PatientRow>; none: string }>) {
+    const t = useViewerMessages().record;
+    return <p className="text-muted-foreground text-sm">{archivedSince(record) === null ? none : t.archivedEmpty}</p>;
+}

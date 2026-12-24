@@ -273,6 +273,14 @@ hp_read_until() {
   assert_eq "$expected" "$H_CODE" "$what"
 }
 
+# The other EHRs of the same person the subject of `ehr` names to Dr. Jansen
+# through instance `n` (#8330): `expected`, empty for none.
+hp_other_ehrs() {
+  local n="$1" ehr="$2" expected="$3" what="$4"
+  h_call "$n" p:anna GET "/ferroehr/rest/extensions/v1/ehr/$ehr/subject" "" TREAT
+  assert_eq "200 $expected" "$H_CODE $(jq -r '.other_ehrs // [] | join(",")' <<<"$H_BODY")" "$what"
+}
+
 # What both instances and FerroPIX logged of the subscription and the feed,
 # for a probe the feed did not reach.
 hp_feed_log() {
@@ -315,7 +323,7 @@ hospital_pix_patients() {
 hospital_pix_merge() {
   probe "P-HOSP-PIX-SETUP" "$PROBE_WORKING" "server" "#5693" \
     "Lisa and her duplicate record, fed to FerroPIX, each with its PERSON and EHR"
-  local fed mrn
+  local fed mrn n
   # The ADT system corrects both records' names now that each PERSON carries
   # its record's identifier: FerroPIX announces each change, and FerroEHR
   # binds each identity to its PERSON before the merge arrives.
@@ -346,6 +354,10 @@ hospital_pix_merge() {
   hp_read_until 1 p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 200 \
     "the merge holds on the other instance"
   [[ "$H_CODE" = 200 ]] || hp_feed_log
+  for n in 1 2; do
+    hp_other_ehrs "$n" "$(hv ehr_lisa)" "$(hv ehr_lisa_dup)" "Lisa's record names the duplicate on instance $n"
+    hp_other_ehrs "$n" "$(hv ehr_lisa_dup)" "$(hv ehr_lisa)" "the duplicate names Lisa's record on instance $n"
+  done
   probe_done
 
   probe "P-HOSP-PIX-REVERT" "$PROBE_WORKING" "server" "#5693" \
@@ -359,5 +371,8 @@ hospital_pix_merge() {
     "after the revert Dr. Jansen is refused the duplicate record again"
   hp_read_until 2 p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 403 \
     "the revert holds on the other instance"
+  for n in 1 2; do
+    hp_other_ehrs "$n" "$(hv ehr_lisa)" "" "after the revert Lisa's record names no other on instance $n"
+  done
   probe_done
 }

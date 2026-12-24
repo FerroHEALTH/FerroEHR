@@ -407,9 +407,9 @@ fn version_time_committed_standard_predicate_keeps_its_operator() {
 
 /// Each comparison operator QUERY master03 §Standard predicate admits
 /// (`>, >=, =, <, <=, !=`, the `COMPARISON_OPERATOR` of `AqlLexer.g4`) is
-/// applied to the commit time itself: the statement compares the commit
-/// audit's `time_committed` with that operator and carries no "version in
-/// force at the instant" sub-select.
+/// applied to the commit time itself: the statement compares the version's own
+/// copy of its audit's `time_committed` with that operator, joins no audit and
+/// carries no "version in force at the instant" sub-select.
 #[test]
 fn version_time_committed_predicate_applies_each_comparison_operator() {
     for (op, sql_op) in [
@@ -425,11 +425,15 @@ fn version_time_committed_predicate_applies_each_comparison_operator() {
              VERSION v[commit_audit/time_committed/value {op} '2021-01-01T00:00:00Z'] \
              CONTAINS COMPOSITION c"
         ));
-        let compare = format!(r#"."time_committed"{sql_op}"#);
+        let compare = format!(r#"."committed_at"{sql_op}"#);
         assert!(sql.contains(&compare), "{op}: no `{compare}` in {sql}");
         assert!(
             !sql.contains(r#"_at"."committed_at""#),
             "{op}: an at-instant sub-select in {sql}"
+        );
+        assert!(
+            !sql.contains(r#""commit_audit""#),
+            "{op}: a join of the audit in {sql}"
         );
     }
 }

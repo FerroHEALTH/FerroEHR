@@ -565,7 +565,8 @@ pub(super) fn version_field_expr(
         VersionField::Uid => version_uid_text(voa),
         VersionField::ObjectUid => cast(col(voa, VersionRow::VoId), "text"),
         VersionField::OwnerId => cast(col(voa, VersionRow::EhrId), "text"),
-        VersionField::TimeCommitted => col(&audit(), CommitAudit::TimeCommitted),
+        // The version row holds its audit's time, so no read of it joins the audit.
+        VersionField::TimeCommitted => col(voa, VersionRow::CommittedAt),
         VersionField::SystemId => col(&audit(), CommitAudit::SystemId),
         VersionField::ChangeType => col(&audit(), CommitAudit::ChangeType),
         // The rubric renders from the openEHR terminology group at SQL-build

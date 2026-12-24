@@ -5,6 +5,7 @@
 //! an edit and a restore, each with the CDR's refusals.
 
 use laravel::testing::MakesHttpRequests as _;
+use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
 use wiremock::matchers::{body_string_contains, header, headers, method, path};
 use wiremock::{Mock, ResponseTemplate};
@@ -35,6 +36,18 @@ async fn serve(viewer: &Viewer, at: String, response: ResponseTemplate) {
     Mock::given(method("GET"))
         .and(path(at))
         .respond_with(response)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// Mounts the state of the directory's current version (QUERY AQL 1.1).
+async fn serve_current(viewer: &Viewer, state: VersionLifecycleState) {
+    let set = format!(r#"{{"q":"","rows":[["{CURRENT}","{}"]]}}"#, state.code());
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .and(body_string_contains("v/lifecycle_state"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(set, "application/json"))
+        .with_priority(1)
         .mount(&viewer.cdr)
         .await;
 }
@@ -201,6 +214,7 @@ async fn a_directory_the_cdr_refuses_is_drawn_as_its_failure() {
 async fn an_edit_is_saved_over_the_version_it_was_opened_from() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer, VersionLifecycleState::Complete).await;
     serve(
         &viewer,
         directory(&format!("/{CURRENT}")),
@@ -243,6 +257,7 @@ async fn a_refused_save_names_its_reason() {
     ] {
         let viewer = Viewer::start().await.expect("the viewer starts");
         let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve_current(&viewer, VersionLifecycleState::Complete).await;
         serve(
             &viewer,
             directory(&format!("/{CURRENT}")),
@@ -306,6 +321,7 @@ async fn a_folder_without_a_name_is_refused_before_the_write() {
 async fn an_older_version_is_restored_as_a_new_one_without_its_uid() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer, VersionLifecycleState::Incomplete).await;
     serve(
         &viewer,
         directory(&format!("/{OLDER}")),
@@ -315,6 +331,11 @@ async fn an_older_version_is_restored_as_a_new_one_without_its_uid() {
     Mock::given(method("PUT"))
         .and(path(directory("")))
         .and(header("if-match", format!("\"{CURRENT}\"").as_str()))
+        // The directory was a draft, and stays one.
+        .and(header(
+            "openehr-version",
+            "lifecycle_state.code_string=\"553\"",
+        ))
         .respond_with(ResponseTemplate::new(204))
         .expect(1)
         .mount(&viewer.cdr)
@@ -336,4 +357,26 @@ async fn an_older_version_is_restored_as_a_new_one_without_its_uid() {
         .expect("the write");
     let body = String::from_utf8(written.body).expect("a text body");
     assert!(!body.contains("OBJECT_VERSION_ID"), "{body}");
+}
+
+/// An edit without its folders would remove them all, so it is refused (#8309).
+#[tokio::test]
+async fn an_edit_that_leaves_the_folders_out_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer
+        .app
+        .put(format!("/patients/{EHR}/directory"))
+        .header(
+            "referer",
+            format!("http://localhost/patients/{EHR}/directory"),
+        )
+        .json(
+            [("version", CURRENT), ("reason", "Example")]
+                .into_iter()
+                .collect::<std::collections::BTreeMap<_, _>>(),
+        )
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid(&["folders"]);
 }

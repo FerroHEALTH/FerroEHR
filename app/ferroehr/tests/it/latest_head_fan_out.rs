@@ -43,7 +43,8 @@ const CHAIN: u32 = 1_200;
 /// The relations whose statistics the chains must not refresh.
 const FROZEN: &str = "SELECT format('%I.%I', n.nspname, c.relname) \
      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-     WHERE c.relkind = 'r' AND c.relname IN ('version_hot', 'node_hot', 'vo_head', 'commit_audit') \
+     WHERE c.relkind = 'r' AND c.relname IN ('version_hot', 'node_hot', 'vo_head', \
+                                               'commit_audit_facts', 'commit_audit_shared') \
      ORDER BY 1";
 
 /// The store the reads run over.
@@ -142,14 +143,20 @@ fn lowered(aql: &str) -> ferroehr::aql::sql::PreparedQuery {
 }
 
 /// `EXPLAIN (ANALYZE, BUFFERS)` of `aql` under the server's own planner
-/// settings, rolled back.
+/// settings, rolled back. Without `sequential` the sequential scan is
+/// put aside, which shows what the next plan costs.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test reads the database on a raw pool connection, outside any request"
 )]
-async fn explain(pool: &PgPool, aql: &str) -> Value {
+async fn explain(pool: &PgPool, aql: &str, sequential: bool) -> Value {
     let prepared = lowered(aql);
     let mut tx = pool.begin().await.expect("begin the explain transaction");
+    if !sequential {
+        tx.execute("SET LOCAL enable_seqscan = off")
+            .await
+            .expect("put the sequential scan aside");
+    }
     let plan: Value = sqlx::query_scalar_with(
         sqlx::AssertSqlSafe(format!(
             "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {}",
@@ -210,7 +217,7 @@ enum Bounded {
 /// chain over the whole read: a node row reaches one version of its object,
 /// never every version that shares its tree.
 async fn assert_bounded(pool: &PgPool, aql: &str, bounded: Bounded, objects: u32) {
-    let plan = explain(pool, aql).await;
+    let plan = explain(pool, aql, true).await;
     let mut nodes = Vec::new();
     emitted(&plan[0]["Plan"], &mut nodes);
     let bound = f64::from(CHAIN) / 2.0;
@@ -298,6 +305,10 @@ async fn a_latest_read_of_a_shared_tree_reads_it_once() {
 
 /// The bench's `aql_version_at_time`: every version committed at or before
 /// an instant before the chains, which no version of a chain is.
+///
+/// It holds under the seed's statistics and once the audits alone are analysed
+/// after the chains, as autovacuum may leave a growing store: the planner then
+/// knows that few of them qualify (#8292).
 #[tokio::test]
 async fn a_read_at_an_instant_reads_a_shared_tree_once() {
     let db = testkit::db().await.expect("testkit database");
@@ -310,6 +321,187 @@ async fn a_read_at_an_instant_reads_a_shared_tree_once() {
         seeded.before_chains
     );
     assert_bounded(&pool, &aql, Bounded::NodesAndVersions, seeded.objects).await;
+    for relation in ["commit_audit_facts", "commit_audit_shared"] {
+        pool.execute(sqlx::AssertSqlSafe(format!("ANALYZE {relation}")))
+            .await
+            .expect("analyze the audits alone");
+    }
+    assert_bounded(&pool, &aql, Bounded::NodesAndVersions, seeded.objects).await;
+}
+
+/// Versions of the grown store, each the one version of its object.
+const GROWN: u32 = 200_000;
+
+/// Copies the rows of `table` that `of` selects [`GROWN`] times, with the
+/// values `with` in place of those columns, `i` counting the copies.
+async fn grow(pool: &PgPool, table: &str, of: &str, with: &[(&str, &str)]) {
+    let columns: Vec<String> = sqlx::query_scalar(
+        "SELECT attname::text FROM pg_attribute \
+         WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = '' \
+         ORDER BY attnum",
+    )
+    .bind(table)
+    .fetch_all(pool)
+    .await
+    .expect("the columns of the table");
+    let values: Vec<String> = columns
+        .iter()
+        .map(|column| {
+            with.iter()
+                .find(|(name, _)| name == column)
+                .map_or_else(|| format!("b.{column}"), |(_, value)| (*value).to_owned())
+        })
+        .collect();
+    let sql = format!(
+        "INSERT INTO {table} ({}) SELECT {} FROM {table} b CROSS JOIN generate_series(1, {GROWN}) i \
+         WHERE {of} ORDER BY i",
+        columns.join(", "),
+        values.join(", ")
+    );
+    pool.execute(sqlx::AssertSqlSafe(sql))
+        .await
+        .expect("grow the table");
+}
+
+/// The rows of the version table a plan read, those its filters dropped
+/// included.
+fn versions_read(node: &Value) -> f64 {
+    let number = |member: &str| node.get(member).and_then(Value::as_f64).unwrap_or(0.0);
+    let own = if node.get("Relation Name").and_then(Value::as_str) == Some("version_hot") {
+        (number("Actual Rows")
+            + number("Rows Removed by Filter")
+            + number("Rows Removed by Index Recheck"))
+            * number("Actual Loops")
+    } else {
+        0.0
+    };
+    own + node
+        .get("Plans")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(versions_read)
+        .sum::<f64>()
+}
+
+/// A store of [`GROWN`] versions, one a minute up to now, with its statistics.
+async fn grown_store(pool: &PgPool) {
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool));
+    let ehr = create_ehr(&svc).await;
+    let first = svc
+        .create_composition(
+            ehr,
+            uv(&observation_composition("grown", 120.0), "249", None),
+        )
+        .await
+        .expect("commit the copied composition");
+    let vo = "('00000000-0000-4000-8000-' || lpad(to_hex(i), 12, '0'))::uuid";
+    let audit = "('00000000-0000-4000-9000-' || lpad(to_hex(i), 12, '0'))::uuid";
+    let at = format!("now() - ({GROWN} - i) * interval '1 minute'");
+    let object = format!("b.vo_id = '{}'", first.vo_id);
+    let audited = format!("b.id = (SELECT commit_audit_id FROM version b WHERE {object})");
+    grow(
+        pool,
+        "commit_audit_facts",
+        &audited,
+        &[("id", audit), ("time_committed", &at)],
+    )
+    .await;
+    grow(
+        pool,
+        "version",
+        &object,
+        &[
+            ("vo_id", vo),
+            ("commit_audit_id", audit),
+            ("committed_at", &at),
+        ],
+    )
+    .await;
+    grow(
+        pool,
+        "vo_head",
+        &object,
+        &[("vo_id", vo), ("committed_at", &at)],
+    )
+    .await;
+    grow(
+        pool,
+        "node",
+        &format!("{object} AND b.num = 0"),
+        &[("vo_id", vo)],
+    )
+    .await;
+    for table in ["commit_audit_facts", "version", "vo_head", "node"] {
+        pool.execute(sqlx::AssertSqlSafe(format!("VACUUM (ANALYZE) {table}")))
+            .await
+            .expect("take the statistics of the grown store");
+    }
+}
+
+/// A read of 50 versions on their commit time stops long before it has read
+/// a store of some size, wherever the instant lies (#8292).
+///
+/// The store holds one version a minute. The versions up to an early instant,
+/// a middle one and now are met from its oldest block on, and the newest ones
+/// through the block ranges of the commit time.
+#[tokio::test]
+async fn a_read_on_the_commit_time_does_not_read_the_store() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    grown_store(&pool).await;
+
+    let now = db_now(&pool).await;
+    let ago = |minutes: u32| now - jiff::SignedDuration::from_mins(i64::from(minutes));
+    for (what, op, instant) in [
+        ("an early instant", "<=", ago(GROWN - 100)),
+        ("a middle instant", "<=", ago(GROWN.div_euclid(2))),
+        ("now", "<=", now),
+        ("the newest", ">=", ago(100)),
+    ] {
+        let aql = format!(
+            "SELECT c/uid/value FROM EHR e CONTAINS VERSION \
+             v[commit_audit/time_committed {op} '{instant}'] CONTAINS COMPOSITION c LIMIT 50"
+        );
+        let plan = explain(&pool, &aql, true).await;
+        let read = versions_read(&plan[0]["Plan"]);
+        let mut nodes = Vec::new();
+        emitted(&plan[0]["Plan"], &mut nodes);
+        let rendered = nodes
+            .iter()
+            .map(|(rows, label)| format!("{rows:>9} {label}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        println!(
+            "{what}: {read} of {GROWN} versions read in {} ms",
+            plan[0]["Execution Time"]
+        );
+        assert!(
+            read < f64::from(GROWN) / 10.0,
+            "{what}: {read} of {GROWN} versions read:\n{rendered}"
+        );
+    }
+
+    // Measured, not bounded: what a client asks that takes the versions since an
+    // instant, under the plan the server picks and without a sequential scan.
+    let since = format!(
+        "SELECT c/uid/value FROM EHR e CONTAINS VERSION \
+         v[commit_audit/time_committed >= '{}'] CONTAINS COMPOSITION c LIMIT 50",
+        ago(GROWN.div_euclid(2))
+    );
+    for sequential in [true, false] {
+        let plan = explain(&pool, &since, sequential).await;
+        let mut nodes = Vec::new();
+        emitted(&plan[0]["Plan"], &mut nodes);
+        let labels: Vec<&str> = nodes.iter().map(|(_, label)| label.as_str()).collect();
+        println!(
+            "since a middle instant, sequential scan {sequential}: {} of {GROWN} versions read \
+             in {} ms, estimated cost {}: {labels:?}",
+            versions_read(&plan[0]["Plan"]),
+            plan[0]["Execution Time"],
+            plan[0]["Plan"]["Total Cost"]
+        );
+    }
 }
 
 /// First versions the bench's `create_first_version` commits into one EHR
@@ -407,7 +599,7 @@ async fn a_flat_population_read_stops_at_its_limit() {
              ORDER BY c/uid/value LIMIT 50",
             columns.join(", ")
         );
-        let plan = explain(&pool, &aql).await;
+        let plan = explain(&pool, &aql, true).await;
         let mut nodes = Vec::new();
         emitted(&plan[0]["Plan"], &mut nodes);
         let rendered = nodes
@@ -422,4 +614,96 @@ async fn a_flat_population_read_stops_at_its_limit() {
             5.0 * PAGE
         );
     }
+}
+
+/// The migrations of 6.0.0-rc16 over a store of some size: how long each holds
+/// its locks is printed, and none is bounded (#8292).
+///
+/// `clinical/0020` runs as on a store that has the index it replaces, with a
+/// tenth of the audits holding a committer of their own. The two that give a
+/// version the time of its audit run over a hundredth that differs, as imports
+/// left them, and leave none.
+#[tokio::test]
+async fn the_migrations_of_the_grown_store_are_timed() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    grown_store(&pool).await;
+    sqlx::raw_sql(
+        "DROP INDEX idx_commit_audit_shared, idx_commit_audit_time_brin, \
+                    idx_commit_audit_shared_committer, idx_commit_audit_committer; \
+         CREATE INDEX idx_commit_audit_time_committed ON commit_audit_facts (time_committed); \
+         UPDATE commit_audit_facts SET committer = jsonb_build_object( \
+             '_type', 'PARTY_IDENTIFIED', 'external_ref', jsonb_build_object( \
+                 'id', jsonb_build_object('value', id::text))) \
+          WHERE get_byte(uuid_send(id), 15) % 10 = 0;",
+    )
+    .execute(&pool)
+    .await
+    .expect("the store as the earlier release left it");
+    pool.execute("VACUUM (ANALYZE) commit_audit_facts")
+        .await
+        .expect("take the statistics of the audits");
+    timed(
+        &pool,
+        "clinical/0020",
+        include_str!("../../migrations/clinical/0020_commit_audit_committer_index.sql"),
+    )
+    .await;
+
+    for (name, script) in [
+        (
+            "clinical/0021",
+            include_str!("../../migrations/clinical/0021_version_time_of_its_audit.sql"),
+        ),
+        (
+            "party/0025, over the same rows",
+            include_str!("../../migrations/party/0025_version_time_of_its_audit.sql"),
+        ),
+    ] {
+        sqlx::raw_sql(
+            "UPDATE version SET committed_at = committed_at + interval '1 microsecond' \
+              WHERE get_byte(uuid_send(vo_id), 15) % 100 = 0; \
+             UPDATE vo_head SET committed_at = committed_at + interval '1 microsecond' \
+              WHERE get_byte(uuid_send(vo_id), 15) % 100 = 0;",
+        )
+        .execute(&pool)
+        .await
+        .expect("versions as an import left them");
+        assert!(off_their_audit(&pool).await > 0, "{name}: some differ");
+        timed(&pool, name, script).await;
+        assert_eq!(off_their_audit(&pool).await, 0, "{name}: none differs");
+    }
+}
+
+/// Runs `script`, the migration `name`, in one transaction, as the server
+/// does, and prints how long it took.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test reads the database on a raw pool connection, outside any request"
+)]
+async fn timed(pool: &PgPool, name: &str, script: &'static str) {
+    let mut tx = pool.begin().await.expect("begin the migration");
+    let started = std::time::Instant::now();
+    sqlx::raw_sql(script)
+        .execute(&mut *tx)
+        .await
+        .expect("the migration runs");
+    tx.commit().await.expect("the migration commits");
+    println!("{name}: {:?} over {GROWN} versions", started.elapsed());
+}
+
+/// How many versions and head rows have another time than the audit of the
+/// version.
+async fn off_their_audit(pool: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM version v \
+                   JOIN commit_audit_facts a ON a.id = v.commit_audit_id \
+                  WHERE v.committed_at <> a.time_committed) \
+              + (SELECT count(*) FROM vo_head h \
+                   JOIN version v ON v.vo_id = h.vo_id AND v.sys_version = h.trunk_head_sys_version \
+                  WHERE v.committed_at <> h.committed_at)",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("compare the times")
 }

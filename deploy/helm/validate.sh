@@ -1392,6 +1392,14 @@ viewer_cdr_gate() {
     [[ "$got" == "$admitted" ]] \
       || { red "  viewer${setting:+ with ${setting}}: egress to the CDR is '${got}', not ${admitted}"; wrong=1; }
   done
+  for case in "|" "https://ehr.example.org|https://ehr.example.org/ferroehr/rest/"; do
+    IFS="|" read -r setting want <<<"$case"
+    got="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$viewer" \
+             --set-string "config.server.public_base_url=${setting}" -s templates/viewer.yaml |
+           yq -r 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "FERROEHR_VIEWER__CDR__PUBLIC_BASE_URL") | .value')"
+    [[ "$got" == "$want" ]] \
+      || { red "  viewer with config.server.public_base_url '${setting}': the public CDR URL is '${got}', not '${want}'"; wrong=1; }
+  done
   if [[ "$wrong" -eq 0 ]]; then
     echo "  viewer: the CDR base URL is the product root, the management URL names the listener that serves it, and egress admits their ports alone"
   else

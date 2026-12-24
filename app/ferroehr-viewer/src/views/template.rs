@@ -323,6 +323,60 @@ mod tests {
         assert_eq!(position.range, None);
     }
 
+    /// The units of a quantity whose inputs are `inputs`, each with its range.
+    fn units_of(inputs: &str) -> Vec<(String, Option<Span>)> {
+        let template: WebTemplate = serde_json::from_str(&format!(
+            r#"{{"templateId": "Invented.v1", "tree": {{"id": "weight", "rmType": "DV_QUANTITY",
+                "max": 1, "aqlPath": "", "inputs": {inputs}}}}}"#
+        ))
+        .expect("a web template");
+        let found = nodes(&template);
+        let node = found.first().expect("the one node");
+        assert_eq!(node.range, None, "the units hold the ranges");
+        node.units
+            .iter()
+            .map(|unit| (unit.code.clone(), unit.range.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn each_unit_has_its_own_range_and_the_magnitudes_only_where_none_has() {
+        let to = |max: &str| {
+            Some(Span {
+                min: Some(String::from("0")),
+                max: Some(max.to_owned()),
+            })
+        };
+        let own = units_of(
+            r#"[{"suffix": "magnitude", "type": "DECIMAL",
+                 "validation": {"range": {"min": 0, "max": 300}}},
+                {"suffix": "unit", "type": "CODED_TEXT", "list": [
+                 {"value": "kg", "validation": {"range": {"min": 0, "max": 300}}},
+                 {"value": "[lb_av]", "validation": {"range": {"min": 0, "max": 660}}},
+                 {"value": "g"}]}]"#,
+        );
+        assert_eq!(
+            own,
+            [
+                (String::from("kg"), to("300")),
+                (String::from("[lb_av]"), to("660")),
+                (String::from("g"), None),
+            ]
+        );
+        let shared = units_of(
+            r#"[{"suffix": "magnitude", "type": "DECIMAL",
+                 "validation": {"range": {"min": 0, "max": 300}}},
+                {"suffix": "unit", "type": "CODED_TEXT", "list": [{"value": "kg"}, {"value": "g"}]}]"#,
+        );
+        assert_eq!(
+            shared,
+            [
+                (String::from("kg"), to("300")),
+                (String::from("g"), to("300")),
+            ]
+        );
+    }
+
     #[test]
     fn a_source_carries_its_size_and_digest() {
         let source = Source::of("opt", String::from("abc"));

@@ -145,6 +145,7 @@ mod tests {
             composition: None,
             subject: None,
             cells: cells.iter().map(|cell| Some((*cell).to_owned())).collect(),
+            headings: None,
         };
         let pressure = Reading::of(Vital::BloodPressure, entry(&cells));
         assert_eq!(Some("30"), pressure.second.as_deref());

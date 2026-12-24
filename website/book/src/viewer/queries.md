@@ -26,13 +26,14 @@ them together, as "< 5 mg/L" or "72 /min (mean)". In the AQL these are columns
 of their own: `systolic_bound` for `systolic` (`magnitude_status`),
 `systolic_unit` (`units`) and `systolic_function`, what an interval's value is
 (`INTERVAL_EVENT.math_function`), empty for a reading at one moment. The chart
-leaves out a value with a bound or of an interval, and says how many.
+gives a value with a bound a mark of its own, as the Results tab does. It leaves
+out a value of an interval and says how many.
 
 A condition needs its value before the query runs, and a unit where the
 template allows more than one. It compares the magnitude alone, so "< 5" is
 compared as 5. Where the template lists the codes of a coded text, you pick one
 and the query compares the code, since its text is in the language of each
-record.
+record. A field that holds yes or no offers the two.
 
 A record can hold an entry about a foetus, a donor or a relative
 (`ENTRY.subject`). **Entries about** keeps the query to the patient's own unless
@@ -79,7 +80,8 @@ query with its own `LIMIT` or `TOP` is sent without them, because ITS-REST
 1.1.0 lets `fetch` not combine with `TOP`, and shows the rows it answered.
 A column whose path ends in `ehr_id/value` shows each patient's name, date
 of birth and sex from the CDR's patient list. When a column holds times
-and others hold numbers, **Chart** draws the numbers over time.
+and others hold numbers, **Chart** draws the numbers over time, on
+the same periods as the Results tab.
 
 The arrows turn the pages of the query that ran, whatever you write meanwhile;
 the page says when the rows on it are of an earlier text. A query without

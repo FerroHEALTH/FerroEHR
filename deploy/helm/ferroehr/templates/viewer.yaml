@@ -122,6 +122,11 @@ spec:
             # config.api.base_path less its `openehr/v1`.
             - name: FERROEHR_VIEWER__CDR__BASE_URL
               value: {{ include "ferroehr.viewerCdrUrl" . | quote }}
+            {{- with include "ferroehr.viewerCdrPublicUrl" . }}
+            # The same root as a browser reaches it, which the viewer's links use.
+            - name: FERROEHR_VIEWER__CDR__PUBLIC_BASE_URL
+              value: {{ . | quote }}
+            {{- end }}
             {{- if .Values.config.management.enabled }}
             # The management surface as the CDR serves it: on its own port when
             # config.management.listen is set, under config.management.base_path

@@ -12,10 +12,7 @@ test('the contributions of a record', async ({ page }) => {
     await expect(page.getByText('Last 30 days: 10 contributions')).toBeVisible();
     await expect(page.getByText('EHR status', { exact: true })).toBeVisible();
     await capture(page, 'record-contributions');
-    await page.getByRole('button', { name: 'Change type' }).click();
-    await pick(page.getByRole('option', { name: /Amendment/ }));
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await pick(page, 'Change type', /Amendment/);
     await expect(page.getByRole('cell', { name: 'Dr Pat Example' })).toHaveCount(1);
     await capture(page, 'record-contributions-narrowed');
 });

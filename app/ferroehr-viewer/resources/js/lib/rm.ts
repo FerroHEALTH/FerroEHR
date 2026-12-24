@@ -21,7 +21,23 @@ export type Line = { label: string; value: string; notes: string[]; stored?: str
  * One entry of the content: its name, its archetype, its lines, and what a reader must know before
  * them: that it is about another person than the patient, or an action that was not carried out.
  */
-export type Entry = { title: string; archetype: string | null; lines: Line[]; warnings?: string[] };
+export type Entry = {
+    title: string;
+    archetype: string | null;
+    lines: Line[];
+    warnings?: string[];
+    /** The names of the sections around it, outermost first. */
+    within?: string[];
+};
+
+/**
+ * A heading the author filed entries under (RM 1.2.0 `SECTION`): its name, what it says of its links and
+ * its source, and what stands below it, as nested as it is stored.
+ */
+export type Section = { title: string; within: string[]; lines: Line[]; content: Content[] };
+
+/** What stands at one place of a composition's content. */
+export type Content = { entry: Entry; section?: undefined } | { section: Section; entry?: undefined };
 
 /** The facts of the composition itself. */
 export type Facts = {
@@ -36,7 +52,15 @@ export type Facts = {
 };
 
 /** A composition as the page reads it. */
-export type Reading = { facts: Facts; context: Line[]; entries: Entry[]; archetypes: string[] };
+export type Reading = {
+    facts: Facts;
+    context: Line[];
+    /** The content as it is stored, its sections and their entries. */
+    content: Content[];
+    /** Every entry of the content, in its order. */
+    entries: Entry[];
+    archetypes: string[];
+};
 
 /** `value` as a node, or none. */
 function node(value: unknown): Node | null {
@@ -650,25 +674,40 @@ function lines(value: unknown, trail: string[], how: ReadingWords, out: Line[], 
     }
 }
 
-/** The entries of a content list, a section's own entries among them. */
-function entries(content: unknown, language: string | null, how: ReadingWords, out: Entry[]): void {
-    if (!Array.isArray(content)) return;
-    for (const item of content) {
+/** What stands in the content list `items` below the sections named `within`, as nested as it is stored. */
+function contentOf(items: unknown, within: string[], language: string | null, how: ReadingWords): Content[] {
+    return list(items).flatMap((item): Content[] => {
         const here = node(item);
-        if (!here) continue;
+        if (!here) return [];
+        const title = nameOf(here) ?? '';
         if (here._type === 'SECTION') {
-            entries(here.items, language, how, out);
-            continue;
+            const content = contentOf(here.items, [...within, title], language, how);
+            return [{ section: { title, within, lines: provenance(here, how), content } }];
         }
         const found: Line[] = entryLines(here, language, how);
         lines(here, [], how, found);
-        out.push({
-            title: nameOf(here) ?? '',
-            archetype: archetypeOf(here),
-            lines: found,
-            warnings: warningsOf(here, how.words.entry),
-        });
-    }
+        const warnings = warningsOf(here, how.words.entry);
+        return [{ entry: { title, archetype: archetypeOf(here), lines: found, warnings, within } }];
+    });
+}
+
+/** Every entry of `content`, a section's own among them. */
+function entriesOf(content: readonly Content[]): Entry[] {
+    return content.flatMap((one) => (one.section ? entriesOf(one.section.content) : [one.entry]));
+}
+
+/** Every line of `content`, a section's own among them, each with the names of what holds it. */
+function linesOf(content: readonly Content[]): (readonly [string, Line])[] {
+    const under = (names: readonly string[], line: Line) =>
+        [[...names, line.label].filter(Boolean).join(' › '), line] as const;
+    return content.flatMap((one) =>
+        one.section
+            ? [
+                  ...one.section.lines.map((line) => under([...one.section.within, one.section.title], line)),
+                  ...linesOf(one.section.content),
+              ]
+            : one.entry.lines.map((line) => under([...(one.entry.within ?? []), one.entry.title], line)),
+    );
 }
 
 /** What the composition says of the encounter it records (RM 1.2.0 `COMPOSITION`, `EVENT_CONTEXT`). */
@@ -697,8 +736,8 @@ function contextLines(composition: Node, how: ReadingWords): Line[] {
 /** The reading of the canonical JSON `document`, its values written as `how` says. */
 export function readComposition(document: string, how: ReadingWords): Reading {
     const composition = node(JSON.parse(document)) ?? {};
-    const content: Entry[] = [];
-    entries(composition.content, at(composition, 'language', 'code_string'), how, content);
+    const content = contentOf(composition.content, [], at(composition, 'language', 'code_string'), how);
+    const entries = entriesOf(content);
     const context = node(composition.context);
     return {
         facts: {
@@ -712,9 +751,17 @@ export function readComposition(document: string, how: ReadingWords): Reading {
             language: at(composition, 'language', 'code_string'),
         },
         context: contextLines(composition, how),
-        entries: content,
-        archetypes: [...new Set(content.map((entry) => entry.archetype).filter((id): id is string => id !== null))],
+        content,
+        entries,
+        archetypes: [...new Set(entries.map((entry) => entry.archetype).filter((id): id is string => id !== null))],
     };
+}
+
+/** The lines of the canonical JSON `document` of an `ITEM_STRUCTURE`. */
+export function readStructure(document: string, how: ReadingWords): Line[] {
+    const found: Line[] = [];
+    lines(JSON.parse(document), [], how, found);
+    return found;
 }
 
 /** One row of a comparison: a label with its value before and after, either absent. */
@@ -725,7 +772,8 @@ type Told = Readonly<{ text: string; stored: string | undefined }>;
 
 /**
  * The lines of `before` and `after` side by side, in the order they first appear. A label that
- * repeats, such as the value of each event of one observation, is numbered, so none hides another.
+ * repeats, such as the value of each event of one observation, is numbered, so none hides another. It
+ * opens with the sections around its entry, so an entry filed under another heading is a change.
  * What the composition says of its encounter follows, where it changed. Two texts that read the same
  * and are stored otherwise, such as `Z` for `+00:00`, stand with what is stored.
  */
@@ -751,12 +799,7 @@ export function compare(before: Reading | null, after: Reading): Change[] {
                 told === undefined ? null : alike ? `${told.text} (${told.stored ?? told.text})` : told.text;
             return { label, before: text(old), after: text(now) };
         });
-    const content = (reading: Reading | null) =>
-        flat(
-            (reading?.entries ?? []).flatMap((entry) =>
-                entry.lines.map((line) => [`${entry.title} › ${line.label}`, line] as const),
-            ),
-        );
+    const content = (reading: Reading | null) => flat(linesOf(reading?.content ?? []));
     const context = (reading: Reading | null) =>
         flat((reading?.context ?? []).map((line) => [line.label, line] as const));
     return [

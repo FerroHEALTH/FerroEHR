@@ -25,6 +25,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use crate::flat::error::FlatError;
+use crate::flat::refs::{PARTICIPATION_ID, party_ref};
 use openehr_rm::v1_2::access;
 
 use crate::flat::map::coded_from_group;
@@ -190,27 +191,26 @@ pub(crate) fn resolve(ctx: Option<&SimNode>, now: &str) -> Result<CtxDefaults, F
         }
     }
 
-    let bare = |name: &str| ctx.child(name).and_then(SimNode::bare);
-    let bare_str = |name: &str| bare(name).and_then(Value::as_str);
+    let bare_str = |name: &str| bare_text(ctx, name);
 
-    out.id_namespace = bare_str("id_namespace").map(str::to_owned);
-    out.id_scheme = bare_str("id_scheme").map(str::to_owned);
-    out.language = bare_str("language").map(str::to_owned);
-    out.territory = bare_str("territory").map(str::to_owned);
-    if let Some(t) = bare_str("time") {
+    out.id_namespace = bare_str("id_namespace")?.map(str::to_owned);
+    out.id_scheme = bare_str("id_scheme")?.map(str::to_owned);
+    out.language = bare_str("language")?.map(str::to_owned);
+    out.territory = bare_str("territory")?.map(str::to_owned);
+    if let Some(t) = bare_str("time")? {
         t.clone_into(&mut out.time);
     }
-    out.end_time = bare_str("end_time").map(str::to_owned);
-    out.history_origin = bare_str("history_origin").map(str::to_owned);
-    out.action_time = bare_str("action_time").map(str::to_owned);
-    out.activity_timing = bare_str("activity_timing").map(str::to_owned);
-    out.location = bare_str("location").map(str::to_owned);
-    out.instruction_narrative = bare_str("instruction_narrative").map(str::to_owned);
+    out.end_time = bare_str("end_time")?.map(str::to_owned);
+    out.history_origin = bare_str("history_origin")?.map(str::to_owned);
+    out.action_time = bare_str("action_time")?.map(str::to_owned);
+    out.activity_timing = bare_str("activity_timing")?.map(str::to_owned);
+    out.location = bare_str("location")?.map(str::to_owned);
+    out.instruction_narrative = bare_str("instruction_narrative")?.map(str::to_owned);
 
-    if let Some(s) = bare_str("setting") {
+    if let Some(s) = bare_str("setting")? {
         out.setting = Some(coded_from_group("setting", s)?);
     }
-    if let Some(s) = bare_str("action_ism_transition_current_state") {
+    if let Some(s) = bare_str("action_ism_transition_current_state")? {
         out.action_ism_current_state = Some(coded_from_group("instruction_states", s)?);
     }
 
@@ -231,30 +231,55 @@ pub(crate) fn resolve(ctx: Option<&SimNode>, now: &str) -> Result<CtxDefaults, F
     Ok(out)
 }
 
+/// The text of the bare `ctx/<name>` value.
+///
+/// # Errors
+/// [`FlatError::InvalidValue`] naming the key, for a value that is no text.
+fn bare_text<'a>(ctx: &'a SimNode, name: &str) -> Result<Option<&'a str>, FlatError> {
+    let Some(node) = ctx.child(name) else {
+        return Ok(None);
+    };
+    node.text("").map_err(|e| e.under(|| format!("ctx/{name}")))
+}
+
+/// The text of the suffix `key` on the `ctx/<name>` node.
+///
+/// # Errors
+/// As [`bare_text`].
+fn suffix_text<'a>(node: &'a SimNode, name: &str, key: &str) -> Result<Option<&'a str>, FlatError> {
+    node.text(key)
+        .map_err(|e| e.under(|| format!("ctx/{name}")))
+}
+
 /// master06 §Composer: `composer_self` → PARTY_SELF; `composer_name` →
 /// PARTY_IDENTIFIED name; `composer_id` → `external_ref.id.value`.
 fn resolve_composer(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatError> {
-    let self_flag = ctx
-        .child("composer_self")
-        .and_then(SimNode::bare)
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let self_flag = match ctx.child("composer_self").and_then(SimNode::bare) {
+        None => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(_) => {
+            return Err(FlatError::InvalidValue {
+                path: "ctx/composer_self".to_owned(),
+                reason: "takes a boolean".to_owned(),
+            });
+        }
+    };
     let name = ctx.child("composer_name").and_then(SimNode::bare);
-    let id = ctx
-        .child("composer_id")
-        .and_then(SimNode::bare)
-        .and_then(Value::as_str);
+    let id = bare_text(ctx, "composer_id")?;
     if self_flag {
         let mut p = access::construct("PARTY_SELF")?;
         if let Some(id) = id {
-            p.put("external_ref", o(party_ref(id, d, "PERSON")?))?;
+            p.put(
+                "external_ref",
+                o(party_ref(id, "ctx/composer_id", d, "PERSON")?),
+            )?;
         }
         return Ok(Some(p));
     }
     if name.is_none() && id.is_none() {
         return Ok(None);
     }
-    party_identified(name, id, d, "PERSON").map(Some)
+    party_identified(name, id, "ctx/composer_id", d, "PERSON").map(Some)
 }
 
 /// master06 §health_care_facility: a PARTY_IDENTIFIED (`|name`/`|id`).
@@ -263,52 +288,43 @@ fn resolve_facility(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatE
         return Ok(None);
     };
     let name = hcf.attrs.get("name");
-    let id = hcf.attrs.get("id").and_then(Value::as_str);
+    let id = suffix_text(hcf, "health_care_facility", "id")?;
     if name.is_none() && id.is_none() {
         return Ok(None);
     }
-    party_identified(name, id, d, "ORGANISATION").map(Some)
+    party_identified(name, id, "ctx/health_care_facility|id", d, "ORGANISATION").map(Some)
 }
 
 /// master06 §provider: a PARTY_IDENTIFIED from `provider_name`/`provider_id`.
 fn resolve_provider(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatError> {
     let name = ctx.child("provider_name").and_then(SimNode::bare);
-    let id = ctx
-        .child("provider_id")
-        .and_then(SimNode::bare)
-        .and_then(Value::as_str);
+    let id = bare_text(ctx, "provider_id")?;
     if name.is_none() && id.is_none() {
         return Ok(None);
     }
-    party_identified(name, id, d, "PERSON").map(Some)
+    party_identified(name, id, "ctx/provider_id", d, "PERSON").map(Some)
 }
 
 /// master06 §"Workflow ID": an OBJECT_REF; `|id_scheme`/`|namespace` fall back to
-/// `ctx/id_scheme` / `ctx/id_namespace`.
+/// `ctx/id_scheme` / `ctx/id_namespace`, and what neither states is refused by key.
 fn resolve_workflow(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatError> {
     let Some(wf) = ctx.child("work_flow_id") else {
         return Ok(None);
     };
-    let Some(id) = wf.attrs.get("id").and_then(Value::as_str) else {
+    let part = |key: &str| suffix_text(wf, "work_flow_id", key);
+    let Some(id) = part("id")? else {
         return Ok(None);
     };
-    let ty = wf
-        .attrs
-        .get("type")
-        .and_then(Value::as_str)
-        .unwrap_or("ANY");
-    let scheme = wf
-        .attrs
-        .get("id_scheme")
-        .and_then(Value::as_str)
+    let missing = |key: &str| FlatError::MissingRequiredSuffix {
+        key: format!("ctx/work_flow_id|{key}"),
+    };
+    let ty = part("type")?.ok_or_else(|| missing("type"))?;
+    let scheme = part("id_scheme")?
         .or(d.id_scheme.as_deref())
-        .unwrap_or("id_scheme");
-    let ns = wf
-        .attrs
-        .get("namespace")
-        .and_then(Value::as_str)
+        .ok_or_else(|| missing("id_scheme"))?;
+    let ns = part("namespace")?
         .or(d.id_namespace.as_deref())
-        .unwrap_or("EHR");
+        .ok_or_else(|| missing("namespace"))?;
     typed::generic_object_ref(ns, ty, id, scheme).map(Some)
 }
 
@@ -322,15 +338,19 @@ fn resolve_links(ctx: &SimNode) -> Result<Vec<Obj>, FlatError> {
         .iter()
         .filter(|occ| !occ.is_empty())
         .map(|occ| {
-            let text = |key: &str| occ.attrs.get(key).and_then(Value::as_str).unwrap_or("");
+            // master05 §LINK: all three are `Required: yes`.
+            let text = |key: &str| {
+                crate::flat::map::parties::required(occ, key)
+                    .map_err(|e| e.under(|| "ctx/link".to_owned()))
+            };
             typed::make(
                 "LINK",
                 [
-                    ("type", o(typed::dv_text(text("type"))?)),
-                    ("meaning", o(typed::dv_text(text("meaning"))?)),
+                    ("type", o(typed::dv_text(text("type")?)?)),
+                    ("meaning", o(typed::dv_text(text("meaning")?)?)),
                     (
                         "target",
-                        o(typed::make("DV_EHR_URI", [("value", s(text("target")))])?),
+                        o(typed::make("DV_EHR_URI", [("value", s(text("target")?))])?),
                     ),
                 ],
             )
@@ -347,6 +367,12 @@ fn resolve_participations(ctx: &SimNode, d: &CtxDefaults) -> Result<Vec<Obj>, Fl
             .and_then(|c| c.occurrences.get(i))
             .filter(|o| !o.is_empty())
     };
+    let text = |name: &str, i: usize| match occ(name, i) {
+        Some(node) => node
+            .text("")
+            .map_err(|e| e.under(|| format!("ctx/{name}:{i}"))),
+        None => Ok(None),
+    };
     let max = [
         "participation_name",
         "participation_function",
@@ -362,15 +388,9 @@ fn resolve_participations(ctx: &SimNode, d: &CtxDefaults) -> Result<Vec<Obj>, Fl
     let mut out = Vec::new();
     for i in 0..max {
         let name = occ("participation_name", i).and_then(SimNode::bare);
-        let function = occ("participation_function", i)
-            .and_then(SimNode::bare)
-            .and_then(Value::as_str);
-        let mode = occ("participation_mode", i)
-            .and_then(SimNode::bare)
-            .and_then(Value::as_str);
-        let id = occ("participation_id", i)
-            .and_then(SimNode::bare)
-            .and_then(Value::as_str);
+        let function = text("participation_function", i)?;
+        let mode = text("participation_mode", i)?;
+        let id = text("participation_id", i)?;
         let identifiers = occ("participation_identifiers", i)
             .map(|n| participation_identifiers(n, i))
             .transpose()?
@@ -399,14 +419,17 @@ fn resolve_participations(ctx: &SimNode, d: &CtxDefaults) -> Result<Vec<Obj>, Fl
         // The performer is a PARTY_IDENTIFIED (master06 §Participation); its
         // identifiers make it identified even without a name.
         let performer = if identifiers.is_empty() {
-            party_identified(name, id, d, "PERSON")?
+            party_identified(name, id, PARTICIPATION_ID, d, "PERSON")?
         } else {
             let mut performer = access::construct("PARTY_IDENTIFIED")?;
             if let Some(n) = name {
                 performer.put_datum("name", n)?;
             }
             if let Some(id) = id {
-                performer.put("external_ref", o(party_ref(id, d, "PERSON")?))?;
+                performer.put(
+                    "external_ref",
+                    o(party_ref(id, PARTICIPATION_ID, d, "PERSON")?),
+                )?;
             }
             for identifier in identifiers {
                 performer.push_obj("identifiers", identifier)?;
@@ -426,7 +449,10 @@ fn resolve_participations(ctx: &SimNode, d: &CtxDefaults) -> Result<Vec<Obj>, Fl
 /// non-compact master06 form.
 fn participation_identifiers(node: &SimNode, index: usize) -> Result<Vec<Obj>, FlatError> {
     // Compact bare form (master06 §Participation example, index 0).
-    if let Some(compact) = node.bare().and_then(Value::as_str) {
+    let compact = node
+        .text("")
+        .map_err(|e| e.under(|| format!("ctx/participation_identifiers:{index}")))?;
+    if let Some(compact) = compact {
         return parse_compact_identifiers(compact, index);
     }
     // Non-compact form: `|<field>:j` attrs grouped by `j`.
@@ -477,6 +503,7 @@ fn parse_compact_identifiers(compact: &str, index: usize) -> Result<Vec<Obj>, Fl
 fn party_identified(
     name: Option<&Value>,
     id: Option<&str>,
+    key: &str,
     d: &CtxDefaults,
     party_type: &str,
 ) -> Result<Obj, FlatError> {
@@ -486,7 +513,7 @@ fn party_identified(
             if let Some(n) = name {
                 p.put_datum("name", n)?;
             }
-            p.put("external_ref", o(party_ref(id, d, party_type)?))?;
+            p.put("external_ref", o(party_ref(id, key, d, party_type)?))?;
             Ok(p)
         }
         (Some(n), None) => {
@@ -496,23 +523,6 @@ fn party_identified(
         }
         (None, None) => Ok(access::construct("PARTY_SELF")?),
     }
-}
-
-/// A PARTY_REF for `id`: a `GENERIC_ID` under a scheme, else a
-/// `HIER_OBJECT_ID`.
-fn party_ref(id: &str, d: &CtxDefaults, party_type: &str) -> Result<Obj, FlatError> {
-    let id_obj = match d.id_scheme.as_deref() {
-        Some(scheme) => typed::make("GENERIC_ID", [("value", s(id)), ("scheme", s(scheme))])?,
-        None => typed::hier_object_id(id, "ctx/composer_id")?,
-    };
-    typed::make(
-        "PARTY_REF",
-        [
-            ("id", o(id_obj)),
-            ("namespace", s(d.id_namespace.as_deref().unwrap_or("EHR"))),
-            ("type", s(party_type)),
-        ],
-    )
 }
 
 #[cfg(test)]
@@ -756,6 +766,70 @@ mod tests {
         assert_eq!(w["id"]["scheme"], json!("HOSPITAL-NS"));
         assert_eq!(w["namespace"], json!("HOSPITAL-NS"));
         assert_eq!(w["type"], json!("ORGANISATION"));
+    }
+
+    /// The key a refusal of `ctx` names.
+    fn refused_key(ctx: &SimNode) -> String {
+        match resolve(Some(ctx), "now") {
+            Err(FlatError::MissingRequiredSuffix { key }) => key,
+            other => panic!("a missing key, got {other:?}"),
+        }
+    }
+
+    /// master06 §"Workflow ID" lets the scheme and the namespace go where the
+    /// context holds them, and names no default for the type.
+    #[test]
+    fn a_workflow_id_without_its_parts_is_refused_by_key() {
+        let whole = [
+            ("id", "567"),
+            ("type", "ORGANISATION"),
+            ("id_scheme", "S"),
+            ("namespace", "N"),
+        ];
+        for left_out in ["type", "id_scheme", "namespace"] {
+            let entries: Vec<_> = whole
+                .iter()
+                .filter(|(key, _)| *key != left_out)
+                .map(|(key, value)| ("work_flow_id", None, *key, json!(value)))
+                .collect();
+            assert_eq!(
+                refused_key(&ctx_node(&entries)),
+                format!("ctx/work_flow_id|{left_out}")
+            );
+        }
+    }
+
+    /// A reference has a namespace (BASE `object_ref.adoc`), and no text gives one
+    /// to a composer, a provider or a facility.
+    #[test]
+    fn an_id_without_a_namespace_is_refused() {
+        const ID: &str = "11111111-1111-4111-8111-111111111111";
+        for (name, suffix) in [
+            ("composer_id", ""),
+            ("provider_id", ""),
+            ("health_care_facility", "id"),
+        ] {
+            let bare = ctx_node(&[(name, None, suffix, json!(ID))]);
+            assert_eq!(refused_key(&bare), "ctx/id_namespace", "{name}");
+            let named = ctx_node(&[
+                (name, None, suffix, json!(ID)),
+                ("id_namespace", None, "", json!("HOSPITAL-NS")),
+            ]);
+            resolve(Some(&named), "now").unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+    }
+
+    /// The published example of master06 §Participation gives ids alone.
+    #[test]
+    fn a_participation_id_alone_is_read_as_published() {
+        let ctx = ctx_node(&[
+            ("participation_function", Some(0), "", json!("requester")),
+            ("participation_id", Some(0), "", json!("199")),
+        ]);
+        let read = resolve(Some(&ctx), "now").unwrap();
+        let performer = &v(&read.participations[0])["performer"];
+        assert_eq!(performer["external_ref"]["id"]["value"], json!("199"));
+        assert_eq!(performer["external_ref"]["namespace"], json!("EHR"));
     }
 
     // emit → resolve round-trip for the bidirectional core.

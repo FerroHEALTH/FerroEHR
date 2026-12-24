@@ -332,16 +332,21 @@ impl Builder<'_> {
                 expected,
             })
         };
+        let mut op = op;
         let (left, right) = match (typed, value) {
             (Typed::Instant, ParamValue::Str(text)) => {
                 text.parse::<Timestamp>()
                     .map_err(|_unparsed: jiff::Error| {
                         mismatch("an ISO 8601 date-time with an offset")
                     })?;
-                (
-                    operand,
-                    Expr::cust_with_values("($1)::timestamptz", [text.clone()]),
-                )
+                let text = match crate::stored_time::comparison(op, text) {
+                    Some((exact, text)) => {
+                        op = exact;
+                        text
+                    }
+                    None => text.clone(),
+                };
+                (operand, Expr::cust_with_values("($1)::timestamptz", [text]))
             }
             (Typed::Instant, _) => return Err(mismatch("an ISO 8601 date-time with an offset")),
             (Typed::Number, ParamValue::Int(number)) => (cast(operand, typed), Expr::val(*number)),

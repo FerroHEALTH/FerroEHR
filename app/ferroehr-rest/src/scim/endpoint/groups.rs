@@ -188,38 +188,20 @@ pub(crate) async fn modify(
     crate::system_log::written::learn_op(op);
     let outcome = async {
         let body = json_body(&body)?;
-        let request = patching.then(|| PatchRequest::parse(&body)).transpose()?;
-        let group = find(&groups, &client, &id).await?;
-        if let Some(tag) = group_map::entity_tag(&group) {
-            etag::if_match(&headers, &tag)?;
+        let mut again = etag::tries(&headers);
+        let mut first = true;
+        loop {
+            again = again.saturating_sub(1);
+            match modified(&groups, &client, (&id, patching, first), (&headers, &body)).await {
+                Err(error) if again > 0 && error.status() == StatusCode::PRECONDITION_FAILED => {
+                    first = false;
+                }
+                answered => return answered,
+            }
         }
-        let schema = &groups.inner.listing.schema;
-        let current = Resource::from_representation(
-            &group_map::representation(&group, &groups.inner.listing.base_url),
-            schema,
-        )?;
-        let after = if let Some(request) = request {
-            request.apply(&current, schema)?.into_resource()
-        } else {
-            let keep = [AttrPath::parse("externalId").map_err(|error| {
-                ScimError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
-            })?];
-            current.replace(&body, schema, &keep)?.into_resource()
-        };
-        let state = group_map::state(&after)?;
-        groups
-            .service
-            .update_group(
-                groups.inner.map.writer(&client),
-                group.row.party,
-                state,
-                Some(&group.version_uid),
-            )
-            .await
-            .map_err(|error| user_map::service_refusal(&error.classified()))?
-            .ok_or_else(|| missing(&id))
     }
     .await;
+
     match outcome {
         Ok(group) => {
             let party = group.row.party;
@@ -234,6 +216,63 @@ pub(crate) async fn modify(
     }
 }
 
+/// The Group `id` as a `PATCH` (`patching`) or `PUT` of `body` by `client`
+/// leaves it: read, changed and committed.
+///
+/// # Errors
+/// The refusals of [`modify`]; a `412` when another write came between, and,
+/// when the request is not applied for the `first` time, for a member it adds:
+/// that write may have taken it out.
+async fn modified(
+    groups: &Groups,
+    client: &ScimClient,
+    (id, patching, first): (&str, bool, bool),
+    (headers, body): (&HeaderMap, &Value),
+) -> Result<ProvisionedGroup, ScimError> {
+    let request = patching.then(|| PatchRequest::parse(body)).transpose()?;
+    let group = find(groups, client, id).await?;
+    if let Some(tag) = group_map::entity_tag(&group) {
+        etag::if_match(headers, &tag)?;
+    }
+    let schema = &groups.inner.listing.schema;
+    let current = Resource::from_representation(
+        &group_map::representation(&group, &groups.inner.listing.base_url),
+        schema,
+    )?;
+    let after = if let Some(request) = request {
+        request.apply(&current, schema)?.into_resource()
+    } else {
+        let keep = [AttrPath::parse("externalId").map_err(|error| {
+            ScimError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+        })?];
+        current.replace(body, schema, &keep)?.into_resource()
+    };
+    let state = group_map::state(&after)?;
+    if !first
+        && state
+            .members
+            .iter()
+            .any(|member| !group.members.contains(member))
+    {
+        return Err(ScimError::new(
+            StatusCode::PRECONDITION_FAILED,
+            "Another request changed this Group at the same time; read it again before adding a \
+             member.",
+        ));
+    }
+    groups
+        .service
+        .update_group(
+            groups.inner.map.writer(client),
+            group.row.party,
+            state,
+            Some(&group.version_uid),
+        )
+        .await
+        .map_err(|error| user_map::service_refusal(&error.classified()))?
+        .ok_or_else(|| missing(id))
+}
+
 /// `DELETE /Groups/{id}` (RFC 7644 §3.6): the Group's `GROUP` is logically
 /// deleted with its memberships, and every later request on the id is
 /// `404`.
@@ -244,28 +283,14 @@ pub(crate) async fn delete(
     headers: HeaderMap,
 ) -> Response {
     crate::system_log::written::learn_op("scim_group_delete");
-    let outcome = async {
-        let group = find(&groups, &client, &id).await?;
-        if let Some(tag) = group_map::entity_tag(&group) {
-            etag::if_match(&headers, &tag)?;
+    let mut again = etag::tries(&headers);
+    let outcome = loop {
+        again = again.saturating_sub(1);
+        match deleted(&groups, &client, &id, &headers).await {
+            Err(error) if again > 0 && error.status() == StatusCode::PRECONDITION_FAILED => {}
+            answered => break answered,
         }
-        let party = group.row.party;
-        let deleted = groups
-            .service
-            .delete_group(
-                groups.inner.map.writer(&client),
-                party,
-                Some(&group.version_uid),
-            )
-            .await
-            .map_err(|error| user_map::service_refusal(&error.classified()))?;
-        if deleted {
-            Ok(party)
-        } else {
-            Err(missing(&id))
-        }
-    }
-    .await;
+    };
     match outcome {
         Ok(party) => audited(
             no_body(StatusCode::NO_CONTENT),
@@ -275,6 +300,33 @@ pub(crate) async fn delete(
         ),
         Err(error) => audited(refusal(&error), "scim_group_delete", None, None),
     }
+}
+
+/// Deletes the Group `id` of `client`, returning its `GROUP`.
+///
+/// # Errors
+/// The refusals of [`delete`]; a `412` when another write came between.
+async fn deleted(
+    groups: &Groups,
+    client: &ScimClient,
+    id: &str,
+    headers: &HeaderMap,
+) -> Result<VoId, ScimError> {
+    let group = find(groups, client, id).await?;
+    if let Some(tag) = group_map::entity_tag(&group) {
+        etag::if_match(headers, &tag)?;
+    }
+    let party = group.row.party;
+    let deleted = groups
+        .service
+        .delete_group(
+            groups.inner.map.writer(client),
+            party,
+            Some(&group.version_uid),
+        )
+        .await
+        .map_err(|error| user_map::service_refusal(&error.classified()))?;
+    if deleted { Ok(party) } else { Err(missing(id)) }
 }
 
 /// The `404` of an id naming no Group of the client (RFC 7644 §3.12).

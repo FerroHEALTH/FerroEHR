@@ -26,6 +26,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { VersionsCard } from '@/components/VersionsCard';
 import { useViewerMessages } from '@/lang';
+import { useCommitter } from '@/lib/committer';
 import { useDirectiveWords } from '@/lib/access';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
@@ -47,7 +48,7 @@ type Props = {
  */
 export default function RecordAccess({ ehrId, record, settings, revisions, now }: Readonly<Props>) {
     const t = useViewerMessages().access;
-    const system = useViewerMessages().ehrStatus.system;
+    const committerOf = useCommitter();
     const { moment } = useFormat();
     const latest = revisions.state === 'read' ? revisions.value[0] : undefined;
     const words = useDirectiveWords();
@@ -56,7 +57,8 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
         return directive.emergency ? t.overrides : t.holds;
     };
     const body = () => {
-        if (settings.state === 'failed') return <FailureNote failure={settings.failure} />;
+        if (settings.state === 'failed')
+            return <FailureNote failure={settings.failure} explain={{ 403: t.closed, 404: t.closed }} />;
         const shown = settings.value;
         if (shown.kind === 'other') {
             return (
@@ -75,7 +77,7 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                                 ? fill(t.versionLine, {
                                       number: latest.number ?? shown.number ?? '',
                                       date: moment(latest.commit.committed),
-                                      committer: latest.commit.committer ?? system,
+                                      committer: committerOf(latest.commit),
                                   })
                                 : null,
                             fill(t.defaultLine, { default: t.defaults[shown.defaultAccess] ?? shown.defaultAccess }),
@@ -155,7 +157,7 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                         <UndrawnSettings members={settings.value.undrawn} />
                     </>
                 ) : null}
-                <VersionsCard revisions={revisions} system={system} />
+                <VersionsCard revisions={revisions} />
             </div>
         </>
     );

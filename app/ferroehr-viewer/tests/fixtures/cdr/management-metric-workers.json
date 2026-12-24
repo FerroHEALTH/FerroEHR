@@ -1,0 +1,6 @@
+{
+  "name": "tokio_workers",
+  "metric_type": "gauge",
+  "help": "Tokio worker threads",
+  "measurements": [{ "labels": { "otel_scope_name": "ferroehr" }, "value": 8 }]
+}

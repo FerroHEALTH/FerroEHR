@@ -33,6 +33,8 @@ ferroehr-${tag}.spdx.json github-release
 docker-compose.yml github-release
 docker-compose.yml.sha256sum github-release
 docker-compose.keycloak.yml github-release
+docker-compose.caddy.yml github-release
+Caddyfile github-release
 docker-compose.observability.yml github-release
 docker-compose.db-publish.yml github-release
 ferroehr-${tag}-information-sheet.md github-release

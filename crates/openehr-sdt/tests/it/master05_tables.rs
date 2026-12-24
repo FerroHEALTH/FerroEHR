@@ -919,8 +919,8 @@ fn master05_instruction() {
             "/narrative",
             At(Str),
             "yes",
-            "RM ehr §INSTRUCTION `narrative` is 1..1: the builder fills a `<narrative>` \
-             placeholder rather than rejecting a document without the row",
+            "RM ehr §INSTRUCTION `narrative` is 1..1: the builder refuses a document without the \
+             row or `ctx/instruction_narrative` by name",
         ),
         row(
             "/_expiry_time",
@@ -957,8 +957,8 @@ fn master05_action() {
             "/ism_transition",
             At(Sub("/current_state|code")),
             "Yes",
-            "RM ehr §ACTION `ism_transition` is 1..1: the builder fills the openEHR \
-             `524|initial` state rather than rejecting",
+            "RM ehr §ACTION `ism_transition` is 1..1: the builder refuses a document without \
+             the state or `ctx/action_ism_transition_current_state` by name",
         ),
         row(
             "/_instruction_details",
@@ -1317,8 +1317,7 @@ fn master05_link() {
         json!({"links": [link()]}),
     );
     let enforced = "RM common §LINK declares `meaning`/`type`/`target` 1..1; the flat build \
-                    substitutes an empty DV_TEXT / DV_EHR_URI for a missing suffix rather \
-                    than rejecting";
+                    refuses a missing suffix by name";
     check(
         &flat,
         "test/_link:0",
@@ -1360,7 +1359,7 @@ fn master05_feeder_audit() {
                 At(Sub("|system_id")),
                 "yes",
                 "RM common §FEEDER_AUDIT declares `originating_system_audit` 1..1; the flat \
-                 build substitutes `system_id: \"unknown\"` rather than rejecting. (The Flat \
+                 build refuses one without `|system_id` by name. (The Flat \
                  type column says PARTY_IDENTIFIED — an editorial slip; the RM attribute is a \
                  FEEDER_AUDIT_DETAILS, as the row below and the example block both show.)",
             ),
@@ -1407,7 +1406,7 @@ fn master05_feeder_audit_details() {
                 At(Str),
                 "yes",
                 "RM common §FEEDER_AUDIT_DETAILS declares `system_id` 1..1; the flat build \
-                 substitutes `\"unknown\"` rather than rejecting",
+                 refuses a missing one by name",
             ),
             row("|version_id", At(Str), "no", ""),
             row("|time", At(Str), "no", ""),
@@ -1419,10 +1418,16 @@ fn master05_feeder_audit_details() {
 
     // The row's own Note: `/subject|_type: "PARTY_SELF"` selects a PARTY_SELF.
     let built = composition_from_flat(
-        &flat_of(&[(
-            "test/entry/_feeder_audit/originating_system_audit/subject|_type",
-            json!("PARTY_SELF"),
-        )]),
+        &flat_of(&[
+            (
+                "test/entry/_feeder_audit/originating_system_audit|system_id",
+                json!("orig"),
+            ),
+            (
+                "test/entry/_feeder_audit/originating_system_audit/subject|_type",
+                json!("PARTY_SELF"),
+            ),
+        ]),
         &web_template(root_node(vec![{
             let mut n = container("EVALUATION", &entry_aql("EVALUATION"), "entry");
             n.node_id = Some(entry_archetype("EVALUATION"));
@@ -1472,7 +1477,10 @@ fn master05_activity() {
     // The row's Note ("Will be set to /.*/ if not set explicit."): the
     // match-all default is re-synthesized on build, so it is never emitted.
     let built = composition_from_flat(
-        &flat_of(&[("test/entry/activity/timing", json!("R1/P1D"))]),
+        &flat_of(&[
+            ("test/entry/activity/timing", json!("R1/P1D")),
+            ("test/entry/narrative", json!("Once a day")),
+        ]),
         &web_template(root_node(vec![{
             let mut n = container("INSTRUCTION", &entry_aql("INSTRUCTION"), "entry");
             n.node_id = Some(entry_archetype("INSTRUCTION"));
@@ -1504,8 +1512,8 @@ fn master05_ism_transition() {
                 "/current_state",
                 At(Sub("|code")),
                 "yes",
-                "RM ehr §ISM_TRANSITION declares `current_state` 1..1; the flat build fills \
-                 the openEHR `524|initial` state rather than rejecting",
+                "RM ehr §ISM_TRANSITION declares `current_state` 1..1; the flat build \
+                 refuses a missing one by name",
             ),
             row("/transition", At(Sub("|code")), "no", ""),
             row("/careflow_step", At(Sub("|code")), "no", ""),
@@ -1571,6 +1579,7 @@ fn master05_instruction_details() {
                 "test/entry/_instruction_details|activity_id",
                 json!("activities[at0001]"),
             ),
+            ("test/entry/ism_transition/current_state|code", json!("532")),
         ]),
         &web_template(root_node(vec![entry_node])),
         NOW,
@@ -1732,7 +1741,7 @@ fn master05_participation() {
                 At(Str),
                 "yes",
                 "RM common §PARTICIPATION declares `function` 1..1; the flat build \
-                 substitutes an empty DV_TEXT rather than rejecting",
+                 refuses a missing one by name",
             ),
             row("|mode", At(Str), "no", ""),
             row("|name", At(Str), "no", ""),
@@ -1787,8 +1796,8 @@ fn master05_object_ref() {
     );
     let base = format!("{ENTRY}/_guideline_id");
     let enforced = "BASE base_types §OBJECT_REF declares `namespace`, `type` and `id` 1..1; \
-                    the flat build defaults the absent parts (`ANY`, `EHR`, `id_scheme`) \
-                    rather than rejecting";
+                    the flat build refuses a missing `|type` or `|namespace` by name, and an \
+                    `|id` without a scheme that is no UID";
     check(
         &flat,
         &base,
@@ -1830,8 +1839,8 @@ fn master05_interval_event() {
         }),
     );
     let enforced = "RM data_structures §INTERVAL_EVENT declares `width` and `math_function` \
-                    1..1; the flat build fills `P0D` and the openEHR `146|mean` default \
-                    rather than rejecting";
+                    1..1; the flat build refuses a missing `width` by name and gives \
+                    `math_function` the RM default, `640|actual|`";
     check(
         &flat,
         EVENT,
@@ -2233,7 +2242,7 @@ fn master05_term_mapping() {
                 At(Str),
                 "yes",
                 "RM data_types §TERM_MAPPING declares `match` 1..1; the flat build \
-                 substitutes `=` rather than rejecting",
+                 refuses a missing one by name",
             ),
             row(
                 "/target",
@@ -2735,8 +2744,8 @@ fn master05_reference_range() {
                 "/meaning",
                 At(Str),
                 "yes",
-                "RM data_types §REFERENCE_RANGE declares `meaning` 1..1; the flat build omits \
-                 an absent meaning rather than rejecting",
+                "RM data_types §REFERENCE_RANGE declares `meaning` 1..1; the flat build \
+                 refuses a missing one by name",
             ),
         ],
     );

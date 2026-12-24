@@ -12,6 +12,7 @@ use laravel::testing::MakesHttpRequests as _;
 use openehr_base::v1_3::base_types::identification::generic_id::GenericId;
 use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
 use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
+use openehr_term::codes::VersionLifecycleState;
 use wiremock::matchers::{body_json, header, headers, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -28,8 +29,17 @@ fn status_path() -> String {
     format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status")
 }
 
-/// Mounts the reads of the status page and the reads of the record header.
+/// Mounts the reads of the status page, its version complete, and the reads
+/// of the record header.
 async fn serve_status(viewer: &Viewer) {
+    serve_status_in(viewer, VersionLifecycleState::Complete).await;
+}
+
+/// [`serve_status`] with the status's version in the lifecycle state `state`.
+async fn serve_status_in(viewer: &Viewer, state: VersionLifecycleState) {
+    let version =
+        format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/versioned_ehr_status/version/{VERSION}");
+    viewer.serve_version(&version, state, &stored()).await;
     viewer.serve_record().await.expect("the record's reads");
     for (at, name) in [
         (status_path(), "ehr-status.json"),
@@ -106,7 +116,9 @@ async fn the_status_page_reads_the_status_its_versions_and_the_ehr() {
             "revisions.value.0.commit.description",
             "Queryable set to yes",
         )
-        .equals("revisions.value.2.commit.committer", Option::<String>::None);
+        .equals("revisions.value.0.commit.by", "other")
+        .equals("revisions.value.2.commit.committer", Option::<String>::None)
+        .equals("revisions.value.2.commit.by", "person");
     let body = page.text();
     assert!(
         !body.contains("SYN-000-4821"),
@@ -170,6 +182,31 @@ async fn a_save_puts_the_changed_status_with_if_match_and_the_reason() {
         .cookie(SESSION_COOKIE, &session)
         .await;
     answer.assert_redirect_to(format!("/patients/{EHR}/status"));
+}
+
+#[tokio::test]
+async fn an_incomplete_status_stays_incomplete() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_status_in(&viewer, VersionLifecycleState::Incomplete).await;
+    Mock::given(method("PUT"))
+        .and(path(status_path()))
+        .and(header(
+            "openehr-version",
+            "lifecycle_state.code_string=\"553\"",
+        ))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .put(format!("/patients/{EHR}/status"))
+        .header("referer", format!("http://localhost/patients/{EHR}/status"))
+        .form(saved("Data repair finished"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/status"));
 }
 
 #[tokio::test]

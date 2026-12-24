@@ -186,6 +186,7 @@ mod tests {
                 .into_iter()
                 .map(|cell| cell.map(str::to_owned))
                 .collect(),
+            headings: None,
         })
     }
 
@@ -242,6 +243,7 @@ mod tests {
                 composition: None,
                 subject: None,
                 cells: cells.iter().map(filled).collect(),
+                headings: None,
             })
         };
         let measured = row(&[
@@ -290,6 +292,7 @@ mod tests {
             composition: None,
             subject: None,
             cells: cells.iter().map(|cell| Some((*cell).to_owned())).collect(),
+            headings: None,
         };
         let row = Analyte::from(entry(&[
             "test", "K", "4.0", "mmol/L", "N", "3.5", "5.0", "text", "time", "lab", "=", "", "",

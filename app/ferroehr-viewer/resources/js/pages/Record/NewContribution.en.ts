@@ -54,7 +54,7 @@ export const newContribution = {
     } as Record<string, string>,
     refusals: {
         '400': 'The CDR could not read the contribution. Nothing was committed.',
-        '403': 'Your account may not write to this record. Nothing was committed.',
+        '403': 'The access policy did not let you write one of the changes. It can keep one kind of document from a role, or one record. Nothing was committed.',
         '409': 'The CDR holds something that conflicts with one of the changes. Nothing was committed.',
         '422': 'A template refuses one of the changes. Nothing was committed.',
     } as Record<string, string>,

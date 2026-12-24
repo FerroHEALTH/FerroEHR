@@ -3,9 +3,10 @@
 
 //! A patient's card: the name, date of birth and sex a patient list shows.
 //!
-//! The card is read from the patient's `PERSON` at the paths of
+//! The card of a `PERSON` of the patient template is read at the paths of
 //! `[authz.party_binding.patient]`, and a search by name and date of birth
-//! matches the same paths, compiled, in the party store.
+//! matches the same paths, compiled, in the party store. A `PERSON` of any
+//! other template gives the name its identities hold (`super::name`).
 //!
 //! The name is a `DV_TEXT` in `identities` and the date of birth and the sex
 //! are data values in `details` (RM demographic
@@ -24,6 +25,7 @@ use std::fmt;
 use serde_json::Value;
 
 use super::derive::select;
+use super::name::{self, LegalPurposes};
 use super::{SelectorError, Step, TEXT, compile, parse};
 use crate::templates::identity::canonical_key;
 use crate::versioning::tree::Tree;
@@ -69,7 +71,33 @@ impl CardPath {
     /// The text of the first value of the path's types in `body`, trimmed,
     /// when it is not empty.
     fn first(&self, body: &Value) -> Option<String> {
-        select(body, &self.steps)
+        self.first_at(body, &self.steps)
+    }
+
+    /// The name at the path in `body`: of several identities the path names,
+    /// the one a person is shown under ([`name::chosen`]).
+    ///
+    /// # Errors
+    /// [`Untold`] when the identities hold a name that cannot be told.
+    fn name(&self, body: &Value, legal: &LegalPurposes) -> Result<Option<String>, Untold> {
+        match self.steps.split_at_checked(1) {
+            Some((identity, rest)) if identity.iter().any(|s| s.attribute == "identities") => {
+                let Some(shown) = name::chosen(select(body, identity), legal)? else {
+                    return Ok(None);
+                };
+                match self.first_at(shown, rest) {
+                    None if !name::held(shown).is_empty() => Err(Untold::Parts),
+                    name => Ok(name),
+                }
+            }
+            _ => Ok(self.first(body)),
+        }
+    }
+
+    /// The text of the first value of the path's types `steps` select in
+    /// `node`, trimmed, when it is not empty.
+    fn first_at(&self, node: &Value, steps: &[Step]) -> Option<String> {
+        select(node, steps)
             .into_iter()
             .filter(|value| {
                 value
@@ -125,28 +153,16 @@ impl CardPaths {
         })
     }
 
-    /// The card of `body`, the stored text of a `PERSON`, when its template is
-    /// `template`, a canonical template id.
-    pub(super) fn read_stored(
-        &self,
-        template: &str,
-        body: &str,
-    ) -> Result<Option<PatientCard>, serde_json::Error> {
-        let body: Value = serde_json::from_str(body)?;
-        let of_template = body
-            .pointer("/archetype_details/template_id/value")
-            .and_then(Value::as_str)
-            .is_some_and(|id| canonical_key(id) == template);
-        Ok(of_template.then(|| self.read(&body)))
-    }
-
     /// The card of `body`, each value the first its path selects.
-    pub(super) fn read(&self, body: &Value) -> PatientCard {
+    pub(super) fn read(&self, body: &Value, legal: &LegalPurposes) -> PatientCard {
         let first = |path: &Option<CardPath>| path.as_ref().and_then(|path| path.first(body));
         PatientCard {
-            name: first(&self.name),
             birth_date: first(&self.birth_date),
             sex: first(&self.sex),
+            ..PatientCard::named(match &self.name {
+                Some(path) => path.name(body, legal),
+                None => name::of_identities(body, legal),
+            })
         }
     }
 
@@ -158,6 +174,26 @@ impl CardPaths {
             birth_date: self.birth_date.as_ref().map(CardPath::json),
         }
     }
+}
+
+/// The card of `body`, the stored text of a `PERSON`: at the paths of
+/// `mapped` when its template is the one they are of, a canonical template
+/// id, and else the name its identities hold; `legal` marks the identity
+/// shown of several.
+pub(super) fn read_stored(
+    mapped: Option<(&str, &CardPaths)>,
+    legal: &LegalPurposes,
+    body: &str,
+) -> Result<PatientCard, serde_json::Error> {
+    let body: Value = serde_json::from_str(body)?;
+    let template = body
+        .pointer("/archetype_details/template_id/value")
+        .and_then(Value::as_str)
+        .map(canonical_key);
+    Ok(match mapped {
+        Some((of, paths)) if template.as_deref() == Some(of) => paths.read(&body, legal),
+        _ => PatientCard::named(name::of_identities(&body, legal)),
+    })
 }
 
 /// A compiled SQL/JSON path and its variables.
@@ -181,22 +217,50 @@ pub struct PatientSearch<'a> {
     pub birth_date: Option<JsonPath<'a>>,
 }
 
+/// Why a `PERSON` that holds a name is shown without one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Untold {
+    /// It holds several names, and not exactly one is marked as the legal one.
+    Several,
+    /// Its name is in parts, and no text holds the whole.
+    Parts,
+}
+
 /// What a patient list shows of one patient; a value its `PERSON` does not
 /// carry is `None`.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct PatientCard {
     /// The name.
     pub name: Option<String>,
+    /// Why the name is absent, when the `PERSON` holds one.
+    pub untold: Option<Untold>,
     /// The date of birth, as the `DV_DATE` carries it.
     pub birth_date: Option<String>,
     /// The sex, the text of its data value.
     pub sex: Option<String>,
 }
 
+impl PatientCard {
+    /// The card of `name` alone.
+    fn named(name: Result<Option<String>, Untold>) -> Self {
+        let (name, untold) = match name {
+            Ok(name) => (name, None),
+            Err(untold) => (None, Some(untold)),
+        };
+        Self {
+            name,
+            untold,
+            ..Self::default()
+        }
+    }
+}
+
 impl fmt::Debug for PatientCard {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PatientCard")
             .field("name", &self.name.is_some())
+            .field("untold", &self.untold)
             .field("birth_date", &self.birth_date.is_some())
             .field("sex", &self.sex.is_some())
             .finish()
@@ -218,6 +282,11 @@ mod tests {
         .expect("the paths parse")
     }
 
+    /// The card of `body` under the default legal purposes.
+    fn read(body: &Value) -> PatientCard {
+        paths().read(body, &LegalPurposes::default())
+    }
+
     fn element(node: &str, value: &Value) -> Value {
         json!({ "_type": "ELEMENT", "archetype_node_id": node, "value": value })
     }
@@ -236,10 +305,31 @@ mod tests {
                     element("id8", &json!({ "_type": "DV_TEXT", "value": " Ada Example " })),
                 ] } }]
         });
-        let card = paths().read(&body);
+        let card = read(&body);
         assert_eq!(card.name.as_deref(), Some("Ada Example"));
         assert_eq!(card.birth_date.as_deref(), Some("1971-03-04"));
         assert_eq!(card.sex.as_deref(), Some("Female"));
+    }
+
+    #[test]
+    fn of_several_names_at_the_path_the_legal_one_is_read() {
+        let identity = |purpose: &str, name: &str| {
+            json!({ "_type": "PARTY_IDENTITY", "archetype_node_id": "id6",
+                "name": { "_type": "DV_TEXT", "value": purpose },
+                "details": { "_type": "ITEM_TREE", "archetype_node_id": "id7", "items": [
+                    element("id8", &json!({ "_type": "DV_TEXT", "value": name })),
+                ] } })
+        };
+        let maiden = identity("Maiden name", "Ada Proef");
+        let legal = json!({ "identities": [maiden, identity("Legal name", "Ada Example")] });
+        assert_eq!(read(&legal).name.as_deref(), Some("Ada Example"));
+        let untold = json!({ "identities": [maiden, identity("Other name", "Ada Example")] });
+        let card = read(&untold);
+        assert_eq!((card.name, card.untold), (None, Some(Untold::Several)));
+        let mut parts = identity("Legal name", "Ada");
+        parts["details"]["items"][0]["archetype_node_id"] = json!("id9");
+        let card = read(&json!({ "identities": [parts] }));
+        assert_eq!((card.name, card.untold), (None, Some(Untold::Parts)));
     }
 
     #[test]
@@ -250,7 +340,7 @@ mod tests {
                 element("id4", &json!({ "_type": "DV_TEXT", "value": "the fourth of March" })),
             ] }
         });
-        assert_eq!(paths().read(&body), PatientCard::default());
+        assert_eq!(read(&body), PatientCard::default());
     }
 
     #[test]
@@ -277,7 +367,7 @@ mod tests {
         let card = PatientCard {
             name: Some("Ada Example".to_owned()),
             birth_date: Some("1971-03-04".to_owned()),
-            sex: None,
+            ..PatientCard::default()
         };
         let shown = format!("{card:?}");
         assert!(!shown.contains("Ada") && !shown.contains("1971"), "{shown}");

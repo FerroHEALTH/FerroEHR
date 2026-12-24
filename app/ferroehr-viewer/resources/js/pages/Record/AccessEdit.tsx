@@ -89,7 +89,7 @@ function AddDirective({
     const submit = (event: FormEvent) => {
         event.preventDefault();
         if (row.name.trim() === '' || backwards) return;
-        onAdd({ ...row, from: row.from || undefined, until: row.until || undefined });
+        onAdd(row);
         setRow(blank);
         onOpenChange(false);
     };
@@ -237,8 +237,8 @@ function EditForm({
                   ...openDirective,
                   kind: row.kind ?? '',
                   effect: row.effect ?? '',
-                  from: row.from ?? null,
-                  until: row.until ?? null,
+                  from: row.from || null,
+                  until: row.until || null,
               }
             : (stored[row.kept] ?? openDirective);
     return (
@@ -247,6 +247,7 @@ function EditForm({
                 <RefusalAlert code={errors.cdr} />
                 {errors.version ? <FieldError>{t.stale}</FieldError> : null}
                 {errors.scheme ? <FieldError>{t.schemeError}</FieldError> : null}
+                {errors.lifecycle ? <FieldError>{t.lifecycleError}</FieldError> : null}
                 <Card>
                     <CardContent className="flex flex-col gap-4">
                         <Table>

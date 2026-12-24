@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { capture } from './capture';
-import { pick } from './pick';
+import { choose } from './pick';
 
 test('every page reaches the manufacturer and About', async ({ page }) => {
     await page.goto('/patients');
@@ -65,8 +65,8 @@ test('the not-found page', async ({ page }) => {
 });
 
 /**
- * Answers `/` with the error page for `status`, drawn in the signed-in frame: no route of the
- * viewer answers 403 or 503 for a whole page, so the page object the server sent is rewritten to
+ * Answers `/` with the error page for `status`, drawn in the signed-in frame: a refusal
+ * without a role and a CDR that is down are not the stub's to give, so the page object the server sent is rewritten to
  * the `Error` component the framework renders for an aborted request.
  */
 async function errorPage(page: Page, status: number) {
@@ -117,6 +117,18 @@ test.describe('another CDR account', () => {
         await capture(page, 'empty');
     });
 
+    test('a page the role does not reach names the role it needs', async ({ page }) => {
+        await signIn(page, 'synthetic-no-role');
+        const answer = await page.goto('/access-log');
+        expect(answer?.status()).toBe(403);
+        await expect(page.getByRole('heading', { name: 'You do not have access to this page' })).toBeVisible();
+        await expect(page.getByText('Role needed')).toBeVisible();
+        await expect(page.getByText('Records administrator')).toBeVisible();
+        await expect(page.getByText('CLINICIAN')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Get help' })).toHaveAttribute('href', '/help');
+        await capture(page, 'no-access');
+    });
+
     test('the overview lists every read the CDR refused', async ({ page }) => {
         await signIn(page, 'synthetic-refused');
         await expect(page.getByText('Needs attention').filter({ visible: true }).first()).toBeVisible();
@@ -132,7 +144,7 @@ test('a page of a closed sidebar group opens the group and marks its own entry',
     await expect(sidebar.getByRole('button', { name: 'Access policy' })).toBeVisible();
     await expect(grants).toBeHidden();
     await page.keyboard.press('ControlOrMeta+k');
-    await pick(page.getByRole('dialog').getByRole('option', { name: 'Roles and grants' }));
+    await choose(page.getByRole('dialog').getByRole('option', { name: 'Roles and grants' }));
     await expect(page).toHaveURL(/\/access-policy\/grants$/);
     await expect(grants).toBeVisible();
     await expect(grants).toHaveAttribute('aria-current', 'page');

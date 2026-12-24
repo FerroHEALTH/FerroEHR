@@ -11,7 +11,7 @@
 //! The move is reversible and invisible to an object-addressed read, and a
 //! write thaws the object first, so a versioned object never spans tiers. AQL
 //! reads the hot tier alone, so archived content leaves query results until it
-//! is restored.
+//! is restored, and the `ehr` row says since when its content is archived.
 
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
@@ -34,9 +34,11 @@ impl FerroEhrService {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
         require_ehrs_exist(&mut tx, ehr_ids).await?;
+        tier::lock_ehrs(&mut tx, ehr_ids).await?;
         for &ehr_id in ehr_ids {
             let vo_ids = tier::hot_objects(&mut tx, ehr_id).await?;
             tier::freeze(&mut tx, &vo_ids, Some("archive_ehrs")).await?;
+            tier::mark_ehr(&mut tx, ehr_id).await?;
         }
         let records = self.archive_records(ehr_ids, "archive");
         self.commit_act_recorded(tx, records).await
@@ -90,9 +92,11 @@ impl FerroEhrService {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
         require_ehrs_exist(&mut tx, ehr_ids).await?;
+        tier::lock_ehrs(&mut tx, ehr_ids).await?;
         for &ehr_id in ehr_ids {
             let vo_ids = tier::cold_objects(&mut tx, ehr_id).await?;
             tier::thaw(&mut tx, &vo_ids).await?;
+            tier::mark_ehr(&mut tx, ehr_id).await?;
         }
         let records = self.archive_records(ehr_ids, "archive-restore");
         self.commit_act_recorded(tx, records).await

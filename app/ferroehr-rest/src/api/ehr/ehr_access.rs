@@ -527,14 +527,16 @@ async fn update(state: AppState, parts: RequestParts) -> Result<Response, RestEr
         .await
     {
         Ok(meta) => {
-            let repr =
+            let written =
                 if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-                    super::written_object(&state, ehr_id, EhrObject::Access, &meta).await?
+                    Some(super::written_object(&state, ehr_id, EhrObject::Access, &meta).await)
                 } else {
-                    Value::Null
+                    None
                 };
+            let (h, repr) = negotiate::prefer::stored(h, written);
+            let repr = repr.unwrap_or_default();
             let resp = negotiate::resource::write_rm::<EhrAccess>(
-                h,
+                &h,
                 &base,
                 StatusCode::NO_CONTENT,
                 StatusCode::OK,

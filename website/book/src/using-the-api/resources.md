@@ -114,6 +114,56 @@ curl -u ferroehr:ferroehr -X PUT \
 (minimal), plus the new `ETag`. A stale or wrong `If-Match` returns **412
 Precondition Failed** with the current version id in `ETag`.
 
+### Whom the record is about
+
+`EHR_STATUS` names the subject by a reference and holds no name, and the
+demographic API opens every party to whoever may use it. To show whose record is
+open, FerroEHR answers it for one EHR through its own extension; no openEHR
+operation governs it:
+
+```shell
+curl -u ferroehr:ferroehr \
+  http://localhost:8080/ferroehr/rest/extensions/v1/ehr/$EHR_ID/subject
+```
+
+```json
+{ "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
+  "is_queryable": true, "is_modifiable": true,
+  "subject_id": "****1398", "subject_namespace": "demographic",
+  "name": "Ada Voorbeeld", "birth_date": "1971-03-04", "sex": "Female" }
+```
+
+Whoever may read the EHR's `EHR_STATUS` gets the answer, and anyone else gets
+the refusal of that read: the same role, SMART scope, access evaluator and
+restriction of processing decide. The subject id shows its last four characters
+only. `name`, `birth_date` and `sex` are read from the subject's `PERSON` at
+the paths of
+[`[authz.party_binding.patient]`](../installation/config-authz.md#the-party-mapping),
+and are left out when this server has none to show. A `PERSON` of another
+template gives its name alone, by the rules of
+[the patient list](../operations-admin-apis.md#the-patient-list), and
+`name_unknown` says why a `PERSON` that holds a name shows none. `archived_at`
+says since when the EHR is [archived](../operations-admin-apis.md#archiving), and
+is absent when it is not: a query leaves archived content out, so an empty answer
+does not mean an empty record. The read is in the
+EHR's access log under the caller, and the `PERSON` it showed has a record of
+its own.
+
+A person can have more than one EHR, as after a merge at the patient index.
+`other_ehrs` then lists the ids of the others that the caller may read, and is
+absent when there is none to tell: an EHR the caller may not read leaves nothing
+in the answer. `GET /ehr?subject_id=…&subject_namespace=…` still answers the one
+EHR whose `EHR_STATUS` names the reference, and names each other one in a header:
+
+```http
+Link: </ferroehr/rest/openehr/v1/ehr/2f0a9f0e-6f0b-4b43-8a55-3c6b1c0f7d11>; rel="related"
+```
+
+A `404` carries the header too, when the person has an EHR under another
+reference. FerroEHR knows that two EHRs are of one person by the `PERSON` that
+declares both references as its `record_subject`s, so a store without that
+`PERSON` names none. ITS-REST has no text on this: it is our own design.
+
 ### Status version history
 
 The `versioned_ehr_status` sub-resource exposes the full version history:

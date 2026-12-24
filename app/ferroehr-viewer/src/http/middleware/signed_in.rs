@@ -40,7 +40,7 @@ pub async fn signed_in(
     if let Some(to) = to {
         return Ok(Redirect::to(to).into_response());
     }
-    if let Some(credential) = held.and_then(credential) {
+    if let Some(credential) = held.and_then(|held| credential(held, request.ip())) {
         let stated = match ehr_of(request.uri().path()) {
             Some(ehr_id) => sessions
                 .justification(request.headers(), &ehr_id.to_string())

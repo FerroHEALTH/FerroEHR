@@ -1,0 +1,1 @@
+- **Viewer:** a save of a party, an EHR status, a directory or a record's access settings keeps the lifecycle state of the version it replaces. An incomplete person no longer turns complete because somebody corrected their address. A form over a version that is not complete names its state and offers the ones that may follow.

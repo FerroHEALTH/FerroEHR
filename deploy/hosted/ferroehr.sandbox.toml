@@ -20,6 +20,8 @@
 profile = "sandbox"
 
 [api]
+# The system that authors the sandbox's data, whatever its address.
+system_id = "sandbox.ferroehr.eu"
 # The public API reference the documentation links to; the default asks for the
 # API credential.
 openapi_ui = "public"
@@ -125,6 +127,11 @@ token_types = ["JWT"]
 # The URL clients reach the server at, which every SCIM location names.
 [server]
 public_base_url = "https://sandbox.ferroehr.eu"
+# Caddy and the viewer, at their fixed addresses on the compose file's `front`
+# network. The audit trail then names the address each of them states for the
+# visitor, and not its own.
+trusted_proxies = ["10.213.0.2", "10.213.0.3"]
+forwarded_header = "x-forwarded-for"
 
 [auth.scim]
 

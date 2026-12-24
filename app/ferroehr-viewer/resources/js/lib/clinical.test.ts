@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import {
     aboutText,
+    boundSide,
     flagOf,
     isActiveOrder,
-    isActiveProblem,
+    problemsIn,
     isOpenOrder,
     orderStatus,
     writtenAccuracy,
@@ -84,6 +85,7 @@ describe('where an order stands', () => {
         expiry: null,
         narrative: null,
         state: null,
+        sections: [],
     };
     const left = (code: string | null) => ({ ...order, state: { code, step: null, at: null } });
 
@@ -146,14 +148,27 @@ describe('where an order stands', () => {
             severity: null,
             recorder: null,
             resolved: null,
+            standing: 'open' as const,
+            sections: [],
         };
-        expect(isActiveProblem(problem)).toBe(false);
-        expect(isActiveProblem({ ...problem, about: null })).toBe(true);
+        const own = { ...problem, about: null };
+        expect(problemsIn([problem, own], 'open')).toEqual([own]);
+        // What is past without an end is no open problem and is not left out.
+        const past = { ...own, standing: 'past' as const };
+        expect(problemsIn([past], 'open')).toEqual([]);
+        expect(problemsIn([past, own], 'history')).toEqual([past]);
         const words = { about: 'About {who}, not the patient', another: 'another person' };
         expect(aboutText(about, words)).toBe('About foetus, not the patient');
         expect(aboutText({ relationship: 'foetus', name: 'Foetus 1' }, words)).toBe(
             'About foetus (Foetus 1), not the patient',
         );
         expect(aboutText({ relationship: null, name: null }, words)).toBe('About another person, not the patient');
+    });
+});
+
+describe('boundSide', () => {
+    it('reads every magnitude status of the Reference Model, and an absent one as measured', () => {
+        const sides = ['<', '<=', '>', '>=', '~', '=', null].map(boundSide);
+        expect(sides).toEqual(['under', 'under', 'over', 'over', 'about', undefined, undefined]);
     });
 });

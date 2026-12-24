@@ -101,7 +101,9 @@
 # To reach the stack from another machine, name the interface explicitly:
 #   FERROEHR_BIND_HOST=0.0.0.0 docker compose up      # every interface
 #   FERROEHR_BIND_HOST=10.0.0.5 docker compose up     # one address
-# Prefer a reverse proxy on the host over publishing the database at all.
+# Prefer a reverse proxy on the host over publishing the database at all. For
+# the viewer and the API, docker-compose.caddy.yml is one: Caddy ends TLS and is
+# then the only service with a published port.
 #
 # Port already in use? Every published port is a variable (#2869) — no edit:
 #   FERROEHR_PORT=8081 docker compose up
@@ -544,6 +546,11 @@ services:
       # quickstart config (env beats file).
       # The server reads the file this names and searches for none.
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
+      # The system that authors this deployment's data, stamped into every EHR and
+      # version id, passed through from your shell. Declared without a value, an
+      # unset one reaches the server as absent, and the server takes `[api]
+      # system_id` of its configuration, else the host of its public address.
+      FERROEHR__API__SYSTEM_ID:
       FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       # Connection-pool ceiling; measured comparison runs raise it in lockstep
       # with the upstream stack's HikariCP pool (config parity — the dominant
@@ -657,6 +664,7 @@ services:
         condition: service_healthy
     environment:
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
+      FERROEHR__API__SYSTEM_ID:
       FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       FERROEHR__USAGE_REPORT__ENABLED: "false"
     configs:
@@ -734,6 +742,7 @@ services:
         condition: service_completed_successfully
     environment:
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
+      FERROEHR__API__SYSTEM_ID:
       FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       FERROEHR__USAGE_REPORT__ENABLED: "false"
     configs:
@@ -812,6 +821,7 @@ services:
       APP_KEY: base64:${FERROEHR_VIEWER_APP_KEY:-}
       APP_URL: http://localhost:${FERROEHR_VIEWER_PORT:-3000}
       FERROEHR_VIEWER__CDR__BASE_URL: http://ferroehr:8080/ferroehr/rest/
+      FERROEHR_VIEWER__CDR__PUBLIC_BASE_URL: http://localhost:${FERROEHR_PORT:-8080}/ferroehr/rest/
       FERROEHR_VIEWER__SIGN_IN__BASIC: "true"
       # The quickstart serves plain HTTP on localhost, so the secure-by-default
       # session cookie flag opts out here; a TLS-fronted deployment (the hosted

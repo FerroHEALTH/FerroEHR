@@ -68,6 +68,8 @@ pub const WEBTEMPLATE_CACHE_EVENTS: &str = "webtemplate_cache_events";
 pub const ATNA_AUDIT_EMITTED: &str = "atna_audit_emitted";
 /// ATNA audit records that could not be written, whose access was refused.
 pub const ATNA_AUDIT_REJECTED: &str = "atna_audit_rejected";
+/// SCIM deactivations and deletions refused past `max_deactivations`.
+pub const SCIM_DEACTIVATIONS_REFUSED: &str = "scim_deactivations_refused";
 /// ATNA audit records that failed to serialize.
 pub const ATNA_AUDIT_SERIALIZE_FAILED: &str = "atna_audit_serialize_failed";
 /// ATNA audit records delivered to a sink (`sink`).
@@ -180,6 +182,8 @@ pub struct Metrics {
     pub atna_audit_emitted: Counter<u64>,
     /// ATNA audit records that could not be written, whose access was refused.
     pub atna_audit_rejected: Counter<u64>,
+    /// SCIM deactivations and deletions refused past `max_deactivations`.
+    pub scim_deactivations_refused: Counter<u64>,
     /// ATNA audit records that failed to serialize.
     pub atna_audit_serialize_failed: Counter<u64>,
     /// ATNA audit records delivered to a sink.
@@ -285,6 +289,10 @@ impl Metrics {
                 .with_description(
                     "ATNA audit records that could not be written, whose access was refused",
                 )
+                .build(),
+            scim_deactivations_refused: meter
+                .u64_counter(SCIM_DEACTIVATIONS_REFUSED)
+                .with_description("SCIM deactivations and deletions refused past max_deactivations")
                 .build(),
             atna_audit_serialize_failed: meter
                 .u64_counter(ATNA_AUDIT_SERIALIZE_FAILED)

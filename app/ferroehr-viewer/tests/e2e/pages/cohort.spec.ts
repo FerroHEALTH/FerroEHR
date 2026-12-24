@@ -4,14 +4,13 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
-import { pick } from '../pick';
 
 test('a cohort is counted criterion by criterion', async ({ page }) => {
     await page.goto('/queries/cohort');
     await expect(page.getByText('of 12,408 EHRs')).toBeVisible();
     const add = async (kind: string) => {
         await page.getByRole('button', { name: 'Add a criterion' }).click();
-        await pick(page.getByRole('menuitem', { name: kind }));
+        await page.getByRole('menuitem', { name: kind }).click();
     };
     await add('Problem');
     await page.getByRole('textbox', { name: 'SNOMED CT concept' }).fill('233604007');

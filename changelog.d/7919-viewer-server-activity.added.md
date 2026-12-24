@@ -1,0 +1,1 @@
+- The viewer shows what the CDR does now: requests in flight, database connections by pool, runtime tasks and memory.

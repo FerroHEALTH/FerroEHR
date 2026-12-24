@@ -71,9 +71,11 @@ impl Default for PartyBindingConfig {
             patient: Some(person::PatientSection {
                 template_id: shipped::PATIENT.to_owned(),
                 identifier: IDENTIFIER.to_owned(),
+                record_subject: Some("/details[id2]/items[id36]".to_owned()),
                 name: Some("/identities[id6]/details[id7]/items[id8]".to_owned()),
                 birth_date: Some("/details[id2]/items[id4]".to_owned()),
                 sex: Some("/details[id2]/items[id5]".to_owned()),
+                ..person::PatientSection::default()
             }),
             issuer: Vec::new(),
             provisional_report_after: ferrohealth_config::units::Duration::from_days(30),

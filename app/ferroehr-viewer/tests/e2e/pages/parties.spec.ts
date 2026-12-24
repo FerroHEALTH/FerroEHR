@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
-import { pick } from '../pick';
+import { choose, pick } from '../pick';
 
 test('the party list', async ({ page }) => {
     await page.goto('/parties');
@@ -29,10 +29,7 @@ test('a party search', async ({ page }) => {
 
 test('the party list narrowed to one kind', async ({ page }) => {
     await page.goto('/parties');
-    await page.getByRole('button', { name: 'Kind' }).click();
-    await pick(page.getByRole('option', { name: 'Group' }));
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await pick(page, 'Kind', 'Group');
     await expect(page.getByText('Ward 4')).toBeVisible();
     await expect(page.locator('#main').getByText('Acme Hospital')).toHaveCount(0);
 });
@@ -88,6 +85,7 @@ test('a name in several parts is locked on the edit form', async ({ page }) => {
     await expect(
         page.getByText('This party holds it in a form this page cannot change, so it stays as it is.'),
     ).toBeVisible();
+    await expect(page.getByText('The version you edit is: Incomplete (draft).')).toBeVisible();
     await capture(page, 'party-edit-locked');
 });
 
@@ -125,7 +123,7 @@ test('editing a party', async ({ page }) => {
 test('a binding key another person holds is refused in the dialog', async ({ page }) => {
     await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003');
     await page.getByRole('button', { name: 'More actions' }).click();
-    await pick(page.getByRole('menuitem', { name: 'Change binding key…' }));
+    await choose(page.getByRole('menuitem', { name: 'Change binding key…' }));
     await expect(page.getByRole('alertdialog', { name: 'Change the binding key?' })).toBeVisible();
     await page.getByLabel('Issuer', { exact: true }).fill('https://login.example/tenant');
     await page.getByLabel('Id at the issuer').fill('SYN-LOGIN-7731');

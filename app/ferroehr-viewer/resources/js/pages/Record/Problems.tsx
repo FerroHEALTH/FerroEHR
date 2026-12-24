@@ -16,36 +16,45 @@ import { useState } from 'react';
 
 import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
+import { FiledUnder } from '@/components/FiledUnder';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
-import { isActiveProblem } from '@/lib/clinical';
+import { problemsIn, type ProblemList } from '@/lib/clinical';
 import { useRecorded } from '@/lib/use-recorded';
-import { compositionHref, recordHref } from '@/lib/ehr';
+import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow, Problem } from '@/types/view';
+import type { Part, Problem, PatientRow } from '@/types/view';
 
 /** The problems a tab shows. */
-type Shown = 'active' | 'resolved' | 'all';
+type Shown = ProblemList | 'all';
 
 /** The page's props (`handlers::record::problems`). */
 type Props = { ehrId: string; record: Part<PatientRow>; problems: Part<Problem[]>; cut: boolean; now: string };
 
 /**
  * Every problem and diagnosis of a record, newest first, with its code, onset, severity, the
- * composer who recorded it and whether it is active, under Active, Resolved and All tabs. Each row
- * opens the composition that holds it.
+ * composer who recorded it, the heading it was filed under and where the record says it stands. What is
+ * past without an end has a list of its own. Each row opens the composition that holds it.
  */
 export default function RecordProblems({ ehrId, record, cut, problems, now }: Readonly<Props>) {
     const t = useViewerMessages().problems;
     const { number } = useFormat();
     const { day } = useRecorded();
-    const [shown, setShown] = useState<Shown>('active');
+    const [shown, setShown] = useState<Shown>('open');
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
     const all = problems.state === 'read' ? problems.value : [];
-    const active = all.filter(isActiveProblem);
-    const resolved = all.filter((problem) => problem.about === null && !isActiveProblem(problem));
-    const rows = { active, resolved, all }[shown];
+    const lists = {
+        open: problemsIn(all, 'open'),
+        history: problemsIn(all, 'history'),
+        ended: problemsIn(all, 'ended'),
+        all,
+    };
+    const rows = lists[shown];
+    const tabs = (['open', 'history', 'ended', 'all'] as const).filter(
+        (list) => list !== 'history' || lists.history.length > 0,
+    );
     const columns: DataTableColumn<Problem>[] = [
         {
             id: 'name',
@@ -63,6 +72,7 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
                         <span className="font-medium">{row.original.name ?? t.unnamed}</span>
                     )}
                     <AboutNote about={row.original.about} />
+                    <FiledUnder sections={row.original.sections} />
                 </span>
             ),
         },
@@ -94,17 +104,17 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
             id: 'status',
             header: t.status,
             meta: { oneLine: true, phone: 'under' },
-            cell: ({ row }) =>
-                row.original.resolved === null ? (
-                    <StatusBadge tone="info">{t.active}</StatusBadge>
-                ) : (
-                    <StatusBadge tone="neutral">{t.resolved}</StatusBadge>
-                ),
+            cell: ({ row }) => (
+                <StatusBadge tone={row.original.standing === 'active' ? 'info' : 'neutral'}>
+                    {t.standings[row.original.standing]}
+                </StatusBadge>
+            ),
         },
     ];
     const pick = (value: unknown) => {
-        if (value === 'active' || value === 'resolved' || value === 'all') {
-            setShown(value);
+        const picked = tabs.find((list) => list === value);
+        if (picked) {
+            setShown(picked);
             setPage({ index: 0, size: page.size });
         }
     };
@@ -120,24 +130,27 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
                         <CutNote cut={cut} count={problems.value.length} />
                         <Tabs value={shown} onValueChange={pick}>
                             <TabsList aria-label={t.shown}>
-                                <TabsTrigger value="active">{`${t.active} ${number(active.length)}`}</TabsTrigger>
-                                <TabsTrigger value="resolved">{`${t.resolved} ${number(resolved.length)}`}</TabsTrigger>
-                                <TabsTrigger value="all">{`${t.all} ${number(all.length)}`}</TabsTrigger>
+                                {tabs.map((list) => (
+                                    <TabsTrigger key={list} value={list}>
+                                        {archivedSince(record) === null
+                                            ? `${t.lists[list]} ${number(lists[list].length)}`
+                                            : t.lists[list]}
+                                    </TabsTrigger>
+                                ))}
                             </TabsList>
                         </Tabs>
+                        {shown === 'all' ? null : <p className="text-muted-foreground text-sm">{t.lines[shown]}</p>}
                         <DataTable
                             caption={t.caption}
                             columns={columns}
                             rows={rows.slice(page.index * page.size, (page.index + 1) * page.size)}
-                            rowId={(row) => row.composition ?? `${row.name ?? ''}${row.onset ?? ''}`}
+                            rowId={(row) => String(all.indexOf(row))}
                             page={{ ...page, total: rows.length }}
                             sorting={[]}
                             onPageChange={setPage}
                             onSortingChange={() => undefined}
                             optionalColumns={['code', 'severity', 'recorder']}
-                            empty={
-                                <p className="text-muted-foreground text-sm">{all.length > 0 ? t.noneShown : t.none}</p>
-                            }
+                            empty={<EmptyList record={record} none={all.length > 0 ? t.noneShown : t.none} />}
                         />
                         <p className="text-muted-foreground text-sm">{t.source}</p>
                     </div>

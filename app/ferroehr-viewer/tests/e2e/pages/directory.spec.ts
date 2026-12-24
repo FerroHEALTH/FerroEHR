@@ -4,7 +4,6 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
-import { pick } from '../pick';
 
 test('the directory of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
@@ -27,7 +26,7 @@ test('the directory of a record is edited', async ({ page }) => {
     const names = page.getByRole('textbox', { name: 'Folder name' });
     await expect(names).toHaveCount(4);
     await page.getByRole('button', { name: 'Move this folder: Correspondence', exact: true }).click();
-    await pick(page.getByRole('menuitem', { name: 'Move up' }));
+    await page.getByRole('menuitem', { name: 'Move up' }).click();
     await expect(names.first()).toHaveValue('Correspondence');
     await page.getByRole('button', { name: 'Add a top folder' }).click();
     await page.getByRole('textbox', { name: 'Reason' }).fill('Added a folder for the research consent forms.');

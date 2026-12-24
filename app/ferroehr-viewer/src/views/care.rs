@@ -114,20 +114,32 @@ fn day(value: &str) -> Option<Date> {
     value.get(..10).and_then(|day| day.parse().ok())
 }
 
-impl Row {
-    /// The row of `relationship` on the day `on`, its carer named by
-    /// `carer`.
+impl Role {
+    /// The role `value` says.
     #[must_use]
-    pub fn of(relationship: &PartyRelationship, carer: Part<String>, on: Date) -> Self {
-        let role = element(relationship.details.as_ref(), "care_role").and_then(|element| {
-            match element.value.as_deref()? {
-                DataValue::DvText(value) => Some(Role {
-                    text: text(value).to_owned(),
-                    code: code_of(value).map(str::to_owned),
-                }),
-                _ => None,
-            }
-        });
+    pub fn of(value: &DvText) -> Self {
+        Self {
+            text: text(value).to_owned(),
+            code: code_of(value).map(str::to_owned),
+        }
+    }
+}
+
+/// The days a relationship holds, and whether it does on a day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Span {
+    /// The first day.
+    pub from: Option<String>,
+    /// The last day, `None` while it is open.
+    pub until: Option<String>,
+    /// Whether it holds.
+    pub state: State,
+}
+
+impl Span {
+    /// The days of `relationship`, and its state on the day `on`.
+    #[must_use]
+    pub fn of(relationship: &PartyRelationship, on: Date) -> Self {
         let validity = relationship.time_validity.as_deref();
         let from = validity
             .and_then(|validity| validity.lower.as_ref())
@@ -148,6 +160,22 @@ impl Row {
             (_, Some(end)) if end < on || (closed && end == on) => State::Ended,
             _ => State::Live,
         };
+        Self { from, until, state }
+    }
+}
+
+impl Row {
+    /// The row of `relationship` on the day `on`, its carer named by
+    /// `carer`.
+    #[must_use]
+    pub fn of(relationship: &PartyRelationship, carer: Part<String>, on: Date) -> Self {
+        let role = element(relationship.details.as_ref(), "care_role").and_then(|element| {
+            match element.value.as_deref()? {
+                DataValue::DvText(value) => Some(Role::of(value)),
+                _ => None,
+            }
+        });
+        let Span { from, until, state } = Span::of(relationship, on);
         let kind = relationship.target.r#type.clone();
         let path = match kind.as_str() {
             "GROUP" | "ORGANISATION" => Path::Team,

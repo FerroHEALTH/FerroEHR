@@ -13,8 +13,9 @@ use ferroehr::service::terminology::browse::{
     Concept, ConceptPage, Designation, FoundConcept, ListedValueSet, Neighbour,
 };
 use serde_json::{Value, json};
+use stub_server::MockServer;
 use wiremock::matchers::{method, path, query_param, query_param_is_missing};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use crate::fixtures::provider;
 use crate::terminology_wire::{operation, parameter};

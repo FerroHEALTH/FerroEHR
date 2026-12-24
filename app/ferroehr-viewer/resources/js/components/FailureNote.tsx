@@ -8,7 +8,10 @@ import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import type { Failure } from '@/types/view';
 
-/** A read of the CDR that failed, in words, with its status where the CDR answered one. */
+/**
+ * A read of the CDR that failed, in words, with its status where the CDR answered one. A refusal of the
+ * user offers no Retry, which would end in the same answer.
+ */
 export function FailureNote({
     failure,
     explain,
@@ -24,7 +27,7 @@ export function FailureNote({
             status={failure.status ?? undefined}
             title={t[failure.kind] ?? ''}
             description={explain?.[String(failure.status)] ?? status}
-            onRetry={() => router.reload()}
+            onRetry={failure.kind === 'forbidden' ? undefined : () => router.reload()}
         />
     );
 }

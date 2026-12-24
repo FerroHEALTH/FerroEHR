@@ -18,6 +18,7 @@ Consult `<docs>/validation.md` and `<docs>/requests.md` (locate via `node .agent
 - Use `Option<T>` for nullable fields (empty text inputs are trimmed and converted to `null` by default middleware). Use `Sometimes<T>` for `PATCH` or partial-update forms where a missing field means "keep current value", and `Sometimes<Option<T>>` when a submitted `null` means "clear it".
 - Use `laravel::numeric::Decimal` (never `f64`) for money and exact decimal values.
 - Mark filter/search structs with `#[laravel::query]` and extract them with `Query<T>`. Fields with fallbacks (`Option<T>`, `#[default]`, `#[default = value]`) are lenient—bad or blank query parameters fall back cleanly instead of failing the page.
+- Write custom messages, `label` values, and `field.reject(...)` text in plain English, without `lang::get!`. Laravel translates them by their English text, so add that text to the application's `lang/*.json` files if it has any.
 - Keep one-off custom rules in the handler file that uses them; place reusable `ValidationRule` implementations in `src/rules.rs` or `src/rules/`.
 
 ```rust

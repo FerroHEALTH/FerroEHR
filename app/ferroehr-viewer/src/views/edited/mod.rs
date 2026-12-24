@@ -25,6 +25,7 @@
 
 mod keys;
 mod places;
+mod roots;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,7 +33,8 @@ use openehr_its::json::to_canonical_value;
 use openehr_rm::prelude::Composition;
 use openehr_sdt::flat::convert::{rm_from_flat, rm_to_flat};
 use openehr_sdt::flat::error::FlatError;
-use openehr_sdt::flat::webtemplate::model::WebTemplate;
+use openehr_sdt::flat::form::form_fields;
+use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 use openehr_sdt::rm_instance::{ValidationKind, validate_composition_typed};
 use serde_json::{Map, Value};
 
@@ -45,7 +47,8 @@ use crate::views::edited::keys::{
 use crate::views::edited::places::Places;
 use crate::views::form::kinds::{below, taken};
 use crate::views::form::number::{all_read, all_shown};
-use crate::views::form::{Field, Form, Refusal, Unwritten, given, text_of};
+use crate::views::form::refusal::{Refusal, Unwritten};
+use crate::views::form::{Field, Form, given, text_of};
 
 /// Why a composition does not open in the form of its template.
 #[derive(Debug, thiserror::Error)]
@@ -114,6 +117,8 @@ pub struct EditedComposition {
     form: Form,
     /// The language the numbers are written in.
     locale: Locale,
+    /// Whether the next version is a draft.
+    is_draft: bool,
 }
 
 impl std::fmt::Debug for EditedComposition {
@@ -146,10 +151,14 @@ impl EditedComposition {
         if !places.each_once(&to_canonical_value(&shown)) {
             return Err(Unopened::Nodes);
         }
+        let nodes: BTreeMap<String, &WebTemplateNode> = form_fields(wt)
+            .into_iter()
+            .map(|field| (field.key, field.node))
+            .collect();
         let mut form = Form::of(wt);
         for group in &mut form.groups {
             for field in &mut group.fields {
-                places.describe(field);
+                places.describe(field, nodes.get(&field.key).copied());
             }
             group.more = places.more(&group.fields);
         }
@@ -160,7 +169,19 @@ impl EditedComposition {
             now: now.to_owned(),
             form,
             locale,
+            is_draft: false,
         })
+    }
+
+    /// The composition edited into a draft, which may leave out what the
+    /// template asks.
+    ///
+    /// NOTE: RM 1.2.0 common, "Incomplete Content": an incomplete version respects its template "with
+    /// all existence and cardinality lower limits set to zero".
+    #[must_use]
+    pub fn with_draft(mut self, is_draft: bool) -> Self {
+        self.is_draft = is_draft;
+        self
     }
 
     /// The form, each field with what the stored value brings: its status,
@@ -191,8 +212,10 @@ impl EditedComposition {
     }
 
     /// The next version of the composition: the stored one with the fields
-    /// the posted `values` change. Unchanged values give the stored
-    /// composition.
+    /// the posted `values` change.
+    ///
+    /// Unchanged values give the stored composition. A version that is no draft
+    /// states the archetype of each entry.
     ///
     /// # Errors
     /// Returns [`Unsaved::Form`] for a key that is no input of the form, a
@@ -207,12 +230,13 @@ impl EditedComposition {
     ) -> Result<Composition, Unsaved> {
         let values = &all_read(&self.form, values, self.locale).map_err(Unsaved::Form)?;
         let carried = self.carry(values, wt)?;
-        if let Ok(next) = &carried
+        if !self.is_draft
+            && let Ok(next) = &carried
             && let Some(field) = self.missed(next, values, wt)
         {
             return Err(Unsaved::Form(Unwritten::whole(field, Refusal::Required)));
         }
-        carried.map_err(|source| {
+        let next = carried.map_err(|source| {
             let refused_alone = |field: &&Field| {
                 let mut alone = self.untouched();
                 for input in field.all_inputs() {
@@ -228,7 +252,27 @@ impl EditedComposition {
                 .find(refused_alone)
                 .map(|field| field.first_key().to_owned());
             Unsaved::Carry { key, source }
+        })?;
+        if self.is_draft {
+            return Ok(next);
+        }
+        roots::stated(next).map_err(|source| Unsaved::Carry {
+            key: None,
+            source: CarryError::Shape(source),
         })
+    }
+
+    /// The key of the first stored value the template does not allow that the
+    /// posted `values` leave as it is, for the refusal of a CDR that judges the
+    /// whole composition.
+    #[must_use]
+    pub fn unlisted(&self, values: &BTreeMap<String, Option<String>>) -> Option<&str> {
+        let values = all_read(&self.form, values, self.locale).ok()?;
+        let filled = self.held();
+        self.form
+            .fields()
+            .filter(|field| is_unchanged(field, &values, &filled))
+            .find_map(|field| Some(field.unlisted.as_ref()?.key.as_str()))
     }
 
     /// The cleared field whose value the template misses in `next`: one in a
@@ -290,7 +334,7 @@ impl EditedComposition {
             .into_iter()
             .map(|(key, value)| (key, json_of(value)))
             .collect();
-        let wanted = rm_from_flat(&flat, wt, &self.now).map_err(Unsaved::Flat)?;
+        let wanted = rm_from_flat(&flat, wt, &self.now).map_err(|refusal| self.unread(refusal))?;
         // A reader leaves out a value it cannot build, which is no way to refuse one.
         let read = rm_to_flat(&wanted, wt);
         let holds = |field: &String| {
@@ -304,6 +348,23 @@ impl EditedComposition {
             }));
         }
         Ok(self.stored.next(&self.shown, &wanted, &amended.cleared))
+    }
+
+    /// Why the changed document reads as no composition: the field that asks for
+    /// what it leaves out, where the form has one, such as the narrative of an
+    /// instruction the change brings.
+    fn unread(&self, refusal: FlatError) -> Unsaved {
+        let asks = match &refusal {
+            FlatError::MissingRequiredSuffix { key } => self
+                .form
+                .fields()
+                .find(|field| below(key, &field.key).is_some()),
+            _ => None,
+        };
+        asks.map_or_else(
+            || Unsaved::Flat(refusal),
+            |field| Unsaved::Form(Unwritten::whole(field, Refusal::Required)),
+        )
     }
 
     /// The FLAT document with the changed fields of `values`. A cleared value
@@ -363,7 +424,9 @@ impl EditedComposition {
             // The element has a value of another type now, or the field is an attribute of its node.
             let replaced = element
                 .is_some_and(|element| written.iter().any(|key| below(key, &element).is_some()));
-            if field.mandatory && !replaced {
+            // The reference model asks an attribute of its object in a draft too.
+            let is_asked = field.mandatory && !(self.is_draft && field.clearing.is_some());
+            if is_asked && !replaced {
                 return Err(Unwritten::whole(field, Refusal::Required));
             }
             match mark.filter(|_| !replaced) {
@@ -421,6 +484,7 @@ fn json_of(value: FlatValue) -> Value {
         FlatValue::Integer(value) => value.into(),
         FlatValue::Decimal(value) => value.into(),
         FlatValue::Text(value) => value.into(),
+        FlatValue::Raw(value) => value.into(),
     }
 }
 

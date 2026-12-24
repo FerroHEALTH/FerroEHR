@@ -57,7 +57,7 @@ export const newContribution: typeof en.newContribution = {
     } as Record<string, string>,
     refusals: {
         '400': 'Het CDR kon de bijdrage niet lezen. Er is niets vastgelegd.',
-        '403': 'Je account mag niet in dit dossier schrijven. Er is niets vastgelegd.',
+        '403': 'Het toegangsbeleid liet u een van de wijzigingen niet schrijven. Het kan een soort document voor een rol dichthouden, of een dossier. Er is niets vastgelegd.',
         '409': 'Het CDR bevat iets dat botst met een van de wijzigingen. Er is niets vastgelegd.',
         '422': 'Een template weigert een van de wijzigingen. Er is niets vastgelegd.',
     } as Record<string, string>,

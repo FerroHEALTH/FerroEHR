@@ -21,7 +21,7 @@ use ferrohealth_smart::config::IssuerEntry;
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::common::{self, BASE};
+use crate::common::{self, BASE, EXT};
 use crate::party_binding_http::{
     AUDIENCE, ISSUER, LOGIN, config, mapping, person, professional, router_with, token, vo,
 };
@@ -259,6 +259,53 @@ async fn a_bound_professionals_attestation_stores_the_servers_committer() {
         attester, &version["commit_audit"]["committer"],
         "the attestation and the version are committed by the same server committer"
     );
+}
+
+/// `GET {extensions}/access/caller` (#8238) names the composer a professional
+/// may state: the party with their `PERSON`, whatever name their token spells.
+/// Another spelling alone is refused, since it may be another person's name.
+#[tokio::test]
+async fn a_professional_states_the_party_the_caller_route_names() {
+    let (_db, svc, app) = app().await;
+    let (person_uid, _) = professional(&svc, CLINICIAN, "532").await;
+    let credential = token(CLINICIAN, &json!({ "name": "Another Spelling" }));
+    let ehr = ehr(&app, &credential).await;
+    let (_, body) = answered(
+        &app,
+        common::req("GET", format!("{EXT}/access/caller"))
+            .auth(credential.as_str())
+            .accept("application/json"),
+        StatusCode::OK,
+        "who the caller is",
+    )
+    .await;
+    let mut known: Value = serde_json::from_str(&body).expect("a JSON body");
+    let party = known["party"].take();
+    assert_eq!(
+        party["external_ref"]["id"]["value"],
+        vo(&person_uid).0.to_string(),
+        "the party is the caller's PERSON: {party}"
+    );
+    let mut composed = crate::access_evaluator_patient_http::composition();
+    let path = format!("/ehr/{ehr}/composition");
+    composed["composer"] = json!({ "_type": "PARTY_IDENTIFIED", "name": "Another Spelling" });
+    answered(
+        &app,
+        with_body("POST", &path, &credential, &composed),
+        StatusCode::FORBIDDEN,
+        "a composer by the name of the token",
+    )
+    .await;
+    composed["composer"] = party.clone();
+    let (_, body) = answered(
+        &app,
+        with_body("POST", &path, &credential, &composed),
+        StatusCode::CREATED,
+        "a composer as the server knows them",
+    )
+    .await;
+    let stored: Value = serde_json::from_str(&body).expect("a COMPOSITION");
+    assert_eq!(stored["composer"], party);
 }
 
 #[tokio::test]

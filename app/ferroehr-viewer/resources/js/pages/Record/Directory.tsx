@@ -31,8 +31,9 @@ import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
+import { useCommitter } from '@/lib/committer';
 import { keyAt, pathOf } from '@/lib/directory';
-import { compositionHref, recordHref } from '@/lib/ehr';
+import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { DirectoryView, Failure, FolderRow, Part, PatientRow, Revision } from '@/types/view';
@@ -125,8 +126,9 @@ function References({
     ehrId,
     folder,
     unnamed,
-}: Readonly<{ ehrId: string; folder: FolderRow; unnamed: Failure | null }>) {
-    const t = useViewerMessages().directory;
+    archived,
+}: Readonly<{ ehrId: string; folder: FolderRow; unnamed: Failure | null; archived: boolean }>) {
+    const { directory: t, record: words } = useViewerMessages();
     const locale = useLocale();
     const { moment, number } = useFormat();
     const count = folder.references.length;
@@ -174,7 +176,7 @@ function References({
                                             </Link>
                                         ) : (
                                             <span className="text-muted-foreground font-normal">
-                                                {unnamed ? null : `${t.unknown} `}
+                                                {unnamed ? null : `${archived ? words.archivedName : t.unknown} `}
                                                 <code className="font-mono">{reference.object}</code>
                                             </span>
                                         )}
@@ -203,6 +205,7 @@ function Versions({ ehrId, revisions }: Readonly<{ ehrId: string; revisions: Rev
     const [restoring, setRestoring] = useState<Revision | null>(null);
     const [processing, setProcessing] = useState(false);
     const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
+    const committerOf = useCommitter();
     const current = revisions[0];
     const shown = all ? revisions : revisions.slice(0, FIRST_VERSIONS);
     const restore = () => {
@@ -257,7 +260,10 @@ function Versions({ ehrId, revisions }: Readonly<{ ehrId: string; revisions: Rev
                                             label: t.committed,
                                             value: revision.commit ? moment(revision.commit.committed) : '',
                                         },
-                                        { label: t.committer, value: revision.commit?.committer ?? t.system },
+                                        {
+                                            label: t.committer,
+                                            value: revision.commit ? committerOf(revision.commit) : '',
+                                        },
                                     ]}
                                 >
                                     {revision === current ? (
@@ -276,7 +282,9 @@ function Versions({ ehrId, revisions }: Readonly<{ ehrId: string; revisions: Rev
                                 <TableCell phone="under" oneLine>
                                     {revision.commit ? moment(revision.commit.committed) : ''}
                                 </TableCell>
-                                <TableCell phone="under">{revision.commit?.committer ?? t.system}</TableCell>
+                                <TableCell phone="under">
+                                    {revision.commit ? committerOf(revision.commit) : ''}
+                                </TableCell>
                                 <TableCell oneLine className="text-right">
                                     {revision === current || revision.commit?.change === 'deleted' ? null : (
                                         <Button variant="outline" size="sm" onClick={() => setRestoring(revision)}>
@@ -370,7 +378,14 @@ export default function RecordDirectory(props: Readonly<Props>) {
                         )}
                     </section>
                     <section className="flex min-w-0 flex-col gap-6">
-                        {selected ? <References ehrId={ehrId} folder={selected} unnamed={unnamed} /> : null}
+                        {selected ? (
+                            <References
+                                ehrId={ehrId}
+                                folder={selected}
+                                unnamed={unnamed}
+                                archived={archivedSince(record) !== null}
+                            />
+                        ) : null}
                         {revisions.state === 'failed' ? (
                             <FailureNote failure={revisions.failure} />
                         ) : revisions.value.length > 0 ? (

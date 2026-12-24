@@ -114,6 +114,23 @@ async fn asked(viewer: &Viewer, at: &str) -> usize {
 }
 
 #[tokio::test]
+async fn a_full_status_that_is_off_is_asked_once_for_every_session() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    for _ in 0..2 {
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        for page in ["/", "/help", "/preferences"] {
+            let answer = viewer.app.get(page).cookie(SESSION_COOKIE, &session).await;
+            answer.assert_ok();
+            answer
+                .assert_inertia()
+                .equals("cdr.sandbox.open", Option::<usize>::None);
+        }
+    }
+    assert_eq!(1, asked(&viewer, FULL_STATUS).await);
+}
+
+#[tokio::test]
 async fn the_pages_of_half_a_minute_ask_the_cdr_for_its_status_once() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");

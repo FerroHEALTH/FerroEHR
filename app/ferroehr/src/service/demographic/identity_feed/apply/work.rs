@@ -12,6 +12,8 @@
               applied identity change edits and commits"
 )]
 
+mod pseudonym;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use openehr_rm::prelude::DvIdentifier;
@@ -19,28 +21,37 @@ use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::super::body::{self, SubjectRef};
+use super::super::body::{self, SubjectRef, named};
 use super::super::plan;
 use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use super::{ApplyError, Claimed};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
-use crate::ids::VoId;
+use crate::ids::{AllocatedVoId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::demographic::held::Held;
 use crate::service::demographic::types::PartyKind;
+use crate::service::demographic::validate::Container;
 use crate::versioning::Kind;
 use crate::versioning::body::decoded;
 use crate::versioning::change::{Change, WriteEnvelope};
 use crate::versioning::lifecycle::state;
 
-/// A patient `PERSON` an apply edits.
+/// What an apply starts a `PERSON` from.
+#[derive(Debug)]
+enum Base {
+    /// Its stored head: the tree the next version follows, the lifecycle state
+    /// and the body.
+    Stored(crate::versioning::object_version_id::TreeId, String, Value),
+    /// Nothing: the apply makes it.
+    New(AllocatedVoId),
+}
+
+/// A patient `PERSON` an apply edits or makes.
 #[derive(Debug)]
 struct Person {
     template: String,
-    tree: crate::versioning::object_version_id::TreeId,
-    lifecycle: String,
-    original: Value,
+    base: Base,
     body: Value,
     removes: bool,
 }
@@ -55,6 +66,10 @@ pub(super) struct Work<'a> {
     removed: BTreeSet<(Uuid, String, String)>,
     added: BTreeSet<(Uuid, String, String)>,
     released_types: BTreeMap<String, String>,
+    withheld: Vec<Uuid>,
+    /// For an identity this apply unmerged that had no `PERSON` when it was
+    /// merged: the identities its pseudonyms may stand with.
+    freed: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl<'a> Work<'a> {
@@ -69,6 +84,8 @@ impl<'a> Work<'a> {
             removed: BTreeSet::new(),
             added: BTreeSet::new(),
             released_types: BTreeMap::new(),
+            withheld: Vec::new(),
+            freed: BTreeMap::new(),
         }
     }
 }
@@ -116,9 +133,7 @@ impl Work<'_> {
                 person,
                 Person {
                     template,
-                    tree: current.tree,
-                    lifecycle,
-                    original: read.body.clone(),
+                    base: Base::Stored(current.tree, lifecycle, read.body.clone()),
                     body: read.body,
                     removes: false,
                 },
@@ -174,7 +189,7 @@ impl Work<'_> {
     }
 
     /// Moves the record subjects `subjects` from the `PERSON` `from` onto
-    /// `to`, which declares every one of them afterwards.
+    /// `to`, which declares each of `needed` afterwards.
     ///
     /// The move is of the bodies this apply holds; a refusal commits none of
     /// them, so no `PERSON` gives up a subject another does not take.
@@ -187,6 +202,7 @@ impl Work<'_> {
         from: Uuid,
         to: Uuid,
         subjects: &[SubjectRef],
+        needed: &[SubjectRef],
     ) -> Result<(), ApplyError> {
         if subjects.is_empty() {
             return Ok(());
@@ -197,7 +213,7 @@ impl Work<'_> {
             .map_or_default(|person| body::take_record_subjects(&mut person.body, subjects));
         let homed = self.person(to).await?.is_some_and(|person| {
             body::put_record_subjects(&mut person.body, moved);
-            body::declares(&person.body, subjects)
+            body::declares(&person.body, needed)
         });
         if homed {
             Ok(())
@@ -206,8 +222,51 @@ impl Work<'_> {
         }
     }
 
+    /// Keeps `subjects`, which moved from the `PERSON` `from` onto `to`,
+    /// withheld there for every other message that split them off `from`.
+    async fn withhold(
+        &mut self,
+        tx: &mut PgConnection,
+        (from, to): (Uuid, Uuid),
+        subjects: &[SubjectRef],
+    ) -> Result<(), ApplyError> {
+        if subjects.is_empty() {
+            return Ok(());
+        }
+        let (namespaces, ids): (Vec<&str>, Vec<&str>) = subjects
+            .iter()
+            .map(|(namespace, id)| (namespace.as_str(), id.as_str()))
+            .unzip();
+        let carried = sqlx::query(
+            "INSERT INTO pmir_suppression (message_id, holder_id, kind, namespace, value) \
+             SELECT s.message_id, $2, s.kind, s.namespace, s.value FROM pmir_suppression s \
+             WHERE s.holder_id = $1 AND s.kind = 'subject' AND s.message_id <> $5 \
+               AND EXISTS (SELECT 1 FROM unnest($3::text[], $4::text[]) AS m(namespace, value) \
+                 WHERE m.namespace = s.namespace AND lower(m.value) = lower(s.value)) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(from)
+        .bind(to)
+        .bind(&namespaces)
+        .bind(&ids)
+        .bind(&self.message.message_id)
+        .execute(&mut *tx)
+        .await?;
+        if carried.rows_affected() > 0 {
+            self.withheld.push(to);
+        }
+        Ok(())
+    }
+
+    /// The `PERSON`s this apply withheld a record subject of.
+    pub(super) fn withheld(&mut self) -> Vec<Uuid> {
+        std::mem::take(&mut self.withheld)
+    }
+
     /// A merge of `event.id` into the identity its `replaced-by` link names:
-    /// the merged `PERSON`'s record subjects move onto the survivor's.
+    /// the merged `PERSON`'s record subjects move onto the survivor's, but for
+    /// one the survivor declares itself, which both keep. An identity merged
+    /// into another one leaves that one first.
     async fn merge(&mut self, tx: &mut PgConnection, event: &FeedEvent) -> Result<(), ApplyError> {
         let Some(survivor) = event
             .replaced_by
@@ -227,29 +286,50 @@ impl Work<'_> {
         {
             return Err(ApplyError::Refused(Refusal::Survivor));
         }
-        let named = plan::resolve(tx, known.as_ref(), &event.identifiers, None).await?;
+        if known.as_ref().is_some_and(|k| k.merged_into.is_some()) {
+            self.unmerge(tx, &event.id).await?;
+        }
+        let identified = plan::resolve(tx, known.as_ref(), &event.identifiers, None).await?;
         let survivor_identifiers = self
             .announcement(&survivor)
             .map_or_default(|announced| announced.identifiers.clone());
-        let survivor_person =
-            plan::resolve(tx, survivor_known.as_ref(), &survivor_identifiers, named).await?;
+        let survivor_person = plan::resolve(
+            tx,
+            survivor_known.as_ref(),
+            &survivor_identifiers,
+            identified,
+        )
+        .await?;
+        let survivor_person = match survivor_person {
+            Some(person) => Some(person),
+            None => {
+                self.survivor(tx, &survivor, (&event.id, identified))
+                    .await?
+            }
+        };
         // NOTE: PMIR 1.6.0 §2:3.93.4.1.2.4, the deprecated Patient may carry none of its former
         // identifiers; the survivor's announcement does, on a PERSON other than the survivor's.
-        let merged = match (named, survivor_person) {
+        let merged = match (identified, survivor_person) {
             (None, Some(survivor)) => {
                 plan::resolve(tx, None, &survivor_identifiers, Some(survivor)).await?
             }
-            (named, _) => named,
+            (identified, _) => identified,
         };
         let mut subjects: Vec<SubjectRef> = Vec::new();
         if let (Some(from), Some(to)) = (merged, survivor_person)
             && from != to
         {
+            let own = self
+                .person(to)
+                .await?
+                .map_or_default(|person| body::record_subjects(&person.body));
             subjects = self
                 .person(from)
                 .await?
                 .map_or_default(|person| body::record_subjects(&person.body));
-            self.rehome(from, to, &subjects).await?;
+            subjects.retain(|subject| !named(&own, subject));
+            self.rehome(from, to, &subjects, &subjects).await?;
+            self.withhold(tx, (from, to), &subjects).await?;
         }
         Self::bind(tx, &survivor, survivor_person, None).await?;
         Self::bind(tx, &event.id, merged, Some(&survivor)).await?;
@@ -270,13 +350,49 @@ impl Work<'_> {
     }
 
     /// The unmerge of `pix`: the record subjects its standing merge moved go
-    /// back to its `PERSON`, and it stands unmerged.
+    /// back to its `PERSON` from wherever later merges took them, and it stands
+    /// unmerged. A subject that merges into `pix` brought stays with it.
+    ///
+    /// # Errors
+    /// [`Refusal::MergedStateMissing`] when no merge of it stands, and
+    /// [`Refusal::NoHolder`] as [`Self::rehome`] gives it, but for a subject a
+    /// reverted merge brought and no `PERSON` on the way holds any more.
     async fn unmerge(&mut self, tx: &mut PgConnection, pix: &str) -> Result<(), ApplyError> {
         let Some(merge) = plan::standing_merge(tx, pix).await? else {
             return Err(ApplyError::Refused(Refusal::MergedStateMissing));
         };
-        if let (Some(from), Some(to)) = (merge.survivor_person, merge.merged_person) {
-            self.rehome(from, to, &merge.subjects).await?;
+        if merge.merged_person.is_none() {
+            let line = Self::line(tx, &merge.survivor_pix).await?;
+            self.freed.insert(pix.to_owned(), line);
+        }
+        if let Some(to) = merge.merged_person {
+            let trail = plan::trail(tx, &merge).await?;
+            let brought = plan::moved_into(tx, pix).await?;
+            for (from, subjects) in trail.homes {
+                let needed: Vec<SubjectRef> = subjects
+                    .iter()
+                    .filter(|s| named(&brought.standing, s) || !named(&brought.reverted, s))
+                    .cloned()
+                    .collect();
+                self.rehome(from, to, &subjects, &needed).await?;
+                let theirs: Vec<SubjectRef> = subjects
+                    .into_iter()
+                    .filter(|subject| named(&brought.standing, subject))
+                    .collect();
+                self.withhold(tx, (from, to), &theirs).await?;
+            }
+            for onward in trail.onward {
+                let left: Vec<SubjectRef> = onward
+                    .subjects
+                    .into_iter()
+                    .filter(|subject| !named(&merge.subjects, subject))
+                    .collect();
+                sqlx::query("UPDATE pmir_merge SET subjects = $2 WHERE id = $1")
+                    .bind(onward.id)
+                    .bind(sqlx::types::Json(left))
+                    .execute(&mut *tx)
+                    .await?;
+            }
         }
         sqlx::query("UPDATE pmir_merge SET reverted_by = $2 WHERE id = $1")
             .bind(merge.id)
@@ -300,11 +416,23 @@ impl Work<'_> {
         event: &FeedEvent,
     ) -> Result<(), ApplyError> {
         let known = plan::identity(tx, &event.id).await?;
-        let Some(holder) = plan::resolve(tx, known.as_ref(), &event.identifiers, None).await?
-        else {
+        let pseudonyms: &[Identifier] = match event.kind {
+            ChangeKind::Delete => &[],
+            _ => &event.pseudonyms,
+        };
+        self.admit(pseudonyms)?;
+        let holder = if pseudonyms.is_empty() {
+            plan::resolve(tx, known.as_ref(), &event.identifiers, None).await?
+        } else {
+            Some(self.holder(tx, event, known.as_ref(), None).await?)
+        };
+        let Some(holder) = holder else {
             Self::bind(tx, &event.id, None, None).await?;
             return Ok(());
         };
+        for pseudonym in pseudonyms {
+            self.declare(tx, holder, &event.id, pseudonym).await?;
+        }
         let announced: &[Identifier] = match event.kind {
             ChangeKind::Delete => &[],
             _ => &event.identifiers,
@@ -463,29 +591,44 @@ impl Work<'_> {
         let mut edited: Vec<(Uuid, Person)> = self
             .persons
             .into_iter()
-            .filter(|(_, person)| person.body != person.original)
+            .filter(|(_, person)| match &person.base {
+                Base::Stored(_, _, original) => person.body != *original,
+                Base::New(_) => true,
+            })
             .collect();
         edited.sort_by_key(|(id, person)| (!person.removes, *id));
         let mut changes = Vec::with_capacity(edited.len());
         for (id, person) in edited {
-            let incomplete = matches!(person.lifecycle.as_str(), state::INCOMPLETE);
+            let lifecycle = match &person.base {
+                Base::Stored(_, lifecycle, _) => lifecycle.clone(),
+                Base::New(_) => {
+                    self.service
+                        .first_state(&person.body, &person.template)
+                        .await?
+                }
+            };
+            let incomplete = matches!(lifecycle.as_str(), state::INCOMPLETE);
             let body = decoded(Kind::Person, person.body, incomplete)?;
-            let held = Held::new(&person.original, &person.lifecycle);
-            self.service
-                .demographic_change_check(Kind::Person, (VoId(id), &body), held, incomplete)
-                .await?;
             let envelope = WriteEnvelope {
-                lifecycle_state: Some(person.lifecycle),
+                lifecycle_state: Some(lifecycle),
                 ..WriteEnvelope::default()
             };
-            changes.push(Change::modify(
-                VoId(id),
-                Kind::Person,
-                body,
-                Some(person.tree),
-                None,
-                envelope,
-            ));
+            changes.push(match person.base {
+                Base::Stored(tree, lifecycle, original) => {
+                    let held = Held::new(&original, &lifecycle);
+                    self.service
+                        .demographic_change_check(Kind::Person, (VoId(id), &body), held, incomplete)
+                        .await?;
+                    Change::modify(VoId(id), Kind::Person, body, Some(tree), None, envelope)
+                }
+                Base::New(allocated) => {
+                    let container = Container::New(VoId(id));
+                    self.service
+                        .demographic_body_check(Kind::Person, &body, incomplete, Some(container))
+                        .await?;
+                    Change::create_allocated(allocated, Kind::Person, body, envelope)
+                }
+            });
         }
         Ok(changes)
     }

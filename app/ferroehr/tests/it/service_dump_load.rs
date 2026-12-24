@@ -867,7 +867,9 @@ fn archive_defect(err: &ServiceError) -> &ArchiveDefect {
     match err {
         ServiceError::BadRequest(refusal) => match &refusal.kind {
             Malformed::Archive(defect) => defect,
-            Malformed::Precondition => panic!("an archive refusal, got {err:?}"),
+            Malformed::Precondition | Malformed::SearchUnmapped => {
+                panic!("an archive refusal, got {err:?}")
+            }
         },
         other => panic!("a malformed archive is a 400 refusal, got {other:?}"),
     }
@@ -1938,5 +1940,94 @@ async fn an_archive_whose_access_settings_break_an_invariant_is_refused() {
         "the EHR loaded"
     );
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Settings whose one deny names the care role `RESP` of `terminology`.
+fn denying_a_role_of(terminology: &str) -> Value {
+    let coded = |terminology: &str, code: &str| {
+        json!({ "_type": "DV_CODED_TEXT", "value": code,
+            "defining_code": { "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology },
+                "code_string": code } })
+    };
+    let term = |code: &str| coded(ferroehr::party_binding::policy_mark::TERMINOLOGY, code);
+    json!({ "_type": "ACCESS_DIRECTIVE_SETTINGS", "default_access": term("open"),
+        "directives": [{ "_type": "ACCESS_DIRECTIVE",
+            "name": { "_type": "DV_TEXT", "value": "consent" }, "archetype_node_id": "at0001",
+            "kind": term("consent"),
+            "effect": coded(
+                openehr_rm::draft::access_control::terminology::TERMINOLOGY_ID_CONSENT_PROVISION_TYPE,
+                "deny"),
+            "emergency_override": false,
+            "applies_to": [{ "relationship": term("care"),
+                "care_roles": [coded(terminology, "RESP")] }] }] })
+}
+
+/// [`denying_a_role_of`] the default code system, for an organisation type too,
+/// which no policy binds a value set for (draft access control Terminology, Value
+/// Sets: "none: the controller binds one before a rule names a type").
+fn denying_an_organisation_type() -> Value {
+    let mut settings = denying_a_role_of("HL7_ParticipationType");
+    settings["directives"][0]["applies_to"][0]["organisation_type"] = json!({
+        "_type": "DV_CODED_TEXT", "value": "GP",
+        "defining_code": { "_type": "CODE_PHRASE",
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "urn:example:types" },
+            "code_string": "GP" } });
+    settings
+}
+
+/// A load restores the settings an archive holds, whatever roles they name, and
+/// reports each EHR whose settings in force name one outside its value set as
+/// loaded, with the path of the role; an archive that names none reports nothing.
+#[tokio::test]
+async fn an_archive_whose_settings_name_a_role_outside_its_value_set_loads_and_is_reported() {
+    let (_src_db, _src_pool, source) = repository().await;
+    let ehr = seed_full_ehr(&source).await;
+    let dir = archive_dir();
+    let reports = source
+        .export_ehrs(dir.clone(), ExportSpec::canonical_json(1024))
+        .await
+        .expect("export");
+    assert_clean(&reports, "export");
+
+    for (settings, remarked) in [
+        (denying_a_role_of("urn:example:roles"), Some("care_roles/0")),
+        (denying_an_organisation_type(), Some("organisation_type")),
+        (denying_a_role_of("HL7_ParticipationType"), None),
+    ] {
+        store_access_settings(&dir, &settings);
+        let (_dst_db, dst_pool, target) = repository().await;
+        let reports = target
+            .load_ehrs(dir.clone())
+            .await
+            .expect("a restore is never refused for a role");
+        assert_eq!(
+            reports.len(),
+            usize::from(remarked.is_some()),
+            "{remarked:?}: {reports:?}"
+        );
+        for report in &reports {
+            assert_eq!(report.entity_type, "EHR_ACCESS");
+            assert_eq!(report.entity_id, ehr.to_string());
+            assert!(report.dump_status, "the EHR is loaded: {report:?}");
+            let remark = report.error.as_deref().unwrap_or_default();
+            assert!(
+                remarked.is_some_and(|attribute| remark
+                    .contains(&format!("/settings/directives/0/applies_to/0/{attribute}"))),
+                "the code is named by its path: {remark}"
+            );
+        }
+        assert!(
+            ehr_row_exists(&dst_pool, ehr.into()).await,
+            "the EHR loaded"
+        );
+        let versions = target
+            .ehr_access_versions(ehr)
+            .await
+            .expect("the EHR_ACCESS versions");
+        let (_, held) = versions.first().expect("a current version");
+        assert_eq!(held, &settings, "the settings are the archive's");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

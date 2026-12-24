@@ -1,0 +1,24 @@
+{
+  "register": "audit-categories",
+  "versions": [
+    {
+      "register": "audit-categories",
+      "version": 1,
+      "committer": "Example administrator",
+      "committed_at": "2026-12-02T10:00:00Z",
+      "document": {
+        "shipped_map": true,
+        "national": ["urn:oid:2.999.1|example"],
+        "templates": { "International Patient Summary": ["Patient-Summaries"], "Example consent form": "none" },
+        "archetypes": { "openEHR-EHR-COMPOSITION.health_summary.v1": ["Patient-Summaries"] }
+      }
+    },
+    {
+      "register": "audit-categories",
+      "version": 0,
+      "committer": null,
+      "committed_at": null,
+      "document": { "shipped_map": true, "national": [], "templates": {}, "archetypes": {} }
+    }
+  ]
+}

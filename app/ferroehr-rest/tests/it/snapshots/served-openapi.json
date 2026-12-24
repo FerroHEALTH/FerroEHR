@@ -83,6 +83,36 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/access/caller": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Who the caller is to this server (`GET /access/caller`).",
+        "description": "**Our own extension, no ITS-REST operation governs this** (module docs).",
+        "operationId": "access_caller",
+        "responses": {
+          "200": {
+            "description": "`party`: the PARTY_PROXY the server writes for the caller as the committer of a change, null for a caller it knows by their login alone.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/access/categories": {
       "get": {
         "tags": [
@@ -144,6 +174,36 @@
           },
           "404": {
             "description": "Access logging is off, so no purpose is recorded.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/access/reach": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "What the caller's role and scopes reach (`GET /access/reach`).",
+        "description": "**Our own extension, no ITS-REST operation governs this** (module docs).",
+        "operationId": "access_reach",
+        "responses": {
+          "200": {
+            "description": "`records`: whether the caller's role and scopes read clinical data at all. `administrator`: whether they reach the ADMIN API. `access_log`: whether they read an access log. `parties`: whether they reach the DEMOGRAPHIC API. `definitions`: whether they store templates and archetypes. `barred_templates`: the stored templates the access policy keeps them from writing on every record. None depends on a record, and each request is still judged.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2908,7 +2968,7 @@
         },
         "responses": {
           "200": {
-            "description": "The archive was read. The body is the list of fail reports the operation returns: one entry per entity that did NOT load — notably \"import EHRs with duplicate EHR ids will fail\", which is reported per EHR and skipped, never fatal, and so is a record whose externalized `versions/*.xml` payload will not read. EMPTY when the whole archive loaded.",
+            "description": "The archive was read. The body is the list of fail reports the operation returns: one entry per entity that did NOT load — notably \"import EHRs with duplicate EHR ids will fail\", which is reported per EHR and skipped, never fatal, and so is a record whose externalized `versions/*.xml` payload will not read. An EHR that loaded with access settings naming a code outside its value set, or one that could not be checked, has an entry with `dump_status` `true`. EMPTY when the whole archive loaded without either.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3430,7 +3490,7 @@
         "description": "**Our own extension — no ITS-REST operation governs this** (module docs).",
         "operationId": "admin_patient_list",
         "requestBody": {
-          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"subject_namespace\": …, \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \"compositions_over\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, the whole namespace that issued it, without which the id matches in every namespace, an EHR id, `true` for only the EHRs whose `EHR_STATUS` is not queryable or not modifiable, an RFC 3339 instant for only the EHRs with a composition committed since, a count for only the EHRs holding more compositions, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first five the page lists every EHR that is not restricted.",
+          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"subject_namespace\": …, \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \"compositions_over\": …, \"not_archived\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, the whole namespace that issued it, without which the id matches in every namespace, an EHR id, `true` for only the EHRs whose `EHR_STATUS` is not queryable or not modifiable, an RFC 3339 instant for only the EHRs with a composition committed since, a count for only the EHRs holding more compositions, `true` to leave out archived EHRs and, in a search, patients whose `PERSON` is archived, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first five the page lists every EHR that is not restricted.",
           "content": {
             "application/json": {
               "schema": {},
@@ -3445,7 +3505,7 @@
         },
         "responses": {
           "200": {
-            "description": "`{ \"patients\": [...], \"total\": … }`: the EHRs newest first, each with its `ehr_id`, `time_created`, `is_queryable` and `is_modifiable`, the subject id masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, and the count of its `compositions` with the `last_committed` instant. An EHR whose subject has no such `PERSON` carries none of the three. `total` counts the EHRs of the whole list.",
+            "description": "`{ \"patients\": [...], \"total\": … }`: the EHRs newest first, each with its `ehr_id`, `time_created`, `is_queryable` and `is_modifiable`, the subject id masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, or the `name` alone from the identities of a `PERSON` of another template, and the count of its `compositions` with the `last_committed` instant. An archived EHR carries `archived_at`, and keeps it when a write brought part of it back: AQL answers none of what is archived. `person_archived_at` says the same of the subject's `PERSON`. An EHR whose subject has no `PERSON` carries none of the three; `name_unknown` says why a `PERSON` that holds a name shows none: `several` names and no single legal one, or a name in `parts`. `total` counts the EHRs of the whole list.",
             "content": {
               "application/json": {
                 "schema": {},
@@ -3471,7 +3531,7 @@
             }
           },
           "400": {
-            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `subject_namespace` comes without a `subject_id`, `limit` is outside 1 to 100, or the search matches more than 1,000 patients.",
+            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `subject_namespace` comes without a `subject_id`, `limit` is outside 1 to 100, the search matches more than 1,000 patients, or the deployment maps no path for the `birth_date` searched, or for the `name` beside it (`search-unmapped`).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5917,6 +5977,18 @@
             "name": "Prefer",
             "in": "header",
             "description": "`return=representation`, `return=identifier` or `return=minimal` (the default).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "openehr-version",
+            "in": "header",
+            "description": "Committal metadata of the VERSION.",
             "required": false,
             "schema": {
               "type": [
@@ -9666,6 +9738,87 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject": {
+      "get": {
+        "tags": [
+          "EHR_STATUS"
+        ],
+        "summary": "Read whom an EHR is about (`GET /ehr/{ehr_id}/subject`).",
+        "description": "**Our own extension, no ITS-REST operation governs this** (module docs).",
+        "operationId": "ehr_subject_get",
+        "parameters": [
+          {
+            "name": "ehr_id",
+            "in": "path",
+            "description": "The EHR, by `EHR.ehr_id.value`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`is_queryable` and `is_modifiable` of the current EHR_STATUS, the id of its subject masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, or the `name` alone from the identities of a `PERSON` of another template. `name_unknown` says why a `PERSON` that holds a name shows none: `several` names and no single legal one, or a name in `parts`. A subject this server shows no `PERSON` for carries none of the four. `archived_at` says since when the EHR is archived, whole or in part, and is absent when it is not; AQL answers none of what is archived. `other_ehrs` lists the ids of the other EHRs of the same person that the caller may read, as after a merge at the patient index, and is absent when there is none to tell.",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": {
+                  "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
+                  "is_queryable": true,
+                  "is_modifiable": true,
+                  "subject_id": "****1398",
+                  "subject_namespace": "demographic",
+                  "name": "Ada Example",
+                  "birth_date": "1971-03-04",
+                  "sex": "Female"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`ehr_id` is not a UUID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The access evaluator refuses the caller this EHR, naming its `refused-*` code, or the role, scope or ABAC layer refuses the read, as on `EHR_STATUS`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such EHR, or an EHR an EHDS restriction or opt-out hides from the caller.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_composition/{versioned_object_uid}/access-delay/release": {
       "post": {
         "tags": [
@@ -11216,7 +11369,7 @@
             }
           },
           "400": {
-            "description": "`fetch` is no number in its range, or `cursor` is not one a page of this list gave, or no longer valid at the server.",
+            "description": "`fetch` is no number in its range, `offset` is given, which this list does not take, or `cursor` is not one a page of this list gave, or no longer valid at the server.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -21678,6 +21831,12 @@
                   "type": "string"
                 },
                 "description": "The weak entity tag `W/\"<ehr_id>\"` (`Requests_and_responses.md` §\"ETag and Last-Modified\": the value \"is usually taken from e.g. … EHR.ehr_id.value\" and the `W/` weakness indicator is required since Release 1.1.0)."
+              },
+              "Link": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "One `<{base}/ehr/{ehr_id}>; rel=\"related\"` (RFC 8288) for each other EHR of the same person that the caller may read, as after a merge at the patient index. Absent when there is none to tell. Our own design: no ITS-REST text governs it."
               }
             },
             "content": {
@@ -21731,6 +21890,14 @@
           },
           "404": {
             "description": "No EHR exists with the supplied subject id and namespace.",
+            "headers": {
+              "Link": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "As on the `200`: the person has an EHR under another reference."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {

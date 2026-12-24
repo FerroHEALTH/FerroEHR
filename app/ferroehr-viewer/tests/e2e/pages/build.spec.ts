@@ -4,18 +4,17 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
-import { pick } from '../pick';
 
 test('a query is built from a template and runs', async ({ page }) => {
     await page.goto('/queries/build');
     await page.getByRole('combobox', { name: 'Template' }).click();
-    await pick(page.getByRole('option', { name: 'Example vital signs.v1' }));
+    await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
     await expect(page.getByRole('radio', { name: /Data points/ })).toBeChecked();
     await page.getByRole('combobox', { name: 'Data point' }).first().click();
-    await pick(page.getByRole('option', { name: /^Systolic/ }));
+    await page.getByRole('option', { name: /^Systolic/ }).click();
     await page.getByRole('button', { name: 'Add a condition' }).click();
     await page.getByRole('combobox', { name: 'Data point' }).nth(1).click();
-    await pick(page.getByRole('option', { name: /^Systolic/ }));
+    await page.getByRole('option', { name: /^Systolic/ }).click();
     // A condition without a value holds the run back and says so.
     await expect(page.getByText('Fill in a value, or remove the condition.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
@@ -32,7 +31,8 @@ test('a query is built from a template and runs', async ({ page }) => {
     await expect(page.getByText('the query carries its own LIMIT')).toBeVisible();
     await capture(page, 'query-build');
     await page.getByRole('radio', { name: 'Chart', exact: true }).click();
-    await expect(page.getByText(/^4 rows over time\. 2 values/)).toBeVisible();
+    await expect(page.getByText(/^5 rows over time\. 1 value of an interval/)).toBeVisible();
+    await expect(page.locator('[data-slot="chart-bound"][data-bound="over"] .recharts-line-dot')).toHaveCount(1);
     await capture(page, 'query-chart');
 });
 
@@ -74,12 +74,12 @@ test('a query about everyone says whose an entry is, and a point of several unit
     await expect(written).toContainText('o/subject_is_self AS about_patient');
     await page.getByRole('button', { name: 'Add a condition' }).click();
     await page.getByRole('combobox', { name: 'Data point' }).nth(1).click();
-    await pick(page.getByRole('option', { name: /^Weight/ }));
+    await page.getByRole('option', { name: /^Weight/ }).click();
     await page.getByRole('textbox', { name: 'Value', exact: true }).fill('70');
     await expect(page.getByText('Give the unit.', { exact: false })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
     await capture(page, 'query-build-unfinished');
     await page.getByRole('combobox', { name: 'Unit' }).click();
-    await pick(page.getByRole('option', { name: 'kg', exact: true }));
+    await page.getByRole('option', { name: 'kg', exact: true }).click();
     await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
 });

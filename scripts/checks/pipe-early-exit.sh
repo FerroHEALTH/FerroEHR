@@ -24,6 +24,10 @@
 # so is this script, whose self-test cases are the refused shapes. A line
 # that runs the shape on purpose, to prove it fails, ends in
 # `# pipe-early-exit: deliberate`.
+#
+# A pipe into `dd` with a `count` is refused too (#8293): dd counts reads, not
+# octets, and a program may write a pipe in pieces, so it takes a part and calls
+# it the whole. Cut from a file, or with `head -c` on one.
 # `sed q` and `awk exit` stop early too and are not matched: review carries
 # them.
 #
@@ -35,12 +39,14 @@
 # Exit 0 = clean, 1 = findings (file:line: text), 2 = usage.
 set -euo pipefail
 
-# A pipe (never `||`), then `head`, `read` or a grep with an early-exit flag.
+# A pipe (never `||`), then `head`, `read`, a grep with an early-exit flag or a
+# dd that counts.
 readonly PIPE='(^|[^|])[|][[:space:]]*'
 readonly GREP_EARLY='e?f?grep([[:space:]]+[^|;&]*)?[[:space:]](-[A-Za-z]*[qml][A-Za-z0-9]*|--quiet|--silent|--max-count)([[:space:]=]|$)'
 readonly HEAD='head([[:space:]]|$)'
 readonly READ='([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*read([[:space:]]|$)'
-readonly PATTERN="${PIPE}(${GREP_EARLY}|${HEAD}|${READ})"
+readonly DD='dd[[:space:]]([^|;&]*[[:space:]])?count='
+readonly PATTERN="${PIPE}(${GREP_EARLY}|${HEAD}|${READ}|${DD})"
 # A line whose first non-blank character is `#` is a comment in shell and YAML.
 readonly COMMENT='^[[:space:]]*#'
 readonly DELIBERATE='# pipe-early-exit: deliberate$'
@@ -148,6 +154,8 @@ refused|out | head
 refused|x |head -n 1
 refused|list | read -r first
 refused|list | IFS= read -r first
+refused|x="$(point | dd bs=32 count=1 2> /dev/null | b64url)"
+refused|point | dd count=1 bs=32
 refused|list |<NL>  head -1
 refused|list |  <NL><NL>  # the first line<NL>  head -1
 refused|list | \<NL>  grep -q x
@@ -161,6 +169,8 @@ allowed|sed -nE 's/^v=(.*)/\1/p' Cargo.toml | sed -n 1p
 allowed|list | grep -vE '^scripts/'
 allowed|list | grep -c x
 allowed|head -n 1 "$f"
+allowed|dd if=/dev/zero of="$f" bs=16k count=1
+allowed|image | dd of="$disk" bs=1M
 allowed|# never `printf | grep -q` here
 allowed|  # list | head -1
 allowed|run: |
@@ -177,6 +187,8 @@ allowed|true ||<NL>  head -1 file
 allowed|(set -o pipefail; printf '%s\n' "$big" |<NL>  grep -qx x) # pipe-early-exit: deliberate
 CASES
   [[ "$failures" -eq 0 ]] || return 1
+  # The script the rule on dd comes from proves its own cut here, beside the rule.
+  bash "$(dirname "$0")/../../docker/ferrosmart/secrets.sh" --self-test || return 1
   echo "pipe-early-exit: self-test OK ($refused early readers on a pipe refused, $allowed safe forms allowed)."
 }
 
@@ -206,7 +218,7 @@ findings=$(scan "${files[@]}")
 if [[ -n "$findings" ]]; then
   printf '%s\n' "$findings" >&2
   echo >&2
-  echo "pipe-early-exit: a pipe feeds a reader that stops early (head, grep -q/-m/-l)." >&2
+  echo "pipe-early-exit: a pipe feeds a reader that stops early (head, grep -q/-m/-l) or a dd that counts." >&2
   echo "Under pipefail a large input makes the producer die of SIGPIPE and the" >&2
   echo "pipeline return 141. Read the whole input first: grep -q pattern <<<\"\$list\"," >&2
   echo "or sed -n 1p in place of head -1." >&2

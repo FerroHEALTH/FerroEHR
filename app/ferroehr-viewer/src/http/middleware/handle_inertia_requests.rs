@@ -108,7 +108,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             Some(Held::SignedIn(session)) => Some(session.left()),
             _ => None,
         };
-        let signed = held.and_then(credential);
+        let signed = held.and_then(|held| credential(held, request.ip()));
         let locale = Locale::of(request);
         let preferences = Preferences::of(request);
         let site = self.site.clone();
@@ -130,8 +130,13 @@ impl inertia::Middleware for HandleInertiaRequests {
                     ends: held.ends_at(),
                 })
         });
+        let caller = signed.clone();
         async move {
-            // NOTE: laravel-rust 0.4 inertia.md, "Lazy and other props": a lazy prop is read after the
+            let reach = match &caller {
+                Some(credential) => cdr.known_reach(credential).await,
+                None => None,
+            };
+            // NOTE: laravel-rust 0.5 inertia.md, "Lazy and other props": a lazy prop is read after the
             // handler, so a call of the page that failed is known to the state beside it. Only a page
             // behind a live session reads the state: our own design.
             let state = inertia::lazy(async move || match signed {
@@ -151,13 +156,14 @@ impl inertia::Middleware for HandleInertiaRequests {
                 notice => notice,
                 requestId => request_id,
                 cdr => state,
+                reach => reach,
                 launchApps => launch,
                 justification => stated,
             })
         }
     }
 
-    // NOTE: laravel-rust 0.4 inertia.md, "History encryption": a page's props reach the
+    // NOTE: laravel-rust 0.5 inertia.md, "History encryption": a page's props reach the
     // browser's history encrypted, and the sign-out clears the key.
     fn configure(&self, config: inertia::Config) -> inertia::Config {
         config.encrypt_history(true)

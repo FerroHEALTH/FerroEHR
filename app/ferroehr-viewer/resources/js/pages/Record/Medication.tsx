@@ -7,7 +7,9 @@ import { useState } from 'react';
 
 import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
+import { FiledUnder } from '@/components/FiledUnder';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { orderStatus } from '@/lib/clinical';
@@ -64,6 +66,7 @@ export default function RecordMedication({ ehrId, record, cut, orders, unnamed, 
                         <span className="font-medium">{row.original.medication ?? t.unnamed}</span>
                     )}
                     <AboutNote about={row.original.about} />
+                    <FiledUnder sections={row.original.sections} />
                 </span>
             ),
         },
@@ -127,13 +130,13 @@ export default function RecordMedication({ ehrId, record, cut, orders, unnamed, 
                             caption={t.caption}
                             columns={columns}
                             rows={rows.slice(page.index * page.size, (page.index + 1) * page.size)}
-                            rowId={(row) => row.composition ?? `${row.medication ?? ''}${row.start ?? ''}`}
+                            rowId={(row) => String(rows.indexOf(row))}
                             page={{ ...page, total: rows.length }}
                             sorting={[]}
                             onPageChange={setPage}
                             onSortingChange={() => undefined}
                             optionalColumns={['route', 'prescriber']}
-                            empty={<p className="text-muted-foreground text-sm">{t.none}</p>}
+                            empty={<EmptyList record={record} none={t.none} />}
                         />
                         <p className="text-muted-foreground text-sm">{t.source}</p>
                     </div>

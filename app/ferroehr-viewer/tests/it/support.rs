@@ -9,8 +9,11 @@ use std::error::Error;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
-use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, STEPS, VITALS, Vital};
-use app::config::{Config, SignInSection, Site};
+use app::cdr::filed::{
+    ALLERGIES, ALLERGY_SECTIONS, MEDICATION, MEDICATION_SECTIONS, PROBLEM_SECTIONS, PROBLEMS,
+};
+use app::cdr::record::{RECENT, RESULTS, STEPS, VITALS, Vital};
+use app::config::{Config, Server, SignInSection, Site};
 use app::launch::{LaunchApp, LaunchSection};
 use app::sign_in::sign_in;
 use ferrohealth_config::units::Duration;
@@ -21,15 +24,18 @@ use ferrohealth_session::config::session::SessionSection;
 use ferrohealth_smart::jws::algorithm::Algorithm;
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
+use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
+use stub_server::MockServer;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
 use url::Url;
-use wiremock::matchers::{body_partial_json, header, method, path, path_regex};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::matchers::{
+    body_partial_json, body_string_contains, header, method, path, path_regex,
+};
+use wiremock::{Mock, ResponseTemplate};
 
 use crate::provider::Provider;
-use crate::stub::Stub;
 
 /// The synthetic access token every test user signs in with.
 pub(crate) const ACCESS: &str = "synthetic-user-access-token";
@@ -63,6 +69,9 @@ pub(crate) fn fixture(name: &str) -> Result<String, Box<dyn Error>> {
 struct Query<'a> {
     q: &'a str,
 }
+
+/// The CDR's route for who the signed-in user is to it.
+pub(crate) const CALLER: &str = "/ferroehr/rest/extensions/v1/access/caller";
 
 /// `[sign_in]` with the account form when `basic` says so, and no demo
 /// account.
@@ -160,7 +169,7 @@ pub(crate) struct Viewer {
     /// The provider.
     pub(crate) provider: Provider,
     /// The CDR.
-    pub(crate) cdr: Stub,
+    pub(crate) cdr: MockServer,
     /// The clock of the sessions, which stands still until a case moves it.
     pub(crate) clock: ManualClock,
     /// The CDR that never answers, when the viewer calls one.
@@ -286,6 +295,10 @@ impl Viewer {
             provider.serve_discovery().await?;
         }
         let config = Config {
+            // The test client sends from 127.0.0.1, which is no trusted proxy.
+            server: Server {
+                trusted_proxies: vec!["10.0.0.0/8".parse()?],
+            },
             site: Site {
                 organisation: String::from("Example Hospital"),
                 territory: territory.map(str::to_owned),
@@ -346,6 +359,7 @@ impl Viewer {
         cdr: MockServer,
         away: Option<Away>,
     ) -> Result<Self, Box<dyn Error>> {
+        crate::served::guard(&cdr).await?;
         // NOTE: RM 1.2.0 EHR_STATUS.is_queryable and ITS-REST 1.1.0 docs/query/Request.md: a CDR
         // reads a query that names no EHR as one over the population, so a stub that answered it
         // would hide a record drawn as empty.
@@ -372,6 +386,7 @@ impl Viewer {
         let clock = ManualClock::new(jiff::Timestamp::now().as_second());
         let sign_in = sign_in(&settings, clock.clock()).await?;
         let app = app::testing::configure(
+            settings.server,
             settings.site,
             settings.sign_in,
             sign_in,
@@ -382,7 +397,7 @@ impl Viewer {
         Ok(Self {
             app,
             provider,
-            cdr: cdr.into(),
+            cdr,
             clock,
             _away: away,
         })
@@ -431,9 +446,72 @@ impl Viewer {
         Ok(())
     }
 
+    /// Mounts the version at `at` as an `ORIGINAL_VERSION` in the lifecycle
+    /// state `state`.
+    pub(crate) async fn serve_state(&self, at: &str, state: VersionLifecycleState) {
+        let version = format!(
+            r#"{{"_type":"ORIGINAL_VERSION","lifecycle_state":{{"_type":"DV_CODED_TEXT","value":"{}",
+                "defining_code":{{"_type":"CODE_PHRASE","code_string":"{}",
+                    "terminology_id":{{"_type":"TERMINOLOGY_ID","value":"openehr"}}}}}}}}"#,
+            state.rubric(),
+            state.code()
+        );
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(version, "application/json"))
+            .mount(&self.cdr)
+            .await;
+    }
+
+    /// Mounts the answer to the query for the state of the version `uid`, which
+    /// is in `state` (QUERY AQL 1.1).
+    pub(crate) async fn serve_queried_state(&self, uid: &str, state: VersionLifecycleState) {
+        let set = format!(r#"{{"q":"","rows":[["{uid}","{}"]]}}"#, state.code());
+        Mock::given(method("POST"))
+            .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+            .and(body_string_contains("v/lifecycle_state"))
+            .and(body_string_contains(uid))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(set, "application/json"))
+            .with_priority(1)
+            .mount(&self.cdr)
+            .await;
+    }
+
+    /// Mounts the version at `at` as an `ORIGINAL_VERSION` of `data` in the
+    /// lifecycle state `state`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the version is built from a canonical JSON fixture, whatever class it holds"
+    )]
+    pub(crate) async fn serve_version(
+        &self,
+        at: &str,
+        state: VersionLifecycleState,
+        data: &impl Serialize,
+    ) {
+        let version = fixture("party-version.json").expect("a fixture");
+        let mut version: serde_json::Value = serde_json::from_str(&version).expect("a version");
+        version["uid"]["value"] = at.rsplit('/').next().unwrap_or_default().into();
+        version["lifecycle_state"]["value"] = state.rubric().into();
+        version["lifecycle_state"]["defining_code"]["code_string"] = state.code().into();
+        version["data"] = serde_json::to_value(data).expect("the content as JSON");
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_json(version))
+            .mount(&self.cdr)
+            .await;
+    }
+
     /// Mounts the reads of the record of the invented EHR: its row of the
     /// patient list and each summary query.
     pub(crate) async fn serve_record(&self) -> Result<(), Box<dyn Error>> {
+        Mock::given(method("GET"))
+            .and(path(CALLER))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_raw(r#"{"party":null}"#, "application/json"),
+            )
+            .mount(&self.cdr)
+            .await;
         Mock::given(method("POST"))
             .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
             .respond_with(
@@ -447,6 +525,9 @@ impl Viewer {
             (PROBLEMS, "record-problems.json"),
             (MEDICATION, "record-medication.json"),
             (ALLERGIES, "record-allergies.json"),
+            (PROBLEM_SECTIONS, "record-problem-sections.json"),
+            (MEDICATION_SECTIONS, "record-no-sections.json"),
+            (ALLERGY_SECTIONS, "record-no-sections.json"),
             (RESULTS, "record-results.json"),
             (STEPS, "record-steps.json"),
         ]
@@ -465,6 +546,20 @@ impl Viewer {
                 .mount(&self.cdr)
                 .await;
         }
+        self.serve_subject().await
+    }
+
+    /// Mounts whom a record is about, the invented patient for each EHR.
+    pub(crate) async fn serve_subject(&self) -> Result<(), Box<dyn Error>> {
+        Mock::given(method("GET"))
+            .and(path_regex(SUBJECT))
+            .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_raw(fixture("record-subject.json")?, "application/json"),
+            )
+            .mount(&self.cdr)
+            .await;
         Ok(())
     }
 
@@ -524,6 +619,23 @@ pub(crate) fn refusal(code: &str) -> impl wiremock::Respond + use<> {
     );
     let unnamed =
         format!(r#"{{"type":"about:blank","title":"Forbidden","status":403,"detail":"{code}"}}"#);
+    preferring(named, unnamed)
+}
+
+/// The CDR's `403` for want of the role `required` to a user with `roles`,
+/// which it names only to a request that prefers the representation.
+pub(crate) fn role_refusal(required: &str, roles: &str) -> impl wiremock::Respond + use<> {
+    preferring(
+        format!(
+            r#"{{"type":"about:blank","title":"Forbidden","status":403,"required_role":"{required}","roles":{roles}}}"#
+        ),
+        String::from(r#"{"type":"about:blank","title":"Forbidden","status":403}"#),
+    )
+}
+
+/// A `403` with the body `named` to a request that prefers the
+/// representation and `unnamed` to any other.
+fn preferring(named: String, unnamed: String) -> impl wiremock::Respond {
     move |request: &wiremock::Request| {
         let prefers = request
             .headers
@@ -565,3 +677,6 @@ pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dy
         .await;
     Ok(())
 }
+
+/// Where the CDR answers whom one EHR is about.
+pub(crate) const SUBJECT: &str = "^/ferroehr/rest/extensions/v1/ehr/[0-9a-f-]+/subject$";

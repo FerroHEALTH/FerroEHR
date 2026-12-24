@@ -5,7 +5,7 @@
 //! own design.
 
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -64,7 +64,7 @@ pub struct GiveInput {
     #[validate(required.message("from"))]
     from: jiff::civil::Date,
     /// The last day it holds, open when empty.
-    until: Option<jiff::civil::Date>,
+    until: Sometimes<Option<jiff::civil::Date>>,
     /// Why the role is given, kept in the access policy's audit.
     #[validate(required.message("reason"))]
     reason: String,
@@ -91,7 +91,10 @@ pub async fn give(
     Signed(credential): Signed,
     Valid(input): Valid<GiveInput>,
 ) -> laravel::Result<Redirect> {
-    if input.until.is_some_and(|until| until < input.from) {
+    let Sometimes::Present(until) = input.until else {
+        invalid!(until => "missing");
+    };
+    if until.is_some_and(|until| until < input.from) {
         invalid!(until => "until");
     }
     let Ok(audit) = audit_details(CREATION, input.reason.trim()) else {
@@ -102,7 +105,7 @@ pub async fn give(
         to: input.to,
         kind: input.kind.into(),
         from: input.from,
-        until: input.until,
+        until,
         audit: &audit,
     };
     match cdr.give_role(&credential, &gift).await {

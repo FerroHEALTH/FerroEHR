@@ -80,6 +80,7 @@ pub mod request_scope;
 pub mod served_vocabulary;
 pub mod service;
 pub mod storage;
+pub mod stored_time;
 pub mod support;
 pub mod system_log;
 pub mod telemetry;

@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
-import { pick } from '../pick';
+import { choose } from '../pick';
 
 test('the template list', async ({ page }, info) => {
     await page.goto('/templates');
@@ -56,10 +56,10 @@ test("a template's example is downloaded and the template deleted after its id i
     const more = page.getByRole('button', { name: 'More actions' });
     await more.click();
     const download = page.waitForEvent('download');
-    await pick(page.getByRole('menuitem', { name: 'Download an example composition' }));
+    await choose(page.getByRole('menuitem', { name: 'Download an example composition' }));
     expect((await download).suggestedFilename()).toBe('Example_vital_signs.v1.example.json');
     await more.click();
-    await pick(page.getByRole('menuitem', { name: 'Delete template…' }));
+    await choose(page.getByRole('menuitem', { name: 'Delete template…' }));
     const dialog = page.getByRole('alertdialog', { name: 'Delete Example vital signs.v1?' });
     await dialog.getByRole('textbox').fill('Example vital signs.v1');
     await capture(page, 'delete-template', { fullPage: false });

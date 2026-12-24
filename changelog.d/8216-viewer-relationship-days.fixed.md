@@ -1,0 +1,1 @@
+- A care relationship shows its first and last day as the CDR holds them. In a time zone west of Greenwich each was written one day early, and a last day stored as a month alone read as the first of that month.

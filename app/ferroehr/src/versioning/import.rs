@@ -50,6 +50,7 @@ use crate::storage::compact::RootIdentity;
 use crate::storage::node_write::write_nodes;
 use crate::storage::render::Decomposed;
 use crate::versioning::audit::AuditInput;
+use crate::versioning::latest::{Place, made_in_order};
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 use crate::versioning::{Kind, SigningCtx};
 
@@ -154,6 +155,22 @@ impl ImportVersion {
             Some((b, _)) => (self.creating_system_id.clone(), self.tree.trunk, b),
         }
     }
+
+    /// Its place in the tree and when it was made.
+    fn place(&self) -> Place {
+        Place {
+            tree: self.tree,
+            system: self.creating_system_id.clone(),
+            // NOTE: `parse_wrapped_commit_audit` refuses an audit without an instant, so none
+            // here is legitimately the earliest time, which keeps the tree's order.
+            made: self
+                .commit_audit
+                .pointer("/time_committed/value")
+                .and_then(Value::as_str)
+                .and_then(|made| made.parse().ok())
+                .unwrap_or(jiff::Timestamp::MIN),
+        }
+    }
 }
 
 /// One versioned object (a source `VERSIONED_OBJECT`) to import: its cloned
@@ -164,6 +181,25 @@ pub(crate) struct ImportContainer {
     pub(crate) vo_id: VoId,
     pub(crate) kind: Kind,
     pub(crate) versions: Vec<ImportVersion>,
+}
+
+impl ImportContainer {
+    /// The version the import puts in force: the latest of the trunk for a kind
+    /// whose head is that, the one made last for every other
+    /// ([`crate::versioning::latest`]). `None` when it lands none.
+    pub(crate) fn head(&self) -> Option<&ImportVersion> {
+        let mut versions: Vec<&ImportVersion> = self.versions.iter().collect();
+        versions.sort_by_key(|v| (v.lineage(), v.tree.columns()));
+        if !self.kind.head_is_latest() {
+            return versions.into_iter().rfind(|v| v.tree.branch.is_none());
+        }
+        let places: Vec<Place> = versions.iter().map(|v| v.place()).collect();
+        made_in_order(&places)
+            .into_iter()
+            .zip(versions)
+            .max_by_key(|(made, _)| *made)
+            .map(|(_, version)| version)
+    }
 }
 
 /// Replay a set of received `ORIGINAL_VERSION`s into an EHR as
@@ -333,7 +369,6 @@ struct ImportAct<'a> {
     /// The local act's `change_type` code — `249|creation|` for an import
     /// (master06 §Contributions, "import of item").
     change_type: &'a str,
-    base: jiff::Timestamp,
 }
 
 /// One container being replayed: its identity and the ordered versions.
@@ -496,7 +531,6 @@ async fn import_one_version(
             "import cursor addressed a version past the end of the container".to_owned(),
         ));
     };
-    let committed_at = local_commit_instant(index, act.base);
     let (trunk_version, branch_number, branch_version) = version.tree.columns();
     // The wrapped ORIGINAL_VERSION, reproduced exactly as received: its own
     // contribution reference, commit audit (with the SOURCE `time_committed`)
@@ -582,7 +616,6 @@ async fn import_one_version(
             commit_audit_id: act.contribution_commit_audit_id,
             signature: signature.as_deref(),
             wrapped_original: &wrapped_original,
-            committed_at,
             body: (!served.is_null()).then_some(&served),
         },
     )
@@ -614,10 +647,17 @@ async fn import_one_version(
     }))
 }
 
-/// The synthetic local commit instant of one imported version: a
-/// strictly-increasing 1 µs step off the import base.
-fn local_commit_instant(index: usize, base: jiff::Timestamp) -> jiff::Timestamp {
-    base + jiff::SignedDuration::from_micros(i64::try_from(index).unwrap_or(0))
+/// Puts `versions`, sorted by their place in the tree, in the order they were
+/// made where they come from, each after the one it follows, so the last one made
+/// is the last one added here ([`crate::versioning::latest`]).
+fn order_as_made(versions: &mut Vec<ImportVersion>) {
+    let places: Vec<Place> = versions.iter().map(ImportVersion::place).collect();
+    let mut made: Vec<(jiff::Timestamp, ImportVersion)> = made_in_order(&places)
+        .into_iter()
+        .zip(std::mem::take(versions))
+        .collect();
+    made.sort_by_key(|(made, _)| *made);
+    versions.extend(made.into_iter().map(|(_, version)| version));
 }
 
 /// Replays the containers under one local import CONTRIBUTION, returning its
@@ -626,10 +666,9 @@ fn local_commit_instant(index: usize, base: jiff::Timestamp) -> jiff::Timestamp 
 /// Each container's lock is taken before its state is read, so a concurrent
 /// writer numbers its versions after these, and a re-import is refused
 /// ([`append_to_existing_clone`]). With `skip_existing`, a container already
-/// held is left alone. The versions take a strictly increasing local
-/// `committed_at` chain from the import time in 1 µs steps, since "the commit
-/// times always reflect the local (more recent) act of committal" (master06
-/// §Copying).
+/// held is left alone. Every version takes the import's own commit time, since
+/// "the commit times always reflect the local (more recent) act of committal"
+/// (master06 §Copying); the later in the tree is in force from it.
 ///
 /// # Errors
 /// [`ServiceError::Conflict`] on a duplicated version identity, a foreign
@@ -669,7 +708,6 @@ async fn commit_import_scoped(
         },
     )
     .await?;
-    let base = import_time;
     let local_commit_audit = import_audit.canonical(&import_time);
     let act = ImportAct {
         ctx,
@@ -679,7 +717,6 @@ async fn commit_import_scoped(
         contribution_commit_audit_id,
         local_commit_audit: &local_commit_audit,
         change_type: &import_audit.change_type,
-        base,
     };
     let mut outbox_versions: Vec<Value> = Vec::new();
 
@@ -695,6 +732,7 @@ async fn commit_import_scoped(
             .versions
             .sort_by_key(|v| (v.lineage(), v.tree.columns()));
         reject_duplicate_identities(&container)?;
+        order_as_made(&mut container.versions);
 
         let state = container_state(tx, container.vo_id).await?;
         if skip_existing && state.kind.is_some() {
@@ -709,8 +747,6 @@ async fn commit_import_scoped(
             }
         }
 
-        // Per-lineage commit chains: within a lineage each version supersedes
-        // its predecessor by carrying a later instant, and lineages coexist.
         let cursor = ContainerCursor {
             vo_id: container.vo_id,
             kind: container.kind,

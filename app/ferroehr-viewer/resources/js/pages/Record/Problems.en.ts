@@ -13,13 +13,24 @@ export const problems = {
     severity: 'Severity',
     recorder: 'Recorded by',
     status: 'Status',
-    active: 'Active',
-    resolved: 'Resolved',
-    all: 'All',
+    lists: { open: 'Open', history: 'In the history', ended: 'Ended', all: 'All' },
+    lines: {
+        open: 'No end is recorded. A problem is called active only where the record says so.',
+        history: 'In the history, no end date recorded.',
+        ended: 'Resolved, or refuted.',
+    },
+    standings: {
+        active: 'Active',
+        open: 'No end recorded',
+        past: 'Past',
+        inactive: 'Inactive',
+        resolved: 'Resolved',
+        refuted: 'Refuted',
+    },
     none: 'The CDR returned no problem or diagnosis.',
     noneShown: 'No problem in this list.',
     unnamed: 'Unnamed',
-    source: 'Read from openEHR-EHR-EVALUATION.problem_diagnosis.v1 in every composition of this record. A problem with a date of resolution is resolved.',
+    source: 'Read from openEHR-EHR-EVALUATION.problem_diagnosis.v1 in every composition of this record. A problem is past or inactive where its status says so, or where its section is coded as the history of past illness (LOINC 11348-0).',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

@@ -9,7 +9,8 @@ use openehr_query::lexer::{Token, lex_spanned};
 use openehr_query::parser::{ParseError, SyntaxFault, parse_spanned};
 use serde::Serialize;
 
-use crate::cdr::patients::Patient;
+use crate::cdr::patients::NameUnknown;
+use crate::cdr::record_subject::RecordSubject;
 
 /// What a diagnostic found wrong.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -169,6 +170,8 @@ pub struct Named {
     pub ehr_id: String,
     /// The subject's name.
     pub name: Option<String>,
+    /// Why the CDR names nobody, when its `PERSON` holds a name.
+    pub name_unknown: Option<NameUnknown>,
     /// The subject's date of birth.
     pub birth_date: Option<String>,
     /// The subject's sex.
@@ -181,11 +184,12 @@ impl std::fmt::Debug for Named {
     }
 }
 
-impl From<Patient> for Named {
-    fn from(patient: Patient) -> Self {
+impl From<RecordSubject> for Named {
+    fn from(patient: RecordSubject) -> Self {
         Self {
             ehr_id: patient.ehr_id.to_string(),
             name: patient.name,
+            name_unknown: patient.name_unknown,
             birth_date: patient.birth_date,
             sex: patient.sex,
         }

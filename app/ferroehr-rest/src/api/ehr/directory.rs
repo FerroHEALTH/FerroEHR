@@ -135,15 +135,17 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
                 pending_tags,
             )
             .await?;
-            let repr =
+            let written =
                 if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-                    written_directory(&state, ehr_id, &meta).await?
+                    Some(written_directory(&state, ehr_id, &meta).await)
                 } else {
-                    Value::Null
+                    None
                 };
+            let (h, repr) = negotiate::prefer::stored(h, written);
+            let repr = repr.unwrap_or_default();
             let resp = ServiceResponse::new(repr, meta);
             let mut resp = negotiate::resource::write_rm::<Folder>(
-                h,
+                &h,
                 &base,
                 no_content,
                 ok,
@@ -222,14 +224,16 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
         pending_tags,
     )
     .await?;
-    let repr = if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-        written_directory(&state, ehr_id, &meta).await?
+    let written = if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
+        Some(written_directory(&state, ehr_id, &meta).await)
     } else {
-        Value::Null
+        None
     };
+    let (h, repr) = negotiate::prefer::stored(h, written);
+    let repr = repr.unwrap_or_default();
     let resp = ServiceResponse::new(repr, meta);
     let mut resp = negotiate::resource::write_rm::<Folder>(
-        h,
+        &h,
         &base,
         created,
         created,

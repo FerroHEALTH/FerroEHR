@@ -284,6 +284,7 @@ services:
         condition: service_healthy
     environment:
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
+      FERROEHR__API__SYSTEM_ID:
       FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       FERROEHR__USAGE_REPORT__ENABLED: "false"
     configs:
@@ -362,6 +363,8 @@ services:
       ferrosmart-clients:
         condition: service_completed_successfully
     environment:
+      # Every composition the viewer writes names the country of the site.
+      FERROEHR_VIEWER__SITE__TERRITORY: NL
       FERROEHR_VIEWER__CDR__BASE_URL: http://localhost:8080/ferroehr/rest/
       FERROEHR_VIEWER__OIDC__ISSUER: http://localhost:8280
       FERROEHR_VIEWER__OIDC__CLIENT_ID: ferroehr-viewer

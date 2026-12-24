@@ -1,0 +1,71 @@
+{
+  "_type": "EHR_STATUS",
+  "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
+  "name": {
+    "_type": "DV_TEXT",
+    "value": "EHR Status"
+  },
+  "uid": {
+    "_type": "OBJECT_VERSION_ID",
+    "value": "8849182c-82ad-4088-a07f-48ead4180515::example.cdr::3"
+  },
+  "subject": {
+    "_type": "PARTY_SELF",
+    "external_ref": {
+      "_type": "PARTY_REF",
+      "id": {
+        "_type": "GENERIC_ID",
+        "value": "SYN-000-4821",
+        "scheme": "example.mrn"
+      },
+      "namespace": "example.mrn",
+      "type": "PERSON"
+    }
+  },
+  "is_queryable": true,
+  "is_modifiable": true,
+  "other_details": {
+    "_type": "ITEM_TREE",
+    "archetype_node_id": "at0001",
+    "name": {
+      "_type": "DV_TEXT",
+      "value": "Tree"
+    },
+    "items": [
+      {
+        "_type": "ELEMENT",
+        "archetype_node_id": "at0002",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "Practice"
+        },
+        "value": {
+          "_type": "DV_TEXT",
+          "value": "Example practice for general medicine and minor surgery, north"
+        }
+      },
+      {
+        "_type": "CLUSTER",
+        "archetype_node_id": "at0003",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "Migration"
+        },
+        "items": [
+          {
+            "_type": "ELEMENT",
+            "archetype_node_id": "at0004",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Batch"
+            },
+            "value": {
+              "_type": "DV_TEXT",
+              "value": "2019-03"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

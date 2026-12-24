@@ -20,50 +20,66 @@ import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { IdentifierCell } from '@/components/IdentifierCell';
+import { OpenById } from '@/components/OpenById';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
+import { useReach } from '@/lib/reach';
 import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
 import { copyEhrId, recordHref } from '@/lib/ehr';
 import { revealSubject } from '@/lib/subject';
-import type { Part, PatientRow } from '@/types/view';
+import type { Part, ListedPatient } from '@/types/view';
 
 /** A page of the list (`views::patients::Listing`). */
-type Listing = { rows: PatientRow[]; total: number; index: number; size: PageSize };
+type Listing = { rows: ListedPatient[]; total: number; index: number; size: PageSize };
 
 /** The page a failed read draws its table at. */
 const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
 
 /** The filters the list keeps (`views::patients::Narrowing`). */
-type Narrowing = { attention: boolean; recent: boolean; large: boolean };
+type Narrowing = { attention: boolean; recent: boolean; large: boolean; unarchived: boolean };
 
 /** The page's props (`views::patients::Patients`). */
-type Patients = { search: string; narrowing: Narrowing; listing: Part<Listing>; now: string };
+type Patients = {
+    search: string;
+    narrowing: Narrowing;
+    /** Whether the CDR has no place to search a name or a date of birth in. */
+    unsearchable: boolean;
+    listing: Part<Listing>;
+    now: string;
+};
 
 /**
  * The patient list: every EHR of the CDR newest first, each with its subject's name, date of birth
  * and sex, and a search by name, date of birth, subject id or EHR id that travels in a POST body.
  */
 export default function PatientsPage({ patients }: Readonly<{ patients: Patients }>) {
-    const t = useViewerMessages().patients;
+    const { patients: t, nameUnknown } = useViewerMessages();
+    const { administrator } = useReach();
     const { number, recent } = useFormat();
     const locale = useLocale();
     const { day } = useRecorded();
     const [term, setTerm] = useState(patients.search);
     const { listing, search, narrowing } = patients;
     const read = listing.state === 'read' ? listing.value : null;
+    if (!administrator) return <OpenById asked={search} />;
 
     const visit = (q: string, page = 0, size?: PageSize, kept: Narrowing = narrowing) => {
-        const narrowed = kept.attention || kept.recent || kept.large;
+        const narrowed = kept.attention || kept.recent || kept.large || kept.unarchived;
         if (q === '' && !narrowed) router.get('/patients', size ? { page, size } : {});
         else router.post('/patients', { q, page, size, ...kept });
     };
-    const facet = (key: keyof Narrowing, title: string, label: string) => (
+    const facet = (title: string, choices: { value: keyof Narrowing; label: string }[]) => (
         <DataTableFacet
             title={title}
-            options={[{ value: key, label }]}
-            selected={narrowing[key] ? [key] : []}
-            onChange={(selected) => visit(search, 0, read?.size, { ...narrowing, [key]: selected.includes(key) })}
+            options={choices}
+            selected={choices.filter(({ value }) => narrowing[value]).map(({ value }) => value)}
+            onChange={(selected) =>
+                visit(search, 0, read?.size, {
+                    ...narrowing,
+                    ...Object.fromEntries(choices.map(({ value }) => [value, selected.includes(value)])),
+                })
+            }
             clearLabel={t.clearFilter}
         />
     );
@@ -73,14 +89,18 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         return subject;
     };
 
-    const columns: DataTableColumn<PatientRow>[] = [
+    const columns: DataTableColumn<ListedPatient>[] = [
         {
             id: 'patient',
             header: t.patient,
             enableSorting: false,
             cell: ({ row }) => (
                 <Link href={recordHref(row.original.ehrId)} className="font-medium hover:underline">
-                    {row.original.name ?? <span className="text-muted-foreground">{t.noCard}</span>}
+                    {row.original.name ?? (
+                        <span className="text-muted-foreground">
+                            {row.original.nameUnknown ? nameUnknown[row.original.nameUnknown].short : t.noCard}
+                        </span>
+                    )}
                 </Link>
             ),
         },
@@ -146,14 +166,17 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
             header: t.status,
             meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
-            cell: ({ row }) =>
-                !row.original.queryable ? (
-                    <StatusBadge tone="warn">{t.notQueryable}</StatusBadge>
-                ) : !row.original.modifiable ? (
-                    <StatusBadge tone="warn">{t.notModifiable}</StatusBadge>
-                ) : (
-                    <StatusBadge tone="ok">{t.queryable}</StatusBadge>
-                ),
+            cell: ({ row }) => (
+                <span className="inline-flex flex-wrap gap-1">
+                    {row.original.archivedAt !== null ? <StatusBadge tone="warn">{t.archived}</StatusBadge> : null}
+                    {row.original.personArchived ? <StatusBadge tone="warn">{t.personArchived}</StatusBadge> : null}
+                    {row.original.queryable ? null : <StatusBadge tone="warn">{t.notQueryable}</StatusBadge>}
+                    {row.original.modifiable ? null : <StatusBadge tone="warn">{t.notModifiable}</StatusBadge>}
+                    {row.original.queryable && row.original.modifiable ? (
+                        <StatusBadge tone="ok">{t.queryable}</StatusBadge>
+                    ) : null}
+                </span>
+            ),
         },
     ];
 
@@ -193,9 +216,12 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                     }}
                     filters={
                         <>
-                            {facet('attention', t.status, t.needsAttention)}
-                            {facet('recent', t.lastCommit, t.lastTwoDays)}
-                            {facet('large', t.compositions, t.overHundred)}
+                            {facet(t.status, [
+                                { value: 'attention', label: t.needsAttention },
+                                { value: 'unarchived', label: t.leaveOutArchived },
+                            ])}
+                            {facet(t.lastCommit, [{ value: 'recent', label: t.lastTwoDays }])}
+                            {facet(t.compositions, [{ value: 'large', label: t.overHundred }])}
                         </>
                     }
                     optionalColumns={['born', 'sex', 'subject', 'ehr', 'compositions', 'lastCommit']}
@@ -211,18 +237,20 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                             <p className="text-muted-foreground text-sm">{search === '' ? t.none : t.noMatch}</p>
                         ) : search !== '' && listing.failure.status === 400 ? (
                             <p role="alert" className="text-sm">
-                                {t.tooBroad}
+                                {patients.unsearchable ? t.unsearchable : t.tooBroad}
                             </p>
                         ) : (
                             <FailureNote failure={listing.failure} />
                         )
                     }
                 />
-                {listing.state === 'read' ? (
-                    <p className="text-muted-foreground text-sm">
-                        {counted(locale, listing.value.total, t.count, number(listing.value.total))}
-                    </p>
-                ) : null}
+                {/* The line stands under every list and every search alike, so it says nothing of this one. */}
+                <p className="text-muted-foreground text-sm">
+                    {listing.state === 'read'
+                        ? `${counted(locale, listing.value.total, t.count, number(listing.value.total))} · `
+                        : null}
+                    {t.restrictedLine}
+                </p>
             </div>
         </>
     );

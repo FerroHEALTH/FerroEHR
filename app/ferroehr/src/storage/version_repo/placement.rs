@@ -15,7 +15,7 @@ use crate::storage::stored_text::body_of;
 
 /// The preceding lineage-tip row read for the version-tree placement
 /// decision: the addressed version (`expected = Some((t, b, v))`) or the
-/// current open TRUNK tip (`expected = None`).
+/// one the head row names (`expected = None`).
 #[derive(Debug, Clone)]
 pub struct TipRow {
     /// The owning EHR, or `None` for a demographic versioned object.
@@ -42,6 +42,9 @@ pub struct TipRow {
     /// The version whose node rows hold the tip's content: its own, or the
     /// one it shares (`version.content_key`, #4415).
     pub content_key: i32,
+    /// Whether the version was copied from another system (an
+    /// `IMPORTED_VERSION`, RM common master06 §Copying).
+    pub imported: bool,
     /// Whether this version is still the tip of its own lineage: no later
     /// commit ordinal exists under the same branch number (RM common master06
     /// §The 'Virtual Version Tree' — a branch fork does not supersede the
@@ -49,9 +52,12 @@ pub struct TipRow {
     pub open: bool,
 }
 
-/// Decode the tip columns of a placement row, or `None` when the object has no
-/// version yet.
-pub(crate) fn tip_from_row(row: &sqlx::postgres::PgRow) -> Result<Option<TipRow>, StorageError> {
+/// Decode the tip columns of a placement row, `None` when the object has no
+/// version yet; `open` says whether the tip is still that of its lineage.
+pub(crate) fn tip_from_row(
+    row: &sqlx::postgres::PgRow,
+    open: bool,
+) -> Result<Option<TipRow>, StorageError> {
     let Some(kind) = row.try_get::<Option<String>, _>("kind")? else {
         return Ok(None);
     };
@@ -69,7 +75,8 @@ pub(crate) fn tip_from_row(row: &sqlx::postgres::PgRow) -> Result<Option<TipRow>
             .to_jiff(),
         content_digest: row.try_get("content_digest")?,
         content_key: row.try_get("content_key")?,
-        open: row.try_get("open")?,
+        imported: row.try_get("imported")?,
+        open,
     }))
 }
 
@@ -120,8 +127,8 @@ macro_rules! is_lineage_tip {
 
 /// The version-tree placement read in one statement, the thaw included.
 ///
-/// Returns the preceding lineage tip (the version `expected` names, or the
-/// open TRUNK tip), the next commit ordinal, and the transaction timestamp,
+/// Returns the preceding lineage tip (the version `expected` names, or the one
+/// the head row names), the next commit ordinal, and the transaction timestamp,
 /// which every row of the transaction stamps, so the signature over
 /// `time_committed` is computed before any insert (RM common master06
 /// §Digital Signature). The leading CTEs move archived rows back to the hot
@@ -141,18 +148,18 @@ pub async fn next_placement(
                 thaw_cte!(),
                 "src AS (SELECT vo_id, ehr_id, kind, sys_version, trunk_version, branch_number, ",
                 "               branch_version, creating_system_id, lifecycle_state, committed_at, ",
-                "               content_digest, content_key ",
+                "               content_digest, content_key, wrapped_original IS NOT NULL AS imported ",
                 "        FROM version WHERE vo_id = $1) ",
                 "SELECT o.next_ordinal, now() AS ts, tip.ehr_id, tip.kind, tip.sys_version, ",
                 "tip.trunk_version, tip.branch_number, tip.branch_version, ",
                 "tip.creating_system_id, tip.lifecycle_state, tip.open, ",
-                "tip.committed_at AS tip_committed_at, tip.content_digest, tip.content_key ",
+                "tip.committed_at AS tip_committed_at, tip.content_digest, tip.content_key, tip.imported ",
                 "FROM (SELECT (COALESCE(MAX(sys_version), 0) + 1)::int AS next_ordinal ",
                 "      FROM src) o ",
                 "LEFT JOIN LATERAL ( ",
                 "    SELECT t.ehr_id, t.kind, t.sys_version, t.trunk_version, ",
                 "           t.branch_number, t.branch_version, t.creating_system_id, ",
-                "           t.lifecycle_state, t.committed_at, t.content_digest, t.content_key, ",
+                "           t.lifecycle_state, t.committed_at, t.content_digest, t.content_key, t.imported, ",
                 is_lineage_tip!(),
                 " AS open ",
                 "    FROM src t WHERE ",
@@ -164,9 +171,8 @@ pub async fn next_placement(
     let row = match expected {
         None => {
             sqlx::query(placement_select!(
-                "t.branch_number = 0 \
-                 AND t.sys_version = (SELECT MAX(s.sys_version) FROM src s \
-                                      WHERE s.branch_number = 0) "
+                "t.sys_version = (SELECT h.trunk_head_sys_version FROM vo_head h \
+                                  WHERE h.vo_id = $1) "
             ))
             .bind(vo_id)
             .fetch_one(&mut *tx)
@@ -185,7 +191,8 @@ pub async fn next_placement(
             .await?
         }
     };
-    let tip = tip_from_row(&row)?;
+    let open = row.try_get::<Option<bool>, _>("open")?.unwrap_or(false);
+    let tip = tip_from_row(&row, open)?;
     Ok(Placement {
         tip,
         next_ordinal: row.try_get("next_ordinal")?,

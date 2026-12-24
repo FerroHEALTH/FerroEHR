@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
-import { pick } from '../pick';
+import { choose } from '../pick';
 
 test('the legal marks of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/legal-marks');
@@ -16,10 +16,10 @@ test('the legal marks of a record', async ({ page }) => {
     await page.getByRole('button', { name: 'Place a restriction' }).click();
     const restrict = page.getByRole('alertdialog', { name: 'Place a restriction of processing' });
     await restrict.getByLabel('Covers').click();
-    await pick(page.getByRole('option', { name: /^Admission note/ }));
+    await choose(page.getByRole('option', { name: /^Admission note/ }));
     await expect(page.getByRole('listbox')).toBeHidden();
     await restrict.getByLabel('Ground').click();
-    await pick(page.getByRole('option', { name: 'Accuracy contested by the person' }));
+    await choose(page.getByRole('option', { name: 'Accuracy contested by the person' }));
     await expect(page.getByRole('listbox')).toBeHidden();
     await restrict.getByLabel('Note').fill('Contested at the desk');
     await restrict.getByLabel('Ground').hover();
@@ -30,7 +30,7 @@ test('the legal marks of a record', async ({ page }) => {
     await page.getByRole('button', { name: 'Hold a composition' }).click();
     const hold = page.getByRole('alertdialog', { name: 'Hold a composition from the person' });
     await hold.getByLabel('Composition').click();
-    await pick(page.getByRole('option', { name: /^Laboratory results/ }));
+    await choose(page.getByRole('option', { name: /^Laboratory results/ }));
     await expect(page.getByRole('listbox')).toBeHidden();
     await hold.getByLabel('Basis').fill('Result to be discussed in person');
     await hold.getByLabel('Until').fill('2026-12-21');

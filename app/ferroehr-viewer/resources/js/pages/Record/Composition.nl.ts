@@ -19,6 +19,8 @@ export const composition: typeof en.composition = {
     deleted: 'Deze versie legt het verwijderen van de compositie vast en heeft dus geen inhoud.',
     empty: 'Deze entry legt geen waarde vast.',
     unnamed: 'Zonder naam',
+    unnamedSection: 'Sectie zonder naam',
+    emptySection: 'Deze sectie bevat geen entry.',
     edit: 'Bewerken als nieuwe versie',
 };
 

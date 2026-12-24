@@ -42,7 +42,7 @@ use crate::system_grants::{acting_client, provider_group, provider_organisation}
 /// [`OTHER`] provisions under [`OTHER_LOGIN`] without it, both may give a
 /// User a role of [`ROLES`], and [`ADT`] reaches the Demographic API and
 /// holds `write_care_relationship`.
-async fn hospital() -> (testkit::TestDb, Arc<FerroEhrService>, Router) {
+pub(super) async fn hospital() -> (testkit::TestDb, Arc<FerroEhrService>, Router) {
     let config = zero_config();
     let (db, pool) = common::migrated_pool().await;
     let service = Arc::new(seeded(&config, &pool).await);
@@ -81,7 +81,7 @@ async fn replica(db: &testkit::TestDb) -> Router {
 
 /// A nurse `user_name` of `client` whose login key is `key`, so the login
 /// binds to a professional; the User's id.
-async fn nurse(app: &Router, client: &str, user_name: &str, key: &str) -> String {
+pub(super) async fn nurse(app: &Router, client: &str, user_name: &str, key: &str) -> String {
     let mut body = create_body(user_name, user_name, key);
     body["roles"] = json!([{ "value": "NURSE" }]);
     let (status, _, created) = call(app, "POST", "/Users", client, Some(&body), &[]).await;
@@ -102,7 +102,12 @@ fn login(client: &str, key: &str) -> String {
 }
 
 /// `PATCH /Users/{user}` setting `active`, as `client`; the status and body.
-async fn set_active(app: &Router, client: &str, user: &str, active: bool) -> (StatusCode, Value) {
+pub(super) async fn set_active(
+    app: &Router,
+    client: &str,
+    user: &str,
+    active: bool,
+) -> (StatusCode, Value) {
     let change = patch_op(json!([{ "op": "replace", "path": "active", "value": active }]));
     let (status, _, body) = call(
         app,
@@ -221,6 +226,36 @@ async fn a_deactivation_keeps_a_care_team_membership_and_drops_a_plain_one() {
     let (status, body) = set_active(&app, CLIENT, &user, true).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(relationships(&app, &user).await, care);
+}
+
+/// An inactive User is taken out of a care team, and is not in it again when it is
+/// reactivated.
+#[tokio::test]
+async fn an_inactive_user_leaves_a_care_team() {
+    let (_db, _service, app) = hospital().await;
+    let user = nurse(&app, CLIENT, "elsa", "elsa-login").await;
+    let (status, team) = group(&app, CLIENT, "Geriatrics", &[&user], true).await;
+    assert_eq!(status, StatusCode::CREATED, "{team}");
+    let team = team["id"].as_str().expect("an id").to_owned();
+    let (status, body) = set_active(&app, CLIENT, &user, false).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let path = format!("members[value eq \"{user}\"]");
+    let remove = patch_op(json!([{ "op": "remove", "path": path }]));
+    let (status, _, body) = call(
+        &app,
+        "PATCH",
+        &format!("/Groups/{team}"),
+        CLIENT,
+        Some(&remove),
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(relationships(&app, &user).await, Vec::<Value>::new());
+    let (status, body) = set_active(&app, CLIENT, &user, true).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(relationships(&app, &user).await, Vec::<Value>::new());
 }
 
 /// The ADT system cannot undo a revocation: an `inactive` version takes no

@@ -23,6 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use openehr_rm::draft::access_control::access_control::access_policy::AccessPolicy;
+use openehr_rm::draft::access_control::terminology::care::CarePath;
 use openehr_rm::draft::access_control::terminology::{
     AccessDefault, Confidentiality, OperationClass, Refusal,
 };
@@ -52,6 +53,7 @@ task_local! {
     static REQUEST_ACCESS: Arc<RequestAccess>;
 }
 
+pub mod barred;
 pub mod care;
 mod decisions;
 pub mod noted;
@@ -323,7 +325,7 @@ impl RequestAccess {
         care: &Cared,
     ) -> Verdict {
         let scopes = Scopes::of_settings(self.categories.clone(), settings, self.classifications());
-        self.decide(settings, care, held, &scopes)
+        self.decide_for(self.operation, settings, care, held, &scopes)
     }
 
     /// Whether `ehr_id` is one of the confined caller's own EHRs.
@@ -353,7 +355,13 @@ impl RequestAccess {
                 .map_or(Confidentiality::Normal, EhrAccessSettings::marking),
         );
         let held = records::Held::of_class(self.confined());
-        self.decide((*class.settings).as_ref(), care, &held, &scopes)
+        self.decide_for(
+            self.operation,
+            (*class.settings).as_ref(),
+            care,
+            &held,
+            &scopes,
+        )
     }
 
     /// The controller's classifications.
@@ -364,9 +372,10 @@ impl RequestAccess {
             .unwrap_or_default()
     }
 
-    /// The verdict for an EHR with `settings` read through `scopes`.
-    fn decide(
+    /// The verdict for `operation` on an EHR with `settings` read through `scopes`.
+    fn decide_for(
         &self,
+        operation: OperationClass,
         settings: Option<&EhrAccessSettings>,
         care: &Cared,
         held: &records::Held,
@@ -375,7 +384,7 @@ impl RequestAccess {
         decide(&Judged {
             caller: &self.caller,
             asked: Asked {
-                operation: self.operation,
+                operation,
                 purpose: self.purpose.as_deref(),
                 reasoned: self.reason.is_some(),
                 opt_out_override: self.opt_out_override,
@@ -486,14 +495,23 @@ impl RequestAccess {
             }
         }
         let care = self.with_attested(ehr_id, care);
-        Ok(self.judgement_of(ehr_id, entry, &care))
+        let judged = self.judgement_of(ehr_id, entry, &care);
+        self.under_either_role((ehr_id, entry), &care, judged)
     }
 
     /// The judgement of the EHR `ehr_id` as `entry` reads it, the caller's
-    /// care for its subject read as `care`.
+    /// care for its subject read as `care`. A relationship whose attested role
+    /// nobody could check is named with an unknown role.
     fn judgement_of(&self, ehr_id: EhrId, entry: &Arc<EhrEntry>, care: &Cared) -> Judgement {
+        let mut verdict = self.judge(Some(ehr_id), (*entry.settings).as_ref(), care);
+        if let Some(tie) = verdict.grounds.granting.as_deref_mut()
+            && tie.path == CarePath::Attested
+            && self.unchecked_role(ehr_id).is_some()
+        {
+            tie.role = crate::access_eval::care_tie::unknown_role();
+        }
         Judgement {
-            verdict: Arc::new(self.judge(Some(ehr_id), (*entry.settings).as_ref(), care)),
+            verdict: Arc::new(verdict),
             entry: Arc::clone(entry),
         }
     }

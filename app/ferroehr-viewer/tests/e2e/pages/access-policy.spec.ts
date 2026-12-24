@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
-import { pick } from '../pick';
+import { choose } from '../pick';
 
 test('the registers of the access policy', async ({ page }) => {
     await page.goto('/access-policy/registers');
@@ -51,7 +51,7 @@ test('a role is given to a party with its days and reason', async ({ page }) => 
     await dialog.getByRole('searchbox').press('Enter');
     await dialog.getByRole('button', { name: 'Lee Sample · Person' }).click();
     await dialog.getByRole('combobox', { name: 'Role' }).click();
-    await pick(page.getByRole('option', { name: 'Attending physician' }));
+    await choose(page.getByRole('option', { name: 'Attending physician' }));
     await dialog.getByLabel('From').fill('2027-01-01');
     await dialog.getByLabel('Reason').fill('Joins Ward 4 from 1 January.');
     await capture(page, 'give-grant', { fullPage: false });

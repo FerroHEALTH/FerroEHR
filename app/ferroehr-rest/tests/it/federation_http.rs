@@ -35,8 +35,9 @@ use ferrohealth_smart::sender::proof::DpopSection;
 use ferrohealth_smart::sender::{ClientCertificate, SenderConstraint};
 use http::StatusCode;
 use serde_json::{Value, json};
+use stub_server::MockServer;
 use wiremock::matchers::{body_string_contains, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use crate::agreement_parties::{Accessor, Terms};
 use crate::common::{self, BASE};

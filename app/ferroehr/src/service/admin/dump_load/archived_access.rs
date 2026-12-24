@@ -26,16 +26,21 @@ use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::admin::types::ExportFormat;
-use crate::service::ehr::access_parties::Landing;
+use crate::service::ehr::access_codes::{ScopeCode, scope_codes};
+use crate::service::ehr::access_parties::{Landing, read_scheme};
 
 impl FerroEhrService {
     /// Refuses an archive whose `EHR_ACCESS` settings break the scheme
     /// ([`refuse_unreadable_access_settings`]) or whose directives name a
     /// party that neither the demographic store nor the archive's
-    /// demographic segments hold ([`Self::check_directive_parties`]). The
+    /// demographic segments hold ([`Self::check_parties`]). The
     /// party check reads the head version of each `EHR_ACCESS`, the one in
     /// force: an earlier version is the record of what was in force then, so
     /// a party erased since never blocks the restore of a faithful export.
+    ///
+    /// Returns the codes each EHR's settings in force name in an actor scope,
+    /// which the load reports on and never refuses
+    /// ([`Self::archived_code_remarks`]).
     ///
     /// # Errors
     /// Those refusals, each naming the archived EHR, and the
@@ -47,15 +52,22 @@ impl FerroEhrService {
         dir: &Path,
         manifest: &Manifest,
         format: ExportFormat,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Vec<(EhrId, Vec<ScopeCode>)>, ServiceError> {
         let settings = refuse_unreadable_access_settings(archive, dir, &manifest.segments, format)?;
         let landing = archived_parties(archive, dir, &manifest.demographic_segments)?;
+        let mut named = Vec::new();
         for (ehr_id, settings) in &settings {
-            self.check_directive_parties(settings, &landing)
-                .await
-                .map_err(|e| for_archived_ehr(e, *ehr_id))?;
+            let codes = async {
+                let read = read_scheme(settings)?;
+                self.check_parties(&read, &landing).await?;
+                Ok::<_, ServiceError>(scope_codes(&read))
+            };
+            let codes = codes.await.map_err(|e| for_archived_ehr(e, *ehr_id))?;
+            if !codes.is_empty() {
+                named.push((*ehr_id, codes));
+            }
         }
-        Ok(())
+        Ok(named)
     }
 }
 

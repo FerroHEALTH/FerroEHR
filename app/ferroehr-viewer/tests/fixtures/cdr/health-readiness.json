@@ -1,0 +1,26 @@
+{
+  "state": "degraded",
+  "phase": "serving",
+  "indicators": [
+    {
+      "name": "PostgreSQL",
+      "state": "up"
+    },
+    {
+      "name": "Audit sink: ATNA syslog",
+      "state": "degraded"
+    },
+    {
+      "name": "Audit sink: FerroAUDIT at audit-repository.region-north.example.org:6514",
+      "state": "up"
+    },
+    {
+      "name": "Terminology server",
+      "state": "up"
+    },
+    {
+      "name": "Identity feed",
+      "state": "up"
+    }
+  ]
+}

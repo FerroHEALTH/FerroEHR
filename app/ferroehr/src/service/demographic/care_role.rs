@@ -23,11 +23,14 @@ use openehr_rm::draft::access_control::terminology::{
 };
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 
+use crate::access_policy::PolicyInForce;
 use crate::access_policy::care::CareFacts;
 use crate::error::ServiceError;
+use crate::party_binding::grants::caller::attestation::AttestedRole;
 use crate::party_binding::grants::caller::care_of;
 use crate::party_binding::policy_mark::carries;
 use crate::service::FerroEhrService;
+use crate::service::admin::access_policy_content::CodeCheck;
 use crate::versioning::tree::Tree;
 
 /// The path a refusal names: the `care_role` element of the relationship's
@@ -96,41 +99,53 @@ impl FerroEhrService {
         let facts = CareFacts::of(in_force.policy.as_deref());
         self.bound_code(facts, (binding, unbound), at, &coded)
             .await
+            .refusal()
             .map_or(Ok(()), |violation| {
                 Err(ServiceError::ValidationFailed(vec![violation]))
             })
     }
 
-    /// The care role a verified credential attests for the `attested` path,
-    /// when `attested` is a code of the `care_role` value set the policy in
-    /// force binds, or, unbound, of `HL7_ParticipationType`; `None` when it
-    /// attests none, so the relationship takes `PART` (draft access control
-    /// decision procedure, Holding a Care Relationship, `attested`).
+    /// The care role a verified credential attests for the `attested` path:
+    /// `attested` when it is a code of the `care_role` value set `policy`
+    /// binds, or, unbound, of `HL7_ParticipationType` (draft access
+    /// control decision procedure, Holding a Care Relationship, `attested`).
     ///
-    /// A code the value set does not hold, or one no terminology server could
-    /// check under `terminology.on_error = "refuse"`, is no role of the value
-    /// set, so it reads as `PART` and never as the role it names.
-    pub async fn attested_care_role(&self, attested: Option<&DvCodedText>) -> Option<ForeignCode> {
-        let coded = attested?;
+    /// A code nobody could check is [`AttestedRole::Unchecked`]: a rule may refuse
+    /// it or `PART`, so the decision is taken under both.
+    pub async fn attested_care_role(
+        &self,
+        policy: &PolicyInForce,
+        attested: Option<&DvCodedText>,
+    ) -> AttestedRole {
+        let Some(coded) = attested else {
+            return AttestedRole::Unnamed;
+        };
         // NOTE: our own design (#6078), a code of the access terminology is no care role, so the
         // credential attests none and the relationship takes PART.
-        let role = ForeignCode::read(ForeignKind::CareRole, coded).ok()?;
-        let in_force = self.access_policy().in_force();
-        let facts = CareFacts::of(in_force.policy.as_deref());
+        let Ok(role) = ForeignCode::read(ForeignKind::CareRole, coded) else {
+            return AttestedRole::Unnamed;
+        };
+        let facts = policy.care();
         match self.care_role(facts, "trc.care_role", coded).await {
-            None => Some(role),
-            Some(violation) => {
+            CodeCheck::Held => AttestedRole::Named(role),
+            CodeCheck::Outside(violation) => {
                 tracing::info!(
                     reason = %violation.message,
                     "an attested care role is outside the care_role value set; the attested \
                      relationship takes PART"
                 );
-                None
+                AttestedRole::Unnamed
+            }
+            CodeCheck::Unchecked(_) => {
+                tracing::warn!(
+                    "the terminology server could not decide a code an access decision may need"
+                );
+                AttestedRole::Unchecked(role)
             }
         }
     }
 
-    /// The refusal of the care role `role` at `path`: outside the value set
+    /// The check of the care role `role` at `path`: outside the value set
     /// `facts` bind for `care_role`, or, unbound, of a terminology other than
     /// `HL7_ParticipationType`.
     pub(crate) async fn care_role(
@@ -138,12 +153,12 @@ impl FerroEhrService {
         facts: CareFacts<'_>,
         path: &str,
         role: &DvCodedText,
-    ) -> Option<InvariantViolation> {
+    ) -> CodeCheck {
         let binding = (ValueSetBinding::CareRole, TERMINOLOGY_ID_PARTICIPATION_TYPE);
         self.bound_code(facts, binding, path, role).await
     }
 
-    /// The refusal of `coded` at `path`: outside the value set `facts` bind
+    /// The check of `coded` at `path`: outside the value set `facts` bind
     /// for `binding`, or, unbound, of a terminology other than `unbound`.
     async fn bound_code(
         &self,
@@ -151,22 +166,23 @@ impl FerroEhrService {
         (binding, unbound): (ValueSetBinding, &str),
         path: &str,
         coded: &DvCodedText,
-    ) -> Option<InvariantViolation> {
+    ) -> CodeCheck {
         if let Some(url) = facts.value_set(binding) {
             return self.in_value_set(path, url, coded).await;
         }
         let phrase = &coded.defining_code;
-        (phrase.terminology_id.value != unbound).then(|| {
-            InvariantViolation::at(
-                path,
-                format!(
-                    "{}::{} is no code of {unbound}, which codes a {} the access policy binds \
-                     no value set for",
-                    phrase.terminology_id.value,
-                    phrase.code_string,
-                    binding.code()
-                ),
-            )
-        })
+        if phrase.terminology_id.value == unbound {
+            return CodeCheck::Held;
+        }
+        CodeCheck::Outside(InvariantViolation::at(
+            path,
+            format!(
+                "{}::{} is no code of {unbound}, which codes a {} the access policy binds \
+                 no value set for",
+                phrase.terminology_id.value,
+                phrase.code_string,
+                binding.code()
+            ),
+        ))
     }
 }

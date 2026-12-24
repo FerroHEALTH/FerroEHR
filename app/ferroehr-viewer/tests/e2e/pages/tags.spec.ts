@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
-import { pick } from '../pick';
+import { choose } from '../pick';
 
 test('the tags of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/status');
@@ -34,7 +34,7 @@ test('a tag is set on a composition from the dialog', async ({ page }) => {
 test('a tag is removed after its removal is confirmed', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/tags');
     await page.getByRole('button', { name: 'Row actions' }).first().click();
-    await pick(page.getByRole('menuitem', { name: 'Remove tag' }));
+    await choose(page.getByRole('menuitem', { name: 'Remove tag' }));
     await expect(page.getByRole('alertdialog', { name: 'Remove the tag review?' })).toBeVisible();
     await capture(page, 'record-tags-remove', { fullPage: false });
     await page.getByRole('button', { name: 'Remove', exact: true }).click();

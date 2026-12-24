@@ -25,8 +25,10 @@ Start with `<docs>/documentation.md` for the full table of contents, or open the
 | Models, relationships, factories, queries, migrations | `models.md`, `model-relationships.md`, `factories.md`, `queries.md`, `migrations.md`, `pagination.md` |
 | Auth, authorization, verification, passwords | `authentication.md`, `authorization.md`, `verification.md`, `passwords.md` |
 | Queues, events, mail, notifications, scheduling, workflows | `queues.md`, `events.md`, `mail.md`, `notifications.md`, `scheduling.md`, `workflows.md` |
+| AI agents, tools, streaming, media, embeddings, classification | `ai.md` |
 | Cache, session, storage, HTTP client, rate limiting | `cache.md`, `session.md`, `filesystem.md`, `http-client.md`, `rate-limiting.md` |
 | Inertia, views, head metadata | `inertia.md`, `views.md`, `head.md` |
+| Localization: translations, plurals, request and recipient languages | `localization.md` |
 | Time, strings, console commands | `time.md`, `strings.md`, `console.md` |
 | Testing | `testing.md` |
 
@@ -58,11 +60,13 @@ Write idiomatic Rust guided by Laravel's emphasis on clarity and developer ergon
 | Reusable domain actions | `src/actions/` (group by domain as it grows, e.g., `src/actions/billing/`) |
 | Queued jobs & job middleware | `src/jobs/` |
 | Workflows | `src/workflows/` |
+| AI agents & shared tools | `src/ai/agents/` and `src/ai/tools/` (or colocate single-agent tools with the agent) |
 | Mailables | `src/mail/` |
 | Notifications | `src/notifications.rs` (or `src/notifications/` if many) |
 | Events & listeners | `src/events/` and `src/listeners/` |
 | Feature flags | `src/features.rs` |
 | Console commands & schedule | `src/console/` (`src/console/mod.rs` for the schedule) |
+| Translations | `lang/`, one JSON file per language (e.g., `lang/es.json`); `laravel lang:publish es` adds Laravel's own messages |
 | Container services & API clients | `src/services/` |
 | Shared value objects, enums, custom errors & custom drivers | `src/support/` (organized by domain when needed, e.g., `src/support/billing/`) |
 
@@ -186,6 +190,6 @@ Keep scheduled task callbacks thin: point the scheduler at a job or a plain asyn
 - Prefer `use laravel::prelude::*;` in handlers and routes; check `<docs>/prelude.md` for what's included.
 - Always read the current time via `laravel::now()` (not `SystemTime::now()` or `ZonedDateTime::now()`) so tests can control time with `app.travel(...)`.
 - Pass readable duration helpers like `5.minutes()`, `30.seconds()`, `24.hours()`.
-- Optional framework capabilities (`database-postgres`, `database-sqlite`, `database-mysql`, `redis`, `sqs`, `s3`, `ses`, `reverb`, `search`, `opentelemetry`) are Cargo features on `laravel-rust` in `Cargo.toml`. Check `Cargo.toml` before using an optional driver.
+- Optional framework capabilities (`database-postgres`, `database-sqlite`, `database-mysql`, `redis`, `sqs`, `s3`, `ses`, `reverb`, `search`, `ai`, `opentelemetry`) are Cargo features on `laravel-rust` in `Cargo.toml`. Check `Cargo.toml` before using an optional driver.
 - Keep `[lib] name = "app"` in `Cargo.toml`; tests import application types from `app::*`.
 - Register routes, middleware, auth guards, migrations, and providers in `src/app.rs`.

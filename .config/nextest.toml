@@ -121,3 +121,9 @@ success-output = "final"
 [[profile.ci.overrides]]
 filter = 'package(ferroehr) & binary(it) & test(=service_aql_subject_is_self::a_cohort_count_reads_the_subject_off_the_entrys_own_row)'
 success-output = "final"
+
+# How many of the store's versions a read on the commit time reads, and the
+# plans of one since an instant, and how long that store's migrations take (#8292).
+[[profile.ci.overrides]]
+filter = 'package(ferroehr) & binary(it) & (test(=latest_head_fan_out::a_read_on_the_commit_time_does_not_read_the_store) | test(=latest_head_fan_out::the_migrations_of_the_grown_store_are_timed))'
+success-output = "final"

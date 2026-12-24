@@ -27,6 +27,7 @@ use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
 
 use ferroehr::aql::error::AqlError;
+use ferroehr::error::refusal::Malformed;
 use ferroehr::error::{ErrorChain, ServiceError};
 use ferroehr::versioning::object_version_id::VersionIdError;
 use openehr_its::rest::runtime::ApiError;
@@ -220,6 +221,9 @@ impl From<ServiceError> for RestError {
             ServiceError::Restricted(_) => Some(Kind::ProcessingRestricted),
             ServiceError::Timeout(_) => Some(Kind::QueryTimeout),
             ServiceError::AccessRefreshing(_) => Some(Kind::AccessRefreshing),
+            ServiceError::BadRequest(refusal) if refusal.kind == Malformed::SearchUnmapped => {
+                Some(Kind::SearchUnmapped)
+            }
             _ => None,
         };
         let archive = crate::overview::service_error::archive_fault(&e);

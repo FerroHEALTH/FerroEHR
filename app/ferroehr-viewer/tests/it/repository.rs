@@ -18,10 +18,10 @@ use app::config::Config;
 use ferrohealth_secret::secret::Secret;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde_json::{Value, json};
+use stub_server::MockServer;
 use wiremock::matchers::{body_json, header, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
-use crate::stub::Stub;
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, carried};
 
 /// Where the CDR serves its own extensions.
@@ -174,7 +174,7 @@ async fn a_dump_with_no_location_is_refused_before_the_cdr() {
 
 #[tokio::test]
 async fn a_load_has_a_limit_of_its_own() {
-    let cdr = Stub::from(MockServer::start().await);
+    let cdr = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path(format!("{EXTENSIONS}/admin/load")))
         .respond_with(
@@ -198,7 +198,7 @@ async fn a_load_has_a_limit_of_its_own() {
     let left_out = Cdr::new(&settings.cdr)
         .expect("a client")
         .transfer(
-            &Credential::bearer(Secret::new(ACCESS)),
+            &Credential::bearer(Secret::new(ACCESS), std::net::Ipv4Addr::LOCALHOST.into()),
             &Transfer::Load {
                 location: String::from("/srv/dump"),
             },

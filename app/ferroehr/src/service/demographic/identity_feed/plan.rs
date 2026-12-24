@@ -11,12 +11,12 @@
 //! more than one is refused. No specification governs the binding: our own
 //! design.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::body::SubjectRef;
+use super::body::{SubjectRef, named};
 use super::{Identifier, Refusal};
 use crate::party_binding::grants::caller::patient::{self, CarriedRow};
 use crate::storage::error::StorageError;
@@ -75,6 +75,25 @@ pub(super) async fn carried(
     identifier: &Identifier,
 ) -> Result<Vec<CarriedRow>, StorageError> {
     patient::carried(conn, &identifier.system, &identifier.value).await
+}
+
+/// Every `PERSON` that declares `pseudonym` as a record subject, split or not,
+/// its id in the case it is written in, in lower and in upper case.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn declarers(
+    conn: &mut PgConnection,
+    pseudonym: &Identifier,
+) -> Result<Vec<Uuid>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT holder_id FROM binding_record_subject \
+         WHERE namespace = $1 AND subject_id IN ($2, lower($2), upper($2))",
+    )
+    .bind(&pseudonym.system)
+    .bind(&pseudonym.value)
+    .fetch_all(&mut *conn)
+    .await?)
 }
 
 /// The `PERSON` the identity `known` with `identifiers` is bound to: its
@@ -213,6 +232,89 @@ pub(super) async fn standing_merge(
             subjects: subjects.0,
         },
     ))
+}
+
+/// Where the record subjects of a standing merge are now.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Trail {
+    /// The subjects by the `PERSON` that holds them.
+    pub(super) homes: BTreeMap<Uuid, Vec<SubjectRef>>,
+    /// The later standing merges that moved some of them on, in order.
+    pub(super) onward: Vec<StandingMerge>,
+}
+
+/// Follows the record subjects `merge` moved to where the merges of its
+/// survivor, and of that one's, took them.
+///
+/// Only a merge that lists a subject moves it on, so a `PERSON` that declares
+/// one otherwise is never named. A merge is applied into an identity that is
+/// not merged, so the merges never form a circle and the walk ends.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn trail(
+    conn: &mut PgConnection,
+    merge: &StandingMerge,
+) -> Result<Trail, StorageError> {
+    let mut trail = Trail::default();
+    let mut held = merge.subjects.clone();
+    let mut holder = merge.survivor_person;
+    let mut survivor = merge.survivor_pix.clone();
+    while let Some(person) = holder
+        && !held.is_empty()
+    {
+        let next = standing_merge(conn, &survivor).await?;
+        let (gone, stays): (Vec<SubjectRef>, Vec<SubjectRef>) =
+            held.into_iter().partition(|subject| {
+                next.as_ref()
+                    .is_some_and(|next| named(&next.subjects, subject))
+            });
+        if !stays.is_empty() {
+            trail.homes.entry(person).or_default().extend(stays);
+        }
+        held = gone;
+        let Some(next) = next else { break };
+        holder = next.survivor_person;
+        survivor.clone_from(&next.survivor_pix);
+        if !held.is_empty() {
+            trail.onward.push(next);
+        }
+    }
+    Ok(trail)
+}
+
+/// The record subjects the merges into an identity moved to it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct MovedIn {
+    /// Those of the merges that stand.
+    pub(super) standing: Vec<SubjectRef>,
+    /// Those of the merges that were reverted.
+    pub(super) reverted: Vec<SubjectRef>,
+}
+
+/// The record subjects the merges into `survivor_pix` moved to it.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn moved_into(
+    conn: &mut PgConnection,
+    survivor_pix: &str,
+) -> Result<MovedIn, StorageError> {
+    let rows: Vec<(sqlx::types::Json<Vec<SubjectRef>>, bool)> = sqlx::query_as(
+        "SELECT subjects, reverted_by IS NULL FROM pmir_merge WHERE survivor_pix = $1",
+    )
+    .bind(survivor_pix)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut moved = MovedIn::default();
+    for (subjects, stands) in rows {
+        if stands {
+            moved.standing.extend(subjects.0);
+        } else {
+            moved.reverted.extend(subjects.0);
+        }
+    }
+    Ok(moved)
 }
 
 /// The one `DV_IDENTIFIER.type` the patient `PERSON`s carry identifiers of

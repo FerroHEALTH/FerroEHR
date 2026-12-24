@@ -213,14 +213,18 @@ fn place(
 
 /// Refuses a resource that lacks a required attribute or a required
 /// extension (RFC 7643 §6, `schemaExtensions.required`).
+///
+/// `before` is what a changed resource held: one it lacked already is no fault of
+/// the change.
 pub(crate) fn require(
+    before: Option<&Map<String, Value>>,
     attributes: &Map<String, Value>,
     schema: &ResourceSchema,
 ) -> Result<(), ScimError> {
     let mut containers = vec![(Container::Core, true)];
     for (extension, required) in schema.extensions() {
         let present = attributes.contains_key(&extension.id);
-        if *required && !present {
+        if *required && !present && before.is_none_or(|held| held.contains_key(&extension.id)) {
             return Err(ScimError::bad_request(
                 ScimType::InvalidValue,
                 format!("The extension {} is required.", extension.id),
@@ -230,7 +234,9 @@ pub(crate) fn require(
     }
     for (container, _) in containers.into_iter().filter(|(_, present)| *present) {
         if let Some(missing) = schema.attributes_of(container).find(|attribute| {
-            attribute.required && get(attributes, container, &attribute.name).is_none()
+            attribute.required
+                && get(attributes, container, &attribute.name).is_none()
+                && before.is_none_or(|held| get(held, container, &attribute.name).is_some())
         }) {
             return Err(ScimError::bad_request(
                 ScimType::InvalidValue,

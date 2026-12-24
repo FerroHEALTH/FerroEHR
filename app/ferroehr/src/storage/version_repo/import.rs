@@ -26,13 +26,14 @@ use crate::storage::error::StorageError;
 use crate::storage::gzip::deflate;
 use crate::storage::stored_text::{bind_body, body_of, is_clinical};
 use crate::storage::version_repo::optional_json_array;
+use crate::versioning::latest::{Place, Stored, TRUNK_KINDS, added_last};
+use crate::versioning::object_version_id::TreeId;
 
-/// One `version` row to insert with an **explicit** `committed_at` — the
-/// import analogue of the local commit row, carrying no `template_id`.
+/// One `version` row to insert — the import analogue of the local commit row,
+/// carrying no `template_id`.
 ///
-/// The import path builds a synthetic strictly-increasing local commit chain
-/// per lineage (master06 §Copying); validity is derived from it, so only the
-/// lower bound is stored.
+/// Its `committed_at` is the `time_committed` of the audit it names, the local
+/// act of committal (master06 §Copying), so every version of one import has one.
 ///
 /// The row is an `IMPORTED_VERSION`: `contribution_id` / `commit_audit_id` /
 /// `signature` are the **local** act of committal and
@@ -72,14 +73,12 @@ pub struct ImportedVersionRow<'a> {
     /// The wrapped `ORIGINAL_VERSION`'s own `{contribution, commit_audit,
     /// signature?}` as verbatim canonical openEHR JSON.
     pub wrapped_original: &'a Value,
-    /// The synthetic local commit instant.
-    pub committed_at: jiff::Timestamp,
     /// The assembled canonical body (`version.body`) — the SAME value the
     /// node rows are decomposed from; `None` on a content-less version.
     pub body: Option<&'a Value>,
 }
 
-/// Insert one imported `version` row with an explicit `committed_at`
+/// Insert one imported `version` row at the time of its commit audit
 /// (master06 §Copying). Stores `template_id = NULL`.
 ///
 /// # Errors
@@ -109,10 +108,10 @@ pub async fn insert_imported_vo_version(
           committed_at, lifecycle_state, creating_system_id, preceding_version_uid, \
           other_input_version_uids, contribution_id, commit_audit_id, template_id, signature, \
           signature_client_supplied, wrapped_original, body, origins) \
-         SELECT $1, $2, $3, $4, $5, $6, $7, $8::timestamptz, \
-                $9, $10, $11, $12, $13, $14, NULL, $15, false, $16, $17, $18 \
-         WHERE EXISTS (SELECT 1 FROM contribution WHERE id = $13) \
-           AND EXISTS (SELECT 1 FROM commit_audit_facts WHERE id = $14)",
+         SELECT $1, $2, $3, $4, $5, $6, $7, a.time_committed, \
+                $8, $9, $10, $11, $12, a.id, NULL, $14, false, $15, $16, $17 \
+           FROM commit_audit_facts a \
+          WHERE a.id = $13 AND EXISTS (SELECT 1 FROM contribution WHERE id = $12)",
         )
         .bind(row.vo_id)
         .bind(row.kind)
@@ -121,7 +120,6 @@ pub async fn insert_imported_vo_version(
         .bind(row.trunk_version)
         .bind(row.branch_number)
         .bind(row.branch_version)
-        .bind(row.committed_at.to_string())
         .bind(row.lifecycle_state)
         .bind(row.creating_system_id)
         .bind(row.preceding_version_uid)
@@ -152,11 +150,11 @@ pub async fn insert_imported_vo_version(
 
 /// One `version` row to re-persist **verbatim** during an archive load.
 ///
-/// The stored columns (`committed_at` as an ISO string, `template_id`,
-/// `creating_system_id`) are preserved exactly as dumped (the dump/load
-/// round-trip; no openEHR spec governs the archive). Unlike
-/// [`ImportedVersionRow`] it keeps `template_id`, and unlike a local commit row
-/// the `committed_at` is explicit.
+/// The stored columns (`template_id`, `creating_system_id`) are preserved
+/// exactly as dumped (the dump/load round-trip; no openEHR spec governs the
+/// archive), and its `committed_at` is the `time_committed` of the audit it
+/// names, loaded before it. Unlike [`ImportedVersionRow`] it keeps
+/// `template_id`.
 #[derive(Debug)]
 pub struct VerbatimVersionRow<'a> {
     /// The versioned object's id.
@@ -178,9 +176,6 @@ pub struct VerbatimVersionRow<'a> {
     pub preceding_version_uid: Option<&'a str>,
     /// The merge provenance (`other_input_version_uids`) as stored JSON.
     pub other_input_version_uids: Option<&'a Value>,
-    /// The stored commit instant as an ISO-8601 string; bound with a
-    /// `::timestamptz` cast.
-    pub committed_at: Option<&'a str>,
     /// The `version_lifecycle_state` numeric code.
     pub lifecycle_state: &'a str,
     /// The CONTRIBUTION this version was committed in.
@@ -240,7 +235,6 @@ pub async fn insert_versions_verbatim(
     let mut branch_versions: Vec<i32> = Vec::with_capacity(n);
     let mut precedings: Vec<Option<&str>> = Vec::with_capacity(n);
     let mut other_inputs: Vec<Option<&Value>> = Vec::with_capacity(n);
-    let mut committed_ats: Vec<Option<&str>> = Vec::with_capacity(n);
     let mut lifecycles: Vec<&str> = Vec::with_capacity(n);
     let mut contribution_ids: Vec<Uuid> = Vec::with_capacity(n);
     let mut commit_audit_ids: Vec<Uuid> = Vec::with_capacity(n);
@@ -260,7 +254,6 @@ pub async fn insert_versions_verbatim(
         branch_versions.push(r.branch_version);
         precedings.push(r.preceding_version_uid);
         other_inputs.push(r.other_input_version_uids);
-        committed_ats.push(r.committed_at);
         lifecycles.push(r.lifecycle_state);
         contribution_ids.push(r.contribution_id);
         commit_audit_ids.push(r.commit_audit_id);
@@ -293,7 +286,6 @@ pub async fn insert_versions_verbatim(
         .bind(branch_versions)
         .bind(precedings)
         .bind(other_inputs)
-        .bind(committed_ats)
         .bind(lifecycles)
         .bind(contribution_ids)
         .bind(commit_audit_ids)
@@ -327,13 +319,13 @@ macro_rules! insert_verbatim {
     ($body:literal) => {
         concat!(
             "WITH t AS (SELECT * FROM unnest($1::uuid[], $2::text[], \
-         $3::uuid[], $4::int[], $5::int[], $6::int[], $7::int[], $8::text[], $9::jsonb[], $10::text[], $11::text[], \
-         $12::uuid[], $13::uuid[], $14::text[], $15::text[], $16::bool[], $17::text[], \
-         $18::jsonb[], $19::",
+         $3::uuid[], $4::int[], $5::int[], $6::int[], $7::int[], $8::text[], $9::jsonb[], $10::text[], \
+         $11::uuid[], $12::uuid[], $13::text[], $14::text[], $15::bool[], $16::text[], \
+         $17::jsonb[], $18::",
             $body,
             "[]) \
          AS t(vo_id, kind, ehr_id, sys_version, trunk_version, branch_number, branch_version, \
-         preceding_version_uid, other_input, committed_at, lifecycle_state, contribution_id, \
+         preceding_version_uid, other_input, lifecycle_state, contribution_id, \
          commit_audit_id, template_id, signature, sig_client, creating_system_id, wrapped_original, \
          body)), \
          d AS (SELECT count(*) AS n FROM t \
@@ -345,10 +337,11 @@ macro_rules! insert_verbatim {
          signature_client_supplied, creating_system_id, wrapped_original, body) \
          SELECT t.vo_id, t.kind, t.ehr_id, t.sys_version, t.trunk_version, t.branch_number, \
          t.branch_version, t.preceding_version_uid, t.other_input, \
-         t.committed_at::timestamptz, t.lifecycle_state, \
+         a.time_committed, t.lifecycle_state, \
          t.contribution_id, t.commit_audit_id, t.template_id, t.signature, t.sig_client, \
          t.creating_system_id, t.wrapped_original, t.body \
-         FROM t WHERE (SELECT n FROM d) = 0) \
+         FROM t JOIN commit_audit_facts a ON a.id = t.commit_audit_id \
+         WHERE (SELECT n FROM d) = 0) \
          SELECT n FROM d"
         )
     };
@@ -439,6 +432,8 @@ pub async fn has_version_tree(
 /// Bring the head row of every named versioned object back into agreement with
 /// its version rows.
 ///
+/// Which version the head names is the rule of `versioning::latest`.
+///
 /// The import and archive-load paths write many versions of a container at
 /// once, so they recompute the head once per object; the head is a pure
 /// function of the stored versions. A COMPOSITION's episodes are read off its
@@ -482,6 +477,7 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
             count: trunkless.len(),
         });
     }
+    let (branched, latest) = latest_of_branched(&mut *tx, vo_ids).await?;
     let (owners, keys) = trunk_episodes(&mut *tx, vo_ids).await?;
     sqlx::query(
         "INSERT INTO vo_head (vo_id, kind, ehr_id, tier, head_sys_version, \
@@ -503,7 +499,12 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
          JOIN LATERAL (SELECT kind, ehr_id, tier, sys_version, content_key, lifecycle_state, \
                               template_id, committed_at \
                        FROM version \
-                       WHERE vo_id = a.vo_id AND branch_number = 0 \
+                       WHERE vo_id = a.vo_id \
+                         AND CASE WHEN a.vo_id = ANY($4) \
+                                  THEN sys_version = (SELECT l.sys_version \
+                                      FROM unnest($4::uuid[], $5::int[]) AS l(vo_id, sys_version) \
+                                      WHERE l.vo_id = a.vo_id) \
+                                  ELSE branch_number = 0 END \
                        ORDER BY sys_version DESC LIMIT 1) t ON true \
          ON CONFLICT (vo_id) DO UPDATE SET \
              kind = EXCLUDED.kind, \
@@ -521,9 +522,64 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
     .bind(vo_ids)
     .bind(owners)
     .bind(keys)
+    .bind(branched)
+    .bind(latest)
     .execute(&mut *tx)
     .await?;
     Ok(())
+}
+
+/// The version each of `vo_ids` that has a branch, of a kind whose head is the
+/// latest version, was given last, as `(object, ordinal)` columns.
+async fn latest_of_branched(
+    tx: &mut PgConnection,
+    vo_ids: &[VoId],
+) -> Result<(Vec<Uuid>, Vec<i32>), StorageError> {
+    let rows = sqlx::query(
+        "SELECT v.vo_id, v.sys_version, v.committed_at, v.trunk_version, v.branch_number, \
+                v.branch_version, v.creating_system_id, \
+                v.wrapped_original #>> '{commit_audit,time_committed,value}' AS made \
+         FROM version v \
+         WHERE v.vo_id = ANY($1) AND v.kind <> ALL($2) \
+           AND EXISTS (SELECT 1 FROM version b WHERE b.vo_id = v.vo_id AND b.branch_number > 0) \
+         ORDER BY v.vo_id, v.sys_version",
+    )
+    .bind(vo_ids)
+    .bind(TRUNK_KINDS.as_slice())
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut objects: std::collections::BTreeMap<Uuid, Vec<Stored>> =
+        std::collections::BTreeMap::new();
+    for row in &rows {
+        let committed_at = row
+            .try_get::<jiff_sqlx::Timestamp, _>("committed_at")?
+            .to_jiff();
+        // NOTE: an import refuses an original without an instant, and a version made here has no
+        // wrapped original, so a time that does not read is the time it was committed here.
+        let made = row
+            .try_get::<Option<&str>, _>("made")?
+            .and_then(|made| made.parse().ok());
+        objects
+            .entry(row.try_get("vo_id")?)
+            .or_default()
+            .push(Stored {
+                sys_version: row.try_get("sys_version")?,
+                committed_at,
+                place: Place {
+                    tree: TreeId::from_columns(
+                        row.try_get("trunk_version")?,
+                        row.try_get("branch_number")?,
+                        row.try_get("branch_version")?,
+                    ),
+                    system: row.try_get("creating_system_id")?,
+                    made: made.unwrap_or(committed_at),
+                },
+            });
+    }
+    Ok(objects
+        .into_iter()
+        .filter_map(|(object, versions)| Some((object, added_last(&versions)?)))
+        .unzip())
 }
 
 /// The episodes the trunk head of each of `vo_ids` names, as `(owner, key)`

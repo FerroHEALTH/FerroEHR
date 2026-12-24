@@ -20,6 +20,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { archetypeHref, lifecycleText } from '@/lib/archetype';
 import { counted } from '@/lib/format';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { Adl, ArchetypeRow, Part } from '@/types/view';
 
@@ -35,6 +36,7 @@ const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
 /** The archetype list: the CDR's ADL 1.4 and ADL 2 archetypes with the templates that use them. */
 export default function ArchetypesPage({ archetypes }: Readonly<{ archetypes: Archetypes }>) {
     const t = useViewerMessages().archetypes;
+    const { definitions } = useReach();
     const { number, date } = useFormat();
     const locale = useLocale();
     const [term, setTerm] = useState(archetypes.search);
@@ -110,10 +112,12 @@ export default function ArchetypesPage({ archetypes }: Readonly<{ archetypes: Ar
                     title={t.title}
                     description={t.line}
                     primary={
-                        <Link href="/archetypes/upload" className={buttonVariants()}>
-                            <UploadIcon aria-hidden="true" />
-                            {t.upload}
-                        </Link>
+                        definitions ? (
+                            <Link href="/archetypes/upload" className={buttonVariants()}>
+                                <UploadIcon aria-hidden="true" />
+                                {t.upload}
+                            </Link>
+                        ) : undefined
                     }
                 />
                 <DataTable

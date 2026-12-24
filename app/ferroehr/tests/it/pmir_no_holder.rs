@@ -24,18 +24,18 @@ use ferroehr::service::ehr_index::types::SubjectRef;
 use ferroehr::versioning::committer::with_committer;
 
 /// A patient `PERSON` the Registry knows.
-struct Known {
+pub(crate) struct Known {
     /// The Registry's `Patient.id`.
-    pix: String,
+    pub(crate) pix: String,
     /// The `PERSON`'s first version.
-    uid: String,
+    pub(crate) uid: String,
     /// The EHR its record subject names.
-    ehr: EhrId,
+    pub(crate) ehr: EhrId,
 }
 
 /// A patient `PERSON` carrying the national identifier `national`, with a
 /// record subject and an EHR on it, not yet announced.
-async fn known(svc: &FerroEhrService, name: &str, national: &str) -> Known {
+pub(crate) async fn known(svc: &FerroEhrService, name: &str, national: &str) -> Known {
     let pseudonym = Uuid::now_v7().to_string();
     let (_, uid) = create(
         svc,
@@ -76,7 +76,7 @@ async fn announced(svc: &FerroEhrService) -> [Known; 2] {
 }
 
 /// Applies the next message, which applies.
-async fn applied(svc: &FerroEhrService) {
+pub(crate) async fn applied(svc: &FerroEhrService) {
     let turn = apply(svc).await;
     assert!(matches!(turn, Some(Applied::Applied(_))), "{turn:?}");
 }
@@ -108,7 +108,7 @@ async fn receive_revert(svc: &FerroEhrService, a: &Known, b: &Known) {
 }
 
 /// The uid of the version after the one `uid` names, on the same system.
-fn next(uid: &str) -> String {
+pub(crate) fn next(uid: &str) -> String {
     let base = uid.strip_suffix("::1").expect("a first version");
     format!("{base}::2")
 }
