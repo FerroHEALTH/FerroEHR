@@ -190,7 +190,7 @@ async fn a_finer_time_compares_exactly_in_one_of_two_ehr_predicates() {
         let finer = (created + jiff::SignedDuration::from_nanos(nanos)).to_string();
         for (op, expected) in [("<", 1), ("<=", 1), ("=", 0), (">=", 0), (">", 0)] {
             let query = format!(
-                "SELECT e/ehr_id/value FROM EHR e[time_created/value {op}  
+                "SELECT e/ehr_id/value FROM EHR e[time_created/value {op} $t \
                  or ehr_id/value = '00000000-0000-4000-8000-000000000000']"
             );
             let rows = run(&svc, &query, ehr, json!({ "t": finer })).await;
