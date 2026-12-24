@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+# The restore as an operator does it by the book (amd64, #8340; no
+# specification governs this: our own design). It gives two patients of a
+# hospital a record, backs everything up, throws the machine away and restores
+# in another empty directory with the commands website/book/src/database-operations.md
+# shows (docker/follow-book.sh), three times:
+#
+#   1. with an index saved before the second patient was registered: the page's
+#      comparison has to name that patient's record, and only that one;
+#   2. with another sealing key: FerroPIX has to refuse to start;
+#   3. with what the page saves: each patient is found by the hospital's own
+#      number, with the measured value and the access log.
+#
+#   docker/restore-test.sh
+#
+# FERROEHR_IMAGE and FERROEHR_POSTGRES_IMAGE name the images under test, as for
+# docker/smoke-test.sh.
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly REST="http://localhost:8080/ferroehr/rest"
+readonly EXT="$REST/extensions/v1"
+readonly PIX="http://localhost:8090/fhir"
+readonly TOKENS="http://localhost:8180/quickstart/token"
+# The hospital's own numbers, and the domain FerroPIX mints pseudonyms in.
+readonly HOSPITAL="urn:oid:2.999.1.1" CLINICAL="urn:oid:2.999.7.1"
+readonly FIRST=restore-1001 SECOND=restore-1002
+
+# A project of its own, so the teardown never reaches a stack a developer runs.
+export COMPOSE_PROJECT_NAME=ferroehr-restore
+export FERROEHR__USAGE_REPORT__ENABLED=false
+
+WORK="$(mktemp -d)"
+readonly WORK
+readonly ATTACHED="$WORK/attached" SITE="$WORK/hospital" ANSWER="$WORK/answer"
+mkdir "$ATTACHED" "$SITE"
+
+# The stack of the current directory, with its data.
+throw_away() {
+  docker compose --profile backup down -v
+}
+
+cleanup() {
+  if [[ -f docker-compose.yml ]]; then
+    echo "::group::container states and logs"
+    docker compose ps --all || true
+    docker compose logs ferroehr ferropix || true
+    echo "::endgroup::"
+    throw_away || true
+  fi
+  cd "$ROOT_DIR"
+  rm -rf "${WORK:?}"
+}
+trap cleanup EXIT
+
+# shellcheck source=docker/follow-book.sh
+source "$ROOT_DIR/docker/follow-book.sh"
+
+# A client credentials token of the quickstart's development issuer.
+token() {
+  local client="$1" scope="$2"
+  curl -fsS -d grant_type=client_credentials -d "client_id=$client" -d client_secret=quickstart \
+    -d "scope=$scope" "$TOKENS" | jq -er .access_token
+}
+
+# The pseudonym FerroPIX answers for the hospital number `$1` (ITI-83).
+pseudonym_of() {
+  local number="$1" consumer
+  consumer="$(token ferroehr system/Patient.rs)"
+  curl -fsS -H "Authorization: Bearer $consumer" -H 'Accept: application/fhir+json' \
+    "$PIX/Patient/\$ihe-pix?sourceIdentifier=$HOSPITAL%7C$number&targetSystem=$CLINICAL" \
+    | jq -er --arg system "$CLINICAL" \
+      '[.parameter[].valueIdentifier | select(.system? == $system) | .value] | if length == 1 then .[0] else error("no single pseudonym") end'
+}
+
+# What a new patient of the hospital brings about: the hospital's system
+# registers the number (ITI-104), the party store takes the PERSON that
+# declares the pseudonym, and the EHR names it. Prints the EHR's id.
+admit() {
+  local number="$1" source pseudonym
+  source="$(token quickstart-source system/Patient.cud)"
+  curl -fsS -o /dev/null -X PUT -H "Authorization: Bearer $source" -H 'Content-Type: application/fhir+json' \
+    --data-binary "$(jq -nc --arg s "$HOSPITAL" --arg n "$number" \
+      '{resourceType: "Patient", identifier: [{system: $s, value: $n}], name: [{family: "Example", given: [$n]}]}')" \
+    "$PIX/Patient?identifier=$HOSPITAL%7C$number"
+  pseudonym="$(pseudonym_of "$number")"
+  # The seed's patient: its record subject names the pseudonym and its patient
+  # identifier the hospital's number.
+  jq --arg ns "$CLINICAL" --arg id "$pseudonym" --arg s "$HOSPITAL" --arg n "$number" \
+    'walk(if . == "__SUBJECT_NS__" then $ns elif . == "__SUBJECT_ID:0__" then $id
+          elif . == "urn:oid:2.999.7.3" then $s elif . == "DEMO-000001" then $n else . end)' \
+    "$ROOT_DIR/scripts/sandbox/seed/world/patient-01.json" \
+    | curl -fsS -o /dev/null -u ferroehr:ferroehr -H 'Content-Type: application/json' --data-binary @- \
+      "$REST/openehr/v1/demographic/person"
+  jq --arg ns "$CLINICAL" --arg id "$pseudonym" \
+    'walk(if . == "__SUBJECT_NS__" then $ns elif . == "__SUBJECT_ID__" then $id else . end)' \
+    "$ROOT_DIR/scripts/sandbox/seed/ehr_status/active.json" \
+    | curl -fsS -o /dev/null -w '%header{etag}' -u ferroehr:ferroehr -H 'Content-Type: application/json' \
+      --data-binary @- "$REST/openehr/v1/ehr" | cut -d '"' -f 2
+}
+
+# The EHR and the systolic pressure FerroEHR answers for the hospital number
+# `$1`, which it asks FerroPIX about (POST /query/cohort).
+found_by_number() {
+  local number="$1"
+  jq -nc --arg s "$HOSPITAL" --arg n "$number" '{
+      q: "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]",
+      subjects: [{id: $n, namespace: $s}]}' \
+    | curl -fsS -u ferroehr:ferroehr -H 'Content-Type: application/json' --data-binary @- "$EXT/query/cohort" \
+    | jq -c '.rows'
+}
+
+# How many entries the access log of the EHR `$1` lists.
+logged() {
+  curl -fsS -u ferroehr:ferroehr "$EXT/ehr/$1/access_log" | jq '.entries | length'
+}
+
+# A clean machine: an empty directory with the file of the release and what
+# was saved.
+clean_machine() {
+  local name="$1"
+  mkdir "$WORK/$name"
+  cd "$WORK/$name"
+  cp "$ATTACHED/docker-compose.yml" .
+  cp -R "$WORK/saved" backups
+}
+
+readonly START=website/book/src/getting-started.md
+readonly BACKUP=website/book/src/database-operations.md
+
+cd "$ROOT_DIR"
+bash scripts/release/quickstart-files.sh stage "$ATTACHED"
+
+echo "==> A hospital with two patients"
+cd "$SITE"
+follow "$START" start
+follow "$START" template
+EHR_ID="$(admit "$FIRST")"
+readonly FIRST_EHR="$EHR_ID"
+follow "$START" composition
+expect '.uid.value' "the first patient's document carries no version identifier"
+
+follow "$BACKUP" backup
+mkdir "$WORK/early"
+mv backups/ferropix/ferropix-*.dump "$WORK/early/"
+
+EHR_ID="$(admit "$SECOND")"
+readonly SECOND_EHR="$EHR_ID"
+follow "$START" composition
+expect '.uid.value' "the second patient's document carries no version identifier"
+[[ "$(found_by_number "$FIRST")" == "[[\"$FIRST_EHR\",142]]" ]] || fail "the first patient is not found before the backup"
+[[ "$(found_by_number "$SECOND")" == "[[\"$SECOND_EHR\",142]]" ]] || fail "the second patient is not found before the backup"
+SECOND_PSEUDONYM="$(pseudonym_of "$SECOND")"
+readonly SECOND_PSEUDONYM
+LOGGED="$(logged "$FIRST_EHR")"
+readonly LOGGED
+[[ "$LOGGED" -gt 0 ]] || fail "the access log lists nothing before the backup"
+
+follow "$BACKUP" backup
+cp -R backups "$WORK/saved"
+echo "==> The machine is gone"
+throw_away
+rm -r "${SITE:?}"
+
+echo "==> A restore with an index older than the record is stopped"
+clean_machine older-index
+rm backups/ferropix/ferropix-*.dump
+cp "$WORK"/early/ferropix-*.dump backups/ferropix/
+follow "$BACKUP" restore-key
+follow "$BACKUP" restore-databases
+follow "$BACKUP" restore-compare
+[[ "$(cat "$ANSWER")" == "$SECOND_PSEUDONYM" ]] || fail "the comparison does not name the record of the second patient alone"
+follow "$BACKUP" restore-lost
+grep -qF "$SECOND" "$ANSWER" || fail "the page does not say who the lost patient is"
+if grep -qF "$FIRST" "$ANSWER"; then fail "the page names a patient the index knows"; fi
+throw_away
+
+echo "==> A restore with another key is refused"
+clean_machine other-key
+head -c 32 /dev/urandom | base64 > backups/ferropix-key/data-key
+follow "$BACKUP" restore-key
+follow "$BACKUP" restore-databases
+if docker compose up --wait ferropix; then
+  fail "FerroPIX serves a store that was sealed under another key"
+fi
+throw_away
+
+echo "==> The restore of the page"
+clean_machine restored
+follow "$BACKUP" restore-key
+follow "$BACKUP" restore-databases
+follow "$BACKUP" restore-compare
+[[ ! -s "$ANSWER" ]] || fail "the comparison names a record although the index is the newer one"
+follow "$BACKUP" restore-verify
+follow "$BACKUP" restore-start
+[[ "$(found_by_number "$FIRST")" == "[[\"$FIRST_EHR\",142]]" ]] || fail "the first patient is not found by the hospital's number"
+[[ "$(found_by_number "$SECOND")" == "[[\"$SECOND_EHR\",142]]" ]] || fail "the second patient is not found by the hospital's number"
+[[ "$(logged "$FIRST_EHR")" -ge "$LOGGED" ]] || fail "the access log lost entries"
+[[ "$(pseudonym_of "$SECOND")" == "$SECOND_PSEUDONYM" ]] || fail "the second patient has another pseudonym"
+
+echo "==> A record goes on after the restore"
+EHR_ID="$FIRST_EHR"
+follow "$START" composition
+expect '.uid.value' "a restored record takes no new document"
+
+echo "==> Restore test passed"

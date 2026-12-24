@@ -458,6 +458,8 @@ Set these in your shell (or an `.env` file) to retune without editing anything:
 | `FERROEHR_S3_PORT` | `8333` | Host port mapped to the S3 gateway (the `s3` profile). |
 | `FERROEHR_BACKUP_CLINICAL_DIR` | `./backups/clinical` | Host directory the clinical dump job writes to (the `backup` profile). |
 | `FERROEHR_BACKUP_PARTY_DIR` | `./backups/party` | Host directory the party dump job writes to. |
+| `FERROEHR_BACKUP_FERROPIX_DIR` | `./backups/ferropix` | Host directory the dump job of the patient index writes to. |
+| `FERROEHR_BACKUP_FERROPIX_KEY_DIR` | `./backups/ferropix-key` | Host directory the index's sealing key is copied to. Keep it apart from the dumps. |
 | `FERROEHR_BACKUP_USER` | `0:0` (root in the container) | `uid:gid` the dump jobs run as. Set it to `$(id -u):$(id -g)` and the files land owned by you. |
 | `FERROEHR_CPUS` / `FERROEHR_MEM` | `4` / `4G` | Server container resource ceiling. |
 | `FERROEHR_DB_CPUS` / `FERROEHR_DB_MEM` | `4` / `4G` | Database container resource ceiling. 4G holds the quickstart's pool of 10; a larger pool needs more, see [Sizing PostgreSQL's memory](config-server.md#sizing-postgresqls-memory). |

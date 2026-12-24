@@ -27,9 +27,10 @@ readonly ROOT
 #
 # ci deploy: the deployment harness, the compose files and the server image. The
 # hosted sandbox's files and the guard that reads them (#5396).
-# ci quickstart (#8341): what docker/smoke-test.sh follows and nothing else: the
-# files a release attaches with what they are made of, the pages whose commands
-# it runs, and the scripts that read and stage them.
+# ci quickstart (#8341, #8340): what docker/smoke-test.sh and
+# docker/restore-test.sh follow and nothing else: the files a release attaches
+# with what they are made of, the pages whose commands they run, the scripts
+# that read and stage them, and the migrations a restore has to bring back.
 # ci code: the Rust trees and manifests and the shared corpus (#2811), for the
 # whole-tree lanes (rustfmt, cargo-deny, cargo-machete); a script costs no
 # Rust run. The sandbox viewer posture is read by a viewer test (#4985).
@@ -68,7 +69,7 @@ readonly ROOT
 # deployment's compose files and what it mounts, the pipeline scripts and
 # the recipe, conformance.yml, which ci.yml calls.
 readonly LANES='ci|deploy|^(scripts/deploy-probe|docker-compose|docker/|deploy/hosted/|scripts/checks/shipped-configs\.sh$)
-ci|quickstart|^(docker-compose(\.(caddy|db-publish|keycloak|observability|terminology))?\.yml$|Caddyfile$|README\.md$|website/book/src/(getting-started|installation/compose-overlays)\.md$|docker/(smoke-test\.sh$|terminology/seed/)|scripts/checks/readme-quickstart\.sh$|scripts/release/quickstart-(compose|files)\.sh$|deploy/quickstart/|corpus/templates/(ckm/vital-signs|dt_coded_text_binding_sct)\.opt$|corpus/fixtures/composition/terminology_binding_sct_(non_)?member\.json$)
+ci|quickstart|^(docker-compose(\.(caddy|db-publish|keycloak|observability|terminology))?\.yml$|Caddyfile$|README\.md$|website/book/src/(getting-started|database-operations|installation/compose-overlays)\.md$|app/ferroehr/migrations/|docker/((smoke-test|restore-test|follow-book)\.sh$|terminology/seed/)|scripts/checks/readme-quickstart\.sh$|scripts/release/quickstart-(compose|files)\.sh$|deploy/quickstart/|corpus/templates/(ckm/vital-signs|dt_coded_text_binding_sct)\.opt$|corpus/fixtures/composition/terminology_binding_sct_(non_)?member\.json$)
 ci|code|^deploy/hosted/ferroehr-viewer\.sandbox\.toml$|^(app/|crates/|tools/|corpus/|\.cargo/|\.config/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|rustfmt\.toml$|clippy\.toml$|deny\.toml$)
 ci|viewer|^(app/ferroehr-viewer/|Cargo\.lock$|scripts/checks/shipped-configs\.sh$|\.github/workflows/ci\.yml$)
 ci|viewer_sign_in|^app/ferroehr-viewer/(Cargo\.toml$|src/(sign_in|launch|viewer)\.rs$|src/config/|src/http/handlers/(auth|launch)\.rs$|src/http/middleware/signed_in\.rs$|resources/js/pages/Auth/)

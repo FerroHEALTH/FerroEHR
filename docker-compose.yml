@@ -284,6 +284,11 @@ services:
   # Run one, or both:
   #   docker compose --profile backup run --rm ferroehr-backup-clinical
   #   docker compose --profile backup run --rm ferroehr-backup-party
+  # and then the patient index and the key its identifiers are sealed under:
+  #   docker compose --profile backup run --rm ferropix-backup
+  #   docker compose --profile backup run --rm ferropix-backup-key
+  # The index comes last: an EHR names a pseudonym that existed before it, so
+  # an index saved after the record knows every patient of that record.
   #
   # The two targets are ordinary directories, so they take ordinary
   # permissions: give them different owners, ship them to different buckets,
@@ -383,6 +388,65 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+
+  # The patient index, FerroPIX's whole database: the extensions its tables use
+  # are part of it, and a `pg_dump --schema` leaves extensions out.
+  ferropix-backup:
+    profiles: [backup]
+    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+    depends_on:
+      ferropix-postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${FERROPIX_POSTGRES_PASSWORD:-postgres}
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /etc/ferropix-db-ca/ca.crt
+    # Same reason as ferroehr-backup-clinical.
+    user: "${FERROEHR_BACKUP_USER:-0:0}"
+    cap_add: [DAC_OVERRIDE]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        pg_dump --host=ferropix-postgres --username=postgres --dbname=ferropix
+        --format=custom --no-owner
+        --file=/backup/ferropix-$$(date -u +%Y%m%dT%H%M%SZ).dump
+    volumes:
+      - ${FERROEHR_BACKUP_FERROPIX_DIR:-./backups/ferropix}:/backup
+      - db-ca:/etc/ferropix-db-ca:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  # The sealing key of the index, into a directory of its own: whoever holds
+  # the dump and the key reads every identifier. It runs as root, because only
+  # FerroPIX's own user may read the key, and gives the copy to
+  # FERROEHR_BACKUP_USER.
+  ferropix-backup-key:
+    profiles: [backup]
+    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+    depends_on:
+      ferropix-key:
+        condition: service_completed_successfully
+    network_mode: none
+    environment:
+      KEY_OWNER: ${FERROEHR_BACKUP_USER:-0:0}
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        umask 077; cp /key/data-key /backup/data-key
+        && chown "$$KEY_OWNER" /backup/data-key
+    volumes:
+      - ferropix-key:/key:ro
+      - ${FERROEHR_BACKUP_FERROPIX_KEY_DIR:-./backups/ferropix-key}:/backup
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
 
   # The development OpenID Provider, and the owner of the network namespace
   # FerroPIX and FerroEHR join (the header says why). It signs any client
