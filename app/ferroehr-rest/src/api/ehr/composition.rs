@@ -43,16 +43,16 @@ use crate::api::RequestParts;
 use crate::api::item_tags;
 use crate::extensions::access::pep::CompositionScope;
 use crate::extensions::access::{admission, delay, ehr_access};
+use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::negotiate::prefer::AppliedPreference;
 use crate::overview::error::RestError;
 use crate::overview::negotiate::resource::Tree;
 use crate::overview::version_id::{
-    object_id_uuid, parse_ehr_id, parse_version_uid, require_if_match,
+    if_match_field, object_id_uuid, parse_ehr_id, parse_version_uid, require_if_match,
 };
 use crate::state::AppState;
 use crate::system_log::middleware::AuditObject;
-use crate::{negotiate, params};
 use ferroehr::telemetry::stage::{self, Stage};
 
 /// The representations a COMPOSITION endpoint negotiates: canonical JSON/XML
@@ -358,7 +358,7 @@ async fn render_read(
     let served = state.precompressed();
     // A plain JSON accept with no multimedia expansion serves the stored
     // bytes verbatim (the body is uid-stamped at commit); the rest parse.
-    let expand = params::query_param(q, "expand_multimedia").as_deref() == Some("true");
+    let expand = super::expand_requested(q)?;
     let accept = negotiate::resolve_accept(h, COMPOSITION_FORMATS, WireFormat::CanonicalJson);
     if !expand
         && let (Some(slot), ReadBody::RawJson(text)) = (&rendered, &body)
@@ -605,10 +605,7 @@ fn delete_request(
     // The operation declares no `If-Match`, but a received one is honoured
     // (overview §"If-Match and accidental overwrites"); the service
     // evaluates it after its own pre-checks (RFC 9110 §13.2.1).
-    let volunteered_if_match = match h.get("if-match").and_then(|v| v.to_str().ok()) {
-        Some(raw) => Some(require_if_match(raw)?),
-        None => None,
-    };
+    let volunteered_if_match = if_match_field(h)?.map(require_if_match).transpose()?;
     // A DELETE commits a `523|deleted|` version, so the committal headers
     // apply here too (overview §"openehr-version and openehr-audit-details").
     let request = crate::overview::committal::delete_request(
