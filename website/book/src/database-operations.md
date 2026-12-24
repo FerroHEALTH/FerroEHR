@@ -637,22 +637,91 @@ docker compose up --wait
 Then find a patient by the hospital's own number and open the record, its results
 and its access log, before you let people in.
 
+#### With FerroSMART
+
+FerroSMART's database holds the registered apps, the consents and the logins, and
+its keys are files. The database names the key it signs with, so the two belong
+together. In the Compose stack with the FerroSMART overlay:
+
+<!-- smoke:backup-logins -->
+```shell
+export FERROEHR_BACKUP_USER="$(id -u):$(id -g)"
+export COMPOSE_FILE=docker-compose.yml:docker-compose.ferrosmart.yml:docker-compose.ferrosmart-keycloak.yml
+mkdir -p backups/ferrosmart
+docker compose --profile backup run --rm ferrosmart-backup
+cp -R secrets/ferrosmart backups/ferrosmart-keys
+```
+
+Keep `ferrosmart-keys` apart from the dump. On the clean machine, before FerroSMART
+starts:
+
+<!-- smoke:restore-logins -->
+```shell
+export COMPOSE_FILE=docker-compose.yml:docker-compose.ferrosmart.yml:docker-compose.ferrosmart-keycloak.yml
+mkdir -p secrets
+cp -R backups/ferrosmart-keys secrets/ferrosmart
+docker compose up --wait ferrosmart-postgres
+docker compose exec -T ferrosmart-postgres pg_restore --username=ferrosmart --dbname=ferrosmart \
+  --clean --if-exists --no-owner --exit-on-error \
+  < "$(ls backups/ferrosmart/ferrosmart-*.dump | tail -n 1)"
+docker compose up --wait ferrosmart
+```
+
+An older copy makes access valid again that was withdrawn after it: a revoked
+grant, a disabled app, a replaced secret.
+
+#### What was withdrawn is back
+
+A restore also brings back what was withdrawn after the backup: a record you
+erased for a patient (GDPR Art. 17), a restriction or an opt-out, an ended
+grant. **Do each of them again before you let people in.** A record that was
+erased may not live on because of a restore.
+
+FerroEHR's own log of these acts is in the database you lost. An external audit
+repository has them, when you run one ([Sinks](audit.md#sinks)): it receives a
+record of each act as it happens. With `REPOSITORY` its FHIR address and `SINCE`
+the moment of the backup, such as `2026-12-24T01:00:00Z`, this lists them with the
+time, the act and the ids the record names:
+
+<!-- smoke:restore-withdrawn -->
+```shell
+for acts in \
+  "subtype=admin_ehr_delete,admin_party_delete,admin_ehr_access_commit,admin_restrict_processing,admin_research_objection,role_update,role_delete,person_update,scim_user_delete,scim_user_patch,scim_user_replace" \
+  "entity.identifier=ehr-delete:ehr-wide"; do
+  curl --fail-with-body -sS -G "$REPOSITORY/AuditEvent" \
+    --data-urlencode "date=ge$SINCE" --data-urlencode "$acts" -d outcome=0 -d _count=1000
+done | jq -r '.entry[]?.resource
+  | [.recorded, (.subtype[]?.code), (.entity[]?.what | .identifier.value? // .reference? // empty)] | @tsv'
+```
+
+- **An erased record or party** is erased again with
+  `DELETE /ferroehr/rest/openehr/v1/admin/ehr/{ehr_id}` or
+  `DELETE /ferroehr/rest/extensions/v1/admin/party/{party_id}`.
+- **A restriction, an opt-out or an objection:** the repository says for which
+  record and when, and not what the patient asked for. Take that from the request
+  you keep, and set it again
+  ([Legal marks](operations-admin-apis.md#legal-marks-restriction-objection-and-retention)).
+- **An ended grant or role** is a change of a role, a person or a user. Look at each
+  one listed and end it again.
+- **FerroPIX** keeps its own list of merges, and FerroSMART its own audit records.
+
+> [!WARNING]
+> **Without an external audit repository nothing outside the lost database knows
+> of these acts**, and the only list is the one you keep yourself. FerroEHR does
+> not close this gap yet
+> ([#8361](https://github.com/FerroHEALTH/FerroEHR/issues/8361)). Until it does,
+> run a repository, or recover to the moment of the failure with the write-ahead
+> log, which loses none of them.
+
 #### What does not come back
 
 - **Everything after the backup.** Tell the systems that send you documents from
   which moment on they have to send again.
-- **What was withdrawn after the backup is valid again.** A grant you ended, a
-  role you revoked, a restriction or an opt-out a patient asked for, and a record
-  you erased (GDPR Art. 17) are back as they were. Go through what your own
-  records name since the backup and repeat it before you let people in.
 - **Merges between the two dumps.** The index knows a merge the record does not.
   FerroPIX's steward console lists the merges since the backup of the record.
 - **The place of each reader of the [change feed](beyond-core/outbox-feed.md).**
   A reader that had gone further than the backup has to start again from the
   restored record.
-- **The logins.** FerroSMART's database also holds the registered apps and the
-  consents, so it belongs in your backup. An older copy of it makes access valid
-  again that was withdrawn after it.
 
 #### One moment for all of it
 

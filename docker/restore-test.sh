@@ -11,7 +11,10 @@
 #      comparison has to name that patient's record, and only that one;
 #   2. with another sealing key: FerroPIX has to refuse to start;
 #   3. with what the page saves: each patient is found by the hospital's own
-#      number, with the measured value and the access log.
+#      number, with the measured value and the access log, and the record that
+#      was erased after the backup is erased again.
+#
+# The last part does the same for FerroSMART's store and keys.
 #
 #   docker/restore-test.sh
 #
@@ -26,7 +29,7 @@ readonly PIX="http://localhost:8090/fhir"
 readonly TOKENS="http://localhost:8180/quickstart/token"
 # The hospital's own numbers, and the domain FerroPIX mints pseudonyms in.
 readonly HOSPITAL="urn:oid:2.999.1.1" CLINICAL="urn:oid:2.999.7.1"
-readonly FIRST=restore-1001 SECOND=restore-1002
+readonly FIRST=restore-1001 SECOND=restore-1002 ERASED=restore-1003
 
 # A project of its own, so the teardown never reaches a stack a developer runs.
 export COMPOSE_PROJECT_NAME=ferroehr-restore
@@ -117,6 +120,16 @@ logged() {
   curl -fsS -u ferroehr:ferroehr "$EXT/ehr/$1/access_log" | jq '.entries | length'
 }
 
+# Erases the EHR `$1`, as an operator does for a patient (GDPR Art. 17).
+erase() {
+  curl -fsS -o /dev/null -u ferroehr:ferroehr -X DELETE "$REST/openehr/v1/admin/ehr/$1"
+}
+
+# The status FerroEHR answers a read of the EHR `$1` with.
+answers() {
+  curl -sS -o /dev/null -w '%{http_code}' -u ferroehr:ferroehr "$REST/openehr/v1/ehr/$1"
+}
+
 # A clean machine: an empty directory with the file of the release and what
 # was saved.
 clean_machine() {
@@ -142,6 +155,8 @@ readonly FIRST_EHR="$EHR_ID"
 follow "$START" composition
 expect '.uid.value' "the first patient's document carries no version identifier"
 
+ERASED_EHR="$(admit "$ERASED")"
+readonly ERASED_EHR
 follow "$BACKUP" backup
 mkdir "$WORK/early"
 mv backups/ferropix/ferropix-*.dump "$WORK/early/"
@@ -160,6 +175,17 @@ readonly LOGGED
 
 follow "$BACKUP" backup
 cp -R backups "$WORK/saved"
+
+echo "==> A record is erased after the backup, and the audit repository knows"
+# shellcheck disable=SC2034 # the block of the page reads it
+SINCE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+erase "$ERASED_EHR"
+# FerroEHR answers a query of its own trail as the external repository does
+# that receives the same documents.
+# shellcheck disable=SC2034 # the block of the page reads both
+REPOSITORY="${REST/http:\/\//http://ferroehr:ferroehr@}/fhir/r4"
+follow "$BACKUP" restore-withdrawn
+grep -qF "$ERASED_EHR" "$ANSWER" || fail "the list of withdrawals does not name the erased record"
 echo "==> The machine is gone"
 throw_away
 rm -r "${SITE:?}"
@@ -182,9 +208,10 @@ clean_machine other-key
 head -c 32 /dev/urandom | base64 > backups/ferropix-key/data-key
 follow "$BACKUP" restore-key
 follow "$BACKUP" restore-databases
-if docker compose up --wait ferropix; then
+if docker compose up --wait --wait-timeout 180 ferropix; then
   fail "FerroPIX serves a store that was sealed under another key"
 fi
+docker compose logs ferropix | grep -qi "sealing key" || fail "FerroPIX does not say that the sealing key is another one"
 throw_away
 
 echo "==> The restore of the page"
@@ -200,9 +227,51 @@ follow "$BACKUP" restore-start
 [[ "$(logged "$FIRST_EHR")" -ge "$LOGGED" ]] || fail "the access log lost entries"
 [[ "$(pseudonym_of "$SECOND")" == "$SECOND_PSEUDONYM" ]] || fail "the second patient has another pseudonym"
 
+echo "==> The erased record is back, and is erased again"
+[[ "$(answers "$ERASED_EHR")" == 200 ]] || fail "the backup held no record to erase again"
+erase "$ERASED_EHR"
+[[ "$(answers "$ERASED_EHR")" == 404 ]] || fail "the erased record is still there"
+
 echo "==> A record goes on after the restore"
 EHR_ID="$FIRST_EHR"
 follow "$START" composition
 expect '.uid.value' "a restored record takes no new document"
+
+echo "==> FerroSMART's store and keys"
+# The overlay runs from a checkout, so this machine gets its files as well.
+overlay_machine() {
+  local name="$1"
+  mkdir -p "$WORK/$name/docker"
+  cd "$WORK/$name"
+  cp "$ATTACHED/docker-compose.yml" "$ROOT_DIR"/docker-compose.ferrosmart.yml \
+    "$ROOT_DIR"/docker-compose.ferrosmart-keycloak.yml .
+  cp -R "$ROOT_DIR/docker/ferrosmart" docker/
+}
+# The apps FerroSMART has registered, by their client id.
+registered_apps() {
+  docker compose exec -T ferrosmart-postgres psql --username=ferrosmart --dbname=ferrosmart -tA \
+    -c 'SELECT client_id FROM client ORDER BY client_id'
+}
+# The key ids FerroSMART publishes.
+published_keys() {
+  curl -fsS http://localhost:8280/jwks | jq -c '[.keys[].kid] | sort'
+}
+throw_away
+overlay_machine logins
+export COMPOSE_FILE=docker-compose.yml:docker-compose.ferrosmart.yml:docker-compose.ferrosmart-keycloak.yml
+bash docker/ferrosmart/secrets.sh
+docker compose up --wait ferrosmart-keycloak ferrosmart
+jq '.client_id = "restore-app"' docker/ferrosmart/clients/example-app.json > restore-app.json
+docker compose run --rm -T -v "$PWD/restore-app.json:/restore-app.json:ro" ferrosmart client apply /restore-app.json
+[[ "$(registered_apps)" == restore-app ]] || fail "the app is not registered before the backup"
+KEYS="$(published_keys)"
+follow "$BACKUP" backup-logins
+cp -R backups "$WORK/saved-logins"
+throw_away
+overlay_machine restored-logins
+cp -R "$WORK/saved-logins" backups
+follow "$BACKUP" restore-logins
+[[ "$(registered_apps)" == restore-app ]] || fail "the registered app is gone after the restore"
+[[ "$(published_keys)" == "$KEYS" ]] || fail "FerroSMART signs with other keys after the restore"
 
 echo "==> Restore test passed"

@@ -2553,7 +2553,7 @@ jobs:
     needs: [changes, ui-e2e-binary]
     if: github.event_name == 'pull_request' && needs.changes.outputs.quickstart == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
