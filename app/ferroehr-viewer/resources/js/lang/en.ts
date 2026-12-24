@@ -42,15 +42,6 @@ const shell = {
         line: 'FerroEHR Viewer {version}, made by {manufacturer}',
         about: 'About',
     },
-    reach: {
-        administrators: 'The administrator reads this',
-        administratorsLine:
-            'The CDR shows this page to its administrator alone. That is so on every record and says nothing of this one.',
-        barred: 'The access policy does not let your role write: {templates}.',
-        noRecords: 'This account reads no records',
-        noRecordsLine:
-            'You are signed in, but your role gives you nothing to read here. The viewer is for people who work with records. Ask the administrator of the CDR, or log out from the menu with your name.',
-    },
     sandbox: {
         title: 'Sandbox:',
         open: { one: '{count} production safeguard is open.', other: '{count} production safeguards are open.' },
@@ -65,6 +56,15 @@ const shell = {
         partyRestored: 'The CDR restored the party from its archive.',
         pageExpired: 'The page expired. Please try again.',
     } as Record<string, string>,
+    reach: {
+        administrators: 'The administrator reads this',
+        administratorsLine:
+            'The CDR shows this page to its administrator alone. That is so on every record and says nothing of this one.',
+        barred: 'The access policy does not let your role write: {templates}.',
+        noRecords: 'This account reads no records',
+        noRecordsLine:
+            'You are signed in, but your role gives you nothing to read here. The viewer is for people who work with records. Ask the administrator of the CDR, or log out from the menu with your name.',
+    },
     shortcuts: {
         general: 'General',
         search: 'Search',
