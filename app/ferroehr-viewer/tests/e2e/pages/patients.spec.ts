@@ -94,10 +94,20 @@ test('a record is deleted after its id is typed', async ({ page }) => {
     await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('menuitem', { name: 'Delete EHR…' }).click();
     await expect(page.getByRole('alertdialog', { name: 'Delete this EHR?' })).toBeVisible();
+    await expect(page.getByText(/removes the EHR and all 214 compositions/)).toBeVisible();
     await expect(page.getByText('Type the first 8 characters of the EHR id:')).toBeVisible();
     await page.getByRole('alertdialog').getByRole('textbox').fill('7d2f9a1c');
     await capture(page, 'delete-ehr', { fullPage: false });
     await page.getByRole('button', { name: 'Delete EHR', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
     await expect(page.getByText('The CDR deleted the EHR.')).toBeVisible();
+});
+
+test('a record whose patient has no name here says so and shows the subject id', async ({ page }) => {
+    await page.goto('/patients/3e7a9c52-6d18-4b0f-a2c4-9f5b1e8d7063');
+    await expect(page.getByRole('heading', { level: 1, name: 'Name not known here' })).toBeVisible();
+    await expect(page.getByText(/^This CDR shows no personal details of the subject/)).toBeVisible();
+    await expect(page.getByText('example.pseudonym /')).toBeVisible();
+    await expect(page.getByText('7063').first()).toBeVisible();
+    await capture(page, 'record-nameless');
 });

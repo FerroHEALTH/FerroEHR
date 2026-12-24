@@ -32,7 +32,7 @@ import { compositionHref, recordHref } from '@/lib/ehr';
 import { useRecorded } from '@/lib/use-recorded';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { MarkChoice, Part, RecordHead } from '@/types/view';
+import type { MarkChoice, Part, PatientRow } from '@/types/view';
 
 /** One hold of the access-delay register (`views::marks::DelayRow`). */
 type DelayRow = {
@@ -64,7 +64,7 @@ type RetentionFacts = {
 /** The page's props (`handlers::marks::show`). */
 type Props = {
     ehrId: string;
-    record: RecordHead | null;
+    record: Part<PatientRow> | null;
     restrictions: Part<RestrictionRow[]>;
     objection: Part<ObjectionView>;
     delays: Part<DelayRow[]>;

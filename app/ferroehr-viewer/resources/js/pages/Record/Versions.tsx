@@ -31,13 +31,13 @@ import { counted, fill } from '@/lib/format';
 import { useReadingWords } from '@/lib/reading';
 import { compare, readComposition, type UnitSymbols } from '@/lib/rm';
 import type { FrameProps } from '@/types/global';
-import type { Part, RecordHead, Revision, ShownVersion } from '@/types/view';
+import type { Part, PatientRow, Revision, ShownVersion } from '@/types/view';
 
 /** The page's props (`handlers::composition::versions`). */
 type Props = {
     ehrId: string;
     uid: string;
-    record: RecordHead;
+    record: Part<PatientRow>;
     revisions: Part<Revision[]>;
     version: Part<ShownVersion>;
     previous: Part<ShownVersion> | null;

@@ -21,8 +21,8 @@ use crate::fixtures::{composition, create_ehr, create_ehr_for_party, uid, uv};
 use crate::patient_list::{FEMALE, page, patient, request, service};
 use crate::policy_fixtures::create;
 
-/// Since when `ehr` is archived, which its patient-list row and the read of
-/// the EHR say alike.
+/// Since when `ehr` is archived, which its patient-list row and the read
+/// of whom it is about say alike.
 async fn archived_at(svc: &FerroEhrService, ehr: EhrId) -> Option<jiff::Timestamp> {
     let mut one = request(None, None, 1);
     one.ehr_id = Some(ehr);
@@ -33,11 +33,10 @@ async fn archived_at(svc: &FerroEhrService, ehr: EhrId) -> Option<jiff::Timestam
         .expect("the EHR is listed")
         .ehr
         .archived_at;
-    let read = svc.ehr_read(ehr).await.expect("the EHR reads");
+    let about = svc.record_subject(ehr).await.expect("the subject reads");
     assert_eq!(
-        read.meta.and_then(|meta| meta.archived_since),
-        row,
-        "the read of the EHR and its row say the same"
+        about.archived_at, row,
+        "the read of the subject and the row say the same"
     );
     row
 }

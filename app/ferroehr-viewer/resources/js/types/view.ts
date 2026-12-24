@@ -16,7 +16,7 @@ export type CdrState = { state: 'up'; version: string; sandbox: Sandbox | null }
 /** The band a `sandbox` CDR raises: the count of open production safeguards, `null` when the user may not read it (`Sandbox`). */
 export type Sandbox = { open: number | null };
 
-/** One EHR of the patient list, which is also a record's header (`views::patients::Row`). */
+/** Whom a record is about, the head of its pages (`views::patients::Head`). */
 export type PatientRow = {
     ehrId: string;
     name: string | null;
@@ -25,20 +25,18 @@ export type PatientRow = {
     /** The last characters of the subject id; the server sends nothing more. */
     subjectLast: string | null;
     namespace: string | null;
-    compositions: number;
-    lastCommitted: string | null;
     queryable: boolean;
     modifiable: boolean;
-    /** Whether the EHR is archived, whole or in part. */
-    archived: boolean;
-    /** Whether the subject's person is archived. */
-    personArchived: boolean;
+    /** Since when the record is archived, whole or in part; its lists leave its archived content out. */
+    archivedAt: string | null;
 };
 
-/** What every page of a record leads with (`views::record::Header`). */
-export type RecordHead = Part<PatientRow> & {
-    /** Since when the record is archived, whole or in part, `null` when it is not known to be. */
-    archivedAt: string | null;
+/** One EHR of the patient list (`views::patients::Row`). */
+export type ListedPatient = PatientRow & {
+    compositions: number;
+    lastCommitted: string | null;
+    /** Whether the subject's `PERSON` is archived. */
+    personArchived: boolean;
 };
 
 /** One composition of a record's list (`views::compositions::Row`). */

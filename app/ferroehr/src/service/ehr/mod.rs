@@ -10,6 +10,7 @@
 //!   folder-hierarchy reads.
 //! - `status`       — the `EHR_STATUS` reads + the five discrete mutators +
 //!   the `is_modifiable` write guard.
+//! - `subject`      — whom a record is about, with the subject's card.
 //! - `directory`    — the DIRECTORY FOLDER surface.
 //! - `composition`  — COMPOSITION commit and retrieval.
 //! - `contributions` — CONTRIBUTION commit and retrieval.
@@ -61,6 +62,7 @@ pub mod rendered;
 pub mod scope;
 pub(crate) mod service;
 pub(in crate::service) mod status;
+pub mod subject;
 pub mod tags;
 pub(crate) mod validation;
 pub(crate) mod version_copy;

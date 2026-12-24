@@ -131,7 +131,7 @@ pub async fn new(
         .map(|template| template.trim().to_owned())
         .filter(|template| !template.is_empty());
     let (head, templates, form) = futures::join!(
-        cdr.head(&credential, ehr_id),
+        cdr.record(&credential, ehr_id),
         cdr.templates(&credential, Adl::Adl14),
         async {
             match &template {
@@ -421,7 +421,7 @@ pub async fn edit(
 ) -> laravel::Result<Page> {
     let uid = version_uid(&uid)?;
     let (head, version) = futures::join!(
-        cdr.head(&credential, ehr_id),
+        cdr.record(&credential, ehr_id),
         cdr.composition_version(&credential, ehr_id, &uid),
     );
     let record = header(head)?;

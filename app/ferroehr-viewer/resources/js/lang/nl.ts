@@ -90,7 +90,11 @@ const shell: ShellWords = {
     },
     record: {
         views: 'Weergaven van dit dossier',
-        noCard: 'Geen persoonsgegevens',
+        nameless: 'Naam hier niet bekend',
+        noPerson:
+            'Dit CDR toont geen persoonsgegevens van de persoon die het dossier noemt. Controleer het persoonsnummer.',
+        noSubject: 'De status van dit dossier noemt geen persoon.',
+        refusedLine: 'U mag EHR {ehr} niet lezen, dus de patiënt wordt niet genoemd.',
         unlisted: 'Dossier niet in de patiëntenlijst',
         unlistedLine: 'De patiëntenlijst toont geen dossier waarvan de verwerking is beperkt (AVG art. 18).',
         born: 'geboren {date}',
@@ -117,6 +121,7 @@ const shell: ShellWords = {
         launchUnknown: 'Deze app wordt hier niet aangeboden.',
         deleteTitle: 'Dit EHR verwijderen?',
         deleteLine: 'Dit verwijdert het EHR en alle {count} composities, hun versies en de directory, voorgoed.',
+        deleteLineAll: 'Dit verwijdert het EHR en al zijn composities, hun versies en de directory, voorgoed.',
         deleteConfirm: 'EHR verwijderen',
         deleteType: 'Typ de eerste 8 tekens van het EHR-id:',
         deleteRole: 'Vraagt de admin-API en de ADMIN-rol van het CDR. De verwijdering staat in het auditspoor.',

@@ -176,10 +176,10 @@ async fn archiving_an_ehr_is_read_neutral_and_idempotent() {
     );
 }
 
-/// The EHR and its patient-list row say since when it is archived, and stop
-/// at the restore (#8224).
+/// Whom the EHR is about and its patient-list row say since when it is archived,
+/// and stop at the restore (#8224).
 #[tokio::test]
-async fn an_archived_ehr_says_so_on_its_read_and_its_row() {
+async fn an_archived_ehr_says_so_beside_its_subject_and_in_its_row() {
     let (_pg, app) = common::app(common::api_config(true)).await;
     let ehr_id = create_ehr(&app).await;
     let named = format!(r#"{{"ehr_ids":["{ehr_id}"]}}"#);
@@ -192,19 +192,18 @@ async fn an_archived_ehr_says_so_on_its_read_and_its_row() {
         let (status, reply) = send_body(&app, post_json(route, &named)).await;
         assert_eq!(status, StatusCode::NO_CONTENT, "{route}: {reply}");
 
-        let (status, headers, _) = common::send(&app, get(&format!("/ehr/{ehr_id}"))).await;
-        assert_eq!(status, StatusCode::OK);
-        let since = headers
-            .get("ferroehr-archived-since")
-            .map(|value| value.to_str().expect("ASCII").to_owned());
-        assert_eq!(since.is_some(), archived, "the EHR after {route}");
+        let subject = format!("{}/ehr/{ehr_id}/subject", common::EXT);
+        let (status, about) = common::send_json(&app, common::get(&subject)).await;
+        assert_eq!(status, StatusCode::OK, "{about}");
+        let since = about.get("archived_at").and_then(serde_json::Value::as_str);
+        assert_eq!(since.is_some(), archived, "the subject after {route}");
 
         let (status, page) =
             common::send_json(&app, post_json("/admin/patient-list", &listed)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             page["patients"][0]["archived_at"].as_str(),
-            since.as_deref(),
+            since,
             "the row after {route}"
         );
     }

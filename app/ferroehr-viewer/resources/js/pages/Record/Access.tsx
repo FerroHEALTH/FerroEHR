@@ -30,12 +30,12 @@ import { useDirectiveWords } from '@/lib/access';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { AccessDirective, AccessSettings, Part, RecordHead, Revision } from '@/types/view';
+import type { AccessDirective, AccessSettings, Part, PatientRow, Revision } from '@/types/view';
 
 /** The page's props (`handlers::access::show`). */
 type Props = {
     ehrId: string;
-    record: RecordHead;
+    record: Part<PatientRow>;
     settings: Part<AccessSettings>;
     revisions: Part<Revision[]>;
     now: string;

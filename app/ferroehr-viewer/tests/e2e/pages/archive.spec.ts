@@ -32,9 +32,10 @@ test('no page of an archived record says that the CDR returned nothing', async (
     }
 });
 
-test('an archived record is restored from its notice', async ({ page }) => {
+test('an archived record is restored after a confirmation', async ({ page }) => {
     await page.goto(`/patients/${ARCHIVED_EHR}`);
-    await page.getByRole('button', { name: 'Restore from archive…' }).click();
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Restore from archive…' }).click();
     await expect(page.getByRole('alertdialog', { name: 'Restore this EHR?' })).toBeVisible();
     await capture(page, 'restore-ehr', { fullPage: false });
     await page.getByRole('button', { name: 'Restore EHR', exact: true }).click();
@@ -42,7 +43,7 @@ test('an archived record is restored from its notice', async ({ page }) => {
 });
 
 test('a user the patient list refuses learns that the record is archived', async ({ page }) => {
-    for (const list of LISTS) {
+    for (const list of [...LISTS, '/status']) {
         await page.goto(`/patients/${ARCHIVED_UNLISTED_EHR}${list}`);
         await expect(page.getByText(/^This record is archived since /)).toBeVisible();
         await expect(page.getByText(/An administrator of the CDR can restore it\./)).toBeVisible();

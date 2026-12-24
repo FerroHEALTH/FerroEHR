@@ -14,37 +14,11 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::cdr::CdrError;
-use crate::cdr::patients::Patient;
 use crate::cdr::record::Entry;
 use crate::views::part::Part;
-use crate::views::patients::Row;
 use crate::views::record::about::About;
 use crate::views::record::order::Order;
 use crate::views::record::reading::Reading;
-
-/// What the head of every page of a record draws.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Header {
-    /// The record's row of the patient list, or how its read failed.
-    #[serde(flatten)]
-    pub row: Part<Row>,
-    /// Since when the record is archived, whole or in part. The lists of an
-    /// archived record leave its archived content out, whatever they show.
-    pub archived_at: Option<String>,
-}
-
-impl Header {
-    /// The header of the row a read answered, archived since `archived_at`.
-    #[must_use]
-    pub fn of(row: Result<Patient, CdrError>, archived_at: Option<String>) -> Self {
-        Self {
-            row: Part::of("record", row, Row::from),
-            archived_at,
-        }
-    }
-}
 
 /// A composition of the summary's recent list.
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -174,6 +148,8 @@ pub struct Cut {
 pub struct Summary {
     /// Which lists the record holds more of than they show.
     pub cut: Cut,
+    /// How many compositions the user may read.
+    pub total: Part<u64>,
     /// The latest compositions.
     pub recent: Part<Vec<Recent>>,
     /// The problems and diagnoses.

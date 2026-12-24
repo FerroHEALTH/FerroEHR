@@ -47,12 +47,12 @@ import { openDirective, useDirectiveWords } from '@/lib/access';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { AccessDirective, AccessSettings, Part, RecordHead } from '@/types/view';
+import type { AccessDirective, AccessSettings, Part, PatientRow } from '@/types/view';
 
 /** The page's props (`handlers::access::edit`). */
 type Props = {
     ehrId: string;
-    record: RecordHead;
+    record: Part<PatientRow>;
     settings: Part<AccessSettings>;
     now: string;
 };

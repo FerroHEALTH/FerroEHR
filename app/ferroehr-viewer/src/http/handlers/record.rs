@@ -19,17 +19,21 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use uuid::Uuid;
 
+use crate::cdr::compositions::Narrowing;
+use crate::cdr::query::Scope;
 use crate::cdr::record::{
-    ALLERGIES, Entries, Head, MEDICATION, MOST, MOST_RECENT, MOST_RESULTS, MOST_STEPS, PROBLEMS,
-    RECENT, RESULTS, STEPS,
+    ALLERGIES, Entries, MEDICATION, MOST, MOST_RECENT, MOST_RESULTS, MOST_STEPS, PROBLEMS, RECENT,
+    RESULTS, STEPS,
 };
+use crate::cdr::record_subject::RecordSubject;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
+use crate::views::patients::Head;
 use crate::views::record::order::{Order, Steps};
 use crate::views::record::reading::Reading;
 use crate::views::record::result::Analyte;
-use crate::views::record::{Cut, Header, Item, Problem, Recent, Summary};
+use crate::views::record::{Cut, Item, Problem, Recent, Summary};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -50,8 +54,15 @@ pub async fn summary(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
-    let (head, recent, problems, medication, allergies, vitals) = futures::join!(
-        cdr.head(&credential, ehr_id),
+    let (count, count_parameters) = Narrowing::default().count();
+    let (head, total, recent, problems, medication, allergies, vitals) = futures::join!(
+        cdr.record(&credential, ehr_id),
+        cdr.count(
+            &credential,
+            Scope::Record(ehr_id),
+            &count,
+            &count_parameters
+        ),
         cdr.entries(&credential, RECENT, ehr_id, MOST_RECENT),
         cdr.clinical(&credential, PROBLEMS, ehr_id, MOST),
         orders(&cdr, &credential, ehr_id),
@@ -68,6 +79,7 @@ pub async fn summary(
             medication: medication_cut,
             allergies: cut(&allergies),
         },
+        total: Part::of("count of the compositions", total, std::convert::identity),
         recent: Part::of("recent compositions", recent, |list| {
             list.rows.into_iter().map(Recent::from).collect()
         }),
@@ -112,7 +124,7 @@ pub async fn problems(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
     let (head, problems) = futures::join!(
-        cdr.head(&credential, ehr_id),
+        cdr.record(&credential, ehr_id),
         cdr.clinical(&credential, PROBLEMS, ehr_id, MOST),
     );
     let record = header(head)?;
@@ -138,7 +150,7 @@ pub async fn medication(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
     let (head, orders) = futures::join!(
-        cdr.head(&credential, ehr_id),
+        cdr.record(&credential, ehr_id),
         orders(&cdr, &credential, ehr_id),
     );
     let record = header(head)?;
@@ -162,7 +174,7 @@ pub async fn results(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
     let (head, results) = futures::join!(
-        cdr.head(&credential, ehr_id),
+        cdr.record(&credential, ehr_id),
         cdr.clinical(&credential, RESULTS, ehr_id, MOST_RESULTS),
     );
     let record = header(head)?;
@@ -234,32 +246,35 @@ fn cut(read: &Result<Entries, CdrError>) -> bool {
     read.as_ref().is_ok_and(|entries| entries.more)
 }
 
-/// The header of a record from what its page leads with.
+/// The header of a record from the read of whom it is about.
 ///
 /// # Errors
 /// Fails with a `404` when the CDR holds no such EHR.
-pub fn header(head: Head) -> laravel::Result<Header> {
-    let row = match head.row {
+pub fn header(read: Result<Option<RecordSubject>, CdrError>) -> laravel::Result<Part<Head>> {
+    let read = match read {
         Ok(None) => laravel::abort!(404),
         Ok(Some(patient)) => Ok(patient),
         Err(error) => Err(error),
     };
-    Ok(Header::of(row, head.archived_at))
+    Ok(Part::of("record", read, Head::from))
 }
 
 /// The header of a record a page of its administration shows, `None` for one
 /// the patient list leaves out, as it does a record under a restriction of
 /// processing (GDPR Art. 18).
 ///
-/// `answered` says that the CDR answered the page's own read of the EHR, which it
+/// `held` says that the CDR answered the page's own read of the EHR, which it
 /// answers an administrator alone.
 ///
 /// # Errors
 /// Fails with a `404` when the CDR holds no such EHR.
-pub fn header_beside(head: Head, answered: bool) -> laravel::Result<Option<Header>> {
-    match head.row {
-        Ok(None) if answered => Ok(None),
-        _ => header(head).map(Some),
+pub fn header_beside(
+    read: Result<Option<RecordSubject>, CdrError>,
+    held: bool,
+) -> laravel::Result<Option<Part<Head>>> {
+    match read {
+        Ok(None) if held => Ok(None),
+        read => header(read).map(Some),
     }
 }
 

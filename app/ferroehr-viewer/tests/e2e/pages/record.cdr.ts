@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { aql, done, fixture, get, json, read, remove, type Answer, type Asked, type Reply } from '../answer.ts';
-import { ARCHIVED_SINCE, ARCHIVED_UNLISTED_EHR, isArchived } from '../archived.ts';
+import { isArchived } from '../archived.ts';
 
 /** The archetype each other clinical list of a record reads, with the fixture that holds its rows. */
 const LISTS: [string, string][] = [
@@ -150,11 +150,7 @@ function listed(reply: (asked: Asked) => Reply): (asked: Asked) => Reply {
 
 /** A record: its EHR, its clinical lists and newest compositions, its units, and its deletion. */
 export const answers: Answer[] = [
-    get(/openehr\/v1\/ehr\/([0-9a-f-]+)/, ({ parts }) =>
-        parts[0] === ARCHIVED_UNLISTED_EHR
-            ? { ...fixture('ehr.json'), headers: { 'ferroehr-archived-since': ARCHIVED_SINCE } }
-            : fixture('ehr.json'),
-    ),
+    get(/openehr\/v1\/ehr\/[0-9a-f-]+/, fixture('ehr.json')),
     remove(/openehr\/v1\/admin\/ehr\/[0-9a-f-]+/, done),
     aql(
         'of the problems',

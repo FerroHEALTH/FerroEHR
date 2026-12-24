@@ -116,8 +116,14 @@ the record at `/patients/{ehr_id}`. Its header repeats the patient's name
 beside its initials,
 sex, date of birth with the age, masked subject id with **Reveal**, and the EHR id, with
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
-line that your view is logged. The header is the EHR's row of the patient
-list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
+line that your view is logged. You see it on every record you may read, with no
+administrator's role
+([whom the record is about](../using-the-api/resources.md#whom-the-record-is-about)).
+Where the CDR holds no name for the subject, the header says *Name not known
+here* and why, and keeps the namespace and the last characters of the subject
+id. On a record you may not read it names the EHR id and nobody. An
+administrator who opens the *Access*, *Access log*, *Care*, *Legal marks* or
+*Status* tab of such a record sees its row of the patient list. Its tabs open the record's views: **Summary**,
 **Compositions**, **Problems**, **Medication**, **Results**, **Directory**,
 **Status**, **Contributions**, **Tags**, **Care**, **Access**, **Legal marks** and
 **Access log**. On a phone the
@@ -728,11 +734,8 @@ The lists of a record are AQL, and AQL does not read archived content
 archived record says that it is archived and since when**, and an empty list
 says that archived content is not shown. A write to an archived record brings
 part of it back. The notice then stays until the record is restored, because
-its lists look complete and are not. A user without the admin role sees the
-notice too: the viewer reads it from the header `ferroehr-archived-since` of
-`GET /ehr/{ehr_id}` when the CDR refuses the patient list. It holds that answer
-for 5 minutes for the user, the session and the record. An archive or a restore
-made in the viewer shows at once, and one made elsewhere up to 5 minutes later.
+its lists look complete and are not. Everyone who may read the record sees the
+notice, with no administrator's role.
 
 ## Access log
 

@@ -334,6 +334,8 @@ const CLINICAL_READ: &[(&str, &str)] = &[
         "GET",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/{version_uid}",
     ),
+    // Whom the record is about, for whoever may read its status (#8277).
+    ("GET", "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject"),
     // The count of what data scopes cover, a read by `POST` (#8158).
     (
         "POST",

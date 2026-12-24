@@ -130,6 +130,25 @@ pub async fn ehrs_by_subject_ids(
     .await?)
 }
 
+/// Since when the EHR is archived, whole or in part.
+///
+/// `None` for one that is not, or that does not exist. No openEHR spec governs
+/// storage tiering: our own design.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn archived_at(
+    pool: &PgPool,
+    ehr_id: EhrId,
+) -> Result<Option<jiff::Timestamp>, StorageError> {
+    let since: Option<Option<jiff_sqlx::Timestamp>> =
+        sqlx::query_scalar("SELECT archived_at FROM ehr WHERE id = $1")
+            .bind(ehr_id)
+            .fetch_optional(&mut *acquire(pool).await?)
+            .await?;
+    Ok(since.flatten().map(jiff_sqlx::Timestamp::to_jiff))
+}
+
 /// The promoted subject `(subject_id, subject_namespace)` of an EHR.
 ///
 /// The columns of its current `EHR_STATUS` (RM ehr master04 §EHR Status), or
@@ -156,8 +175,7 @@ pub async fn ehr_subject_columns(
 macro_rules! ehr_summary_select {
     ($head:expr) => {
         concat!(
-        "SELECT ", $head, "e.system_id, e.time_created, e.archived_at, \
-         e.restricted_at IS NOT NULL AS restricted, ",
+        "SELECT ", $head, "e.system_id, e.time_created, e.restricted_at IS NOT NULL AS restricted, ",
         access_revision!("e.id"),
         ", s.vo_id AS status_vo, a.vo_id AS access_vo, \
                 COALESCE(f.folders, ARRAY[]::uuid[]) AS folders, f.folders_changed_at \
@@ -227,9 +245,6 @@ pub async fn ehr_summary_read(
         folders_changed_at: row
             .try_get::<Option<jiff_sqlx::Timestamp>, _>("folders_changed_at")?
             .map(jiff_sqlx::Timestamp::to_jiff),
-        archived_at: row
-            .try_get::<Option<jiff_sqlx::Timestamp>, _>("archived_at")?
-            .map(jiff_sqlx::Timestamp::to_jiff),
         restricted: row.try_get("restricted")?,
         access_revision: crate::storage::access_projection::Revision::read(&row)?,
     }))
@@ -256,8 +271,6 @@ pub struct EhrSummaryRead {
     /// creating commit or its logical delete. `None` when the EHR indexes no
     /// hierarchy.
     pub folders_changed_at: Option<jiff::Timestamp>,
-    /// Since when the EHR is archived, whole or in part, when it is.
-    pub archived_at: Option<jiff::Timestamp>,
     /// Whether the whole EHR is under a restriction of processing.
     pub restricted: bool,
     /// The revision of the EHR's access settings row.

@@ -211,10 +211,11 @@ Two consequences to plan for:
   composition, a folder, a party, a version, a revision history) keeps working
   as before. Restoring puts the record back in query results.
   Anything built on AQL shows an archived record as an empty one, and the
-  answer does not say why. Two reads do: `GET /ehr/{ehr_id}` carries the header
-  `ferroehr-archived-since`, and the row of [the patient
-  list](#the-patient-list) carries `archived_at`. Both are there from the
-  archive until the restore, also when a write brought part of the record back.
+  answer does not say why. Two reads do, with the member `archived_at`:
+  [whom the record is about](using-the-api/resources.md#whom-the-record-is-about),
+  which each reader of the record may ask, and the row of [the patient
+  list](#the-patient-list). It is there from the archive until the restore, also
+  when a write brought part of the record back.
   Do not archive a record that is still used for care.
 - **There are three ways back, and only one of them is deliberate.** The
   `…/restore` routes above reverse a whole set on request; a write to an

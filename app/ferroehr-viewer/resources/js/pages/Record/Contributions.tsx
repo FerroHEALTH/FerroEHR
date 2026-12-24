@@ -20,7 +20,7 @@ import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Part, RecordHead } from '@/types/view';
+import type { Part, PatientRow } from '@/types/view';
 
 /** What one committed version is (`views::contributions::Committing`). */
 type Committing =
@@ -50,7 +50,7 @@ type ContributionWindow = {
 /** The page's props (`handlers::contributions::index`). */
 type Props = {
     ehrId: string;
-    record: RecordHead;
+    record: Part<PatientRow>;
     contributions: Part<ContributionWindow>;
     now: string;
 };

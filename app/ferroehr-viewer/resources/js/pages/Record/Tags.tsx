@@ -37,7 +37,7 @@ import { recordHref } from '@/lib/ehr';
 import { useRecorded } from '@/lib/use-recorded';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Part, RecordHead } from '@/types/view';
+import type { Part, PatientRow } from '@/types/view';
 
 /** An object a new tag may be set on (`views::tags::Choice`). */
 type TagChoice = {
@@ -64,7 +64,7 @@ type TagRow = {
 /** The page's props (`handlers::tags::index`). */
 type Props = {
     ehrId: string;
-    record: RecordHead;
+    record: Part<PatientRow>;
     tags: Part<TagRow[]>;
     choices: Part<TagChoice[]>;
     now: string;

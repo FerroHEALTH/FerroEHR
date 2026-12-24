@@ -67,7 +67,7 @@ pub(crate) async fn service() -> (testkit::TestDb, FerroEhrService) {
 }
 
 /// An EHR whose subject is a new patient `PERSON` `body`.
-async fn ehr_of(svc: &FerroEhrService, body: &Value) -> ferroehr::ids::EhrId {
+pub(crate) async fn ehr_of(svc: &FerroEhrService, body: &Value) -> ferroehr::ids::EhrId {
     let (person, _) = create(svc, PartyKind::Person, body)
         .await
         .expect("the patient is created");

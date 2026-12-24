@@ -3,8 +3,8 @@
 
 //! The reads and the delete of one record.
 //!
-//! Its header is its row of the CDR's patient list, the summary's lists are
-//! read by AQL over the archetypes they name, and the delete removes the
+//! Its head is [`crate::cdr::record_subject`]'s, the summary's lists are read
+//! by AQL over the archetypes they name, and the delete removes the
 //! whole EHR (ITS-REST 1.1.0 Admin API, `DELETE /admin/ehr/{ehr_id}`).
 //!
 //! Each AQL text is a constant here and the EHR id is its one parameter, so
@@ -20,20 +20,9 @@ use openehr_its::rest::generated::query::ResultSet;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use uuid::Uuid;
 
-use crate::cdr::patients::{Patient, PatientQuery};
 use crate::cdr::query::Scope;
 use crate::cdr::subject::of_the_patient;
 use crate::cdr::{Cdr, CdrError, Credential};
-
-/// What every page of a record leads with.
-#[derive(Debug)]
-pub struct Head {
-    /// The record's patient-list row, `None` when the list leaves it out.
-    pub row: Result<Option<Patient>, CdrError>,
-    /// Since when the record is archived, whole or in part, when it is known
-    /// to be.
-    pub archived_at: Option<String>,
-}
 
 /// The most rows of one list of a record the viewer shows.
 ///
@@ -455,43 +444,6 @@ impl Cdr {
         self.answer(&self.api, request, credential, StatusCode::OK)
             .await
             .map(drop)
-    }
-
-    /// Reads what a page of the record `ehr_id` leads with: its patient-list
-    /// row, and since when the record is archived.
-    ///
-    /// The CDR may answer the row to administrators alone. For anyone it
-    /// refuses, `GET /ehr/{ehr_id}` says whether the record is archived, since
-    /// AQL answers nothing of archived content and its lists cannot (#8224).
-    pub async fn head(&self, credential: &Credential, ehr_id: Uuid) -> Head {
-        let row = self.record(credential, ehr_id).await;
-        let archived_at = match &row {
-            Ok(patient) => patient.as_ref().and_then(|row| row.archived_at.clone()),
-            Err(error) if error.refused().is_some() => {
-                self.archived_since(credential, ehr_id).await
-            }
-            Err(_) => None,
-        };
-        Head { row, archived_at }
-    }
-
-    /// Reads the patient-list row of the EHR `ehr_id`, or `None` when the
-    /// CDR holds no such EHR.
-    ///
-    /// # Errors
-    /// Returns the errors of [`Cdr::patients`].
-    pub async fn record(
-        &self,
-        credential: &Credential,
-        ehr_id: Uuid,
-    ) -> Result<Option<Patient>, CdrError> {
-        let query = PatientQuery {
-            ehr_id: Some(ehr_id),
-            limit: 1,
-            ..PatientQuery::default()
-        };
-        let list = self.patients(credential, &query).await?;
-        Ok(list.patients.into_iter().next())
     }
 
     /// Runs the record query `aql` over the EHR `ehr_id` and reads its first

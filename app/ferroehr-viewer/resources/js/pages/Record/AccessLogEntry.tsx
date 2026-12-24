@@ -30,7 +30,7 @@ import { useLogWords } from '@/lib/access-log';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { LogCoded, LogRow, Part, RecordHead } from '@/types/view';
+import type { LogCoded, LogRow, Part, PatientRow } from '@/types/view';
 
 /** One record of the access log, as its page draws it (`views::access_log::Record`). */
 type LogRecord =
@@ -49,7 +49,7 @@ type LogRecord =
 /** The page's props (`handlers::access_log::show`). */
 type Props = {
     ehrId: string;
-    record: RecordHead | null;
+    record: Part<PatientRow> | null;
     entry: Part<LogRecord>;
     now: string;
 };

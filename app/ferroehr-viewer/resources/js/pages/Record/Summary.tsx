@@ -33,10 +33,10 @@ import { useViewerMessages } from '@/lang';
 import { isActiveOrder, isActiveProblem, isOpenOrder, orderStatus, useOnset } from '@/lib/clinical';
 import { withPrintSymbols } from '@/lib/units';
 import { useRecorded } from '@/lib/use-recorded';
-import { compositionHref, recordHref } from '@/lib/ehr';
+import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { About, Order, Part, Problem, Reading, RecordHead } from '@/types/view';
+import type { About, Order, Part, Problem, Reading, PatientRow } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = { composition: string | null; name: string | null; composer: string | null; start: string | null };
@@ -46,6 +46,7 @@ type Item = { about: About | null; composition: string | null; title: string | n
 
 /** The summary's lists (`views::record::Summary`). */
 type Summary = {
+    total: Part<number>;
     recent: Part<Recent[]>;
     problems: Part<Problem[]>;
     medication: Part<Order[]>;
@@ -72,7 +73,7 @@ function Rail({
     cut,
 }: Readonly<{
     title: string;
-    record: RecordHead;
+    record: Part<PatientRow>;
     part: Part<Item[]>;
     none: string;
     line?: string;
@@ -139,7 +140,7 @@ export default function RecordSummary({
     now,
 }: Readonly<{
     ehrId: string;
-    record: RecordHead;
+    record: Part<PatientRow>;
     summary: Summary;
     units: Record<string, string>;
     now: string;
@@ -151,6 +152,7 @@ export default function RecordSummary({
     const locale = useLocale();
     const title = record.state === 'read' ? (record.value.name ?? t.unnamedRecord) : t.unnamedRecord;
     const { recent } = summary;
+    const held = summary.total.state === 'read' ? summary.total.value : null;
     const problemRows = summary.problems.state === 'read' ? summary.problems.value : [];
     const orderRows = summary.medication.state === 'read' ? summary.medication.value : [];
     const activeProblems = problemRows.filter(isActiveProblem).length;
@@ -162,7 +164,7 @@ export default function RecordSummary({
     };
     const unnamed = summary.unnamedSteps;
     // A count stands only when the list was read whole, which none of an archived record is.
-    const whole = (cut: boolean) => !cut && record.archivedAt === null;
+    const whole = (cut: boolean) => !cut && archivedSince(record) === null;
     const total = (part: Part<unknown[]>, cut: boolean, words: string) =>
         part.state === 'read' && whole(cut) ? fill(words, { count: number(part.value.length) }) : null;
     const said = (parts: (string | null)[]) => parts.filter((part) => part !== null).join(' · ') || undefined;
@@ -228,17 +230,17 @@ export default function RecordSummary({
                         <Card className="min-w-0">
                             <CardHeader>
                                 <CardTitle>{t.recent}</CardTitle>
-                                {record.state === 'read' ? (
-                                    <CardAction>
-                                        <Link
-                                            href={recordHref(ehrId, 'compositions')}
-                                            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
-                                            aria-label={fill(t.allLabel, { count: number(record.value.compositions) })}
-                                        >
-                                            {fill(t.all, { count: number(record.value.compositions) })}
-                                        </Link>
-                                    </CardAction>
-                                ) : null}
+                                <CardAction>
+                                    <Link
+                                        href={recordHref(ehrId, 'compositions')}
+                                        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                                        aria-label={
+                                            held === null ? t.allOpen : fill(t.allLabel, { count: number(held) })
+                                        }
+                                    >
+                                        {held === null ? t.allPlain : fill(t.all, { count: number(held) })}
+                                    </Link>
+                                </CardAction>
                             </CardHeader>
                             <CardContent>
                                 {recent.state === 'failed' ? (
@@ -336,7 +338,7 @@ export default function RecordSummary({
     );
 }
 
-RecordSummary.layout = (props: { record: RecordHead }): FrameProps => ({
+RecordSummary.layout = (props: { record: Part<PatientRow> }): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
         props.record.state === 'read' && props.record.value.name

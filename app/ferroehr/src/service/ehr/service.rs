@@ -317,8 +317,7 @@ impl EhrAhead {
             .folders_changed_at
             .map_or(time_created, |changed| changed.max(time_created));
         let meta = ResourceMeta::new(ehr_id.to_string(), ehr_id.to_string())
-            .with_last_modified(last_modified)
-            .with_archived_since(read.archived_at);
+            .with_last_modified(last_modified);
         Ok(ServiceResponse::new(body, meta))
     }
 }

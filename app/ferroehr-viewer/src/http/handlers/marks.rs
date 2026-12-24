@@ -64,7 +64,7 @@ pub async fn show(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Page> {
     let (head, named, restricted, objection, delayed, anchor, holds) = futures::join!(
-        cdr.head(&credential, ehr_id),
+        cdr.record_apart(&credential, ehr_id),
         cdr.named_compositions(&credential, ehr_id),
         cdr.legal_register::<Restrictions>(&credential, Register::Restriction, ehr_id),
         cdr.legal_register::<Objection>(&credential, Register::Objection, ehr_id),

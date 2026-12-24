@@ -36,7 +36,7 @@ type Patient = {
 };
 
 /** The row of the archived record, which a search by name finds beside the fixture's. */
-const archivedRow: Patient = {
+export const archivedRow: Patient = {
     ehr_id: ARCHIVED_EHR,
     time_created: '2024-02-01T09:15:00Z',
     is_queryable: true,

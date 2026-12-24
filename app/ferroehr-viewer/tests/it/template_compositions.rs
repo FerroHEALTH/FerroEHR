@@ -82,6 +82,7 @@ async fn signed_in() -> (Viewer, String) {
 /// Serves the patient list's `total`, the composers, a page of rows and the
 /// counts to every query.
 async fn serve(viewer: &Viewer, total: u64) {
+    viewer.serve_subject().await.expect("the CDR answers");
     Mock::given(method("POST"))
         .and(path(PATIENTS))
         .respond_with(patients(total))

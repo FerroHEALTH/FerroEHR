@@ -118,11 +118,6 @@ guarded_handler! {
                                  Last-Modified\": the value \"is usually taken from \
                                  e.g. … EHR.ehr_id.value\" and the `W/` weakness \
                                  indicator is required since Release 1.1.0)."),
-                 ("ferroehr-archived-since" = String,
-                  description = "Since when the EHR is archived, whole or in part, as \
-                                 an RFC 3339 instant; absent when it is not. AQL \
-                                 answers none of what is archived. FerroEHR's own \
-                                 extension."),
              ),
              example = json!(examples::ehr())),
             (status = 400, description = "A required subject query parameter \
@@ -265,11 +260,6 @@ guarded_handler! {
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<ehr_id>\"` \
                                  (§\"ETag and Last-Modified\")."),
-                 ("ferroehr-archived-since" = String,
-                  description = "Since when the EHR is archived, whole or in part, as \
-                                 an RFC 3339 instant; absent when it is not. AQL \
-                                 answers none of what is archived. FerroEHR's own \
-                                 extension."),
              ),
              example = json!(examples::ehr())),
             (status = 400, description = "`ehr_id` is malformed — it is not a UUID \

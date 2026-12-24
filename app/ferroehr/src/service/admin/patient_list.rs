@@ -100,7 +100,7 @@ pub struct PatientPage {
 
 /// The subject of a listed EHR: its `PERSON`, its card, and since when that
 /// `PERSON` is archived.
-type Subject = (Option<VoId>, PatientCard, Option<jiff::Timestamp>);
+pub(in crate::service) type Subject = (Option<VoId>, PatientCard, Option<jiff::Timestamp>);
 
 impl FerroEhrService {
     /// The page `request` asks for.
@@ -144,7 +144,16 @@ impl FerroEhrService {
         )
         .await?;
         let total = patient_list::ehr_count(&self.pool, within, subject, request.filter).await?;
-        let mut persons = self.subject_persons(&rows).await?;
+        let subjects: Vec<(EhrId, EhrSubject)> = rows
+            .iter()
+            .filter_map(|row| {
+                Some((
+                    row.id,
+                    EhrSubject::new(row.subject_namespace.clone()?, row.subject_id.clone()?),
+                ))
+            })
+            .collect();
+        let mut persons = self.subject_persons(&subjects).await?;
         let entries = rows
             .into_iter()
             .map(|ehr| {
@@ -216,21 +225,12 @@ impl FerroEhrService {
         Ok(ehrs.into_iter().collect())
     }
 
-    /// The `PERSON`, the card and the archive instant of the subject of each of
-    /// `rows` the party store holds, by EHR.
-    async fn subject_persons(
+    /// The `PERSON`, the card and the archive instant of each of `subjects`,
+    /// an EHR with the subject its status names, the party store holds, by EHR.
+    pub(in crate::service) async fn subject_persons(
         &self,
-        rows: &[EhrRow],
+        subjects: &[(EhrId, EhrSubject)],
     ) -> Result<BTreeMap<EhrId, Subject>, ServiceError> {
-        let subjects: Vec<(EhrId, EhrSubject)> = rows
-            .iter()
-            .filter_map(|row| {
-                Some((
-                    row.id,
-                    EhrSubject::new(row.subject_namespace.clone()?, row.subject_id.clone()?),
-                ))
-            })
-            .collect();
         if subjects.is_empty() {
             return Ok(BTreeMap::new());
         }

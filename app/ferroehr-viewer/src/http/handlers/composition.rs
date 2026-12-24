@@ -107,7 +107,7 @@ pub async fn show(
     let uid = version_uid(&uid)?;
     let (nearby_aql, nearby_parameters) = Narrowing::default().page(0, NEARBY);
     let (head, version, history, nearby) = futures::join!(
-        cdr.head(&credential, ehr_id),
+        cdr.record(&credential, ehr_id),
         cdr.composition_version(&credential, ehr_id, &uid),
         cdr.revision_history(&credential, ehr_id, uid.object()),
         cdr.query(
@@ -168,7 +168,7 @@ pub async fn versions(
         .filter(|number| *number > 1)
         .map(|number| picked.with_number(number - 1));
     let (head, history, version, previous) = futures::join!(
-        cdr.head(&credential, ehr_id),
+        cdr.record(&credential, ehr_id),
         cdr.revision_history(&credential, ehr_id, uid.object()),
         cdr.composition_version(&credential, ehr_id, &picked),
         async {

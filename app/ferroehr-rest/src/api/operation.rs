@@ -284,6 +284,7 @@ static OPERATIONS: &[Operation] = operations! {
     "ehr_status_tags_get" => Read, Clinical, Ehr, None;
     "ehr_status_tags_update" => Update, Clinical, Ehr, None;
     "ehr_status_update" => Update, Clinical, Ehr, None;
+    "ehr_subject_get" => Read, None, Ehr, None;
     "ehr_tags_get" => Read, Clinical, Ehr, None;
     "group_create" => Create, Clinical, Demographic, None;
     "group_delete" => Delete, Clinical, Demographic, None;

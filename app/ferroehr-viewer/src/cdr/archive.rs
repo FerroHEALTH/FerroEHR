@@ -87,18 +87,13 @@ impl Cdr {
         request
             .json_body(&moved, None)
             .map_err(|source: ClientError| CdrError::Call { source })?;
-        let answer = self
-            .answer(
-                &self.extensions,
-                request,
-                credential,
-                StatusCode::NO_CONTENT,
-            )
-            .await;
-        // A move that got no answer may have been made all the same.
-        if let Moved::Ehr([ehr_id]) = moved {
-            self.archived.forget(ehr_id);
-        }
-        answer.map(drop)
+        self.answer(
+            &self.extensions,
+            request,
+            credential,
+            StatusCode::NO_CONTENT,
+        )
+        .await
+        .map(drop)
     }
 }

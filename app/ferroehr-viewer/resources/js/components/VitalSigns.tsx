@@ -25,7 +25,7 @@ import { magnitudeWriter } from '@/lib/magnitude';
 import { latestFirst } from '@/lib/recorded';
 import { useRecorded } from '@/lib/use-recorded';
 import { summarisedText } from '@/lib/rm';
-import type { Part, Reading, RecordHead } from '@/types/view';
+import type { Part, Reading, PatientRow } from '@/types/view';
 
 /** One vital sign of the strip: its name, its value with its units and its flag. */
 function Tile({ reading }: Readonly<{ reading: Reading }>) {
@@ -69,7 +69,7 @@ export function VitalSigns({
     ehrId,
     record,
     vitals,
-}: Readonly<{ ehrId: string; record: RecordHead; vitals: Part<Reading[]> }>) {
+}: Readonly<{ ehrId: string; record: Part<PatientRow>; vitals: Part<Reading[]> }>) {
     const t = useViewerMessages().summary;
     const { written } = useRecorded();
     const write = magnitudeWriter(useLocale());

@@ -31,12 +31,12 @@ import { added, dropped, editRows, removed, stepped, type EditRow, type Step } f
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { DirectoryView, Part, RecordHead } from '@/types/view';
+import type { DirectoryView, Part, PatientRow } from '@/types/view';
 
 /** The page's props (`handlers::directory::edit`). */
 type Props = {
     ehrId: string;
-    record: RecordHead;
+    record: Part<PatientRow>;
     directory: Part<DirectoryView | null>;
     now: string;
 };
