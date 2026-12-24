@@ -38,6 +38,11 @@ How to move a running deployment to a new release, and how long a release is sup
   writer of the version that held it, so caller facts, Group members and
   access decisions are the same before and after. Loading an archive written
   before runs the same step once the archive's parties are in.
+- **Import and load after a rolling upgrade to 6.0.0-rc16, not during it.** The
+  clinical migration `0021` and the party migration `0025` give every version
+  the commit time of its audit, which a query on `commit_audit/time_committed`
+  reads. A replica of the earlier release that imports an EHR extract or loads
+  an archive after they ran stores times that can differ from the audit's.
 - **The viewer waits less long since v6.0.0-rc12.** A session without activity
   ends after 30 minutes, where it was one hour; `idle_timeout = "1h"` under
   `[session]` in the viewer's own file keeps the hour. A request the viewer

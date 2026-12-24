@@ -143,14 +143,20 @@ fn lowered(aql: &str) -> ferroehr::aql::sql::PreparedQuery {
 }
 
 /// `EXPLAIN (ANALYZE, BUFFERS)` of `aql` under the server's own planner
-/// settings, rolled back.
+/// settings, rolled back. Without `sequential` the sequential scan is
+/// put aside, which shows what the next plan costs.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test reads the database on a raw pool connection, outside any request"
 )]
-async fn explain(pool: &PgPool, aql: &str) -> Value {
+async fn explain(pool: &PgPool, aql: &str, sequential: bool) -> Value {
     let prepared = lowered(aql);
     let mut tx = pool.begin().await.expect("begin the explain transaction");
+    if !sequential {
+        tx.execute("SET LOCAL enable_seqscan = off")
+            .await
+            .expect("put the sequential scan aside");
+    }
     let plan: Value = sqlx::query_scalar_with(
         sqlx::AssertSqlSafe(format!(
             "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {}",
@@ -211,7 +217,7 @@ enum Bounded {
 /// chain over the whole read: a node row reaches one version of its object,
 /// never every version that shares its tree.
 async fn assert_bounded(pool: &PgPool, aql: &str, bounded: Bounded, objects: u32) {
-    let plan = explain(pool, aql).await;
+    let plan = explain(pool, aql, true).await;
     let mut nodes = Vec::new();
     emitted(&plan[0]["Plan"], &mut nodes);
     let bound = f64::from(CHAIN) / 2.0;
@@ -378,17 +384,9 @@ fn versions_read(node: &Value) -> f64 {
         .sum::<f64>()
 }
 
-/// A read of 50 versions on their commit time stops long before it has read
-/// a store of some size, wherever the instant lies (#8292).
-///
-/// The store holds one version a minute. The versions up to an early instant,
-/// a middle one and now are met from its oldest block on, and the newest ones
-/// through the block ranges of the commit time.
-#[tokio::test]
-async fn a_read_on_the_commit_time_does_not_read_the_store() {
-    let db = testkit::db().await.expect("testkit database");
-    let pool = db.pool();
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+/// A store of [`GROWN`] versions, one a minute up to now, with its statistics.
+async fn grown_store(pool: &PgPool) {
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool));
     let ehr = create_ehr(&svc).await;
     let first = svc
         .create_composition(
@@ -403,14 +401,14 @@ async fn a_read_on_the_commit_time_does_not_read_the_store() {
     let object = format!("b.vo_id = '{}'", first.vo_id);
     let audited = format!("b.id = (SELECT commit_audit_id FROM version b WHERE {object})");
     grow(
-        &pool,
+        pool,
         "commit_audit_facts",
         &audited,
         &[("id", audit), ("time_committed", &at)],
     )
     .await;
     grow(
-        &pool,
+        pool,
         "version",
         &object,
         &[
@@ -421,14 +419,14 @@ async fn a_read_on_the_commit_time_does_not_read_the_store() {
     )
     .await;
     grow(
-        &pool,
+        pool,
         "vo_head",
         &object,
         &[("vo_id", vo), ("committed_at", &at)],
     )
     .await;
     grow(
-        &pool,
+        pool,
         "node",
         &format!("{object} AND b.num = 0"),
         &[("vo_id", vo)],
@@ -439,6 +437,19 @@ async fn a_read_on_the_commit_time_does_not_read_the_store() {
             .await
             .expect("take the statistics of the grown store");
     }
+}
+
+/// A read of 50 versions on their commit time stops long before it has read
+/// a store of some size, wherever the instant lies (#8292).
+///
+/// The store holds one version a minute. The versions up to an early instant,
+/// a middle one and now are met from its oldest block on, and the newest ones
+/// through the block ranges of the commit time.
+#[tokio::test]
+async fn a_read_on_the_commit_time_does_not_read_the_store() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    grown_store(&pool).await;
 
     let now = db_now(&pool).await;
     let ago = |minutes: u32| now - jiff::SignedDuration::from_mins(i64::from(minutes));
@@ -452,7 +463,7 @@ async fn a_read_on_the_commit_time_does_not_read_the_store() {
             "SELECT c/uid/value FROM EHR e CONTAINS VERSION \
              v[commit_audit/time_committed {op} '{instant}'] CONTAINS COMPOSITION c LIMIT 50"
         );
-        let plan = explain(&pool, &aql).await;
+        let plan = explain(&pool, &aql, true).await;
         let read = versions_read(&plan[0]["Plan"]);
         let mut nodes = Vec::new();
         emitted(&plan[0]["Plan"], &mut nodes);
@@ -468,6 +479,27 @@ async fn a_read_on_the_commit_time_does_not_read_the_store() {
         assert!(
             read < f64::from(GROWN) / 10.0,
             "{what}: {read} of {GROWN} versions read:\n{rendered}"
+        );
+    }
+
+    // Measured, not bounded: what a client asks that takes the versions since an
+    // instant, under the plan the server picks and without a sequential scan.
+    let since = format!(
+        "SELECT c/uid/value FROM EHR e CONTAINS VERSION \
+         v[commit_audit/time_committed >= '{}'] CONTAINS COMPOSITION c LIMIT 50",
+        ago(GROWN.div_euclid(2))
+    );
+    for sequential in [true, false] {
+        let plan = explain(&pool, &since, sequential).await;
+        let mut nodes = Vec::new();
+        emitted(&plan[0]["Plan"], &mut nodes);
+        let labels: Vec<&str> = nodes.iter().map(|(_, label)| label.as_str()).collect();
+        println!(
+            "since a middle instant, sequential scan {sequential}: {} of {GROWN} versions read \
+             in {} ms, estimated cost {}: {labels:?}",
+            versions_read(&plan[0]["Plan"]),
+            plan[0]["Execution Time"],
+            plan[0]["Plan"]["Total Cost"]
         );
     }
 }
@@ -567,7 +599,7 @@ async fn a_flat_population_read_stops_at_its_limit() {
              ORDER BY c/uid/value LIMIT 50",
             columns.join(", ")
         );
-        let plan = explain(&pool, &aql).await;
+        let plan = explain(&pool, &aql, true).await;
         let mut nodes = Vec::new();
         emitted(&plan[0]["Plan"], &mut nodes);
         let rendered = nodes
