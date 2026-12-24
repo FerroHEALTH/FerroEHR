@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The party list's props: a page of parties with each one's name, kind,
-//! identifier, roles and relationships, and the narrowing that chose them.
+//! One party as a form offers it: its name, kind, identifier, roles and
+//! relationships.
 //!
 //! A person's identifier reaches the page as its last four characters only;
 //! Reveal reads the rest from the CDR. No specification governs the page:
@@ -13,14 +13,12 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::cdr::Failure;
 use crate::cdr::parties::{Listed, PartyKind};
-use crate::views::part::Part;
 
 /// The characters of a person's identifier the list leaves unmasked.
 const UNMASKED: usize = 4;
 
-/// One party of the page, as the page draws it.
+/// One party of a search, as a form draws it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
@@ -86,36 +84,6 @@ impl Row {
             relationships: party.relationships,
         }
     }
-}
-
-/// A page of the list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Listing {
-    /// The parties, newest commit first.
-    pub rows: Vec<Row>,
-    /// The parties of the whole narrowed list.
-    pub total: u64,
-    /// The zero-based page.
-    pub index: u32,
-    /// The page size.
-    pub size: u16,
-    /// How the read of the role names failed, when it did.
-    pub roles: Option<Failure>,
-}
-
-/// The party list page.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Parties {
-    /// The search the page shows, empty for the whole list.
-    pub search: String,
-    /// The kind the list keeps, every kind when `None`.
-    pub kind: Option<PartyKind>,
-    /// Whether the list keeps only parties that hold a relationship.
-    pub related: bool,
-    /// The page.
-    pub listing: Part<Listing>,
 }
 
 #[cfg(test)]

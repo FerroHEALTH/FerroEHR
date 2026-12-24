@@ -5,12 +5,9 @@
 //! searches and narrows it, and `POST /parties/{uid}/identifier` reveals a
 //! person's identifier.
 //!
-//! A search term travels only in a `POST` body and on to the CDR as a query
-//! parameter, and the CDR writes every page, search and reveal to its access
+//! A search term travels only in a `POST` body, here and on to the CDR, and the CDR writes every page, search and reveal to its access
 //! log under the user's own credential. No term, name or identifier reaches
 //! a log line here.
-
-use std::collections::BTreeMap;
 
 use axum::Json;
 use axum::extract::{Path, Query};
@@ -19,12 +16,12 @@ use laravel::prelude::*;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::cdr::parties::{Listed, Narrowing, PartyKind};
-use crate::cdr::query::Scope;
-use crate::cdr::{Cdr, CdrError, Credential, Failure};
+use crate::cdr::parties::{Listed, PartyKind};
+use crate::cdr::party_list::PartyQuery;
+use crate::cdr::{Cdr, Credential, Failure};
 use crate::http::handlers::patients::PageQuery;
 use crate::views::part::Part;
-use crate::views::parties::{Listing, Parties, Row};
+use crate::views::party_list::{Listing, Parties};
 use crate::views::patients::Window;
 use crate::views::user::Signed;
 
@@ -47,8 +44,6 @@ pub struct SearchInput {
     size: Option<u16>,
     /// One kind, by its RM class.
     kind: Option<String>,
-    /// Only parties that hold a relationship.
-    related: Option<bool>,
 }
 
 impl std::fmt::Debug for SearchInput {
@@ -58,7 +53,6 @@ impl std::fmt::Debug for SearchInput {
             .field("page", &self.page)
             .field("size", &self.size)
             .field("kind", &self.kind)
-            .field("related", &self.related)
             .finish()
     }
 }
@@ -80,14 +74,7 @@ pub async fn index(
     Query(query): Query<PageQuery>,
 ) -> Page {
     let window = Window::new(query.page, query.size);
-    render(
-        &cdr,
-        &credential,
-        String::new(),
-        Narrowing::default(),
-        window,
-    )
-    .await
+    render(&cdr, &credential, String::new(), None, window).await
 }
 
 /// `POST /parties`: a page of the parties the term and the filters keep.
@@ -98,12 +85,8 @@ pub async fn search(
 ) -> Page {
     let window = Window::new(input.page, input.size);
     let term = input.q.unwrap_or_default().trim().to_owned();
-    let narrowing = Narrowing {
-        term: (!term.is_empty()).then(|| term.clone()),
-        kind: input.kind.as_deref().and_then(PartyKind::of_class),
-        related: input.related.unwrap_or(false),
-    };
-    render(&cdr, &credential, term, narrowing, window).await
+    let kind = input.kind.as_deref().and_then(PartyKind::of_class);
+    render(&cdr, &credential, term, kind, window).await
 }
 
 /// `POST /parties/{uid}/identifier`: the whole identifier of one person,
@@ -135,56 +118,25 @@ pub async fn reveal(
     )
 }
 
-/// A page of the list and its count, with the names of its parties' roles.
-async fn listing(
-    cdr: &Cdr,
-    credential: &Credential,
-    narrowing: &Narrowing,
-    window: Window,
-) -> Result<Listing, CdrError> {
-    let offset = u64::from(window.index).saturating_mul(u64::from(window.size));
-    let (page, page_parameters) = narrowing.page(offset, window.size);
-    let (count, count_parameters) = narrowing.count();
-    let (set, total) = futures::future::try_join(
-        cdr.query(credential, Scope::Population, &page, &page_parameters),
-        cdr.count(credential, Scope::Population, &count, &count_parameters),
-    )
-    .await?;
-    let parties = Listed::of(&set)?;
-    let (names, roles) = match cdr.role_names(credential, &parties).await {
-        Ok(names) => (names, None),
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(read = "role names", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-            (BTreeMap::new(), Some(failure))
-        }
-    };
-    Ok(Listing {
-        rows: parties
-            .into_iter()
-            .map(|party| Row::of(party, &names))
-            .collect(),
-        total,
-        index: window.index,
-        size: window.size,
-        roles,
-    })
-}
-
-/// The page of `narrowing` in `window`.
+/// The page of the parties of `kind` that `term` finds, in `window`.
 async fn render(
     cdr: &Cdr,
     credential: &Credential,
     term: String,
-    narrowing: Narrowing,
+    kind: Option<PartyKind>,
     window: Window,
 ) -> Page {
-    let read = listing(cdr, credential, &narrowing, window).await;
+    let query = PartyQuery {
+        search: (!term.is_empty()).then(|| term.clone()),
+        kind,
+        offset: window.index.saturating_mul(u32::from(window.size)),
+        limit: window.size,
+    };
+    let read = cdr.party_list(credential, &query).await;
     let parties = Parties {
         search: term,
-        kind: narrowing.kind,
-        related: narrowing.related,
-        listing: Part::of("parties", read, |listing| listing),
+        kind,
+        listing: Part::of("parties", read, |list| Listing::of(list, window)),
     };
     inertia::render("Parties", props! { parties => parties })
 }

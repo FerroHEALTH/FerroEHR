@@ -7251,6 +7251,109 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/demographic/party-list": {
+      "post": {
+        "tags": [
+          "demographic-party"
+        ],
+        "summary": "List the parties, or search them by name or identifier\n(`POST /demographic/party-list`).",
+        "description": "**Our own extension — no ITS-REST operation governs this** (module docs).",
+        "operationId": "party_list",
+        "requestBody": {
+          "description": "`{ \"search\": …, \"kind\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of a name in any case or a whole identifier, one kind of party (`PERSON`, `ORGANISATION`, `GROUP`, `AGENT` or `ROLE`), how many parties of the list come before the page, 0 when absent, and the most parties the page holds, 1 to 100, 25 when absent.",
+          "content": {
+            "application/json": {
+              "schema": {},
+              "example": {
+                "kind": "ROLE",
+                "limit": 25
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`{ \"parties\": [...], \"total\": … }`: the parties the caller may read, the newest commit first. Each has its `uid` and `kind`; its `type`, the text of the party's `name` attribute (RM `PARTY.type()`); and its own `name`, the one its identities hold. A party with neither `name` nor `name_unknown` has no name of its own. `name_unknown` is `several` for names of which no single one is legal, and `parts` for a name no text holds whole, whose texts are in `name_parts`. `identifiers` are those of the party's details, the ones with `account` first: they sign the party in or name it as a client. Any other identifier of a person is `masked` to its last four characters. `grants` are the operation codes a role grants. `performer` is the party a role is performed by and `roles` are the roles a party lists, each told as a row is; one the caller may not read is left out. `relationships` counts those the party itself holds, `archived_at` says since when it is archived, and `total` counts the parties of the whole list. The parties of the operational policy are listed for an administrator only.",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": {
+                  "parties": [
+                    {
+                      "uid": "8849182c-82ad-4088-a07f-48ead4180515",
+                      "kind": "ROLE",
+                      "type": "hold_scopes",
+                      "name": "hold_scopes",
+                      "grants": [
+                        "hold_scopes"
+                      ],
+                      "performer": {
+                        "uid": "7d44b88c-4199-4bad-97dc-d78268e01398",
+                        "kind": "PERSON",
+                        "type": "Healthcare professional",
+                        "name": "Ada Example",
+                        "identifiers": [
+                          {
+                            "issuer": "urn:example:basic-user",
+                            "type": "login",
+                            "id": "ada",
+                            "masked": false,
+                            "account": true
+                          }
+                        ]
+                      },
+                      "relationships": 0
+                    }
+                  ],
+                  "total": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not the object above, or `limit` is outside 1 to 100.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated (auth enabled, no valid principal).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller does not reach the DEMOGRAPHIC API.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not `application/json`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/demographic/party/{uid_based_id}/reverse_relationships": {
       "get": {
         "tags": [
@@ -31264,6 +31367,10 @@
     {
       "name": "demographic-relationship",
       "description": "PARTY_RELATIONSHIP demographic extension (no ITS-REST contract)."
+    },
+    {
+      "name": "demographic-party",
+      "description": "The party list and its search, each party with its type, its own name, its identifiers, what a role grants and who performs it. OUR OWN EXTENSION: the released Demographic API reads one party by its id and publishes no list."
     },
     {
       "name": "definition-archetype",

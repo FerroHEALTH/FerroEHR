@@ -590,6 +590,75 @@ answers **404**.
 > STRUCTURED formats, when used, apply only to the inner composition `data` of
 > each version, never to the envelope.
 
+## The party list
+
+The Demographic API of ITS-REST reads one party by its id and publishes no
+list. FerroEHR's own extension lists the parties you may read, the newest
+commit first, and searches them:
+
+```text
+POST {ext}/demographic/party-list
+Content-Type: application/json
+
+{"search": "voorb", "kind": "PERSON", "offset": 0, "limit": 25}
+```
+
+Every member is optional: a part of a name in any case or a whole identifier
+as `search`, one RM class as `kind`, the parties before the page as `offset`,
+and `limit`, 1 to 100 parties, 25 when absent.
+
+```json
+{
+  "parties": [
+    {
+      "uid": "8849182c-82ad-4088-a07f-48ead4180515",
+      "kind": "ROLE",
+      "type": "hold_scopes",
+      "name": "hold_scopes",
+      "grants": ["hold_scopes"],
+      "performer": {
+        "uid": "7d44b88c-4199-4bad-97dc-d78268e01398",
+        "kind": "PERSON",
+        "type": "Healthcare professional",
+        "identifiers": [
+          {
+            "issuer": "urn:example:basic-user",
+            "type": "login",
+            "id": "ada",
+            "masked": false,
+            "account": true
+          }
+        ]
+      },
+      "relationships": 0
+    }
+  ],
+  "total": 1
+}
+```
+
+| Member | What it says |
+|---|---|
+| `type` | The type of party, the text of its `name` attribute (RM `PARTY.type()`). For a role this is the role's name |
+| `name` | The party's own name, the one its `identities` hold. The person above has none, so the member is absent: show what identifies the person, not the type |
+| `name_unknown` | Why a name is absent that the party does hold: `several` names and no single legal one, or a name in `parts`, with its texts in `name_parts` |
+| `identifiers` | The `DV_IDENTIFIER`s of its details. The ones with `account: true` come first: they sign the person in, or name a client. Any other identifier of a person is `masked` to its last four characters |
+| `grants` | The codes of the operations a role grants (see [Operational policy](../access-policy.md)) |
+| `performer` | The party a role is performed by, told in the same way |
+| `roles` | The roles a party lists, told in the same way |
+| `relationships` | How many relationships the party itself holds |
+| `archived_at` | Since when the party is archived |
+
+Which identifier signs a person in comes from `[authz.party_binding]`: the
+binding key and the user name of the person's template. Every identifier of a
+patient, a `PERSON` of the template of `[authz.party_binding.patient]`, is
+masked.
+
+A caller needs what the rest of the Demographic API needs. A party that grants
+something or names a client is listed for an administrator only, as its own
+read is; a `performer` or a role you may not read is left out. Each party an
+answer names gets an entry in the access log.
+
 ## ITEM_TAG
 
 **ITEM_TAG**s are small `key`/`value` annotations on a versioned object or on

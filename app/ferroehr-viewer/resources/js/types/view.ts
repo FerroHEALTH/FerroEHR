@@ -108,16 +108,28 @@ export type FolderRow = {
 };
 
 /** A version of a record's directory (`views::directory::Directory`). */
-export type DirectoryView = { version: string | null; number: number | null; folders: FolderRow[] };
+export type DirectoryView = {
+    version: string | null;
+    number: number | null;
+    folders: FolderRow[];
+};
 
 /** Whom an entry is about when that is not the patient (`views::record::About`). */
 export type About = { relationship: string | null; name: string | null };
 
 /** What an interval event says of its values (`views::record::Summarised`). */
-export type Summarised = { code: string; text: string | null; width: string | null };
+export type Summarised = {
+    code: string;
+    text: string | null;
+    width: string | null;
+};
 
 /** The state a step left an order in, its code null when the record leaves it open (`views::record::State`). */
-export type OrderState = { code: string | null; step: string | null; at: string | null };
+export type OrderState = {
+    code: string | null;
+    step: string | null;
+    at: string | null;
+};
 
 /** A problem or diagnosis of a record (`views::record::Problem`). */
 export type Problem = {
@@ -181,7 +193,36 @@ export type Reading = {
 /** A composition a legal mark's dialog offers (`views::marks::Choice`). */
 export type MarkChoice = { voId: string; name: string; start: string | null };
 
-/** One party of the party list (`views::parties::Row`). */
+/** The identifier a party is shown by: whole in `id`, or the last characters of a masked one in `last` (`views::party_list::Shown`). */
+export type ShownIdentifier = {
+    issuer: string | null;
+    id: string | null;
+    last: string | null;
+};
+
+/** One party as the party list names it (`views::party_list::Named`). */
+export type NamedParty = {
+    uid: string;
+    kind: 'PERSON' | 'ORGANISATION' | 'GROUP' | 'AGENT' | 'ROLE';
+    /** The type of party, null when its name or its kind says the same. */
+    type: string | null;
+    name: string | null;
+    nameUnknown: NameUnknown | null;
+    identifier: ShownIdentifier | null;
+    /** The codes of the operations a role grants. */
+    grants: string[];
+    archived: boolean;
+};
+
+/** One row of the party list (`views::party_list::Row`). */
+export type ListedParty = NamedParty & {
+    /** Who performs a role; null when the user may not read that party. */
+    performer: NamedParty | null;
+    roles: NamedParty[];
+    relationships: number;
+};
+
+/** One party a form offers (`views::parties::Row`). */
 export type PartyRow = {
     uid: string;
     name: string | null;
@@ -271,7 +312,12 @@ export type AccessDirective = {
 };
 
 /** The controller's marking of a record (`views::access_settings::Marking`). */
-export type Marking = { level: string; at: string; by: string | null; reason: string | null };
+export type Marking = {
+    level: string;
+    at: string;
+    by: string | null;
+    reason: string | null;
+};
 
 /** A record's access settings (`views::access::Settings`). */
 export type AccessSettings =
@@ -338,7 +384,10 @@ export type EhrStatusView = {
 };
 
 /** The lifecycle state of a version a form edits and those the next may have, by code (`views::lifecycle::States`). */
-export type LifecycleStates = { lifecycle: string | null; nextStates: string[] };
+export type LifecycleStates = {
+    lifecycle: string | null;
+    nextStates: string[];
+};
 
 /** A version of a composition a form edits (`handlers::compose::Edited`). */
 export type EditedVersion = LifecycleStates & {
@@ -374,7 +423,12 @@ export type FormInput = {
     key: string;
     suffix: string | null;
     kind: InputKind;
-    choices: { value: string; label: string; bounds?: Bounds; precision?: Precision }[];
+    choices: {
+        value: string;
+        label: string;
+        bounds?: Bounds;
+        precision?: Precision;
+    }[];
     bounds?: Bounds;
     precision?: Precision;
 };
@@ -391,7 +445,10 @@ export type FormField = {
     /** The RM attributes of the stored value that go when it changes. */
     goes?: string[];
     /** The stored value and why the form does not write the field. */
-    locked?: { reason: 'kind' | 'otherKind' | 'unlisted' | 'part' | 'place' | 'twin'; texts: string[] };
+    locked?: {
+        reason: 'kind' | 'otherKind' | 'unlisted' | 'part' | 'place' | 'twin';
+        texts: string[];
+    };
     /** The keys of the fields for the other kinds of value its element may hold. */
     otherKinds?: string[];
     /** Whether the stored value cannot be cleared. */
@@ -448,7 +505,13 @@ export type AqlChecked = {
 };
 
 /** The entry a data point is read from, or the composition by an empty key (`views::build::Root`). */
-export type BuildRoot = { key: string; rmType: string; predicate: string; within: string[]; path: string };
+export type BuildRoot = {
+    key: string;
+    rmType: string;
+    predicate: string;
+    within: string[];
+    path: string;
+};
 
 /** A data point of a template (`views::build::Point`). */
 export type BuildPoint = {

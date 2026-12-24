@@ -365,9 +365,9 @@ services:
       - no-new-privileges:true
 
   # Provisions the demo users `ferroehr` and `ferroehr-clinician` and the
-  # launcher's proxy user `ferroehr-launcher` as professional PERSONs through the
-  # CDR's SCIM endpoint (RFC 7644 §3.3), the way an identity provider
-  # provisions people, so the Basic login is bound to the PERSON FerroEHR
+  # launcher's proxy user `ferroehr-launcher` as professional PERSONs, each with
+  # a name of its own, through the CDR's SCIM endpoint (RFC 7644 §3.3), the
+  # way an identity provider provisions people, so the Basic login is bound to the PERSON FerroEHR
   # issues for its binding key: the `sandbox-scim` client takes a client
   # credentials token (RFC 6749 §4.4) for the scope ferroehr/scim from the
   # development issuer and creates the User. A one-shot, run once by every
@@ -399,10 +399,11 @@ services:
         -d client_secret=sandbox -d scope=ferroehr/scim
         http://localhost:8180/sandbox/token | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p');
         if [ -z "$$token" ]; then echo 'the issuer answered no access token' >&2; exit 1; fi;
-        for user in ferroehr ferroehr-clinician ferroehr-launcher; do
+        for login in "ferroehr=Demo administrator" "ferroehr-clinician=Demo clinician" "ferroehr-launcher=Demo app launcher"; do
+        user=$${login%%=*}; name=$${login#*=};
         status=$$(curl -sS -o /tmp/answer -w '%{http_code}' -X POST
         -H "Authorization: Bearer $$token" -H 'Content-Type: application/scim+json'
-        --data "{\"schemas\":[\"urn:ietf:params:scim:schemas:core:2.0:User\",\"urn:ietf:params:scim:schemas:extension:ferrohealth:2.0:User\"],\"userName\":\"$$user\",\"urn:ietf:params:scim:schemas:extension:ferrohealth:2.0:User\":{\"loginIdentifier\":\"$$user\"}}"
+        --data "{\"schemas\":[\"urn:ietf:params:scim:schemas:core:2.0:User\",\"urn:ietf:params:scim:schemas:extension:ferrohealth:2.0:User\"],\"userName\":\"$$user\",\"name\":{\"formatted\":\"$$name\"},\"urn:ietf:params:scim:schemas:extension:ferrohealth:2.0:User\":{\"loginIdentifier\":\"$$user\"}}"
         http://localhost:8080/scim/v2/Users);
         if [ "$$status" = 201 ]; then echo "provisioned $$user"; continue; fi;
         if [ "$$status" = 409 ] && grep -q '"uniqueness"' /tmp/answer &&

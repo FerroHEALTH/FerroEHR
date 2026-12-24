@@ -294,6 +294,7 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(ehr::access_log::routes())
         .merge(demographic::relationship::relationship_routes())
         .merge(demographic::reverse::reverse_relationship_routes())
+        .merge(demographic::party_list::routes())
         .merge(demographic::versioned_relationship::versioned_relationship_routes())
         .merge(demographic::care_relationship::care_relationship_routes())
         .merge(demographic::care_relationship_versioned::versioned_care_relationship_routes())

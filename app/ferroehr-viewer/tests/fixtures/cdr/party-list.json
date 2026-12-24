@@ -1,0 +1,461 @@
+{
+  "parties": [
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000001",
+      "kind": "ORGANISATION",
+      "type": "organisation",
+      "name": "Acme Hospital",
+      "identifiers": [
+        {
+          "issuer": "acme.org",
+          "id": "AGB-0001",
+          "masked": false,
+          "account": false
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000001",
+          "kind": "ROLE",
+          "type": "role",
+          "name": "Healthcare provider"
+        }
+      ],
+      "relationships": 1
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000002",
+      "kind": "GROUP",
+      "type": "group",
+      "name": "Ward 4",
+      "identifiers": [
+        {
+          "issuer": "acme.unit",
+          "id": "W4",
+          "masked": false,
+          "account": false
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000002",
+          "kind": "ROLE",
+          "type": "role",
+          "name": "Care unit"
+        }
+      ],
+      "relationships": 4
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000003",
+      "kind": "PERSON",
+      "type": "person",
+      "name_unknown": "parts",
+      "name_parts": [
+        "Dr",
+        "Pat",
+        "Example"
+      ],
+      "identifiers": [
+        {
+          "issuer": "acme.big",
+          "id": "****2210",
+          "masked": true,
+          "account": false
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000003",
+          "kind": "ROLE",
+          "type": "role",
+          "name": "Physician"
+        }
+      ],
+      "relationships": 3
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000004",
+      "kind": "PERSON",
+      "type": "person",
+      "name_unknown": "parts",
+      "name_parts": [
+        "Sam",
+        "Example"
+      ],
+      "identifiers": [
+        {
+          "issuer": "acme.emp",
+          "id": "****0931",
+          "masked": true,
+          "account": false
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000004",
+          "kind": "ROLE",
+          "type": "role",
+          "name": "Nurse"
+        }
+      ],
+      "relationships": 2
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000005",
+      "kind": "GROUP",
+      "type": "group",
+      "name": "Regional centre for endocrinology, diabetes and metabolic disease care",
+      "identifiers": [
+        {
+          "issuer": "acme.unit",
+          "id": "ENDO",
+          "masked": false,
+          "account": false
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000005",
+          "kind": "ROLE",
+          "type": "role",
+          "name": "Care team"
+        }
+      ],
+      "relationships": 1
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000006",
+      "kind": "ORGANISATION",
+      "type": "organisation",
+      "name": "City Lab",
+      "identifiers": [
+        {
+          "issuer": "acme.org",
+          "id": "LAB-07",
+          "masked": false,
+          "account": false
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000006",
+          "kind": "ROLE",
+          "type": "role",
+          "name": "Laboratory"
+        }
+      ],
+      "relationships": 0
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000007",
+      "kind": "PERSON",
+      "type": "person",
+      "name": "Maximiliane-Charlotte van den Bergh-Oosterhuis de la Fontaine-Example",
+      "identifiers": [
+        {
+          "issuer": "acme.emp",
+          "id": "****4417",
+          "masked": true,
+          "account": false
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000004",
+          "kind": "ROLE",
+          "type": "role",
+          "name": "Nurse"
+        }
+      ],
+      "relationships": 2
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000008",
+      "kind": "GROUP",
+      "type": "group",
+      "name": "Radiology",
+      "identifiers": [
+        {
+          "issuer": "acme.unit",
+          "id": "RAD",
+          "masked": false,
+          "account": false
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000002",
+          "kind": "ROLE",
+          "type": "role",
+          "name": "Care unit"
+        }
+      ],
+      "relationships": 1
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000009",
+      "kind": "PERSON",
+      "type": "person",
+      "name_unknown": "parts",
+      "name_parts": [
+        "GP",
+        "Lou",
+        "Sample"
+      ],
+      "identifiers": [
+        {
+          "issuer": "acme.big",
+          "id": "****7781",
+          "masked": true,
+          "account": false
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000007",
+          "kind": "ROLE",
+          "type": "role",
+          "name": "General practitioner"
+        }
+      ],
+      "relationships": 1
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000010",
+      "kind": "AGENT",
+      "type": "agent",
+      "name": "lab-interface",
+      "identifiers": [
+        {
+          "issuer": "acme.sys",
+          "id": "lab-if",
+          "masked": false,
+          "account": false
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000008",
+          "kind": "ROLE",
+          "type": "role",
+          "name": "Interface"
+        }
+      ],
+      "relationships": 1
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000011",
+      "kind": "PERSON",
+      "type": "person",
+      "name_unknown": "parts",
+      "name_parts": [
+        "Lee",
+        "Sample"
+      ],
+      "relationships": 0
+    },
+    {
+      "uid": "2a00bb00-0000-4000-8000-000000000031",
+      "kind": "ROLE",
+      "type": "hold_scopes",
+      "name": "hold_scopes",
+      "grants": [
+        "hold_scopes"
+      ],
+      "performer": {
+        "uid": "1f00aa00-0000-4000-8000-000000000021",
+        "kind": "PERSON",
+        "type": "Healthcare professional",
+        "identifiers": [
+          {
+            "issuer": "urn:example:basic-user",
+            "type": "login",
+            "id": "ada",
+            "masked": false,
+            "account": true
+          }
+        ]
+      },
+      "relationships": 0
+    },
+    {
+      "uid": "2a00bb00-0000-4000-8000-000000000021",
+      "kind": "ROLE",
+      "type": "Healthcare professional role",
+      "performer": {
+        "uid": "1f00aa00-0000-4000-8000-000000000021",
+        "kind": "PERSON",
+        "type": "Healthcare professional",
+        "identifiers": [
+          {
+            "issuer": "urn:example:basic-user",
+            "type": "login",
+            "id": "ada",
+            "masked": false,
+            "account": true
+          }
+        ]
+      },
+      "relationships": 0
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000021",
+      "kind": "PERSON",
+      "type": "Healthcare professional",
+      "identifiers": [
+        {
+          "issuer": "urn:example:basic-user",
+          "type": "login",
+          "id": "ada",
+          "masked": false,
+          "account": true
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000021",
+          "kind": "ROLE",
+          "type": "Healthcare professional role"
+        }
+      ],
+      "relationships": 0
+    },
+    {
+      "uid": "2a00bb00-0000-4000-8000-000000000032",
+      "kind": "ROLE",
+      "type": "hold_scopes",
+      "name": "hold_scopes",
+      "grants": [
+        "hold_scopes"
+      ],
+      "performer": {
+        "uid": "1f00aa00-0000-4000-8000-000000000022",
+        "kind": "PERSON",
+        "type": "Healthcare professional",
+        "identifiers": [
+          {
+            "issuer": "urn:example:basic-user",
+            "type": "login",
+            "id": "bram",
+            "masked": false,
+            "account": true
+          }
+        ]
+      },
+      "relationships": 0
+    },
+    {
+      "uid": "2a00bb00-0000-4000-8000-000000000022",
+      "kind": "ROLE",
+      "type": "Healthcare professional role",
+      "performer": {
+        "uid": "1f00aa00-0000-4000-8000-000000000022",
+        "kind": "PERSON",
+        "type": "Healthcare professional",
+        "identifiers": [
+          {
+            "issuer": "urn:example:basic-user",
+            "type": "login",
+            "id": "bram",
+            "masked": false,
+            "account": true
+          }
+        ]
+      },
+      "relationships": 0
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000022",
+      "kind": "PERSON",
+      "type": "Healthcare professional",
+      "identifiers": [
+        {
+          "issuer": "urn:example:basic-user",
+          "type": "login",
+          "id": "bram",
+          "masked": false,
+          "account": true
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000022",
+          "kind": "ROLE",
+          "type": "Healthcare professional role"
+        }
+      ],
+      "relationships": 0
+    },
+    {
+      "uid": "2a00bb00-0000-4000-8000-000000000033",
+      "kind": "ROLE",
+      "type": "hold_scopes",
+      "name": "hold_scopes",
+      "grants": [
+        "hold_scopes"
+      ],
+      "performer": {
+        "uid": "1f00aa00-0000-4000-8000-000000000023",
+        "kind": "PERSON",
+        "type": "Healthcare professional",
+        "name": "Cleo Example",
+        "identifiers": [
+          {
+            "issuer": "urn:example:basic-user",
+            "type": "login",
+            "id": "cleo",
+            "masked": false,
+            "account": true
+          }
+        ]
+      },
+      "relationships": 0
+    },
+    {
+      "uid": "2a00bb00-0000-4000-8000-000000000023",
+      "kind": "ROLE",
+      "type": "Healthcare professional role",
+      "performer": {
+        "uid": "1f00aa00-0000-4000-8000-000000000023",
+        "kind": "PERSON",
+        "type": "Healthcare professional",
+        "name": "Cleo Example",
+        "identifiers": [
+          {
+            "issuer": "urn:example:basic-user",
+            "type": "login",
+            "id": "cleo",
+            "masked": false,
+            "account": true
+          }
+        ]
+      },
+      "relationships": 0
+    },
+    {
+      "uid": "1f00aa00-0000-4000-8000-000000000023",
+      "kind": "PERSON",
+      "type": "Healthcare professional",
+      "name": "Cleo Example",
+      "identifiers": [
+        {
+          "issuer": "urn:example:basic-user",
+          "type": "login",
+          "id": "cleo",
+          "masked": false,
+          "account": true
+        }
+      ],
+      "roles": [
+        {
+          "uid": "2a00bb00-0000-4000-8000-000000000023",
+          "kind": "ROLE",
+          "type": "Healthcare professional role"
+        }
+      ],
+      "relationships": 0
+    }
+  ],
+  "total": 1206
+}

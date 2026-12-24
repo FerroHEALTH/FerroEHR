@@ -153,6 +153,7 @@ const SECURITY_SCHEME: &str = "openehr_auth";
         (name = "management", description = "Ops-introspection surface — info/prometheus/metrics/env/loggers/flamegraph, the per-indicator health detail and the full status document (config-gated: FERROEHR__MANAGEMENT__*); each endpoint opt-in via its access level. The orchestrator probes are NOT here: see the `status` tag."),
         (name = "terminology", description = "Terminology extension wire (config-gated: FERROEHR__API__TERMINOLOGY)."),
         (name = "demographic-relationship", description = "PARTY_RELATIONSHIP demographic extension (no ITS-REST contract)."),
+        (name = "demographic-party", description = "The party list and its search, each party with its type, its own name, its identifiers, what a role grants and who performs it. OUR OWN EXTENSION: the released Demographic API reads one party by its id and publishes no list."),
         (name = "definition-archetype", description = "ADL 1.4 / ADL 2 archetype + artefact provisioning, which the released Definition API does not cover (it provisions operational templates only). OUR OWN EXTENSION: no ITS-REST operation governs these routes."),
         (name = "admin-report", description = "The activity-report calls (contribution/version statistics per platform service). OUR OWN EXTENSION: the released Admin API is the two EHR deletes alone, so no ITS-REST operation governs these routes (same admin gate + RBAC Admin class)."),
         (name = "admin-archive", description = "Move selected EHRs / parties to archival storage, and restore them from it. OUR OWN EXTENSION: no ITS-REST operation governs these routes (same admin gate + RBAC Admin class)."),
@@ -571,9 +572,9 @@ const FAMILIES: &[(&str, &str, Members)] = &[
         Members::Tags(&["terminology"]),
     ),
     (
-        "FerroEHR: Party Relationships",
+        "FerroEHR: Parties and Relationships",
         "relationships",
-        Members::Tags(&["demographic-relationship"]),
+        Members::Tags(&["demographic-party", "demographic-relationship"]),
     ),
     (
         "FerroEHR: Messaging",

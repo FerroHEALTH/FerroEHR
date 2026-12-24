@@ -15,6 +15,29 @@ test('the party list', async ({ page }) => {
     await capture(page, 'parties');
 });
 
+test('three grants of three logins read as three', async ({ page }) => {
+    await page.goto('/parties');
+    await pick(page, 'Kind', 'Role');
+    const list = page.locator('#main');
+    await expect(list.getByRole('link', { name: 'Work with access scopes' })).toHaveCount(3);
+    await expect(list.getByRole('link', { name: 'Healthcare professional role' })).toHaveCount(3);
+    // A holder goes by its own name, and by its login when it has none.
+    for (const holder of ['ada', 'bram', 'Cleo Example'])
+        await expect(list.getByRole('link', { name: holder, exact: true })).toHaveCount(2);
+    await expect(list.getByText('hold_scopes')).toHaveCount(0);
+    await capture(page, 'parties-grants');
+});
+
+test('a person without a name says so and shows its login', async ({ page }) => {
+    await page.goto('/parties');
+    await pick(page, 'Kind', 'Person');
+    const list = page.locator('#main');
+    await expect(list.getByRole('link', { name: 'No name of its own' })).toHaveCount(2);
+    await expect(list.getByText('ada', { exact: true })).toBeVisible();
+    await expect(list.getByText('SYN-BIG-2210')).toHaveCount(0);
+    await capture(page, 'parties-persons');
+});
+
 test('a party search', async ({ page }) => {
     await page.goto('/parties');
     await page.getByRole('searchbox', { name: 'Search by name or identifier' }).fill('example');
