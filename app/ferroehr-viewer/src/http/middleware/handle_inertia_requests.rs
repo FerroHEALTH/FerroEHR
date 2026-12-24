@@ -147,9 +147,15 @@ impl inertia::Middleware for HandleInertiaRequests {
         async move {
             // NOTE: no specification governs this: our own design; only a page behind a live
             // session reads the CDR's state, so a page without one makes no call to the CDR.
-            let state = match signed {
-                Some(credential) => Some(CdrState::of(&cdr, &credential).await),
-                None => None,
+            let (state, reach) = match signed {
+                Some(credential) => {
+                    let (state, reach) = futures::join!(
+                        CdrState::of(&cdr, &credential),
+                        cdr.known_reach(&credential),
+                    );
+                    (Some(state), reach)
+                }
+                None => (None, None),
             };
             Ok(props! {
                 locale => locale,
@@ -164,6 +170,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 notice => notice,
                 requestId => request_id,
                 cdr => state,
+                reach => reach,
                 launchApps => launch,
                 justification => stated,
             })

@@ -42,6 +42,15 @@ const shell: ShellWords = {
         line: 'FerroEHR Viewer {version}, gemaakt door {manufacturer}',
         about: 'Over',
     },
+    reach: {
+        administrators: 'Dit leest de beheerder',
+        administratorsLine:
+            'Het CDR toont deze pagina alleen aan zijn beheerder. Dat is bij elk dossier zo en zegt niets over dit dossier.',
+        barred: 'Het toegangsbeleid laat uw rol dit niet schrijven: {templates}.',
+        noRecords: 'Dit account leest geen dossiers',
+        noRecordsLine:
+            'U bent aangemeld, maar uw rol geeft u hier niets te lezen. De viewer is voor wie met dossiers werkt. Vraag de beheerder van het CDR, of meld u af via het menu met uw naam.',
+    },
     sandbox: {
         title: 'Sandbox:',
         open: { one: '{count} productiewaarborg staat open.', other: '{count} productiewaarborgen staan open.' },

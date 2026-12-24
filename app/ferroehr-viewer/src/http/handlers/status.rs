@@ -12,7 +12,7 @@
 
 use axum::extract::Path;
 use http::StatusCode;
-use laravel::inertia::{self, Page, props};
+use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_base::v1_3::base_types::identification::generic_id::GenericId;
@@ -25,6 +25,7 @@ use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError};
 use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::http::middleware::readable_record::turned_from;
 use crate::views::composition::revisions;
 use crate::views::part::Part;
 use crate::views::status::{EhrFacts, Status};
@@ -87,13 +88,16 @@ pub async fn show(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
-) -> laravel::Result<Page> {
+) -> laravel::Result<Response> {
     let (head, status, history, ehr) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.ehr_status(&credential, ehr_id),
         cdr.ehr_status_history(&credential, ehr_id),
         cdr.ehr(&credential, ehr_id),
     );
+    if let Some(page) = turned_from(&cdr, &credential, ehr_id, &status).await? {
+        return Ok(page);
+    }
     let record = header(head)?;
     Ok(inertia::render(
         "Record/Status",
@@ -105,7 +109,8 @@ pub async fn show(
             revisions => Part::of("EHR status history", history, |history| revisions(&history)),
             now => jiff::Timestamp::now().to_string(),
         },
-    ))
+    )
+    .into_response())
 }
 
 /// The text of `value` with its surrounding white space removed, or `None`

@@ -92,6 +92,7 @@ export const access = {
     caption: 'The directives of this record',
     none: 'This record has no directives.',
     otherScheme: 'The settings follow the {scheme} scheme, which the viewer does not read.',
+    closed: 'The CDR shows the access settings of a record to its administrator, the person it is about and those the settings name. That is so on every record and says nothing of this one.',
     noSettings: 'This record has no access settings.',
     edit: 'Edit settings',
     editTitle: 'Commit new access settings',

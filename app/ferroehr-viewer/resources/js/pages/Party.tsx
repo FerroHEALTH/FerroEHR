@@ -38,6 +38,7 @@ import { useViewerMessages } from '@/lang';
 import { fill, initials } from '@/lib/format';
 import { useRecorded } from '@/lib/use-recorded';
 import { partyHref, revealIdentifier } from '@/lib/party';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { Part, PartyRow, Revision } from '@/types/view';
 
@@ -297,6 +298,7 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
     const t = useViewerMessages().party;
     const kinds = useViewerMessages().parties.kinds;
     const errors: Partial<Record<string, string>> = usePage().props.errors;
+    const { administrator } = useReach();
     const [moving, setMoving] = useState<'archive' | 'restore' | null>(null);
     const [rekeying, setRekeying] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -354,13 +356,15 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
                     </Link>
                 }
                 more={[
-                    ...(header.kind === 'PERSON'
+                    ...(administrator && header.kind === 'PERSON'
                         ? [{ id: 'rekey', label: t.rekey, onSelect: () => setRekeying(true) }]
                         : []),
-                    ...(ARCHIVED_KINDS.includes(header.kind)
+                    ...(administrator && ARCHIVED_KINDS.includes(header.kind)
                         ? [{ id: 'archive', label: t.archive, onSelect: () => setMoving('archive') }]
                         : []),
-                    { id: 'restore', label: t.restore, onSelect: () => setMoving('restore') },
+                    ...(administrator
+                        ? [{ id: 'restore', label: t.restore, onSelect: () => setMoving('restore') }]
+                        : []),
                 ]}
             >
                 <div className="flex flex-wrap items-center gap-2">

@@ -64,6 +64,10 @@ guarded_handler! {
 
 /// The answer.
 #[derive(Debug, serde::Serialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each member is one independent answer about the caller, not a state"
+)]
 struct Reach {
     /// The role and the scopes read clinical data.
     records: bool,

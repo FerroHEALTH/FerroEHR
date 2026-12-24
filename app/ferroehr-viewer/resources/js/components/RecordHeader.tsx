@@ -23,7 +23,8 @@ import { copyEhrId, recordHref, saveExtract } from '@/lib/ehr';
 import { fill, initials } from '@/lib/format';
 import { ageAt } from '@/lib/recorded';
 import { useRecorded } from '@/lib/use-recorded';
-import { recordTabs, type RecordView } from '@/lib/record-tabs';
+import { useReach } from '@/lib/reach';
+import { tabsFor, type RecordView } from '@/lib/record-tabs';
 import type { Failure, Part, PatientRow } from '@/types/view';
 
 /** The facts every page of a record leads with (`views::patients::Row`). */
@@ -101,6 +102,7 @@ export function RecordHeader({
 }>) {
     const messages = useViewerMessages();
     const t = messages.record;
+    const reach = useReach();
     const { errors, launchApps } = usePage().props as {
         errors?: Partial<Record<string, string>>;
         launchApps?: { name: string; clientId: string }[];
@@ -138,7 +140,7 @@ export function RecordHeader({
             <ReasonHolds ehrId={ehrId} />
             <PageTabs
                 label={t.views}
-                tabs={recordTabs.map((tab) => ({
+                tabs={tabsFor(reach, active).map((tab) => ({
                     title: tab.title(messages),
                     href: recordHref(ehrId, tab.view),
                     isActive: active === tab.key,
@@ -183,8 +185,12 @@ export function RecordHeader({
                         onSelect: () => router.post(recordHref(ehrId, 'launch'), { app: app.clientId }),
                     })),
                     { id: 'export', label: t.export, onSelect: save },
-                    { id: 'restore', label: t.restore, onSelect: () => setRestoring(true) },
-                    { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
+                    ...(reach.administrator
+                        ? [
+                              { id: 'restore', label: t.restore, onSelect: () => setRestoring(true) },
+                              { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
+                          ]
+                        : []),
                 ]}
             >
                 <div className="flex flex-wrap items-center gap-2">

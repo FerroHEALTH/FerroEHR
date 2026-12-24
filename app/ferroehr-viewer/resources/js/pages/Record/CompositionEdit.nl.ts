@@ -37,7 +37,7 @@ export const compositionEdit: typeof en.compositionEdit = {
     } as Record<string, string>,
     refusals: {
         '400': 'Het CDR kon de versie niet lezen.',
-        '403': 'Je account mag niet in dit dossier schrijven.',
+        '403': 'Het toegangsbeleid liet u dit niet schrijven. Het kan een soort document voor een rol dichthouden, of een dossier.',
         '409': 'Het CDR heeft een versie die met deze botst.',
         '422': 'Het template weigert de versie: controleer de velden ertegen.',
     } as Record<string, string>,

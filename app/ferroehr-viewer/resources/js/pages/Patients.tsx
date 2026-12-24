@@ -26,6 +26,7 @@ import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
 import { copyEhrId, recordHref } from '@/lib/ehr';
 import { revealSubject } from '@/lib/subject';
+import { useReach } from '@/lib/reach';
 import type { Part, PatientRow } from '@/types/view';
 
 /** A page of the list (`views::patients::Listing`). */
@@ -46,6 +47,7 @@ type Patients = { search: string; narrowing: Narrowing; listing: Part<Listing>; 
  */
 export default function PatientsPage({ patients }: Readonly<{ patients: Patients }>) {
     const t = useViewerMessages().patients;
+    const { administrator } = useReach();
     const { number, recent } = useFormat();
     const locale = useLocale();
     const { day } = useRecorded();
@@ -163,7 +165,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
             <div className="flex flex-col gap-6">
                 <PageHeader
                     title={t.title}
-                    description={t.line}
+                    description={administrator ? t.line : t.closedLine}
                     primary={
                         <Link href="/patients/new" className={buttonVariants()}>
                             <PlusIcon aria-hidden="true" />
@@ -189,14 +191,16 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                         value: term,
                         onChange: setTerm,
                         onSubmit: (value) => visit(value.trim()),
-                        placeholder: t.search,
+                        placeholder: administrator ? t.search : t.byId,
                     }}
                     filters={
-                        <>
-                            {facet('attention', t.status, t.needsAttention)}
-                            {facet('recent', t.lastCommit, t.lastTwoDays)}
-                            {facet('large', t.compositions, t.overHundred)}
-                        </>
+                        administrator ? (
+                            <>
+                                {facet('attention', t.status, t.needsAttention)}
+                                {facet('recent', t.lastCommit, t.lastTwoDays)}
+                                {facet('large', t.compositions, t.overHundred)}
+                            </>
+                        ) : undefined
                     }
                     optionalColumns={['born', 'sex', 'subject', 'ehr', 'compositions', 'lastCommit']}
                     hiddenColumns={[]}
@@ -209,6 +213,10 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                     empty={
                         listing.state === 'read' ? (
                             <p className="text-muted-foreground text-sm">{search === '' ? t.none : t.noMatch}</p>
+                        ) : !administrator ? (
+                            <p role={search === '' ? undefined : 'alert'} className="text-sm">
+                                {t.closed}
+                            </p>
                         ) : search !== '' && listing.failure.status === 400 ? (
                             <p role="alert" className="text-sm">
                                 {t.tooBroad}

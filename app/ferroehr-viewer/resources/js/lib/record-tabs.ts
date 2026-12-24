@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import type { Messages } from '@/lang/en';
+import type { Reach } from '@/lib/reach';
 
 /** One view of a record, drawn as a tab of its header. */
 type RecordTab = Readonly<{
@@ -11,6 +12,8 @@ type RecordTab = Readonly<{
     view?: string;
     /** The tab's name, from its page's own words. */
     title: (messages: Messages) => string;
+    /** Whom the CDR answers the view, where that rests on the role alone. */
+    open?: (reach: Reach) => boolean;
 }>;
 
 /**
@@ -19,11 +22,11 @@ type RecordTab = Readonly<{
  */
 const registry = {
     access: { order: 84, view: 'access', title: (m) => m.access.tab },
-    accessLog: { order: 90, view: 'access-log', title: (m) => m.accessLog.tab },
+    accessLog: { order: 90, view: 'access-log', title: (m) => m.accessLog.tab, open: (r) => r.accessLog },
     care: { order: 82, view: 'care', title: (m) => m.care.tab },
     compositions: { order: 20, view: 'compositions', title: (m) => m.compositions.tab },
     contributions: { order: 70, view: 'contributions', title: (m) => m.contributions.tab },
-    legalMarks: { order: 85, view: 'legal-marks', title: (m) => m.legalMarks.tab },
+    legalMarks: { order: 85, view: 'legal-marks', title: (m) => m.legalMarks.tab, open: (r) => r.administrator },
     directory: { order: 55, view: 'directory', title: (m) => m.directory.tab },
     medication: { order: 40, view: 'medication', title: (m) => m.medication.tab },
     problems: { order: 30, view: 'problems', title: (m) => m.problems.tab },
@@ -40,3 +43,8 @@ export type RecordView = keyof typeof registry;
 export const recordTabs: readonly (RecordTab & { key: RecordView })[] = (Object.keys(registry) as RecordView[])
     .map((key) => ({ key, ...registry[key] }))
     .sort((a, b) => a.order - b.order);
+
+/** The tabs a user of `reach` is offered; the one they are on stays. */
+export function tabsFor(reach: Reach, active: RecordView) {
+    return recordTabs.filter((tab) => tab.key === active || (tab.open?.(reach) ?? true));
+}

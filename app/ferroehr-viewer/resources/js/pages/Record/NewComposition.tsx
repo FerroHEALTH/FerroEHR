@@ -22,6 +22,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
 
 import { EventFields } from '@/components/EventFields';
+import { BarredTemplates } from '@/components/BarredTemplates';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
@@ -30,6 +31,7 @@ import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { instant, localMinute } from '@/lib/minute';
 import { postedValues, startingValues, type Values } from '@/lib/form';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow, TemplateForm } from '@/types/view';
 
@@ -51,7 +53,8 @@ function TemplatePicker({
     template,
 }: Readonly<{ ehrId: string; templates: string[]; template: string | null }>) {
     const t = useViewerMessages().newComposition;
-    const items = templates.map((id) => ({ value: id, label: id }));
+    const { barredTemplates } = useReach();
+    const items = templates.filter((id) => !barredTemplates.includes(id)).map((id) => ({ value: id, label: id }));
     return (
         <Field>
             <FieldLabel htmlFor="template">{t.template}</FieldLabel>
@@ -74,6 +77,7 @@ function TemplatePicker({
                 </SelectContent>
             </Select>
             <FieldDescription>{t.templateLine}</FieldDescription>
+            <BarredTemplates of={templates} />
         </Field>
     );
 }
@@ -169,6 +173,7 @@ function Compose({
  */
 export default function NewComposition({ ehrId, record, templates, template, form, settings, now }: Readonly<Props>) {
     const t = useViewerMessages().newComposition;
+    const { barredTemplates } = useReach();
     const picker =
         templates.state === 'read' ? (
             <TemplatePicker ehrId={ehrId} templates={templates.value} template={template} />
@@ -186,7 +191,7 @@ export default function NewComposition({ ehrId, record, templates, template, for
                 >
                     ‹ {t.back}
                 </Link>
-                {form?.state === 'read' ? (
+                {form?.state === 'read' && !barredTemplates.includes(form.value.template) ? (
                     <Compose
                         key={form.value.template}
                         ehrId={ehrId}

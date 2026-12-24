@@ -40,6 +40,7 @@ import { fill } from '@/lib/format';
 import { keepPage, pageFor, see } from '@/lib/return';
 import { changeLanguage, isSignedIn, signOut } from '@/lib/session';
 import { generalShortcuts, goToKeys } from '@/lib/shortcuts';
+import { offered, useReach } from '@/lib/reach';
 import type { FrameCrumb } from '@/types/global';
 
 /** An Inertia visit for every link the shell draws. Prefetch stays off. */
@@ -285,7 +286,7 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
     const page = usePage();
     const { user, session, locale, site, preferences, notice, cdr, product: build } = page.props;
     const t = useViewerMessages();
-    const nav = useNav(page.url);
+    const nav = offered(useNav(page.url), useReach());
     useEffect(() => {
         const words = notice ? t.notices[notice] : undefined;
         if (words) toast(words);

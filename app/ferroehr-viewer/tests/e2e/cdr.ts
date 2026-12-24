@@ -10,7 +10,7 @@
 import { readdirSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 
-import { answered, json, type Answer, type Asked, type Filed, type Reply } from './answer.ts';
+import { answered, json, problem, type Answer, type Asked, type Filed, type Reply } from './answer.ts';
 
 /** Where the CDR listens; the viewer's `[cdr]` names the same root. */
 const BASE = 'http://127.0.0.1:18080';
@@ -35,7 +35,8 @@ for (const file of readdirSync(pages).filter((name) => name.endsWith('.cdr.ts'))
 /**
  * The CDR account a Basic request names, or none. Two invented accounts draw the overview's other
  * states: `synthetic-empty` reads a CDR that holds nothing, and `synthetic-refused` has every read
- * but the sign-in check refused.
+ * but the sign-in check refused. `synthetic-clinician` and `synthetic-visitor` are no administrator,
+ * and the latter reads no record.
  */
 function account(request: IncomingMessage): string | null {
     const header = request.headers.authorization ?? '';
@@ -80,11 +81,33 @@ async function asked(request: IncomingMessage, url: URL): Promise<Asked> {
     };
 }
 
+/** What the routes of an administrator answer everybody else, by the role alone. */
+const ADMINISTRATORS = /^(extensions\/v1\/admin\/|extensions\/v1\/ehr\/[^/]+\/access_log|extensions\/v1\/fhir\/)/;
+
+/** What a user who is no administrator is answered, or null for what everybody reads. */
+function reachedBy(records: boolean, one: Asked): Reply | null {
+    if (one.below === 'extensions/v1/access/reach') {
+        return json({
+            records,
+            administrator: false,
+            access_log: false,
+            parties: false,
+            definitions: false,
+            barred_templates: ['Example medication list.v1'],
+        });
+    }
+    if (records && !ADMINISTRATORS.test(one.below)) return null;
+    return problem({ status: 403, title: 'Forbidden', detail: 'the caller may not read this' });
+}
+
 /** What `who` is answered whatever it asks, or null for an account that reads the invented CDR. */
 function accountReply(who: string | null, one: Asked): Reply | null {
     // The sandbox band stands on every page of either account, and counts from this document.
     if (one.below === '/management/status') return null;
     if (`${one.method} ${one.below}` === SIGN_IN_CHECK) return null;
+    if (who === 'synthetic-clinician' || who === 'synthetic-visitor') {
+        return reachedBy(who === 'synthetic-clinician', one);
+    }
     if (who === 'synthetic-refused') return json({ message: 'the stub CDR refuses this account' }, 503);
     // An empty CDR holds no record; its status and its management surface answer as any other's.
     if (who !== 'synthetic-empty' || one.below === 'status' || one.below.startsWith('/')) return null;

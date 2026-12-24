@@ -33,6 +33,9 @@ export const patients = {
     revealRefused: 'The CDR did not reveal the subject id.',
     none: 'The CDR holds no EHR yet.',
     noMatch: 'No patient matches this search.',
+    byId: 'EHR id',
+    closedLine: 'Open a record by its EHR id. Every record you open is logged.',
+    closed: 'The CDR gives the list of patients and its search to an administrator alone. Enter an EHR id to open that record.',
     tooBroad: 'This search matches too many patients. Give more of the name or the date of birth.',
     count: { one: '{count} EHR', other: '{count} EHRs' },
 };

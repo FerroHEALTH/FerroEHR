@@ -7,15 +7,19 @@
 //! A search term travels only in a `POST` body, and the CDR writes every
 //! page, search and reveal to its access log under the user's own
 //! credential. No term, name or identifier reaches a log line here.
+//!
+//! The CDR answers the list to administrators alone. For anybody else an EHR
+//! id searched for opens that record, and nothing else is searched.
 
 use axum::Json;
 use axum::extract::{Path, Query};
+use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::cdr::{Cdr, Failure};
+use crate::cdr::{Cdr, Credential, Failure, FailureKind};
 use crate::views::part::Part;
 use crate::views::patients::{Listing, Narrowing, Patients, Window};
 use crate::views::user::Signed;
@@ -85,6 +89,9 @@ pub async fn index(
     Query(query): Query<PageQuery>,
 ) -> Page {
     let window = Window::new(query.page, query.size);
+    if closed(&cdr, &credential).await {
+        return unlisted(String::new());
+    }
     let read = cdr.patients(&credential, &window.query("")).await;
     render(String::new(), Narrowing::default(), window, read)
 }
@@ -94,9 +101,17 @@ pub async fn search(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
     Valid(input): Valid<SearchInput>,
-) -> Page {
+) -> Response {
     let window = Window::new(input.page, input.size);
     let term = input.q.unwrap_or_default().trim().to_owned();
+    if closed(&cdr, &credential).await {
+        // The record's own address asks the CDR, and answers an unknown record and one that reads
+        // as absent alike.
+        if let Ok(ehr_id) = Uuid::parse_str(&term) {
+            return Redirect::to(format!("/patients/{ehr_id}")).into_response();
+        }
+        return unlisted(term).into_response();
+    }
     let narrowing = Narrowing {
         attention: input.attention.unwrap_or(false),
         recent: input.recent.unwrap_or(false),
@@ -104,7 +119,7 @@ pub async fn search(
     };
     let query = narrowing.apply(window.query(&term), jiff::Timestamp::now());
     let read = cdr.patients(&credential, &query).await;
-    render(term, narrowing, window, read)
+    render(term, narrowing, window, read).into_response()
 }
 
 /// `POST /patients/{ehr_id}/subject`: the whole subject id of one EHR, read
@@ -128,6 +143,31 @@ pub async fn reveal(
             }
         }
     })
+}
+
+/// Whether the CDR keeps the patient list from the user, as it does from
+/// everybody but an administrator; `false` when it does not say.
+async fn closed(cdr: &Cdr, credential: &Credential) -> bool {
+    cdr.known_reach(credential)
+        .await
+        .is_some_and(|reach| !reach.administrator)
+}
+
+/// The page for a user the list is closed to, who typed `term`: the CDR is
+/// not asked for a list it refuses them.
+fn unlisted(term: String) -> Page {
+    let patients = Patients {
+        search: term,
+        narrowing: Narrowing::default(),
+        listing: Part::Failed {
+            failure: Failure {
+                kind: FailureKind::Forbidden,
+                status: Some(StatusCode::FORBIDDEN.as_u16()),
+            },
+        },
+        now: jiff::Timestamp::now().to_string(),
+    };
+    inertia::render("Patients", props! { patients => patients })
 }
 
 /// The page of `read` for `term` and `narrowing` in `window`.

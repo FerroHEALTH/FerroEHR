@@ -35,6 +35,9 @@ export const patients: typeof en.patients = {
     revealRefused: 'Het CDR gaf het subject-id niet vrij.',
     none: 'Het CDR bevat nog geen EHR.',
     noMatch: 'Geen patiënt past bij deze zoekopdracht.',
+    byId: 'EHR-id',
+    closedLine: 'Open een dossier met zijn EHR-id. Elk dossier dat u opent wordt vastgelegd.',
+    closed: 'Het CDR geeft de lijst van patiënten en het zoeken erin alleen aan een beheerder. Vul een EHR-id in om dat dossier te openen.',
     tooBroad: 'Deze zoekopdracht vindt te veel patiënten. Geef meer van de naam of de geboortedatum.',
     count: { one: '{count} EHR', other: '{count} EHR’s' },
 };

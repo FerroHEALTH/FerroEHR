@@ -38,6 +38,10 @@ own credential, so it needs the CDR's admin API (`api.admin`) and, with
 reveal to its access log, with each EHR listed and each `PERSON` shown; see
 [the patient list](../operations-admin-apis.md#the-patient-list).
 
+Without that role you see no list. Enter an EHR id in the search box to open
+its record; an id the CDR does not know, and one it does not show you, answer
+alike.
+
 ![The patient list: each EHR with its patient, date of birth, sex, masked subject, EHR id, compositions, last commit and status](img/patients.png)
 
 [The same page in the dark theme](img/patients-dark.png)
@@ -146,8 +150,9 @@ Before a page of a record is drawn, the viewer asks the CDR for its status
 read the record or because its processing is restricted (GDPR Art. 18), the
 page says so with the refusal's code and shows no part of the record: a
 refused record is never drawn as an empty one. **Status**, **Care**,
-**Access**, **Legal marks** and **Access log** show no recorded content and
-draw a refusal of their own.
+**Access**, **Legal marks** and **Access log** show no recorded content, so an
+administrator opens them on a record they may not read. For any other user,
+**Status** and **Care** of a refused record show the same page as the rest.
 
 Each list is read by AQL that names the EHR in the `openehr-ehr-id` header
 (ITS-REST 1.1.0 Query API), so a record that is not queryable shows its
@@ -261,7 +266,9 @@ templates and the viewer builds the form from its operational template
 per item of the composition, with the item's archetype beside its name, and
 one field per element the template gives a value. A field is named as the
 template names it, with its unit, the range the template allows and its
-coded list. Fields the template marks as required say so.
+coded list. Fields the template marks as required say so. A template that the
+access policy keeps your role from writing is not in the list, and the form
+names it.
 
 An element that may hold one of several kinds of value has a field for each
 kind, with the kind behind its name. It holds one of them: while one field has a
@@ -279,7 +286,7 @@ new composition. The viewer refuses a value of the wrong kind, a value outside
 a coded list and a field the template does not have before the CDR is asked,
 and writes no composition at a site without a territory. A refusal from the
 CDR keeps your input and shows its status: `400` for a document it cannot
-read, `403` for an account that may not write to the record, `409` for a
+read, `403` for a write the access policy does not let you make, `409` for a
 conflict and `422` for a composition the template refuses.
 
 ![The new composition form, built from the vital signs template](img/composition-new.png)

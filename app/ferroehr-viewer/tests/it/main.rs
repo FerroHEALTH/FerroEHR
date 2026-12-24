@@ -94,6 +94,7 @@ mod privacy;
 mod provider;
 #[cfg(test)]
 mod purpose;
+mod reach;
 #[cfg(test)]
 mod record;
 #[cfg(test)]

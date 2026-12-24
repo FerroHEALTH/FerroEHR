@@ -11,6 +11,7 @@ import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import { buildHref, templateHref } from '@/lib/template';
+import { useReach } from '@/lib/reach';
 import type { Part, TemplateRow } from '@/types/view';
 
 /** What every tab of a template shows above it: its facts, its files, its deletion and the tabs. */
@@ -21,6 +22,7 @@ export function TemplateHeader({
 }: Readonly<{ id: string; header: Part<TemplateRow>; tab: 'tree' | 'web' | 'source' | 'compositions' }>) {
     const t = useViewerMessages().template;
     const { number, date } = useFormat();
+    const { administrator } = useReach();
     const [deleting, setDeleting] = useState(false);
     const [processing, setProcessing] = useState(false);
     const { errors } = usePage().props;
@@ -79,12 +81,16 @@ export function TemplateHeader({
                                   icon: <FileJsonIcon aria-hidden="true" />,
                                   onSelect: () => window.location.assign(templateHref(id, 'example')),
                               },
-                              {
-                                  id: 'delete',
-                                  label: t.delete,
-                                  destructive: true,
-                                  onSelect: () => setDeleting(true),
-                              },
+                              ...(administrator
+                                  ? [
+                                        {
+                                            id: 'delete',
+                                            label: t.delete,
+                                            destructive: true,
+                                            onSelect: () => setDeleting(true),
+                                        },
+                                    ]
+                                  : []),
                           ]
                         : undefined
                 }
