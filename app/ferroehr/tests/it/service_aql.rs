@@ -910,7 +910,6 @@ async fn all_versions_includes_a_branch_row() {
             branch_version: 1,
             preceding_version_uid: None,
             other_input_version_uids: None,
-            committed_at: Some("2026-01-01T00:00:00Z"),
             lifecycle_state: "532",
             contribution_id,
             commit_audit_id,

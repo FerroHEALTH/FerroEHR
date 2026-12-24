@@ -101,7 +101,8 @@ pub struct VersionRecord {
     /// Merge provenance (`None` when not a merge).
     pub other_input_version_uids: Option<Value>,
     /// The stored commit instant; validity is derived from it, so no upper
-    /// bound is dumped.
+    /// bound is dumped. A load takes the time of the version's audit in its
+    /// place.
     pub committed_at: Option<String>,
     /// The lifecycle-state code.
     pub lifecycle_state: String,
