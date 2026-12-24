@@ -74,8 +74,24 @@ function refused(document: unknown): boolean {
     return typeof document === 'object' && document !== null && Object.values(document).some(refused);
 }
 
+/** The invented professional the CDR knows the signed-in user as, under another name than the token has. */
+const caller = {
+    party: {
+        _type: 'PARTY_IDENTIFIED',
+        external_ref: {
+            _type: 'PARTY_REF',
+            namespace: 'demographic',
+            type: 'PERSON',
+            id: { _type: 'HIER_OBJECT_ID', value: '3c9e7a10-5d42-4b8f-9f6a-1e2d3c4b5a69' },
+        },
+        name: 'Dr. Synthetic Clinician-Example van den Voorbeeldenberg',
+        identifiers: [{ _type: 'DV_IDENTIFIER', issuer: 'https://login.example', id: 'user-1', type: 'oauth2' }],
+    },
+};
+
 /** A composition, in the formats and versions its page reads, and the ones the form commits. */
 export const answers: Answer[] = [
+    get('extensions/v1/access/caller', json(caller)),
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/composition\/[^/]+/, ({ accept }) => {
         const document = documents.get(accept);
         return { status: document ? 200 : 406, type: accept, body: document ?? '' };

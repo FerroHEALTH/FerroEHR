@@ -45,7 +45,8 @@ use crate::views::edited::keys::{
 use crate::views::edited::places::Places;
 use crate::views::form::kinds::{below, taken};
 use crate::views::form::number::{all_read, all_shown};
-use crate::views::form::{Field, Form, Refusal, Unwritten, given, text_of};
+use crate::views::form::refusal::{Refusal, Unwritten};
+use crate::views::form::{Field, Form, given, text_of};
 
 /// Why a composition does not open in the form of its template.
 #[derive(Debug, thiserror::Error)]

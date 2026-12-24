@@ -16,6 +16,7 @@ mod event;
 pub(crate) mod kinds;
 mod moment;
 pub(crate) mod number;
+pub mod refusal;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,6 +31,7 @@ use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::preferences::Locale;
 use crate::views::form::duration::{duration_components, duration_text};
 use crate::views::form::kinds::{Shared, taken};
+use crate::views::form::refusal::{Refusal, Unwritten};
 
 /// The numeric bounds a value keeps to, either end open.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -296,91 +298,15 @@ pub struct Group {
 pub struct Form {
     /// The template's id.
     pub template: String,
+    /// The first segment of its FLAT keys.
+    #[serde(skip)]
+    pub root: String,
     /// The template's language, which the composition is written in.
     pub language: String,
     /// The codes of the care settings a composition of the template may name.
     pub settings: Vec<&'static str>,
     /// The groups of fields, in the template's order.
     pub groups: Vec<Group>,
-}
-
-/// Why a posted value is no value of its input.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A value outside the input's coded list.
-    #[error("not a value of the list")]
-    Choice,
-    /// A boolean input's value other than `true` or `false`.
-    #[error("not a boolean")]
-    Boolean,
-    /// A whole-number input's value that is no whole number.
-    #[error("not a whole number")]
-    Integer,
-    /// A decimal input's value that is no finite number.
-    #[error("not a number")]
-    Decimal,
-    /// A text that is no ISO 8601 date.
-    #[error("not a date")]
-    Date,
-    /// A text that is no ISO 8601 time of a day.
-    #[error("not a time")]
-    Time,
-    /// A text that is no ISO 8601 date with its time.
-    #[error("not a date and time")]
-    DateTime,
-    /// A value for an element that holds one of another kind.
-    #[error("the element holds a value of another kind")]
-    Taken,
-    /// No value for a field the template or the reference model asks one of.
-    #[error("a value is required")]
-    Required,
-    /// A value the form has no way to write, or one for a field whose stored
-    /// value it cannot carry.
-    #[error("the form does not write this value")]
-    Locked,
-}
-
-impl Refusal {
-    /// The code the form names the refusal by.
-    #[must_use]
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Choice => "choice",
-            Self::Boolean => "boolean",
-            Self::Integer => "integer",
-            Self::Decimal => "decimal",
-            Self::Date => "date",
-            Self::Time => "time",
-            Self::DateTime => "dateTime",
-            Self::Locked => "locked",
-            Self::Required => "required",
-            Self::Taken => "taken",
-        }
-    }
-}
-
-/// What a posted form holds that gives no FLAT document.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Unwritten {
-    /// A key that is no input of the form.
-    Unknown,
-    /// The value of the input `key` is refused.
-    Value {
-        /// The input's FLAT key.
-        key: String,
-        /// Why.
-        refusal: Refusal,
-    },
-}
-
-impl Unwritten {
-    /// The refusal of `field` whole, drawn at its first input.
-    pub(crate) fn whole(field: &Field, refusal: Refusal) -> Self {
-        Self::Value {
-            key: field.first_key().to_owned(),
-            refusal,
-        }
-    }
 }
 
 /// The text the form shows of a FLAT value.
@@ -668,6 +594,7 @@ impl Form {
         }
         let mut form = Self {
             template: wt.template_id.clone(),
+            root: root.id.clone(),
             language: wt.default_language.clone(),
             settings: event::settings(wt),
             groups,
@@ -736,8 +663,9 @@ impl Form {
 mod tests {
     use openehr_sdt::flat::webtemplate::model::{WebTemplateInput, WebTemplateInputType};
 
-    use super::{Input, Refusal};
+    use super::Input;
     use crate::cdr::compose::FlatValue;
+    use crate::views::form::refusal::Refusal;
 
     fn input(kind: WebTemplateInputType) -> Input {
         Input::of("t/x", &WebTemplateInput::new(kind, Some("magnitude")))

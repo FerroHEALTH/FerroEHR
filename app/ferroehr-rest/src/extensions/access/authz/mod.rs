@@ -127,12 +127,15 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
 
 /// Extension routes that are [`OperationClass::Authenticated`]: any caller the
 /// authentication layer admitted reads them, a bound person and a roleless
-/// principal included, because they disclose no personal data.
+/// principal included, because they disclose no personal data but the
+/// caller's own.
 ///
 /// The accepted purposes of use are what a caller must declare to reach any
-/// record (#6105). Our own design: no openEHR spec governs role semantics.
+/// record (#6105), and the caller route tells a caller which party they are
+/// (#8238). Our own design: no openEHR spec governs role semantics.
 /// Matched by method + path SUFFIX so the configured base path is irrelevant.
-const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] = &[("GET", "/access/purposes")];
+const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] =
+    &[("GET", "/access/caller"), ("GET", "/access/purposes")];
 
 /// Extension routes that are [`OperationClass::Admin`] despite not sitting under
 /// `/admin/` — the destructive half of the shared-definition surface.
@@ -344,6 +347,15 @@ mod tests {
             g.class_for(&Method::POST, Some(purposes)),
             OperationClass::Clinical
         );
+    }
+
+    #[test]
+    fn who_they_are_is_read_by_any_authenticated_caller() {
+        let g = gate();
+        let caller = "/ferroehr/rest/extensions/v1/access/caller";
+        let class = g.class_for(&Method::GET, Some(caller));
+        assert_eq!(class, OperationClass::Authenticated);
+        assert_eq!(g.decide(class, &[]), RbacDecision::Allow);
     }
 
     #[test]

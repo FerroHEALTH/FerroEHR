@@ -580,10 +580,12 @@ const HANDLER_ADMIN_READ: &[(&str, &str)] = &[
 ];
 
 /// The reads any authenticated caller makes, a roleless one included: the
-/// accepted purposes of use, which name no personal data (#6105). Our own
-/// design, spelled at the full extension path.
-const AUTHENTICATED_READ: &[(&str, &str)] =
-    &[("GET", "/ferroehr/rest/extensions/v1/access/purposes")];
+/// accepted purposes of use, which name no personal data (#6105), and who the
+/// caller is (#8238). Our own design, spelled at the full extension path.
+const AUTHENTICATED_READ: &[(&str, &str)] = &[
+    ("GET", "/ferroehr/rest/extensions/v1/access/caller"),
+    ("GET", "/ferroehr/rest/extensions/v1/access/purposes"),
+];
 
 /// The declared classification of every mounted route, keyed by
 /// `(method, absolute path)`.

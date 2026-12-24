@@ -38,6 +38,7 @@ test('the new composition form', async ({ page }) => {
     await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
     await expect(page.getByText('OBSERVATION.body_temperature.v2')).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Setting' })).toContainText('Pick a setting');
+    await expect(page.getByText('Dr. Synthetic Clinician-Example van den Voorbeeldenberg')).toBeVisible();
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
     await capture(page, 'composition-new');
 });

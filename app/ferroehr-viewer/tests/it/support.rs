@@ -62,6 +62,9 @@ struct Query<'a> {
     q: &'a str,
 }
 
+/// The CDR's route for who the signed-in user is to it.
+pub(crate) const CALLER: &str = "/ferroehr/rest/extensions/v1/access/caller";
+
 /// `[sign_in]` with the account form when `basic` says so, and no demo
 /// account.
 fn form(basic: bool) -> SignInSection {
@@ -396,6 +399,13 @@ impl Viewer {
     /// Mounts the reads of the record of the invented EHR: its row of the
     /// patient list and each summary query.
     pub(crate) async fn serve_record(&self) -> Result<(), Box<dyn Error>> {
+        Mock::given(method("GET"))
+            .and(path(CALLER))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_raw(r#"{"party":null}"#, "application/json"),
+            )
+            .mount(&self.cdr)
+            .await;
         Mock::given(method("POST"))
             .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
             .respond_with(

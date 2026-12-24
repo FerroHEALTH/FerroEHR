@@ -292,9 +292,12 @@ services:
       FERROEHR_VIEWER__OIDC__KID: ferroehr-viewer
       FERROEHR_VIEWER__OIDC__REDIRECT_URI: http://localhost:3000/auth/callback
       FERROEHR_VIEWER__OIDC__SCOPES__0: openid
-      FERROEHR_VIEWER__OIDC__SCOPES__1: user/composition-*.rs
+      # Its forms commit new compositions and new versions, and delete none.
+      FERROEHR_VIEWER__OIDC__SCOPES__1: user/composition-*.crus
       FERROEHR_VIEWER__OIDC__SCOPES__2: user/aql-*.rs
       FERROEHR_VIEWER__OIDC__SCOPES__3: user/template-*.r
+      # Every composition the viewer writes names the country of the site.
+      FERROEHR_VIEWER__SITE__TERRITORY: NL
       # The record launches the example app through FerroSMART's EHR launch
       # API under the viewer's client, whose registration lists system/launch.c.
       FERROEHR_VIEWER__LAUNCH__RESOURCE: http://localhost:8080/ferroehr/rest/openehr/v1

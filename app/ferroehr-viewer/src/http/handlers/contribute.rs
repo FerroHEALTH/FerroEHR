@@ -25,10 +25,12 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_its::rest::generated::ehr::Versionable;
+use openehr_rm::v1_2::common::generic::party_identified::PartyIdentifiedData;
 use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::cdr::caller::composer;
 use crate::cdr::composition::VersionUid;
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::contribute::{Audit, Change, Committer, Provider, composition};
@@ -60,6 +62,9 @@ pub fn routes(route: &mut Router) {
 
 /// The compositions the page offers a new version of, newest first.
 const OFFERED: u16 = 50;
+
+/// The kind of a change that stages a new composition.
+const CREATION: &str = "creation";
 
 /// The most changes one contribution stages.
 const MOST: usize = 20;
@@ -307,7 +312,8 @@ struct Desk<'a> {
     credential: &'a Credential,
     ehr_id: Uuid,
     site: &'a Site,
-    user: Option<User>,
+    /// The composer of a new composition, `None` when nobody is known.
+    composer: Option<PartyIdentifiedData>,
     now: jiff::Timestamp,
     /// The language the numbers are typed in.
     locale: Locale,
@@ -322,7 +328,7 @@ impl Desk<'_> {
     /// refused or failed.
     async fn change(&self, staged: Staged) -> Result<Change, Unstaged> {
         match staged.kind.as_str() {
-            "creation" => self.creation(staged).await,
+            CREATION => self.creation(staged).await,
             "version" => self.version(staged).await,
             "status" => self.status(staged).await,
             _ => Err(field("kind", "kind")),
@@ -340,7 +346,7 @@ impl Desk<'_> {
             start: &staged.start,
             setting: &staged.setting,
         };
-        let context = context(self.site, self.user.as_ref(), &form, event)?;
+        let context = context(self.site, self.composer.as_ref(), &form, event)?;
         let document = form
             .document(&staged.values, context, self.locale)
             .map_err(Refused::from)?;
@@ -456,12 +462,20 @@ pub async fn commit(
     let Some(committer) = committer(&held, &provider) else {
         invalid!(committer => "none");
     };
+    // Only a new composition names its composer; a new version keeps the one it has.
+    let known = if input.changes.iter().any(|staged| staged.kind == CREATION) {
+        cdr.caller(&credential)
+            .await
+            .or_else(|error| failed(&error))?
+    } else {
+        None
+    };
     let desk = Desk {
         cdr: &cdr,
         credential: &credential,
         ehr_id,
         site: &site,
-        user: User::of(&held),
+        composer: composer(known, User::of(&held).as_ref()),
         now: jiff::Timestamp::now(),
         locale,
     };

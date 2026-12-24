@@ -25,7 +25,7 @@ use wiremock::matchers::{header, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::amend::{corrected, stored, untouched, version_in};
-use crate::compose::{TEMPERATURE, UNIT, vital_signs};
+use crate::compose::{TEMPERATURE, UNIT, serve_person, vital_signs};
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
 /// The invented EHR.
@@ -513,6 +513,34 @@ async fn a_required_value_is_not_cleared_in_a_contribution() {
         .await
         .assert_invalid_messages(&[(&format!("changes.0.values.{TEMPERATURE}"), "required")]);
     assert!(committed(&viewer).await.is_empty(), "nothing is committed");
+}
+
+/// What the CDR answers of the signed-in user.
+#[derive(serde::Deserialize)]
+struct Known {
+    party: PartyProxy,
+}
+
+/// A new composition of a contribution names its composer as one committed
+/// alone does, with the `PERSON` the CDR knows.
+#[tokio::test]
+async fn a_contributions_new_composition_is_composed_by_the_person() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer).await;
+    serve_person(&viewer).await;
+    commits_answer(&viewer, 201).await;
+    commit(&viewer, &session, &posted(vec![creation("37.5")]))
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/contributions"));
+    let sent = committed(&viewer).await;
+    let version = sent.first().and_then(|sent| sent.versions.first());
+    let Some(Versionable::Composition(created)) = version.and_then(|version| version.data.as_ref())
+    else {
+        panic!("a composition");
+    };
+    let known: Known = serde_json::from_str(crate::compose::PERSON).expect("a party");
+    assert_eq!(*created.composer, known.party);
 }
 
 /// ITS-REST 1.1.0 `UPDATE_VERSION.lifecycle_state`: each version of a

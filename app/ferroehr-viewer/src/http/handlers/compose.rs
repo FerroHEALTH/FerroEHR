@@ -8,8 +8,8 @@
 //! The form is built on the server from the template's operational
 //! template, and the post is checked against the same form, so the browser
 //! names no FLAT key the template does not have. The composer, the facility,
-//! the language and the territory come from the signed-in user, the site and
-//! the template, never from the post. A refusal from the CDR comes back to
+//! the language and the territory come from the person the CDR knows the
+//! signed-in user as, the site and the template, never from the post. A refusal from the CDR comes back to
 //! the form as the `cdr` error with its status, and the form keeps its
 //! input. No value of the form reaches a log line.
 //!
@@ -30,12 +30,14 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
+use openehr_rm::v1_2::common::generic::party_identified::PartyIdentifiedData;
 use openehr_rm::v1_2::composition::composition::Composition;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_term::codes::{AuditChangeType, Setting, VersionLifecycleState};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::cdr::caller::{composer, composer_keys};
 use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::cdr::composition::VersionUid;
 use crate::cdr::dashboard::Adl;
@@ -49,7 +51,8 @@ use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::preferences::Locale;
 use crate::views::composition::text;
 use crate::views::edited::{EditedComposition, Unsaved};
-use crate::views::form::{Form, Unwritten};
+use crate::views::form::Form;
+use crate::views::form::refusal::Unwritten;
 use crate::views::part::Part;
 use crate::views::user::{Signed, User};
 
@@ -103,6 +106,7 @@ impl std::fmt::Debug for NewCompositionInput {
 pub async fn new(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
+    Extension(held): Extension<Held>,
     Path(ehr_id): Path<Uuid>,
     Query(query): Query<TemplateQuery>,
 ) -> laravel::Result<Page> {
@@ -110,8 +114,9 @@ pub async fn new(
         .template
         .map(|template| template.trim().to_owned())
         .filter(|template| !template.is_empty());
-    let (head, templates, form) = futures::join!(
+    let (head, caller, templates, form) = futures::join!(
         cdr.record(&credential, ehr_id),
+        cdr.caller(&credential),
         cdr.templates(&credential, Adl::Adl14),
         async {
             match &template {
@@ -130,6 +135,9 @@ pub async fn new(
                 list.into_iter().map(|template| template.template_id).collect::<Vec<_>>()
             }),
             template => template,
+            composer => Part::of("caller", caller, |known| {
+                composer(known, User::of(&held).as_ref()).and_then(|composer| composer.name)
+            }),
             form => form.map(|form| Part::of("template", form, |wt| Form::blank(&wt))),
             now => jiff::Timestamp::now().to_string(),
         },
@@ -177,12 +185,11 @@ pub(super) struct Event<'a> {
 /// (Simplified Formats `master06`, "Context Information").
 ///
 /// # Errors
-/// Refuses `territory` when the site names none, `composer` when the user
-/// has no name, `setting` for none or for one the form does not offer, and
+/// Refuses `territory` when the site names none, `composer` for none, `setting` for none or for one the form does not offer, and
 /// `start` for a start that is no instant.
 pub(super) fn context(
     site: &Site,
-    user: Option<&User>,
+    composer: Option<&PartyIdentifiedData>,
     form: &Form,
     event: Event<'_>,
 ) -> Result<FlatDocument, Refused> {
@@ -190,9 +197,7 @@ pub(super) fn context(
         .territory
         .clone()
         .ok_or_else(|| Refused::new("territory", "none"))?;
-    let composer = user
-        .and_then(|user| user.name.clone())
-        .ok_or_else(|| Refused::new("composer", "none"))?;
+    let composer = composer.ok_or_else(|| Refused::new("composer", "none"))?;
     let setting =
         Setting::from_code(event.setting).filter(|setting| form.settings.contains(&setting.code()));
     let setting = setting.ok_or_else(|| Refused::new("setting", "setting"))?;
@@ -207,13 +212,13 @@ pub(super) fn context(
             FlatValue::Text(form.language.clone()),
         ),
         (String::from("ctx/territory"), FlatValue::Text(territory)),
-        (String::from("ctx/composer_name"), FlatValue::Text(composer)),
         (
             String::from("ctx/setting"),
             FlatValue::Text(setting.code().to_owned()),
         ),
         (String::from("ctx/time"), FlatValue::Text(start.to_string())),
     ]);
+    context.extend(composer_keys(&form.root, composer));
     if !site.organisation.is_empty() {
         context.insert(
             String::from("ctx/health_care_facility|name"),
@@ -251,15 +256,19 @@ pub async fn create(
 ) -> laravel::Result<Redirect> {
     const CREATE: &str = "commit a composition";
     let template = input.template.trim();
-    let form = match cdr.web_template(&credential, template).await {
-        Ok(wt) => Form::blank(&wt),
+    let read = futures::try_join!(
+        cdr.web_template(&credential, template),
+        cdr.caller(&credential),
+    );
+    let (form, composer) = match read {
+        Ok((wt, known)) => (Form::blank(&wt), composer(known, User::of(&held).as_ref())),
         Err(error) => return refused(CREATE, &error),
     };
     let event = Event {
         start: &input.start,
         setting: &input.setting,
     };
-    let document = context(&site, User::of(&held).as_ref(), &form, event)
+    let document = context(&site, composer.as_ref(), &form, event)
         .and_then(|context| Ok(form.document(&input.values, context, locale)?))
         .or_else(Refused::raise)?;
     match cdr

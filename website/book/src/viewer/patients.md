@@ -238,7 +238,7 @@ kind, with the kind behind its name. It holds one of them: while one field has a
 value the others take none. Clear it to fill another. This holds for the edit of
 a composition too.
 
-The context block names the composer (you), the facility (`site.organisation`)
+The context block names the composer (you, by the name the CDR knows you by), the facility (`site.organisation`)
 and the language (the template's). **Start time** defaults to now.
 **Setting** starts empty, so pick where the care took place; it is filled in only
 when the template allows a single setting. **Commit composition** sends the form as a FLAT

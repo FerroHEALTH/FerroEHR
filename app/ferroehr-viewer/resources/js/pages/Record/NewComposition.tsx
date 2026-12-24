@@ -39,6 +39,8 @@ type Props = {
     record: Part<PatientRow>;
     templates: Part<string[]>;
     template: string | null;
+    /** The name of the person the CDR records as the composer, `null` when it is not known. */
+    composer: Part<string | null>;
     form: Part<TemplateForm> | null;
     now: string;
 };
@@ -81,17 +83,19 @@ function TemplatePicker({
 function Compose({
     ehrId,
     form: templateForm,
+    composer,
     now,
     picker,
 }: Readonly<{
     ehrId: string;
     form: TemplateForm;
+    composer: Props['composer'];
     now: string;
     picker: ReactNode;
 }>) {
     const t = useViewerMessages().newComposition;
     const locale = useLocale();
-    const { user, site } = usePage().props;
+    const { site } = usePage().props;
     const form = useForm({
         template: templateForm.template,
         start: localMinute(now),
@@ -135,7 +139,16 @@ function Compose({
                 <CardContent className="flex flex-col gap-4">
                     <DefinitionList
                         items={[
-                            { id: 'composer', label: t.composer, value: user?.name ?? t.unknown },
+                            {
+                                id: 'composer',
+                                label: t.composer,
+                                value:
+                                    composer.state === 'read' ? (
+                                        (composer.value ?? t.unknown)
+                                    ) : (
+                                        <FailureNote failure={composer.failure} />
+                                    ),
+                            },
                             { id: 'facility', label: t.facility, value: site.organisation || t.unknown },
                             { id: 'language', label: t.language, value: language ?? templateForm.language },
                         ]}
@@ -164,7 +177,7 @@ function Compose({
  * A new composition of a record: a template is picked, the form it builds is filled, and the commit
  * posts it to the CDR as a FLAT document of that template. A refusal is drawn beside the kept input.
  */
-export default function NewComposition({ ehrId, record, templates, template, form, now }: Readonly<Props>) {
+export default function NewComposition({ ehrId, record, templates, template, composer, form, now }: Readonly<Props>) {
     const t = useViewerMessages().newComposition;
     const picker =
         templates.state === 'read' ? (
@@ -184,7 +197,14 @@ export default function NewComposition({ ehrId, record, templates, template, for
                     ‹ {t.back}
                 </Link>
                 {form?.state === 'read' ? (
-                    <Compose key={form.value.template} ehrId={ehrId} form={form.value} now={now} picker={picker} />
+                    <Compose
+                        key={form.value.template}
+                        ehrId={ehrId}
+                        form={form.value}
+                        composer={composer}
+                        now={now}
+                        picker={picker}
+                    />
                 ) : (
                     <div className="flex max-w-3xl flex-col gap-4">
                         <h2 className="text-xl font-semibold">{t.title}</h2>

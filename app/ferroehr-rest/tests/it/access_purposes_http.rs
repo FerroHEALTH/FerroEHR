@@ -85,6 +85,23 @@ async fn a_caller_with_no_role_reads_the_accepted_purposes() {
     }
 }
 
+/// `GET {extensions}/access/caller` (#8238) of a caller the server knows by
+/// their login alone.
+#[tokio::test]
+async fn a_caller_with_no_person_is_no_party() {
+    let (_db, app) = app().await;
+    for user in ["nobody", "clinician"] {
+        let request = Request::get(format!("{EXT}/access/caller"))
+            .header(header::AUTHORIZATION, basic(user))
+            .body(Body::empty())
+            .unwrap();
+        let (status, body) = common::send_body(&app, request).await;
+        assert_eq!(status, StatusCode::OK, "{user}: {body}");
+        let read: Value = serde_json::from_str(&body).expect("a JSON body");
+        assert_eq!(read, json!({ "party": null }), "{user}");
+    }
+}
+
 #[tokio::test]
 async fn an_unauthenticated_caller_is_refused() {
     let (_db, app) = app().await;

@@ -92,9 +92,6 @@ services:
     environment:
       # The access policy requires a purpose of use for every access.
       FERROEHR_VIEWER__CDR__PURPOSE_OF_USE: TREAT
-      # A professional writes compositions, which name the country of the site.
-      FERROEHR_VIEWER__OIDC__SCOPES__1: user/composition-*.cruds
-      FERROEHR_VIEWER__SITE__TERRITORY: NL
       # What an administrator does in the viewer: the ADMIN API and the archetypes.
       # FerroSMART grants each only to a role that holds it (hs_config).
       FERROEHR_VIEWER__OIDC__SCOPES__4: user/template-*.cruds
@@ -1931,10 +1928,13 @@ h_stored_state() {
 
 # The composition form of the viewer (#8234): a corrected draft stays a draft
 # until somebody completes it (RM 1.2.0 common, Version Lifecycle; ITS-REST
-# 1.1.0 overview, openehr-version).
+# 1.1.0 overview, openehr-version). A new composition holds the care setting a
+# person picked, and as its composer the PERSON of the professional, whose name
+# there is not the one in their token (#8238). The viewer asks for the scopes the
+# FerroSMART overlay gives it.
 hospital_viewer_form() {
-  probe "P-HOSP-VIEWER-FORM" "$PROBE_WORKING" "server" "#8234" \
-    "a draft corrected in the viewer stays a draft until it is completed there"
+  probe "P-HOSP-VIEWER-FORM" "$PROBE_WORKING" "server" "#8234 #8238" \
+    "a draft corrected in the viewer stays a draft until it is completed there, and a new composition names the PERSON who wrote it"
   local ehr draft uid
   ehr="$(hv ehr_objecting)"
   h_call 1 admin POST /definition/template/adl1.4 @corpus/templates/ckm/vital-signs.opt "" application/xml
@@ -1957,7 +1957,20 @@ hospital_viewer_form() {
   uid="${uid%::*}::3"
   assert_eq "302 /patients/$ehr/compositions/$uid" "$H_CODE $H_TO" "the viewer completes the draft"
   assert_eq "532 38.1" "$(h_stored_state "$ehr" "$uid")" "the completed draft is complete"
-  echo "      the draft stayed 553 through a correction and is 532 once completed"
+
+  h_viewer_page "/patients/$ehr/compositions/new?template=Vital%20signs"
+  h_viewer_whole Record/NewComposition "the form of a new composition"
+  assert_eq "Dr. Carla Smit" "$(h_viewer_prop .props.composer.value)" "the composer the form names"
+  jq -nc '{template: "Vital signs", start: "2026-01-05T09:00:00Z", setting: "228", values: {
+    "vital_signs2/body_temperature/any_event:0/temperature|magnitude": "37.5",
+    "vital_signs2/body_temperature/any_event:0/temperature|units": "Cel"}}' > "$HS_JAR.form"
+  h_viewer_send "/patients/$ehr/compositions/new" -H 'Content-Type: application/json' --data-binary "@$HS_JAR.form"
+  uid="${H_TO##*/}"
+  assert_eq "302 yes" "$H_CODE $([[ "$uid" == *::*::1 ]] && echo yes || echo no)" "the viewer commits a new composition"
+  h_call 1 p:carla GET "/ehr/$ehr/composition/$uid" "" TREAT
+  assert_eq "200 228 Dr. Carla Smit $(hv person_carla)" "$H_CODE $(jq -r '"\(.context.setting.defining_code.code_string) \(.composer.name) \(.composer.external_ref.id.value)"' <<<"$H_BODY" 2>/dev/null)" \
+    "the composition holds the setting picked and the PERSON as its composer"
+  echo "      the draft stayed 553 through a correction and is 532 once completed; the new composition names the PERSON"
   h_viewer_leave
   probe_done
 }

@@ -83,6 +83,36 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/access/caller": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Who the caller is to this server (`GET /access/caller`).",
+        "description": "**Our own extension, no ITS-REST operation governs this** (module docs).",
+        "operationId": "access_caller",
+        "responses": {
+          "200": {
+            "description": "`party`: the PARTY_PROXY the server writes for the caller as the committer of a change, null for a caller it knows by their login alone.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/access/purposes": {
       "get": {
         "tags": [
