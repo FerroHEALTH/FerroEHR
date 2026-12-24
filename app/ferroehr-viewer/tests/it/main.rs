@@ -113,6 +113,7 @@ mod privacy;
 mod provider;
 #[cfg(test)]
 mod purpose;
+#[cfg(test)]
 mod reach;
 #[cfg(test)]
 mod record;
@@ -136,8 +137,6 @@ mod sign_in;
 mod status;
 #[cfg(test)]
 mod stored;
-#[cfg(test)]
-mod stub;
 #[cfg(test)]
 mod support;
 #[cfg(test)]

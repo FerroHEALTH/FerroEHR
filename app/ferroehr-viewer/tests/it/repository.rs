@@ -18,6 +18,7 @@ use app::config::Config;
 use ferrohealth_secret::secret::Secret;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde_json::{Value, json};
+use stub_server::MockServer;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, ResponseTemplate};

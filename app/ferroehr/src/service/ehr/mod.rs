@@ -69,6 +69,7 @@ pub mod tags;
 pub(crate) mod validation;
 pub(crate) mod version_copy;
 
+pub(in crate::service) mod access_codes;
 pub mod access_judge;
 pub(in crate::service) mod access_parties;
 pub mod access_projection;

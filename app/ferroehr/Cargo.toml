@@ -204,6 +204,7 @@ assert_fs.workspace = true
 # Hermetic FHIR terminology-server mock for the external-terminology provider
 # tests (B4): canned `$validate-code`/`$expand`/`$subsumes`/`$lookup` responses
 # + fault injection (timeout, 5xx, malformed) — no network in CI.
+stub-server = { path = "../../tools/stub-server" }   # the wiremock server a test lets go of without hanging
 wiremock.workspace = true
 # The PMIR consumer suite builds its ITI-93 messages with the Registry's own
 # notification writer, so each holds to the PMIR profiles as a Supplier sends

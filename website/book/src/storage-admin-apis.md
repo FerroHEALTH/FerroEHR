@@ -379,11 +379,18 @@ already exists is reported the same way, under its own kind (`PERSON`,
     "error": "an EHR with this id already exists" } ]
 ```
 
-An entry with `"dump_status": true` did load. Its `error` names the parties the
-record refers to and that neither the archive nor this repository holds, as one
-that was removed while the dump ran. A reference into another namespace than
-`[authz.party_binding] namespace` names a party of another system and is not
-reported.
+An entry with `"dump_status": true` is a remark on a record that did load. Its
+`error` says what to look at:
+
+- **A party nobody holds:** the record refers to a party that neither the archive
+  nor this repository holds, as one that was removed while the dump ran. A
+  reference into another namespace than `[authz.party_binding] namespace` names a
+  party of another system and is not reported.
+- **A code in the access settings:** they name a care role or an organisation type
+  outside the value set the access policy binds, or one that could not be checked.
+  The settings are restored as the archive holds them, and a directive naming such
+  a code may match nobody. Codes in care relationships and representations are
+  restored without a remark.
 
 Both directions are lossless: a dump and a load reproduce every record,
 whichever format and container you choose.

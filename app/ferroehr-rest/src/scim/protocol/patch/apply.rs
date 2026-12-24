@@ -44,7 +44,7 @@ impl PatchRequest {
             apply_operation(&mut attributes, operation, schema)?;
         }
         body::settle_schemas(&mut attributes, schema);
-        body::require(&attributes, schema)?;
+        body::require(Some(resource.attributes()), &attributes, schema)?;
         let changed = &attributes != resource.attributes();
         Ok(PatchOutcome {
             resource: Resource::from_canonical(attributes),

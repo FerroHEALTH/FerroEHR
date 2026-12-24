@@ -14,11 +14,13 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use openehr_rm::draft::access_control::terminology::ForeignCode;
+use openehr_rm::draft::access_control::terminology::care::CarePath;
 use uuid::Uuid;
 
-use super::{EhrEntry, RequestAccess};
+use super::{EhrEntry, Judgement, RequestAccess};
 use crate::access_eval::care_tie::{Cared, Tie};
-use crate::access_eval::procedure::Verdict;
+use crate::access_eval::procedure::{Outcome, Verdict};
 use crate::access_eval::stale::{STALE_POLL, STALE_WAIT};
 use crate::access_policy::care::CareFacts;
 use crate::error::ServiceError;
@@ -38,16 +40,45 @@ pub enum CareUnsettled {
     /// The caller facts copy stayed older than the store for the whole wait.
     #[error("the caller facts copy stayed older than the store")]
     Refreshing,
+    /// The attested care role could not be checked, and the answer depends on it.
+    #[error("the attested care role could not be checked")]
+    Undecided,
 }
 
 impl From<CareUnsettled> for ServiceError {
     /// A copy that cannot be read answers `503`; one that stays older than
-    /// the store answers `503` with the `access-refreshing` problem.
+    /// the store answers `503` with the `access-refreshing` problem, and a role
+    /// nobody could check a `503` that names neither role nor rule.
     fn from(error: CareUnsettled) -> Self {
         match error {
             CareUnsettled::Unavailable(error) => error.into(),
             CareUnsettled::Refreshing => Self::access_refreshing(),
+            CareUnsettled::Undecided => {
+                Self::overloaded("access cannot be decided now; ask again later", error)
+            }
         }
+    }
+}
+
+/// Adds to `held` what marks the access in `other`, a verdict on the same data
+/// that may be the true one: what an emergency lifted, its justification and the
+/// conflicts a rule allowed.
+fn add_marks(held: &mut Verdict, other: &Verdict) {
+    fn add<T: Clone + PartialEq>(held: &mut Vec<T>, more: &[T]) {
+        for one in more {
+            if !held.contains(one) {
+                held.push(one.clone());
+            }
+        }
+    }
+    add(&mut held.lifted, &other.lifted);
+    let (held, more) = (&mut held.grounds, &other.grounds);
+    add(&mut held.lifted, &more.lifted);
+    add(&mut held.lifted_rules, &more.lifted_rules);
+    add(&mut held.lifted_exclusions, &more.lifted_exclusions);
+    add(&mut held.conflicts, &more.conflicts);
+    if held.justification.is_none() {
+        held.justification.clone_from(&more.justification);
     }
 }
 
@@ -255,7 +286,6 @@ impl RequestAccess {
     /// attests, else `PART` ([`Attestation::care_role`]); none when the
     /// access declares a purpose outside the policy's `care_purposes`.
     pub(super) fn attested_tie(&self, ehr_id: EhrId) -> Option<Tie> {
-        use openehr_rm::draft::access_control::terminology::care::CarePath;
         if !self.policy().admits_care(self.purpose.as_deref()) {
             return None;
         }
@@ -265,6 +295,85 @@ impl RequestAccess {
             role: attestation.care_role(),
             grant: None,
         })
+    }
+
+    /// The care role the caller's credential states for the subject of `ehr_id`
+    /// that nobody could check ([`Attestation::unchecked_role`]).
+    pub(super) fn unchecked_role(&self, ehr_id: EhrId) -> Option<&ForeignCode> {
+        let role = self.caller.facts.attestation()?.unchecked_role()?;
+        self.attested_on(ehr_id).map(|_| role)
+    }
+
+    /// `judged`, the judgement of `ehr_id` with its attested role read as
+    /// `PART`, when the role the credential states would admit the same data.
+    ///
+    /// A role nobody could check is the stated one or `PART`, so the decision is
+    /// taken under both: alike, it stands, and otherwise it is undecided. No
+    /// openEHR spec governs a code nobody can check: our own design.
+    pub(super) fn under_either_role(
+        &self,
+        (ehr_id, entry): (EhrId, &Arc<EhrEntry>),
+        care: &Cared,
+        judged: Judgement,
+    ) -> Result<Judgement, CareUnsettled> {
+        let Some(role) = self.unchecked_role(ehr_id) else {
+            return Ok(judged);
+        };
+        let ties = care.ties().iter().cloned().map(|mut tie| {
+            if tie.path == CarePath::Attested {
+                tie.role.clone_from(role);
+            }
+            tie
+        });
+        let stated = self.judgement_of(ehr_id, entry, &Cared::of(ties.collect()));
+        if stated.verdict.admitted() != judged.verdict.admitted() {
+            tracing::warn!(
+                "an access decision depends on a care role the terminology server could not \
+                 decide; the request is refused as unavailable"
+            );
+            return Err(CareUnsettled::Undecided);
+        }
+        // NOTE: our own design, where both roles refuse and one refusal hides the data, the
+        // answer hides it.
+        let hides = |judged: &Judgement| {
+            let answers = judged.verdict.rules.iter().map(|rule| rule.then);
+            answers
+                .chain([judged.verdict.otherwise])
+                .any(|then| matches!(then, Outcome::Absent(_)))
+        };
+        let (mut answer, other) = if hides(&stated) {
+            (stated, judged)
+        } else {
+            (judged, stated)
+        };
+        // What an emergency lifts under either role marks the access: nobody knows which held.
+        add_marks(Arc::make_mut(&mut answer.verdict), &other.verdict);
+        Ok(answer)
+    }
+
+    /// Refuses a query that may read an EHR of the attested subject on which the
+    /// answer depends on a role nobody could check: left to the statement, the
+    /// rows would go missing with no word of it.
+    ///
+    /// # Errors
+    /// As [`Self::judge_ehr`].
+    pub async fn settle_role(
+        &self,
+        ehr_id: EhrId,
+        entry: &Arc<EhrEntry>,
+    ) -> Result<(), CareUnsettled> {
+        self.judged(ehr_id, entry).await.map(|_| ())
+    }
+
+    /// The EHRs of the attested subject, when the role the credential states
+    /// could not be checked; empty for every other caller.
+    #[must_use]
+    pub fn unchecked_ehrs(&self) -> &[EhrId] {
+        self.caller
+            .facts
+            .attestation()
+            .filter(|attestation| attestation.unchecked_role().is_some())
+            .map_or_default(|attestation| attestation.ehrs.as_slice())
     }
 
     /// `care` with the tie the caller's credential attests for the subject

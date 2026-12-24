@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-use super::{PartyGate, SqlText, TIP_COLUMNS, one_target, party_of, tip_join};
+use super::{PartyGate, SqlText, TIP_COLUMNS, Tip, one_target, party_of, tip_join};
 use crate::ids::VoId;
 use crate::storage::error::StorageError;
 
@@ -44,7 +44,7 @@ fn statement(door: &'static str, extra: &'static str) -> String {
             "lb.body AS last_body ",
             "FROM (VALUES (1)) AS one (x) "
         ));
-    tip_join(&mut sql, &one_target(1));
+    tip_join(&mut sql, &one_target(1), Tip::Head);
     sql.push(concat!(
         " LEFT JOIN LATERAL ( ",
         "    SELECT b.sys_version, b.lifecycle_state, b.body FROM version b ",

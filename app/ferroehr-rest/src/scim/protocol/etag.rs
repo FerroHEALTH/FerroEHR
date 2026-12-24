@@ -193,6 +193,22 @@ pub fn if_match(headers: &HeaderMap, current: &EntityTag) -> Result<(), ScimErro
     }
 }
 
+/// How often a write of a resource is tried when another write of it comes
+/// between its read and its commit.
+///
+/// A request that names the version it changes (`If-Match`) is tried once: the
+/// other write is what it asked to be told of. One that names none asks for its
+/// change whatever the version is, so it is read and applied again, unless it
+/// would then give access: the other write may have taken it away. RFC 7644 §3.14
+/// leaves that request to the provider: our own design.
+pub(crate) fn tries(headers: &HeaderMap) -> u32 {
+    if headers.contains_key(&IF_MATCH) {
+        1
+    } else {
+        3
+    }
+}
+
 /// What a read does after `If-None-Match`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadPrecondition {

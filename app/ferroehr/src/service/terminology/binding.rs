@@ -146,8 +146,9 @@ mod tests {
     use serde_json::{Value, json};
 
     use crate::service::ehr::validation::Submitted;
+    use stub_server::MockServer;
     use wiremock::matchers::{body_string_contains, method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use wiremock::{Mock, ResponseTemplate};
 
     use super::*;
     use crate::service::terminology::config::TerminologyServerConfig;

@@ -37,6 +37,7 @@ doc-valid-idents = [
 disallowed-types = [
   { path = "serde_json::Value", reason = "typed carriers by default (#1694, owner 2026-08-03): an approved Value seam carries a scoped #[expect] naming its adjudicated family; everything else consumes the generated openehr-* types" },
   { path = "serde_json::Map", reason = "typed carriers by default (#1694, owner 2026-08-03): an approved Value seam carries a scoped #[expect] naming its adjudicated family; everything else consumes the generated openehr-* types" },
+  { path = "wiremock::MockServer", allow-invalid = true, reason = "its drop can hang a test for good: use stub_server::MockServer (tools/stub-server)" },
   { path = "chrono::DateTime", reason = "use jiff — the pinned time library (docs/VERSIONS.md)" },
   { path = "chrono::NaiveDateTime", reason = "use jiff — the pinned time library (docs/VERSIONS.md)" },
   { path = "chrono::NaiveDate", reason = "use jiff — the pinned time library (docs/VERSIONS.md)" },

@@ -21,8 +21,9 @@ use ferroehr::service::terminology::fhir::FhirTerminologyProvider;
 use http::{StatusCode, header};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use stub_server::MockServer;
 use wiremock::matchers::{body_string_contains, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use crate::access_policy_http::{call, create, policy, replica_of};
 use crate::common;
@@ -104,6 +105,15 @@ async fn terminology(value_set: &str, members: &[&str]) -> MockServer {
 /// A replica over `pool`, asking the terminology server at `base` when one
 /// is given, refusing a code it cannot check.
 async fn replica(pool: &PgPool, base: Option<&str>) -> (Arc<FerroEhrService>, Router) {
+    replica_under(pool, base, OnError::Refuse).await
+}
+
+/// [`replica`], under `on_error`.
+async fn replica_under(
+    pool: &PgPool,
+    base: Option<&str>,
+    on_error: OnError,
+) -> (Arc<FerroEhrService>, Router) {
     let mut svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool));
     if let Some(base) = base {
         let cfg = TerminologyServerConfig {
@@ -112,7 +122,7 @@ async fn replica(pool: &PgPool, base: Option<&str>) -> (Arc<FerroEhrService>, Ro
                 timeout: ferrohealth_config::units::Duration::from_millis(800),
                 ..ferrohealth_smart::config::endpoint::EndpointSection::default()
             },
-            on_error: OnError::Refuse,
+            on_error,
         };
         let server = FhirTerminologyProvider::new(&cfg).expect("the terminology client builds");
         svc = svc.with_terminology_server(Arc::new(server));
@@ -227,6 +237,68 @@ async fn a_bound_code_no_terminology_server_can_check_is_refused() {
     names(status, &answer, "/conflict_rules/0/kinships/0");
     let (status, _, _) = call(&app, "GET", "root", "", None, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "the refused write left none");
+}
+
+/// `terminology.on_error` is about the bindings of a composition, so under
+/// `accept` too a code an access rule rests on is refused `422` when the
+/// terminology server judges it wrong or cannot say: in a policy, and as the
+/// role of a care relationship (our own design).
+#[tokio::test]
+async fn a_code_an_access_rule_rests_on_is_never_accepted_unchecked() {
+    let outcome = |issue: &str| {
+        json!({ "resourceType": "OperationOutcome", "issue": [{ "severity": "error",
+            "code": "processing", "details": { "coding": [{
+                "system": "http://hl7.org/fhir/tools/CodeSystem/tx-issue-type",
+                "code": issue }] } }] })
+    };
+    let (_db, pool) = common::migrated_pool().await;
+    let (_svc, writer) = replica(&pool, None).await;
+    create(&writer, &binding(policy(false), "care_role", CARE_ROLE_VS)).await;
+    provider(&writer).await;
+    let (patient, carer) = (person(&writer).await, person(&writer).await);
+    for (case, answer) in [
+        (
+            "a refusal of the code",
+            ResponseTemplate::new(422).set_body_json(outcome("invalid-code")),
+        ),
+        (
+            "an unknown code system",
+            ResponseTemplate::new(200).set_body_json(json!({
+                "resourceType": "Parameters",
+                "parameter": [{ "name": "result", "valueBoolean": false },
+                    { "name": "issues", "resource": outcome("not-found") }]
+            })),
+        ),
+        ("a bare 404", ResponseTemplate::new(404)),
+        ("a fault", ResponseTemplate::new(500)),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/ValueSet/$validate-code"))
+            .respond_with(answer)
+            .mount(&server)
+            .await;
+        let (_svc, app) = replica_under(&pool, Some(&server.uri()), OnError::Accept).await;
+        let relationship = common::req("POST", format!("{EXT}/demographic/party_relationship"))
+            .auth(common::basic_credential("root"))
+            .prefer_representation()
+            .json(care_of(&patient, &carer, "RESP").to_string())
+            .build();
+        let (status, answer) = common::send_json(&app, relationship).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{case}: {answer}");
+        names(status, &answer, "/details/care_role");
+
+        let (_db, pool) = common::migrated_pool().await;
+        let (_svc, app) = replica_under(&pool, Some(&server.uri()), OnError::Accept).await;
+        let body = binding(
+            with_care(&coded("urn:example:kinship", "BRO")),
+            "kinship",
+            KINSHIP_VS,
+        );
+        let (status, answer) = put(&app, (header::IF_NONE_MATCH, "*"), &body).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{case}: {answer}");
+        names(status, &answer, "/conflict_rules/0/kinships/0");
+    }
 }
 
 #[tokio::test]
@@ -570,4 +642,106 @@ async fn a_rules_care_roles_purposes_and_time_zone_are_stored_or_refused() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
     let (status, answer) = replace(&app, &first, &bound("RESP")).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
+}
+
+/// A care role in a record's own settings is held to the value set the policy in
+/// force binds, as one in a rule is: a deny naming a role outside it, or one
+/// nobody can check, would hold for nobody, so it is refused `422` naming the
+/// role, in a directive and in its exception, and the settings stay as they were
+/// (draft access control Terminology, Value Sets). So is an organisation type,
+/// which has no value set until the policy binds one, and a `PUT` of the whole
+/// `EHR_ACCESS`.
+#[tokio::test]
+async fn a_care_role_in_a_records_settings_is_held_to_the_bound_value_set() {
+    use ferroehr::error::ServiceError;
+
+    let (_db, pool) = common::migrated_pool().await;
+    let server = terminology(CARE_ROLE_VS, &["RESP"]).await;
+    let (svc, app) = replica_under(&pool, Some(&server.uri()), OnError::Accept).await;
+    create(&app, &binding(policy(false), "care_role", CARE_ROLE_VS)).await;
+    let (ehr_id, _) =
+        Box::pin(svc.create_ehr_meta(ferroehr::service::version_update::WriteRequest::new(None)))
+            .await
+            .expect("the EHR commits");
+    let directive = |effect: &str, role: &str| {
+        json!({ "_type": "ACCESS_DIRECTIVE", "archetype_node_id": "at0001",
+            "name": { "_type": "DV_TEXT", "value": "The patient's choice" },
+            "kind": access("consent"), "effect": coded("HL7_ConsentProvisionType", effect),
+            "emergency_override": false,
+            "applies_to": [{ "_type": "ACCESS_ACTOR_SCOPE", "relationship": access("care"),
+                "care_roles": [coded("HL7_ParticipationType", role)] }] })
+    };
+    let mut excepting = directive("deny", "RESP");
+    excepting["exceptions"] = json!([directive("permit", "SPRF")]);
+    let commit = async |settings: Value| {
+        let versions = svc
+            .ehr_access_versions(ehr_id)
+            .await
+            .expect("the EHR_ACCESS versions read");
+        let held = versions.len();
+        let (current, _) = versions.first().expect("a current version").clone();
+        let written = svc
+            .commit_ehr_access_settings(ehr_id, &current, settings)
+            .await;
+        (held, written)
+    };
+    let refused = async |settings: Value, path: &str| {
+        let (held, written) = commit(settings).await;
+        let error = written.expect_err("the settings are refused");
+        assert!(
+            matches!(&error, ServiceError::ValidationFailed(wrong)
+                if wrong.iter().any(|v| v.path == path)),
+            "a 422 naming {path}: {error:?}"
+        );
+        let versions = svc
+            .ehr_access_versions(ehr_id)
+            .await
+            .expect("the versions read");
+        assert_eq!(versions.len(), held, "the refused write left none");
+    };
+    let role = "/settings/directives/0/applies_to/0/care_roles/0";
+    refused(
+        common::directive_settings(&[directive("deny", "SPRF")]),
+        role,
+    )
+    .await;
+    refused(
+        common::directive_settings(&[excepting]),
+        "/settings/directives/0/exceptions/0/applies_to/0/care_roles/0",
+    )
+    .await;
+    let mut typed = directive("deny", "RESP");
+    typed["applies_to"] = json!([{ "_type": "ACCESS_ACTOR_SCOPE",
+        "organisation_type": coded("urn:example:organisation-types", "GP") }]);
+    refused(
+        common::directive_settings(&[typed]),
+        "/settings/directives/0/applies_to/0/organisation_type",
+    )
+    .await;
+    let versions = svc
+        .ehr_access_versions(ehr_id)
+        .await
+        .expect("the versions read");
+    let (current, _) = versions.first().expect("a current version");
+    let whole = json!({ "_type": "EHR_ACCESS",
+        "archetype_node_id": "openEHR-EHR-EHR_ACCESS.generic.v1",
+        "archetype_details": { "_type": "ARCHETYPED", "rm_version": "1.2.0",
+            "archetype_id": { "_type": "ARCHETYPE_ID",
+                "value": "openEHR-EHR-EHR_ACCESS.generic.v1" } },
+        "name": { "_type": "DV_TEXT", "value": "EHR Access" },
+        "settings": common::directive_settings(&[directive("deny", "SPRF")]) });
+    let put_whole = common::req("PUT", format!("{EXT}/ehr/{ehr_id}/ehr_access"))
+        .auth(common::basic_credential("root"))
+        .header(header::IF_MATCH, &format!("\"{current}\""))
+        .prefer_representation()
+        .json(whole.to_string())
+        .build();
+    let (status, answer) = common::send_json(&app, put_whole).await;
+    names(status, &answer, role);
+    let known = common::directive_settings(&[directive("deny", "RESP")]);
+    let (_, written) = commit(known.clone()).await;
+    written.expect("a role of the value set commits");
+
+    server.reset().await;
+    refused(known, role).await;
 }

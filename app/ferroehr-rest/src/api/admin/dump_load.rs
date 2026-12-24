@@ -27,7 +27,7 @@
 //!
 //! Both operations return a list of fail reports (`entity_type`, `entity_id`,
 //! `dump_status`, `error [0..1]`), so both answer `200` with a JSON array —
-//! empty when every entity succeeded. The array is the resource; there is no
+//! empty when every entity succeeded without a remark. The array is the resource; there is no
 //! envelope, because no spec defines one.
 //!
 //! Under `Accept: application/x-ndjson` both answer at once and stream their
@@ -210,10 +210,13 @@ guarded_handler! {
                                           externalized `versions/*.xml` payload \
                                           will not read. An entry whose \
                                           `dump_status` is `true` did load, and its \
-                                          `error` names the parties the record \
-                                          refers to and that neither the archive nor \
-                                          the repository holds. EMPTY when the whole \
-                                          archive loaded and names no such party. \
+                                          `error` names what to look at: the parties \
+                                          the record refers to and that neither the \
+                                          archive nor the repository holds, or the \
+                                          access settings that name a code outside its \
+                                          value set or one that could not be checked. \
+                                          EMPTY when the whole archive loaded without \
+                                          a remark. \
                                           Under `Accept: application/x-ndjson` \
                                           the answer is one JSON object per line, \
                                           each with a `type`: `progress` every two \

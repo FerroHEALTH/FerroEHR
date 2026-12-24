@@ -2509,7 +2509,8 @@ record subjects moved) and the bindings (`pmir_identity`), lifts the splits,
 marks the message applied and clears its identifiers, and writes the access
 record naming `pmir-message:<id>`. A merge moves the merged `PERSON`'s
 record subjects onto the survivor's; an unmerge, read from `active` true with
-no `replaced-by` link, moves the recorded ones back; an update makes the
+no `replaced-by` link, moves the recorded ones back from the `PERSON` that
+holds them by then, through every merge that followed; an update makes the
 `PERSON`'s patient identifiers the announced ones, moving an identifier from
 the `PERSON` whose identity gave it up or writing one no `PERSON` carries
 under its domain's `DV_IDENTIFIER` type, which `[[pix.identifier_domain]]`

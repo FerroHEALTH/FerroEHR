@@ -334,13 +334,19 @@ Practical notes:
 - **Choose it before going live and keep it stable.** The value is stored with
   each EHR and each version; changing it later affects only *newly* authored
   data: existing EHR ids, audit rows and version identifiers are never
-  rewritten, and previously issued `OBJECT_VERSION_ID`s stay valid.
+  rewritten, and previously issued `OBJECT_VERSION_ID`s stay valid. The next
+  version of an object committed here follows the last one, under the new id
+  (RM common, *Moving Version Containers*). Set the key itself: an id derived
+  from `server.public_base_url` changes when the address does.
 - **Make it unique per system**, so data exchanged between openEHR systems
   keeps unambiguous provenance. A node of a federation must hold a
   `system_id` no other member uses (Federation Tier N42a); the sandbox
   fallback `localhost` is the same on every node that leaves it and
   `server.public_base_url` unset. See
   [FerroEHR as a federation node](../beyond-core/federation-node.md#admission-n42a).
+  A copy of a store that runs beside its source, such as a test system, gets
+  its own `system_id` before its first write: otherwise both write the same
+  version id for different content.
 - **`system_id` is not `[api.options]`.** `system_id` says *which system
   authored the data*; [`[api.options]`](#apioptions) is the *display*
   identity of the `OPTIONS` System-Options manifest. Rebranding changes the

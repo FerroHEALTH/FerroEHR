@@ -328,7 +328,7 @@ fn statement(form: Form, door: bool) -> String {
         .push(addressed(shape))
         .push(known_items(shape))
         .push(" FROM (VALUES (1)) AS one (x) LEFT JOIN ehr e ON e.id = $1 ");
-    tip_join(&mut sql, &targets(form));
+    tip_join(&mut sql, &targets(form), Tip::Trunk);
     sql.push(update_join)
         .push(delete_join)
         .push(" ORDER BY t.ord");
@@ -350,7 +350,7 @@ async fn promote(conn: &mut PgConnection, targets: &[Uuid]) -> Result<(), Storag
     Ok(())
 }
 
-/// The columns of a gate read's target `t` and its trunk tip `tip`.
+/// The columns of a gate read's target `t` and its tip `tip`.
 const TIP_COLUMNS: &str = concat!(
     "t.vo_id AS target, ",
     "(SELECT (COALESCE(MAX(s.sys_version), 0) + 1)::int FROM version s ",
@@ -361,25 +361,48 @@ const TIP_COLUMNS: &str = concat!(
     "tip.ehr_id, tip.kind, tip.sys_version, tip.trunk_version, tip.branch_number, ",
     "tip.branch_version, tip.creating_system_id, tip.lifecycle_state, ",
     "tip.committed_at AS tip_committed_at, tip.content_digest, tip.content_key, ",
-    "tip.tier = 'cold' AS tip_cold, true AS open"
+    "tip.tier = 'cold' AS tip_cold, tip.imported"
 );
 
+/// Which version of a target a gate read takes for its tip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tip {
+    /// The latest of the trunk: the newest ordinal on branch 0, which no later
+    /// ordinal of its own branch supersedes, so it is open by definition.
+    Trunk,
+    /// The one its head row names, the latest version of a party.
+    Head,
+}
+
+impl Tip {
+    /// What picks the tip among the versions `v` of the target `t`.
+    fn picked(self) -> &'static str {
+        match self {
+            Self::Trunk => "v.branch_number = 0 ORDER BY v.sys_version DESC LIMIT 1 ",
+            Self::Head => {
+                "v.sys_version = (SELECT h.trunk_head_sys_version FROM vo_head h \
+                 WHERE h.vo_id = t.vo_id) "
+            }
+        }
+    }
+}
+
 /// The joins of a gate read's targets `t` from the relation `targets` and the
-/// trunk tip `tip` of each.
-fn tip_join(sql: &mut SqlText, targets: &SqlText) {
-    sql.push("LEFT JOIN LATERAL ").append(targets).push(concat!(
-        " ON true ",
-        // The trunk tip is the newest ordinal on branch 0, which no later
-        // ordinal of its own branch supersedes, so it is open by definition.
-        "LEFT JOIN LATERAL ( ",
-        "    SELECT v.ehr_id, v.kind, v.sys_version, v.trunk_version, v.branch_number, ",
-        "           v.branch_version, v.creating_system_id, v.lifecycle_state, ",
-        "           v.committed_at, v.content_digest, v.content_key, v.template_id, v.tier, ",
-        "           v.body IS NOT NULL AS has_body ",
-        "    FROM version v WHERE v.vo_id = t.vo_id AND v.branch_number = 0 ",
-        "    ORDER BY v.sys_version DESC LIMIT 1 ",
-        ") tip ON true"
-    ));
+/// tip `tip` of each.
+fn tip_join(sql: &mut SqlText, targets: &SqlText, tip: Tip) {
+    sql.push("LEFT JOIN LATERAL ")
+        .append(targets)
+        .push(concat!(
+            " ON true ",
+            "LEFT JOIN LATERAL ( ",
+            "    SELECT v.ehr_id, v.kind, v.sys_version, v.trunk_version, v.branch_number, ",
+            "           v.branch_version, v.creating_system_id, v.lifecycle_state, ",
+            "           v.committed_at, v.content_digest, v.content_key, v.template_id, v.tier, ",
+            "           v.body IS NOT NULL AS has_body, v.wrapped_original IS NOT NULL AS imported ",
+            "    FROM version v WHERE v.vo_id = t.vo_id AND ",
+        ))
+        .push(tip.picked())
+        .push(") tip ON true");
 }
 
 /// The template of the version a delete addresses ([`Shape::Delete`]), which
@@ -576,7 +599,7 @@ fn target(
     now: jiff::Timestamp,
     shape: Shape,
 ) -> Result<Target, StorageError> {
-    let tip = crate::storage::version_repo::placement::tip_from_row(row)?;
+    let tip = crate::storage::version_repo::placement::tip_from_row(row, true)?;
     let (stored_template, first_root) = if shape.updates() {
         let first_root = match row.try_get::<Option<bool>, _>("first_found")? {
             Some(true) => Some((row.try_get("first_ani")?, row.try_get("first_category")?)),

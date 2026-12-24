@@ -416,6 +416,14 @@ pub enum SqlError {
     #[error("SQL generation for `{0}` is not supported yet")]
     Unsupported(String),
 
+    /// A comparison in a predicate on a path step below a node whose leaf the
+    /// step's filter would compare by its serialized JSON. WHERE compares it.
+    #[error(
+        "SQL generation for a comparison of `{0}` in a predicate on a path step below a \
+         node is not supported yet: move it to WHERE"
+    )]
+    UnsupportedStepLeaf(String),
+
     /// A `$parameter` referenced during SQL generation had no supplied value
     /// (should have been caught by [`super::plan`]; a defensive guard).
     #[error("unbound query parameter `${0}` at SQL build time")]

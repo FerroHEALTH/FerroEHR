@@ -270,7 +270,7 @@ impl FerroEhrService {
                 tip.ehr_id == Some(ehr_id)
                     && tip.kind == Kind::Composition.as_str()
                     && tip.lifecycle_state != crate::versioning::lifecycle::state::DELETED
-                    && composite_ids_equal(&tip.creating_system_id, &system_id)
+                    && (!tip.imported || composite_ids_equal(&tip.creating_system_id, &system_id))
             }) else {
                 return Ok(Placed::Elsewhere);
             };
@@ -293,8 +293,8 @@ enum Placed {
     Members(Vec<Option<usize>>),
     /// A member names a version that is not the trunk tip.
     Superseded(TreeId),
-    /// A target is gone, deleted, of another EHR or kind, or created
-    /// elsewhere.
+    /// A target is gone, deleted, of another EHR or kind, or copied
+    /// from elsewhere.
     Elsewhere,
 }
 

@@ -26,6 +26,8 @@ use crate::storage::error::StorageError;
 use crate::storage::gzip::deflate;
 use crate::storage::stored_text::{bind_body, body_of, is_clinical};
 use crate::storage::version_repo::optional_json_array;
+use crate::versioning::latest::{Place, Stored, TRUNK_KINDS, added_last};
+use crate::versioning::object_version_id::TreeId;
 
 /// One `version` row to insert — the import analogue of the local commit row,
 /// carrying no `template_id`.
@@ -430,6 +432,8 @@ pub async fn has_version_tree(
 /// Bring the head row of every named versioned object back into agreement with
 /// its version rows.
 ///
+/// Which version the head names is the rule of `versioning::latest`.
+///
 /// The import and archive-load paths write many versions of a container at
 /// once, so they recompute the head once per object; the head is a pure
 /// function of the stored versions. A COMPOSITION's episodes are read off its
@@ -473,6 +477,7 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
             count: trunkless.len(),
         });
     }
+    let (branched, latest) = latest_of_branched(&mut *tx, vo_ids).await?;
     let (owners, keys) = trunk_episodes(&mut *tx, vo_ids).await?;
     sqlx::query(
         "INSERT INTO vo_head (vo_id, kind, ehr_id, tier, head_sys_version, \
@@ -494,7 +499,12 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
          JOIN LATERAL (SELECT kind, ehr_id, tier, sys_version, content_key, lifecycle_state, \
                               template_id, committed_at \
                        FROM version \
-                       WHERE vo_id = a.vo_id AND branch_number = 0 \
+                       WHERE vo_id = a.vo_id \
+                         AND CASE WHEN a.vo_id = ANY($4) \
+                                  THEN sys_version = (SELECT l.sys_version \
+                                      FROM unnest($4::uuid[], $5::int[]) AS l(vo_id, sys_version) \
+                                      WHERE l.vo_id = a.vo_id) \
+                                  ELSE branch_number = 0 END \
                        ORDER BY sys_version DESC LIMIT 1) t ON true \
          ON CONFLICT (vo_id) DO UPDATE SET \
              kind = EXCLUDED.kind, \
@@ -512,9 +522,64 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
     .bind(vo_ids)
     .bind(owners)
     .bind(keys)
+    .bind(branched)
+    .bind(latest)
     .execute(&mut *tx)
     .await?;
     Ok(())
+}
+
+/// The version each of `vo_ids` that has a branch, of a kind whose head is the
+/// latest version, was given last, as `(object, ordinal)` columns.
+async fn latest_of_branched(
+    tx: &mut PgConnection,
+    vo_ids: &[VoId],
+) -> Result<(Vec<Uuid>, Vec<i32>), StorageError> {
+    let rows = sqlx::query(
+        "SELECT v.vo_id, v.sys_version, v.committed_at, v.trunk_version, v.branch_number, \
+                v.branch_version, v.creating_system_id, \
+                v.wrapped_original #>> '{commit_audit,time_committed,value}' AS made \
+         FROM version v \
+         WHERE v.vo_id = ANY($1) AND v.kind <> ALL($2) \
+           AND EXISTS (SELECT 1 FROM version b WHERE b.vo_id = v.vo_id AND b.branch_number > 0) \
+         ORDER BY v.vo_id, v.sys_version",
+    )
+    .bind(vo_ids)
+    .bind(TRUNK_KINDS.as_slice())
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut objects: std::collections::BTreeMap<Uuid, Vec<Stored>> =
+        std::collections::BTreeMap::new();
+    for row in &rows {
+        let committed_at = row
+            .try_get::<jiff_sqlx::Timestamp, _>("committed_at")?
+            .to_jiff();
+        // NOTE: an import refuses an original without an instant, and a version made here has no
+        // wrapped original, so a time that does not read is the time it was committed here.
+        let made = row
+            .try_get::<Option<&str>, _>("made")?
+            .and_then(|made| made.parse().ok());
+        objects
+            .entry(row.try_get("vo_id")?)
+            .or_default()
+            .push(Stored {
+                sys_version: row.try_get("sys_version")?,
+                committed_at,
+                place: Place {
+                    tree: TreeId::from_columns(
+                        row.try_get("trunk_version")?,
+                        row.try_get("branch_number")?,
+                        row.try_get("branch_version")?,
+                    ),
+                    system: row.try_get("creating_system_id")?,
+                    made: made.unwrap_or(committed_at),
+                },
+            });
+    }
+    Ok(objects
+        .into_iter()
+        .filter_map(|(object, versions)| Some((object, added_last(&versions)?)))
+        .unzip())
 }
 
 /// The episodes the trunk head of each of `vo_ids` names, as `(owner, key)`

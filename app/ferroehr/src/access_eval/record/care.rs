@@ -15,7 +15,7 @@ use openehr_rm::draft::access_log::access_log::access_attested_care_ground::Acce
 use openehr_rm::draft::access_log::access_log::access_stored_care_ground::AccessStoredCareGround;
 use openehr_rm::v1_2::data_types::basic::dv_identifier::DvIdentifier;
 
-use crate::access_eval::care_tie::Tie;
+use crate::access_eval::care_tie::{Tie, unknown_role};
 use crate::party_binding::grants::caller::attestation::Attestation;
 use crate::party_binding::grants::caller::care_of::{CarerKind, ProviderKey};
 
@@ -69,8 +69,13 @@ pub(super) fn care_ground(tie: &Tie, namespace: &str) -> Option<AccessStoredCare
 /// attested under, named by the container of the agreement's `ROLE` and the
 /// partner's federation issuer (draft decision procedure, Refusals).
 pub(super) fn attested_ground(tie: &Tie, attestation: &Attestation) -> AccessAttestedCareGround {
+    let name = if tie.role == unknown_role() {
+        "unknown"
+    } else {
+        tie.role.code.as_str()
+    };
     AccessAttestedCareGround {
-        role: coded_text(&tie.role.terminology, &tie.role.code, &tie.role.code),
+        role: coded_text(&tie.role.terminology, &tie.role.code, name),
         path: tie.path.coded(),
         assertion: attestation.assertion_ref(),
         agreement: DvIdentifier {

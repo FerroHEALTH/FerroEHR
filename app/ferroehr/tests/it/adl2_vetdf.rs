@@ -25,8 +25,9 @@ use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::Invalid;
 use ferroehr::service::FerroEhrService;
 use serde_json::json;
+use stub_server::MockServer;
 use wiremock::matchers::{method, path, query_param};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use crate::fixtures::provider;
 use crate::terminology_wire::{operation, parameter};

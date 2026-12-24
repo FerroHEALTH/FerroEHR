@@ -299,7 +299,10 @@ async fn run(
     let delay = delay::of(state, op);
     // NOTE: our own design (#5513), every operation but the controller's own is judged by
     // the access evaluator, which holds the EHDS Art. 8 restriction and Art. 10 opt-out.
-    let access = caller::request_access(state, op);
+    let access = match caller::request_access(state, op) {
+        Ok(access) => access,
+        Err(error) => return (RestError::from(error).into_response(), None),
+    };
     let guarded = Box::pin(async move {
         // NOTE: our own design (#5959), the handler of an overlapped read starts its store read
         // while the decision is made, and the decision's refusal is the answer whenever it refuses.

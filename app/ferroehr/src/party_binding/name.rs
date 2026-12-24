@@ -35,25 +35,28 @@ use super::card::Untold;
 pub(crate) const LEGAL_PURPOSES: [&str; 2] = ["legal", "legal name"];
 
 /// The purposes that mark the legal identity, each the text of the purpose
-/// or, for a coded one, its `terminology::code`, compared without case.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct LegalPurposes(Vec<String>);
-
-impl Default for LegalPurposes {
-    fn default() -> Self {
-        Self::new(LEGAL_PURPOSES)
-    }
-}
+/// or, for a coded one, its `terminology::code`, compared without case; `None`
+/// for [`LEGAL_PURPOSES`], so a default mapping allocates nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct LegalPurposes(Option<Vec<String>>);
 
 impl LegalPurposes {
     /// The purposes `written`.
     pub(super) fn new(written: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
-        Self(
+        Self(Some(
             written
                 .into_iter()
                 .map(|purpose| compared(purpose.as_ref()))
                 .collect(),
-        )
+        ))
+    }
+
+    /// Whether `purpose`, as purposes are compared, is one of these.
+    fn holds(&self, purpose: &str) -> bool {
+        match &self.0 {
+            Some(listed) => listed.iter().any(|legal| legal == purpose),
+            None => LEGAL_PURPOSES.contains(&purpose),
+        }
     }
 
     /// Whether the purpose of `identity`, its `name`, is one of these.
@@ -68,7 +71,7 @@ impl LegalPurposes {
         text("/value")
             .into_iter()
             .chain(code.as_deref())
-            .any(|held| self.0.contains(&compared(held)))
+            .any(|held| self.holds(&compared(held)))
     }
 }
 

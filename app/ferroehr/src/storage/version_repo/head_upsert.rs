@@ -7,6 +7,7 @@
 
 use super::commit::FoldedVersion;
 use crate::storage::sql_text::{SqlText, Token};
+use crate::versioning::latest::TRUNK_KINDS;
 
 /// What a version's head upsert does with the head row's `episodes`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,9 +61,9 @@ impl Placement {
 
 /// The head upsert both folded commit statements carry.
 ///
-/// A TRUNK commit advances every column; a BRANCH commit advances only the
-/// any-lineage head ordinal and the commit instant, since a branch does not
-/// supersede the trunk (RM common master06 §The 'Virtual Version Tree'). A
+/// A commit that becomes the head ([`Self::becomes_head`]) advances every column;
+/// any other, on a branch, advances only the any-lineage head ordinal and the
+/// commit instant. A
 /// create inserts the row ([`Self::insert`]); every later version updates it
 /// ([`Self::advance`]). The update applies only when the committing ordinal
 /// is greater than the recorded one, so a replayed statement never walks the
@@ -98,6 +99,21 @@ pub(crate) struct HeadUpsert {
 }
 
 impl HeadUpsert {
+    /// Writes to `sql` whether the version becomes the one the head row names:
+    /// it is on the trunk, or the head of its kind is the latest version
+    /// ([`TRUNK_KINDS`]).
+    fn becomes_head(&self, sql: &mut SqlText) {
+        sql.push("(")
+            .token(self.branch)
+            .push(" = 0 OR ")
+            .token(self.kind);
+        for (at, kind) in TRUNK_KINDS.iter().enumerate() {
+            sql.push(if at == 0 { " NOT IN ('" } else { "', '" })
+                .push(kind);
+        }
+        sql.push("'))");
+    }
+
     /// Writes to `sql` the monotonic upsert of a later version's head row,
     /// which writes a row for an ordinal above 1 alone.
     pub(crate) fn advance(&self, sql: &mut SqlText) {
@@ -108,29 +124,29 @@ impl HeadUpsert {
              head_sys_version = EXCLUDED.head_sys_version, \
              committed_at = EXCLUDED.committed_at, \
              trunk_head_sys_version = CASE WHEN ",
-        )
-        .token(branch)
-        .push(
-            " = 0 THEN EXCLUDED.head_sys_version ELSE vo_head.trunk_head_sys_version END, \
+        );
+        self.becomes_head(sql);
+        sql.push(
+            " THEN EXCLUDED.head_sys_version ELSE vo_head.trunk_head_sys_version END, \
              trunk_head_content_key = CASE WHEN ",
-        )
-        .token(branch)
-        .push(
-            " = 0 THEN EXCLUDED.trunk_head_content_key ELSE vo_head.trunk_head_content_key END, \
+        );
+        self.becomes_head(sql);
+        sql.push(
+            " THEN EXCLUDED.trunk_head_content_key ELSE vo_head.trunk_head_content_key END, \
              lifecycle_state = CASE WHEN ",
-        )
-        .token(branch)
-        .push(
-            " = 0 THEN EXCLUDED.lifecycle_state ELSE vo_head.lifecycle_state END, \
+        );
+        self.becomes_head(sql);
+        sql.push(
+            " THEN EXCLUDED.lifecycle_state ELSE vo_head.lifecycle_state END, \
              template_id = CASE WHEN ",
-        )
-        .token(branch)
-        .push(
-            " = 0 THEN EXCLUDED.template_id ELSE vo_head.template_id END, \
+        );
+        self.becomes_head(sql);
+        sql.push(
+            " THEN EXCLUDED.template_id ELSE vo_head.template_id END, \
              root_archetype = CASE WHEN ",
-        )
-        .token(branch)
-        .push(" = 0 THEN EXCLUDED.root_archetype ELSE vo_head.root_archetype END");
+        );
+        self.becomes_head(sql);
+        sql.push(" THEN EXCLUDED.root_archetype ELSE vo_head.root_archetype END");
         match self.episodes {
             HeadEpisodes::Untouched => {}
             HeadEpisodes::Cleared | HeadEpisodes::Placed(_) => {
@@ -155,7 +171,7 @@ impl HeadUpsert {
             kind,
             ehr,
             ordinal,
-            branch,
+            branch: _,
             lifecycle,
             template,
             archetype,
@@ -179,13 +195,13 @@ impl HeadUpsert {
             .token(ehr)
             .push(", ")
             .token(ordinal)
-            .push(", CASE WHEN ")
-            .token(branch)
-            .push(" = 0 THEN ")
+            .push(", CASE WHEN ");
+        self.becomes_head(sql);
+        sql.push(" THEN ")
             .token(ordinal)
-            .push(" ELSE NULL END, CASE WHEN ")
-            .token(branch)
-            .push(" = 0 THEN ")
+            .push(" ELSE NULL END, CASE WHEN ");
+        self.becomes_head(sql);
+        sql.push(" THEN ")
             .token(version)
             .push(".content_key ELSE NULL END, ")
             .token(lifecycle)

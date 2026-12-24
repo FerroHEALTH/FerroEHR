@@ -33,8 +33,9 @@ use ferrohealth_usage_report::window::Window;
 use http::{Method, StatusCode};
 use serde_json::Value;
 use sqlx::PgPool;
+use stub_server::MockServer;
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 /// The default `server.base_path`, the mount the recorded routes sit under.
 const BASE_PATH: &str = "/ferroehr/rest/openehr/v1";

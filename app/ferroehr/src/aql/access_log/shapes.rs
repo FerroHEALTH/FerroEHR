@@ -398,10 +398,15 @@ mod tests {
             limit: None,
             offset: None,
         };
-        for op in ["=", "!=", "<", "<=", ">", ">="] {
-            let aql =
-                format!("SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value {op} $time");
-            let plan = plan(&parse_str(&aql).expect("parses"))
+        for aql in [
+            "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value = $time",
+            "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value != $time",
+            "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value < $time",
+            "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value <= $time",
+            "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value > $time",
+            "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value >= $time",
+        ] {
+            let plan = plan(&parse_str(aql).expect("parses"))
                 .expect("plans")
                 .expect("a log query");
             for time in [
@@ -412,9 +417,9 @@ mod tests {
             ] {
                 let params = Params::default().with("time", ParamValue::Str(time.to_owned()));
                 let built = statement(&plan, &params, &scope).expect("builds");
-                let shaped = shaped_statement(&aql, &plan, &params, &scope).expect("builds");
-                assert_eq!(shaped.0, built.0, "{op} {time}");
-                assert_eq!(shaped.1.0, built.1.0, "{op} {time}");
+                let shaped = shaped_statement(aql, &plan, &params, &scope).expect("builds");
+                assert_eq!(shaped.0, built.0, "{aql} at {time}");
+                assert_eq!(shaped.1.0, built.1.0, "{aql} at {time}");
             }
         }
     }

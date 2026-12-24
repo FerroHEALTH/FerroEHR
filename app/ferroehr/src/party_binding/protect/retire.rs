@@ -27,6 +27,9 @@ use crate::versioning::change::Committed;
 task_local! {
     /// The parties the running CONTRIBUTION deletes with their relationships.
     static RETIRING: Vec<Uuid>;
+    /// The party whose access the running CONTRIBUTION ends and changes in
+    /// nothing else.
+    static ENDING: Uuid;
 }
 
 /// Runs `fut` as the logical delete of `parties`: a delete inside it of a
@@ -34,6 +37,21 @@ task_local! {
 /// delete's own.
 pub fn retiring<F: Future>(parties: Vec<Uuid>, fut: F) -> impl Future<Output = F::Output> {
     RETIRING.scope(parties, fut)
+}
+
+/// Runs `fut` as the end of the access of `party`: its deletion, or a new version
+/// in an inactive state with the content it had.
+///
+/// Only an administrator writes a policy party, so that nobody grants themselves
+/// anything. This grants nothing, so the SCIM client that owns the party may do it:
+/// a person who leaves loses access whatever the party holds. Our own design.
+pub(crate) fn ending<F: Future>(party: Uuid, fut: F) -> impl Future<Output = F::Output> {
+    ENDING.scope(party, fut)
+}
+
+/// Whether the running CONTRIBUTION ends the access of `party` ([`ending`]).
+pub(crate) fn ends(party: Uuid) -> bool {
+    ENDING.try_with(|ending| *ending == party).unwrap_or(false)
 }
 
 /// Whether `committed`, a commit of a standalone `PARTY_RELATIONSHIP` whose
