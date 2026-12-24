@@ -25,10 +25,11 @@ use serde::Serialize;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
 use url::Url;
-use wiremock::matchers::{body_partial_json, method, path, path_regex};
+use wiremock::matchers::{body_partial_json, header, method, path, path_regex};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::provider::Provider;
+use crate::stub::Stub;
 
 /// The synthetic access token every test user signs in with.
 pub(crate) const ACCESS: &str = "synthetic-user-access-token";
@@ -159,7 +160,7 @@ pub(crate) struct Viewer {
     /// The provider.
     pub(crate) provider: Provider,
     /// The CDR.
-    pub(crate) cdr: MockServer,
+    pub(crate) cdr: Stub,
     /// The clock of the sessions, which stands still until a case moves it.
     pub(crate) clock: ManualClock,
     /// The CDR that never answers, when the viewer calls one.
@@ -386,7 +387,7 @@ impl Viewer {
         Ok(Self {
             app,
             provider,
-            cdr,
+            cdr: cdr.into(),
             clock,
             _away: away,
         })
@@ -533,4 +534,36 @@ pub(crate) fn refusal(code: &str) -> impl wiremock::Respond + use<> {
         let body = if prefers { &named } else { &unnamed };
         ResponseTemplate::new(403).set_body_raw(body.clone(), "application/problem+json")
     }
+}
+
+/// Serves the invented party `uid` of `parties.json` as the latest version
+/// of its `VERSIONED_PARTY`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the stored fixture is wrapped as the JSON the CDR serves"
+)]
+pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dyn Error>> {
+    let set: serde_json::Value = serde_json::from_str(&fixture("parties.json")?)?;
+    let party = set["rows"]
+        .as_array()
+        .and_then(|rows| {
+            rows.iter().map(|row| &row[0]).find(|party| {
+                party["uid"]["value"]
+                    .as_str()
+                    .is_some_and(|version| version.starts_with(uid))
+            })
+        })
+        .ok_or("no such party")?;
+    let mut version: serde_json::Value = serde_json::from_str(&fixture("party-version.json")?)?;
+    version["uid"] = party["uid"].clone();
+    version["data"] = party.clone();
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/demographic/versioned_party/{uid}/version"
+        )))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(version))
+        .mount(&viewer.cdr)
+        .await;
+    Ok(())
 }

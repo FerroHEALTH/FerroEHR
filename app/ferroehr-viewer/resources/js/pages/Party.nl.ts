@@ -46,6 +46,35 @@ export const party: typeof en.party = {
     by: 'Door',
     versionsNote: 'Partijen hebben versies zoals composities; een oudere versie blijft leesbaar.',
     logged: 'Uw inzage van deze partij wordt gelogd.',
+    archive: 'Archiveren…',
+    restore: 'Terughalen uit archief…',
+    archiveTitle: 'Deze partij archiveren?',
+    archiveLine:
+        'Het CDR verplaatst de partij naar zijn archiefopslag. De eigen pagina gaat nog open, maar lijsten en keuzelijsten bieden haar niet meer aan.',
+    archiveConfirm: 'Partij archiveren',
+    restoreTitle: 'Deze partij terughalen?',
+    restoreLine: 'Het CDR haalt de partij terug uit zijn archiefopslag, zodat query’s haar weer vinden.',
+    restoreConfirm: 'Partij terughalen',
+    adminRole: 'Vraagt de admin-API van het CDR en de rol ADMIN.',
+    rekey: 'Koppelsleutel wijzigen…',
+    rekeyTitle: 'De koppelsleutel wijzigen?',
+    rekeyLine:
+        'De koppelsleutel verbindt een login met deze persoon. Na de wijziging is een login met de nieuwe sleutel deze persoon, en een login met de oude niet meer.',
+    rekeyConfirm: 'Sleutel wijzigen',
+    rekeyIssuer: 'Uitgever',
+    rekeyIssuerLine: 'De identiteitsprovider, zoals de configuratie van het CDR hem noemt.',
+    rekeyIssuerError: 'Noem de uitgever.',
+    rekeyKey: 'Id bij de uitgever',
+    rekeyKeyLine:
+        'Het id dat de uitgever deze persoon geeft. Controleer het: wie ermee inlogt, geldt als deze persoon.',
+    rekeyKeyError: 'Geef het id.',
+    rekeyRefusals: {
+        '403': 'Je hebt de rol ADMIN nodig, en je kunt niet je eigen login koppelen.',
+        '404': 'Het CDR heeft deze persoon niet.',
+        '405': 'De admin-API van dit CDR staat uit.',
+        '409': 'Deze persoon heeft geen sleutel van die uitgever, of de nieuwe sleutel is van iemand anders.',
+        '422': 'Het CDR neemt deze uitgever of dit id niet aan.',
+    } as Record<string, string>,
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */
