@@ -311,25 +311,13 @@ impl Cdr {
             .await
     }
 
-    /// Reads the state of the version `uid` of the directory of the EHR
-    /// `ehr_id` with [`DIRECTORY_VERSION_STATE`], `None` when the directory
-    /// has no such version.
+    /// Reads the state of the version `uid` of the record `ehr_id` with `aql`,
+    /// [`DIRECTORY_VERSION_STATE`] or [`ACCESS_VERSION_STATE`], `None` for no
+    /// such version.
     ///
     /// # Errors
     /// Returns the errors of [`Self::directory_state`].
-    pub async fn directory_version_state(
-        &self,
-        credential: &Credential,
-        ehr_id: Uuid,
-        uid: &VersionUid,
-    ) -> Result<Option<VersionLifecycleState>, CdrError> {
-        self.queried_state(credential, ehr_id, DIRECTORY_VERSION_STATE, uid)
-            .await
-    }
-
-    /// The state `aql` answers for its `$version`, the version `uid`, `None`
-    /// for no such version.
-    async fn queried_state(
+    pub async fn queried_state(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
