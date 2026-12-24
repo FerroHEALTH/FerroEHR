@@ -16,7 +16,7 @@ import {
     Textarea,
 } from '@ferrohealth/ui';
 import { Head, Link, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { Fragment, type FormEvent } from 'react';
 
 import { CodeSelect } from '@/components/CodeSelect';
 import { FailureNote } from '@/components/FailureNote';
@@ -43,10 +43,20 @@ type Props = {
     now: string;
 };
 
-/** The first characters of a version id and its system and number, as the canvas abbreviates it. */
-function shortUid(uid: string): string {
-    const [object, ...rest] = uid.split('::');
-    return rest.length > 0 ? `${(object ?? '').slice(0, 8)}…::${rest.join('::')}` : uid;
+/** A version id as the canvas abbreviates it, on one line where it fits and broken before a `::` where it does not. */
+function VersionId({ uid }: Readonly<{ uid: string }>) {
+    const [object = '', ...rest] = uid.split('::');
+    return (
+        <span className="font-mono text-xs wrap-anywhere" title={uid}>
+            {rest.length > 0 ? `${object.slice(0, 8)}…` : object}
+            {rest.map((part, index) => (
+                <Fragment key={index}>
+                    <wbr />
+                    ::{part}
+                </Fragment>
+            ))}
+        </span>
+    );
 }
 
 /** The filled form of the version: the template's fields, then the change type, the reason and the save. */
@@ -110,11 +120,7 @@ function Amend({
                             {
                                 id: 'replaces',
                                 label: t.replaces,
-                                value: (
-                                    <span className="font-mono text-xs whitespace-nowrap" title={version.uid}>
-                                        {shortUid(version.uid)}
-                                    </span>
-                                ),
+                                value: <VersionId uid={version.uid} />,
                             },
                         ]}
                     />
