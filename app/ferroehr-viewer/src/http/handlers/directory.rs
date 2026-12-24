@@ -92,7 +92,7 @@ pub async fn show(
 ) -> laravel::Result<Page> {
     let older = query.version.as_deref().map(version_uid).transpose()?;
     let (head, folder, history) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.head(&credential, ehr_id),
         async {
             match &older {
                 Some(uid) => cdr
@@ -134,7 +134,7 @@ pub async fn edit(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Page> {
     let (head, folder) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.head(&credential, ehr_id),
         cdr.directory(&credential, ehr_id),
     );
     let record = header(head)?;

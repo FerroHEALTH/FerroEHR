@@ -176,6 +176,40 @@ async fn archiving_an_ehr_is_read_neutral_and_idempotent() {
     );
 }
 
+/// The EHR and its patient-list row say since when it is archived, and stop
+/// at the restore (#8224).
+#[tokio::test]
+async fn an_archived_ehr_says_so_on_its_read_and_its_row() {
+    let (_pg, app) = common::app(common::api_config(true)).await;
+    let ehr_id = create_ehr(&app).await;
+    let named = format!(r#"{{"ehr_ids":["{ehr_id}"]}}"#);
+    let listed = format!(r#"{{"ehr_id":"{ehr_id}"}}"#);
+
+    for (route, archived) in [
+        ("/admin/archive/ehrs", true),
+        ("/admin/archive/ehrs/restore", false),
+    ] {
+        let (status, reply) = send_body(&app, post_json(route, &named)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{route}: {reply}");
+
+        let (status, headers, _) = common::send(&app, get(&format!("/ehr/{ehr_id}"))).await;
+        assert_eq!(status, StatusCode::OK);
+        let since = headers
+            .get("ferroehr-archived-since")
+            .map(|value| value.to_str().expect("ASCII").to_owned());
+        assert_eq!(since.is_some(), archived, "the EHR after {route}");
+
+        let (status, page) =
+            common::send_json(&app, post_json("/admin/patient-list", &listed)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            page["patients"][0]["archived_at"].as_str(),
+            since.as_deref(),
+            "the row after {route}"
+        );
+    }
+}
+
 /// The all-or-nothing refusals of both halves: an unknown id is `404`
 /// (`ehr_id_does_not_exist` / `party_id_does_not_exist`) and a malformed one is
 /// `400`, with nothing archived either way. A body that is not

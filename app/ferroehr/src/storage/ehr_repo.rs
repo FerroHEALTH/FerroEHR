@@ -156,7 +156,8 @@ pub async fn ehr_subject_columns(
 macro_rules! ehr_summary_select {
     ($head:expr) => {
         concat!(
-        "SELECT ", $head, "e.system_id, e.time_created, e.restricted_at IS NOT NULL AS restricted, ",
+        "SELECT ", $head, "e.system_id, e.time_created, e.archived_at, \
+         e.restricted_at IS NOT NULL AS restricted, ",
         access_revision!("e.id"),
         ", s.vo_id AS status_vo, a.vo_id AS access_vo, \
                 COALESCE(f.folders, ARRAY[]::uuid[]) AS folders, f.folders_changed_at \
@@ -226,6 +227,9 @@ pub async fn ehr_summary_read(
         folders_changed_at: row
             .try_get::<Option<jiff_sqlx::Timestamp>, _>("folders_changed_at")?
             .map(jiff_sqlx::Timestamp::to_jiff),
+        archived_at: row
+            .try_get::<Option<jiff_sqlx::Timestamp>, _>("archived_at")?
+            .map(jiff_sqlx::Timestamp::to_jiff),
         restricted: row.try_get("restricted")?,
         access_revision: crate::storage::access_projection::Revision::read(&row)?,
     }))
@@ -252,6 +256,8 @@ pub struct EhrSummaryRead {
     /// creating commit or its logical delete. `None` when the EHR indexes no
     /// hierarchy.
     pub folders_changed_at: Option<jiff::Timestamp>,
+    /// Since when the EHR is archived, whole or in part, when it is.
+    pub archived_at: Option<jiff::Timestamp>,
     /// Whether the whole EHR is under a restriction of processing.
     pub restricted: bool,
     /// The revision of the EHR's access settings row.

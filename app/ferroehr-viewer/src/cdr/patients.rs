@@ -91,6 +91,8 @@ pub struct Patient {
     pub compositions: u64,
     /// The last commit to one of them.
     pub last_committed: Option<String>,
+    /// Since when the EHR is archived, whole or in part.
+    pub archived_at: Option<String>,
 }
 
 impl fmt::Debug for Patient {

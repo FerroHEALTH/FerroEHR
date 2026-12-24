@@ -44,7 +44,7 @@ import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import { partyHref } from '@/lib/party';
 import type { FrameProps } from '@/types/global';
-import type { CareRole, Part, PatientRow, Revision } from '@/types/view';
+import type { CareRole, Part, RecordHead, Revision } from '@/types/view';
 
 /** One care relationship and what the form that changes it starts from (`views::care::Detail`). */
 type CareDetail = {
@@ -66,7 +66,7 @@ type CareDetail = {
 type Props = {
     ehrId: string;
     uid: string;
-    record: Part<PatientRow>;
+    record: RecordHead;
     relationship: Part<CareDetail>;
     revisions: Part<Revision[]>;
     now: string;

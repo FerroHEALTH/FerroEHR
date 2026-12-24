@@ -38,6 +38,8 @@ pub struct EhrRow {
     pub compositions: u64,
     /// The last commit to one of them, when there is one.
     pub last_committed: Option<jiff::Timestamp>,
+    /// Since when the EHR is archived, whole or in part, when it is.
+    pub archived_at: Option<jiff::Timestamp>,
 }
 
 impl fmt::Debug for EhrRow {
@@ -98,7 +100,7 @@ pub async fn ehr_page(
     let (needs_attention, committed_since, compositions_over) = filter.bound();
     let rows = sqlx::query(
         "SELECT e.id, e.time_created, e.is_queryable, e.is_modifiable, e.subject_id, \
-                e.subject_namespace, c.compositions, c.last_committed \
+                e.subject_namespace, e.archived_at, c.compositions, c.last_committed \
          FROM ehr e \
          CROSS JOIN LATERAL ( \
              SELECT count(*) AS compositions, max(h.committed_at) AS last_committed \
@@ -138,6 +140,9 @@ pub async fn ehr_page(
                 compositions: row.try_get::<i64, _>("compositions")?.unsigned_abs(),
                 last_committed: row
                     .try_get::<Option<jiff_sqlx::Timestamp>, _>("last_committed")?
+                    .map(jiff_sqlx::Timestamp::to_jiff),
+                archived_at: row
+                    .try_get::<Option<jiff_sqlx::Timestamp>, _>("archived_at")?
                     .map(jiff_sqlx::Timestamp::to_jiff),
             })
         })
@@ -258,7 +263,8 @@ impl fmt::Debug for SearchTerms<'_> {
 
 /// The patient `PERSON`s, up to `cap`, whose name at the mapped path holds
 /// `terms.name` and whose date of birth is `terms.birth_date`, each term
-/// matching when it is `None`; read on `conn`.
+/// matching when it is `None`, an archived `PERSON` like any other; read on
+/// `conn`.
 ///
 /// A term the mapping has no path for matches no patient. The body is read
 /// as `jsonb` and each path compiled by the mapping, so a value matches as
@@ -284,7 +290,7 @@ pub async fn matching_patients(
          JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
                        AND v.sys_version = h.trunk_head_sys_version \
          CROSS JOIN LATERAL (SELECT v.body::jsonb AS b) j \
-         WHERE h.kind = 'PERSON' AND h.tier = 'hot' AND h.restricted_at IS NULL \
+         WHERE h.kind = 'PERSON' AND h.restricted_at IS NULL \
            AND v.body IS NOT NULL \
            AND lower(btrim(j.b -> 'archetype_details' -> 'template_id' ->> 'value')) = $1 \
            AND ($2::jsonpath IS NULL OR EXISTS ( \

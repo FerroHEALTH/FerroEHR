@@ -19,6 +19,7 @@ import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { CutNote } from '@/components/CutNote';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -28,7 +29,7 @@ import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { magnitudeWriter } from '@/lib/magnitude';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow } from '@/types/view';
+import type { Part, RecordHead } from '@/types/view';
 
 /** A laboratory result for one analyte (`views::record::Analyte`). */
 type Analyte = {
@@ -54,7 +55,7 @@ type Analyte = {
 /** The page's props (`handlers::record::results`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: RecordHead;
     results: Part<Analyte[]>;
     cut: boolean;
     units: Record<string, string>;
@@ -226,7 +227,7 @@ export default function RecordResults({ ehrId, record, cut, results, units, now 
                 {results.state === 'failed' ? (
                     <FailureNote failure={results.failure} />
                 ) : all.length === 0 || !shown ? (
-                    <p className="text-muted-foreground text-sm">{t.none}</p>
+                    <EmptyList record={record} none={t.none} />
                 ) : (
                     <div className="flex flex-col gap-4">
                         <CutNote cut={cut} count={results.value.length} />

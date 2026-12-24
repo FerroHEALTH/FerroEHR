@@ -119,6 +119,9 @@ struct Entry {
     /// The last commit to one of them.
     #[serde(skip_serializing_if = "Option::is_none")]
     last_committed: Option<String>,
+    /// Since when the EHR is archived, whole or in part.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    archived_at: Option<String>,
 }
 
 guarded_handler! {
@@ -155,7 +158,10 @@ guarded_handler! {
                                           subject's `PERSON` at the \
                                           `[authz.party_binding.patient]` paths, and \
                                           the count of its `compositions` with the \
-                                          `last_committed` instant. An EHR \
+                                          `last_committed` instant. An archived EHR \
+                                          carries `archived_at`, and keeps it when a \
+                                          write brought part of it back: AQL answers \
+                                          none of what is archived. An EHR \
                                           whose subject has no such `PERSON` carries \
                                           none of the three. `total` counts the EHRs \
                                           of the whole list.",
@@ -270,6 +276,7 @@ fn answer(page: PatientPage) -> Answer {
                 sex: entry.card.sex,
                 compositions: entry.ehr.compositions,
                 last_committed: entry.ehr.last_committed.map(|at| at.to_string()),
+                archived_at: entry.ehr.archived_at.map(|at| at.to_string()),
             })
             .collect(),
         total: page.total,

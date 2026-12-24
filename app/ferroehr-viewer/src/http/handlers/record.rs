@@ -19,15 +19,14 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use uuid::Uuid;
 
-use crate::cdr::patients::Patient;
 use crate::cdr::record::{
-    ALLERGIES, Entries, MEDICATION, MOST, MOST_RECENT, MOST_RESULTS, PROBLEMS, RECENT, RESULTS,
+    ALLERGIES, Entries, Head, MEDICATION, MOST, MOST_RECENT, MOST_RESULTS, PROBLEMS, RECENT,
+    RESULTS,
 };
 use crate::cdr::{Cdr, CdrError};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
-use crate::views::patients::Row;
-use crate::views::record::{Analyte, Cut, Item, Order, Problem, Reading, Recent, Summary};
+use crate::views::record::{Analyte, Cut, Header, Item, Order, Problem, Reading, Recent, Summary};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -49,7 +48,7 @@ pub async fn summary(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
     let (head, recent, problems, medication, allergies, vitals) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.head(&credential, ehr_id),
         cdr.entries(&credential, RECENT, ehr_id, MOST_RECENT),
         cdr.entries(&credential, PROBLEMS, ehr_id, MOST),
         cdr.entries(&credential, MEDICATION, ehr_id, MOST),
@@ -109,7 +108,7 @@ pub async fn problems(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
     let (head, problems) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.head(&credential, ehr_id),
         cdr.entries(&credential, PROBLEMS, ehr_id, MOST),
     );
     let record = header(head)?;
@@ -135,7 +134,7 @@ pub async fn medication(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
     let (head, orders) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.head(&credential, ehr_id),
         cdr.entries(&credential, MEDICATION, ehr_id, MOST),
     );
     let record = header(head)?;
@@ -161,7 +160,7 @@ pub async fn results(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
     let (head, results) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.head(&credential, ehr_id),
         cdr.entries(&credential, RESULTS, ehr_id, MOST_RESULTS),
     );
     let record = header(head)?;
@@ -195,17 +194,17 @@ fn cut(read: &Result<Entries, CdrError>) -> bool {
     read.as_ref().is_ok_and(|entries| entries.more)
 }
 
-/// The header of a record from the read of its patient-list row.
+/// The header of a record from what its page leads with.
 ///
 /// # Errors
 /// Fails with a `404` when the CDR holds no such EHR.
-pub fn header(read: Result<Option<Patient>, CdrError>) -> laravel::Result<Part<Row>> {
-    let read = match read {
+pub fn header(head: Head) -> laravel::Result<Header> {
+    let row = match head.row {
         Ok(None) => laravel::abort!(404),
         Ok(Some(patient)) => Ok(patient),
         Err(error) => Err(error),
     };
-    Ok(Part::of("record", read, Row::from))
+    Ok(Header::of(row, head.archived_at))
 }
 
 /// The header of a record a page of its administration shows, `None` for one
@@ -217,13 +216,10 @@ pub fn header(read: Result<Option<Patient>, CdrError>) -> laravel::Result<Part<R
 ///
 /// # Errors
 /// Fails with a `404` when the CDR holds no such EHR.
-pub fn header_beside(
-    read: Result<Option<Patient>, CdrError>,
-    held: bool,
-) -> laravel::Result<Option<Part<Row>>> {
-    match read {
+pub fn header_beside(head: Head, held: bool) -> laravel::Result<Option<Header>> {
+    match head.row {
         Ok(None) if held => Ok(None),
-        read => header(read).map(Some),
+        _ => header(head).map(Some),
     }
 }
 

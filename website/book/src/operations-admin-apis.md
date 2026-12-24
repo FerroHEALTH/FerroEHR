@@ -210,11 +210,12 @@ Two consequences to plan for:
   rows and indexes buys you. Everything addressed by id (an EHR, a
   composition, a folder, a party, a version, a revision history) keeps working
   as before. Restoring puts the record back in query results.
-  Anything built on AQL shows an archived record as an empty one: the viewer's
-  allergy, medication and problem lists of that record hold nothing and do not
-  say why. Do not archive a record that is still used for care.
-  The patient search by name or date of birth does not find a patient whose
-  person is archived, so do not archive that party either.
+  Anything built on AQL shows an archived record as an empty one, and the
+  answer does not say why. Two reads do: `GET /ehr/{ehr_id}` carries the header
+  `ferroehr-archived-since`, and the row of [the patient
+  list](#the-patient-list) carries `archived_at`. Both are there from the
+  archive until the restore, also when a write brought part of the record back.
+  Do not archive a record that is still used for care.
 - **There are three ways back, and only one of them is deliberate.** The
   `…/restore` routes above reverse a whole set on request; a write to an
   archived record thaws just that record as a side effect, whichever route the
@@ -436,6 +437,12 @@ source, is listed with none of the three. The subject id shows its last four
 characters only; the whole id is on the EHR's `EHR_STATUS`. `compositions`
 counts the EHR's compositions that are not deleted, and `last_committed` is
 the last commit to one of them.
+
+An archived EHR carries `archived_at`, the instant it was archived. A query
+over that EHR leaves its archived content out, so an empty answer does not mean
+an empty record. The member stays when a later write brings one object back, and
+goes when the EHR is restored. It does not say how much is archived. The search
+finds a patient whose `PERSON` is archived like any other.
 
 Each EHR on the page is a member of the call's access record, and each
 `PERSON` shown has an access record of its own, so the access log says whose

@@ -110,7 +110,7 @@ pub async fn index(
     Query(query): Query<CareQuery>,
 ) -> laravel::Result<Page> {
     let (head, status) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.head(&credential, ehr_id),
         cdr.ehr_status(&credential, ehr_id),
     );
     let record = header(head)?;

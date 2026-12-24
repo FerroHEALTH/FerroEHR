@@ -31,7 +31,7 @@ import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { MarkChoice, Part, PatientRow } from '@/types/view';
+import type { MarkChoice, Part, RecordHead } from '@/types/view';
 
 /** One hold of the access-delay register (`views::marks::DelayRow`). */
 type DelayRow = {
@@ -63,7 +63,7 @@ type RetentionFacts = {
 /** The page's props (`handlers::marks::show`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow> | null;
+    record: RecordHead | null;
     restrictions: Part<RestrictionRow[]>;
     objection: Part<ObjectionView>;
     delays: Part<DelayRow[]>;

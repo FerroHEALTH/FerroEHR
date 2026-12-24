@@ -648,7 +648,7 @@ else changed meanwhile is refused and nothing is overwritten.
   (`DELETE {extensions}/care_relationship/{uid}`). The CDR keeps its earlier
   versions.
 
-## Export and restore
+## Export and archive
 
 **Export as EHR Extract** in the header's More menu saves the record as one
 JSON file: a canonical `EXTRACT` with every versioned object of the EHR,
@@ -658,13 +658,19 @@ portability (GDPR Art. 15(3) and Art. 20; EHDS Regulation (EU) 2025/327
 Art. 3). The file opens in **Import an EHR Extract** on another FerroEHR. A
 refusal shows the CDR's status on the record.
 
-An EHR can be archived through the CDR's API
-([Archiving](../operations-admin-apis.md#archiving)). AQL does not read
-archived content, and the lists of a record are AQL, so **the lists of an
-archived record are empty, and no page says why**. The viewer therefore does not
-archive a record. **Restore from archive…** in the More menu brings an archived
-one back after a confirmation (`POST /admin/archive/ehrs/restore`). It needs the
-CDR's admin role and changes nothing on a record that is not archived.
+**Archive…** moves the EHR to the CDR's archival storage after a confirmation
+(`POST /admin/archive/ehrs`), and **Restore from archive…** brings it back
+(`POST /admin/archive/ehrs/restore`). Both need the CDR's admin role. The menu
+offers the one that applies.
+
+The lists of a record are AQL, and AQL does not read archived content
+([Archiving](../operations-admin-apis.md#archiving)). So **every page of an
+archived record says that it is archived and since when**, and an empty list
+says that archived content is not shown. A write to an archived record brings
+part of it back. The notice then stays until the record is restored, because
+its lists look complete and are not. A user without the admin role sees the
+notice too: the viewer reads it from the header `ferroehr-archived-since` of
+`GET /ehr/{ehr_id}` when the CDR refuses the patient list.
 
 ## Access log
 

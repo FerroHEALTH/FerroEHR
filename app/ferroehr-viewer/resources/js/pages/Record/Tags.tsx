@@ -37,7 +37,7 @@ import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow } from '@/types/view';
+import type { Part, RecordHead } from '@/types/view';
 
 /** An object a new tag may be set on (`views::tags::Choice`). */
 type TagChoice = {
@@ -64,7 +64,7 @@ type TagRow = {
 /** The page's props (`handlers::tags::index`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: RecordHead;
     tags: Part<TagRow[]>;
     choices: Part<TagChoice[]>;
     now: string;

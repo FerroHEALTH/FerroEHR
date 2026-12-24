@@ -17,6 +17,7 @@ import {
 import { router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
+import { ArchivedNote } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { ReasonHolds } from '@/components/ReasonHolds';
 import { RefusalAlert, failureOf } from '@/components/RefusalAlert';
@@ -25,7 +26,7 @@ import { useViewerMessages } from '@/lang';
 import { copyEhrId, recordHref, saveExtract } from '@/lib/ehr';
 import { fill, initials } from '@/lib/format';
 import { recordTabs, type RecordView } from '@/lib/record-tabs';
-import type { Failure, Part, PatientRow } from '@/types/view';
+import type { Failure, PatientRow, RecordHead } from '@/types/view';
 
 /** The whole years from the calendar day `birthDate` to the day of the instant `now`, in UTC. */
 function age(birthDate: string, now: string): number {
@@ -107,7 +108,7 @@ export function RecordHeader({
 }: Readonly<{
     ehrId: string;
     /** The patient list's row of the record, `null` for a record the list leaves out. */
-    record: Part<PatientRow> | null;
+    record: RecordHead | null;
     active: RecordView;
     now: string;
     /** The one primary action of the view, drawn in the header. */
@@ -122,16 +123,17 @@ export function RecordHeader({
     const [deleting, setDeleting] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [exportFailure, setExportFailure] = useState<Failure | null>(null);
-    const [restoring, setRestoring] = useState(false);
-    const restore = () =>
+    const [moving, setMoving] = useState(false);
+    const archived = record?.archivedAt ?? null;
+    const move = () =>
         router.post(
-            recordHref(ehrId, 'restore'),
-            {},
+            recordHref(ehrId, 'archive'),
+            { way: archived === null ? 'archive' : 'restore' },
             {
                 onStart: () => setProcessing(true),
                 onFinish: () => {
                     setProcessing(false);
-                    setRestoring(false);
+                    setMoving(false);
                 },
             },
         );
@@ -175,6 +177,7 @@ export function RecordHeader({
             <div className="flex flex-col gap-4">
                 <FailureNote failure={record.failure} />
                 {tabs}
+                {archived === null ? null : <ArchivedNote since={archived} />}
             </div>
         );
     }
@@ -197,7 +200,9 @@ export function RecordHeader({
                         onSelect: () => router.post(recordHref(ehrId, 'launch'), { app: app.clientId }),
                     })),
                     { id: 'export', label: t.export, onSelect: save },
-                    { id: 'restore', label: t.restore, onSelect: () => setRestoring(true) },
+                    archived === null
+                        ? { id: 'archive', label: t.archive, onSelect: () => setMoving(true) }
+                        : { id: 'restore', label: t.restore, onSelect: () => setMoving(true) },
                     { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
                 ]}
             >
@@ -212,6 +217,7 @@ export function RecordHeader({
                 </div>
             </PageHeader>
             {tabs}
+            {archived === null ? null : <ArchivedNote since={archived} onRestore={() => setMoving(true)} />}
             <ConfirmDialog
                 open={deleting}
                 onOpenChange={setDeleting}
@@ -227,12 +233,12 @@ export function RecordHeader({
                 <p className="text-muted-foreground text-sm">{t.deleteRole}</p>
             </ConfirmDialog>
             <ConfirmDialog
-                open={restoring}
-                onOpenChange={setRestoring}
-                title={t.restoreTitle}
-                description={t.restoreLine}
-                confirmLabel={t.restoreConfirm}
-                onConfirm={restore}
+                open={moving}
+                onOpenChange={setMoving}
+                title={archived === null ? t.archiveTitle : t.restoreTitle}
+                description={archived === null ? t.archiveLine : t.restoreLine}
+                confirmLabel={archived === null ? t.archiveConfirm : t.restoreConfirm}
+                onConfirm={move}
                 processing={processing}
             >
                 <p className="text-muted-foreground text-sm">{t.moveRole}</p>

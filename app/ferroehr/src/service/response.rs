@@ -65,6 +65,9 @@ pub struct ResourceMeta {
     /// §"openehr-item-tag and openehr-version-item-tag": the two headers
     /// address a `VERSIONED_OBJECT` and a specific VERSION within it).
     pub version_item_tags: Option<Vec<ItemTag>>,
+    /// Since when the EHR this response serves is archived, whole or in part.
+    /// The protocol adapter says so in a response header.
+    pub archived_since: Option<Timestamp>,
     /// Whether the body leaves out what the caller may not read: an
     /// `EHR_ACCESS` without its marking, and with no signature on a version
     /// (`crate::service::ehr::access_view`). The protocol adapter says so in
@@ -85,6 +88,7 @@ impl ResourceMeta {
             content: Vec::new(),
             item_tags: None,
             version_item_tags: None,
+            archived_since: None,
             redacted: false,
         }
     }
@@ -93,6 +97,13 @@ impl ResourceMeta {
     #[must_use]
     pub fn redacted(mut self) -> Self {
         self.redacted = true;
+        self
+    }
+
+    /// Attach since when the served EHR is archived, when it is.
+    #[must_use]
+    pub fn with_archived_since(mut self, since: Option<Timestamp>) -> Self {
+        self.archived_since = since;
         self
     }
 

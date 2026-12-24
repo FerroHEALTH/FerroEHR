@@ -29,7 +29,7 @@ import { fill } from '@/lib/format';
 import { magnitudeWriter } from '@/lib/magnitude';
 import { readComposition, type Reading, type UnitSymbols } from '@/lib/rm';
 import type { FrameProps } from '@/types/global';
-import type { CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
+import type { CompositionRow, Failure, Part, RecordHead, Revision, ShownVersion } from '@/types/view';
 
 /** The formats the Document tab reads (`cdr::composition::Format`). */
 const formats = ['json', 'xml', 'flat', 'structured'] as const;
@@ -186,7 +186,7 @@ export default function RecordComposition({
     now,
 }: Readonly<{
     ehrId: string;
-    record: Part<PatientRow>;
+    record: RecordHead;
     composition: Part<ShownVersion>;
     revisions: Part<Revision[]>;
     nearby: Part<CompositionRow[]>;
@@ -274,7 +274,7 @@ export default function RecordComposition({
 }
 
 RecordComposition.layout = (props: {
-    record: Part<PatientRow>;
+    record: RecordHead;
     ehrId: string;
     composition: Part<ShownVersion>;
 }): FrameProps => ({

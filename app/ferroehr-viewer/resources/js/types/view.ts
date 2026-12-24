@@ -31,6 +31,12 @@ export type PatientRow = {
     modifiable: boolean;
 };
 
+/** What every page of a record leads with (`views::record::Header`). */
+export type RecordHead = Part<PatientRow> & {
+    /** Since when the record is archived, whole or in part, `null` when it is not known to be. */
+    archivedAt: string | null;
+};
+
 /** One composition of a record's list (`views::compositions::Row`). */
 export type CompositionRow = {
     uid: string | null;

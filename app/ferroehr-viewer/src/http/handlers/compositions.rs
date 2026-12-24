@@ -112,7 +112,7 @@ async fn render(
     let of = Scope::Record(ehr_id);
     let none = std::collections::BTreeMap::<&str, String>::new();
     let (head, rows, total, templates, composers) = futures::join!(
-        cdr.record(credential, ehr_id),
+        cdr.head(credential, ehr_id),
         cdr.query(credential, of, &page, &page_parameters),
         cdr.count(credential, of, &count, &count_parameters),
         cdr.query(credential, of, TEMPLATES, &none),

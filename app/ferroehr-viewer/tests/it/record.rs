@@ -430,3 +430,110 @@ async fn a_unit_the_terminology_cannot_answer_keeps_its_code() {
         .equals("results.value.0.units", "mg/L")
         .has_count("units", 0);
 }
+
+/// Since when the CDR says the invented record is archived.
+const ARCHIVED: &str = "2026-12-20T08:30:00Z";
+
+/// Answers the patient-list row with `row` and `GET /ehr/{EHR}` with `ehr`,
+/// read `reads` times, and every list with no row.
+async fn serve_archived(viewer: &Viewer, row: ResponseTemplate, ehr: ResponseTemplate, reads: u64) {
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
+        .respond_with(row)
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/ferroehr/rest/openehr/v1/ehr/{EHR}")))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .respond_with(ehr)
+        .expect(reads)
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(r#"{"rows":[]}"#, "application/json"))
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// The pages of a record that draw a list AQL answers.
+const LISTS: [&str; 5] = ["", "/problems", "/medication", "/results", "/compositions"];
+
+#[tokio::test]
+async fn an_archived_record_says_so_on_every_page_with_a_list() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let row = format!(
+        r#"{{"patients":[{{"ehr_id":"{EHR}","time_created":"2026-12-01T09:15:00Z","is_queryable":true,"is_modifiable":true,"compositions":12,"archived_at":"{ARCHIVED}"}}],"total":1}}"#
+    );
+    serve_archived(
+        &viewer,
+        ResponseTemplate::new(200).set_body_raw(row, "application/json"),
+        ResponseTemplate::new(200),
+        0,
+    )
+    .await;
+    for list in LISTS {
+        let page = viewer
+            .app
+            .get(format!("/patients/{EHR}{list}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_ok();
+        page.assert_inertia()
+            .equals("record.state", "read")
+            .equals("record.archivedAt", ARCHIVED);
+    }
+}
+
+/// The CDR answers the patient list to administrators alone, and a clinician
+/// must not take an archived record for an empty one either.
+#[tokio::test]
+async fn an_archived_record_says_so_to_a_user_the_patient_list_refuses() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_archived(
+        &viewer,
+        ResponseTemplate::new(403),
+        ResponseTemplate::new(200)
+            .insert_header("ferroehr-archived-since", ARCHIVED)
+            .set_body_raw("{}", "application/json"),
+        u64::try_from(LISTS.len()).expect("a count"),
+    )
+    .await;
+    for list in LISTS {
+        let page = viewer
+            .app
+            .get(format!("/patients/{EHR}{list}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_ok();
+        page.assert_inertia()
+            .equals("record.state", "failed")
+            .equals("record.failure.status", 403)
+            .equals("record.archivedAt", ARCHIVED);
+    }
+}
+
+#[tokio::test]
+async fn a_record_whose_reads_are_both_refused_draws_the_refusal() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_archived(
+        &viewer,
+        ResponseTemplate::new(403),
+        ResponseTemplate::new(403),
+        1,
+    )
+    .await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("record.state", "failed")
+        .equals("record.failure.status", 403)
+        .equals("record.archivedAt", Option::<String>::None);
+}

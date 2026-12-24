@@ -295,9 +295,6 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
     );
 }
 
-/** The kinds the viewer archives; the server refuses any other. */
-const ARCHIVED_KINDS = ['ORGANISATION', 'GROUP', 'AGENT'];
-
 /** The header every tab shares: name, kind, identifier with Reveal for a person, and version. */
 function PartyHeader({ header }: Readonly<{ header: Header }>) {
     const t = useViewerMessages().party;
@@ -363,9 +360,7 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
                     ...(header.kind === 'PERSON'
                         ? [{ id: 'rekey', label: t.rekey, onSelect: () => setRekeying(true) }]
                         : []),
-                    ...(ARCHIVED_KINDS.includes(header.kind)
-                        ? [{ id: 'archive', label: t.archive, onSelect: () => setMoving('archive') }]
-                        : []),
+                    { id: 'archive', label: t.archive, onSelect: () => setMoving('archive') },
                     { id: 'restore', label: t.restore, onSelect: () => setMoving('restore') },
                 ]}
             >

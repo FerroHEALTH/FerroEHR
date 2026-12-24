@@ -28,7 +28,7 @@ fn text(value: &str) -> Value {
 
 /// A patient `PERSON` of the shipped template with its full name, date of
 /// birth and sex (`at10` male, `at11` female).
-fn patient(name: &str, birth_date: &str, sex: (&str, &str)) -> Value {
+pub(crate) fn patient(name: &str, birth_date: &str, sex: (&str, &str)) -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-PERSON.patient.v3";
     json!({
         "_type": "PERSON", "archetype_node_id": archetype,
@@ -53,11 +53,11 @@ fn patient(name: &str, birth_date: &str, sex: (&str, &str)) -> Value {
     })
 }
 
-const FEMALE: (&str, &str) = ("at11", "Female");
+pub(crate) const FEMALE: (&str, &str) = ("at11", "Female");
 const MALE: (&str, &str) = ("at10", "Male");
 
 /// A service with the default mapping over a fresh database.
-async fn service() -> (testkit::TestDb, FerroEhrService) {
+pub(crate) async fn service() -> (testkit::TestDb, FerroEhrService) {
     let db = testkit::db().await.expect("testkit database");
     let svc = granting(FerroEhrService::new(
         &ferroehr::db::domain::DomainPools::from_shared(&db.pool()),
@@ -74,7 +74,11 @@ async fn ehr_of(svc: &FerroEhrService, body: &Value) -> ferroehr::ids::EhrId {
     create_ehr_for_party(svc, person).await
 }
 
-fn request(name: Option<&str>, birth_date: Option<&str>, limit: u16) -> PatientListRequest {
+pub(crate) fn request(
+    name: Option<&str>,
+    birth_date: Option<&str>,
+    limit: u16,
+) -> PatientListRequest {
     PatientListRequest {
         name: name.map(str::to_owned),
         birth_date: birth_date.map(|date| date.parse().expect("a date")),
@@ -86,7 +90,7 @@ fn request(name: Option<&str>, birth_date: Option<&str>, limit: u16) -> PatientL
     }
 }
 
-async fn page(svc: &FerroEhrService, request: &PatientListRequest) -> PatientPage {
+pub(crate) async fn page(svc: &FerroEhrService, request: &PatientListRequest) -> PatientPage {
     svc.admin_patient_list(request)
         .await
         .expect("the patient list reads")

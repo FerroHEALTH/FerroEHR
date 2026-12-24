@@ -48,7 +48,7 @@ pub async fn index(
         .unwrap_or(jiff::Timestamp::MIN)
         .to_string();
     let (head, page) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.head(&credential, ehr_id),
         cdr.access_log_page(&credential, ehr_id, &from, 0),
     );
     let record = header_beside(head, page.is_ok())?;
@@ -78,7 +78,7 @@ pub async fn show(
     Path((ehr_id, uid)): Path<(Uuid, String)>,
 ) -> laravel::Result<Page> {
     let (head, read) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.head(&credential, ehr_id),
         cdr.access_log_record(&credential, ehr_id, &uid),
     );
     let record = header_beside(head, read.is_ok())?;

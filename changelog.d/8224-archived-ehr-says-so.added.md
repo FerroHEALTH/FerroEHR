@@ -1,0 +1,1 @@
+- An archived EHR says since when it is archived: `GET /ehr/{ehr_id}` carries the header `ferroehr-archived-since`, and its row of the patient list carries `archived_at`.

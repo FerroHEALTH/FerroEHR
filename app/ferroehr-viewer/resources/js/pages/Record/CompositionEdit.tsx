@@ -28,12 +28,12 @@ import { compositionHref, recordHref } from '@/lib/ehr';
 import { postedValues, startingValues, type Values } from '@/lib/form';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { EditedVersion, OpenedForm, Part, PatientRow, TemplateForm } from '@/types/view';
+import type { EditedVersion, OpenedForm, Part, RecordHead, TemplateForm } from '@/types/view';
 
 /** The page's props (`handlers::compose::edit`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: RecordHead;
     version: Part<EditedVersion>;
     /** `null` for a version of no template, its value `null` for one the form does not open. */
     form: Part<OpenedForm | null> | null;

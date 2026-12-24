@@ -6,6 +6,7 @@ import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { CutNote } from '@/components/CutNote';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -13,10 +14,10 @@ import { isActiveOrder } from '@/lib/clinical';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Order, Part, PatientRow } from '@/types/view';
+import type { Order, Part, RecordHead } from '@/types/view';
 
 /** The page's props (`handlers::record::medication`). */
-type Props = { ehrId: string; record: Part<PatientRow>; orders: Part<Order[]>; cut: boolean; now: string };
+type Props = { ehrId: string; record: RecordHead; orders: Part<Order[]>; cut: boolean; now: string };
 
 /**
  * Every medication order of a record, newest first, with its dose and timing, route, period,
@@ -106,7 +107,7 @@ export default function RecordMedication({ ehrId, record, cut, orders, now }: Re
                             onPageChange={setPage}
                             onSortingChange={() => undefined}
                             optionalColumns={['route', 'prescriber']}
-                            empty={<p className="text-muted-foreground text-sm">{t.none}</p>}
+                            empty={<EmptyList record={record} none={t.none} />}
                         />
                         <p className="text-muted-foreground text-sm">{t.source}</p>
                     </div>

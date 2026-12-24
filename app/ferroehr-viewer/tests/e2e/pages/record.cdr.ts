@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { aql, done, fixture, get, json, read, remove, type Answer } from '../answer.ts';
+import { aql, done, fixture, get, json, read, remove, type Answer, type Asked, type Reply } from '../answer.ts';
+import { ARCHIVED_SINCE, ARCHIVED_UNLISTED_EHR, isArchived } from '../archived.ts';
 
 /** The archetype each other clinical list of a record reads, with the fixture that holds its rows. */
 const LISTS: [string, string][] = [
@@ -49,31 +50,42 @@ function results(): { columns: unknown[]; rows: unknown[][] } {
  */
 const PRINT_SYMBOLS: Record<string, string> = { 'mm[Hg]': 'mm\u00a0Hg', Cel: '°C' };
 
+/** `reply` for a record, and no row for an archived one. */
+function listed(reply: (asked: Asked) => Reply): (asked: Asked) => Reply {
+    return (asked) => (isArchived(asked.aql?.parameters.ehr_id) ? json({ columns: [], rows: [] }) : reply(asked));
+}
+
 /** A record: its EHR, its clinical lists and newest compositions, its units, and its deletion. */
 export const answers: Answer[] = [
-    get(/openehr\/v1\/ehr\/[0-9a-f-]+/, fixture('ehr.json')),
+    get(/openehr\/v1\/ehr\/([0-9a-f-]+)/, ({ parts }) =>
+        parts[0] === ARCHIVED_UNLISTED_EHR
+            ? { ...fixture('ehr.json'), headers: { 'ferroehr-archived-since': ARCHIVED_SINCE } }
+            : fixture('ehr.json'),
+    ),
     remove(/openehr\/v1\/admin\/ehr\/[0-9a-f-]+/, done),
     aql(
         'of the problems',
         (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-EVALUATION.problem_diagnosis.'),
-        ({ aql }) => (aql?.parameters.ehr_id === LONG_EHR ? json(manyProblems()) : fixture('record-problems.json')),
+        listed(({ aql }) =>
+            aql?.parameters.ehr_id === LONG_EHR ? json(manyProblems()) : fixture('record-problems.json'),
+        ),
     ),
     aql(
         'of the laboratory results',
         (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-CLUSTER.laboratory_test_analyte.'),
-        () => json(results()),
+        listed(() => json(results())),
     ),
     ...LISTS.map(([archetype, name]) =>
         aql(
             `of ${archetype}`,
             (q) => q.startsWith('SELECT c/uid/value, ') && q.includes(`[openEHR-EHR-${archetype}`),
-            fixture(name),
+            listed(() => fixture(name)),
         ),
     ),
     aql(
         'of the newest compositions of a record',
         (q) => q.startsWith('SELECT c/uid/value, c/name/value, c/composer/name, c/context'),
-        fixture('record-recent.json'),
+        listed(() => fixture('record-recent.json')),
     ),
     get(/extensions\/v1\/terminology\/http:%2F%2Funitsofmeasure\.org\/term\/(.+)/, ({ parts, search }) => {
         const code = parts[0] ?? '';

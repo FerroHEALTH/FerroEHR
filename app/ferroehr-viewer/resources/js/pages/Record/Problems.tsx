@@ -15,19 +15,20 @@ import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { CutNote } from '@/components/CutNote';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { isActiveProblem, usePartialDate } from '@/lib/clinical';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow, Problem } from '@/types/view';
+import type { Part, Problem, RecordHead } from '@/types/view';
 
 /** The problems a tab shows. */
 type Shown = 'active' | 'resolved' | 'all';
 
 /** The page's props (`handlers::record::problems`). */
-type Props = { ehrId: string; record: Part<PatientRow>; problems: Part<Problem[]>; cut: boolean; now: string };
+type Props = { ehrId: string; record: RecordHead; problems: Part<Problem[]>; cut: boolean; now: string };
 
 /**
  * Every problem and diagnosis of a record, newest first, with its code, onset, severity, the
@@ -129,9 +130,7 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
                             onPageChange={setPage}
                             onSortingChange={() => undefined}
                             optionalColumns={['code', 'severity', 'recorder']}
-                            empty={
-                                <p className="text-muted-foreground text-sm">{all.length > 0 ? t.noneShown : t.none}</p>
-                            }
+                            empty={<EmptyList record={record} none={all.length > 0 ? t.noneShown : t.none} />}
                         />
                         <p className="text-muted-foreground text-sm">{t.source}</p>
                     </div>

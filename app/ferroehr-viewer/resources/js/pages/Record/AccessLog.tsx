@@ -23,7 +23,7 @@ import { useLogWords } from '@/lib/access-log';
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { LogListed, LogRow, Part, PatientRow } from '@/types/view';
+import type { LogListed, LogRow, Part, RecordHead } from '@/types/view';
 
 /** The access log records of a window of days (`views::access_log::Window`). */
 type LogWindow = { days: number; rows: LogListed[]; capped: boolean };
@@ -31,7 +31,7 @@ type LogWindow = { days: number; rows: LogListed[]; capped: boolean };
 /** The page's props (`handlers::access_log::index`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow> | null;
+    record: RecordHead | null;
     log: Part<LogWindow>;
     now: string;
 };

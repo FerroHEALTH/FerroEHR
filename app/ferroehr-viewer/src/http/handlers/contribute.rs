@@ -168,7 +168,7 @@ pub async fn new(
 ) -> laravel::Result<Page> {
     let (newest, parameters) = Narrowing::default().page(0, OFFERED);
     let (head, templates, compositions, draft) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.head(&credential, ehr_id),
         cdr.templates(&credential, Adl::Adl14),
         cdr.query(&credential, Scope::Record(ehr_id), &newest, &parameters),
         draft(&cdr, &credential, ehr_id, query, locale),

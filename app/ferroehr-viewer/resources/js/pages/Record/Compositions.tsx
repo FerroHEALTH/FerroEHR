@@ -15,13 +15,14 @@ import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { Codes } from '@/components/Codes';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { CompositionRow, Part, PatientRow } from '@/types/view';
+import type { CompositionRow, Part, RecordHead } from '@/types/view';
 
 /** One composition of the page. */
 type Row = CompositionRow;
@@ -57,7 +58,7 @@ export default function RecordCompositions({
     record,
     compositions,
     now,
-}: Readonly<{ ehrId: string; record: Part<PatientRow>; compositions: Compositions; now: string }>) {
+}: Readonly<{ ehrId: string; record: RecordHead; compositions: Compositions; now: string }>) {
     const t = useViewerMessages().compositions;
     const { number, moment } = useFormat();
     const locale = useLocale();
@@ -208,7 +209,7 @@ export default function RecordCompositions({
                     }
                     empty={
                         listing.state === 'read' ? (
-                            <p className="text-muted-foreground text-sm">{narrowed ? t.noMatch : t.none}</p>
+                            <EmptyList record={record} none={narrowed ? t.noMatch : t.none} />
                         ) : (
                             <FailureNote failure={listing.failure} />
                         )
@@ -225,7 +226,7 @@ export default function RecordCompositions({
     );
 }
 
-RecordCompositions.layout = (props: { record: Part<PatientRow>; ehrId: string }): FrameProps => ({
+RecordCompositions.layout = (props: { record: RecordHead; ehrId: string }): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
         props.record.state === 'read' && props.record.value.name

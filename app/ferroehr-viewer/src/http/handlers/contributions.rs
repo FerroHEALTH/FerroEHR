@@ -90,7 +90,7 @@ pub async fn index(
         .unwrap_or(jiff::Timestamp::MIN);
     let from = start.to_string();
     let (head, listed, names) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.head(&credential, ehr_id),
         window(&cdr, &credential, ehr_id, start),
         cdr.version_names(&credential, ehr_id, &from),
     );

@@ -3413,7 +3413,7 @@
         },
         "responses": {
           "200": {
-            "description": "`{ \"patients\": [...], \"total\": … }`: the EHRs newest first, each with its `ehr_id`, `time_created`, `is_queryable` and `is_modifiable`, the subject id masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, and the count of its `compositions` with the `last_committed` instant. An EHR whose subject has no such `PERSON` carries none of the three. `total` counts the EHRs of the whole list.",
+            "description": "`{ \"patients\": [...], \"total\": … }`: the EHRs newest first, each with its `ehr_id`, `time_created`, `is_queryable` and `is_modifiable`, the subject id masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, and the count of its `compositions` with the `last_committed` instant. An archived EHR carries `archived_at`, and keeps it when a write brought part of it back: AQL answers none of what is archived. An EHR whose subject has no such `PERSON` carries none of the three. `total` counts the EHRs of the whole list.",
             "content": {
               "application/json": {
                 "schema": {},
@@ -21503,6 +21503,12 @@
                   "type": "string"
                 },
                 "description": "The weak entity tag `W/\"<ehr_id>\"` (`Requests_and_responses.md` §\"ETag and Last-Modified\": the value \"is usually taken from e.g. … EHR.ehr_id.value\" and the `W/` weakness indicator is required since Release 1.1.0)."
+              },
+              "ferroehr-archived-since": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Since when the EHR is archived, whole or in part, as an RFC 3339 instant; absent when it is not. AQL answers none of what is archived. FerroEHR's own extension."
               }
             },
             "content": {
@@ -21822,6 +21828,12 @@
                   "type": "string"
                 },
                 "description": "The weak entity tag `W/\"<ehr_id>\"` (§\"ETag and Last-Modified\")."
+              },
+              "ferroehr-archived-since": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Since when the EHR is archived, whole or in part, as an RFC 3339 instant; absent when it is not. AQL answers none of what is archived. FerroEHR's own extension."
               }
             },
             "content": {

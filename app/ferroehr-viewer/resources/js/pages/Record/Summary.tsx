@@ -22,6 +22,7 @@ import { Head, Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { CutNote } from '@/components/CutNote';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { VitalSigns } from '@/components/VitalSigns';
@@ -31,7 +32,7 @@ import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Order, Part, PatientRow, Problem, Reading } from '@/types/view';
+import type { Order, Part, Problem, Reading, RecordHead } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = { composition: string | null; name: string | null; composer: string | null; start: string | null };
@@ -58,6 +59,7 @@ type All = { href: string; text: string; label: string };
 /** One list of the summary's rail as a card: its heading, its count line and its entries, or how its read failed. */
 function Rail({
     title,
+    record,
     part,
     none,
     line,
@@ -65,6 +67,7 @@ function Rail({
     cut,
 }: Readonly<{
     title: string;
+    record: RecordHead;
     part: Part<Item[]>;
     none: string;
     line?: string;
@@ -74,7 +77,7 @@ function Rail({
     const t = useViewerMessages().summary;
     let body: ReactNode;
     if (part.state === 'failed') body = <FailureNote failure={part.failure} />;
-    else if (part.value.length === 0) body = <p className="text-muted-foreground text-sm">{none}</p>;
+    else if (part.value.length === 0) body = <EmptyList record={record} none={none} />;
     else
         body = (
             <ul className="flex flex-col gap-3">
@@ -130,7 +133,7 @@ export default function RecordSummary({
     now,
 }: Readonly<{
     ehrId: string;
-    record: Part<PatientRow>;
+    record: RecordHead;
     summary: Summary;
     units: Record<string, string>;
     now: string;
@@ -190,6 +193,7 @@ export default function RecordSummary({
                     <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
                         <VitalSigns
                             ehrId={ehrId}
+                            record={record}
                             vitals={
                                 summary.vitals.state === 'read'
                                     ? { state: 'read', value: withPrintSymbols(summary.vitals.value, units) }
@@ -216,7 +220,7 @@ export default function RecordSummary({
                                 {recent.state === 'failed' ? (
                                     <FailureNote failure={recent.failure} />
                                 ) : recent.value.length === 0 ? (
-                                    <p className="text-muted-foreground text-sm">{t.noCompositions}</p>
+                                    <EmptyList record={record} none={t.noCompositions} />
                                 ) : (
                                     <Table>
                                         <TableCaption className="sr-only">{t.recent}</TableCaption>
@@ -266,6 +270,7 @@ export default function RecordSummary({
                     <aside className="flex min-w-0 flex-col gap-6">
                         <Rail
                             title={t.problems}
+                            record={record}
                             part={problems}
                             none={problemRows.length > 0 ? t.noActiveProblems : t.noProblems}
                             cut={summary.cut.problems ? summary.problems : null}
@@ -280,6 +285,7 @@ export default function RecordSummary({
                         />
                         <Rail
                             title={t.medication}
+                            record={record}
                             part={medication}
                             none={orderRows.length > 0 ? t.noActiveMedication : t.noMedication}
                             cut={summary.cut.medication ? summary.medication : null}
@@ -294,6 +300,7 @@ export default function RecordSummary({
                         />
                         <Rail
                             title={t.allergies}
+                            record={record}
                             part={summary.allergies}
                             none={t.noAllergies}
                             cut={summary.cut.allergies ? summary.allergies : null}
@@ -305,7 +312,7 @@ export default function RecordSummary({
     );
 }
 
-RecordSummary.layout = (props: { record: Part<PatientRow> }): FrameProps => ({
+RecordSummary.layout = (props: { record: RecordHead }): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
         props.record.state === 'read' && props.record.value.name

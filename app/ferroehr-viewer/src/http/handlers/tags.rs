@@ -106,7 +106,7 @@ pub async fn index(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Page> {
     let (head, tags, names, ehr) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.head(&credential, ehr_id),
         cdr.tags(&credential, ehr_id),
         cdr.composition_names(&credential, ehr_id),
         cdr.ehr(&credential, ehr_id),

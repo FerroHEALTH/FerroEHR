@@ -22,6 +22,20 @@ use crate::cdr::patients::{Patient, PatientQuery};
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 
+/// The response header of `GET /ehr/{ehr_id}` that says since when the EHR is
+/// archived, FerroEHR's own.
+const ARCHIVED_SINCE: &str = "ferroehr-archived-since";
+
+/// What every page of a record leads with.
+#[derive(Debug)]
+pub struct Head {
+    /// The record's patient-list row, `None` when the list leaves it out.
+    pub row: Result<Option<Patient>, CdrError>,
+    /// Since when the record is archived, whole or in part, when it is known
+    /// to be.
+    pub archived_at: Option<String>,
+}
+
 /// The most rows of one list of a record the viewer shows.
 ///
 /// The query asks for one more, so a list the limit cuts off is known as
@@ -327,6 +341,42 @@ impl Cdr {
         self.answer(&self.api, request, credential, StatusCode::OK)
             .await
             .map(drop)
+    }
+
+    /// Reads what a page of the record `ehr_id` leads with: its patient-list
+    /// row, and since when the record is archived.
+    ///
+    /// The CDR may answer the row to administrators alone. For anyone it
+    /// refuses, `GET /ehr/{ehr_id}` says whether the record is archived, since
+    /// AQL answers nothing of archived content and its lists cannot (#8224).
+    pub async fn head(&self, credential: &Credential, ehr_id: Uuid) -> Head {
+        let row = self.record(credential, ehr_id).await;
+        let archived_at = match &row {
+            Ok(patient) => patient.as_ref().and_then(|row| row.archived_at.clone()),
+            Err(error) if error.refused().is_some() => {
+                self.archived_since(credential, ehr_id).await
+            }
+            Err(_) => None,
+        };
+        Head { row, archived_at }
+    }
+
+    /// Since when the EHR `ehr_id` is archived, as the read of the EHR says.
+    async fn archived_since(&self, credential: &Credential, ehr_id: Uuid) -> Option<String> {
+        let request = Request::new(Method::GET, format!("/ehr/{ehr_id}"));
+        match self
+            .answer(&self.api, request, credential, StatusCode::OK)
+            .await
+        {
+            Ok(answer) => answer.header(ARCHIVED_SINCE),
+            // NOTE: our own design (#8224), the page draws the refusal of the row already, and
+            // this read adds nothing to it when it fails too.
+            Err(error) => {
+                let failure = error.failure();
+                tracing::warn!(read = "EHR", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+                None
+            }
+        }
     }
 
     /// Reads the patient-list row of the EHR `ehr_id`, or `None` when the

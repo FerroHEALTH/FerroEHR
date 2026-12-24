@@ -8,7 +8,7 @@
 //! ehr_create_with_id,ehr_get_by_id,ehr_tags_get}.yaml`.
 
 use axum::response::Response;
-use http::StatusCode;
+use http::{HeaderName, HeaderValue, StatusCode};
 
 use openehr_its::rest::generated::ehr::{
     EhrCreateParams, EhrCreateWithIdParams, EhrGetByIdParams, EhrGetBySubjectParams,
@@ -172,6 +172,11 @@ fn create_request(
     )
 }
 
+/// The header that says since when the served EHR is archived, whole or in
+/// part, absent when it is not: **our own extension**, since AQL answers
+/// nothing of archived content and no openEHR spec governs archiving (#8224).
+const ARCHIVED_SINCE: &str = "ferroehr-archived-since";
+
 /// Render an EHR read (`200_EHR`) with the weak `ETag` carrying
 /// `EHR.ehr_id.value` and the `Last-Modified` of the latest change to the
 /// served EHR: ITS-REST overview §"`ETag` and Last-Modified", "Both `ETag` and
@@ -188,6 +193,11 @@ fn ehr_read_response(
     negotiate::resource::set_etag(&mut out, read.body.ehr_id.value());
     if let Some(at) = read.meta.as_ref().and_then(|meta| meta.last_modified) {
         negotiate::resource::set_last_modified(&mut out, at);
+    }
+    let archived = read.meta.as_ref().and_then(|meta| meta.archived_since);
+    if let Some(since) = archived.and_then(|at| HeaderValue::from_str(&at.to_string()).ok()) {
+        out.headers_mut()
+            .insert(HeaderName::from_static(ARCHIVED_SINCE), since);
     }
     out
 }
