@@ -25,6 +25,7 @@ export const templates: typeof en.templates = {
     open: 'Template openen',
     none: 'Het CDR bevat nog geen template.',
     noMatch: 'Geen template past bij dit filter.',
+    reads: 'De telling en “In gebruik” gaan over de composities die u mag lezen, in bevraagbare dossiers.',
     count: { one: '{count} template', other: '{count} templates' },
 };
 

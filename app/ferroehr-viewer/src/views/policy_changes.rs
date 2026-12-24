@@ -4,11 +4,12 @@
 //! What differs between two versions of the `ACCESS_POLICY`, member by
 //! member, for the versions page and for the change shown before a commit.
 //!
-//! Every class is taken apart in full, so a member the draft access control
-//! package gains fails the build here. What the page has no line for (a
-//! link, a feeder audit, an interval) is compared by its canonical JSON and
-//! reported as a change without its text, so no difference is left out. No
-//! openEHR specification governs the comparison: our own design.
+//! Every class is taken apart in full, here and in `views::access_rules`,
+//! which writes the scopes, so a member the draft access control package gains
+//! fails the build. What the page has no line for (a link, a feeder audit) is
+//! compared by its canonical JSON and reported as a change without its text, so
+//! no difference is left out. No openEHR specification governs the comparison:
+//! our own design.
 
 use openehr_base::containers::NonEmptyVec;
 use openehr_its::json::to_canonical_json;
@@ -25,12 +26,14 @@ use openehr_rm::draft::access_control::access_control::access_relationship_valid
 use openehr_rm::draft::access_control::access_control::access_relationship_writer::AccessRelationshipWriter;
 use openehr_rm::draft::access_control::access_control::access_retention_bound::AccessRetentionBound;
 use openehr_rm::draft::access_control::access_control::access_value_set::AccessValueSet;
+use openehr_rm::v1_2::data_types::quantity::date_time::dv_date_time::DvDateTime;
 use openehr_rm::v1_2::data_types::quantity::date_time::dv_duration::DvDuration;
+use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use openehr_rm::v1_2::data_types::uri::dv_uri::DvUri;
 use serde::Serialize;
 
-use crate::cdr::parties::id_text;
+use crate::views::access_rules::{actor, data, line, span};
 use crate::views::composition::text;
 
 /// One attribute of an item and its value, as the comparison writes it.
@@ -115,92 +118,24 @@ fn duration(value: Option<&DvDuration>) -> Option<String> {
     value.map(|period| period.value.clone())
 }
 
-/// A caller scope in one line, each facet by its attribute.
-fn actor(scope: &AccessActorScope) -> String {
-    let AccessActorScope {
-        party,
-        role,
-        relationship,
-        care_roles,
-        care_path,
-        organisation_type,
-        caller_kind,
-    } = scope;
-    let mut facets: Vec<String> = party
-        .iter()
-        .map(|party| format!("party {} {}", party.r#type, id_text(&party.id)))
-        .collect();
-    for (facet, value) in [
-        ("role", role),
-        ("relationship", relationship),
-        ("care_path", care_path),
-        ("organisation_type", organisation_type),
-        ("caller_kind", caller_kind),
-    ] {
-        facets.extend(
-            value
-                .iter()
-                .map(|value| format!("{facet} {}", coded(value))),
-        );
-    }
-    facets.extend(codes(care_roles.as_ref()).map(|role| format!("care_role {role}")));
-    facets.join(", ")
-}
-
 /// Every caller scope of a list, none when void.
 fn actors(scopes: Option<&NonEmptyVec<AccessActorScope>>) -> impl Iterator<Item = String> + '_ {
-    scopes.into_iter().flatten().map(actor)
+    scopes
+        .into_iter()
+        .flatten()
+        .map(|scope| line(&actor(scope)))
 }
 
-/// A data scope in one line, and the canonical JSON of its unshown facets.
-fn data(scope: &AccessDataScope) -> (String, String) {
-    let AccessDataScope {
-        objects,
-        templates,
-        archetypes,
-        categories,
-        sensitivities,
-        confidentialities,
-        origins,
-        episodes,
-        recorded,
-    } = scope;
-    let mut facets: Vec<String> = Vec::new();
-    facets.extend(
-        templates
-            .iter()
-            .flatten()
-            .map(|template| format!("template {template}")),
-    );
-    facets.extend(
-        archetypes
-            .iter()
-            .flatten()
-            .map(|archetype| format!("archetype {}", archetype.value)),
-    );
-    for (facet, values) in [
-        ("category", categories),
-        ("sensitivity", sensitivities),
-        ("confidentiality", confidentialities),
-    ] {
-        facets.extend(codes(values.as_ref()).map(|value| format!("{facet} {value}")));
-    }
-    facets.extend(
-        origins
-            .iter()
-            .flatten()
-            .map(|origin| format!("origin {origin}")),
-    );
-    (
-        facets.join(", "),
-        to_canonical_json(&(objects, episodes, recorded)),
-    )
+/// A data scope in one line, and the canonical JSON of what the line leaves
+/// out of when the data were committed.
+fn covered(scope: &AccessDataScope) -> (String, String) {
+    (line(&data(scope)), beside(scope.recorded.as_ref()))
 }
 
 /// Every data scope of a list: its lines, and the canonical JSON of what
 /// they leave out.
 fn scopes(list: Option<&NonEmptyVec<AccessDataScope>>) -> (Vec<String>, String) {
-    let (lines, rest): (Vec<String>, Vec<String>) = list.into_iter().flatten().map(data).unzip();
+    let (lines, rest): (Vec<String>, Vec<String>) = list.into_iter().flatten().map(covered).unzip();
     (lines, rest.concat())
 }
 
@@ -223,7 +158,7 @@ fn classification(value: &AccessClassification) -> Entry {
         sensitivities,
         confidentiality,
     } = value;
-    let (scope, hidden) = data(scope);
+    let (scope, hidden) = covered(scope);
     Lines::default()
         .some("data", Some(scope))
         .each("sensitivities", codes(sensitivities.as_ref()))
@@ -256,7 +191,59 @@ fn justification(value: &AccessJustification) -> Entry {
         .entry(Some(named.join(", ")), String::new())
 }
 
-/// A directive taken apart, each exception by its name.
+/// A period as its two bounds, a side without one left empty.
+fn period(interval: &DvInterval<DvDateTime>) -> String {
+    let (from, until) = span(interval);
+    format!("{}/{}", from.unwrap_or_default(), until.unwrap_or_default())
+}
+
+/// The canonical JSON of what the bounds of `interval` leave out: whether each
+/// bound is included, and what a bound says beside its value.
+fn beside(interval: Option<&DvInterval<DvDateTime>>) -> String {
+    let qualified = |at: Option<&DvDateTime>| {
+        at.map(|at| {
+            let DvDateTime {
+                normal_status,
+                normal_range,
+                other_reference_ranges,
+                magnitude_status,
+                accuracy,
+                value: _,
+            } = at;
+            to_canonical_json(&(
+                normal_status,
+                normal_range,
+                other_reference_ranges,
+                magnitude_status,
+                accuracy,
+            ))
+        })
+    };
+    to_canonical_json(&interval.map(|interval| {
+        (
+            interval.lower_included,
+            interval.upper_included,
+            qualified(interval.lower.as_ref()),
+            qualified(interval.upper.as_ref()),
+        )
+    }))
+}
+
+/// An exception in one line, each attribute it sets by its name, and what the
+/// line leaves out.
+fn exception(value: &AccessDirective) -> (String, String) {
+    let Entry { item, lines, rest } = directive(value);
+    let set: Vec<String> = lines
+        .iter()
+        .map(|line| format!("{} {}", line.attribute, line.value))
+        .collect();
+    (
+        format!("{}: {}", item.unwrap_or_default(), set.join("; ")),
+        rest,
+    )
+}
+
+/// A directive taken apart, each exception in full.
 fn directive(value: &AccessDirective) -> Entry {
     let AccessDirective {
         name,
@@ -270,7 +257,7 @@ fn directive(value: &AccessDirective) -> Entry {
         applies_to,
         operations,
         purposes,
-        data: covered,
+        data: scoped,
         time_validity,
         emergency_override,
         exceptions,
@@ -281,22 +268,19 @@ fn directive(value: &AccessDirective) -> Entry {
         identifiers,
         details,
     } = value;
-    let (covered, hidden) = scopes(covered.as_ref());
+    let (scoped, hidden) = scopes(scoped.as_ref());
+    let (inside, unshown): (Vec<String>, Vec<String>) =
+        exceptions.iter().flatten().map(exception).unzip();
     Lines::default()
         .some("kind", Some(coded(kind)))
         .some("effect", Some(coded(effect)))
         .each("applies_to", actors(applies_to.as_ref()))
         .each("operations", codes(operations.as_ref()))
         .each("purposes", codes(purposes.as_ref()))
-        .each("data", covered)
+        .each("data", scoped)
+        .some("time_validity", time_validity.as_ref().map(period))
         .some("emergency_override", Some(emergency_override.to_string()))
-        .each(
-            "exceptions",
-            exceptions
-                .iter()
-                .flatten()
-                .map(|exception| text(&exception.name).to_owned()),
-        )
+        .each("exceptions", inside)
         .each("legal_grounds", codes(legal_grounds.as_ref()))
         .each(
             "identifiers",
@@ -317,8 +301,8 @@ fn directive(value: &AccessDirective) -> Entry {
                     hidden,
                 )),
                 to_canonical_json(&(
-                    time_validity,
-                    exceptions,
+                    beside(time_validity.as_ref()),
+                    unshown,
                     instructed_by,
                     instructed,
                     evidence,
@@ -440,7 +424,7 @@ fn conflict(value: &AccessConflictRule) -> Entry {
 
 /// A data scope shared across episodes taken apart.
 fn shared(value: &AccessDataScope) -> Entry {
-    let (scope, rest) = data(value);
+    let (scope, rest) = covered(value);
     Lines::default().some("data", Some(scope)).entry(None, rest)
 }
 
@@ -745,6 +729,40 @@ mod tests {
                 now: Vec::new(),
                 other: true,
             }]
+        );
+    }
+
+    #[test]
+    fn a_removed_exception_is_written_with_whom_it_names() {
+        let history: Vec<OriginalVersion<AccessPolicy>> = openehr_its::json::from_canonical_json(
+            include_str!("../../tests/fixtures/cdr/access-policy-history.json"),
+        )
+        .expect("the history reads");
+        let before = history
+            .into_iter()
+            .nth(1)
+            .and_then(|version| version.data)
+            .expect("the first policy");
+        let mut after = before.clone();
+        let mut rules = after.rules.take().expect("rules").into_vec();
+        rules.first_mut().expect("a rule").exceptions = None;
+        after.rules = openehr_base::containers::NonEmptyVec::new(rules).ok();
+        let changes = changes(&before, &after);
+        let [change] = changes.as_slice() else {
+            panic!("one change: {changes:?}");
+        };
+        assert_eq!(change.now, []);
+        let [was] = change.was.as_slice() else {
+            panic!("one line: {change:?}");
+        };
+        assert_eq!(was.attribute, "exceptions");
+        assert!(
+            was.value.starts_with("Except the treating psychiatrist: ")
+                && was.value.contains(
+                    "role psychiatrist (example_roles::psychiatrist) and relationship care"
+                ),
+            "{}",
+            was.value
         );
     }
 

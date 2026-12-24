@@ -173,9 +173,11 @@ impl Cdr {
             .collect()
     }
 
-    /// Commits `directory` as the new version of the directory of the EHR
-    /// `ehr_id`, replacing the version `replaces`, in the lifecycle state
-    /// `state` and with `audit` as its `openehr-audit-details` (`PUT {api}ehr/{ehr_id}/directory`).
+    /// Commits `directory` as the new version of the directory of an EHR.
+    ///
+    /// It replaces the version `replaces` of the EHR `ehr_id`, in the lifecycle
+    /// state `state` and with `audit` as its `openehr-audit-details`
+    /// (`PUT {api}ehr/{ehr_id}/directory`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `204`, the `412` of a

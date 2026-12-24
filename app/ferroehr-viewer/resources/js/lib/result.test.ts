@@ -5,7 +5,16 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import { chartOf } from './result';
 
-const ran = (columns: string[], rows: unknown[][]) => ({ columns, rows, page: 0, size: 25, more: false, request: '' });
+const ran = (columns: string[], rows: unknown[][]) => ({
+    columns,
+    rows,
+    page: 0,
+    size: 25,
+    more: false,
+    request: '',
+    windowed: false,
+    unordered: false,
+});
 
 describe('chartOf', () => {
     it('charts the numeric columns over the column of instants, oldest first', () => {
@@ -58,6 +67,68 @@ describe('chartOf', () => {
             ['1235', 1],
         ];
         expect(chartOf(ran(['code', 'n'], codes))).toBeNull();
+    });
+
+    it('leaves out a value with a bound, and a column in more than one unit', () => {
+        const columns = ['time', 'crp', 'crp_bound', 'weight', 'weight_unit'];
+        const rows = [
+            ['2026-12-16T19:40:00Z', 5, '<', 70, 'kg'],
+            ['2026-12-17T10:42:00Z', 98, '=', 71, 'kg'],
+            ['2026-12-18T10:42:00Z', 104, null, 154, '[lb_av]'],
+        ];
+        const chart = chartOf(ran(columns, rows));
+        expect(chart?.series).toEqual(['crp']);
+        expect(chart?.points.map(({ crp }) => crp)).toEqual([98, 104]);
+        expect(chart?.bounded).toBe(1);
+        expect(chartOf(ran(columns, rows.slice(0, 2)))?.series).toEqual(['crp', 'weight']);
+    });
+
+    it('joins a reading between a mean and an absent value to the next one, so none is unseen', () => {
+        const chart = chartOf(
+            ran(
+                ['time', 'pulse', 'pulse_unit', 'pulse_function'],
+                [
+                    ['2026-12-15T10:42:00Z', 90, '/min', 'mean'],
+                    ['2026-12-16T19:40:00Z', 71, '/min', null],
+                    ['2026-12-17T19:40:00Z', null, null, null],
+                    ['2026-12-18T10:42:00Z', 74, '/min', 'actual'],
+                ],
+            ),
+        );
+        expect(chart?.points).toEqual([
+            { time: '2026-12-16T19:40:00.000Z', pulse: 71 },
+            { time: '2026-12-18T10:42:00.000Z', pulse: 74 },
+        ]);
+        expect(chart?.bounded).toBe(1);
+    });
+
+    it('keeps a lone reading of a second series among the points of the first', () => {
+        const chart = chartOf(
+            ran(
+                ['time', 'systolic', 'pulse'],
+                [
+                    ['2026-12-16T19:40:00Z', 128, null],
+                    ['2026-12-17T19:40:00Z', 131, 71],
+                    ['2026-12-18T19:40:00Z', 124, null],
+                ],
+            ),
+        );
+        expect(chart?.series).toEqual(['systolic', 'pulse']);
+        expect(chart?.points.map(({ pulse }) => pulse)).toEqual([undefined, 71, undefined]);
+    });
+
+    it('keeps two columns of one name apart', () => {
+        const chart = chartOf(
+            ran(
+                ['time', 'n', 'n'],
+                [
+                    ['2026-12-18', 1, 10],
+                    ['2026-12-19', 2, 20],
+                ],
+            ),
+        );
+        expect(chart?.series).toEqual(['n', 'n (2)']);
+        expect(chart?.points[0]).toEqual({ time: '2026-12-18T00:00:00.000Z', n: 1, 'n (2)': 10 });
     });
 
     it('draws no chart without a column of instants', () => {

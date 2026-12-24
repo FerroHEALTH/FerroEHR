@@ -235,7 +235,7 @@ test('a newer version keeps the edited input', async ({ page }) => {
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('999');
     await page.getByRole('textbox', { name: 'Reason for the change' }).fill('Corrected the reading');
     await page.getByRole('button', { name: 'Save version 3' }).click();
-    await expect(page.getByText(/Someone saved a newer version/)).toBeVisible();
+    await expect(page.getByText(/A newer version was saved/)).toBeVisible();
     await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('999');
     await capture(page, 'composition-edit-stale');
 });

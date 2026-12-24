@@ -503,7 +503,7 @@ fn read_extract(parts: &RequestParts) -> Result<Extract, RestError> {
 
 /// The OPTIONAL `ehr_id` query parameter of `import_ehr`.
 fn query_ehr_id(parts: &RequestParts) -> Result<Option<EhrId>, RestError> {
-    let Some(raw) = params::query_param(parts.query.as_deref(), "ehr_id") else {
+    let Some(raw) = params::query_param(parts.query.as_deref(), "ehr_id")? else {
         return Ok(None);
     };
     raw.parse::<EhrId>().map(Some).map_err(|e| {

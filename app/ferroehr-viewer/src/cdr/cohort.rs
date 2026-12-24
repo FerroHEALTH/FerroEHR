@@ -40,6 +40,9 @@ struct CohortQuery<'a> {
 /// The facts the CDR stamps on a cohort's result set.
 #[derive(Deserialize)]
 struct Facts {
+    /// How many EHRs the predicates select; for none, the CDR runs no AQL and
+    /// answers no row.
+    size: u64,
     /// Whether the small-cell threshold withheld the rows.
     suppressed: bool,
 }
@@ -103,10 +106,7 @@ impl Cdr {
             let set = self.run_aql(credential, &counting.aql, bound, None).await?;
             return match set.rows.as_slice() {
                 [row] => match row.as_slice() {
-                    [cell] => cell
-                        .as_u64()
-                        .map(|n| Counted::of(n, false))
-                        .ok_or(CdrError::Shape),
+                    [cell] => cell.as_u64().map(Counted::of).ok_or(CdrError::Shape),
                     _ => Err(CdrError::Shape),
                 },
                 _ => Err(CdrError::Shape),
@@ -131,9 +131,11 @@ impl Cdr {
             .await?
             .json()
             .map_err(|source| CdrError::Call { source })?;
-        match (answer.rows.as_slice(), answer.meta.cohort.suppressed) {
-            (_, true) => Ok(Counted::of(0, true)),
-            ([(n,)], false) => Ok(Counted::of(*n, false)),
+        let cohort = answer.meta.cohort;
+        match answer.rows.as_slice() {
+            _ if cohort.suppressed => Ok(Counted::Withheld),
+            [] if cohort.size == 0 => Ok(Counted::of(0)),
+            [(n,)] => Ok(Counted::of(*n)),
             _ => Err(CdrError::Shape),
         }
     }

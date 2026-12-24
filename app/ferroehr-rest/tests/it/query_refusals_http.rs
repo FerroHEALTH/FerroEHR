@@ -96,3 +96,67 @@ async fn a_tagged_value_with_an_undeclared_key_is_400() {
         );
     }
 }
+
+/// A query parameter that takes one value is given once (`style: form`, one
+/// `name=value` pair), so a second one is a `400` naming it, on the `GET` and on
+/// the URL of a `POST`, and `x` beside `$x` is the same AQL parameter twice
+/// (`Request.md` §Query parameters).
+#[tokio::test]
+async fn a_repeated_query_parameter_is_400() {
+    let (_db, app) = common::app(common::api_config(false)).await;
+    let post = |url: &str| {
+        common::req("POST", format!("{BASE}/query/aql?{url}"))
+            .json(r#"{"q":"SELECT e/ehr_id/value FROM EHR e"}"#)
+            .build()
+    };
+    let get = |url: &str| common::get(&format!("{BASE}/query/aql?q={EHR_IDS}&{url}"));
+    for (request, name) in [
+        (get("fetch=1&fetch=2"), "fetch"),
+        (get("uid=a&$uid=b"), "uid"),
+        (post("fetch=1&fetch=1"), "fetch"),
+        (post("uid=a&uid=b"), "uid"),
+        (post("uid=a&$uid=b"), "uid"),
+    ] {
+        let (status, body) = common::send_body(&app, request).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{name}: {body}");
+        assert!(
+            body.contains(&format!("`{name}` is given more than once")),
+            "{body}"
+        );
+    }
+}
+
+/// `offset` and `fetch` count rows from `0` (`parameters/query/offset.yaml`), so
+/// a negative value and one that is no number are a `400` on the template lists
+/// and the CONTRIBUTION list, never the default.
+#[tokio::test]
+async fn a_malformed_page_of_a_list_is_400() {
+    let (_db, app) = common::app(common::api_config(false)).await;
+    let ehr = common::create_ehr(&app).await;
+    for list in [
+        format!("{BASE}/definition/template/adl1.4"),
+        format!("{BASE}/definition/template/adl2"),
+        format!("{}/ehr/{ehr}/contribution", common::EXT),
+    ] {
+        for page in [
+            "offset=-1",
+            "fetch=-1",
+            "offset=many",
+            "fetch=1.5",
+            "fetch=",
+        ] {
+            let (status, body) = status_of(&app, &format!("{list}?{page}")).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{list}?{page}: {body}");
+        }
+        for page in ["offset=1&offset=2", "fetch=1&fetch=1"] {
+            let (status, body) = status_of(&app, &format!("{list}?{page}")).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{list}?{page}: {body}");
+            assert!(
+                body.contains("given more than once"),
+                "{list}?{page}: {body}"
+            );
+        }
+        let (status, body) = status_of(&app, &format!("{list}?offset=0&fetch=0")).await;
+        assert_eq!(status, StatusCode::OK, "{list}: {body}");
+    }
+}

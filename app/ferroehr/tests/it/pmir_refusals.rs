@@ -61,7 +61,7 @@ pub(crate) fn national(id: &str, values: &[&str]) -> Patient {
     fhir_patient(id, &identifiers)
 }
 
-fn merged(id: &str, survivor: &str) -> Patient {
+pub(crate) fn merged(id: &str, survivor: &str) -> Patient {
     Patient {
         active: Some(false.into()),
         link: vec![PatientLink {

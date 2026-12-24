@@ -314,6 +314,7 @@ async fn a_check_sends_the_file_and_draws_what_failed_by_name_only() {
         .component("Patients/ImportExtract")
         .equals("check.compositions", 3)
         .equals("check.invalid", 1)
+        .equals("check.unvalidated", 1)
         .has_count("check.missingTemplates", 1)
         .equals("check.missingTemplates.0", "Invented.Absent.v1");
 }

@@ -11,7 +11,7 @@
 use sea_query::{Expr, Func};
 
 use crate::aql::error::AqlError;
-use crate::aql::ir::{AggFunc, PathTarget, SelectValue};
+use crate::aql::ir::{AggFunc, Coercion, PathTarget, SelectValue};
 
 use super::expr::iden;
 use super::select::aggregate_mode;
@@ -85,7 +85,7 @@ impl Builder<'_> {
     /// joined on first use, or `None` when the path is read without a walk.
     ///
     /// The `LATERAL` aggregates the row's items once into their `MIN`, `MAX`,
-    /// `SUM` and `COUNT`, one row for every statement row, and each aggregate
+    /// `COUNT` and, for numbers, `SUM`, one row for every statement row, and each aggregate
     /// combines its column across the rows as [`super::select::aggregate_over_items`] does.
     ///
     /// # Errors
@@ -110,12 +110,20 @@ impl Builder<'_> {
         }
         let alias = format!("ag{}", self.next_ctr());
         let mut sub = walk.sub;
+        // Only numbers add: a text or a date/time has no sum (QUERY master03 §SUM).
+        let sum = matches!(
+            mode,
+            ValueMode::Value(Coercion::Magnitude) | ValueMode::RawAmount
+        )
+        .then(|| (SHARED_SUM, Func::sum(walk.item.clone())));
         for (name, agg) in [
             (SHARED_MIN, Func::min(walk.item.clone())),
             (SHARED_MAX, Func::max(walk.item.clone())),
-            (SHARED_SUM, Func::sum(walk.item.clone())),
             (SHARED_COUNT, Func::count(walk.item.clone())),
-        ] {
+        ]
+        .into_iter()
+        .chain(sum)
+        {
             sub.expr_as(Expr::from(agg), iden(name));
         }
         if self.streaming {

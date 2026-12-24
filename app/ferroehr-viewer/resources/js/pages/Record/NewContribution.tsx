@@ -617,8 +617,14 @@ export default function NewContribution(props: Readonly<Props>) {
                                     }}
                                 />
                                 {formError ? <FieldError>{formError}</FieldError> : null}
+                                {editing && staged.length > 0 ? (
+                                    <p className="text-muted-foreground text-sm">{t.unstaged}</p>
+                                ) : null}
                                 <div className="flex flex-wrap gap-2">
-                                    <Button type="submit" disabled={form.processing || staged.length === 0}>
+                                    <Button
+                                        type="submit"
+                                        disabled={form.processing || staged.length === 0 || editing !== undefined}
+                                    >
                                         {counted(locale, staged.length, t.commit, number(staged.length))}
                                     </Button>
                                     <Link

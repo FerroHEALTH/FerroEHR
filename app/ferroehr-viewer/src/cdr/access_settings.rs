@@ -64,9 +64,10 @@ impl Cdr {
         )
     }
 
-    /// Commits `access` as the new version of the `EHR_ACCESS` of the EHR
-    /// `ehr_id`, replacing the version `replaces`, in the lifecycle state
-    /// `state` and with `audit` as its `openehr-audit-details` (`PUT
+    /// Commits `access` as the new version of the `EHR_ACCESS` of an EHR.
+    ///
+    /// It replaces the version `replaces` of the EHR `ehr_id`, in the lifecycle
+    /// state `state` and with `audit` as its `openehr-audit-details` (`PUT
     /// {extensions}ehr/{ehr_id}/ehr_access`, the CDR's extension shaped on the
     /// `EHR_STATUS` update).
     ///

@@ -19,10 +19,10 @@ import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
 import { GiveGrant } from '@/components/GiveGrant';
 import { useViewerMessages } from '@/lang';
-import { useValidity, written } from '@/lib/grants';
+import { standingTone, useValidity, written } from '@/lib/grants';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { Failure, Listing, Part, Performer, Qualifier, Validity } from '@/types/view';
+import type { Failure, Listing, Part, Performer, Qualifier, Standing, Validity } from '@/types/view';
 
 /** One system agent (`views::access::AgentRow`). */
 type AgentRow = { id: string; name: string; clientId: string; issuer: string; actsFor: string[] };
@@ -33,24 +33,31 @@ type GrantRoleRow = {
     name: string;
     performer: Performer;
     operations: string[];
-    qualifiers: Qualifier[];
+    /** Each with the one operation it limits, or null when it limits every grant of the role. */
+    qualifiers: (Qualifier & { operation: string | null })[];
     validity: Validity;
-    inForce: boolean;
+    standing: Standing;
 };
 
 /** The page's props (`handlers::access::grants`). */
 type Props = {
     roles: Part<Listing<GrantRoleRow>>;
     agents: Part<Listing<AgentRow>>;
+    linksCapped: boolean;
     unnamed: Failure | null;
 };
 
 /** Which list the page shows. */
 type Shown = 'roles' | 'agents';
 
+/** A condition of a role's grants, after the operation it limits when it does not limit them all. */
+function limits(condition: Qualifier & { operation: string | null }): string {
+    return condition.operation === null ? written(condition) : `${condition.operation}: ${written(condition)}`;
+}
+
 /** The text a filter compares a role by: its name, its performer and what it grants. */
 function roleText(row: GrantRoleRow): string {
-    return [row.name, row.performer.name ?? '', ...row.operations, ...row.qualifiers.map(written)]
+    return [row.name, row.performer.name ?? '', ...row.operations, ...row.qualifiers.map(limits)]
         .join(' ')
         .toLowerCase();
 }
@@ -64,7 +71,7 @@ function agentText(row: AgentRow): string {
  * The roles that hold a grant of the access policy, with who performs each, what it grants and
  * whether it is in force; and the system agents with their client and the providers they act for.
  */
-export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
+export default function Grants({ roles, agents, linksCapped, unnamed }: Readonly<Props>) {
     const t = useViewerMessages().grants;
     const { number } = useFormat();
     const validity = useValidity();
@@ -77,7 +84,7 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
     const allRoles = roles.state === 'read' ? roles.value.rows : [];
     const allAgents = agents.state === 'read' ? agents.value.rows : [];
     const roleRows = allRoles.filter(
-        (row) => (term === '' || roleText(row).includes(term)) && (inForce.length === 0 || row.inForce),
+        (row) => (term === '' || roleText(row).includes(term)) && (inForce.length === 0 || row.standing === 'inForce'),
     );
     const agentRows = allAgents.filter((row) => term === '' || agentText(row).includes(term));
     const slice = <T,>(rows: T[]) => rows.slice(page.index * page.size, (page.index + 1) * page.size);
@@ -90,13 +97,16 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
         },
         placeholder: t.filter,
     };
+    // A list that did not read has no count, and its tab says so while the other one shows.
+    const tab = (name: string, listing: Part<Listing<unknown>>) =>
+        listing.state === 'read' ? `${name} ${number(listing.value.rows.length)}` : `${name} (${t.notRead})`;
     const choice = (
         <SegmentedChoice
             label={t.show}
             name="shown"
             choices={[
-                { value: 'roles', label: `${t.roles} ${number(allRoles.length)}` },
-                { value: 'agents', label: `${t.agents} ${number(allAgents.length)}` },
+                { value: 'roles', label: tab(t.roles, roles) },
+                { value: 'agents', label: tab(t.agents, agents) },
             ]}
             value={shown}
             onChange={(value) => {
@@ -142,7 +152,7 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
             cell: ({ row }) =>
                 row.original.qualifiers.length > 0 ? (
                     <span className="text-muted-foreground font-mono text-sm">
-                        <Codes codes={row.original.qualifiers.map(written)} />
+                        <Codes codes={row.original.qualifiers.map(limits)} />
                     </span>
                 ) : null,
         },
@@ -157,8 +167,8 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
             header: t.inForce,
             meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) => (
-                <StatusBadge tone={row.original.inForce ? 'ok' : 'neutral'}>
-                    {row.original.inForce ? t.yes : t.ended}
+                <StatusBadge tone={standingTone[row.original.standing]}>
+                    {t.standings[row.original.standing]}
                 </StatusBadge>
             ),
         },
@@ -225,7 +235,7 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
                                         {
                                             value: 'inForce',
                                             label: t.inForceOnly,
-                                            count: allRoles.filter((row) => row.inForce).length,
+                                            count: allRoles.filter((row) => row.standing === 'inForce').length,
                                         },
                                     ]}
                                     selected={inForce}
@@ -273,6 +283,9 @@ export default function Grants({ roles, agents, unnamed }: Readonly<Props>) {
                     />
                 )}
                 {capped(shown === 'roles' ? roles : agents)}
+                {shown === 'agents' && linksCapped ? (
+                    <p className="text-muted-foreground text-sm">{fill(t.linksCapped, { count: number(500) })}</p>
+                ) : null}
             </div>
         </>
     );
