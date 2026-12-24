@@ -122,7 +122,9 @@ pub struct ReceivedFor {
 }
 
 /// One version of a document.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+///
+/// `Debug` shows the version and never who wrote it or whom it is of.
+#[derive(Clone, Serialize)]
 pub struct Written {
     /// Its `OBJECT_VERSION_ID`.
     pub version_uid: String,
@@ -146,6 +148,16 @@ pub struct Written {
     pub received_for: Option<ReceivedFor>,
 }
 
+impl std::fmt::Debug for Written {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Written")
+            .field("version_uid", &self.version_uid)
+            .field("committed_at", &self.committed_at)
+            .field("change_type", &self.change_type)
+            .finish_non_exhaustive()
+    }
+}
+
 /// What a person decided on a document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Decided {
@@ -160,7 +172,7 @@ pub struct Decided {
 }
 
 /// One document written while the merge stood, with its versions of that time.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Document {
     /// The versioned object.
     pub object_id: Uuid,
@@ -202,7 +214,7 @@ pub struct ReviewedRecord {
 }
 
 /// One undone merge with everything written while it stood.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Review {
     /// The merge.
     #[serde(flatten)]
