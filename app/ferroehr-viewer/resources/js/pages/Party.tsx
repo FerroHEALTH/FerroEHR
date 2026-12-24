@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
-    Button,
     Card,
     CardContent,
     CardHeader,
@@ -28,21 +27,18 @@ import {
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
-import { Head, Link, router } from '@inertiajs/react';
-import { PencilIcon, PlusIcon } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { PencilIcon } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
-import { AddMembership } from '@/components/AddMembership';
-import { AddRelationship } from '@/components/AddRelationship';
-import type { OfferedRoles } from '@/components/CareRoleField';
 import { FailureNote } from '@/components/FailureNote';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { RekeyPerson } from '@/components/RekeyPerson';
 import { useViewerMessages } from '@/lang';
-import { readCareRoles } from '@/lib/care';
+import { RelationshipActions } from '@/components/RelationshipActions';
 import { fill, initials } from '@/lib/format';
-import { membershipHref, partyHref, revealIdentifier } from '@/lib/party';
 import { useRecorded } from '@/lib/use-recorded';
+import { membershipHref, partyHref, revealIdentifier } from '@/lib/party';
 import type { FrameProps } from '@/types/global';
 import type { Part, PartyRow, Revision } from '@/types/view';
 
@@ -311,11 +307,10 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
 const ARCHIVED_KINDS = ['ORGANISATION', 'GROUP', 'AGENT'];
 
 /** The header every tab shares: name, kind, identifier with Reveal for a person, and version. */
-function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps['tab'] }>) {
+function PartyHeader({ header }: Readonly<{ header: Header }>) {
     const t = useViewerMessages().party;
     const kinds = useViewerMessages().parties.kinds;
-    // The refusal of a move alone: a dialog of the page draws its own, and the page's errors hold either.
-    const [refused, setRefused] = useState<string>();
+    const errors: Partial<Record<string, string>> = usePage().props.errors;
     const [moving, setMoving] = useState<'archive' | 'restore' | null>(null);
     const [rekeying, setRekeying] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -325,11 +320,7 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
             partyHref(header.uid, 'archive'),
             { way: moving },
             {
-                onStart: () => {
-                    setProcessing(true);
-                    setRefused(undefined);
-                },
-                onError: (errors) => setRefused(errors.cdr),
+                onStart: () => setProcessing(true),
                 onFinish: () => {
                     setProcessing(false);
                     setMoving(null);
@@ -365,17 +356,13 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
     );
     return (
         <div className="flex flex-col gap-4">
-            <RefusalAlert code={refused} />
+            {rekeying ? null : <RefusalAlert code={errors.cdr} />}
             <PageHeader
                 title={header.name ?? t.unnamed}
                 avatar={header.kind === 'PERSON' ? initials(header.name) : undefined}
                 description={description}
                 primary={
-                    // The Relationships tab has a main action of its own.
-                    <Link
-                        href={partyHref(header.uid, 'edit')}
-                        className={buttonVariants({ variant: tab === 'relationships' ? 'outline' : 'default' })}
-                    >
+                    <Link href={partyHref(header.uid, 'edit')} className={buttonVariants()}>
                         <PencilIcon aria-hidden="true" />
                         {t.edit}
                     </Link>
@@ -412,49 +399,6 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
     );
 }
 
-/** What the Relationships tab adds to the party. */
-function RelationshipActions({ header }: Readonly<{ header: Header }>) {
-    const t = useViewerMessages().party;
-    const words = useViewerMessages().membership;
-    const [adding, setAdding] = useState<'relationship' | 'membership' | null>(null);
-    const [offered, setOffered] = useState<OfferedRoles>(null);
-    const name = header.name ?? t.unnamed;
-    // A membership joins a person to a care team or a unit, so no other kind of party takes one.
-    const joins = ['PERSON', 'GROUP', 'ORGANISATION'].includes(header.kind);
-    const enrol = () => {
-        setAdding('membership');
-        if (offered === null || offered.failure) void readCareRoles().then(setOffered);
-    };
-    return (
-        <div className="flex flex-wrap justify-end gap-2">
-            <Button variant={joins ? 'outline' : 'default'} onClick={() => setAdding('relationship')}>
-                <PlusIcon aria-hidden="true" />
-                {t.add.title}
-            </Button>
-            {joins ? (
-                <Button onClick={enrol}>
-                    <PlusIcon aria-hidden="true" />
-                    {words.add}
-                </Button>
-            ) : null}
-            <AddRelationship
-                uid={header.uid}
-                name={name}
-                open={adding === 'relationship'}
-                onOpenChange={(open) => setAdding(open ? 'relationship' : null)}
-            />
-            <AddMembership
-                uid={header.uid}
-                name={name}
-                person={header.kind === 'PERSON'}
-                offered={offered}
-                open={adding === 'membership'}
-                onOpenChange={(open) => setAdding(open ? 'membership' : null)}
-            />
-        </div>
-    );
-}
-
 /** A party of the demographic store: its header, and its relationships or its details. */
 export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
     const t = useViewerMessages().party;
@@ -471,7 +415,7 @@ export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
         <>
             <Head title={header.name ?? t.unnamed} />
             <div className="flex flex-col gap-6">
-                <PartyHeader header={header} tab={party.tab} />
+                <PartyHeader header={header} />
                 <PageTabs
                     label={t.views}
                     tabs={[

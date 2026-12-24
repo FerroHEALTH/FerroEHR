@@ -27,7 +27,7 @@ use crate::cdr::care_edit::{Unwritable, Written, edited, ended};
 use crate::cdr::care_write::CareRole;
 use crate::cdr::parties::object_id;
 use crate::cdr::party_name::party_name;
-use crate::cdr::relationship_change::Resource;
+use crate::cdr::stored_relationship::Resource;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::care::period_accepted;
 use crate::http::handlers::record::header;

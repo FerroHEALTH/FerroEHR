@@ -26,7 +26,7 @@ use crate::cdr::care_write::CareRole;
 use crate::cdr::membership::{NewMembership, membership_uid, provisioned, with_role};
 use crate::cdr::parties::{PartyKind, parts};
 use crate::cdr::party_write::Referred;
-use crate::cdr::relationship_change::Resource;
+use crate::cdr::stored_relationship::Resource;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::care_one::cdr_day;
 use crate::http::handlers::party::read;
