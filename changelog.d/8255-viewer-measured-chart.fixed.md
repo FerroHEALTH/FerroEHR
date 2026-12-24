@@ -4,4 +4,4 @@
   of these. A result such as "< 5 mg/L" is in the chart, with a mark that shows
   the value lies below it, where it was in the table only. A chart opens on the
   shortest period that holds the five latest values and says how many older
-  ones it leaves out (FerroUI 0.35.3, #8255).
+  ones it leaves out (FerroUI 0.35.5, #8255).

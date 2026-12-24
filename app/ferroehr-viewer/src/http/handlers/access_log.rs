@@ -188,7 +188,7 @@ pub async fn export(
     Signed(credential): Signed,
     Valid(input): Valid<ExportInput>,
 ) -> Response {
-    let now = jiff::Timestamp::now();
+    let now = Timestamp::now();
     let whole = match cdr
         .access_log_whole(&credential, input.ehr_id, &now.to_string())
         .await
