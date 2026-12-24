@@ -191,6 +191,23 @@ impl SimNode {
         }
     }
 
+    /// The flag under the suffix `key`, `None` when the document gives none.
+    ///
+    /// # Errors
+    /// [`FlatError::InvalidValue`] for any value but a boolean, which master05
+    /// types the key as (master04 §Validation, "Data types match expected
+    /// types").
+    pub fn flag(&self, key: &str) -> Result<Option<bool>, FlatError> {
+        match self.attrs.get(key) {
+            None => Ok(None),
+            Some(Value::Bool(flag)) => Ok(Some(*flag)),
+            Some(other) => Err(FlatError::InvalidValue {
+                path: format!("|{key}"),
+                reason: format!("takes a boolean, and this is {}", json_kind(other)),
+            }),
+        }
+    }
+
     /// The child occurrence at `name`/`index`, created if absent; an explicit index
     /// marks the child indexed ([`Self::place_mut`] does not).
     pub fn occurrence_mut(&mut self, name: &str, index: Option<u32>) -> &mut SimNode {
@@ -253,6 +270,17 @@ impl SimNode {
 /// composition's root segment and the `ctx` namespace. `children` holds at
 /// most one `ctx` child plus the data root(s).
 pub type SimDocument = SimNode;
+
+/// Whether an empty text under the suffix `name` is a value and no absent one.
+///
+/// An empty `DV_QUANTITY` `|units`, or its deprecated alias `|unit`, is a
+/// dimensionless quantity's (RM `master06-quantity_package.adoc` §DV_QUANTITY).
+/// An empty `|system_id` is what a stored `FEEDER_AUDIT_DETAILS` may hold: none
+/// is missing, and the RM refuses it by its own rule
+/// (`feeder_audit_details.adoc`, `System_id_valid`).
+pub(crate) fn keeps_empty(name: &str) -> bool {
+    matches!(name, "units" | flat::DEPRECATED_UNITS_SUFFIX | "system_id")
+}
 
 /// Whether a JSON value counts as absent on the simplified wire (`master04
 /// §Structured format` rule 6).

@@ -23,7 +23,7 @@ use serde_json::{Map, Value};
 use crate::flat::error::FlatError;
 use crate::flat::path::FlatKey;
 use crate::flat::sim::doc::{Doc, Tree, map_sorts};
-use crate::flat::sim::{RawDatum, SimDocument, SimNode};
+use crate::flat::sim::{RawDatum, SimDocument, SimNode, keeps_empty};
 
 /// The `ctx` grouping property (`master04 §Structured format` rule 4).
 const CTX: &str = "ctx";
@@ -336,7 +336,7 @@ fn parse_child_property<'a, D: Doc<'a>>(
 fn parse_occurrence<'a, D: Doc<'a>>(occ: &mut SimNode, value: D) -> Result<(), FlatError> {
     if let Some(entries) = value.entries()? {
         for (key, val) in entries {
-            if !val.present() {
+            if !val.present() && !is_kept_empty(&key, val)? {
                 continue;
             }
             parse_child_property(occ, &key, val, Place::Below)?;
@@ -387,6 +387,13 @@ fn emit_node(node: &SimNode) -> Value {
         );
     }
     Value::Object(out)
+}
+
+/// Whether `value` is an empty text the suffix property `key` keeps
+/// ([`keeps_empty`]).
+fn is_kept_empty<'a, D: Doc<'a>>(key: &str, value: D) -> Result<bool, FlatError> {
+    Ok(key.strip_prefix('|').is_some_and(keeps_empty)
+        && matches!(value.value()?, Value::String(text) if text.is_empty()))
 }
 
 // ── ctx subtree ────────────────────────────────────────────────────────────

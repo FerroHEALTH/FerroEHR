@@ -303,18 +303,23 @@ fn openehr_coded_inputs(group: &str, default: Option<&str>) -> Vec<WebTemplateIn
                 concept.id.as_str(),
                 Some(concept.rubric.clone()),
             );
+            value.terminology = Some("openehr".to_owned());
             value
                 .localized_labels
                 .insert("en".to_owned(), concept.rubric.clone());
             value
         })
         .collect();
+    // The value the reference model takes when nobody chooses stands first.
+    input
+        .list
+        .sort_by_key(|value| default.is_some_and(|default| value.value != default));
     input.terminology = Some("openehr".to_owned());
     input.default_value = default.map(super::inputs::default_string);
     vec![input]
 }
 
-/// Puts a child the RM makes mandatory and only the sender can state before the
+/// Puts a child the RM makes mandatory and only the sender can state after the
 /// others, unless a child already occupies `aql_path`.
 ///
 /// NOTE: it is no `inContext` child, because a form has to ask for it: our own design. The
@@ -335,7 +340,7 @@ fn offer_child(
     child.name = Some(name.to_owned());
     child.localized_name = Some(name.to_owned());
     child.inputs = inputs;
-    parent.children.insert(0, child);
+    parent.children.push(child);
 }
 
 /// Append an in-context leaf child at `aql_path` (min 1 / max 1, `inContext:

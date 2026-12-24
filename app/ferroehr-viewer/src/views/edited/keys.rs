@@ -86,12 +86,3 @@ pub(super) fn is_data(rest: &str) -> bool {
         .find(|segment| segment.starts_with('_'));
     about.is_none_or(|segment| matches!(segment, "_null_flavour" | "_null_reason"))
 }
-
-/// `key` without the index of each first instance, to compare the key of a
-/// refusal, which numbers every step, with the key of a field.
-///
-/// NOTE: Simplified Formats `master04`, "Instance Indexing": only a node that can repeat has an index.
-pub(super) fn without_first_index(key: &str) -> String {
-    let key = key.replace(":0/", "/").replace(":0|", "|");
-    key.strip_suffix(":0").map(ToOwned::to_owned).unwrap_or(key)
-}

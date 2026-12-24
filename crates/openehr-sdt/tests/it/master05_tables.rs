@@ -1418,10 +1418,16 @@ fn master05_feeder_audit_details() {
 
     // The row's own Note: `/subject|_type: "PARTY_SELF"` selects a PARTY_SELF.
     let built = composition_from_flat(
-        &flat_of(&[(
-            "test/entry/_feeder_audit/originating_system_audit/subject|_type",
-            json!("PARTY_SELF"),
-        )]),
+        &flat_of(&[
+            (
+                "test/entry/_feeder_audit/originating_system_audit|system_id",
+                json!("orig"),
+            ),
+            (
+                "test/entry/_feeder_audit/originating_system_audit/subject|_type",
+                json!("PARTY_SELF"),
+            ),
+        ]),
         &web_template(root_node(vec![{
             let mut n = container("EVALUATION", &entry_aql("EVALUATION"), "entry");
             n.node_id = Some(entry_archetype("EVALUATION"));
@@ -1471,7 +1477,10 @@ fn master05_activity() {
     // The row's Note ("Will be set to /.*/ if not set explicit."): the
     // match-all default is re-synthesized on build, so it is never emitted.
     let built = composition_from_flat(
-        &flat_of(&[("test/entry/activity/timing", json!("R1/P1D"))]),
+        &flat_of(&[
+            ("test/entry/activity/timing", json!("R1/P1D")),
+            ("test/entry/narrative", json!("Once a day")),
+        ]),
         &web_template(root_node(vec![{
             let mut n = container("INSTRUCTION", &entry_aql("INSTRUCTION"), "entry");
             n.node_id = Some(entry_archetype("INSTRUCTION"));
@@ -1570,6 +1579,7 @@ fn master05_instruction_details() {
                 "test/entry/_instruction_details|activity_id",
                 json!("activities[at0001]"),
             ),
+            ("test/entry/ism_transition/current_state|code", json!("532")),
         ]),
         &web_template(root_node(vec![entry_node])),
         NOW,

@@ -241,14 +241,11 @@ fn build_link(node: &SimNode, path: &str, index: usize) -> Result<Obj, FlatError
 /// FEEDER_AUDIT (master05 §FEEDER_AUDIT).
 fn build_feeder_audit(node: &SimNode) -> Result<Obj, FlatError> {
     let mut fa = access::construct("FEEDER_AUDIT")?;
-    if let Some(o) = single(node, "originating_system_audit") {
-        fa.put(
-            "originating_system_audit",
-            typed::o(build_audit_details(o)?),
-        )?;
-    }
-    if let Some(o) = single(node, "feeder_system_audit") {
-        fa.put("feeder_system_audit", typed::o(build_audit_details(o)?))?;
+    for audit in ["originating_system_audit", "feeder_system_audit"] {
+        if let Some(o) = single(node, audit) {
+            let details = build_audit_details(o).map_err(|e| e.under(|| format!("/{audit}")))?;
+            fa.put(audit, typed::o(details))?;
+        }
     }
     // master05: only one of `original_content` / `original_content_multimedia`.
     if let Some(o) = single(node, "original_content")

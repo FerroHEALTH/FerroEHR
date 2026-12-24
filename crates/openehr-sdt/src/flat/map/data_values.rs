@@ -606,7 +606,8 @@ pub(super) fn build_term_mapping(node: &SimNode) -> Result<Obj, FlatError> {
 ///
 /// # Errors
 /// [`FlatError::MissingRequiredSuffix`] for an ordinal or scale limit whose
-/// number is not given ([`missing_number`]), its key under `path`.
+/// number is not given ([`missing_number`]), and [`SimNode::flag`]'s refusal of
+/// a flag that is no boolean, each key under `path`.
 pub(super) fn build_interval(node: &SimNode, t: &str, path: &str) -> Result<Obj, FlatError> {
     let mut iv = access::construct("DV_INTERVAL")?;
     for bound in ["lower", "upper"] {
@@ -629,10 +630,8 @@ pub(super) fn build_interval(node: &SimNode, t: &str, path: &str) -> Result<Obj,
         ("lower_included", true),
         ("upper_included", true),
     ] {
-        match attr(node, name) {
-            Some(flag) => iv.put_datum(name, flag)?,
-            None => iv.put(name, RmValue::Boolean(default))?,
-        }
+        let flag = node.flag(name).map_err(|e| e.under(|| path.to_owned()))?;
+        iv.put(name, RmValue::Boolean(flag.unwrap_or(default)))?;
     }
     Ok(iv)
 }

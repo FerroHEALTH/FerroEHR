@@ -741,7 +741,13 @@ fn walk_template_children(
             if occ.is_empty() {
                 continue; // a preserved index hole
             }
-            let child_path = format!("{path}/{}:{i}", child.id);
+            // NOTE: Simplified Formats master04, "Instance Indexing": a node that can occur more than
+            // once is indexed. A later occurrence of one that cannot still says which it is.
+            let child_path = if child.is_repeating() || i > 0 {
+                format!("{path}/{}:{i}", child.id)
+            } else {
+                format!("{path}/{}", child.id)
+            };
             let child_val = build(child, occ, &child_path, ctx)?;
             place(obj, &rel, &types, child_val, child, occ, &child_path, ctx)?;
         }

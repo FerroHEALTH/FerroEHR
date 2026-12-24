@@ -7,7 +7,8 @@
 
 use openehr_its::opt14;
 use openehr_sdt::flat::convert::{
-    composition_from_flat, composition_to_flat, submitted_rm_from_tree,
+    composition_from_flat, composition_from_structured, composition_to_flat,
+    composition_to_structured, submitted_rm_from_tree,
 };
 use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::sim::flat::parse_flat_text;
@@ -314,7 +315,7 @@ fn a_missing_required_suffix_is_refused_by_name() {
         (
             entry("_feeder_audit/originating_system_audit|version_id"),
             json!("final"),
-            "|system_id",
+            "/_feeder_audit/originating_system_audit|system_id",
         ),
         (
             entry("text/_mapping:0/target|code"),
@@ -334,6 +335,25 @@ fn a_missing_required_suffix_is_refused_by_name() {
             "{given}: {refused}"
         );
     }
+}
+
+/// A stored `FEEDER_AUDIT_DETAILS` may hold an empty `system_id`, which the RM
+/// refuses in a new one (`System_id_valid`). Both formats write it, so both read
+/// it back as it is and as no missing one.
+#[test]
+fn an_empty_system_id_reads_back_as_it_is() {
+    let wt = web_template("all_types/Test_all_types.opt");
+    let text = format!("{ENTRY}/text");
+    let system = format!("{ENTRY}/_feeder_audit/originating_system_audit|system_id");
+    let document = flat(&[(&text, json!("words")), (&system, json!(""))]);
+    let built = composition_from_flat(&document, &wt, NOW).expect("the FLAT form reads");
+    let held = |composition: &Value| {
+        composition["content"][0]["feeder_audit"]["originating_system_audit"]["system_id"].clone()
+    };
+    assert_eq!(held(&built), json!(""));
+    let structured = composition_to_structured(&built, &wt).expect("the STRUCTURED form");
+    let back = composition_from_structured(&structured, &wt, NOW).expect("it reads back");
+    assert_eq!(held(&back), json!(""));
 }
 
 /// master05 marks `INSTRUCTION/narrative` and `ACTION/ism_transition` as

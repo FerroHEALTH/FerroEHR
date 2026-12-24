@@ -1444,6 +1444,20 @@ expression: wt
             ]
           },
           {
+            "id": "narrative",
+            "name": "Narrative",
+            "localizedName": "Narrative",
+            "rmType": "DV_TEXT",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-INSTRUCTION.medication.v1]/narrative",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
             "id": "language",
             "name": "Language",
             "localizedName": "Language",
