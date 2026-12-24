@@ -443,6 +443,6 @@ mod tests {
     #[test]
     fn a_policy_the_page_draws_whole_names_nothing() {
         let policy: AccessPolicy = from_canonical_json(&policy()).expect("the policy reads");
-        assert!(undrawn(&policy).is_empty());
+        assert_eq!(undrawn(&policy), Vec::<&str>::new());
     }
 }

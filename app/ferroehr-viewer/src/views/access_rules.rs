@@ -375,7 +375,7 @@ mod tests {
     use openehr_rm::draft::access_control::access_control::access_actor_scope::AccessActorScope;
     use openehr_rm::draft::access_control::access_control::access_directive::AccessDirective;
 
-    use super::{Directive, actor, line};
+    use super::{Directive, Facet, actor, line};
 
     /// A coded text of an invented terminology.
     fn term(rubric: &str, code: &str) -> String {
@@ -462,13 +462,13 @@ mod tests {
     #[test]
     fn a_directive_that_limits_nothing_covers_everything() {
         let directive = deny("");
-        assert!(directive.names.is_empty());
-        assert!(directive.covers.is_empty());
-        assert!(directive.operations.is_empty());
-        assert!(directive.purposes.is_empty());
+        assert_eq!(directive.names, Vec::<Vec<Facet>>::new());
+        assert_eq!(directive.covers, Vec::<Vec<Facet>>::new());
+        assert_eq!(directive.operations, Vec::<String>::new());
+        assert_eq!(directive.purposes, Vec::<String>::new());
         assert_eq!((directive.from, directive.until), (None, None));
-        assert!(directive.exceptions.is_empty());
-        assert!(directive.undrawn.is_empty());
+        assert_eq!(directive.exceptions, Vec::<Directive>::new());
+        assert_eq!(directive.undrawn, Vec::<&str>::new());
     }
 
     #[test]
