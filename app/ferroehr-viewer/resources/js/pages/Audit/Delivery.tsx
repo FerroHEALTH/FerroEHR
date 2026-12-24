@@ -131,9 +131,7 @@ function ParkedRecords({ parked }: Readonly<{ parked: Parked[] }>) {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>
-                    <h2>{t.parked}</h2>
-                </CardTitle>
+                <CardTitle>{t.parked}</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col items-start gap-4">
                 {parked.length === 0 ? (

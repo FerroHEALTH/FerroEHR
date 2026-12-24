@@ -119,9 +119,7 @@ function Editor({ register, newest, onClose }: Readonly<{ register: Register; ne
     return (
         <Card>
             <CardHeader>
-                <CardTitle>
-                    <h2>{t.document}</h2>
-                </CardTitle>
+                <CardTitle>{t.document}</CardTitle>
                 <CardDescription id="register-line">
                     {fill(t.documentLine, { number: form.data.version })}
                 </CardDescription>
@@ -220,10 +218,10 @@ export default function PolicyRegister({ register, versions }: Readonly<Props>) 
                     <Card aria-live="polite">
                         <CardHeader>
                             <CardTitle>
-                                <h2 className="flex items-center gap-2">
+                                <span className="flex items-center gap-2">
                                     {fill(t.numbered, { number: shown.version })}
                                     {shown === newest ? <Badge variant="secondary">{t.current}</Badge> : null}
-                                </h2>
+                                </span>
                             </CardTitle>
                             <CardDescription>
                                 {shown.committed === null
@@ -239,9 +237,7 @@ export default function PolicyRegister({ register, versions }: Readonly<Props>) 
                 {rows.length > 0 ? (
                     <Card>
                         <CardHeader>
-                            <CardTitle>
-                                <h2>{t.versions}</h2>
-                            </CardTitle>
+                            <CardTitle>{t.versions}</CardTitle>
                         </CardHeader>
                         <CardContent>
                             <Table>

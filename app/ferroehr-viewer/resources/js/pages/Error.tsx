@@ -31,12 +31,15 @@ export default function Error({
                     back={{ label: t.back, href: '/' }}
                 />
                 {needed ? (
-                    <DefinitionList
-                        items={[
-                            { id: 'needed', label: t.roleNeeded, value: needed.role },
-                            { id: 'held', label: t.yourRoles, value: needed.held.join(', ') || t.noRole },
-                        ]}
-                    />
+                    // The list takes its width from its container, so the centred column has to give it one.
+                    <div className="w-full max-w-md">
+                        <DefinitionList
+                            items={[
+                                { id: 'needed', label: t.roleNeeded, value: needed.role },
+                                { id: 'held', label: t.yourRoles, value: needed.held.join(', ') || t.noRole },
+                            ]}
+                        />
+                    </div>
                 ) : null}
                 <Link href="/help" className="text-primary text-sm underline underline-offset-4">
                     {t.help}
