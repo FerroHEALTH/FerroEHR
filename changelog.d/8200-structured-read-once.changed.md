@@ -1,0 +1,1 @@
+- A composition committed as STRUCTURED is read in one pass over its text. Before, each nested object was read again at every level below the root, so the same commit cost more than its FLAT form.

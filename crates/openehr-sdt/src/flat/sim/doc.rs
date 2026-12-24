@@ -3,9 +3,8 @@
 
 //! The two forms the STRUCTURED parser reads a document in.
 //!
-//! A document is a JSON value, or the slice of JSON text the value was
-//! written as, read one object or array at a time with no value built for
-//! it. No openEHR spec governs how a document is held in memory: our own
+//! A document is a JSON value, or the [`Tree`] read from its text in one
+//! pass, which borrows the text. No openEHR spec governs how a document is held in memory: our own
 //! design.
 
 #![expect(
@@ -16,15 +15,21 @@
 )]
 
 use std::borrow::Cow;
+use std::cell::Cell;
 
+use serde::de::DeserializeSeed;
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
 use crate::flat::error::FlatError;
+use crate::flat::sim::flat::raw_present;
 use crate::flat::sim::{RawDatum, is_present};
 
+/// The property that carries an RM object whole (`master04 §Raw canonical JSON`).
+const RAW: &str = "|raw";
+
 /// One value of a STRUCTURED document, in either form: `&Value` or
-/// `&RawValue`. Sealed: no other form implements it.
+/// `&Tree`. Sealed: no other form implements it.
 pub trait Doc<'a>: sealed::Sealed + Copy {
     /// The properties of an object, in the order a [`Map`] holds them.
     type Entries: Iterator<Item = (Cow<'a, str>, Self)>;
@@ -37,7 +42,7 @@ pub trait Doc<'a>: sealed::Sealed + Copy {
     /// The properties, when the value is an object.
     ///
     /// # Errors
-    /// The JSON refusal of a slice of text, which a parsed document never raises.
+    /// The JSON refusal of a `|raw` slice, which a parsed document never raises.
     fn entries(self) -> Result<Option<Self::Entries>, FlatError>;
     /// The elements, when the value is an array.
     ///
@@ -62,7 +67,7 @@ mod sealed {
 
     impl Sealed for &serde_json::Value {}
 
-    impl Sealed for &serde_json::value::RawValue {}
+    impl Sealed for &super::Tree<'_> {}
 }
 
 /// A property of a parsed object, its key borrowed.
@@ -96,86 +101,201 @@ impl<'a> Doc<'a> for &'a Value {
     }
 }
 
-impl<'a> Doc<'a> for &'a RawValue {
-    type Entries = std::vec::IntoIter<(Cow<'a, str>, Self)>;
-    type Items = std::vec::IntoIter<Self>;
+/// A STRUCTURED document read from its text in one pass, its strings borrowed
+/// from the text where they hold no escape.
+///
+/// It holds what a [`Value`] parsed from the text holds, a repeated key and
+/// the order of the keys included, but the RM object of a `|raw` property,
+/// which stays the slice it was written as.
+#[derive(Debug)]
+pub enum Tree<'a> {
+    /// `null`, a boolean or a number.
+    Scalar(Value),
+    /// A string.
+    Text(Cow<'a, str>),
+    /// An array.
+    Array(Vec<Tree<'a>>),
+    /// An object, in the order a [`Map`] holds its properties.
+    Object(Vec<(Cow<'a, str>, Tree<'a>)>),
+    /// The value of a `|raw` property.
+    Raw(&'a RawValue),
+}
+
+impl<'a> Tree<'a> {
+    /// The document `text` holds.
+    ///
+    /// # Errors
+    /// The [`serde_json::Error`] a [`Value`] parse of `text` answers.
+    pub(crate) fn read(text: &'a [u8]) -> Result<Self, serde_json::Error> {
+        let raw = Cell::new(false);
+        let mut deserializer = serde_json::Deserializer::from_slice(text);
+        let read = TreeSeed { raw: &raw }
+            .deserialize(&mut deserializer)
+            .and_then(|tree| deserializer.end().map(|()| tree));
+        // A `|raw` slice is not decoded above, so a text holding one is read again as a value
+        // reads it, and a text refused above is refused with the value parse's own words.
+        if read.is_err() || raw.get() {
+            serde_json::from_slice::<Checked>(text)?;
+        }
+        read
+    }
+
+    /// The value the text of this part parses to.
+    fn to_value(&self) -> Result<Value, serde_json::Error> {
+        Ok(match self {
+            Self::Scalar(value) => value.clone(),
+            Self::Text(text) => Value::String(text.clone().into_owned()),
+            Self::Array(items) => {
+                Value::Array(items.iter().map(Self::to_value).collect::<Result<_, _>>()?)
+            }
+            Self::Object(entries) => Value::Object(
+                entries
+                    .iter()
+                    .map(|(key, value)| Ok((key.clone().into_owned(), value.to_value()?)))
+                    .collect::<Result<_, serde_json::Error>>()?,
+            ),
+            Self::Raw(raw) => serde_json::from_str(raw.get())?,
+        })
+    }
+}
+
+impl<'a> Doc<'a> for &'a Tree<'a> {
+    type Entries = std::iter::Map<
+        std::slice::Iter<'a, (Cow<'a, str>, Tree<'a>)>,
+        fn(&'a (Cow<'a, str>, Tree<'a>)) -> (Cow<'a, str>, Self),
+    >;
+    type Items = std::slice::Iter<'a, Tree<'a>>;
 
     fn present(self) -> bool {
-        let text = self.get().trim_start();
-        let opened = |close: char| {
-            text.get(1..)
-                .is_some_and(|inner| !inner.trim_start().starts_with(close))
-        };
-        match text.as_bytes().first() {
-            Some(b'n') | None => false,
-            Some(b'"') => text != "\"\"",
-            Some(b'[') => opened(']'),
-            Some(b'{') => opened('}'),
-            Some(_) => true,
+        match self {
+            Tree::Scalar(value) => is_present(value),
+            Tree::Text(text) => !text.is_empty(),
+            Tree::Array(items) => !items.is_empty(),
+            Tree::Object(entries) => !entries.is_empty(),
+            Tree::Raw(raw) => raw_present(raw.get()),
         }
     }
 
     fn entries(self) -> Result<Option<Self::Entries>, FlatError> {
-        if !self.get().trim_start().starts_with('{') {
-            return Ok(None);
-        }
-        let Entries(entries) = serde_json::from_str(self.get())?;
-        Ok(Some(entries.into_iter()))
+        let borrowed: fn(&'a (Cow<'a, str>, Tree<'a>)) -> (Cow<'a, str>, Self) =
+            |(key, value)| (Cow::Borrowed(key.as_ref()), value);
+        Ok(match self {
+            Tree::Object(entries) => Some(entries.iter().map(borrowed)),
+            _ => None,
+        })
     }
 
     fn items(self) -> Result<Option<Self::Items>, FlatError> {
-        if !self.get().trim_start().starts_with('[') {
-            return Ok(None);
-        }
-        let items: Vec<&'a RawValue> = serde_json::from_str(self.get())?;
-        Ok(Some(items.into_iter()))
+        Ok(match self {
+            Tree::Array(items) => Some(items.iter()),
+            _ => None,
+        })
     }
 
     fn value(self) -> Result<Value, FlatError> {
-        Ok(serde_json::from_str(self.get())?)
+        Ok(self.to_value()?)
     }
 
     fn raw(self) -> Result<RawDatum, FlatError> {
-        Ok(RawDatum::Text(self.to_owned()))
+        Ok(match self {
+            Tree::Raw(raw) => RawDatum::Text((*raw).to_owned()),
+            other => RawDatum::Json(other.to_value()?),
+        })
     }
 }
 
-/// The properties of one object of JSON text, each value its slice of the
-/// text, as a [`Map`] parsed from the text holds them: a repeated key keeps
-/// its first place and its last value, in the [`Map`]'s key order.
-struct Entries<'a>(Vec<(Cow<'a, str>, &'a RawValue)>);
+/// The reader of a [`Tree`], telling through `raw` whether it kept a `|raw`
+/// slice.
+#[derive(Clone, Copy)]
+struct TreeSeed<'s> {
+    raw: &'s Cell<bool>,
+}
 
-impl<'de> serde::Deserialize<'de> for Entries<'de> {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer.deserialize_map(EntriesVisitor)
+impl<'de> DeserializeSeed<'de> for TreeSeed<'_> {
+    type Value = Tree<'de>;
+
+    fn deserialize<D: serde::Deserializer<'de>>(
+        self,
+        deserializer: D,
+    ) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_any(self)
     }
 }
 
-/// The visitor [`Entries`] reads an object with.
-struct EntriesVisitor;
-
-impl<'de> serde::de::Visitor<'de> for EntriesVisitor {
-    type Value = Entries<'de>;
+impl<'de> serde::de::Visitor<'de> for TreeSeed<'_> {
+    type Value = Tree<'de>;
 
     fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("a map")
+        f.write_str("any valid JSON value")
+    }
+
+    fn visit_bool<E: serde::de::Error>(self, value: bool) -> Result<Self::Value, E> {
+        Ok(Tree::Scalar(value.into()))
+    }
+
+    fn visit_i64<E: serde::de::Error>(self, value: i64) -> Result<Self::Value, E> {
+        Ok(Tree::Scalar(value.into()))
+    }
+
+    fn visit_u64<E: serde::de::Error>(self, value: u64) -> Result<Self::Value, E> {
+        Ok(Tree::Scalar(value.into()))
+    }
+
+    fn visit_f64<E: serde::de::Error>(self, value: f64) -> Result<Self::Value, E> {
+        Ok(Tree::Scalar(value.into()))
+    }
+
+    fn visit_borrowed_str<E: serde::de::Error>(self, text: &'de str) -> Result<Self::Value, E> {
+        Ok(Tree::Text(Cow::Borrowed(text)))
+    }
+
+    fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Self::Value, E> {
+        Ok(Tree::Text(Cow::Owned(text.to_owned())))
+    }
+
+    fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
+        Ok(Tree::Scalar(Value::Null))
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let mut items = Vec::new();
+        while let Some(item) = seq.next_element_seed(self)? {
+            items.push(item);
+        }
+        Ok(Tree::Array(items))
     }
 
     fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-        let mut entries: Vec<(Cow<'de, str>, &'de RawValue)> =
-            Vec::with_capacity(map.size_hint().unwrap_or(0));
+        let mut entries = Vec::new();
         while let Some(Key(key)) = map.next_key()? {
-            let value: &'de RawValue = map.next_value()?;
-            match entries.iter_mut().find(|(seen, _)| *seen == key) {
-                Some(entry) => entry.1 = value,
-                None => entries.push((key, value)),
-            }
+            let value = if key == RAW {
+                self.raw.set(true);
+                Tree::Raw(map.next_value()?)
+            } else {
+                map.next_value_seed(self)?
+            };
+            entries.push((key, value));
         }
-        if map_sorts() {
-            entries.sort_by(|a, b| a.0.cmp(&b.0));
-        }
-        Ok(Entries(entries))
+        Ok(Tree::Object(as_a_map(entries)))
     }
+}
+
+/// `entries` as a [`Map`] built from them holds them: a repeated key keeps its
+/// first place and its last value, in the [`Map`]'s key order.
+fn as_a_map<'a>(mut entries: Vec<(Cow<'a, str>, Tree<'a>)>) -> Vec<(Cow<'a, str>, Tree<'a>)> {
+    if !map_sorts() {
+        let map: indexmap::IndexMap<_, _> = entries.into_iter().collect();
+        return map.into_iter().collect();
+    }
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    entries.dedup_by(|later, kept| {
+        let repeated = later.0 == kept.0;
+        if repeated {
+            std::mem::swap(later, kept);
+        }
+        repeated
+    });
+    entries
 }
 
 /// An object key, borrowed from the text where it holds no escape.
