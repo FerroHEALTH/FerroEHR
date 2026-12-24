@@ -3108,7 +3108,7 @@
             }
           },
           "410": {
-            "description": "The retention prune removed a row after `after`, so the reader lost events. The detail names the highest pruned `seq` and the oldest `seq` the outbox holds, which `Prefer: return=representation` returns as `oldest_seq` (`null` for an empty outbox).",
+            "description": "The retention prune removed a row after `after`, or after the cursor when it is absent, so the reader lost events: any commit from its position to now may be missing. The detail names the highest pruned `seq` and the oldest `seq` the outbox holds, which `Prefer: return=representation` returns as `pruned_through` and `oldest_seq` (`null` for an empty outbox). Once the reader has read the record itself, it acknowledges `pruned_through` and goes on.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3205,7 +3205,7 @@
             }
           },
           "409": {
-            "description": "`last_seq` lies below the cursor, which never moves back, or above the highest row of the outbox.",
+            "description": "`last_seq` lies below the cursor, which never moves back, or above the highest row of the outbox, held or pruned.",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -14,8 +14,9 @@
 //! `domain` parameter.
 //!
 //! A read with `after` replays the events after that position, which may lie
-//! below the cursor, while the prune has removed no row after it; otherwise
-//! it answers `410` naming what the outbox still holds.
+//! below the cursor. A read from a position the prune removed a row after,
+//! the cursor of a reader that was granted again included, answers `410`
+//! naming what the outbox still holds.
 //!
 //! Gating: the SMART route table holds both to the `__ferroehr.outbox` scope,
 //! and the service admits only a caller whose own `read_change_feed` grant
@@ -36,7 +37,7 @@ use http::StatusCode;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use ferroehr::extensions::outbox::{FeedEvent, Horizon, OutboxDomain, Replay};
+use ferroehr::extensions::outbox::{After, FeedEvent, Horizon, OutboxDomain};
 use openehr_its::rest::runtime::ApiError;
 
 use crate::api::{RequestParts, guarded_handler};
@@ -134,11 +135,16 @@ guarded_handler! {
                                           names the reader.",
              body = serde_json::Value),
             (status = 410, description = "The retention prune removed a row after \
-                                          `after`, so the reader lost events. The \
-                                          detail names the highest pruned `seq` and \
-                                          the oldest `seq` the outbox holds, which \
-                                          `Prefer: return=representation` returns as \
-                                          `oldest_seq` (`null` for an empty outbox).",
+                                          `after`, or after the cursor when it is \
+                                          absent, so the reader lost events: any \
+                                          commit from its position to now may be \
+                                          missing. The detail names the highest \
+                                          pruned `seq` and the oldest `seq` the outbox \
+                                          holds, which `Prefer: return=representation` \
+                                          returns as `pruned_through` and `oldest_seq` \
+                                          (`null` for an empty outbox). Once the reader \
+                                          has read the record itself, it acknowledges \
+                                          `pruned_through` and goes on.",
              body = serde_json::Value)
         )
     )]
@@ -176,7 +182,7 @@ guarded_handler! {
              body = serde_json::Value),
             (status = 409, description = "`last_seq` lies below the cursor, which never \
                                           moves back, or above the highest row of the \
-                                          outbox.",
+                                          outbox, held or pruned.",
              body = serde_json::Value),
             (status = 415, description = "The body is not `application/json`.",
              body = serde_json::Value)
@@ -194,16 +200,14 @@ pub(crate) async fn read(state: AppState, parts: RequestParts) -> Result<Respons
     })?;
     let domain = domain(parts.query.as_deref())?;
     let limit = limit(parts.query.as_deref())?;
-    let events = match after(parts.query.as_deref())? {
-        None => state.backend().outbox_events(domain, reader, limit).await?,
-        Some(position) => match state
-            .backend()
-            .outbox_replay(domain, reader, position, limit)
-            .await?
-        {
-            Replay::Events(events) => events,
-            Replay::Pruned(horizon) => return Ok(pruned(position, horizon)),
-        },
+    let after = after(parts.query.as_deref())?;
+    let events = match state
+        .backend()
+        .outbox_events(domain, reader, after, limit)
+        .await?
+    {
+        Ok(events) => events,
+        Err(horizon) => return Ok(pruned(after, horizon)),
     };
     let served = !events.is_empty();
     let mut resp =
@@ -242,8 +246,12 @@ fn domain(query: Option<&str>) -> Result<OutboxDomain, RestError> {
     }
 }
 
-/// The `410` of a read from `position`, below a row the prune removed.
-fn pruned(position: i64, horizon: Horizon) -> Response {
+/// The `410` of a read from `after`, below a row the prune removed.
+fn pruned(after: After, horizon: Horizon) -> Response {
+    let position = match after {
+        After::Cursor => "the reader's cursor".to_owned(),
+        After::Seq(seq) => seq.to_string(),
+    };
     let oldest = horizon
         .oldest_seq
         .map_or_else(|| "none".to_owned(), |seq| seq.to_string());
@@ -255,19 +263,21 @@ fn pruned(position: i64, horizon: Horizon) -> Response {
             horizon.pruned_through
         ),
     )
+    .with_detail(Detail::PrunedThrough(horizon.pruned_through))
     .with_detail(Detail::OldestSeq(horizon.oldest_seq))
     .into_response()
 }
 
-/// The `after` query parameter, a non-negative `seq`; `None` when absent.
-fn after(query: Option<&str>) -> Result<Option<i64>, RestError> {
+/// Where the read starts: the `after` query parameter, a non-negative `seq`,
+/// or the cursor when absent.
+fn after(query: Option<&str>) -> Result<After, RestError> {
     let Some(raw) = params::query_param(query, "after")? else {
-        return Ok(None);
+        return Ok(After::Cursor);
     };
     raw.parse::<i64>()
         .ok()
         .filter(|seq| *seq >= 0)
-        .map(Some)
+        .map(After::Seq)
         .ok_or_else(|| {
             RestError::from(ApiError::BadRequest(format!(
                 "`after` must be a non-negative integer, got {raw:?}"
@@ -293,7 +303,7 @@ fn limit(query: Option<&str>) -> Result<i64, RestError> {
 #[cfg(test)]
 mod tests {
     use super::{after, domain, limit};
-    use ferroehr::extensions::outbox::OutboxDomain;
+    use ferroehr::extensions::outbox::{After, OutboxDomain};
 
     #[test]
     fn limit_defaults_to_100_and_takes_1_to_1000() {
@@ -307,9 +317,9 @@ mod tests {
 
     #[test]
     fn after_is_absent_or_a_non_negative_seq() {
-        assert_eq!(after(None).ok(), Some(None));
-        assert_eq!(after(Some("after=0")).ok(), Some(Some(0)));
-        assert_eq!(after(Some("limit=5&after=42")).ok(), Some(Some(42)));
+        assert_eq!(after(None).ok(), Some(After::Cursor));
+        assert_eq!(after(Some("after=0")).ok(), Some(After::Seq(0)));
+        assert_eq!(after(Some("limit=5&after=42")).ok(), Some(After::Seq(42)));
         for bad in ["after=-1", "after=ten", "after=", "after=1.5"] {
             assert!(after(Some(bad)).is_err(), "{bad}");
         }

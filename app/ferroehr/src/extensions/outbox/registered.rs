@@ -10,6 +10,7 @@
 //! acknowledgement, which then reconciles and tries once more. No openEHR
 //! spec governs eventing: our own design.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use super::OutboxDomain;
@@ -22,6 +23,11 @@ pub(crate) struct Registered {
     clinical: Mutex<Option<Vec<String>>>,
     /// The party registry's readers, as `clinical`.
     party: Mutex<Option<Vec<String>>>,
+    /// Whether the clinical registry holds a reader the prune has taken no
+    /// row from ([`super::Reconciled::kept`]).
+    clinical_kept: AtomicBool,
+    /// The party registry's, as `clinical_kept`.
+    party_kept: AtomicBool,
 }
 
 impl Registered {
@@ -50,11 +56,48 @@ impl Registered {
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = readers.map(<[String]>::to_vec);
     }
+
+    /// Records whether `domain`'s registry keeps a reader that would resume
+    /// without a loss.
+    pub(crate) fn set_kept(&self, domain: OutboxDomain, kept: bool) {
+        match domain {
+            OutboxDomain::Clinical => &self.clinical_kept,
+            OutboxDomain::Party => &self.party_kept,
+        }
+        .store(kept, Ordering::Release);
+    }
+
+    /// Records that a reader is granted, so the commits after its grant ends
+    /// write their rows until a reconciliation finds no reader kept.
+    pub(crate) fn keep(&self) {
+        for kept in [&self.clinical_kept, &self.party_kept] {
+            if !kept.load(Ordering::Acquire) {
+                kept.store(true, Ordering::Release);
+            }
+        }
+    }
+
+    /// Whether either registry keeps a reader that would resume without a
+    /// loss.
+    pub(crate) fn keeps(&self) -> bool {
+        self.clinical_kept.load(Ordering::Acquire) || self.party_kept.load(Ordering::Acquire)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{OutboxDomain, Registered};
+
+    #[test]
+    fn a_reader_is_kept_until_both_registries_keep_none() {
+        let registered = Registered::default();
+        assert!(!registered.keeps(), "no reader was ever granted");
+        registered.keep();
+        registered.set_kept(OutboxDomain::Clinical, false);
+        assert!(registered.keeps(), "the party registry keeps one");
+        registered.set_kept(OutboxDomain::Party, false);
+        assert!(!registered.keeps());
+    }
 
     #[test]
     fn a_domain_holds_only_the_set_it_was_last_reconciled_with() {
