@@ -117,9 +117,15 @@ The metrics page at `/server/metrics` shows the values the CDR exports on its
 management surface now (`GET /management/metrics` and
 `/management/metrics/{name}`). The requests, the server errors and the
 slowest routes come from the request duration histogram since the CDR
-started, each route's p50 and p95 read from its buckets. Every gauge follows
-with its labels and value. The page names the path your
-metrics stack scrapes for the series over time (`GET /management/prometheus`).
+started, each route's p50 and p95 read from its buckets. A quantile past the
+last bound of the buckets is written as more than that bound. Every gauge
+follows with its labels and value. The page links the Prometheus endpoint
+(`GET /management/prometheus`), where your metrics stack keeps the series
+over time.
+
+The page shows that endpoint as a path, for the configuration of your metrics
+stack. The browser does not open it, because the management surface is
+usually not public.
 
 ## Logging
 
