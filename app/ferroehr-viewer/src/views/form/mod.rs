@@ -18,7 +18,6 @@ mod moment;
 pub(crate) mod number;
 pub mod precision;
 pub mod refusal;
-pub mod unlisted;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -35,7 +34,6 @@ use crate::views::form::duration::{duration_components, duration_text};
 use crate::views::form::kinds::{Shared, taken};
 use crate::views::form::precision::Precision;
 use crate::views::form::refusal::{Refusal, Unwritten};
-use crate::views::form::unlisted::Unlisted;
 
 /// The numeric bounds a value keeps to, either end open.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -198,7 +196,7 @@ pub enum LockReason {
     Kind,
     /// The stored value is of another kind than the field.
     OtherKind,
-    /// The stored value is not in the template's list, which is open to others.
+    /// The stored value is not in the template's list.
     Unlisted,
     /// The stored value has a part no input asks, such as the fraction of a
     /// duration.
@@ -272,13 +270,6 @@ pub struct Field {
     /// The value and the reason of a field the form does not write.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locked: Option<Locked>,
-    /// The stored value the template does not allow.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub unlisted: Option<Unlisted>,
-    /// The terminology of a stored code the template refuses, which its code
-    /// alone does not tell when a listed one is spelled the same.
-    #[serde(skip)]
-    pub(crate) foreign: Option<String>,
     /// The keys of the fields for the other kinds of value its element may
     /// hold: an element holds one value.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -450,8 +441,6 @@ impl Field {
                 reason: LockReason::Kind,
                 texts: Vec::new(),
             }),
-            unlisted: None,
-            foreign: None,
             other_kinds: Vec::new(),
             unread: None,
             mandatory: false,
@@ -476,17 +465,6 @@ impl Field {
     /// `|code`, a `DV_DURATION` and the text of a `DV_PARSABLE` under the bare key, and a `DV_TEXT`
     /// that has mappings under `|value`.
     pub(crate) fn held(&self, input: &Input, document: &FlatDocument) -> Option<String> {
-        let text = self.written_text(input, document)?;
-        Some(match &self.foreign {
-            Some(terminology) if self.is_code(input) && !input.choices.is_empty() => {
-                format!("{terminology}::{text}")
-            }
-            _ => text,
-        })
-    }
-
-    /// The text `document` holds for `input`, as it is written there.
-    fn written_text(&self, input: &Input, document: &FlatDocument) -> Option<String> {
         if let Some(value) = document.get(&input.key) {
             return Some(self.stated_text(input, value, document));
         }

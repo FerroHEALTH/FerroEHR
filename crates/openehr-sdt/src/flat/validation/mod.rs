@@ -81,17 +81,6 @@ pub fn validate_archetype_conformance_incomplete(
     node_ids::run(v, composition, wt).out
 }
 
-/// What `node` refuses of `value`, one data value of an instance.
-///
-/// It is the check [`validate_archetype_conformance`] makes of that value, for a
-/// client that has to say which of its fields the template refuses.
-#[must_use]
-pub fn validate_datum(value: &Value, node: &WebTemplateNode) -> Vec<ValidationMessage> {
-    let mut validator = Validator::default();
-    validator.walk(value, node);
-    validator.out
-}
-
 /// One terminology-server question the template's archetype constraint
 /// bindings raise about a coded value in this instance.
 ///

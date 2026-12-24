@@ -27,7 +27,6 @@ use app::preferences::Locale;
 use app::views::edited::{EditedComposition, Unsaved};
 use app::views::form::precision::Precision;
 use app::views::form::refusal::{Refusal, Unwritten};
-use app::views::form::unlisted::Unlisted;
 use app::views::form::{Field, Form, Input, LockReason, Locked};
 use openehr_its::json::{from_canonical_value, to_canonical_value};
 use openehr_rm::prelude::Composition;
@@ -123,15 +122,9 @@ fn another(field: &Field, input: &Input, held: Option<&str>) -> Option<String> {
 }
 
 /// `values` with another text in the first filled input of `field` that
-/// takes one, `None` when none does. A field with a value its template does
-/// not allow takes no other change before that value.
+/// takes one, `None` when none does.
 fn changed(field: &Field, values: &Values) -> Option<Values> {
-    let refused = field.unlisted.as_ref().map(|unlisted| &unlisted.key);
-    let mut inputs = field
-        .inputs
-        .iter()
-        .filter(|input| refused.is_none_or(|key| *key == input.key));
-    inputs.find_map(|input| {
+    field.inputs.iter().find_map(|input| {
         let held = values.get(&input.key).and_then(Option::as_deref)?;
         let mut next = values.clone();
         next.insert(input.key.clone(), Some(another(field, input, Some(held))?));
@@ -281,10 +274,6 @@ fn refill(
         to_canonical_value(&next) == *emptied,
         "cleared, and then saved untouched"
     );
-    // Nobody can give a value again that the template refuses.
-    if field.unlisted.is_some() {
-        return Ok(());
-    }
     // A field without a stored value has no status to take.
     let mut values = untouched(edited);
     if let Some(status) = &field.status {
@@ -407,17 +396,7 @@ fn hold(name: &str, stored: &Value, wt: &WebTemplate, scope: Scope) -> Result<()
             };
             match field.other_kinds.iter().find(holds) {
                 None => {
-                    let next = match edited.next(&filled, wt) {
-                        // The entry the value brings asks for what only its sender can say.
-                        Err(Unsaved::Form(Unwritten::Value {
-                            key,
-                            refusal: Refusal::Required,
-                        })) if is_statement(&key) => {
-                            edited.next(&with_statements(edited.form(), &filled), wt)
-                        }
-                        next => next,
-                    };
-                    let next = to_canonical_value(&next.with_context(at)?);
+                    let next = to_canonical_value(&edited.next(&filled, wt).with_context(at)?);
                     adds_one_value(&before, &next, wt).with_context(at)?;
                 }
                 Some(holder) => {
@@ -1196,47 +1175,9 @@ fn new_context() -> FlatDocument {
     ])
 }
 
-/// What an entry with a value has to say, by the end of its FLAT key
-/// (Simplified Formats `master05`, `Required: yes`).
-const STATEMENTS: [&str; 3] = ["/narrative", "/ism_transition/current_state", "/width"];
-
-/// Whether the input `key` is one of a statement.
-fn is_statement(key: &str) -> bool {
-    let field = key.split('|').next().unwrap_or_default();
-    STATEMENTS
-        .iter()
-        .any(|statement| field.ends_with(statement))
-}
-
-/// `values`, with a text in each statement of the entries and events they
-/// stand in.
-fn with_statements(form: &Form, values: &Values) -> Values {
-    let mut next = values.clone();
-    for field in form.groups.iter().flat_map(|group| &group.fields) {
-        let Some(holder) = STATEMENTS
-            .iter()
-            .find_map(|statement| field.key.strip_suffix(statement))
-        else {
-            continue;
-        };
-        let holds_a_value = values.iter().any(|(key, text)| {
-            text.is_some()
-                && key
-                    .strip_prefix(holder)
-                    .is_some_and(|rest| rest.starts_with('/'))
-        });
-        if holds_a_value && let Some(stated) = filled(field, &next) {
-            next = stated;
-        }
-    }
-    next
-}
-
 /// The composition the posted `values` of the form of `wt` make.
 fn new_composition(values: &Values, wt: &WebTemplate) -> Result<Value> {
-    let form = Form::of(wt);
-    let values = with_statements(&form, values);
-    let document = match form.document(&values, new_context(), Locale::En) {
+    let document = match Form::of(wt).document(values, new_context(), Locale::En) {
         Ok(document) => serde_json::to_value(document)?,
         Err(error) => anyhow::bail!("{error:?}"),
     };
@@ -1266,7 +1207,6 @@ fn each_filled_field_stands_in_a_new_composition() -> Result<()> {
                     values.insert(input.key.clone(), another(field, input, None));
                 }
             }
-            let values = with_statements(&form, &values);
             let document = match form.document(&values, new_context(), Locale::En) {
                 Ok(document) => document,
                 Err(Unwritten::Value {
@@ -1292,61 +1232,6 @@ fn each_filled_field_stands_in_a_new_composition() -> Result<()> {
                 field.key
             );
         }
-    }
-    Ok(())
-}
-
-/// The template `name` of the CNF set, the openEHR conformance data.
-fn cnf_template(name: &str) -> Result<WebTemplate> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../../docs/specs/openehr/CNF/tests/platform/robot/_resources/test_data_sets/valid_templates/minimal",
-    );
-    web_template(&folder.join(name))
-}
-
-/// The form of a template with one INSTRUCTION or one ACTION asks for what the
-/// entry has to say, though the template constrains neither, and saves once it
-/// is filled in. Without it the reader names the key the form offers.
-#[test]
-fn a_form_asks_for_what_an_instruction_or_an_action_has_to_say() -> Result<()> {
-    for (template, statement) in [
-        ("minimal_instruction.opt", "/narrative"),
-        ("minimal_action_2.opt", "/ism_transition/current_state"),
-    ] {
-        let wt = cnf_template(template)?;
-        let form = Form::of(&wt);
-        let all: Vec<&Field> = form.groups.iter().flat_map(|group| &group.fields).collect();
-        let asked = all
-            .iter()
-            .find(|field| field.key.ends_with(statement))
-            .with_context(|| format!("{template} asks for no {statement}"))?;
-        assert!(asked.required, "{template} {}", asked.key);
-
-        let other = all
-            .iter()
-            .find(|field| field.key != asked.key && field.locked.is_none())
-            .with_context(|| format!("{template} has another field"))?;
-        let values = text_of_each(other);
-        let stored = composition(&new_composition(&values, &wt)?)?;
-        let missing: Vec<_> = validate_composition_typed(&stored, &wt)
-            .into_iter()
-            .filter(|found| {
-                found.path.contains("narrative") || found.path.contains("current_state")
-            })
-            .collect();
-        assert!(missing.is_empty(), "{template}: {missing:?}");
-
-        let Ok(unsaid) = form.document(&values, new_context(), Locale::En) else {
-            anyhow::bail!("{template}: the other field is written");
-        };
-        let Value::Object(unsaid) = serde_json::to_value(unsaid)? else {
-            anyhow::bail!("a FLAT document is an object");
-        };
-        let refused = match rm_from_flat(&unsaid, &wt, NOW) {
-            Ok(_) => anyhow::bail!("{template} was read without its {statement}"),
-            Err(refused) => refused.to_string(),
-        };
-        assert!(refused.contains(&asked.key), "{template}: {refused}");
     }
     Ok(())
 }
@@ -1525,7 +1410,7 @@ fn an_entry_stays_when_its_only_value_is_cleared() -> Result<()> {
 
 /// The version holds a second temperature: the form shows the first and says
 /// that there is one more. Its height is in a unit the template does not
-/// list, and the field says so and takes a listed one.
+/// list, and the form shows it with the reason and changes it by no value.
 #[test]
 fn the_form_counts_the_values_it_does_not_show() -> Result<()> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cdr");
@@ -1547,117 +1432,10 @@ fn the_form_counts_the_values_it_does_not_show() -> Result<()> {
     let locked: Vec<&Locked> = fields(&edited)
         .filter_map(|field| field.locked.as_ref())
         .collect();
-    assert_eq!(locked, Vec::<&Locked>::new());
-    let refused: Vec<&Unlisted> = fields(&edited)
-        .filter_map(|field| field.unlisted.as_ref())
-        .collect();
-    assert_eq!(refused.len(), 1);
-    let height = refused.first().context("the height")?;
-    assert!(height.key.ends_with("|units"), "{}", height.key);
-    assert_eq!(
-        (height.value.as_str(), height.label.as_str()),
-        ("[ft_i]", "[ft_i]")
-    );
-
-    let mut values = untouched(&edited);
-    assert_eq!(edited.unlisted(&values), Some(height.key.as_str()));
-    values.insert(height.key.clone(), Some(String::from("cm")));
-    assert_eq!(edited.unlisted(&values), None);
-    let next = to_canonical_value(&edited.next(&values, &wt)?);
-    let units = next.pointer("/content/2/data/events/0/data/items/0/value/units");
-    assert_eq!(units, Some(&json!("cm")));
-    Ok(())
-}
-
-/// The template lists the codes `ABC` and `OPQ` of `local`. A stored code
-/// outside that list, or one of another terminology in the spelling of a
-/// listed one, stays as it is until the person picks a listed code.
-#[test]
-fn a_stored_code_the_template_refuses_is_replaced_by_a_listed_one() -> Result<()> {
-    for (terminology, code, value, label) in [
-        ("local", "XYZ", "XYZ", "Old (XYZ)"),
-        ("openehr", "ABC", "openehr::ABC", "Old (openehr::ABC)"),
-    ] {
-        let (stored, wt) = with_first_element("/dt_coded_text_c_code_phrase.opt", |element| {
-            element["value"] = json!({
-                "_type": "DV_CODED_TEXT",
-                "value": "Old",
-                "defining_code": {
-                    "_type": "CODE_PHRASE",
-                    "terminology_id": {"_type": "TERMINOLOGY_ID", "value": terminology},
-                    "code_string": code,
-                },
-            });
-        })?;
-        let edited = EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En)?;
-        let field = fields(&edited)
-            .find(|field| field.unlisted.is_some())
-            .with_context(|| format!("{terminology}::{code} is not refused"))?;
-        assert_eq!(field.locked, None);
-        let refused = field.unlisted.as_ref().context("the refused code")?;
-        assert_eq!(
-            (refused.value.as_str(), refused.label.as_str()),
-            (value, label)
-        );
-
-        let mut values = untouched(&edited);
-        assert_eq!(values.get(&refused.key), Some(&Some(value.to_owned())));
-        assert_eq!(edited.unlisted(&values), Some(refused.key.as_str()));
-        assert_eq!(
-            to_canonical_value(&edited.next(&values, &wt)?),
-            stored,
-            "nothing is corrected without the person"
-        );
-        values.insert(refused.key.clone(), Some(String::from("ABC")));
-        assert_eq!(edited.unlisted(&values), None);
-        let next = edited.next(&values, &wt)?;
-        let element = first_element(&to_canonical_value(&next))?;
-        let chosen = &element["value"]["defining_code"];
-        assert_eq!(chosen["code_string"], "ABC");
-        assert_eq!(chosen["terminology_id"]["value"], "local");
-        let again = EditedComposition::open(&next, &wt, NOW, Locale::En)?;
-        assert!(fields(&again).all(|field| field.unlisted.is_none()));
-    }
-    Ok(())
-}
-
-/// RM ehr `entry.adoc`, `Is_archetype_root`: a draft may lack the
-/// `archetype_details` of an entry, and the finished version states them from
-/// the entry's own archetype id.
-#[test]
-fn a_finished_draft_states_the_archetype_of_each_entry() -> Result<()> {
-    let path = corpus("ckm", "/vital-signs.opt")?;
-    let wt = web_template(path.first().context("the template")?)?;
-    let example = example_composition(&wt, DetailLevel::Complete)?;
-    let mut stored = to_canonical_value(&composition(&example)?);
-    let entry = stored
-        .pointer_mut("/content/0")
-        .and_then(Value::as_object_mut)
-        .context("an entry")?;
-    entry.remove("archetype_details");
-    let open =
-        || EditedComposition::open(&composition(&stored)?, &wt, NOW, Locale::En).context("opens");
-    let edited = open()?.with_draft(true);
-    let values = untouched(&edited);
-    assert_eq!(to_canonical_value(&edited.next(&values, &wt)?), stored);
-
-    let finished = to_canonical_value(&open()?.next(&values, &wt)?);
-    let text = |at: &str| finished.pointer(at).and_then(Value::as_str);
-    let id = text("/content/0/archetype_node_id");
-    assert!(id.is_some());
-    assert_eq!(text("/content/0/archetype_details/archetype_id/value"), id);
-    assert_eq!(
-        text("/content/0/archetype_details/rm_version"),
-        text("/archetype_details/rm_version")
-    );
-    let mut without = finished.clone();
-    if let Some(entry) = without
-        .pointer_mut("/content/0")
-        .and_then(Value::as_object_mut)
-    {
-        entry.remove("archetype_details");
-    }
-    assert_eq!(without, stored, "nothing else changes");
+    assert_eq!(locked.len(), 1);
+    let height = locked.first().context("the height")?;
+    assert_eq!(height.reason, LockReason::Unlisted);
+    assert_eq!(height.texts, ["5.6", "[ft_i]"]);
     Ok(())
 }
 

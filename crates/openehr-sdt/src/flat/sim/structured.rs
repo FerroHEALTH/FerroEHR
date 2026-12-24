@@ -28,10 +28,6 @@ use crate::flat::sim::{RawDatum, SimDocument, SimNode};
 /// The `ctx` grouping property (`master04 §Structured format` rule 4).
 const CTX: &str = "ctx";
 
-/// The refusal of a data value that stands in no array.
-const UNWRAPPED: &str = "a STRUCTURED data value stands in an array, even when it is the only one \
-                         (master04 §Structured format, rule 5)";
-
 /// Parse STRUCTURED JSON text straight into the simplified tree, as
 /// [`parse_structured`] parses the document the text holds.
 ///
@@ -70,7 +66,7 @@ pub fn parse_structured<'a, D: Doc<'a>>(doc: D) -> Result<SimDocument, FlatError
         if key == CTX {
             parse_ctx(value, root.occurrence_mut(CTX, None))?;
         } else {
-            parse_child_property(&mut root, &key, value, Place::Root)?;
+            parse_child_property(&mut root, &key, value)?;
         }
     }
     root.prune_empty();
@@ -259,22 +255,12 @@ fn sorted<S: serde::Serializer>(
 
 // ── data subtree ───────────────────────────────────────────────────────────
 
-/// Where a data property stands.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Place {
-    /// The data root, one object.
-    Root,
-    /// Below the root, where every value stands in an array.
-    Below,
-}
-
 /// One child property inside a data node: `name`, `name:i`, `|suffix`
 /// (possibly chained/indexed), or the `""` bare-value property.
 fn parse_child_property<'a, D: Doc<'a>>(
     node: &mut SimNode,
     key: &str,
     value: D,
-    place: Place,
 ) -> Result<(), FlatError> {
     if key.is_empty() {
         node.attrs.insert(Cow::Borrowed(""), value.value()?);
@@ -320,14 +306,10 @@ fn parse_child_property<'a, D: Doc<'a>>(
             );
             parse_occurrence(occ, item)?;
         }
-    } else if place == Place::Root {
+    } else {
+        // Lenient: a single occurrence without its array wrapper.
         let occ = node.occurrence_mut(&segment.name, segment.index);
         parse_occurrence(occ, value)?;
-    } else {
-        return Err(FlatError::MalformedPath {
-            path: key.to_owned(),
-            reason: UNWRAPPED.to_owned(),
-        });
     }
     Ok(())
 }
@@ -339,7 +321,7 @@ fn parse_occurrence<'a, D: Doc<'a>>(occ: &mut SimNode, value: D) -> Result<(), F
             if !val.present() {
                 continue;
             }
-            parse_child_property(occ, &key, val, Place::Below)?;
+            parse_child_property(occ, &key, val)?;
         }
         Ok(())
     } else {

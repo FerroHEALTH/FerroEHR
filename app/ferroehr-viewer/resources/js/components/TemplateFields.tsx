@@ -104,42 +104,20 @@ function ChoiceSelect({
     );
 }
 
-/** The choices of `input`, the stored value its template does not allow among them, so a person can go back to it. */
-function choicesOf(input: FormInput, unlisted: FormField['unlisted']): FormInput['choices'] {
-    return unlisted?.key === input.key && input.choices.length > 0 ? [unlisted, ...input.choices] : input.choices;
-}
-
-/** That the template does not allow the stored value, for as long as the field holds it. */
-function UnlistedLine({ field, values }: Readonly<{ field: FormField; values: Values }>) {
-    const t = useViewerMessages().composeForm;
-    const unlisted = field.unlisted;
-    if (!unlisted || values[unlisted.key] !== unlisted.value) return null;
-    return <FieldDescription role="status">{fill(t.unlisted, { value: unlisted.label })}</FieldDescription>;
-}
-
 /** The control of one input: a select over its list, else an input of its kind. */
 function Control({
     id,
     input,
-    unlisted,
     value,
     invalid,
     onChange,
-}: Readonly<{
-    id: string;
-    input: FormInput;
-    /** The stored value of the field its template does not allow. */
-    unlisted?: FormField['unlisted'];
-    value: string;
-    invalid: boolean;
-    onChange: (value: string) => void;
-}>) {
+}: Readonly<{ id: string; input: FormInput; value: string; invalid: boolean; onChange: (value: string) => void }>) {
     const t = useViewerMessages().composeForm;
     // Kept for as long as the field is drawn, so it does not change under the person's typing.
     const [type] = useState(() => controlType(input.kind, value));
     const [multiline] = useState(() => isMultiline(value));
     // The kinds of a proportion are the reference model's, so they come named and not worded.
-    const choices = choicesOf(input, unlisted).map((choice) => ({
+    const choices = input.choices.map((choice) => ({
         ...choice,
         label: (input.suffix === 'type' ? t.kinds[choice.label] : undefined) ?? choice.label,
     }));
@@ -290,7 +268,6 @@ function TemplateField({
 }>) {
     const t = useViewerMessages().composeForm;
     const pair = quantity(field);
-    const units = pair ? choicesOf(pair.unit, field.unlisted) : [];
     const unitValue = pair ? (values[pair.unit.key] ?? '') : '';
     const chosenUnit = pair?.unit.choices.find((choice) => choice.value === unitValue);
     const boundsLine = useBoundsLine(pair ? (chosenUnit?.bounds ?? pair.magnitude.bounds) : field.inputs[0]?.bounds);
@@ -348,14 +325,14 @@ function TemplateField({
                         invalid={Boolean(error)}
                         onChange={(value) => onChange(pair.magnitude.key, value)}
                     />
-                    {units.length === 1 ? (
-                        <span className="text-muted-foreground text-sm">{units[0]?.label}</span>
+                    {pair.unit.choices.length === 1 ? (
+                        <span className="text-muted-foreground text-sm">{pair.unit.choices[0]?.label}</span>
                     ) : (
                         <ChoiceSelect
                             id={`${id}-unit`}
                             label={fill(t.unitOf, { field: field.label })}
                             value={unitValue}
-                            choices={units}
+                            choices={pair.unit.choices}
                             invalid={false}
                             onChange={(value) => onChange(pair.unit.key, value)}
                         />
@@ -363,7 +340,6 @@ function TemplateField({
                 </div>
                 {boundsLine ? <FieldDescription>{boundsLine}</FieldDescription> : null}
                 <DecimalsLine field={field} values={values} />
-                <UnlistedLine field={field} values={values} />
                 <GoesLine field={field} values={values} draft={draft} replaced={replaced} />
                 {error ? <FieldError>{error}</FieldError> : null}
             </Field>
@@ -393,7 +369,6 @@ function TemplateField({
                         <Control
                             id={inputId}
                             input={input}
-                            unlisted={field.unlisted}
                             value={values[input.key] ?? ''}
                             invalid={Boolean(error)}
                             onChange={(value) => onChange(input.key, value)}
@@ -402,7 +377,6 @@ function TemplateField({
                         {index === field.inputs.length - 1 ? (
                             <>
                                 <DecimalsLine field={field} values={values} />
-                                <UnlistedLine field={field} values={values} />
                                 <GoesLine field={field} values={values} draft={draft} replaced={replaced} />
                             </>
                         ) : null}

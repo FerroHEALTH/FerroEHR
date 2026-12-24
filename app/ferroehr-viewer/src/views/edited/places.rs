@@ -9,9 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::model::{attribute, is_a};
 use openehr_sdt::flat::attribute_keys::{KeyForm, attribute_of_key};
-use openehr_sdt::flat::validation::validate_datum;
-use openehr_sdt::flat::webtemplate::model::{WebTemplateInputType, WebTemplateNode};
-use openehr_sdt::rm_instance::ValidationKind;
+use openehr_sdt::flat::webtemplate::model::WebTemplateInputType;
 use serde_json::{Map, Value};
 
 use crate::cdr::carried::Stored;
@@ -105,8 +103,7 @@ impl<'v> Places<'v> {
 
     /// The nodes `key` may name, the nearest first: the marked node, the
     /// attribute of a node above, or the nodes around a marked node below it,
-    /// for an event or an activity, whose uid FLAT does not write. One that
-    /// holds no such node is found by [`Self::left_empty`].
+    /// for an event or an activity, whose uid FLAT does not write.
     fn around(&self, key: &str) -> Vec<&'v Value> {
         if key == self.id {
             return vec![self.root];
@@ -122,44 +119,7 @@ impl<'v> Places<'v> {
             below(node, key).filter(|rest| !rest.is_empty())?;
             self.marked(node)
         });
-        below_it
-            .cloned()
-            .or_else(|| self.left_empty(key))
-            .unwrap_or_default()
-    }
-
-    /// The event or the activity `key` names once its last element is cleared:
-    /// the only one of its entry the document names nothing in. `None` when
-    /// more of them are empty, since nothing tells which of them `key` is.
-    fn left_empty(&self, key: &str) -> Option<Vec<&'v Value>> {
-        let in_document = |held: &String| below(held, key).is_some_and(|rest| !rest.is_empty());
-        if !self.document.keys().any(in_document) {
-            return None;
-        }
-        let mut above = key;
-        let entry = loop {
-            (above, _) = above.rsplit_once('/')?;
-            if let Some(nodes) = self.marked(above) {
-                break *nodes.first()?;
-            }
-        };
-        let stands_in =
-            |nodes: &[&Value], node: &Value| nodes.iter().any(|held| std::ptr::eq(*held, node));
-        let named: Vec<&Vec<&Value>> = self
-            .document
-            .keys()
-            .filter_map(|held| self.marked(held.strip_suffix("/_uid")?))
-            .collect();
-        let mut empty = self.nodes.values().filter(|nodes| {
-            nodes.first().is_some_and(|node| {
-                let class = node.get("_type").and_then(Value::as_str);
-                class.is_some_and(|class| is_a(class, "EVENT") || class == "ACTIVITY")
-                    && stands_in(nodes, entry)
-                    && !named.iter().any(|named| stands_in(named, node))
-            })
-        });
-        let only = empty.next()?;
-        empty.next().is_none().then(|| only.clone())
+        below_it.cloned().unwrap_or_default()
     }
 
     /// The value of the RM attribute the last segment of `key` names on a
@@ -227,8 +187,8 @@ impl<'v> Places<'v> {
         }
     }
 
-    /// Tells `field`, of the template node `node`, what its stored value brings.
-    pub(super) fn describe(&self, field: &mut Field, node: Option<&WebTemplateNode>) {
+    /// Tells `field` what its stored value brings.
+    pub(super) fn describe(&self, field: &mut Field) {
         let value = match self.held(field) {
             Held::Nothing => {
                 if let Some(reason) = field.unread {
@@ -252,7 +212,7 @@ impl<'v> Places<'v> {
                 if field.shows_precision(self.document) {
                     field.goes.retain(|part| part != "precision");
                 }
-                self.opened(field, value, node)
+                field.unshown(self.document)
             }
             Err(reason) => Some(reason),
         };
@@ -270,31 +230,6 @@ impl<'v> Places<'v> {
             Some(clearing) => field.required && clearing.clusters.is_empty(),
             None => self.is_mandatory(&field.key),
         };
-    }
-
-    /// Why `field` is locked for its stored `value`. One the template node
-    /// `node` refuses is named instead ([`Field::unlisted`]), and one outside a
-    /// list that is open to others stays locked, since it saves as it is.
-    fn opened(
-        &self,
-        field: &mut Field,
-        value: &Value,
-        node: Option<&WebTemplateNode>,
-    ) -> Option<LockReason> {
-        let reason = field.unshown(self.document);
-        let faults = node.map_or_else(Vec::new, |node| validate_datum(value, node));
-        match reason {
-            Some(LockReason::Unlisted) if !faults.is_empty() => {}
-            None if faults
-                .iter()
-                .any(|fault| fault.kind == ValidationKind::CodedValue) =>
-            {
-                field.foreign = terminology(value);
-            }
-            reason => return reason,
-        }
-        field.unlisted = field.refused(self.document);
-        None
     }
 
     /// The lock of `field` for `reason`, with what it holds.
@@ -385,17 +320,6 @@ impl<'v> Places<'v> {
             _ => text,
         }
     }
-}
-
-/// The terminology of the code `value` holds.
-fn terminology(value: &Value) -> Option<String> {
-    let named = [
-        "/defining_code/terminology_id/value",
-        "/symbol/defining_code/terminology_id/value",
-    ]
-    .into_iter()
-    .find_map(|at| value.pointer(at)?.as_str())?;
-    Some(named.to_owned())
 }
 
 /// Whether `node` is an entry, a section, a cluster or an element.

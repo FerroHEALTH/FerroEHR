@@ -110,7 +110,7 @@ test('a composition edited as a new version', async ({ page }) => {
     await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('37.2');
     await expect(page.getByText('A new value drops: normal status.')).toBeVisible();
     await expect(page.getByText('1 more stored value is not shown here. It stays as it is.')).toBeVisible();
-    await expect(page.getByText('The template does not allow the stored value [ft_i].')).toBeVisible();
+    await expect(page.getByText('The stored value is not in the list of the template.')).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Status of Weight' })).toContainText('~ about');
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.9');
     await page

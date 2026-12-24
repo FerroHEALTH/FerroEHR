@@ -71,9 +71,7 @@ fn flatten_instance<'a, I: Instance<'a>>(composition: I, wt: &'a WebTemplate) ->
 
 /// Emit the `ctx/` keys and the template walk of `composition` into `doc`.
 fn fill<'a, I: Instance<'a>>(composition: I, wt: &WebTemplate, doc: &mut SimNode) {
-    let ctx = doc.occurrence_mut("ctx", None);
-    crate::flat::ctx_emit::emit(composition, ctx);
-    let scheme_in_ctx = ctx.children.contains_key("id_scheme");
+    crate::flat::ctx_emit::emit(composition, doc.occurrence_mut("ctx", None));
     let root = doc.occurrence_mut(&wt.tree.id, None);
     walk(&wt.tree, composition, root);
     match composition.attr("composer") {
@@ -84,12 +82,6 @@ fn fill<'a, I: Instance<'a>>(composition: I, wt: &WebTemplate, doc: &mut SimNode
         }
         Some(composer) if !map::parties::composer_fits_ctx(composer) => {
             map::parties::emit_party(composer, root.occurrence_mut("composer", None));
-        }
-        // NOTE: master06 §ID Namespace and Scheme, `ctx/id_scheme` is the default of every
-        // reference, so beside one without a scheme the composer states its own on its path.
-        Some(composer) if scheme_in_ctx && crate::flat::refs::any_without_scheme(root) => {
-            map::parties::emit_party(composer, root.occurrence_mut("composer", None));
-            crate::flat::ctx_emit::take_composer_back(doc.occurrence_mut("ctx", None));
         }
         _ => {}
     }

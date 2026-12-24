@@ -276,8 +276,6 @@ const shell = {
             twin: 'The template has this field twice, and a stored value does not say which one it is. Use the first.',
         } as Record<string, string>,
         stays: 'It stays as it is.',
-        // A stored value the template does not allow, in a field that stays open.
-        unlisted: 'The template does not allow the stored value {value}. Pick another one, or leave the field empty.',
         more: {
             one: '{count} more stored value is not shown here. It stays as it is.',
             other: '{count} more stored values are not shown here. They stay as they are.',
@@ -339,7 +337,6 @@ const shell = {
             time: 'Enter a time such as 14:30.',
             dateTime: 'Enter a date and time such as 2026-12-23T14:30.',
             choice: 'Pick a value from the list.',
-            unlisted: 'The CDR did not save the composition. Its template does not allow this value.',
             locked: 'The form cannot write this value.',
             required: 'This value cannot be left empty.',
             taken: 'An element has one kind of value. Clear the other one first.',

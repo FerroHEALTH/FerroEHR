@@ -46,9 +46,7 @@ pub(super) fn stays_with(field: &Field, rest: &str, unit_kept: bool) -> bool {
     match rest {
         "|units_system" | "|units_display_name" => unit_kept,
         "|terminology" => {
-            field.rm_type == "DV_CODED_TEXT"
-                && field.foreign.is_none()
-                && field.inputs.iter().all(|i| i.choices.is_empty())
+            field.rm_type == "DV_CODED_TEXT" && field.inputs.iter().all(|i| i.choices.is_empty())
         }
         _ => false,
     }
