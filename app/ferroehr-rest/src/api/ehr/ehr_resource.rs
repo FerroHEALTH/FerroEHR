@@ -7,8 +7,8 @@
 //! `specifications/operations/{ehr_get_by_subject,ehr_create,
 //! ehr_create_with_id,ehr_get_by_id,ehr_tags_get}.yaml`.
 
-use axum::response::Response;
-use http::StatusCode;
+use axum::response::{IntoResponse as _, Response};
+use http::{HeaderValue, StatusCode, header};
 
 use openehr_its::rest::generated::ehr::{
     EhrCreateParams, EhrCreateWithIdParams, EhrGetByIdParams, EhrGetBySubjectParams,
@@ -18,8 +18,10 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::{Ehr, EhrStatus};
 
 use ferroehr::access_eval::alongside::Use;
+use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
 use ferroehr::service::response::{ResourceMeta, ServiceResponse};
+use ferroehr::storage::access_projection::EhrSubject;
 
 use crate::api::RequestParts;
 use crate::extensions::access::admission;
@@ -42,17 +44,42 @@ pub(crate) async fn get_by_subject(
         EhrGetBySubjectParams::from_request,
         EhrGetBySubjectParams::PARAMS,
     )?;
-    let read = state
-        .backend()
+    let backend = state.backend();
+    let read = backend
         .ehr_read_for_subject(&p.subject_id, &p.subject_namespace)
-        .await?;
+        .await;
+    let (found, read) = match read {
+        Ok(read) => (Some(parse_ehr_id(read.body.ehr_id.value())?), Ok(read)),
+        Err(missing @ ServiceError::NotFound(_)) => (None, Err(missing)),
+        Err(error) => return Err(error.into()),
+    };
+    // NOTE: ITS-REST 1.1.0 `ehr_get_by_subject` answers the one EHR that names the reference; that
+    // the person has others is said beside it (RFC 8288), our own design (#8330).
+    let subject = EhrSubject::new(p.subject_namespace.as_str(), p.subject_id.as_str());
+    let others = backend.other_ehrs_of_subject(&subject, found).await?;
     // 200_EHR: the weak ETag off `EHR.ehr_id.value` — the ITS-REST
     // overview's own example source for a resource with a unique
     // state identifier (Requests_and_responses.md §"ETag and
     // Last-Modified": the value "is usually taken from e.g.
     // VERSIONED_OBJECT.uid.value, VERSION.uid.value,
     // EHR.ehr_id.value"). No Location on a GET (§Location).
-    Ok(ehr_read_response(h, ok, &read))
+    let mut out = match read {
+        Ok(read) => ehr_read_response(h, ok, &read),
+        Err(error) => RestError::from(error).into_response(),
+    };
+    relate(&mut out, &state.config().api.base_path, &others)?;
+    Ok(out)
+}
+
+/// Names each of `others` on `out` as a related resource under `base` (RFC
+/// 8288 §3, the registered relation `related`).
+fn relate(out: &mut Response, base: &str, others: &[EhrId]) -> Result<(), RestError> {
+    for other in others {
+        let link = HeaderValue::try_from(format!("<{base}/ehr/{other}>; rel=\"related\""))
+            .map_err(|error| ServiceError::internal("name another EHR in a Link", error))?;
+        out.headers_mut().append(header::LINK, link);
+    }
+    Ok(())
 }
 
 /// The `ehr_create` operation.

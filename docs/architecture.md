@@ -2513,10 +2513,13 @@ holds them by then, through every merge that followed; an update makes the
 `PERSON`'s patient identifiers the announced ones, moving an identifier from
 the `PERSON` whose identity gave it up or writing one no `PERSON` carries
 under its domain's `DV_IDENTIFIER` type, which `[[pix.identifier_domain]]`
-names or the patient `PERSON`s already carry that domain with. A message about a merged identity
+names or the patient `PERSON`s already carry that domain with. An announced
+identity with a pseudonym of the clinical domain (`[pixm] assigning_authority`)
+that no `PERSON` declares gets its `PERSON` made, with the pseudonym as its
+record subject (#8337). A message about a merged identity
 that states neither the merge nor its revert, a linked identifier of a domain
 with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
-record subject or identifier with no live `PERSON` to hold it or a refused
+pseudonym of another `PERSON`, a record subject or identifier with no live `PERSON` to hold it or a refused
 commit refuses the message: it keeps its splits and is logged, and
 the next message applies. An operator then acts on it (#5725,
 `identity_feed::operator`, `GET /admin/pmir/messages`, `POST

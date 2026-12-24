@@ -10323,7 +10323,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`is_queryable` and `is_modifiable` of the current EHR_STATUS, the id of its subject masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, or the `name` alone from the identities of a `PERSON` of another template. `name_unknown` says why a `PERSON` that holds a name shows none: `several` names and no single legal one, or a name in `parts`. A subject this server shows no `PERSON` for carries none of the four. `archived_at` says since when the EHR is archived, whole or in part, and is absent when it is not; AQL answers none of what is archived.",
+            "description": "`is_queryable` and `is_modifiable` of the current EHR_STATUS, the id of its subject masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, or the `name` alone from the identities of a `PERSON` of another template. `name_unknown` says why a `PERSON` that holds a name shows none: `several` names and no single legal one, or a name in `parts`. A subject this server shows no `PERSON` for carries none of the four. `archived_at` says since when the EHR is archived, whole or in part, and is absent when it is not; AQL answers none of what is archived. `other_ehrs` lists the ids of the other EHRs of the same person that the caller may read, as after a merge at the patient index, and is absent when there is none to tell.",
             "content": {
               "application/json": {
                 "schema": {},
@@ -22395,6 +22395,12 @@
                   "type": "string"
                 },
                 "description": "The weak entity tag `W/\"<ehr_id>\"` (`Requests_and_responses.md` §\"ETag and Last-Modified\": the value \"is usually taken from e.g. … EHR.ehr_id.value\" and the `W/` weakness indicator is required since Release 1.1.0)."
+              },
+              "Link": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "One `<{base}/ehr/{ehr_id}>; rel=\"related\"` (RFC 8288) for each other EHR of the same person that the caller may read, as after a merge at the patient index. Absent when there is none to tell. Our own design: no ITS-REST text governs it."
               }
             },
             "content": {
@@ -22448,6 +22454,14 @@
           },
           "404": {
             "description": "No EHR exists with the supplied subject id and namespace.",
+            "headers": {
+              "Link": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "As on the `200`: the person has an EHR under another reference."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {

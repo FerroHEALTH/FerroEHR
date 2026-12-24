@@ -8,7 +8,8 @@
 //! A record subject element is moved verbatim, so the survivor carries the
 //! element the registering system wrote. An identifier is removed by its
 //! issuer and the id the stored body carries. Identifiers are added through
-//! the template-aware mapped write, never here. No openEHR spec governs these
+//! the template-aware mapped write, never here, and so is the element of a
+//! pseudonym, which only takes its coded name here. No openEHR spec governs these
 //! edits: our own design.
 
 #![expect(
@@ -19,7 +20,7 @@
 
 use serde_json::Value;
 
-use crate::party_binding::policy_mark::coded;
+use crate::party_binding::policy_mark::{coded, coded_term};
 use crate::service::demographic::mapped_write::{held, step_parts};
 use openehr_rm::draft::access_control::terminology::{RecordSubject, TERMINOLOGY_ID_ACCESS, Term};
 
@@ -107,6 +108,36 @@ pub(super) fn put_record_subjects(body: &mut Value, elements: Vec<Value>) {
             items.push(element);
         }
     }
+}
+
+/// Declares in `body` the record subject `drawn` holds as the first item of its
+/// `details`: a party of the same template with nothing else in it.
+pub(super) fn declare(body: &mut Value, mut drawn: Value) {
+    let Some(mut element) = drawn
+        .pointer_mut("/details/items")
+        .and_then(Value::as_array_mut)
+        .and_then(Vec::pop)
+    else {
+        return;
+    };
+    if let Some(element) = element.as_object_mut() {
+        element.insert(
+            "name".to_owned(),
+            coded_term(RecordSubject::RecordSubject, "record_subject"),
+        );
+    }
+    if let (Some(body), Some(details)) = (body.as_object_mut(), drawn.get_mut("details")) {
+        body.entry("details").or_insert_with(|| details.take());
+    }
+    put_record_subjects(body, vec![element]);
+}
+
+/// `drawn` with nothing in its `details`, which stay to take an element.
+pub(super) fn emptied(mut drawn: Value) -> Value {
+    if let Some(Value::Array(items)) = drawn.pointer_mut("/details/items") {
+        items.clear();
+    }
+    drawn
 }
 
 /// Removes from `body` each `ELEMENT` at the patient identifier `path` whose
@@ -243,6 +274,21 @@ mod tests {
         put_record_subjects(&mut holder, vec![subject("urn:ns", "P-A")]);
         assert!(declares(&holder, &named));
         assert!(declares(&bare, &[]), "nothing to declare");
+    }
+
+    #[test]
+    fn a_drawn_element_is_declared_under_its_coded_name() {
+        let mut element = subject("urn:ns", "P-A");
+        element["name"] = json!({ "_type": "DV_TEXT", "value": "Record subject" });
+        let drawn = person(&[element]);
+        let made = [("urn:ns".to_owned(), "p-a".to_owned())];
+        let mut empty = emptied(drawn.clone());
+        assert_eq!(empty, person(&[]));
+        declare(&mut empty, drawn.clone());
+        assert_eq!(empty, person(&[subject("urn:ns", "P-A")]));
+        let mut bare = json!({ "_type": "PERSON" });
+        declare(&mut bare, drawn);
+        assert!(declares(&bare, &made), "the drawn details are taken over");
     }
 
     #[test]
