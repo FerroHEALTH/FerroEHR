@@ -22,15 +22,12 @@ import {
     TableHead,
     TableHeader,
     TableRow,
-    dateWriter,
     toast,
     useFormat,
-    useLocale,
-    utcDay,
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { PencilIcon, PlusIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
@@ -42,6 +39,7 @@ import { useViewerMessages } from '@/lang';
 import { readCareRoles } from '@/lib/care';
 import { fill, initials } from '@/lib/format';
 import { membershipHref, partyHref, revealIdentifier } from '@/lib/party';
+import { useCalendarDay } from '@/lib/period';
 import type { FrameProps } from '@/types/global';
 import type { Part, PartyRow, Revision } from '@/types/view';
 
@@ -149,11 +147,7 @@ function Rows({ caption, head, rows }: Readonly<{ caption: string; head: Column[
 /** The period of a relationship: its first and last days, or "open" while it holds. */
 function usePeriod() {
     const t = useViewerMessages().party;
-    const locale = useLocale();
-    const { preferences } = usePage().props;
-    // A relationship's dates are calendar days, so they are written in no time zone of their own.
-    const day = dateWriter(locale, 'UTC', preferences.dateFormat);
-    const written = (date: string) => (date.length <= 7 ? date : day.date(utcDay(date)));
+    const written = useCalendarDay();
     return (from: string | null, to: string | null) =>
         fill(t.periodRange, { from: from ? written(from) : t.unknown, to: to ? written(to) : t.open });
 }

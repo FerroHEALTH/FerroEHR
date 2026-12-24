@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { Alert, AlertDescription, AlertTitle, useFormat } from '@ferrohealth/ui';
+import { Alert, AlertDescription, AlertTitle } from '@ferrohealth/ui';
 
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
+import { useCalendarDay } from '@/lib/period';
 
 /**
  * What a membership does once it is saved, before it is: whose records the member may open and from
@@ -17,7 +18,7 @@ export function MembershipEffect({
     until,
 }: Readonly<{ member: string; team: string; from: string; until: string }>) {
     const t = useViewerMessages().membership;
-    const { date } = useFormat();
+    const date = useCalendarDay();
     const ends = { member, team, from: from ? date(from) : '', until: until ? date(until) : '' };
     const line =
         from === '' ? (until === '' ? t.effectAlways : t.effectTo) : until === '' ? t.effectFrom : t.effectSpan;

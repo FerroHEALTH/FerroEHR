@@ -22,7 +22,6 @@ import {
     SheetHeader,
     SheetTitle,
     StatusBadge,
-    useFormat,
     type Tone,
 } from '@ferrohealth/ui';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
@@ -40,6 +39,7 @@ import { readCareRoles } from '@/lib/care';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import { partyHref } from '@/lib/party';
+import { useCalendarDay } from '@/lib/period';
 import type { FrameProps } from '@/types/global';
 import type { CareRole, Part, PatientRow, Revision } from '@/types/view';
 
@@ -87,7 +87,7 @@ function ChangeForm({
     const messages = useViewerMessages();
     const t = messages.careRelationship;
     const care = messages.care;
-    const { date } = useFormat();
+    const date = useCalendarDay();
     const [role, setRole] = useState<CareRole | null>(storedRole(relationship));
     const form = useForm({
         version: relationship.uid ?? '',
@@ -177,7 +177,7 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
     const messages = useViewerMessages();
     const t = messages.careRelationship;
     const care = messages.care;
-    const { date } = useFormat();
+    const date = useCalendarDay();
     const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
     const [asked, setAsked] = useState<'change' | 'end' | 'remove' | null>(null);
     const [processing, setProcessing] = useState(false);

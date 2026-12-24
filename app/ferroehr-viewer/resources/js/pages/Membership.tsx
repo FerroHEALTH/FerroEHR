@@ -23,7 +23,6 @@ import {
     SheetHeader,
     SheetTitle,
     StatusBadge,
-    useFormat,
     type Tone,
 } from '@ferrohealth/ui';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
@@ -39,6 +38,7 @@ import { useViewerMessages } from '@/lang';
 import { readCareRoles } from '@/lib/care';
 import { fill } from '@/lib/format';
 import { membershipHref, partyHref } from '@/lib/party';
+import { savedBound, useCalendarDay } from '@/lib/period';
 import type { FrameProps } from '@/types/global';
 import type { CareRole, Part, Revision } from '@/types/view';
 
@@ -84,7 +84,7 @@ function ChangeForm({
     onClose,
 }: Readonly<{ href: string; membership: MembershipDetail; offered: OfferedRoles; onClose: () => void }>) {
     const t = useViewerMessages().membership;
-    const { date } = useFormat();
+    const date = useCalendarDay();
     const [role, setRole] = useState<CareRole | null>(storedRole(membership));
     const form = useForm({
         version: membership.version ?? '',
@@ -162,8 +162,8 @@ function ChangeForm({
                     <MembershipEffect
                         member={membership.member.name ?? t.unnamed}
                         team={membership.team.name ?? t.unnamed}
-                        from={form.data.from}
-                        until={form.data.until}
+                        from={savedBound(form.data.from, membership.from, membership.fromDay)}
+                        until={savedBound(form.data.until, membership.until, membership.untilDay)}
                     />
                 ) : null}
                 <p className="text-muted-foreground text-sm">{t.audited}</p>
@@ -193,7 +193,7 @@ function EndLink({ end }: Readonly<{ end: End }>) {
 /** The membership as it stands, with the sheet that changes it and the confirmation that ends it. */
 function Membership({ uid, membership }: Readonly<{ uid: string; membership: MembershipDetail }>) {
     const t = useViewerMessages().membership;
-    const { date } = useFormat();
+    const date = useCalendarDay();
     const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
     const [asked, setAsked] = useState<'change' | 'end' | null>(null);
     const [processing, setProcessing] = useState(false);

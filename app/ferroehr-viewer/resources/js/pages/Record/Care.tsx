@@ -8,7 +8,6 @@ import {
     Label,
     StatusBadge,
     Switch,
-    useFormat,
     type DataTableColumn,
     type PageSize,
     type Tone,
@@ -22,6 +21,7 @@ import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
+import { useCalendarDay } from '@/lib/period';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow } from '@/types/view';
 
@@ -75,7 +75,7 @@ const tones: Record<CareRow['state'], Tone> = { live: 'ok', planned: 'info', end
  */
 export default function RecordCare({ ehrId, record, care, at, today, all, now }: Readonly<Props>) {
     const t = useViewerMessages().care;
-    const { date } = useFormat();
+    const date = useCalendarDay();
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
     const read = (next: { at: string; all: boolean }) =>
         router.get(recordHref(ehrId, 'care'), next.all ? next : { at: next.at }, {
