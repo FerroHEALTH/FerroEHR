@@ -1583,3 +1583,84 @@ fn extract_person() -> Value {
         }]
     })
 }
+
+/// Settings whose one deny names the care role `RESP` of `terminology`.
+fn denying_a_role_of(terminology: &str) -> Value {
+    let coded = |terminology: &str, code: &str| {
+        json!({ "_type": "DV_CODED_TEXT", "value": code,
+            "defining_code": { "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology },
+                "code_string": code } })
+    };
+    let term = |code: &str| coded(ferroehr::party_binding::policy_mark::TERMINOLOGY, code);
+    json!({ "_type": "ACCESS_DIRECTIVE_SETTINGS", "default_access": term("open"),
+        "directives": [{ "_type": "ACCESS_DIRECTIVE",
+            "name": { "_type": "DV_TEXT", "value": "consent" }, "archetype_node_id": "at0001",
+            "kind": term("consent"),
+            "effect": coded(
+                openehr_rm::draft::access_control::terminology::TERMINOLOGY_ID_CONSENT_PROVISION_TYPE,
+                "deny"),
+            "emergency_override": false,
+            "applies_to": [{ "relationship": term("care"),
+                "care_roles": [coded(terminology, "RESP")] }] }] })
+}
+
+/// [`denying_a_role_of`] the default code system, for an organisation type too,
+/// which no policy binds a value set for (draft access control Terminology, Value
+/// Sets: "none: the controller binds one before a rule names a type").
+fn denying_an_organisation_type() -> Value {
+    let mut settings = denying_a_role_of("HL7_ParticipationType");
+    settings["directives"][0]["applies_to"][0]["organisation_type"] = json!({
+        "_type": "DV_CODED_TEXT", "value": "GP",
+        "defining_code": { "_type": "CODE_PHRASE",
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "urn:example:types" },
+            "code_string": "GP" } });
+    settings
+}
+
+/// An extract whose head `EHR_ACCESS` names a care role outside the value set is
+/// refused as a commit of it is, naming the role by its path, as is one that names
+/// an organisation type no value set is bound for, and the same
+/// extract naming a role of the default code system imports: a deny naming a role
+/// nobody can hold would hold for nobody (draft access control Terminology, Value
+/// Sets).
+#[tokio::test]
+async fn import_ehr_refuses_a_head_directive_naming_a_role_outside_its_value_set() {
+    let (_source_db, source) = crate::fixtures::service().await;
+    let (_target_db, svc) = crate::fixtures::service().await;
+    let ehr = seed_extract_ehr(&source).await.0;
+    let exported = openehr_its::json::to_canonical_value(&export_one(&source, ehr).await);
+    let naming = |settings: Value| -> Extract {
+        let mut raw = exported.clone();
+        for item in raw["chapters"][0]["items"]
+            .as_array_mut()
+            .expect("chapter items")
+        {
+            if item["item"]["_type"] == json!("X_VERSIONED_EHR_ACCESS") {
+                for version in item["item"]["versions"].as_array_mut().expect("versions") {
+                    version["data"]["settings"] = settings.clone();
+                }
+            }
+        }
+        openehr_its::json::from_canonical_value(&raw).expect("EXTRACT with settings")
+    };
+    let fresh = || Some(ferroehr::ids::EhrId(uuid::Uuid::now_v7()));
+    for (settings, attribute) in [
+        (denying_a_role_of("urn:example:roles"), "care_roles/0"),
+        (denying_an_organisation_type(), "organisation_type"),
+    ] {
+        let refused = svc
+            .import_ehr(fresh(), naming(settings))
+            .await
+            .expect_err("a code outside its value set is refused");
+        let at = format!("/settings/directives/0/applies_to/0/{attribute}");
+        assert!(
+            matches!(&refused, ServiceError::ValidationFailed(wrong)
+                if wrong.iter().any(|v| v.path == at)),
+            "a 422 naming {at}: {refused:?}"
+        );
+    }
+    svc.import_ehr(fresh(), naming(denying_a_role_of("HL7_ParticipationType")))
+        .await
+        .expect("a role of the value set imports");
+}

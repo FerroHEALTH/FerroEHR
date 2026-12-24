@@ -45,22 +45,31 @@ use openehr_rm::draft::access_control::terminology::{
 };
 use uuid::Uuid;
 
-use super::authn::attested::Attested;
+use super::authn::attested::{Attested, ReadUnder};
 use super::authn::trc::TrcPatientEhr;
 use super::authn::{Principal, current_principal};
 use super::authz::AuthzHandle;
 use crate::api::operation::{Verb, operation};
 use crate::state::AppState;
+use ferroehr::access_eval::condition::care::CareUnsettled;
+use ferroehr::error::ServiceError;
 use ferroehr::telemetry::stage::{self, Stage};
 
 /// The evaluator of the running request of `op`; `None` for the controller's
 /// own operations (`admin_*`), which no directive binds. The read of the
 /// change feed is judged: each event names EHR data, and the feed publishes
 /// only what its reader may read (#5587).
-pub(crate) fn request_access(state: &AppState, op: &str) -> Option<Arc<RequestAccess>> {
+///
+/// # Errors
+/// `503` when the access policy changed since the caller's attestation was read
+/// ([`ReadUnder`]): the request is asked again and judged by one version.
+pub(crate) fn request_access(
+    state: &AppState,
+    op: &str,
+) -> Result<Option<Arc<RequestAccess>>, ServiceError> {
     let _stage = stage::enter(Stage::Access);
     if op.starts_with("admin_") && op != crate::api::admin::outbox::READ {
-        return None;
+        return Ok(None);
     }
     let principal = current_principal();
     let principal = principal.as_deref();
@@ -83,6 +92,10 @@ pub(crate) fn request_access(state: &AppState, op: &str) -> Option<Arc<RequestAc
         EhrAccessDefault::Restricted => AccessDefault::Restricted,
     };
     let (in_force, policy_version) = backend.access_in_force(default);
+    let read_under = principal.and_then(|principal| principal.access.extension::<ReadUnder>());
+    if read_under.is_some_and(|ReadUnder(uid)| *uid != policy_version) {
+        return Err(CareUnsettled::Undecided.into());
+    }
     let record = RecordFacts {
         policy_version,
         capabilities: capabilities
@@ -91,11 +104,11 @@ pub(crate) fn request_access(state: &AppState, op: &str) -> Option<Arc<RequestAc
             .map(|grant| (grant.operation().code(), grant.role()))
             .collect(),
     };
-    Some(Arc::new(
+    Ok(Some(Arc::new(
         RequestAccess::new(caller, asking, in_force)
             .with_record_facts(record)
             .with_stale_copies(backend.stale_ehr_access_copies()),
-    ))
+    )))
 }
 
 /// The episode of care the request's SMART on openEHR launch context names:

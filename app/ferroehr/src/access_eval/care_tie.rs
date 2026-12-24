@@ -53,6 +53,18 @@ pub struct Tie {
     pub grant: Option<Arc<Grant>>,
 }
 
+/// The role the access log names for a relationship whose attested role nobody
+/// could check: `unknown` of the openEHR terminology's null flavours, which is
+/// no care role. No openEHR spec says how to name an unknown care role: our own
+/// design.
+#[must_use]
+pub fn unknown_role() -> ForeignCode {
+    ForeignCode {
+        terminology: "openehr".to_owned(),
+        code: "253".to_owned(),
+    }
+}
+
 /// What the access log names of the relationship an access rested on.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Grant {

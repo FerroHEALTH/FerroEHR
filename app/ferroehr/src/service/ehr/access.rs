@@ -200,7 +200,10 @@ impl FerroEhrService {
     /// # Errors
     /// `service_overloaded` (`503`) when the projection cannot be read, and
     /// as `entry_of`.
-    async fn load_ehr_access(&self, ehr_id: EhrId) -> Result<Arc<EhrEntry>, ServiceError> {
+    pub(super) async fn load_ehr_access(
+        &self,
+        ehr_id: EhrId,
+    ) -> Result<Arc<EhrEntry>, ServiceError> {
         let stored = crate::storage::access_projection::settings_of(&self.pool, ehr_id)
             .await
             .map_err(|e| ServiceError::overloaded(UNANSWERED, e))?;

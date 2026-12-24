@@ -1096,7 +1096,9 @@ impl FerroEhrService {
     /// Populates the repository from an archive under `file_sys_loc`.
     ///
     /// A duplicate EHR id, a subject already held under another EHR, and a
-    /// version payload that does not read are reported and skipped. The
+    /// version payload that does not read are reported and skipped. An EHR whose
+    /// settings name a code outside its value set, or one nobody could check, is
+    /// loaded and reported with `dump_status` `true`. The
     /// container and the payload form are detected from the archive.
     ///
     /// # Errors
@@ -1151,7 +1153,8 @@ impl FerroEhrService {
         // Settings that do not parse would hold their EHR closed once stored, and a
         // directive naming no party held would hold for nobody, so the archive is
         // refused for either before anything is written.
-        self.check_archived_access(&mut archive, dir, &manifest, format)
+        let named = self
+            .check_archived_access(&mut archive, dir, &manifest, format)
             .await?;
         self.check_archived_episodes(&mut archive, dir, &manifest, format)
             .await?;
@@ -1227,6 +1230,7 @@ impl FerroEhrService {
         ] {
             parent_statistics::report(&parent_statistics::refresh_loaded_store(pool, store).await);
         }
+        reports.extend(self.archived_code_remarks(&named, &loaded).await);
         for ehr_id in loaded {
             self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
                 .await?;

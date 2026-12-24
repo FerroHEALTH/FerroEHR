@@ -101,13 +101,13 @@ impl FerroEhrService {
 
     /// Refuses an import whose head `EHR_ACCESS` version, the one the import
     /// puts in force, has a directive naming a party that neither the
-    /// demographic store nor the extract's demographics chapter holds
-    /// ([`Self::check_directive_parties`]). An earlier version is the record of
+    /// demographic store nor the extract's demographics chapter holds, or a
+    /// code outside its value set ([`Self::check_settings_in_force`]). An earlier version is the record of
     /// what was in force then and decides nothing, so a party erased since
     /// never blocks a faithful import.
     ///
     /// # Errors
-    /// The refusals of [`Self::check_directive_parties`].
+    /// The refusals of [`Self::check_settings_in_force`].
     async fn check_imported_directive_parties(
         &self,
         containers: &[ImportContainer],
@@ -127,7 +127,7 @@ impl FerroEhrService {
                 .and_then(|v| v.data.get("settings"))
                 .filter(|s| !s.is_null())
             {
-                self.check_directive_parties(settings, &landing).await?;
+                self.check_settings_in_force(settings, &landing).await?;
             }
         }
         Ok(())

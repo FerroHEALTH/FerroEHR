@@ -36,6 +36,7 @@ use crate::access_policy::care::CareFacts;
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::service::demographic::template::{TemplateFit, fit, refusal};
+use crate::service::terminology::fhir::Membership;
 
 /// The RM class of a policy, the root class its template must have.
 const RM_CLASS: &str = "ACCESS_POLICY";
@@ -58,8 +59,8 @@ impl FerroEhrService {
     /// # Errors
     /// - `validation_failed` (`422`) naming each attribute that breaks the
     ///   template, each duplicated binding, each code outside its value set,
-    ///   and each bound code no terminology server can check (none
-    ///   configured, or one that fails under `on_error = "refuse"`).
+    ///   and each bound code no terminology server can check, whatever
+    ///   `terminology.on_error` says.
     /// - the [`Self::web_template`] refusals (`422`) for a template that is
     ///   not stored or does not build.
     pub(crate) async fn access_policy_content(
@@ -184,7 +185,7 @@ impl FerroEhrService {
                 .enumerate()
             {
                 let path = format!("/relationship_validity/{at}/roles/{index}");
-                wrong.extend(self.care_role(facts, &path, role).await);
+                wrong.extend(self.care_role(facts, &path, role).await.refusal());
             }
             for (index, kind) in entry
                 .organisation_types
@@ -257,7 +258,7 @@ impl FerroEhrService {
         kinship: &DvCodedText,
     ) -> Result<Option<InvariantViolation>, ServiceError> {
         if let Some(url) = facts.value_set(ValueSetBinding::Kinship) {
-            return Ok(self.in_value_set(path, url, kinship).await);
+            return Ok(self.in_value_set(path, url, kinship).await.refusal());
         }
         let phrase = &kinship.defining_code;
         let held = phrase.terminology_id.value == OPENEHR
@@ -290,7 +291,7 @@ impl FerroEhrService {
         for (index, scope) in scopes.iter().enumerate() {
             for (at, role) in scope.care_roles.iter().flatten().enumerate() {
                 let path = format!("{path}/{index}/care_roles/{at}");
-                wrong.extend(self.care_role(facts, &path, role).await);
+                wrong.extend(self.care_role(facts, &path, role).await.refusal());
             }
         }
         wrong
@@ -308,7 +309,7 @@ impl FerroEhrService {
         for (index, purpose) in policy.care_purposes.iter().flatten().enumerate() {
             let path = format!("/care_purposes/{index}");
             if let Some(url) = facts.value_set(ValueSetBinding::CarePurpose) {
-                wrong.extend(self.in_value_set(&path, url, purpose).await);
+                wrong.extend(self.in_value_set(&path, url, purpose).await.refusal());
                 continue;
             }
             let phrase = &purpose.defining_code;
@@ -348,14 +349,14 @@ impl FerroEhrService {
     /// attribute has no default code system: "none: the controller binds one
     /// before a rule names a type" (draft access control Terminology, Value
     /// Sets).
-    async fn organisation_type(
+    pub(crate) async fn organisation_type(
         &self,
         facts: CareFacts<'_>,
         path: &str,
         kind: &DvCodedText,
     ) -> Option<InvariantViolation> {
         if let Some(url) = facts.value_set(ValueSetBinding::OrganisationType) {
-            return self.in_value_set(path, url, kind).await;
+            return self.in_value_set(path, url, kind).await.refusal();
         }
         let phrase = &kind.defining_code;
         Some(InvariantViolation::at(
@@ -368,18 +369,21 @@ impl FerroEhrService {
         ))
     }
 
-    /// The refusal of `coded` at `path` when the value set at `url` does not
-    /// hold it, or no terminology server can say so.
+    /// Whether the value set at `url` holds `coded`, or the refusal of it at
+    /// `path`: outside the value set, or judged by no terminology server.
+    ///
+    /// `[terminology] on_error` is about the bindings of a composition and is
+    /// not read here: an access rule rests on this code.
     pub(crate) async fn in_value_set(
         &self,
         path: &str,
         url: &str,
         coded: &DvCodedText,
-    ) -> Option<InvariantViolation> {
+    ) -> CodeCheck {
         let phrase = &coded.defining_code;
         let (terminology, code) = (&phrase.terminology_id.value, &phrase.code_string);
         let Some(server) = self.terminology_server() else {
-            return Some(InvariantViolation::at(
+            return CodeCheck::Unchecked(InvariantViolation::at(
                 path,
                 format!(
                     "{terminology}::{code} is bound to the value set {url}, and no terminology \
@@ -390,29 +394,41 @@ impl FerroEhrService {
         // NOTE: draft access control package, Terminology, Codes from Other Terminologies: an HL7
         // code system goes to a FHIR server by its canonical URL, the uri `system` takes.
         let system = hl7::canonical_url(terminology).unwrap_or(terminology);
-        match server.value_set_validate(system, url, code, None).await {
-            Ok(true) => None,
-            Ok(false) => Some(InvariantViolation::at(
+        match server.membership(system, url, code).await {
+            Membership::Member => CodeCheck::Held,
+            Membership::NotMember => CodeCheck::Outside(InvariantViolation::at(
                 path,
                 format!("{terminology}::{code} is not in the value set {url}"),
             )),
-            Err(error) if server.fail_on_error() => Some(InvariantViolation::at(
+            Membership::Unchecked(reason) => CodeCheck::Unchecked(InvariantViolation::at(
                 path,
                 format!(
-                    "the value set {url} could not be checked and terminology.on_error is \
-                     `refuse`: {}",
-                    error.message()
+                    "{terminology}::{code} could not be checked against the value set {url}: {}",
+                    reason.as_str()
                 ),
             )),
-            Err(error) => {
-                tracing::warn!(
-                    value_set = %url,
-                    error = %error.message(),
-                    "an access policy value set could not be checked; accepting the code \
-                     (terminology.on_error is `accept`)"
-                );
-                None
-            }
+        }
+    }
+}
+
+/// What the check of a code an access rule rests on found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CodeCheck {
+    /// The code is of the value set.
+    Held,
+    /// The code is not of the value set, with the refusal naming it.
+    Outside(InvariantViolation),
+    /// Nobody could say, with the refusal naming the code.
+    Unchecked(InvariantViolation),
+}
+
+impl CodeCheck {
+    /// The refusal of content that names the code: a code outside its value set
+    /// and one that could not be checked are both refused.
+    pub(crate) fn refusal(self) -> Option<InvariantViolation> {
+        match self {
+            Self::Held => None,
+            Self::Outside(violation) | Self::Unchecked(violation) => Some(violation),
         }
     }
 }

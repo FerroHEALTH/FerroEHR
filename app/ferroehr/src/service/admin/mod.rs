@@ -55,7 +55,7 @@ pub mod access_delay;
 pub mod access_log_erasure;
 pub mod access_log_read;
 pub mod access_policy;
-mod access_policy_content;
+pub(crate) mod access_policy_content;
 pub mod access_repair;
 pub mod audit_delivery;
 pub mod existence;

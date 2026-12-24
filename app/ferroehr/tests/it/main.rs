@@ -85,6 +85,7 @@ mod aql_served_version;
 mod aql_single_ehr_buffers;
 mod aql_template_like;
 mod archived_ehr;
+mod attested_role_query;
 mod audit_chain;
 mod audit_delivery;
 mod audit_delivery_status;
