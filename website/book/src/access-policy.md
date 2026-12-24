@@ -210,8 +210,20 @@ attested role is the terminology its code is read in, so a credential whose
 role carries the system `HL7_ParticipationType` names a code of that
 terminology, and a field mapped as `{ constant = "ATND", system =
 "HL7_ParticipationType" }` attests that role for every credential of the
-issuer. A role outside that value set, or one no terminology server could
-check, counts as no role, and the relationship keeps `PART`.
+issuer. A role outside that value set counts as no role, and the relationship
+keeps `PART`. A role no terminology server could check is either the stated one or
+`PART`, so FerroEHR decides under both. Where both give the same answer, that is
+the answer, and the access log names the role `openehr::253`, unknown. Where they
+differ the request, or a query that may read the record, is answered `503`,
+whatever `terminology.on_error` says. That is decided per record: a rule on a
+care role that covers only part of a record makes the whole record answer `503`
+until the role can be checked. Such a `503` shows the caller that a rule on that
+record turns on a care role, though not which; this departs from hiding a
+restriction without a trace, since the other answers could be wrong. A terminology
+server with plain FHIR R4 may answer `false` without saying that it lacks the code
+system, and that reads as a role outside the value set. With no value set bound,
+only the terminology is checked, not that the code exists in it. Codes stored before
+a value set was bound, or changed, are not checked again.
 `ferrohealth-smart` refuses a token whose `trc.care_role` is not one code
 with its system.
 
@@ -411,7 +423,9 @@ the role may do.
   code, and `care_path` says how it must reach the caller: `direct`, `team`,
   `self_declared` or `attested`. Left out, any role and the paths the policy
   turns on. No role implies another:
-  `RESP` does not cover `ATND`. The same scope decides a read and narrows a
+  `RESP` does not cover `ATND`. A record's own settings that name a care role or an
+  organisation type outside the bound value set are refused `422`, as the policy
+  is; an archive load keeps them and reports the record. The same scope decides a read and narrows a
   query inside its one statement, so a `COUNT` agrees with the reads.
 - **For a write**, the data are the version being committed: its template,
   root archetype, origins and the sensitivities your classifications give it.

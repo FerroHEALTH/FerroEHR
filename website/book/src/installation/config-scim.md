@@ -13,7 +13,7 @@ by default.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `filter_max_results` | integer | `100` | The most resources one list response returns, which `ServiceProviderConfig` declares as `filter.maxResults`. At least 1. |
-| `max_deactivations` | integer | `100` | The most Users one client deactivates or deletes per window. Past it, a deactivation or deletion is **429** with `Retry-After` and logged at `error`. The count is kept in the database, so every replica shares one bound. At least 1. |
+| `max_deactivations` | integer | `100` | The most Users one client deactivates or deletes per window. Past it, a deactivation or deletion is **429** with `Retry-After`, logged at `error` and counted in `scim_deactivations_refused_total`. Alert on that counter: until the window ends, people who left keep their access. The count is kept in the database, so every replica shares one bound. At least 1. |
 | `deactivation_window` | duration | `"1h"` | The length of that window. At least `"1min"`. |
 | `contact_erasure_delay` | duration | `"0s"` | How long after a User's deletion the contacts of every version of its `PERSON` are erased (GDPR Art. 17). `"0s"` erases them in the deletion itself; at most `"30d"`. |
 | `max_group_members` | integer | `5000` | The most members one Group holds. An add past it is **400** `invalidValue`. A membership change creates or deletes only the member's membership relationship, so its cost does not grow with the Group. At least 1. |
@@ -164,8 +164,8 @@ MAY). `active` drives the lifecycle state of the `PERSON` (RM common
 | `incomplete` | `false` | `abandoned` |
 | `inactive` | `true` | `complete`, or `incomplete` when the template does not hold |
 | `abandoned` | `true` | `incomplete`, then `complete` in a second version when the template holds |
-| `inactive` or `abandoned` | `false` or left out, with a change | **400** `invalidValue`: reactivate the User first |
-| `inactive` or `abandoned` | `false` or left out, without a change | **200**, no new version |
+| `inactive` or `abandoned` | left out, with a change | **400** `invalidValue`: reactivate the User first |
+| `inactive` or `abandoned` | `false`, or left out without a change | **200**, no new version of the `PERSON` |
 
 An inactive or abandoned User is still read and found by a filter, so its
 client can reactivate it. When the second version of an `abandoned` User
@@ -185,8 +185,12 @@ is added. The grant states which roles the client may hand out:
 | `role_terminology` | The terminology id the client's role values are coded in, exactly one |
 | `role` | A role code the client may assign, one element per code |
 
-A request whose `roles` names a code the grant does not list, or any role
+A request that adds a code the grant does not list, or any role
 when the grant names no `role_terminology`, is **403** and changes nothing.
+A role the User holds already is not measured again, so a grant you narrow
+later never keeps a User active. A role held in another terminology is shown but
+is not the client's to end: a request that ends the roles it can still does so and
+shows what is left, and one that could end nothing else is **403**.
 A `POST`, `PUT` or `PATCH` makes the User hold exactly the roles its result
 lists: a new value commits a new `ROLE`, and a removed one ends its `ROLE`
 the day before (its `time_validity` gains the date of the removal as its
@@ -197,6 +201,37 @@ role claims never drive a controller rule. These `ROLE`s carry no
 capability, so a SCIM client writes them, and an administrator alone grants
 a capability. RFC 7643 sets no vocabulary for `roles` and RFC 7644 §2 leaves
 the authorization model out: the mapping is FerroEHR's own design.
+
+The state and the roles of a User change in one CONTRIBUTION, so a request that
+deactivates it ends the roles it leaves out as well. A deactivation adds no role.
+Its attribute changes are committed with it when they are acceptable, so a client
+that renames a leaver in the same request frees the `userName`. Changes that would
+refuse the request are left out: the User is deactivated, the answer shows it as it
+is, and the log names the attributes, never their values. This departs from RFC 7644
+§3.5.2, where a `PATCH` is applied whole or not at all: a person who leaves must not
+keep access over a name. The request itself has to be a valid one. An attribute the
+schema does not know, a `PUT` without `userName` and one with another
+`loginIdentifier` are still **400**.
+
+A User whose professional `ROLE` ran out is still read, deactivated and deleted.
+Everything else is **400** until an administrator renews the `ROLE`, so a nightly
+sync gives nothing back that an administrator ended.
+
+A client deactivates and deletes the Users it owns, and takes them out of a Group,
+even when the `PERSON` is a policy party. It cannot reactivate one: only an
+administrator writes a policy party. A `ROLE` that is a policy party stays when its
+User is deactivated, with a warning in the log, and works again once the User is
+reactivated, so end it as an administrator. An account that must outlive the identity
+provider, such as an emergency administrator, needs a login key of another issuer,
+which no SCIM client owns.
+
+#### Requests at the same time
+
+A request that names no version (`If-Match`) and that another write overtakes is
+read and applied again, up to three times. It is **412** instead when it would
+then give access: reactivate the User, or add a role or a Group member. The other
+write may have taken that away, so read the resource again before you give it.
+This is FerroEHR's own design.
 
 The versions of a deleted User are kept for the record-keeping duties that
 need the professional's identification (GDPR Art. 6(1)(c), laid down in law
@@ -298,7 +333,8 @@ with it. Deleting a Group deletes the membership of each active member, and a
 care team's own membership of the client's `ORGANISATION`, in the
 CONTRIBUTION that deletes the `GROUP`. A `GROUP` an administrator set `inactive` or `abandoned` keeps its
 version, since the version lifecycle draws no update of either state, and a
-SCIM write to such a Group is **400** `invalidValue`.
+SCIM write to such a Group is **400** `invalidValue`, unless it only takes
+members out.
 
 **Deactivated Users leave their Groups.** The version lifecycle draws no
 update of an `inactive` or `abandoned` `PERSON` (RM common master06 §Version
@@ -307,10 +343,11 @@ inactive `PERSON` binds to nothing. Setting a User's `active` to `false`
 therefore deletes its membership relationships in the same CONTRIBUTION,
 and each Group's
 `ETag` changes. A membership of a care-team Group stays, as does every other
-care relationship, since SCIM never changes one ([Deprovisioning a team
-member](../caller-facts.md#deprovisioning-a-team-member)). Microsoft Entra ID often disables a user and then removes it
-from its groups; the later `remove` finds nothing to remove and answers
-**204**. An `add` naming an inactive or abandoned User is **400**
+care relationship, since a deactivation never changes one ([Deprovisioning a team
+member](../caller-facts.md#deprovisioning-a-team-member)); it ends when the client
+removes the inactive User from that Group. Microsoft Entra ID often disables a user and then removes it
+from its groups; the later `remove` ends a care-team membership, finds nothing
+to remove in any other Group, and answers **204**. An `add` naming an inactive or abandoned User is **400**
 `invalidValue` ("reactivate the User first"). A reactivated User belongs to
 no plain Group until its client adds it again.
 

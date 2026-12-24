@@ -285,6 +285,24 @@ pub(crate) async fn marked(conn: &mut PgConnection, vo_id: VoId) -> Result<bool,
     Ok(marked == Some(true))
 }
 
+/// The parties of `among` that carry the mark ([`marked`]), read on `conn`.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn marked_among(
+    conn: &mut PgConnection,
+    among: &[VoId],
+) -> Result<Vec<VoId>, StorageError> {
+    let ids: Vec<uuid::Uuid> = among.iter().map(|party| party.0).collect();
+    let marked: Vec<uuid::Uuid> = sqlx::query_scalar(
+        "SELECT vo_id FROM vo_head WHERE vo_id = ANY($1) AND policy_party_at IS NOT NULL",
+    )
+    .bind(ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(marked.into_iter().map(VoId).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

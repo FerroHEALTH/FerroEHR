@@ -65,9 +65,6 @@ pub(crate) async fn membership(
         let Some((kind, guarded)) = guarded(tx, mapping, member).await? else {
             continue;
         };
-        if guarded.policy.is_some() {
-            return Err(refused(committed.vo_id, kind, member));
-        }
         let owner = match PROVISIONER.try_with(Clone::clone) {
             Ok(issuer) => {
                 let held = [None, None];
@@ -82,6 +79,10 @@ pub(crate) async fn membership(
             }
             Err(_) => false,
         };
+        // The client that owns a policy party may take it out of a team, never into one.
+        if guarded.policy.is_some() && !(owner && facts.is_none()) {
+            return Err(refused(committed.vo_id, kind, member));
+        }
         let roster = care
             && kind == Kind::Person
             && Capabilities::current().holds(Operation::WriteCareRelationship);

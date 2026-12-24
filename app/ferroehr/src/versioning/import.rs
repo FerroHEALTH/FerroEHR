@@ -50,6 +50,7 @@ use crate::storage::compact::RootIdentity;
 use crate::storage::node_write::write_nodes;
 use crate::storage::render::Decomposed;
 use crate::versioning::audit::AuditInput;
+use crate::versioning::latest::{Place, made_in_order};
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 use crate::versioning::{Kind, SigningCtx};
 
@@ -154,6 +155,22 @@ impl ImportVersion {
             Some((b, _)) => (self.creating_system_id.clone(), self.tree.trunk, b),
         }
     }
+
+    /// Its place in the tree and when it was made.
+    fn place(&self) -> Place {
+        Place {
+            tree: self.tree,
+            system: self.creating_system_id.clone(),
+            // NOTE: `parse_wrapped_commit_audit` refuses an audit without an instant, so none
+            // here is legitimately the earliest time, which keeps the tree's order.
+            made: self
+                .commit_audit
+                .pointer("/time_committed/value")
+                .and_then(Value::as_str)
+                .and_then(|made| made.parse().ok())
+                .unwrap_or(jiff::Timestamp::MIN),
+        }
+    }
 }
 
 /// One versioned object (a source `VERSIONED_OBJECT`) to import: its cloned
@@ -164,6 +181,25 @@ pub(crate) struct ImportContainer {
     pub(crate) vo_id: VoId,
     pub(crate) kind: Kind,
     pub(crate) versions: Vec<ImportVersion>,
+}
+
+impl ImportContainer {
+    /// The version the import puts in force: the latest of the trunk for a kind
+    /// whose head is that, the one made last for every other
+    /// ([`crate::versioning::latest`]). `None` when it lands none.
+    pub(crate) fn head(&self) -> Option<&ImportVersion> {
+        let mut versions: Vec<&ImportVersion> = self.versions.iter().collect();
+        versions.sort_by_key(|v| (v.lineage(), v.tree.columns()));
+        if !self.kind.head_is_latest() {
+            return versions.into_iter().rfind(|v| v.tree.branch.is_none());
+        }
+        let places: Vec<Place> = versions.iter().map(|v| v.place()).collect();
+        made_in_order(&places)
+            .into_iter()
+            .zip(versions)
+            .max_by_key(|(made, _)| *made)
+            .map(|(_, version)| version)
+    }
 }
 
 /// Replay a set of received `ORIGINAL_VERSION`s into an EHR as
@@ -611,6 +647,19 @@ async fn import_one_version(
     }))
 }
 
+/// Puts `versions`, sorted by their place in the tree, in the order they were
+/// made where they come from, each after the one it follows, so the last one made
+/// is the last one added here ([`crate::versioning::latest`]).
+fn order_as_made(versions: &mut Vec<ImportVersion>) {
+    let places: Vec<Place> = versions.iter().map(ImportVersion::place).collect();
+    let mut made: Vec<(jiff::Timestamp, ImportVersion)> = made_in_order(&places)
+        .into_iter()
+        .zip(std::mem::take(versions))
+        .collect();
+    made.sort_by_key(|(made, _)| *made);
+    versions.extend(made.into_iter().map(|(_, version)| version));
+}
+
 /// Replays the containers under one local import CONTRIBUTION, returning its
 /// id.
 ///
@@ -683,6 +732,7 @@ async fn commit_import_scoped(
             .versions
             .sort_by_key(|v| (v.lineage(), v.tree.columns()));
         reject_duplicate_identities(&container)?;
+        order_as_made(&mut container.versions);
 
         let state = container_state(tx, container.vo_id).await?;
         if skip_existing && state.kind.is_some() {

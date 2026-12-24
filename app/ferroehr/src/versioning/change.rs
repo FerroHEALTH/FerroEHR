@@ -304,6 +304,8 @@ struct PrecedingTip {
     kind: Kind,
     tree: TreeId,
     creating_system_id: String,
+    /// Whether it was copied from another system.
+    imported: bool,
     /// The preceding version's lifecycle state — the "from" state of the
     /// transition.
     lifecycle_state: String,
@@ -331,6 +333,7 @@ fn preceding_tip(
         kind,
         tree: TreeId::from_columns(row.trunk_version, row.branch_number, row.branch_version),
         creating_system_id: row.creating_system_id,
+        imported: row.imported,
         lifecycle_state: row.lifecycle_state,
         open: row.open,
         sys_version: row.sys_version,
@@ -395,10 +398,10 @@ struct NextVersion {
 /// sits (RM common master06 §The 'Virtual Version Tree', §Distributed
 /// Versioning).
 ///
-/// The preceding version is the TRUNK tip, or the open lineage tip `expected`
-/// names. One this system created is continued on its lineage; one another
-/// system created forks a new branch `t.(max_branch+1).1` (master06
-/// §Subsequent Local Modifications). `creating_system_id` compares
+/// The preceding version is the one the head row names, or the open lineage tip `expected`
+/// names. One committed here, or imported but created here, is continued on its
+/// lineage; one copied from another system forks a new branch
+/// `t.(max_branch+1).1` (master06 §Subsequent Local Modifications). `creating_system_id` compares
 /// case-insensitively (BASE master05 §Composite Identifiers and Case).
 ///
 /// # Errors
@@ -480,7 +483,10 @@ async fn next_version(
         )));
     }
 
-    let tree = if composite_ids_equal(&tip.creating_system_id, local_system_id) {
+    // NOTE: master06 §Moving Version Containers, a version committed here is no copy whatever id
+    // this system had then, so its line goes on under the id of today.
+    let ours = !tip.imported || composite_ids_equal(&tip.creating_system_id, local_system_id);
+    let tree = if ours {
         // Continue the lineage this system owns; the preceding tip is
         // superseded by the head row advancing past it.
         match tip.tree.branch {
@@ -491,13 +497,8 @@ async fn next_version(
         // Local modification of a version copied from elsewhere: fork a branch
         // at the preceding version's trunk fork point (master06 §Distributed
         // Versioning); the copied version itself stays valid.
-        //
-        // A trunk whose creating system changes mid-line is unrepresentable
-        // through this engine, but storage and the read paths tolerate one, so
-        // an imported container carrying such a lineage still serves.
-        // NOTE: master06 §Copying §Subsequent Local Modifications and §Moving
-        // Version Containers contradict each other on the identical observable
-        // state; §Copying is followed — the rule with a procedure and a wire.
+        // NOTE: master06 §Copying branches and §Moving Version Containers goes on on the trunk
+        // over the same identifiers; the mark of an import says which of the two holds.
         let next_branch =
             crate::storage::version_repo::placement::next_branch_number(tx, vo_id, tip.tree.trunk)
                 .await?;

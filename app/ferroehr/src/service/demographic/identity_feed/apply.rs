@@ -23,7 +23,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 use super::plan::Resolved;
-use super::{FeedEvent, FeedSender, Refusal};
+use super::{ChangeKind, FeedEvent, FeedSender, Refusal};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::party_binding::grants::capabilities::{Actor, with_capabilities};
@@ -252,6 +252,36 @@ impl FerroEhrService {
         Ok(())
     }
 
+    /// Withholds what the messages stored after `message` split off, now that
+    /// its merges stand: at their receipt there was no merge to split.
+    async fn withhold_waiting(
+        tx: &mut sqlx::PgConnection,
+        message: &Claimed,
+    ) -> Result<(), ApplyError> {
+        let merged: Vec<&str> = message
+            .events
+            .iter()
+            .filter(|event| event.kind == ChangeKind::Merge)
+            .map(|event| event.id.as_str())
+            .collect();
+        if merged.is_empty() {
+            return Ok(());
+        }
+        let waiting: Vec<(String, sqlx::types::Json<Vec<FeedEvent>>)> = sqlx::query_as(
+            "SELECT message_id, events FROM pmir_message \
+             WHERE state IN ('received', 'refused') AND sequence > $1 AND identities && $2 \
+             ORDER BY sequence",
+        )
+        .bind(message.sequence)
+        .bind(&merged)
+        .fetch_all(&mut *tx)
+        .await?;
+        for (message_id, events) in waiting {
+            Self::withhold_splits(tx, &message_id, &events.0).await?;
+        }
+        Ok(())
+    }
+
     /// Applies `message` in one transaction.
     async fn apply_message(&self, message: &Claimed) -> Result<(), ApplyError> {
         let mut conn = self
@@ -290,6 +320,7 @@ impl FerroEhrService {
         for event in &message.events {
             work.event(&mut tx, event).await?;
         }
+        let withheld = work.withheld();
         let changes = work.changes().await?;
         if !changes.is_empty() {
             let description = format!(
@@ -308,13 +339,15 @@ impl FerroEhrService {
             )
             .await?;
         }
-        let holders: Vec<Uuid> = sqlx::query_scalar(
+        let mut holders: Vec<Uuid> = sqlx::query_scalar(
             "DELETE FROM pmir_suppression WHERE message_id = $1 RETURNING holder_id",
         )
         .bind(&message.message_id)
         .fetch_all(&mut *tx)
         .await?;
+        holders.extend(withheld);
         crate::party_binding::grants::caller::store::finish(&mut tx, holders).await?;
+        Self::withhold_waiting(&mut tx, message).await?;
         sqlx::query(
             "UPDATE pmir_message SET state = 'applied', events = NULL, settled_at = now(), \
              attempts = attempts + 1, leased_by = NULL, leased_until = NULL \

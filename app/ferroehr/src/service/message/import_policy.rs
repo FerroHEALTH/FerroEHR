@@ -98,13 +98,13 @@ impl FerroEhrService {
 
     /// Refuses an import whose head `EHR_ACCESS` version, the one the import
     /// puts in force, has a directive naming a party that neither the
-    /// demographic store nor the extract's demographics chapter holds
-    /// ([`Self::check_directive_parties`]). An earlier version is the record of
+    /// demographic store nor the extract's demographics chapter holds, or a
+    /// code outside its value set ([`Self::check_settings_in_force`]). An earlier version is the record of
     /// what was in force then and decides nothing, so a party erased since
     /// never blocks a faithful import.
     ///
     /// # Errors
-    /// The refusals of [`Self::check_directive_parties`].
+    /// The refusals of [`Self::check_settings_in_force`].
     async fn check_imported_directive_parties(
         &self,
         containers: &[ImportContainer],
@@ -115,16 +115,12 @@ impl FerroEhrService {
             .map(|party| (party.vo_id, party.kind.as_str().to_owned()))
             .collect();
         for container in containers.iter().filter(|c| c.kind == Kind::EhrAccess) {
-            // NOTE: the import replays a container's versions in this order, so the last is its head.
-            let head = container
-                .versions
-                .iter()
-                .max_by_key(|v| (v.lineage(), v.tree.columns()));
-            if let Some(settings) = head
+            if let Some(settings) = container
+                .head()
                 .and_then(|v| v.data.get("settings"))
                 .filter(|s| !s.is_null())
             {
-                self.check_directive_parties(settings, &landing).await?;
+                self.check_settings_in_force(settings, &landing).await?;
             }
         }
         Ok(())
@@ -158,11 +154,7 @@ impl FerroEhrService {
         let imported = containers
             .iter()
             .filter(|c| c.kind == Kind::EhrStatus)
-            .filter_map(|c| {
-                c.versions
-                    .iter()
-                    .max_by_key(|v| (v.lineage(), v.tree.columns()))
-            })
+            .filter_map(ImportContainer::head)
             .find_map(|head| {
                 let at = |pointer: &str| {
                     head.data
@@ -193,11 +185,7 @@ impl FerroEhrService {
         let (person, mut declared) = self.stored_episodes_of(subject).await?;
         if let Some(person) = person {
             for party in parties.iter().filter(|p| p.kind == Kind::PartyRelationship) {
-                let Some(head) = party
-                    .versions
-                    .iter()
-                    .max_by_key(|v| (v.lineage(), v.tree.columns()))
-                else {
+                let Some(head) = party.head() else {
                     continue;
                 };
                 let facts = GrantFacts::of(Kind::PartyRelationship, &head.data);
