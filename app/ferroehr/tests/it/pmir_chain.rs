@@ -251,7 +251,7 @@ async fn a_revert_that_arrives_twice_changes_nothing_the_second_time() {
     assert_eq!(apply(&svc).await, None);
     assert_eq!(reach(&svc, ["NAT-A", "NAT-C"]).await, apart);
 
-    receive(&svc, "the same under another id", &revert()).await;
+    receive(&svc, "revert-again", &revert()).await;
     assert_eq!(reach(&svc, ["NAT-A", "NAT-C"]).await, apart);
     applied(&svc).await;
     assert_eq!(reach(&svc, ["NAT-A", "NAT-C"]).await, apart);
