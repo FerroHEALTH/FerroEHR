@@ -50,7 +50,7 @@ test('a page of the administrator says so on every record', async ({ page }) => 
     await signIn(page, 'synthetic-clinician');
     await page.goto(`/patients/${EHR}/legal-marks`);
     await expect(page.getByText('The administrator reads this')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Restrict/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Place a restriction' })).toHaveCount(0);
     await capture(page, 'legal-marks-administrator');
 });
 

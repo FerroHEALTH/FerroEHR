@@ -7,6 +7,7 @@ import {
     AlertTitle,
     DefinitionList,
     OverviewPage,
+    PageHeader,
     StatusBadge,
     type AttentionItem,
     type OverviewStat,
@@ -147,10 +148,13 @@ export default function DashboardPage({ dashboard }: Readonly<{ dashboard: Dashb
         return (
             <>
                 <Head title={t.title} />
-                <Alert>
-                    <AlertTitle>{messages.reach.noRecords}</AlertTitle>
-                    <AlertDescription>{messages.reach.noRecordsLine}</AlertDescription>
-                </Alert>
+                <div className="flex flex-col gap-6">
+                    <PageHeader title={t.title} />
+                    <Alert>
+                        <AlertTitle>{messages.reach.noRecords}</AlertTitle>
+                        <AlertDescription>{messages.reach.noRecordsLine}</AlertDescription>
+                    </Alert>
+                </div>
             </>
         );
     }
