@@ -31,6 +31,7 @@ use crate::error::refusal::{Clash, Refusal};
 use crate::ids::VoId;
 use crate::party_binding::check::{self, CheckError, CheckInput};
 use crate::service::FerroEhrService;
+use crate::service::demographic::held::Held;
 use crate::service::demographic::mapped_write::party_ref;
 use crate::service::demographic::support;
 use crate::service::demographic::types::PartyKind;
