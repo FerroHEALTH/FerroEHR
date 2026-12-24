@@ -11,6 +11,7 @@ import { readdirSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 
 import { answered, json, problem, type Answer, type Asked, type Filed, type Reply } from './answer.ts';
+import { serves } from '../served/served.ts';
 
 /** Where the CDR listens; the viewer's `[cdr]` names the same root. */
 const BASE = 'http://127.0.0.1:18080';
@@ -136,6 +137,9 @@ async function reply(request: IncomingMessage): Promise<Reply> {
     const url = new URL(request.url ?? '/', BASE);
     if (request.method === 'GET' && url.pathname === '/up') return { status: 204 };
     const one = await asked(request, url);
+    if (!serves(one.method, one.below)) {
+        return json({ message: `the CDR serves no ${one.method} ${one.below}` }, 500);
+    }
     return (
         accountReply(account(request), one) ??
         (unscoped(request, one) ? json({ q: one.aql?.q, columns: [], rows: [] }) : null) ??

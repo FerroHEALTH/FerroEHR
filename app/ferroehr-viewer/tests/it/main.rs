@@ -106,6 +106,8 @@ mod retention;
 #[cfg(test)]
 mod sandbox;
 #[cfg(test)]
+mod served;
+#[cfg(test)]
 mod server;
 #[cfg(test)]
 mod sign_in;

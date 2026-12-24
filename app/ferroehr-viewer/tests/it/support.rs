@@ -347,6 +347,7 @@ impl Viewer {
         cdr: MockServer,
         away: Option<Away>,
     ) -> Result<Self, Box<dyn Error>> {
+        crate::served::guard(&cdr).await?;
         // NOTE: RM 1.2.0 EHR_STATUS.is_queryable and ITS-REST 1.1.0 docs/query/Request.md: a CDR
         // reads a query that names no EHR as one over the population, so a stub that answered it
         // would hide a record drawn as empty.

@@ -100,7 +100,8 @@ authorization server, in the overlays `docker-compose.ferrosmart.yml` and
 `docker-compose.ferrosmart-keycloak.yml` or `docker-compose.ferrosmart-zitadel.yml`
 (#5844, #5832), with Keycloak or ZITADEL upstream for login only. The
 hospital scenario's CI job runs once per upstream (`deploy-probe-hospital`,
-#5833). Every image is pinned by the digest of its release's multi-platform
+#5833), and behind Keycloak alone for a change of the viewer that leaves its
+sign-in as it is. Every image is pinned by the digest of its release's multi-platform
 index. The `zitadel` job of `.github/workflows/base-image-watcher.yml` reads
 the two ZITADEL rows each week against the release zitadel/zitadel marks
 Latest. The ZITADEL documentation and sources the overlay cites are vendored
