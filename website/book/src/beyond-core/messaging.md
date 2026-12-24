@@ -73,11 +73,32 @@ Each original version in the extract is committed wrapped in an
 fact of import: version identity is preserved, not regenerated.
 
 **Checking an extract first.** An import replays each original version as it
-was committed and does not validate it again, so a composition whose template
-this CDR does not hold lands unchecked. `POST {ext}/message/import-check` runs
+was committed (RM common, change control, "The Copy Operation"), so it stores a
+composition whose template this CDR does not hold, or that its template refuses.
+`POST {ext}/message/import-check` runs
 the import as far as its admission and validates every composition against its
 template, writing nothing: it answers whether the import would be refused and
 how each composition fares.
+
+**What an import says of them.** The import runs the same check and refuses
+nothing for it. Its answer counts what it found, and leaves the header out when
+there is nothing:
+
+```
+ferroehr-notices: template-missing=2, template-refused=1, not-checked=1
+```
+
+| Kind | What was stored |
+|---|---|
+| `template-missing` | a composition whose operational template this CDR does not hold |
+| `template-refused` | a composition a commit would refuse; its list names each violation |
+| `not-checked` | a code [nobody could check](../using-the-api/resources.md#codes-nobody-could-check) |
+
+The finding is kept with the version. Whoever reads the version finds it at
+`GET {ext}/ehr/{ehr_id}/composition/{version_uid}/notices`, later too, and in an
+archive of the EHR. It says what was true at the import: uploading the template
+afterwards does not change it. An archive names its templates, and an EHR of it
+that uses one this CDR does not hold is refused and reported.
 
 **Importing into an existing EHR** merges an extract's versions into an EHR that
 is already there, following the openEHR change-control copying rules. The

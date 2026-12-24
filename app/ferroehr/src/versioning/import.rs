@@ -126,6 +126,9 @@ pub(crate) struct ImportVersion {
     /// The wrapped original's `ATTESTATION`s (already full RM objects),
     /// preserved.
     pub(crate) attestations: Vec<Value>,
+    /// What a commit of this version would have checked and nobody did, kept
+    /// with the stored version (#8335).
+    pub(crate) notices: Vec<crate::versioning::notice::Notice>,
 }
 
 /// The `version.wrapped_original` fragment for one received original: its
@@ -586,6 +589,7 @@ async fn import_one_version(
     .await?;
     // A `523|deleted|` version stores no node rows (data is Void).
     write_nodes(tx, cursor.vo_id, ordinal, act.ehr_id, &stored).await?;
+    crate::storage::version_notice::record(tx, cursor.vo_id, ordinal, &version.notices).await?;
     for attestation in &version.attestations {
         crate::storage::version_repo::attestation::insert_attestation(
             tx,

@@ -240,3 +240,42 @@ async fn the_notices_of_no_version_are_not_found() {
         assert_eq!(status, expected, "{at}: {body}");
     }
 }
+
+/// An import stores what the source committed and counts what no template
+/// checked (#8335): beside the template the code nobody could check, and
+/// without the template the composition as a whole. The imported version lists
+/// it.
+#[tokio::test]
+async fn an_import_counts_what_no_template_checked() {
+    let (_source_pg, source, ehr) = app().await;
+    let commit = common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+        .json(composition("SNOMED_CT", "9").to_string())
+        .build();
+    let (status, h, body) = send(&source, commit).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let uid = etag_uid(&h);
+    let messages = "/ferroehr/rest/extensions/v1/message";
+    let export = common::req("GET", format!("{messages}/export/{ehr}")).build();
+    let (status, _h, extract) = send(&source, export).await;
+    assert_eq!(status, StatusCode::OK, "{extract}");
+    let import = || {
+        common::req("POST", format!("{messages}/import"))
+            .json(extract.clone())
+            .build()
+    };
+
+    let (_held_pg, held, _) = app().await;
+    let (status, h, body) = send(&held, import()).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(noticed(&h), (Some("not-checked=1".to_owned()), vec![]));
+    assert_eq!(listed(&held, &ehr, &uid).await[0]["kind"], "not-checked");
+
+    let (_bare_pg, bare) = common::test_router().await;
+    let (status, h, body) = send(&bare, import()).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(noticed(&h), (Some("template-missing=1".to_owned()), vec![]));
+    assert_eq!(
+        listed(&bare, &ehr, &uid).await,
+        json!([{ "kind": "template-missing", "counted": true, "template_id": TEMPLATE }])
+    );
+}

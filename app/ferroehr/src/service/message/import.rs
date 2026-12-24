@@ -34,6 +34,10 @@
 //! target through the DEFINITION API (master06 §Copying, the rule the admin
 //! dump/load path follows too).
 //!
+//! What a commit would have refused or could not check is found before the
+//! replay and kept with the version as a notice, and the answer counts it
+//! ([`super::import_check`], #8335). It never refuses the import.
+//!
 //! Re-validation on import is nowhere required (adjudicated on #2988):
 //! master06 §The Copy Operation keeps the wrapped original "a faithful copy of
 //! its original", `commit_imported_version` is the only `VERSIONED_OBJECT`
@@ -68,6 +72,7 @@ use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::check_written_settings;
+use crate::service::message::import_check::Imported;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
@@ -76,6 +81,7 @@ use crate::versioning::import::{
 };
 use crate::versioning::lifecycle;
 use crate::versioning::lifecycle::lifecycle_state_code;
+use crate::versioning::notice::ImportNotices;
 use crate::versioning::object_version_id::{
     VersionIdError, parse_merge_inputs, parse_object_version_id,
 };
@@ -93,8 +99,9 @@ impl FerroEhrService {
     /// A completed import is audited for non-repudiation (inbound →
     /// `EventActionCode::Create`).
     ///
-    /// Returns the id of the EHR the clone landed under: the caller's fixed id,
-    /// or the source id the extract carried.
+    /// Returns the id of the EHR the clone landed under, the caller's fixed id
+    /// or the source id the extract carried, and the count of what no template
+    /// checked.
     ///
     /// # Errors
     /// - `precondition_violation` (`400`) — the extract carries no `EHR_STATUS`
@@ -111,8 +118,8 @@ impl FerroEhrService {
         &self,
         an_ehr_id: Option<EhrId>,
         an_extract: Extract,
-    ) -> Result<EhrId, ServiceError> {
-        let (containers, parties) = self.admitted(&an_extract, Operation::ImportEhr).await?;
+    ) -> Result<Imported, ServiceError> {
+        let (mut containers, parties) = self.admitted(&an_extract, Operation::ImportEhr).await?;
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
         super::import_policy::require_ehr_status(&containers)?;
@@ -121,6 +128,7 @@ impl FerroEhrService {
             Some(id) => id,
             None => source_ehr_id(&an_extract)?,
         };
+        let notices = self.note_unchecked(&mut containers).await?;
 
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
         let signing = self.signing_ctx();
@@ -171,7 +179,7 @@ impl FerroEhrService {
         // would otherwise wait for a second one while every connection is held so.
         drop(conn);
         self.invalidate_ehr_access(ehr_id).await;
-        Ok(ehr_id)
+        Ok(Imported { ehr_id, notices })
     }
 
     /// `import_ehr_extract(an_ehr_id, an_extract)` — land versioned objects
@@ -198,13 +206,14 @@ impl FerroEhrService {
         &self,
         an_ehr_id: EhrId,
         an_extract: Extract,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<ImportNotices, ServiceError> {
         self.admit_import_target(an_ehr_id).await?;
-        let (containers, parties) = self
+        let (mut containers, parties) = self
             .admitted(&an_extract, Operation::ImportEhrExtract)
             .await?;
         self.check_imported_episodes(&containers, &parties, Some(an_ehr_id))
             .await?;
+        let notices = self.note_unchecked(&mut containers).await?;
 
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::from)?;
@@ -253,7 +262,7 @@ impl FerroEhrService {
         if touches_ehr_access {
             self.invalidate_ehr_access(an_ehr_id).await;
         }
-        Ok(())
+        Ok(notices)
     }
 
     /// Replay the extract's demographics chapter into the demographic domain,
@@ -797,6 +806,7 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
             data,
             signature,
             attestations,
+            notices: Vec::new(),
         },
     ))
 }

@@ -12,6 +12,7 @@
 
 use serde_json::{Value, json};
 
+use openehr_base::prelude::ObjectVersionId;
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 
 use ferroehr::error::ServiceError;
@@ -20,6 +21,7 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
 use ferroehr::service::message::import_check::{CompositionOutcome, ImportCheck};
 use ferroehr::service::version_update::WriteRequest;
+use ferroehr::versioning::notice::ImportNotices;
 
 use crate::fixtures::{composition, create_ehr, status_for_subject};
 use crate::typed_body::typed;
@@ -222,5 +224,80 @@ async fn an_extract_without_an_ehr_status_is_the_refusal_the_import_answers() {
     assert!(
         matches!(&check.refusal, Some(ServiceError::BadRequest(_))),
         "{check:?}"
+    );
+}
+
+/// The notices of the one composition of `ehr` on `svc`.
+async fn notices_of(svc: &FerroEhrService, ehr: ferroehr::ids::EhrId, exported: &Value) -> Value {
+    let uid = exported["chapters"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|chapter| chapter["items"].as_array())
+        .flatten()
+        .find(|item| item["item"]["_type"] == json!("X_VERSIONED_COMPOSITION"))
+        .and_then(|item| item.pointer("/item/versions/0/uid/value"))
+        .and_then(Value::as_str)
+        .expect("the export names the composition's version");
+    let uid = ObjectVersionId::new(uid).expect("an OBJECT_VERSION_ID");
+    let (notices, _) = svc
+        .composition_notices(ehr, uid)
+        .await
+        .expect("the imported version is readable");
+    serde_json::to_value(notices).expect("the notices serialize")
+}
+
+/// An import stores a composition no template checked, counts it, and the
+/// version says so to whoever reads it (#8335).
+#[tokio::test]
+async fn an_import_says_what_no_template_checked() {
+    let (_source_db, source) = crate::fixtures::service().await;
+    let (ehr, exported) = exported_with_a_composition(&source).await;
+
+    let (_clean_db, clean) = crate::fixtures::service().await;
+    let imported = clean
+        .import_ehr(None, extract_of(&exported))
+        .await
+        .expect("the import");
+    assert_eq!(imported.ehr_id, ehr);
+    assert_eq!(imported.notices, ImportNotices::default());
+    assert_eq!(notices_of(&clean, ehr, &exported).await, json!([]));
+
+    let absent = with_compositions(&exported, |data| {
+        data["archetype_details"]["template_id"] =
+            json!({ "_type": "TEMPLATE_ID", "value": "Invented.Absent.v1" });
+    });
+    let (_missing_db, missing) = crate::fixtures::service().await;
+    let imported = missing
+        .import_ehr(None, extract_of(&absent))
+        .await
+        .expect("a template this CDR lacks does not refuse the import");
+    assert_eq!(imported.notices.template_missing, 1);
+    assert_eq!(imported.notices.template_refused, 0);
+    assert_eq!(
+        notices_of(&missing, ehr, &exported).await,
+        json!([{
+            "kind": "template-missing",
+            "counted": true,
+            "template_id": "Invented.Absent.v1"
+        }])
+    );
+
+    let emptied = with_compositions(&exported, |data| {
+        data["name"]["value"] = json!("");
+    });
+    let (_refused_db, refused) = crate::fixtures::service().await;
+    let imported = refused
+        .import_ehr(None, extract_of(&emptied))
+        .await
+        .expect("a composition a commit refuses does not refuse the import");
+    assert_eq!(imported.notices.template_refused, 1);
+    let listed = notices_of(&refused, ehr, &exported).await;
+    assert_eq!(listed[0]["kind"], "template-refused", "{listed}");
+    assert!(
+        listed[0]["violations"]
+            .as_array()
+            .is_some_and(|violations| !violations.is_empty()),
+        "the version names what a commit would refuse: {listed}"
     );
 }

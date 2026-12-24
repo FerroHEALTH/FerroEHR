@@ -9615,7 +9615,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The notices of the version, OUR OWN payload shape, `application/json` only. A `not-checked` entry is a code whose `terminology` has another name than the ones the template constrains it to (`constrained_to`). Two names can mean one terminology (BASE base_types, §\"Equivalence\"), so the code was accepted.",
+            "description": "The notices of the version, OUR OWN payload shape, `application/json` only. A `not-checked` entry is a code whose `terminology` has another name than the ones the template constrains it to (`constrained_to`). Two names can mean one terminology (BASE base_types, §\"Equivalence\"), so the code was accepted. An imported version can also carry `template-missing`, with the `template_id` this server holds no operational template for, and `template-refused`, with the `violations` a commit would refuse it for.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11156,6 +11156,14 @@
         "responses": {
           "201": {
             "description": "The EHR was cloned. The body names the created EHR (`{ \"uid\": … }`), which a caller that supplied no `ehr_id` cannot otherwise know.",
+            "headers": {
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what no template checked, as `template-missing=<count>` for the COMPOSITION versions whose operational template this server does not hold, `template-refused=<count>` for those a commit would refuse, and `not-checked=<count>` for the codes nobody could check. They are stored as the source committed them (RM common `master06` §Copying), and each version lists its own at `/ehr/{ehr_id}/composition/{version_uid}/notices`. A kind with none is left out; absent when there is none at all."
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {},
@@ -11346,7 +11354,15 @@
         },
         "responses": {
           "204": {
-            "description": "The extract's versions landed. No body: the operation returns nothing, and the affected resources are read through their own released endpoints."
+            "description": "The extract's versions landed. No body: the operation returns nothing, and the affected resources are read through their own released endpoints.",
+            "headers": {
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what no template checked, as `template-missing=<count>` for the COMPOSITION versions whose operational template this server does not hold, `template-refused=<count>` for those a commit would refuse, and `not-checked=<count>` for the codes nobody could check. They are stored as the source committed them (RM common `master06` §Copying), and each version lists its own at `/ehr/{ehr_id}/composition/{version_uid}/notices`. A kind with none is left out; absent when there is none at all."
+              }
+            }
           },
           "400": {
             "description": "The body is not a well-formed `EXTRACT`, `ehr_id` is not a well-formed UUID, or a content item / `ORIGINAL_VERSION` is malformed.",

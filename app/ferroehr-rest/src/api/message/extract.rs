@@ -210,6 +210,21 @@ guarded_handler! {
                                           created EHR (`{ \"uid\": … }`), which a \
                                           caller that supplied no `ehr_id` cannot \
                                           otherwise know.",
+             headers(
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what no \
+                                 template checked, as `template-missing=<count>` for \
+                                 the COMPOSITION versions whose operational template \
+                                 this server does not hold, `template-refused=<count>` \
+                                 for those a commit would refuse, and \
+                                 `not-checked=<count>` for the codes nobody could \
+                                 check. They are stored as the source committed them \
+                                 (RM common `master06` §Copying), and each version \
+                                 lists its own at \
+                                 `/ehr/{ehr_id}/composition/{version_uid}/notices`. A \
+                                 kind with none is left out; absent when there is \
+                                 none at all.")
+             ),
              body = serde_json::Value,
              example = json!({ "uid": "7d44b88c-4199-4bad-97dc-d78268e01398" })),
             (status = 400, description = "The body is not a well-formed `EXTRACT`, \
@@ -258,7 +273,22 @@ guarded_handler! {
             (status = 204, description = "The extract's versions landed. No body: \
                                           the operation returns nothing, and \
                                           the affected resources are read through \
-                                          their own released endpoints."),
+                                          their own released endpoints.",
+             headers(
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what no \
+                                 template checked, as `template-missing=<count>` for \
+                                 the COMPOSITION versions whose operational template \
+                                 this server does not hold, `template-refused=<count>` \
+                                 for those a commit would refuse, and \
+                                 `not-checked=<count>` for the codes nobody could \
+                                 check. They are stored as the source committed them \
+                                 (RM common `master06` §Copying), and each version \
+                                 lists its own at \
+                                 `/ehr/{ehr_id}/composition/{version_uid}/notices`. A \
+                                 kind with none is left out; absent when there is \
+                                 none at all.")
+             )),
             (status = 400, description = "The body is not a well-formed `EXTRACT`, \
                                           `ehr_id` is not a well-formed UUID, or a \
                                           content item / `ORIGINAL_VERSION` is \
@@ -424,11 +454,10 @@ pub(crate) async fn import_ehr(
     let requested = query_ehr_id(&parts)?;
     let extract = read_extract(&parts)?;
     let created = state.backend().import_ehr(requested, extract).await?;
-    Ok(negotiate::prefer::identifier_response(
-        h,
-        StatusCode::CREATED,
-        &created.to_string(),
-    ))
+    let mut resp =
+        negotiate::prefer::identifier_response(h, StatusCode::CREATED, &created.ehr_id.to_string());
+    negotiate::resource::set_import_notices(&mut resp, created.notices);
+    Ok(resp)
 }
 
 /// The `message_import_ehr_extract` operation.
@@ -438,8 +467,10 @@ pub(crate) async fn import_ehr_extract(
 ) -> Result<Response, RestError> {
     let ehr_id = super::path_ehr_id(&parts)?;
     let extract = read_extract(&parts)?;
-    state.backend().import_ehr_extract(ehr_id, extract).await?;
-    Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
+    let notices = state.backend().import_ehr_extract(ehr_id, extract).await?;
+    let mut resp = negotiate::body::empty(StatusCode::NO_CONTENT);
+    negotiate::resource::set_import_notices(&mut resp, notices);
+    Ok(resp)
 }
 
 /// The `message_import_check` operation.
