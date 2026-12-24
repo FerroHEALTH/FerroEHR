@@ -119,7 +119,11 @@ async fn boot_registers_the_named_readers_and_deactivates_the_rest() {
         .expect("an active reader")
         .expect("no row is pruned");
     assert_eq!(
-        resumed.iter().map(|event| event.seq).collect::<Vec<_>>(),
+        resumed
+            .events
+            .iter()
+            .map(|event| event.seq)
+            .collect::<Vec<_>>(),
         seeded[2..],
         "the feed starts after the kept cursor"
     );
@@ -293,7 +297,7 @@ async fn a_read_waits_for_a_commit_that_drew_a_lower_seq() {
     );
     slow_tx.commit().await.expect("the slow commit");
     let served = pending.await.expect("the read task");
-    let served_seqs: Vec<i64> = served.iter().map(|event| event.seq).collect();
+    let served_seqs: Vec<i64> = served.events.iter().map(|event| event.seq).collect();
     assert_eq!(
         served_seqs.len(),
         2,
@@ -569,7 +573,8 @@ async fn a_new_reader_starts_at_the_oldest_row_held() {
     let events = read(&pool, OutboxDomain::Clinical, READER, After::Cursor, 100)
         .await
         .expect("read")
-        .expect("an active reader");
+        .expect("an active reader")
+        .map(|page| page.events);
     assert_eq!(replayed(events), seeded[2..]);
 }
 

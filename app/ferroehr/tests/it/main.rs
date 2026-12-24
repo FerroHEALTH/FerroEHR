@@ -180,6 +180,7 @@ mod opt_resource_meta;
 mod outbound_ml_dsa;
 mod outbox_access;
 mod outbox_feed;
+mod outbox_withheld;
 mod parent_statistics_early;
 mod party_binding_adopt;
 mod party_binding_check;

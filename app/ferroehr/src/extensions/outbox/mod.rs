@@ -31,9 +31,9 @@
 //! each EHR, as it judges any read of that EHR's data
 //! ([`FerroEhrService::outbox_events`]), so nothing a directive denies the
 //! reader is published. An erasure tombstone is served to every reader,
-//! since each recipient is told of an erasure (GDPR Art. 19). A row left out is served once the mark is
-//! lifted or the directive no longer denies it, while the reader's cursor has
-//! not passed it.
+//! since each recipient is told of an erasure (GDPR Art. 19). What a read left
+//! out is recorded for the reader, and once the mark is lifted or the denial
+//! ends the event is served, also when the cursor has passed it ([`withheld`]).
 //!
 //! Commits can end in another order than the one they drew their `seq` in. A
 //! commit therefore holds a shared advisory lock on its domain's outbox from
@@ -56,6 +56,7 @@
 pub mod config;
 mod judge;
 pub(crate) mod registered;
+mod withheld;
 
 use std::time::Duration;
 
@@ -218,6 +219,10 @@ pub struct FeedEvent {
     /// The contribution the event announces; `None` for an erasure.
     #[serde(skip)]
     contribution_id: Option<uuid::Uuid>,
+    /// Whether the EHR carried a legal mark when the row was read, which
+    /// withholds the event from every reader.
+    #[serde(skip)]
+    marked: bool,
 }
 
 /// The active reader's cursor, under a row lock when `lock` is set; `None`
@@ -240,24 +245,28 @@ async fn active_cursor(
 
 /// The highest pruned `seq` beside the rows after a position, in one
 /// snapshot, so no prune comes between the two; the row columns are `NULL`
-/// when no row follows. The clinical rows a legal mark withholds are left
-/// out; only the clinical schema has the `ehr` the marks live on.
+/// when no row follows. A clinical row says whether its EHR carries a legal
+/// mark, and one written again for a single reader (`$3`) is that reader's
+/// alone; only the clinical schema has either.
 const fn feed_sql(domain: OutboxDomain) -> &'static str {
     match domain {
         OutboxDomain::Clinical => {
-            "SELECT h.pruned_through, f.seq, f.envelope, f.ehr_id, f.contribution_id \
+            "SELECT h.pruned_through, f.seq, f.envelope, f.ehr_id, f.contribution_id, f.marked, \
+                 EXISTS (SELECT 1 FROM event_outbox_withheld w WHERE w.reader = $3) AS withheld \
              FROM event_outbox_horizon h LEFT JOIN LATERAL ( \
-                 SELECT o.seq, o.envelope, o.ehr_id, o.contribution_id FROM event_outbox o \
-                 WHERE o.seq > $1 \
-                   AND NOT EXISTS (SELECT 1 FROM ehr e WHERE e.id = o.ehr_id \
-                       AND (e.restricted_at IS NOT NULL \
-                            OR (e.research_objected_at IS NOT NULL \
-                                AND e.research_objection_ground IS NULL))) \
+                 SELECT o.seq, o.envelope, o.ehr_id, o.contribution_id, \
+                     EXISTS (SELECT 1 FROM ehr e WHERE e.id = o.ehr_id \
+                         AND (e.restricted_at IS NOT NULL \
+                              OR (e.research_objected_at IS NOT NULL \
+                                  AND e.research_objection_ground IS NULL))) AS marked \
+                 FROM event_outbox o \
+                 WHERE o.seq > $1 AND (o.reader IS NULL OR o.reader = $3) \
                  ORDER BY o.seq LIMIT $2) f ON true \
              ORDER BY f.seq"
         }
         OutboxDomain::Party => {
-            "SELECT h.pruned_through, f.seq, f.envelope, f.ehr_id, f.contribution_id \
+            "SELECT h.pruned_through, f.seq, f.envelope, f.ehr_id, f.contribution_id, \
+                 false AS marked, false AS withheld \
              FROM event_outbox_horizon h LEFT JOIN LATERAL ( \
                  SELECT o.seq, o.envelope, o.ehr_id, o.contribution_id FROM event_outbox o \
                  WHERE o.seq > $1 ORDER BY o.seq LIMIT $2) f ON true \
@@ -267,14 +276,27 @@ const fn feed_sql(domain: OutboxDomain) -> &'static str {
 }
 
 /// One row of [`feed_sql`]: the highest pruned `seq`, then the stored outbox
-/// row, all `None` when no row follows the position.
+/// row and whether its EHR is marked, all `None` when no row follows the
+/// position, and whether the reader has withheld events.
 type FeedRow = (
     i64,
     Option<i64>,
     Option<Json<Map<String, Value>>>,
     Option<uuid::Uuid>,
     Option<uuid::Uuid>,
+    Option<bool>,
+    bool,
 );
+
+/// The rows one [`read`] found, not yet judged.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Page {
+    /// The rows in `seq` order.
+    pub events: Vec<FeedEvent>,
+    /// Whether the outbox holds events the reader was not served before
+    /// ([`withheld`]).
+    pub withheld: bool,
+}
 
 /// What a read of the feed answers: the events in `seq` order, or the horizon
 /// when the prune removed a row after the position it reads from.
@@ -328,9 +350,9 @@ async fn horizon_on(conn: &mut PgConnection) -> Result<Horizon, sqlx::Error> {
 /// `seq` order; `None` when the reader is unknown or inactive, and the
 /// horizon when the prune removed a row after that position.
 ///
-/// The rows are not yet judged by the access evaluator: the feed serves them
-/// through [`FerroEhrService::outbox_events`], which leaves out what a
-/// directive denies.
+/// The rows are not yet judged: the feed serves them through
+/// [`FerroEhrService::outbox_events`], which leaves out what a legal mark or a
+/// directive withholds.
 ///
 /// # Errors
 ///
@@ -342,7 +364,7 @@ pub async fn read(
     reader: &str,
     after: After,
     limit: i64,
-) -> Result<Option<Events>, OutboxError> {
+) -> Result<Option<Result<Page, Horizon>>, OutboxError> {
     let mut conn = acquire(pool).await?;
     let mut tx = conn.begin().await?;
     sqlx::query(EXCLUSIVE_LOCK).execute(&mut *tx).await?;
@@ -354,11 +376,13 @@ pub async fn read(
         After::Cursor => cursor,
         After::Seq(seq) => seq,
     };
-    let rows: Vec<FeedRow> = sqlx::query_as(feed_sql(domain))
-        .bind(from)
-        .bind(limit)
-        .fetch_all(&mut *tx)
-        .await?;
+    let statement = sqlx::query_as(feed_sql(domain)).bind(from).bind(limit);
+    let rows: Vec<FeedRow> = match domain {
+        OutboxDomain::Clinical => statement.bind(reader),
+        OutboxDomain::Party => statement,
+    }
+    .fetch_all(&mut *tx)
+    .await?;
     if rows.first().is_some_and(|(pruned, ..)| from < *pruned) {
         let horizon = horizon_on(&mut tx).await?;
         tx.rollback().await?;
@@ -366,19 +390,21 @@ pub async fn read(
     }
     // NOTE: our own design (#5762), the outbox delivery, which runs outside any request.
     tx.commit().await?;
+    let withheld = rows.first().is_some_and(|(.., withheld)| *withheld);
     let events = rows
         .into_iter()
-        .filter_map(|(_, seq, envelope, ehr_id, contribution_id)| {
+        .filter_map(|(_, seq, envelope, ehr_id, contribution_id, marked, _)| {
             let Json(envelope) = envelope?;
             Some(FeedEvent {
                 seq: seq?,
                 envelope,
                 ehr_id: ehr_id.map(EhrId),
                 contribution_id,
+                marked: marked.unwrap_or_default(),
             })
         })
         .collect();
-    Ok(Some(Ok(events)))
+    Ok(Some(Ok(Page { events, withheld })))
 }
 
 /// The answer to an acknowledgement.
@@ -653,12 +679,17 @@ impl FerroEhrService {
     }
 
     /// Up to `limit` events of `domain`'s outbox from where `after` says, in
-    /// `seq` order, leaving out every clinical event the access evaluator
+    /// `seq` order, leaving out every clinical event of an EHR that carries a
+    /// legal mark, and every one the access evaluator
     /// would not let the running request's caller read: a directive that
     /// binds it and denies the data, the access policy it does not meet, or
     /// the default of an EHR with no settings. Each event is judged on the
     /// objects its contribution wrote; an erasure is served to every reader.
-    /// Outside a request nothing is left out. A read moves no cursor.
+    /// Outside a request the marks alone withhold. A read moves no cursor.
+    ///
+    /// What is left out is recorded for the reader. A read from the cursor
+    /// that reaches the tail writes again, for this reader, what it was not
+    /// served before and may read now, and goes on to serve it.
     ///
     /// The rows left out do not shorten the page: the read goes on past them
     /// until it holds `limit` events or reaches the tail. It answers the
@@ -681,6 +712,7 @@ impl FerroEhrService {
         self.granted_reader(domain, reader, false).await?;
         let pool = self.outbox_pool(domain);
         let wanted = usize::try_from(limit).unwrap_or(0);
+        let mut judge_again = after == After::Cursor;
         let mut served = Vec::new();
         let mut after = after;
         let mut again = true;
@@ -693,7 +725,10 @@ impl FerroEhrService {
                 self.granted_reader(domain, reader, true).await?;
                 continue;
             };
-            let page = match page {
+            let Page {
+                events: page,
+                withheld,
+            } = match page {
                 Ok(page) => page,
                 Err(horizon) => return Ok(Err(horizon)),
             };
@@ -702,11 +737,19 @@ impl FerroEhrService {
                 after = After::Seq(last.seq);
             }
             served.extend(match domain {
-                OutboxDomain::Clinical => self.publishable(page).await?,
+                OutboxDomain::Clinical => self.served_of(reader, page).await?,
                 OutboxDomain::Party => page,
             });
-            if !full || served.len() >= wanted {
+            if served.len() >= wanted {
                 break;
+            }
+            if !full {
+                let more = withheld
+                    && std::mem::take(&mut judge_again)
+                    && self.write_withheld_again(reader).await?;
+                if !more {
+                    break;
+                }
             }
         }
         served.truncate(wanted);

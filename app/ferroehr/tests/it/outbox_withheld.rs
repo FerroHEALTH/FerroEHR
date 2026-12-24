@@ -1,0 +1,175 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A feed reader that keeps acknowledging learns of every version it was not
+//! served, once it may read it, against a real `PostgreSQL` 18 (#8334).
+//!
+//! The reader acknowledges past an event a legal mark or a directive
+//! withheld. While the mark or the denial stands the feed says nothing of it,
+//! and afterwards the event arrives once, for that reader alone. No openEHR
+//! spec governs eventing: our own design/extension.
+
+use std::time::Duration;
+
+use ferroehr::extensions::outbox::{OutboxDomain, prune};
+use ferroehr::ids::EhrId;
+use ferroehr::service::FerroEhrService;
+use openehr_rm::draft::access_control::terminology::{AccessDefault, CallerKind};
+use serde_json::Value;
+
+use crate::fixtures::{composition_by, uv};
+use crate::outbox_access::{
+    READER, Reader, commit_settings, contribution_of, deny, granted_feed, object_scope, served,
+    settings,
+};
+
+/// Commits a composition named `name` in `ehr` and returns its contribution.
+async fn committed(
+    svc: &FerroEhrService,
+    pool: &sqlx::PgPool,
+    ehr: EhrId,
+    name: &str,
+) -> (uuid::Uuid, Value) {
+    let made = svc
+        .create_composition(ehr, uv(&composition_by(name, "a clinician"), "249", None))
+        .await
+        .expect("the composition commits");
+    (made.vo_id.0, contribution_of(pool, made.vo_id.0).await)
+}
+
+/// Reads everything there is for `reader`, acknowledges the highest `seq` of
+/// the outbox as a reader that keeps up does, and returns the contributions
+/// it was served.
+async fn read_and_acknowledge(
+    svc: &FerroEhrService,
+    pool: &sqlx::PgPool,
+    reader: &Reader,
+) -> Vec<Value> {
+    let events = served(svc, reader, 100).await;
+    let tail: i64 = sqlx::query_scalar("SELECT max(seq) FROM clinical.event_outbox")
+        .fetch_one(pool)
+        .await
+        .expect("the tail");
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, tail)
+        .await
+        .expect("acknowledge the tail");
+    events
+        .into_iter()
+        .map(|(_, contribution)| contribution)
+        .collect()
+}
+
+/// A commit under a research objection reaches the reader when the objection
+/// is withdrawn, although the reader acknowledged past it and the retention
+/// has emptied the outbox; until then the feed says nothing of it.
+#[tokio::test]
+async fn a_commit_under_a_mark_arrives_once_the_mark_is_lifted() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let marked = crate::fixtures::create_ehr(&svc).await;
+    let other = crate::fixtures::create_ehr(&svc).await;
+    assert_eq!(read_and_acknowledge(&svc, &pool, &system).await.len(), 2);
+
+    svc.set_research_objection(marked, true, None)
+        .await
+        .expect("the objection is recorded");
+    let (_, unseen) = committed(&svc, &pool, marked, "under the objection").await;
+    let (_, seen) = committed(&svc, &pool, other, "beside it").await;
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        [seen],
+        "only the other EHR's event is served"
+    );
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        Vec::<Value>::new(),
+        "the feed says nothing while the objection stands"
+    );
+    prune(&pool, Duration::ZERO).await.expect("prune");
+
+    svc.set_research_objection(marked, false, None)
+        .await
+        .expect("the objection is withdrawn");
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        [unseen],
+        "the reader learns of the version it was not served"
+    );
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        Vec::<Value>::new(),
+        "and once"
+    );
+}
+
+/// An event a directive denied arrives once the settings no longer deny it,
+/// while the event of a composition that is still denied stays out.
+#[tokio::test]
+async fn an_event_a_directive_denied_arrives_once_it_is_admitted() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let (first, first_event) = committed(&svc, &pool, ehr, "first").await;
+    let (second, second_event) = committed(&svc, &pool, ehr, "second").await;
+    let denied = |vo_id| deny("restriction", &object_scope(vo_id));
+    commit_settings(&svc, ehr, settings(&[denied(first), denied(second)])).await;
+
+    let before = read_and_acknowledge(&svc, &pool, &system).await;
+    assert!(
+        !before.contains(&first_event) && !before.contains(&second_event),
+        "both are withheld: {before:?}"
+    );
+
+    commit_settings(&svc, ehr, settings(&[denied(second)])).await;
+    let after = read_and_acknowledge(&svc, &pool, &system).await;
+    assert!(
+        after.contains(&first_event),
+        "the admitted one arrives: {after:?}"
+    );
+    assert!(
+        !after.contains(&second_event),
+        "the denied one still does not: {after:?}"
+    );
+}
+
+/// An event left out that the reader did not acknowledge past is served in its
+/// place and not a second time, and the erasure of an EHR leaves nothing of
+/// what was withheld.
+#[tokio::test]
+async fn an_event_is_not_written_twice_and_an_erasure_leaves_none() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let open = Reader::new(CallerKind::System, None);
+    let closed = || Reader::new(CallerKind::System, None).under(AccessDefault::Restricted);
+    let withheld = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM clinical.event_outbox_withheld")
+            .fetch_one(&pool)
+            .await
+            .expect("the withheld events")
+    };
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    assert!(served(&svc, &closed(), 100).await.is_empty());
+    assert_eq!(withheld().await, 1, "the creation is recorded as left out");
+    assert_eq!(served(&svc, &open, 100).await.len(), 1);
+    assert_eq!(withheld().await, 0, "a served event is withheld no longer");
+
+    let (_, event) = committed(&svc, &pool, ehr, "note").await;
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &closed()).await,
+        Vec::<Value>::new()
+    );
+    assert_eq!(withheld().await, 2);
+    svc.admin_ehr_delete(ehr).await.expect("the EHR is deleted");
+    assert_eq!(withheld().await, 0, "the erasure removes them");
+    let told = served(&svc, &open, 100).await;
+    assert!(
+        told.iter().all(|(_, contribution)| *contribution != event),
+        "no event of the erased EHR arrives: {told:?}"
+    );
+    assert_eq!(told.len(), 1, "the tombstone alone does");
+}

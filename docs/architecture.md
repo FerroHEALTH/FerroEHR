@@ -310,7 +310,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   definition stores `template_ref`, `template_store`, `archetype_store`,
   `adl2_artefact` and `stored_query`; the change-event `event_outbox` with its
   `event_outbox_reader` cursors, which the readers the `read_change_feed`
-  grants name move over the outbox feed (`extensions::outbox`); and
+  grants name move over the outbox feed (`extensions::outbox`), and
+  `event_outbox_withheld`, what a legal mark or a denial kept from a reader; and
   `blob_ref`, which records that a version references an externalized
   multimedia blob so collection is an index probe rather than a scan of `node`.
   Each replica holds the addresses `template_ref` registers in memory
