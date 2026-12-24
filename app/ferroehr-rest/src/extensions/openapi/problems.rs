@@ -28,6 +28,7 @@ pub(super) fn declare_problems(
                 .schema_from::<crate::overview::problem::ProblemDocument>()
                 .schema_from::<crate::overview::problem::Violation>()
                 .schema_from::<crate::overview::problem::Position>()
+                .schema_from::<crate::overview::problem::ArchiveFault>()
                 .build()
                 .schemas,
         );

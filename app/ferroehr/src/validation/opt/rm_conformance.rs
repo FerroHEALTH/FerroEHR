@@ -23,65 +23,37 @@
 //!   cardinality (`master04.5` line 159, restating cADL VCOC
 //!   `ADL1.4/master05-cadl.adoc` line 324).
 
-use std::collections::BTreeSet;
-use std::sync::LazyLock;
-
 use openehr_its::opt14::types::{CAttribute, CObject, Cardinality, Intervalofinteger};
 use openehr_rm::v1_2::model;
 
 use super::interval::{iv_lower, iv_upper};
 use super::{NodeView, RuleViolation};
 
-/// LOCATABLE meta attributes tolerated on any RM class (see the NOTE in
-/// [`check_attribute`]: the constraint binds to a serialized meta field the
-/// canonical form of a PATHABLE-only node still carries) — the class's OWN
-/// attribute set, read from the BMM-generated static
-/// RM model, never a hand-kept list: a LOCATABLE attribute added or renamed by
-/// a spec-pin bump follows automatically. PATHABLE's inherited members
-/// (`parent`, which the flattened model also reports) are excluded, since the
-/// tolerance exists precisely for classes the RM derives from PATHABLE alone.
-static LOCATABLE_META_ATTRS: LazyLock<BTreeSet<&str>> = LazyLock::new(|| {
-    let pathable: BTreeSet<&'static str> = model::attributes("PATHABLE").map(|a| a.name).collect();
-    model::attributes("LOCATABLE")
-        .map(|a| a.name)
-        .filter(|name| !pathable.contains(name))
-        .collect()
-});
-
-/// The `(class, attribute)` pairs tolerated in OPT 1.4 templates that the
-/// generated RM model cannot answer, which the AOM2 VCARM rule would
-/// otherwise refuse wholesale.
-///
-/// - `EVENT.offset` and its subtypes, and `DV_PROPORTION.is_integral`: RM
-///   1.2.0 §Functions members, not attributes
-///   (`UML/classes/org.openehr.rm.data_structures.event.adoc`,
-///   `UML/classes/org.openehr.rm.data_types.dv_proportion.adoc`).
-/// - `ITEM_TABLE.rotated`: declared by no RM class of this pin
-///   (`UML/classes/org.openehr.rm.data_structures.item_table.adoc`).
-///
-/// An attribute the RM spells in British orthography is matched by
-/// [`is_us_orthography_of_rm_attribute`].
-const LEGACY_RM_ATTRS: &[(&str, &str)] = &[
+/// The computed attributes of the RM a template may constrain: VCARM asks for "an
+/// attribute (stored or computed)", and the generated model holds the stored ones.
+/// Each is a function of its class
+/// (`UML/classes/org.openehr.rm.data_structures.event.adoc` and
+/// `org.openehr.rm.data_types.dv_proportion.adoc` §Functions).
+const COMPUTED: &[(&str, &str)] = &[
     ("EVENT", "offset"),
     ("POINT_EVENT", "offset"),
     ("INTERVAL_EVENT", "offset"),
     ("DV_PROPORTION", "is_integral"),
-    ("ITEM_TABLE", "rotated"),
 ];
 
-/// `true` when `attr_name` is the US orthography of an attribute `parent_rm`
-/// really declares — `ELEMENT.null_flavor` for the RM's `null_flavour`
-/// (`UML/classes/org.openehr.rm.data_structures.element.adoc` §Attributes),
-/// the spelling archetype tooling emits.
+/// The attributes no RM class has and templates published by openEHR constrain all
+/// the same.
 ///
-/// Derived from the BMM-generated static RM model rather than hand-listed, so
-/// the tolerance is exactly as wide as the model: if a pin bump renames or
-/// removes the British-spelled attribute, the US spelling stops being tolerated
-/// with it, and a new `-our` attribute is covered without an edit here.
-fn is_us_orthography_of_rm_attribute(parent_rm: &str, attr_name: &str) -> bool {
-    attr_name
-        .strip_suffix("or")
-        .is_some_and(|stem| model::attribute(parent_rm, &format!("{stem}our")).is_some())
+/// NOTE: #8257, the CKM exports `ISM_TRANSITION.name` and the CNF valid templates hold
+/// `ITEM_TABLE.rotated`; both are accepted until openEHR settles it, and no other is.
+const PUBLISHED: &[(&str, &str)] = &[("ISM_TRANSITION", "name"), ("ITEM_TABLE", "rotated")];
+
+/// Whether a template may constrain `attr_name` on `parent_rm` though the generated
+/// model holds no such attribute.
+pub(super) fn declared_beside_the_model(parent_rm: &str, attr_name: &str) -> bool {
+    [COMPUTED, PUBLISHED]
+        .into_iter()
+        .any(|table| table.contains(&(parent_rm, attr_name)))
 }
 
 // ─── VCORM (object constraint type existence) ───────────────────────────────────
@@ -127,17 +99,7 @@ pub(super) fn check_attribute(
         return Ok(());
     }
     match model::attribute(parent_rm, attr_name) {
-        // The shape is OBSERVED in archie/openEHR-SDK-generated OPTs, which
-        // model every constrainable node as Locatable — prior art, not authority.
-        // NOTE: a LOCATABLE meta attribute constrained on a PATHABLE-only class
-        // (e.g. ISM_TRANSITION) binds to a field that node's canonical
-        // serialization carries, so it has a referent and is not a VCARM breach.
-        None if LOCATABLE_META_ATTRS.contains(attr_name)
-            || is_us_orthography_of_rm_attribute(parent_rm, attr_name)
-            || LEGACY_RM_ATTRS.contains(&(parent_rm, attr_name)) =>
-        {
-            Ok(())
-        }
+        None if declared_beside_the_model(parent_rm, attr_name) => Ok(()),
         None => Err(RuleViolation::new(
             // VCARM: attribute name reference model validity (AOM2 line 126).
             "VCARM",
@@ -301,49 +263,37 @@ pub(super) fn check_cardinality_occurrences(
 mod tests {
     use super::*;
 
-    /// The VCARM tolerance set, unchanged by the derivation: the LOCATABLE meta
-    /// attributes and the US orthography come from the generated RM model, the
-    /// five function/removed spellings from the adjudicated table, and nothing
-    /// else is tolerated.
+    /// What a template may constrain beside the model is these six, and none of them
+    /// is in the model after all.
     #[test]
-    fn vcarm_tolerance_set_is_exactly_the_adjudicated_one() {
-        // Derived from the model: the US spelling of an attribute the RM class
-        // really declares (`ELEMENT.null_flavour`).
-        assert!(is_us_orthography_of_rm_attribute("ELEMENT", "null_flavor"));
-        assert!(model::attribute("ELEMENT", "null_flavour").is_some());
-        // …and only where the British-spelled attribute actually exists.
-        assert!(!is_us_orthography_of_rm_attribute("CLUSTER", "null_flavor"));
-        assert!(!is_us_orthography_of_rm_attribute("ELEMENT", "colour"));
-
-        // Derived from the model: LOCATABLE's own attributes, not PATHABLE's.
-        assert!(LOCATABLE_META_ATTRS.contains("archetype_node_id"));
-        assert!(LOCATABLE_META_ATTRS.contains("name"));
-        assert!(
-            !LOCATABLE_META_ATTRS.contains("parent"),
-            "PATHABLE's inherited member is excluded — the tolerance exists for \
-             PATHABLE-only classes"
-        );
-
-        // Adjudicated: the RM declares these as FUNCTIONS (or not at all), so
-        // the attribute model cannot answer for them.
-        for (class, attr) in LEGACY_RM_ATTRS {
-            assert!(
-                model::attribute(class, attr).is_none(),
-                "{class}.{attr} is in the model after all — derive it instead of \
-                 listing it"
-            );
-        }
+    fn six_attributes_stand_beside_the_model() {
         assert_eq!(
-            LEGACY_RM_ATTRS,
+            COMPUTED,
             [
                 ("EVENT", "offset"),
                 ("POINT_EVENT", "offset"),
                 ("INTERVAL_EVENT", "offset"),
                 ("DV_PROPORTION", "is_integral"),
-                ("ITEM_TABLE", "rotated"),
-            ],
-            "the hand-listed set only shrinks: an entry the generated model can \
-             answer must be derived, never listed"
+            ]
         );
+        assert_eq!(
+            PUBLISHED,
+            [("ISM_TRANSITION", "name"), ("ITEM_TABLE", "rotated")]
+        );
+        for (class, attribute) in COMPUTED.iter().chain(PUBLISHED) {
+            assert!(model::class(class).is_some(), "{class}");
+            assert!(
+                model::attribute(class, attribute).is_none(),
+                "{class}.{attribute}"
+            );
+        }
+        // Another spelling of an RM attribute, and an attribute of LOCATABLE on a
+        // class that is none, are no attributes of the class.
+        assert!(!declared_beside_the_model("ELEMENT", "null_flavor"));
+        assert!(!declared_beside_the_model(
+            "ISM_TRANSITION",
+            "archetype_node_id"
+        ));
+        assert!(!declared_beside_the_model("EVENT_CONTEXT", "name"));
     }
 }

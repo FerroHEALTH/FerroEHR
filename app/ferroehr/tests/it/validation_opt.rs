@@ -6,12 +6,14 @@
 use std::path::{Path, PathBuf};
 
 use openehr_base::prelude::{CodePhrase, TerminologyId};
+use openehr_base::validate::InvariantViolation;
 use openehr_its::opt14;
 use openehr_its::opt14::types::{
     ArchetypeTerm, CAttribute, CObject, Codedefinitionset, ConstraintBindingItem,
     Constraintbindingset, FlatArchetypeOntology, Intervalofinteger, OperationalTemplate,
     TermBindingItem, Termbindingset,
 };
+use serde_json::Value;
 
 use ferroehr::error::ServiceError;
 use ferroehr::validation::validate_opt_artefact;
@@ -48,6 +50,15 @@ fn expect_code(opt: &OperationalTemplate, code: &str) {
     );
 }
 
+/// The violations of `opt`, none for a valid one.
+fn violations_of(opt: &OperationalTemplate) -> Vec<InvariantViolation> {
+    match validate_opt_artefact(opt) {
+        Ok(()) => Vec::new(),
+        Err(ServiceError::ValidationFailed(violations)) => violations,
+        Err(other) => panic!("a violation, got {other:?}"),
+    }
+}
+
 /// Replace the first `from` occurring *after* `marker` with `to`.
 fn mutate_after(xml: &str, marker: &str, from: &str, to: &str) -> String {
     let idx = xml
@@ -77,9 +88,50 @@ fn valid_minimal_passes() {
     validate_opt_artefact(&opt).expect("the vendored minimal OPT is valid");
 }
 
+/// The templates of the corpus the rules refuse, each with the rule and what its
+/// refusal names. None is published by openEHR: four spell `ELEMENT.null_flavour` as
+/// the RM does not, and three bind terms of codes they do not define.
+const REFUSED: [(&str, &str, &str); 7] = [
+    (
+        "knowledge/RIPPLE-Conformance Test.opt",
+        "VCARM",
+        "null_flavor",
+    ),
+    (
+        "knowledge/RIPPLE-ConformanceTest.opt",
+        "VCARM",
+        "null_flavor",
+    ),
+    (
+        "knowledge/operational_templates/RIPPLE-ConformanceTest.opt",
+        "VCARM",
+        "null_flavor",
+    ),
+    (
+        "knowledge/opt/RIPPLE-Conformance Test.opt",
+        "VCARM",
+        "null_flavor",
+    ),
+    (
+        "knowledge/operational_templates/COLNEC Patient Blood Pressure.v1.opt",
+        "VTTBK",
+        "at0.23",
+    ),
+    (
+        "knowledge/operational_templates/patient_blood_pressure.v1.opt",
+        "VTTBK",
+        "at0.23",
+    ),
+    (
+        "knowledge/opt/COLNEC Patient Blood Pressure.v1.opt",
+        "VTTBK",
+        "at0.23",
+    ),
+];
+
 /// Every vendored valid OPT under this crate's own resources must parse and
 /// must still upload — the ingestion checks may never mis-reject a legitimate
-/// template.
+/// template. The [`REFUSED`] are refused by their rule and by no other.
 #[test]
 fn corpus_all_valid_opts_pass() {
     // The service knowledge corpus is the upload-surface oracle. (The
@@ -130,8 +182,19 @@ fn corpus_all_valid_opts_pass() {
                 continue;
             }
         };
-        if let Err(e) = validate_opt_artefact(&opt) {
-            failures.push(format!("{}: {e}", path.display()));
+        let refused = REFUSED
+            .iter()
+            .find(|(file, ..)| path.ends_with(file))
+            .map(|(_, code, names)| (*code, *names));
+        match (violations_of(&opt), refused) {
+            (found, None) if found.is_empty() => {}
+            (found, Some((code, names)))
+                if !found.is_empty()
+                    && found.iter().all(|v| v.path == code)
+                    && found.iter().any(|v| v.message.contains(names)) => {}
+            (found, refused) => {
+                failures.push(format!("{}: {found:?}, not {refused:?}", path.display()));
+            }
         }
     }
     assert!(
@@ -359,6 +422,107 @@ fn vttbk_undefined_term_binding_key() {
         }],
     });
     expect_code(&opt, "VTTBK");
+}
+
+/// The minimal template with a term binding to SNOMED CT for each of `keys`.
+fn binding(keys: &[&str]) -> OperationalTemplate {
+    let mut opt = parse(&minimal_xml());
+    opt.definition.term_bindings.push(Termbindingset {
+        terminology: "SNOMED-CT".to_owned(),
+        items: keys
+            .iter()
+            .map(|key| TermBindingItem {
+                code: (*key).to_owned(),
+                value: code_phrase("SNOMED-CT", "1234"),
+            })
+            .collect(),
+    });
+    opt
+}
+
+/// Every wrong key of a term binding is reported, a specialised code like any other,
+/// with the terminology it is bound to.
+#[test]
+fn vttbk_names_each_wrong_key_and_its_binding() {
+    let found = violations_of(&binding(&[
+        "at0.7777",
+        "/content/no_such_attribute",
+        "at8888",
+    ]));
+    assert_eq!(found.len(), 3, "{found:?}");
+    for key in ["at0.7777", "/content/no_such_attribute", "at8888"] {
+        assert!(
+            found.iter().any(|v| v.path == "VTTBK"
+                && v.message.contains(&format!("'{key}'"))
+                && v.message.contains("'SNOMED-CT'")),
+            "{key}: {found:?}"
+        );
+    }
+}
+
+/// A path is a valid key when it names a node of the template, by an attribute the
+/// template leaves open too: `COMPOSITION.context` holds what the RM admits there.
+#[test]
+fn vttbk_accepts_the_paths_the_template_has() {
+    let found = violations_of(&binding(&["/category", "/context/start_time"]));
+    assert_eq!(found, Vec::<InvariantViolation>::new());
+    let found = violations_of(&binding(&["/category[at7777]/defining_code"]));
+    assert_eq!(found.len(), 1, "{found:?}");
+}
+
+/// A violation in the tree names the path of its node, so an author finds it.
+#[test]
+fn a_violation_names_the_path_of_its_node() {
+    let xml = minimal_xml().replace(
+        "<rm_attribute_name>category</rm_attribute_name>",
+        "<rm_attribute_name>bogus_attr</rm_attribute_name>",
+    );
+    let found = violations_of(&parse(&xml));
+    assert!(
+        found
+            .iter()
+            .any(|v| v.path == "VCARM" && v.message.starts_with("/bogus_attr: ")),
+        "{found:?}"
+    );
+}
+
+/// Every template the sandbox is seeded with passes: the International Patient
+/// Summary among them, which constrains `ISM_TRANSITION.name` as the CKM exports
+/// it.
+#[test]
+fn every_seeded_template_passes() {
+    let root = PathBuf::from(manifest()).join("../..");
+    let seed = std::fs::read_to_string(root.join("scripts/sandbox/seed/manifest.json"))
+        .expect("the seed manifest");
+    let seed: Value = serde_json::from_str(&seed).expect("the manifest is JSON");
+    let files: Vec<PathBuf> = seed["adl14_templates"]
+        .as_array()
+        .expect("the ADL 1.4 templates")
+        .iter()
+        .map(|entry| {
+            entry["file"].as_str().map_or_else(
+                || {
+                    let slug = entry["slug"].as_str().expect("a slug");
+                    root.join(format!("corpus/templates/ckm/{slug}.opt"))
+                },
+                |file| root.join(file),
+            )
+        })
+        .collect();
+    assert!(files.len() > 20, "the whole seed: {files:?}");
+    for file in files {
+        let xml = std::fs::read_to_string(&file)
+            .unwrap_or_else(|e| panic!("read {}: {e}", file.display()));
+        // Read as an upload is, which refuses what a type cannot hold.
+        let _sender = openehr_base::omission::from_sender();
+        let found = violations_of(&parse(&xml));
+        assert_eq!(
+            found,
+            Vec::<InvariantViolation>::new(),
+            "{}",
+            file.display()
+        );
+    }
 }
 
 #[test]

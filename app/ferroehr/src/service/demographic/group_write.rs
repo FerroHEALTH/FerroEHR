@@ -104,18 +104,15 @@ impl FerroEhrService {
             .group_body(mapping, writer, Some(&group.body), &state)
             .await?;
         if body != group.body {
-            let lifecycle = match self
-                .party_change_fit(
-                    &body,
-                    mapping.template,
-                    Held::new(&group.body, &group.row.lifecycle_state),
-                )
-                .await?
-            {
+            let held = Held::new(&group.body, &group.row.lifecycle_state);
+            let lifecycle = match self.party_change_fit(&body, mapping.template, held).await? {
                 TemplateFit::Complete => state::COMPLETE,
                 TemplateFit::Incomplete(_) => state::INCOMPLETE,
             };
-            let body = decoded(Kind::Group, body, lifecycle == state::INCOMPLETE)?;
+            let incomplete = lifecycle == state::INCOMPLETE;
+            let body = decoded(Kind::Group, body, incomplete)?;
+            self.demographic_change_check(Kind::Group, (id, &body), held, incomplete)
+                .await?;
             changes.push(Change::modify(
                 id,
                 Kind::Group,
