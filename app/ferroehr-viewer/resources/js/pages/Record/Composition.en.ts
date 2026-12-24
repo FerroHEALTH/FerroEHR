@@ -17,6 +17,8 @@ export const composition = {
     deleted: 'This version records the deletion of the composition, so it holds no content.',
     empty: 'This entry records no value.',
     unnamed: 'Unnamed',
+    unnamedSection: 'Section without a name',
+    emptySection: 'This section holds no entry.',
     edit: 'Edit as a new version',
 };
 

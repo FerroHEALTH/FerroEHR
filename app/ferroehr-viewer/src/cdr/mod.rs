@@ -33,6 +33,7 @@ pub mod contributions;
 pub mod dashboard;
 pub mod directory;
 pub mod ehrs;
+pub mod filed;
 pub mod give;
 pub mod grants;
 pub mod identity;

@@ -97,6 +97,8 @@ const shell: ShellWords = {
         } as Record<string, string>,
     },
     record: {
+        section: 'In “{section}”',
+        sectionUnread: 'De sectie kon niet worden gelezen',
         views: 'Weergaven van dit dossier',
         nameless: 'Naam hier niet bekend',
         noPerson:

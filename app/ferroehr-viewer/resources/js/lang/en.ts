@@ -97,6 +97,8 @@ const shell = {
     },
     record: {
         views: 'Views of this record',
+        section: 'In “{section}”',
+        sectionUnread: 'Its section could not be read',
         nameless: 'Name not known here',
         noPerson: 'This CDR shows no personal details of the subject the record names, so check the subject id.',
         noSubject: 'The status of this record names no subject.',

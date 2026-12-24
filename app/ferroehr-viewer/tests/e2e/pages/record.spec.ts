@@ -11,7 +11,7 @@ test('the summary of a record', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Jordan Sample' })).toBeVisible();
     await expect(page.getByText('Community-acquired pneumonia')).toBeVisible();
     await expect(page.getByText('Amoxicillin 500 mg')).toBeVisible();
-    await expect(page.getByText('3 active, 5 resolved')).toBeVisible();
+    await expect(page.getByText('3 open, 1 in the history, 5 ended')).toBeVisible();
     await expect(page.getByText(/^5 active/)).toBeVisible();
     await expect(page.getByText('NEWS2 score 5', { exact: false })).toBeVisible();
     await expect(page.getByText('38.6', { exact: true })).toBeVisible();
@@ -24,13 +24,19 @@ test('the summary of a record', async ({ page }) => {
 
 test('the problems of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
-    await page.getByRole('link', { name: 'All 8 problems of this record' }).click();
+    await page.getByRole('link', { name: 'All 9 problems of this record' }).click();
     await expect(page.getByRole('link', { name: 'Essential hypertension' })).toBeVisible();
+    await expect(page.getByText('In “Current & Past Medical History”')).toBeVisible();
+    await expect(page.getByText('Pulmonary tuberculosis')).toBeHidden();
     await expect(page.getByText('Appendicitis')).toBeHidden();
     await capture(page, 'record-problems');
-    await page.getByRole('tab', { name: /Resolved/ }).click();
+    await page.getByRole('tab', { name: /In the history/ }).click();
+    await expect(page.getByRole('link', { name: 'Pulmonary tuberculosis' })).toBeVisible();
+    await expect(page.getByText('In the history, no end date recorded.')).toBeVisible();
+    await capture(page, 'record-problems-history');
+    await page.getByRole('tab', { name: /Ended/ }).click();
     await expect(page.getByRole('link', { name: 'Appendicitis' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /Resolved/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: /Ended/ })).toHaveAttribute('aria-selected', 'true');
     await capture(page, 'record-problems-resolved');
 });
 

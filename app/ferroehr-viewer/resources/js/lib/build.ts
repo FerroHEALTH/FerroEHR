@@ -70,9 +70,14 @@ export function needsUnit(point: BuildPoint): boolean {
     return point.rmType === 'DV_QUANTITY' && point.units.length !== 1;
 }
 
-/** The comparisons a condition on `point` makes: codes have no order. */
+/** Whether `point` holds yes or no. */
+export function isYesNo(point: BuildPoint | undefined): boolean {
+    return point?.rmType === 'DV_BOOLEAN';
+}
+
+/** The comparisons a condition on `point` makes: codes, and yes and no, have no order. */
 export function operatorsOf(point: BuildPoint | undefined): readonly Operator[] {
-    return point && point.choices.length > 0 ? ['=', '!='] : OPERATORS;
+    return point && (point.choices.length > 0 || isYesNo(point)) ? ['=', '!='] : OPERATORS;
 }
 
 /** A condition on `point` before it is filled in. */
@@ -93,6 +98,7 @@ function isNumeric(point: BuildPoint): boolean {
 /** What a condition on `point` still lacks before it can be asked, or null. */
 export function lacks(condition: Condition, point: BuildPoint | undefined): 'value' | 'number' | 'unit' | null {
     if (!point || condition.value.trim() === '') return 'value';
+    if (isYesNo(point) && !['true', 'false'].includes(condition.value)) return 'value';
     if (isNumeric(point) && !/^-?\d+(\.\d+)?$/.test(condition.value.trim())) return 'number';
     return needsUnit(point) && condition.unit.trim() === '' ? 'unit' : null;
 }
@@ -214,11 +220,18 @@ export function compose(built: Built, spec: Spec): Composed {
     const parameters: Record<string, string> = { template: built.id };
     let count = 0;
     const clause = ({ condition, point }: Asked) => {
+        const value = `${from(point)}/${point.path}`;
+        const elsewhere = point.root.key !== '' && !isContained(point.root.key);
+        const whose = elsewhere && spec.shape !== 'points' && !spec.everyone ? [ofThePatient(from(point))] : [];
+        // NOTE: AQL 1.1.0 `primitive`: a boolean is written `true` or `false`; a parameter's field would send text.
+        if (isYesNo(point)) {
+            const tests = [`${value}/${point.compared} ${condition.op} ${condition.value}`, ...whose];
+            return tests.length > 1 ? `(${tests.join(' AND ')})` : (tests[0] ?? '');
+        }
         count += 1;
         const name = `v${String(count)}`;
         const asked = condition.value.trim();
         parameters[name] = isNumeric(point) ? asked : asText(asked);
-        const value = `${from(point)}/${point.path}`;
         // NOTE: RM 1.2.0 DV_CODED_TEXT.defining_code: the text of a code is in the language of the record, so a
         // point whose codes are known is compared by its code.
         const compared = point.choices.length > 0 ? 'defining_code/code_string' : point.compared;
@@ -227,8 +240,7 @@ export function compose(built: Built, spec: Spec): Composed {
             parameters[`${name}_unit`] = condition.unit.trim();
             tests.push(`${value}/units = $${name}_unit`);
         }
-        const elsewhere = point.root.key !== '' && !isContained(point.root.key);
-        if (elsewhere && spec.shape !== 'points' && !spec.everyone) tests.push(ofThePatient(from(point)));
+        tests.push(...whose);
         return tests.length > 1 ? `(${tests.join(' AND ')})` : (tests[0] ?? '');
     };
     const joined = (parts: string[], all: boolean) =>

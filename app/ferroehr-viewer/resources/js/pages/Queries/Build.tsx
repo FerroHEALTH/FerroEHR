@@ -46,6 +46,7 @@ import {
     compose,
     handedOver,
     handOver,
+    isYesNo,
     lacks,
     needsUnit,
     operatorsOf,
@@ -156,9 +157,16 @@ function ConditionRow({
     onRemove: () => void;
 }>) {
     const t = useViewerMessages().build;
+    const { yes, no } = useViewerMessages().values;
     const point = points.find((candidate) => candidate.key === condition.key);
     const units = point?.rmType === 'DV_QUANTITY' ? point.units : [];
     const missing = lacks(condition, point);
+    const choices = isYesNo(point)
+        ? [
+              { code: 'true', label: yes },
+              { code: 'false', label: no },
+          ]
+        : (point?.choices ?? []);
     return (
         <div className="flex flex-wrap items-center gap-2">
             <div className="w-full min-w-0">
@@ -185,9 +193,9 @@ function ConditionRow({
                     ))}
                 </SelectContent>
             </Select>
-            {point && point.choices.length > 0 ? (
+            {choices.length > 0 ? (
                 <Select
-                    items={point.choices.map(({ code, label }) => ({ value: code, label }))}
+                    items={choices.map(({ code, label }) => ({ value: code, label }))}
                     value={condition.value}
                     onValueChange={(picked) => onChange({ ...condition, value: String(picked) })}
                 >
@@ -195,7 +203,7 @@ function ConditionRow({
                         <SelectValue placeholder={t.value} className="truncate" />
                     </SelectTrigger>
                     <SelectContent>
-                        {point.choices.map(({ code, label }) => (
+                        {choices.map(({ code, label }) => (
                             <SelectItem key={code} value={code}>
                                 {label}
                             </SelectItem>

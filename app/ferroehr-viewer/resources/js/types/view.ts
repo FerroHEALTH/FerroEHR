@@ -113,7 +113,16 @@ export type Problem = {
     severity: string | null;
     recorder: string | null;
     resolved: string | null;
+    /** Where the record says it stands; `open` when no end is recorded and nothing says more. */
+    standing: ProblemStanding;
+    sections: Sections;
 };
+
+/** Where a problem stands (`views::record::problem::Standing`). */
+export type ProblemStanding = 'active' | 'open' | 'past' | 'inactive' | 'resolved' | 'refuted';
+
+/** The names of the sections around an entry, or `null` when they are not known. */
+export type Sections = string[] | null;
 
 /** A medication order of a record (`views::record::Order`). */
 export type Order = {
@@ -128,6 +137,7 @@ export type Order = {
     expiry: string | null;
     narrative: string | null;
     state: OrderState | null;
+    sections: Sections;
 };
 
 /** A vital sign of the summary's strip (`cdr::record::Vital`). */
