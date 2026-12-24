@@ -2058,22 +2058,26 @@ hospital_viewer_sections() {
   h_call 1 admin POST /definition/template/adl1.4 @corpus/templates/ckm/international-patient-summary.opt "" application/xml
   case "$H_CODE" in 201 | 409) ;; *) h_fail_call "the template of the patient summary" ;; esac
   summary="$(cat corpus/templates/ckm/international-patient-summary.example.json)"
-  # The problems of the sections alone, named $n, with no end and no status.
-  # shellcheck disable=SC2016 # $n belongs to jq, not this shell
-  bare='.content |= [.[] | .items |= [.[] | select(.archetype_node_id == "openEHR-EHR-EVALUATION.problem_diagnosis.v1")]
-      | select(.items | length > 0)]
-    | (.content[].items[].data.items) |= [.[] | select(.archetype_node_id
+  # The problems named $n, with no end and no status, in the section $in or in
+  # each. The template requires three sections, so one without them says that
+  # there is no information.
+  # shellcheck disable=SC2016 # $n and $in belong to jq, not this shell
+  bare='def problem: .archetype_node_id == "openEHR-EHR-EVALUATION.problem_diagnosis.v1";
+    .content |= [.[] | if ($in == "" or .name.value == $in) and any(.items[]; problem)
+        then .items |= map(select(problem))
+      elif .name.value | IN("Medication Summary", "Allergies & Intolerances", "Problem List")
+        then .items |= map(select(.archetype_node_id == "openEHR-EHR-EVALUATION.absence.v2"))
+      else empty end]
+    | (.content[].items[] | select(problem) | .data.items) |= [.[] | select(.archetype_node_id
         | IN("at0030", "openEHR-EHR-CLUSTER.problem_qualifier.v1") | not)]
-    | (.content[].items[].data.items[] | select(.archetype_node_id == "at0002") | .value.value) = $n'
-  h_commit_values c_filed_plain "$ehr" "$(jq -c --arg n "Synthetic filed" "$bare" <<<"$summary")"
-  h_commit_values c_filed_coded "$ehr" "$(jq -c --arg n "Synthetic coded" "$bare"'
-    | .content |= [.[] | select(.name.value == "Past History of Illnesses")]
-    | .content[0].name.mappings = [{_type:"TERM_MAPPING",match:"=",target:{_type:"CODE_PHRASE",
+    | (.content[].items[] | select(problem) | .data.items[] | select(.archetype_node_id == "at0002") | .value.value) = $n'
+  h_commit_values c_filed_plain "$ehr" "$(jq -c --arg n "Synthetic filed" --arg in "" "$bare" <<<"$summary")"
+  h_commit_values c_filed_coded "$ehr" "$(jq -c --arg n "Synthetic coded" --arg in "Past History of Illnesses" "$bare"'
+    | (.content[] | select(.name.value == $in) | .name.mappings) = [{_type:"TERM_MAPPING",match:"=",target:{_type:"CODE_PHRASE",
         terminology_id:{_type:"TERMINOLOGY_ID",value:"LOINC"},code_string:"11348-0"}}]' <<<"$summary")"
-  h_commit_values c_filed_inactive "$ehr" "$(jq -c --arg n "Synthetic inactive" '
+  h_commit_values c_filed_inactive "$ehr" "$(jq -c --arg n "Synthetic inactive" --arg in "Problem List" '
     [.. | objects | select(.archetype_node_id? == "openEHR-EHR-CLUSTER.problem_qualifier.v1")][0] as $q | '"$bare"'
-    | .content |= [.[] | select(.name.value == "Problem List")]
-    | .content[0].items[0].data.items += [$q | .items |= [.[] | select(.archetype_node_id == "at0003")
+    | (.content[] | select(.name.value == $in) | .items[0].data.items) += [$q | .items |= [.[] | select(.archetype_node_id == "at0003")
         | .value.value = "Inactive" | .value.defining_code.code_string = "at0027"]]' <<<"$summary")"
   if ! h_viewer_sign_in carla; then
     probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
