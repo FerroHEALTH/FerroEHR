@@ -20,10 +20,11 @@ HP_SOURCE="urn:oid:2.999.1.1"
 # The clinical pseudonymisation domain.
 HP_CLINICAL="urn:oid:2.999.7.1"
 
-# The FerroPIX release of the PMIR leg, the quickstart's, pinned by digest: it
-# authenticates its ITI-93 sender (FerroPIX #655) and states every Patient's
-# `active` and links (FerroPIX #656).
-HP_FERROPIX_IMAGE="ghcr.io/ferrohealth/ferropix:0.0.68@sha256:bd72c9ce64af986aa4d0b866f895c88e59c54d9328c60bace96d663b3c0b2b0d"
+# The FerroPIX release of the PMIR leg, pinned by digest: it authenticates its
+# ITI-93 sender (FerroPIX #655), states every Patient's `active` and links
+# (FerroPIX #656) and keeps each message until its subscriber takes it, which it
+# states of the subscription (FerroPIX #1264).
+HP_FERROPIX_IMAGE="ghcr.io/ferrohealth/ferropix:0.0.71@sha256:659df7556e1de5378a772896eb10d3539e5a81f689b32a8ba3280d05d67a06a7"
 
 # Writes once per run, under `dir`, a test CA and the certificate both
 # instances serve their listener with (`localhost`, `127.0.0.1`): ITI-93 needs
@@ -118,13 +119,16 @@ configs:
       [[pseudonym_domain]]
       namespace = "urn:oid:2.999.7.1"
       name = "FerroEHR clinical domain"
-      consumer_client_id = "ferroehr"
+      consumer_client_ids = ["ferroehr"]
 
       [operator]
       enabled = true
 
       [pmir]
       enabled = true
+
+      [pmir.feed]
+      max_attempts = 2
 
       [[pmir.feed.consumers]]
       url = "https://localhost:8080"
@@ -320,6 +324,56 @@ hospital_pix_patients() {
     || h_fail_call "vital signs in the duplicate record"
 }
 
+# A steward merges the duplicate record into Lisa in FerroPIX.
+hp_merge_lisa() {
+  hp_steward GET "/operator/merges/preview?survivor=$(hv pix_lisa)&merged=$(hv pix_lisa_dup)"
+  [[ "$PIX_CODE" = 200 ]] || probe_fail "200 for the merge preview" "$PIX_CODE ${PIX_BODY:0:300}"
+  hp_steward POST /operator/merges "$(jq -c --arg r "the same patient" \
+    '{survivor:.survivor.id,survivor_version:.survivor.version,merged:.merged.id,
+      merged_version:.merged.version,reason:$r}' <<<"$PIX_BODY")"
+  [[ "$PIX_CODE" = 200 || "$PIX_CODE" = 201 ]] || probe_fail "the steward's merge" "$PIX_CODE ${PIX_BODY:0:300}"
+  hv_set pix_merge "$(jq -r '.merge // empty' <<<"$PIX_BODY")"
+}
+
+# A steward undoes that merge.
+hp_revert_lisa() {
+  hp_steward GET "/operator/merges/preview?revert=$(hv pix_merge)"
+  [[ "$PIX_CODE" = 200 ]] || probe_fail "200 for the revert preview" "$PIX_CODE ${PIX_BODY:0:300}"
+  hp_steward POST "/operator/merges/$(hv pix_merge)/revert" "$(jq -c --arg r "two patients" \
+    '{survivor_version:.survivor.version,reason:$r}' <<<"$PIX_BODY")"
+  [[ "$PIX_CODE" = 200 || "$PIX_CODE" = 201 ]] || probe_fail "the steward's revert" "$PIX_CODE ${PIX_BODY:0:300}"
+}
+
+# Waits until a FerroPIX that cannot reach FerroEHR has set the subscription to
+# `error`: the bounds of `[pmir.feed]` are spent on the first message.
+hp_feed_stopped() {
+  local tries=0 attempts=0
+  while (( tries < 30 )); do
+    hp_steward GET /operator/deliveries
+    attempts="$(jq -r '[.behind[]? | .attempts] | max // 0' <<<"$PIX_BODY")"
+    (( attempts >= 2 )) && return 0
+    tries=$((tries + 1))
+    sleep 2
+  done
+  probe_fail "a feed FerroEHR does not take" "$PIX_CODE ${PIX_BODY:0:300}"
+}
+
+# Waits until instance `n` holds the feed for whole, and asserts that it says it
+# was not (#8342).
+hp_feed_whole() {
+  local n="$1" tries=0 standing=""
+  while (( tries < 60 )); do
+    h_call "$n" admin GET /ferroehr/rest/extensions/v1/admin/pmir/messages
+    standing="$(jq -r '.feed | if . == null then "unchecked"
+      elif .stopped_since then "stopped" elif .reading_since then "reading"
+      elif .behind_until then "whole again" else "whole" end' <<<"$H_BODY")"
+    [[ "$standing" = "whole again" ]] && break
+    tries=$((tries + 1))
+    sleep 2
+  done
+  assert_eq "200 whole again" "$H_CODE $standing" "the feed is whole again on instance $n"
+}
+
 hospital_pix_merge() {
   probe "P-HOSP-PIX-SETUP" "$PROBE_WORKING" "server" "#5693" \
     "Lisa and her duplicate record, fed to FerroPIX, each with its PERSON and EHR"
@@ -342,13 +396,7 @@ hospital_pix_merge() {
 
   probe "P-HOSP-PIX-MERGE" "$PROBE_WORKING" "server" "#5693" \
     "a steward's merge in FerroPIX reaches the duplicate record's EHR on both instances"
-  hp_steward GET "/operator/merges/preview?survivor=$(hv pix_lisa)&merged=$(hv pix_lisa_dup)"
-  [[ "$PIX_CODE" = 200 ]] || probe_fail "200 for the merge preview" "$PIX_CODE ${PIX_BODY:0:300}"
-  hp_steward POST /operator/merges "$(jq -c --arg r "the same patient" \
-    '{survivor:.survivor.id,survivor_version:.survivor.version,merged:.merged.id,
-      merged_version:.merged.version,reason:$r}' <<<"$PIX_BODY")"
-  [[ "$PIX_CODE" = 200 || "$PIX_CODE" = 201 ]] || probe_fail "the steward's merge" "$PIX_CODE ${PIX_BODY:0:300}"
-  hv_set pix_merge "$(jq -r '.merge // empty' <<<"$PIX_BODY")"
+  hp_merge_lisa
   hp_read_until 2 p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 200 \
     "after the merge Dr. Jansen reads the duplicate record under Lisa's care relationship"
   hp_read_until 1 p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 200 \
@@ -362,11 +410,7 @@ hospital_pix_merge() {
 
   probe "P-HOSP-PIX-REVERT" "$PROBE_WORKING" "server" "#5693" \
     "a steward's revert in FerroPIX splits the duplicate record off again on both instances"
-  hp_steward GET "/operator/merges/preview?revert=$(hv pix_merge)"
-  [[ "$PIX_CODE" = 200 ]] || probe_fail "200 for the revert preview" "$PIX_CODE ${PIX_BODY:0:300}"
-  hp_steward POST "/operator/merges/$(hv pix_merge)/revert" "$(jq -c --arg r "two patients" \
-    '{survivor_version:.survivor.version,reason:$r}' <<<"$PIX_BODY")"
-  [[ "$PIX_CODE" = 200 || "$PIX_CODE" = 201 ]] || probe_fail "the steward's revert" "$PIX_CODE ${PIX_BODY:0:300}"
+  hp_revert_lisa
   hp_read_until 1 p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 403 \
     "after the revert Dr. Jansen is refused the duplicate record again"
   hp_read_until 2 p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 403 \
@@ -374,5 +418,22 @@ hospital_pix_merge() {
   for n in 1 2; do
     hp_other_ehrs "$n" "$(hv ehr_lisa)" "" "after the revert Lisa's record names no other on instance $n"
   done
+  probe_done
+
+  probe "P-HOSP-PIX-STOPPED" "$PROBE_WORKING" "server" "#8342" \
+    "a revert made while FerroEHR was away, past FerroPIX's last attempt, splits the record off once it is back"
+  hp_merge_lisa
+  hp_read_until 1 p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 200 \
+    "merged again, Dr. Jansen reads the duplicate record"
+  hdc stop ferroehr ferroehr-2 >/dev/null 2>&1
+  hp_revert_lisa
+  hp_feed_stopped
+  hospital_restart || probe_fail "both instances back" "not ready"
+  for n in 1 2; do
+    hp_read_until "$n" p:anna "$(hv ehr_lisa_dup)" c_lisa_dup 403 \
+      "the missed revert is applied, and Dr. Jansen is refused the duplicate record on instance $n"
+    hp_feed_whole "$n"
+  done
+  [[ "$H_CODE" = 200 ]] || hp_feed_log
   probe_done
 }

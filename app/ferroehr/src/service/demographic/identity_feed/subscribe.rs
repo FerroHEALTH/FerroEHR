@@ -26,8 +26,8 @@ use ferrohealth_smart::config::ServerTls;
 use ihe_atna::user::OnBehalfOf;
 use ihe_iti::pdqm::PdqmClient;
 use ihe_iti::pdqm::error::PdqmError;
+use ihe_iti::pdqm::matches::Retrieved;
 use ihe_iti::pmir::PmirSubscriber;
-use ihe_iti::pmir::feed::PatientIdentity;
 use ihe_iti::pmir::subscription::{
     Criteria, Current, Subscribed, SubscriptionRequest, SubscriptionStatus, Switch,
 };
@@ -143,7 +143,7 @@ impl Subscription {
 
     /// What the Registry states of the patient `id` (ITI-78, PDQm 3.2.0
     /// §2:3.78.4.3); `None` when it has no such patient to show.
-    pub(super) async fn patient(&self, id: &str) -> Result<Option<PatientIdentity>, PdqmError> {
+    pub(super) async fn patient(&self, id: &str) -> Result<Option<Retrieved>, PdqmError> {
         self.patients
             .retrieve(
                 &SecretString::from(id.to_owned()),

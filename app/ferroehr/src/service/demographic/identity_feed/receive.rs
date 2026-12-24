@@ -147,19 +147,21 @@ fn events(feed: &Feed, domain: Option<&str>) -> Vec<FeedEvent> {
 }
 
 /// The state `identity` was read back in (ITI-78), as the change that would
-/// announce it; `None` when it does not say whether the record is in use, which
-/// a message of the feed has to say too (§2:3.93.4.1.3).
+/// announce it.
+///
+/// `None` when it says that the record is not in use and not which one replaced
+/// it: a Supplier need not state that (PDQm 3.2.0 §2:3.78.4.3.3).
 pub(super) fn state(identity: &PatientIdentity, domain: Option<&str>) -> Option<FeedEvent> {
     let active = identity.active()?;
     let read = event(ChangeKind::Update, identity, domain);
-    Some(if !active && read.replaced_by.is_some() {
-        FeedEvent {
+    match (active, &read.replaced_by) {
+        (true, _) => Some(read),
+        (false, Some(_)) => Some(FeedEvent {
             kind: ChangeKind::Merge,
             ..read
-        }
-    } else {
-        read
-    })
+        }),
+        (false, None) => None,
+    }
 }
 
 /// Where a stored message came from.
