@@ -58,6 +58,8 @@ export const party = {
             nameLength: 'A relationship name holds at most 200 characters.',
             membership: 'A membership decides who may open records, so it is not added here. Use Add a membership.',
             direction: 'Choose a direction.',
+            lifecycle:
+                'The party the relationship starts from is inactive or abandoned. Give it another state with Edit on its page first.',
             period: 'The last day cannot be before the first.',
         } as Record<string, string>,
     },

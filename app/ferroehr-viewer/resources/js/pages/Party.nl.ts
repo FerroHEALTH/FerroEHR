@@ -61,6 +61,8 @@ export const party: typeof en.party = {
             membership:
                 'Een lidmaatschap bepaalt wie dossiers mag openen en wordt daarom niet hier toegevoegd. Gebruik Lidmaatschap toevoegen.',
             direction: 'Kies een richting.',
+            lifecycle:
+                'De partij waar de relatie begint is inactief of afgebroken. Geef die partij eerst een andere status met Bewerken op de eigen pagina.',
             period: 'De laatste dag kan niet voor de eerste liggen.',
         } as Record<string, string>,
     },

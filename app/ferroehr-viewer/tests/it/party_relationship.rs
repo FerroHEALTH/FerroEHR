@@ -10,6 +10,7 @@ use std::error::Error;
 
 use laravel::testing::MakesHttpRequests as _;
 use openehr_its::rest::generated::query::ResultSet;
+use openehr_term::codes::VersionLifecycleState;
 use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -35,8 +36,16 @@ fn set_of(rows: &[usize]) -> Result<ResultSet, Box<dyn Error>> {
     Ok(set)
 }
 
-/// Serves the ward and the physician by their ids.
-async fn serve_parties(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
+/// Serves the ward and the physician by their ids, each a version in `state`.
+async fn serve_parties(
+    viewer: &Viewer,
+    state: VersionLifecycleState,
+) -> Result<(), Box<dyn Error>> {
+    for (uid, version) in [(WARD, 3), (PHYSICIAN, 2)] {
+        let at =
+            format!("{DEMOGRAPHIC}/versioned_party/{uid}/version/{uid}::example.cdr::{version}");
+        viewer.serve_state(&at, state).await;
+    }
     serve_party(viewer, WARD).await?;
     serve_party(viewer, PHYSICIAN).await
 }
@@ -52,13 +61,22 @@ fn form(direction: &str) -> BTreeMap<&'static str, String> {
     ])
 }
 
-/// Posts `form` on the ward's page while the CDR serves both parties.
+/// Posts `form` on the ward's page while the CDR serves both parties complete.
 async fn posted(
     viewer: &Viewer,
     form: BTreeMap<&'static str, String>,
 ) -> laravel::testing::TestResponse {
+    posted_over(viewer, form, VersionLifecycleState::Complete).await
+}
+
+/// [`posted`] with both parties in the lifecycle state `state`.
+async fn posted_over(
+    viewer: &Viewer,
+    form: BTreeMap<&'static str, String>,
+    state: VersionLifecycleState,
+) -> laravel::testing::TestResponse {
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    serve_parties(viewer).await.expect("the CDR answers");
+    serve_parties(viewer, state).await.expect("the CDR answers");
     viewer
         .app
         .post(format!("/parties/{WARD}/relationships"))
@@ -215,4 +233,47 @@ async fn a_membership_is_refused_as_plain_text_in_either_language_and_any_case()
         form.insert("name", name.to_owned());
         refused(form, ("name", "membership")).await;
     }
+}
+
+/// ITS-REST 1.1.0 overview, "openehr-version and openehr-audit-details": a
+/// save that names no state makes the version complete.
+#[tokio::test]
+async fn a_draft_party_stays_a_draft_when_it_gains_a_relationship() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    Mock::given(method("PUT"))
+        .and(path(format!("{DEMOGRAPHIC}/group/{WARD}")))
+        .and(header(
+            "openehr-version",
+            "lifecycle_state.code_string=\"553\"",
+        ))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(
+                set_of(&[1])
+                    .expect("a party")
+                    .rows
+                    .first()
+                    .and_then(|row| row.first()),
+            ),
+        )
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    posted_over(&viewer, form("outgoing"), VersionLifecycleState::Incomplete)
+        .await
+        .assert_redirect_to(format!("/parties/{WARD}/relationships"));
+}
+
+/// An abandoned version is only brought back as incomplete (RM 1.2.0 common,
+/// "Version Lifecycle"), which is the reader's choice to make.
+#[tokio::test]
+async fn an_abandoned_party_gains_no_relationship() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    Mock::given(method("PUT"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    posted_over(&viewer, form("outgoing"), VersionLifecycleState::Abandoned)
+        .await
+        .assert_invalid_messages(&[("direction", "lifecycle")]);
 }

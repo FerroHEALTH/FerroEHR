@@ -15,10 +15,12 @@ use laravel::validation::invalid;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use uuid::Uuid;
 
-use crate::cdr::Cdr;
+use crate::cdr::composition::VersionUid;
+use crate::cdr::lifecycle::chosen_or_kept;
 use crate::cdr::parties::parts;
 use crate::cdr::party_relate::{Period, related};
 use crate::cdr::party_write::Referred;
+use crate::cdr::{Cdr, CdrError};
 use crate::http::handlers::party::read;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::user::Signed;
@@ -71,7 +73,8 @@ fn names_a_membership(name: &str) -> bool {
 /// # Errors
 /// Fails validation with `other` for an id that is no party id, with `name`
 /// for a blank name or a membership, with `direction` for any other
-/// direction, with `to` for a last day before the first, and with `cdr` for a
+/// direction and for a source party in a state its next version cannot keep,
+/// with `to` for a last day before the first, and with `cdr` for a
 /// refusal or failure of the CDR, the `412` of a source party saved in
 /// between among them.
 pub async fn add(
@@ -110,8 +113,19 @@ pub async fn add(
         (Err(failure), _) | (_, Err(failure)) => invalid!(cdr => failure.to_string()),
     };
     let kind = parts(&source).class;
-    let Some(version) = parts(&source).uid.map(|id| id.value().to_owned()) else {
+    let version = parts(&source)
+        .uid
+        .map(|id| id.value().parse::<VersionUid>());
+    let Some(Ok(version)) = version else {
         invalid!(cdr => "unreadable");
+    };
+    let state = match cdr.party_state(&credential, &version).await {
+        Ok(state) => state,
+        Err(error) => return refused(&error),
+    };
+    // The next version keeps the state of the one it replaces, so a draft stays a draft.
+    let Some(state) = chosen_or_kept(state, None) else {
+        invalid!(direction => "lifecycle");
     };
     let party = related(
         source,
@@ -130,17 +144,20 @@ pub async fn add(
         },
     );
     match cdr
-        .update_party(&credential, kind, &source_id.to_string(), &version, &party)
+        .update_party(&credential, kind, &version, &party, state)
         .await
     {
         Ok(_) => {
             Ok(Redirect::to(format!("/parties/{uid}/relationships"))
                 .with(NOTICE, "relationshipAdded"))
         }
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(write = "add a relationship", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
-            invalid!(cdr => failure.to_string());
-        }
+        Err(error) => refused(&error),
     }
+}
+
+/// The form error for a call the CDR refused or did not answer, which is logged.
+fn refused<T>(error: &CdrError) -> laravel::Result<T> {
+    let failure = error.failure();
+    tracing::warn!(write = "add a relationship", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
+    invalid!(cdr => failure.to_string());
 }
