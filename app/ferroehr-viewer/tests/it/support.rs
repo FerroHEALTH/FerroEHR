@@ -29,6 +29,7 @@ use wiremock::matchers::{body_partial_json, header, method, path, path_regex};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::provider::Provider;
+use crate::stub::Stub;
 
 /// The synthetic access token every test user signs in with.
 pub(crate) const ACCESS: &str = "synthetic-user-access-token";
@@ -159,7 +160,7 @@ pub(crate) struct Viewer {
     /// The provider.
     pub(crate) provider: Provider,
     /// The CDR.
-    pub(crate) cdr: MockServer,
+    pub(crate) cdr: Stub,
     /// The clock of the sessions, which stands still until a case moves it.
     pub(crate) clock: ManualClock,
     /// The CDR that never answers, when the viewer calls one.
@@ -381,7 +382,7 @@ impl Viewer {
         Ok(Self {
             app,
             provider,
-            cdr,
+            cdr: cdr.into(),
             clock,
             _away: away,
         })

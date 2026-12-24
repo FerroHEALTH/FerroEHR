@@ -53,7 +53,7 @@ struct Grant<'a> {
 /// A test OpenID Provider: its server, publishing its key set, and the key
 /// that signs its ID Tokens.
 pub(crate) struct Provider {
-    server: MockServer,
+    server: Stub,
     key: SigningKey,
 }
 
@@ -96,7 +96,10 @@ impl Provider {
             ))
             .mount(&server)
             .await;
-        Ok(Self { server, key })
+        Ok(Self {
+            server: server.into(),
+            key,
+        })
     }
 
     /// The provider's issuer identifier, its base URL.
