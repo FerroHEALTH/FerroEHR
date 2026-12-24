@@ -563,21 +563,13 @@ fn classify_attestation_of_existing_version() {
     );
 }
 
-/// A delete member states the `523|deleted|` its change type commits, in
-/// any accepted spelling; every other state of the group contradicts the
-/// deletion procedure and is the 400, and a token outside the group keeps
-/// the shared out-of-group 422.
+/// A delete member states the `523|deleted|` its change type commits; every
+/// other state of the group contradicts the deletion procedure and is the
+/// 400, and a rubric or a token outside the group is the 422 of every
+/// member's state.
 #[test]
-fn a_delete_member_states_the_deleted_lifecycle_or_nothing() {
-    // The accepting twins: the code, its rubric, and the absent state the
-    // required-lifecycle check owns instead.
-    for accepted in ["523", "deleted", "Deleted"] {
-        assert!(
-            reject_contradictory_delete_lifecycle(Some(accepted)).is_ok(),
-            "{accepted} is the deleted state"
-        );
-    }
-    assert!(reject_contradictory_delete_lifecycle(None).is_ok());
+fn a_delete_member_states_the_deleted_lifecycle() {
+    assert!(reject_contradictory_delete_lifecycle(state::DELETED).is_ok());
 
     // Every other member of the group contradicts the change type.
     for contradicting in [
@@ -585,9 +577,8 @@ fn a_delete_member_states_the_deleted_lifecycle_or_nothing() {
         state::INCOMPLETE,
         state::INACTIVE,
         state::ABANDONED,
-        "complete",
     ] {
-        match reject_contradictory_delete_lifecycle(Some(contradicting)) {
+        match reject_contradictory_delete_lifecycle(contradicting) {
             Err(ServiceError::BadRequest(e)) => {
                 assert!(e.message.contains("Logical Deletion"), "{e:?}");
                 assert!(e.message.contains("contradicts change_type"), "{e:?}");
@@ -596,17 +587,18 @@ fn a_delete_member_states_the_deleted_lifecycle_or_nothing() {
         }
     }
 
-    // An out-of-group token is the same 422 every other member's state
-    // gets (ORIGINAL_VERSION.Lifecycle_state_valid).
-    match reject_contradictory_delete_lifecycle(Some("999")) {
-        Err(ServiceError::Unprocessable { violation: v, .. }) => {
-            assert_eq!(v.path(), Some("lifecycle_state"));
-            assert_eq!(
-                v.invariant(),
-                Some("ORIGINAL_VERSION.Lifecycle_state_valid")
-            );
+    // ORIGINAL_VERSION.Lifecycle_state_valid, before the deletion is judged.
+    for token in ["deleted", "Deleted", "complete", "999"] {
+        match LIFECYCLE_STATE.member(token) {
+            Err(ServiceError::Unprocessable { violation: v, .. }) => {
+                assert_eq!(v.path(), Some("lifecycle_state"));
+                assert_eq!(
+                    v.invariant(),
+                    Some("ORIGINAL_VERSION.Lifecycle_state_valid")
+                );
+            }
+            other => panic!("the state {token:?} must be 422, got {other:?}"),
         }
-        other => panic!("an out-of-group delete state must be 422, got {other:?}"),
     }
 }
 

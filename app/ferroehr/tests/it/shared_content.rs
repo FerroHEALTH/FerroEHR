@@ -22,9 +22,11 @@ use ferroehr::config::versioning::RESEND_OPERATION;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr::scope::Unscoped;
+use ferroehr::service::version_update::WriteRequest;
 use ferroehr::storage::integrity::StorageParityScope;
 use ferroehr::system_log::config::{AuditConfig, StoreConfig};
 use ferroehr::system_log::sender;
+use openehr_rm::prelude::Composition;
 
 use crate::fixtures::{create_ehr, observation_composition, uv};
 use crate::node_readers::aql_answers;
@@ -661,7 +663,7 @@ async fn a_draft_completed_as_it_stands_commits_under_the_opt_in_rule() {
         .with_skip_identical_resend(true);
     let ehr_id = create_ehr(&svc).await;
     let body = observation_composition("draft", 120.0);
-    let mut draft = uv(&body, "249", None);
+    let mut draft: WriteRequest<Composition> = uv(&body, "249", None);
     draft.lifecycle_state = Some("553".to_owned());
     let v1 = svc
         .create_composition(ehr_id, draft)

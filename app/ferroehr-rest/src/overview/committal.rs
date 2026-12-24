@@ -79,6 +79,10 @@ const AUDIT_TAKES: &[&str] = &[
 /// The stated attributes, each by its path.
 type Attributes = IndexMap<String, String>;
 
+/// A committal header: its name, the attribute the name itself carries, and
+/// the attributes its lines take.
+type HeaderLine<'a> = (&'a str, Option<&'a str>, &'a [&'a str]);
+
 /// Returns the [`WriteRequest`] of a direct write of `data`: the merged
 /// committal headers, and `preceding` as the version the caller names as
 /// current.
@@ -271,7 +275,7 @@ fn merged_committal(
 /// The refusals of [`header_values`] and [`read_line`].
 fn collect_attrs(headers: &HeaderMap) -> Result<Attributes, ApiError> {
     let mut attrs = Attributes::new();
-    let forms: [&[(&str, Option<&str>, &[&str])]; 3] = [
+    let forms: [&[HeaderLine<'_>]; 3] = [
         &[
             (H_DEP_LIFECYCLE, Some("lifecycle_state"), VERSION_TAKES),
             (H_DEP_CHANGE_TYPE, Some("change_type"), AUDIT_TAKES),
@@ -306,7 +310,7 @@ fn collect_attrs(headers: &HeaderMap) -> Result<Attributes, ApiError> {
 /// attribute that is none of `takes`, and one `stated` holds already.
 fn read_line(
     raw: &str,
-    (header, target, takes): (&str, Option<&str>, &[&str]),
+    (header, target, takes): HeaderLine<'_>,
     stated: &mut Attributes,
 ) -> Result<(), ApiError> {
     for (name, value) in key_value_pairs(raw, header)? {
