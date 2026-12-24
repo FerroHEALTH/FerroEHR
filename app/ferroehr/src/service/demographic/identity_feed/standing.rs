@@ -221,7 +221,7 @@ impl FerroEhrService {
                     .saturating_sub(since.as_second())
             });
         crate::telemetry::metrics::metrics()
-            .pmir_feed_behind_seconds
+            .pmir_feed_behind
             .record(u64::try_from(behind).unwrap_or_default(), &[]);
         Ok(standing)
     }

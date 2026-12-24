@@ -138,6 +138,12 @@ async fn step(svc: &FerroEhrService, subscription: &Subscription) -> ReadBack {
         .expect("the step runs")
 }
 
+/// Reads until nobody is left. A step that failed gives its lock back once its
+/// connection has rolled back, so one after it may find the lock held.
+async fn read_all(svc: &FerroEhrService, subscription: &Subscription) {
+    while step(svc, subscription).await != ReadBack::Idle {}
+}
+
 async fn standing(svc: &FerroEhrService) -> Standing {
     svc.pmir_standing()
         .await
@@ -191,7 +197,7 @@ async fn a_merge_missed_while_the_feed_stood_still_is_read_back_and_worked_in() 
 
     // Another replica goes on where the first one stopped.
     assert_eq!(step(&fed.svc, &fed.subscription).await, ReadBack::Read);
-    let two = consumer(&fed.db, true).await;
+    let two = consumer(&fed.db, false).await;
     let (state, detail) = health(consumer(&fed.db, false).await).await;
     assert_eq!(state, State::Degraded);
     assert!(detail.starts_with("catching up: 1 of 2"), "{detail}");
@@ -242,7 +248,7 @@ async fn an_undoing_missed_while_the_feed_stood_still_separates_the_records() {
     shows(&fed.registry, &fed.a.pix, &["NAT-A"], None).await;
     shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
     let _active = fed.stopped_and_active().await;
-    while step(&fed.svc, &fed.subscription).await == ReadBack::Read {}
+    read_all(&fed.svc, &fed.subscription).await;
     while let Some(turn) = apply(&fed.svc).await {
         assert!(matches!(turn, Applied::Applied(_)), "{turn:?}");
     }
@@ -256,7 +262,7 @@ async fn a_patient_who_is_as_the_store_has_them_changes_nothing() {
     shows(&fed.registry, &fed.a.pix, &["NAT-A"], None).await;
     shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
     let _active = fed.stopped_and_active().await;
-    while step(&fed.svc, &fed.subscription).await == ReadBack::Read {}
+    read_all(&fed.svc, &fed.subscription).await;
     assert_eq!(apply(&fed.svc).await, None, "no message is made");
     assert_eq!(standing(&fed.svc).await.behind_since(), None);
 }
@@ -278,7 +284,7 @@ async fn a_patient_without_an_answer_is_named_and_a_retry_reads_everybody_again(
         .mount(&fed.registry)
         .await;
     let _active = fed.stopped_and_active().await;
-    while step(&fed.svc, &fed.subscription).await == ReadBack::Read {}
+    read_all(&fed.svc, &fed.subscription).await;
     let turn = apply(&fed.svc).await;
     let Some(Applied::Refused(message, Refusal::Unanswered)) = turn else {
         panic!("one message names the patient: {turn:?}");
@@ -300,7 +306,7 @@ async fn a_patient_without_an_answer_is_named_and_a_retry_reads_everybody_again(
     applied(&fed.svc).await;
     check(&fed.svc, &fed.subscription).await;
     assert_eq!(standing(&fed.svc).await.patients_total, 2, "all of them");
-    while step(&fed.svc, &fed.subscription).await == ReadBack::Read {}
+    read_all(&fed.svc, &fed.subscription).await;
     assert_eq!(apply(&fed.svc).await, None);
     assert_eq!(standing(&fed.svc).await.behind_since(), None);
 }
@@ -375,7 +381,7 @@ async fn a_patient_merged_into_nobody_named_is_named_and_a_request_astray_is_rep
         )
         .mount(&fed.registry)
         .await;
-    while step(&fed.svc, &fed.subscription).await == ReadBack::Read {}
+    read_all(&fed.svc, &fed.subscription).await;
     let turn = apply(&fed.svc).await;
     assert!(
         matches!(turn, Some(Applied::Refused(_, Refusal::Unanswered))),
