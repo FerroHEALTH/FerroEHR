@@ -433,6 +433,9 @@ pub(crate) struct PatientSelector {
     path: String,
     /// The parsed identifier path.
     parsed: Vec<Step>,
+    /// The template id as configured and the path of a record subject, where a
+    /// `PERSON` the identity feed makes declares its pseudonym.
+    record_subject: Option<Box<(String, String)>>,
     /// The parsed paths of the name, the date of birth and the sex, boxed so
     /// the service every request future holds stays small.
     card: Box<card::CardPaths>,
@@ -530,9 +533,31 @@ impl BindingMapping {
             template: canonical_key(template_id),
             path: path.to_owned(),
             parsed,
+            record_subject: None,
             card: Box::default(),
         });
         Ok(self)
+    }
+
+    /// Returns this mapping writing a record subject of a patient's `PERSON` of
+    /// `template_id` at `path`; without a patient template it changes nothing.
+    #[must_use]
+    pub fn with_record_subject(mut self, template_id: &str, path: Option<&str>) -> Self {
+        if let Some(patient) = &mut self.patient {
+            patient.record_subject =
+                path.map(|path| Box::new((template_id.to_owned(), path.to_owned())));
+        }
+        self
+    }
+
+    /// The patient template's id and the path of a record subject in it, when
+    /// `[authz.party_binding.patient] record_subject` maps one.
+    #[must_use]
+    pub fn patient_record_subject(&self) -> Option<(&str, &str)> {
+        self.patient
+            .as_ref()
+            .and_then(|patient| patient.record_subject.as_deref())
+            .map(|(template, path)| (template.as_str(), path.as_str()))
     }
 
     /// Returns this mapping reading a patient's name, date of birth and sex at

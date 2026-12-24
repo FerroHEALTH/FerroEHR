@@ -136,3 +136,38 @@ async fn an_ehr_that_is_not_there_is_not_found() {
         .expect_err("no such EHR");
     assert!(matches!(refused, ServiceError::NotFound(_)), "{refused:?}");
 }
+
+/// A person with two EHRs, each under a record subject of their `PERSON`: each
+/// names the other, and one under a restriction of processing (GDPR Art. 18)
+/// is not told. Our own design (#8330).
+#[tokio::test]
+async fn each_record_of_a_person_names_the_other_unless_it_is_restricted() {
+    let (_db, svc) = service().await;
+    let namespace = "urn:example:clinical";
+    let ids = [uuid::Uuid::now_v7(), uuid::Uuid::now_v7()].map(|id| id.to_string());
+    let declared = ids
+        .each_ref()
+        .map(|id| crate::patient_index::identifier(namespace, id, "PI"));
+    let body = crate::patient_index::patient("Ada Voorbeeld", &[], &declared);
+    let created = crate::policy_fixtures::create(
+        &svc,
+        ferroehr::service::demographic::types::PartyKind::Person,
+        &body,
+    )
+    .await;
+    created.expect("the PERSON commits");
+    let subjects = ids.map(|id| SubjectRef::person(id, namespace.to_owned()));
+    let one = create_ehr_subject(&svc, &subjects[0]).await;
+    let about = svc.record_subject(one).await.expect("the subject reads");
+    assert_eq!(about.other_ehrs, Vec::<EhrId>::new(), "there is one record");
+    let two = create_ehr_subject(&svc, &subjects[1]).await;
+    for (ehr, other) in [(one, two), (two, one)] {
+        let about = svc.record_subject(ehr).await.expect("the subject reads");
+        assert_eq!(about.other_ehrs, [other]);
+    }
+    svc.restrict_processing(two, None, "gdpr-18-1-d", None)
+        .await
+        .expect("the restriction is recorded");
+    let about = svc.record_subject(one).await.expect("the subject reads");
+    assert_eq!(about.other_ehrs, Vec::<EhrId>::new(), "it is not told");
+}
