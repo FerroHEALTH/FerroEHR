@@ -1242,7 +1242,11 @@ fn with_statements(form: &Form, values: &Values) -> Values {
                     .strip_prefix(holder)
                     .is_some_and(|rest| rest.starts_with('/'))
         });
-        if holds_a_value && let Some(stated) = filled(field, &next) {
+        // An entry whose statement is locked has it.
+        if holds_a_value
+            && field.locked.is_none()
+            && let Some(stated) = filled(field, &next)
+        {
             next = stated;
         }
     }
