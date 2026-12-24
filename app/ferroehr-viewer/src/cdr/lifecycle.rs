@@ -100,6 +100,15 @@ pub struct Stored<T> {
     pub state: Option<VersionLifecycleState>,
 }
 
+impl<T> std::fmt::Debug for Stored<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Stored")
+            .field("content", &self.content.is_some())
+            .field("state", &self.state)
+            .finish()
+    }
+}
+
 /// A `VERSION`, as far as its content and its lifecycle state.
 // NOTE: RM 1.2.0 common, IMPORTED_VERSION: its data and lifecycle state are those of the
 // ORIGINAL_VERSION in its item.

@@ -272,10 +272,10 @@ async fn shown(
     let Some(state) = chosen_or_kept(version.state, None) else {
         invalid!(lifecycle => "lifecycle");
     };
-    match version.content {
-        Some(relationship) => Ok((relationship, state)),
-        None => invalid!(version => "stale"),
-    }
+    let Some(relationship) = version.content else {
+        invalid!(version => "stale");
+    };
+    Ok((relationship, state))
 }
 
 /// `PUT /patients/{ehr_id}/care/{uid}`: commits the posted role and period
