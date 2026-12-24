@@ -124,6 +124,7 @@ mod commit_lock_order;
 mod commit_status_contention;
 mod committer_binding;
 mod committer_check;
+mod committer_plans;
 mod composer_binding;
 mod composition_passthrough;
 #[cfg(test)]
