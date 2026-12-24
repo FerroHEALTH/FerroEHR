@@ -23,6 +23,7 @@ export const templates = {
     open: 'Open template',
     none: 'The CDR holds no template yet.',
     noMatch: 'No template matches this filter.',
+    reads: 'The count and “In use” cover the compositions you may read, in records that are queryable.',
     count: { one: '{count} template', other: '{count} templates' },
 };
 

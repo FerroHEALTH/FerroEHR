@@ -20,7 +20,7 @@ export const archetype = {
     repeats: 'Repeats the node at',
     templates: 'Used by templates',
     template: 'Template',
-    compositions: 'Compositions',
+    compositions: 'Compositions you may read',
     unknown: 'unknown',
     unknownTitle: 'The CDR did not answer this count.',
     noTemplates: 'No template uses this archetype.',

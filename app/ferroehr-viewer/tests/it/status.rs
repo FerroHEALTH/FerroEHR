@@ -224,6 +224,23 @@ async fn a_subject_id_without_a_namespace_is_refused_on_the_sheet() {
 }
 
 #[tokio::test]
+async fn an_emptied_namespace_is_refused_and_never_saved_as_if_it_were_kept() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_status(&viewer).await;
+    let mut form = saved("No namespace");
+    form.insert("namespace", String::new());
+    viewer
+        .app
+        .put(format!("/patients/{EHR}/status"))
+        .header("referer", format!("http://localhost/patients/{EHR}/status"))
+        .form(form)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("subject", "both")]);
+}
+
+#[tokio::test]
 async fn a_save_without_a_sendable_reason_is_refused_on_the_sheet() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
