@@ -4,6 +4,7 @@
 //! The constructors of a [`Change`] a service write builds, and of the
 //! [`Write`] that carries it.
 
+use super::precondition::Expected;
 use super::{Change, Write, WriteEnvelope};
 use crate::ids::{AllocatedVoId, EhrId, VoId};
 use crate::storage::version_repo::guarded::Guard;
@@ -68,7 +69,7 @@ impl Change {
             vo_id,
             kind,
             body: canonical.into(),
-            expected,
+            expected: expected.map(Expected::from),
             template_id,
             signature: envelope.signature,
             lifecycle_state: envelope.lifecycle_state,
@@ -84,8 +85,9 @@ impl Change {
         Change::Delete {
             vo_id,
             kind,
-            expected,
+            expected: expected.map(Expected::from),
             signature: None,
+            attestations: Vec::new(),
             other_input_version_uids: Vec::new(),
         }
     }

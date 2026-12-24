@@ -357,7 +357,7 @@ impl Builder<'_> {
         Ok(out)
     }
 
-    fn walk(
+    pub(super) fn walk(
         &mut self,
         tree: &ContainsTree,
         ehr: Option<&str>,
@@ -709,35 +709,6 @@ impl Builder<'_> {
             )
             .into()),
         }
-    }
-
-    /// Lowers a VERSION operand: it opens no relation of its own and adopts
-    /// the version group of the object it contains.
-    ///
-    /// # Errors
-    /// [`SqlError::Unsupported`] for `VERSION NOT CONTAINS`, plus the child
-    /// lowering.
-    fn walk_version_source(
-        &mut self,
-        sid: usize,
-        contained: Option<&Contained>,
-        ehr: Option<&str>,
-        vo: Option<VoGroup>,
-    ) -> Result<Option<VoGroup>, AqlError> {
-        let child = match contained {
-            Some(Contained {
-                link: Link::Contains,
-                tree,
-            }) => self.walk(tree, ehr, vo)?,
-            Some(_) => {
-                return Err(SqlError::Unsupported("VERSION NOT CONTAINS".to_owned()).into());
-            }
-            None => None,
-        };
-        if let Some(g) = &child {
-            self.version_vo.insert(sid, g.vo.clone());
-        }
-        Ok(child)
     }
 
     fn contained_edge(
