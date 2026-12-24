@@ -1840,8 +1840,18 @@ h_viewer_move() {
 hospital_viewer_archived() {
   probe "P-HOSP-VIEWER-ARCHIVED" "$PROBE_WORKING" "server" "#8224" \
     "a clinician learns on every page of an archived record that it is archived, and finds its content again after the restore"
-  local ehr page
+  local ehr page before
   ehr="$(hv ehr_objecting)"
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr"
+  before="$(h_viewer_prop '.props.summary.recent.value | length')"
+  assert_eq "200 true" "$H_CODE $([[ "${before:-0}" -gt 0 ]] && echo true || echo false)" \
+    "the record lists its compositions before the archive"
+  h_viewer_leave
   if ! h_viewer_move "$ehr" archive || ! h_viewer_sign_in carla; then
     probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
     probe_done
@@ -1862,9 +1872,9 @@ hospital_viewer_archived() {
     return 0
   fi
   h_viewer_page "/patients/$ehr"
-  assert_eq "200 true 1" \
+  assert_eq "200 true $before" \
     "$H_CODE $(h_viewer_prop '.props.record.archivedAt == null') $(h_viewer_prop '.props.summary.recent.value | length')" \
-    "the restored record is not marked and lists its composition"
+    "the restored record is not marked and lists what it did before"
   h_viewer_leave
   probe_done
 }
