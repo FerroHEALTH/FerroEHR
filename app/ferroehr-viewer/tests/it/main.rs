@@ -113,6 +113,7 @@ mod privacy;
 mod provider;
 #[cfg(test)]
 mod purpose;
+#[cfg(test)]
 mod reach;
 #[cfg(test)]
 mod record;
