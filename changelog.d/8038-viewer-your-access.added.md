@@ -1,0 +1,1 @@
+- **Your access** is back in the viewer, at `/your-access`: who you are signed in as, how, and each scope of your session in words, read with the grammar the CDR enforces.

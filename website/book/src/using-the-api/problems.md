@@ -103,7 +103,15 @@ starts with the refusal code (`refused-consent-denied`,
 With `Prefer: return=representation`: `refusal`, that code, and for
 `refused-policy-denied` `legal_grounds`, the provisions the refusing
 controller rules name, each as `{ "terminology", "code", "value" }`, when
-they name any. A restriction or an
+they name any.
+
+An operation that itself needs a role, such as an administrative one, is
+refused with two more members under the same preference: `required_role`, the
+role it needs as `authz.rbac.admin_role` names it, and `roles`, the caller's
+own roles in upper case, empty when they hold none. Roles are compared without
+regard to case. A refusal about a patient's record or a party carries neither.
+
+A restriction or an
 opt-out never answers `403`: the data read as absent (`404`), with nothing in
 the body that names them.
 

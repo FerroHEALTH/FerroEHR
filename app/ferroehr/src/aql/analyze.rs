@@ -29,7 +29,8 @@ use std::collections::HashMap;
 use super::error::{AnalysisError, AqlError, AqlFeatureError};
 use super::ir::{
     ArchetypeConstraint, Bind, Coercion, EhrField, FragmentStep, LeafPath, NameConstraint,
-    NodeConstraint, PathTarget, SourceId, StdPredicate, StructureStep, TypeSet, TypedLit,
+    NodeConstraint, PathTarget, SUBJECT_IS_SELF, SourceId, StdPredicate, StructureStep, TypeSet,
+    TypedLit,
 };
 
 /// The variable → source bindings gathered from the FROM clause. Built by
@@ -150,6 +151,13 @@ pub(super) fn analyze_rm_path(
             parent_types = current.clone();
             last_name = Some(part.name.clone());
             let (step_types, is_multi) = resolve_attribute(&current, &part.name, profile)?;
+            if part.predicate.is_some() && is_computed(&current, &part.name) {
+                return Err(AnalysisError::TypeMismatch(format!(
+                    "`{}` is a function of the RM and takes no predicate",
+                    part.name
+                ))
+                .into());
+            }
             let predicate = part
                 .predicate
                 .as_ref()
@@ -228,6 +236,28 @@ pub(super) fn leaf_typing(
     Ok((current, coercion))
 }
 
+/// The attribute `attr` of the class `ty`, or its function `attr` when a path
+/// may read that one ([`SUBJECT_IS_SELF`]).
+///
+/// AQL takes its paths from the BASE Architecture Overview, whose paths follow
+/// "attribute and function names" of the RM (§Paths within Top-level
+/// Structures); any other function stays an unknown attribute here.
+fn path_attribute(ty: &str, attr: &str) -> Option<&'static model::RmAttribute> {
+    model::attribute(ty, attr).or_else(|| {
+        (attr == SUBJECT_IS_SELF)
+            .then(|| model::computed_attribute(ty, attr))
+            .flatten()
+    })
+}
+
+/// Whether `attr` is a function on a type of `types`.
+fn is_computed(types: &TypeSet, attr: &str) -> bool {
+    types
+        .names()
+        .iter()
+        .any(|ty| model::attribute(ty, attr).is_none() && path_attribute(ty, attr).is_some())
+}
+
 /// Resolve `attr` across every concrete type in `current`, returning the union
 /// of concrete declared types and whether the attribute is a container on any
 /// of them.
@@ -241,7 +271,7 @@ fn resolve_attribute(
     let mut any = false;
     let mut any_in_profile = false;
     for ty in current.names() {
-        if let Some(a) = model::attribute(ty, attr) {
+        if let Some(a) = path_attribute(ty, attr) {
             any = true;
             if profile_defines_attribute(profile, ty, attr) {
                 any_in_profile = true;
@@ -287,6 +317,8 @@ fn profile_defines_attribute(
         crate::config::profile::SpecProfile::Development => true,
         crate::config::profile::SpecProfile::Stable => {
             openehr_rm::v1_1::model::attribute(ty, attr).is_some()
+                || (attr == SUBJECT_IS_SELF
+                    && openehr_rm::v1_1::model::computed_attribute(ty, attr).is_some())
         }
     }
 }

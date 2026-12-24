@@ -348,6 +348,12 @@ pub fn object_id(uid: &str) -> &str {
     uid.split("::").next().unwrap_or(uid)
 }
 
+/// The class of `party`.
+#[must_use]
+pub fn class_of(party: &Party) -> PartyKind {
+    parts(party).class
+}
+
 impl Listed {
     /// The party `party` is.
     ///

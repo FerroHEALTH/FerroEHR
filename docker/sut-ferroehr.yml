@@ -186,7 +186,8 @@ services:
   #
   # The content is the SYNTHETIC shaped seed (docker/terminology/seed/): two
   # code systems shaped like SNOMED CT and LOINC and one value set each, under
-  # the reserved example.test domain, mounted READ-ONLY as FerroTERM's FHIR
+  # the reserved example.test domain, and HL7's value sets
+  # (docker/terminology/hl7/, CC0 1.0), mounted READ-ONLY as FerroTERM's FHIR
   # CodeSystem/ValueSet directory. FerroTERM serves what it loads and accepts
   # no writes, so seeding is the mount, never a request. No licensed
   # terminology content is distributed with this repo.
@@ -194,17 +195,17 @@ services:
     profiles: [terminology]
     # Pinned by tag and digest to the release docker-compose.terminology.yml
     # and the Helm chart pin; no `:latest`.
-    image: ghcr.io/ferrohealth/ferroterm:0.7.8@sha256:86ec54cbc201222ef0e2ec9524049b89a56aac00c67e9f197c272b86d9ed3572
+    image: ghcr.io/ferrohealth/ferroterm:0.7.10@sha256:25f7f489e78a98acae5065c7b26b1a0c0b432873f2c0dadc6eae8112e921a6ae
     environment:
-      FERROTERM__TERMINOLOGY__CODE_SYSTEMS: /seed
+      FERROTERM__TERMINOLOGY__CODE_SYSTEMS: /terminology/seed,/terminology/hl7
       FERROTERM__TELEMETRY__FORMAT: json
       RUST_LOG: info
       # A test stack is no installation (scripts/checks/usage-report-off.sh).
       FERROTERM__USAGE_REPORT__ENABLED: "false"
     volumes:
       - type: bind
-        source: ./docker/terminology/seed
-        target: /seed
+        source: ./docker/terminology
+        target: /terminology
         read_only: true
     ports:
       - "${FERROEHR_BIND_HOST:-127.0.0.1}:${FERROEHR_TERMINOLOGY_PORT:-8090}:8080"

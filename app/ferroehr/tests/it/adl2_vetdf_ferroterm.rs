@@ -26,7 +26,7 @@ const FERROTERM_IMAGE: &str = "ghcr.io/ferrohealth/ferroterm";
 /// Tag AND index digest, the reference the overlay carries: the digest is what
 /// is pulled, so this suite measures the exact bytes a deployment runs.
 const FERROTERM_TAG: &str =
-    "0.7.8@sha256:86ec54cbc201222ef0e2ec9524049b89a56aac00c67e9f197c272b86d9ed3572";
+    "0.7.10@sha256:25f7f489e78a98acae5065c7b26b1a0c0b432873f2c0dadc6eae8112e921a6ae";
 const FERROTERM_PORT: ContainerPort = ContainerPort::Tcp(8080);
 /// The shaped code system the seed serves (`docker/terminology/seed/`).
 const SHAPED_SYSTEM: &str = "http://cnf.example.test/fhir/CodeSystem/sct-shaped";
@@ -41,22 +41,26 @@ pub(crate) struct FerroTerm {
 }
 
 impl FerroTerm {
-    /// Start `FerroTERM` over the shaped seed and wait until its own health route
-    /// answers (the image carries a `HEALTHCHECK`, but readiness is asserted
-    /// from here so a slow pull never races the first lookup).
+    /// Start `FerroTERM` over what the shipped stacks load, the shaped seed and
+    /// HL7's value sets, and wait until its own health route answers (the
+    /// image carries a `HEALTHCHECK`, but readiness is asserted from here so a
+    /// slow pull never races the first lookup).
     pub(crate) async fn start() -> Self {
-        let seed = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../docker/terminology/seed")
+        let shipped = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docker/terminology")
             .canonicalize()
-            .expect("the shaped terminology seed directory exists");
+            .expect("the shipped terminology directory exists");
         let container = GenericImage::new(FERROTERM_IMAGE, FERROTERM_TAG)
             .with_exposed_port(FERROTERM_PORT)
-            .with_env_var("FERROTERM__TERMINOLOGY__CODE_SYSTEMS", "/data/codesystems")
+            .with_env_var(
+                "FERROTERM__TERMINOLOGY__CODE_SYSTEMS",
+                "/data/terminology/seed,/data/terminology/hl7",
+            )
             .with_env_var("FERROTERM__TELEMETRY__FORMAT", "json")
             .with_env_var("FERROTERM__USAGE_REPORT__ENABLED", "false")
             .with_mount(Mount::bind_mount(
-                seed.to_string_lossy().into_owned(),
-                "/data/codesystems",
+                shipped.to_string_lossy().into_owned(),
+                "/data/terminology",
             ))
             .with_startup_timeout(Duration::from_secs(120))
             .start()

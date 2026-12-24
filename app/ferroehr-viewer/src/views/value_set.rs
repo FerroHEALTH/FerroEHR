@@ -21,6 +21,8 @@ pub struct Row {
     pub code: String,
     /// Its display text, `None` when the terminology gives none.
     pub display: Option<String>,
+    /// The code system it is from, `None` when the set's own terminology is it.
+    pub system: Option<String>,
 }
 
 impl From<Term> for Row {
@@ -28,6 +30,7 @@ impl From<Term> for Row {
         Self {
             code: term.code,
             display: term.text,
+            system: term.code_system,
         }
     }
 }

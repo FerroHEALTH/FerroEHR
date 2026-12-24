@@ -1213,8 +1213,8 @@ impl crate::xml::runtime::FromXml
         Ok(openehr_base::v1_2::foundation_types::interval::multiplicity_interval::MultiplicityInterval {
 lower: __lower,
 upper: __upper,
-lower_unbounded: __lower_unbounded.unwrap_or(!__present_lower),
-upper_unbounded: __upper_unbounded.unwrap_or(!__present_upper),
+lower_unbounded: openehr_base::omission::read(__lower_unbounded, !__present_lower).ok_or_else(|| reader.missing_child("Multiplicity_interval", "lower_unbounded"))?,
+upper_unbounded: openehr_base::omission::read(__upper_unbounded, !__present_upper).ok_or_else(|| reader.missing_child("Multiplicity_interval", "upper_unbounded"))?,
 lower_included: __lower_included.unwrap_or(__present_lower),
 upper_included: __upper_included.unwrap_or(__present_upper),
 })
@@ -1739,8 +1739,10 @@ impl<T: crate::xml::runtime::FromXml> crate::xml::runtime::FromXml
             openehr_base::v1_2::foundation_types::interval::proper_interval::ProperIntervalData {
                 lower: __lower,
                 upper: __upper,
-                lower_unbounded: __lower_unbounded.unwrap_or(!__present_lower),
-                upper_unbounded: __upper_unbounded.unwrap_or(!__present_upper),
+                lower_unbounded: openehr_base::omission::read(__lower_unbounded, !__present_lower)
+                    .ok_or_else(|| reader.missing_child("Proper_interval", "lower_unbounded"))?,
+                upper_unbounded: openehr_base::omission::read(__upper_unbounded, !__present_upper)
+                    .ok_or_else(|| reader.missing_child("Proper_interval", "upper_unbounded"))?,
                 lower_included: __lower_included.unwrap_or(__present_lower),
                 upper_included: __upper_included.unwrap_or(__present_upper),
             },
@@ -4227,8 +4229,8 @@ impl crate::xml::runtime::FromXml
         Ok(openehr_base::v1_3::foundation_types::interval::multiplicity_interval::MultiplicityInterval {
 lower: __lower,
 upper: __upper,
-lower_unbounded: __lower_unbounded.unwrap_or(!__present_lower),
-upper_unbounded: __upper_unbounded.unwrap_or(!__present_upper),
+lower_unbounded: openehr_base::omission::read(__lower_unbounded, !__present_lower).ok_or_else(|| reader.missing_child("Multiplicity_interval", "lower_unbounded"))?,
+upper_unbounded: openehr_base::omission::read(__upper_unbounded, !__present_upper).ok_or_else(|| reader.missing_child("Multiplicity_interval", "upper_unbounded"))?,
 lower_included: __lower_included.unwrap_or(__present_lower),
 upper_included: __upper_included.unwrap_or(__present_upper),
 })
@@ -4753,8 +4755,10 @@ impl<T: crate::xml::runtime::FromXml> crate::xml::runtime::FromXml
             openehr_base::v1_3::foundation_types::interval::proper_interval::ProperIntervalData {
                 lower: __lower,
                 upper: __upper,
-                lower_unbounded: __lower_unbounded.unwrap_or(!__present_lower),
-                upper_unbounded: __upper_unbounded.unwrap_or(!__present_upper),
+                lower_unbounded: openehr_base::omission::read(__lower_unbounded, !__present_lower)
+                    .ok_or_else(|| reader.missing_child("Proper_interval", "lower_unbounded"))?,
+                upper_unbounded: openehr_base::omission::read(__upper_unbounded, !__present_upper)
+                    .ok_or_else(|| reader.missing_child("Proper_interval", "upper_unbounded"))?,
                 lower_included: __lower_included.unwrap_or(__present_lower),
                 upper_included: __upper_included.unwrap_or(__present_upper),
             },
@@ -10029,8 +10033,10 @@ impl<T: crate::xml::runtime::FromXml> crate::xml::runtime::FromXml
             openehr_rm::v1_1::data_types::quantity::dv_interval::DvInterval {
                 lower: __lower,
                 upper: __upper,
-                lower_unbounded: __lower_unbounded.unwrap_or(!__present_lower),
-                upper_unbounded: __upper_unbounded.unwrap_or(!__present_upper),
+                lower_unbounded: openehr_base::omission::read(__lower_unbounded, !__present_lower)
+                    .ok_or_else(|| reader.missing_child("DV_INTERVAL", "lower_unbounded"))?,
+                upper_unbounded: openehr_base::omission::read(__upper_unbounded, !__present_upper)
+                    .ok_or_else(|| reader.missing_child("DV_INTERVAL", "upper_unbounded"))?,
                 lower_included: __lower_included.unwrap_or(__present_lower),
                 upper_included: __upper_included.unwrap_or(__present_upper),
             },
@@ -27803,8 +27809,10 @@ impl<T: crate::xml::runtime::FromXml> crate::xml::runtime::FromXml
             openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval {
                 lower: __lower,
                 upper: __upper,
-                lower_unbounded: __lower_unbounded.unwrap_or(!__present_lower),
-                upper_unbounded: __upper_unbounded.unwrap_or(!__present_upper),
+                lower_unbounded: openehr_base::omission::read(__lower_unbounded, !__present_lower)
+                    .ok_or_else(|| reader.missing_child("DV_INTERVAL", "lower_unbounded"))?,
+                upper_unbounded: openehr_base::omission::read(__upper_unbounded, !__present_upper)
+                    .ok_or_else(|| reader.missing_child("DV_INTERVAL", "upper_unbounded"))?,
                 lower_included: __lower_included.unwrap_or(__present_lower),
                 upper_included: __upper_included.unwrap_or(__present_upper),
             },

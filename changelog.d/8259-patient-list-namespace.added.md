@@ -1,0 +1,1 @@
+- **The patient list takes the namespace of a subject id.** `POST {ext}/admin/patient-list` reads `subject_namespace` beside `subject_id` and lists only the EHR whose subject has both. An id alone still lists the EHR of every namespace that issued it, and a namespace alone is a **400**.

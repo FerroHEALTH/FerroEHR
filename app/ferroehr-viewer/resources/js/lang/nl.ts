@@ -6,6 +6,11 @@ import type { Messages, ShellWords } from './en';
 
 /** The words of the shell and the shared components in Dutch. */
 const shell: ShellWords = {
+    recordedTime: {
+        hour: '{date}, {hour} uur',
+        hourAlone: '{hour} uur',
+        unreadable: '{text} (geen leesbare datum)',
+    },
     product: 'FerroEHR Viewer',
     provider: 'FerroSMART',
     signInHint: 'Het klinische dossiersysteem van uw organisatie. Toegang wordt vastgelegd.',
@@ -44,7 +49,11 @@ const shell: ShellWords = {
         review: 'Bekijken',
     },
     notices: {
+        bindingKeyChanged: 'De koppelsleutel is gewijzigd.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
+        ehrRestored: 'Het CDR heeft het EHR uit het archief teruggezet.',
+        partyArchived: 'Het CDR heeft de partij gearchiveerd.',
+        partyRestored: 'Het CDR heeft de partij uit zijn archief gehaald.',
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
     } as Record<string, string>,
     shortcuts: {
@@ -110,6 +119,12 @@ const shell: ShellWords = {
         deleteConfirm: 'EHR verwijderen',
         deleteType: 'Typ de eerste 8 tekens van het EHR-id:',
         deleteRole: 'Vraagt de admin-API en de ADMIN-rol van het CDR. De verwijdering staat in het auditspoor.',
+        export: 'Exporteren als EHR Extract',
+        restore: 'Terugzetten uit archief…',
+        restoreTitle: 'Dit EHR terugzetten?',
+        restoreLine: 'Het CDR haalt het EHR terug uit zijn archiefopslag, zodat zoekvragen het weer vinden.',
+        restoreConfirm: 'EHR terugzetten',
+        moveRole: 'Vraagt de ADMIN-rol van het CDR. De verplaatsing staat in het auditspoor.',
     },
     hold: {
         title: 'Een compositie achterhouden voor de persoon',
@@ -122,6 +137,11 @@ const shell: ShellWords = {
         until: 'Tot en met',
         untilLine: 'De laatste dag van de termijn. Leeg houdt haar achter zo lang als het CDR toestaat.',
         untilError: 'Deze dag heeft geen begin in de tijdzone van de site.',
+    },
+    codeSystem: {
+        label: 'Codesysteem',
+        other: 'Een ander',
+        url: 'URL van het codesysteem',
     },
     partyPicker: {
         unnamed: 'Geen naam',

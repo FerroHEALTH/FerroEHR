@@ -1,0 +1,1 @@
+- **AQL answers a `VERSION` with no class below it.** `EHR e CONTAINS VERSION v` was refused as soon as a path read `v`. It now answers the versions of every object the EHR holds, under the same scopes and the same access decision as with a class named, and includes the version that logically deletes an object.

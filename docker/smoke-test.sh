@@ -11,7 +11,8 @@
 # compose `configs:` block carries inline — Basic user ferroehr/ferroehr,
 # RBAC off. The steps:
 #   1. waits for the app healthcheck to report healthy;
-#   2. asserts GET /rest/status returns 200;
+#   2. asserts GET /rest/status returns 200 and /management/info names the
+#      build date;
 #   3. creates an EHR with the dev Basic credentials (ferroehr/ferroehr), and
 #      runs the README's quick start: one more EHR and an AQL query;
 #   4. restarts the app and proves the second-boot migration run is a no-op
@@ -89,6 +90,14 @@ echo "==> Waiting for the quickstart user to be provisioned"
 echo "==> GET /rest/status must be 200"
 code=$(curl -fsS -o /dev/null -w '%{http_code}' "$BASE/status")
 [[ "$code" = "200" ]] || { echo "::error::/rest/status returned $code"; exit 1; }
+
+echo "==> The binary names the date it was built (#8096)"
+info=$(curl -fsS -u ferroehr:ferroehr http://localhost:8080/management/info)
+build_date=$(jq -r '.build_date // empty' <<<"$info")
+if [[ ! "$build_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]]; then
+  echo "::error::/management/info names no build date ('$build_date'): the build set no SOURCE_DATE_EPOCH"
+  exit 1
+fi
 
 echo "==> POST /ehr with dev Basic creds must be 201"
 code=$(curl -sS -o /dev/null -w '%{http_code}' -u ferroehr:ferroehr \

@@ -39,7 +39,9 @@ export const care: typeof en.care = {
     unnamed: 'Geen naam',
     chooseRole: 'Kies een rol',
     rolesReading: 'De zorgrollen worden gelezen…',
-    rolesUnread: 'Het CDR geeft geen zorgrollen, dus alleen de algemene rol wordt aangeboden.',
+    rolesUnread: 'De zorgrollen konden niet worden gelezen, dus alleen de algemene rol wordt aangeboden.',
+    rolesMissing:
+        'De terminologieserver heeft geen zorgrollen, dus alleen de algemene rol wordt aangeboden. Een beheerder laadt daar de waardenset {set}.',
     from: 'Van',
     until: 'Tot en met',
     untilLine: 'Leeg laat het einde over aan het toegangsbeleid.',

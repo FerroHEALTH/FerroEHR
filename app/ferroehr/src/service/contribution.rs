@@ -411,7 +411,7 @@ fn plan_set(
 fn plan_targets(plan: &[PlannedVersion]) -> Vec<VoId> {
     let mut targets: Vec<VoId> = plan
         .iter()
-        .filter_map(|v| v.target.map(|(vo_id, _)| vo_id))
+        .filter_map(|v| v.target.as_ref().map(|(vo_id, _)| *vo_id))
         .collect();
     targets.sort_unstable();
     targets.dedup();
@@ -444,7 +444,7 @@ async fn commit_member_set(
     let Some(ehr_id) = ehr_id.filter(|_| {
         !party_only
             && write.attests.is_empty()
-            && crate::service::contribution_set::covers(&write.changes)
+            && crate::service::contribution_set::covers(&write.changes, &cx.system_id)
     }) else {
         return Ok(None);
     };
@@ -474,7 +474,7 @@ async fn read_target_kinds(
 ) -> Result<HashMap<VoId, Kind>, ServiceError> {
     let mut target_ids: Vec<VoId> = plan
         .iter()
-        .filter_map(|v| v.target.map(|(vo_id, _)| vo_id))
+        .filter_map(|v| v.target.as_ref().map(|(vo_id, _)| *vo_id))
         .collect();
     target_ids.sort_unstable();
     target_ids.dedup();
@@ -533,7 +533,7 @@ async fn build_change(
     let change = match v.action {
         Action::Create => create_change(cx, &mut v, ehr_id, party_only).await?,
         Action::Modify => modify_change(cx, kinds, &mut v, party_only).await?,
-        Action::Delete => delete_change(kinds, &v, party_only)?,
+        Action::Delete => delete_change(kinds, &mut v, party_only)?,
         // The `666|attestation|` branch collects every attest member and
         // `continue`s before this call, so this arm is a typed guard against
         // that branch ever stopping to cover the action — the same shape the
@@ -695,7 +695,7 @@ async fn modify_change(
         )
         .for_member(v.index));
     };
-    let Some((vo_id, expected)) = v.target else {
+    let Some((vo_id, expected)) = v.target.take() else {
         return Err(ServiceError::exception(
             "modify plan entry lost its parsed preceding target".to_owned(),
         ));

@@ -31,7 +31,6 @@ pub(crate) mod subtype;
 mod unique;
 
 use indexmap::IndexMap;
-use openehr_rm::v1_2::paths::is_archetype_root_node_id;
 use serde_json::{Map, Value};
 
 use crate::flat::instance::Instance;
@@ -381,8 +380,6 @@ struct Validator {
     /// The collected constraint-binding checks (empty unless
     /// [`Self::collect_bindings`]).
     bindings: Vec<ConstraintBindingCheck>,
-    /// Whether [`WebTemplate::archetype_refs`] is set (an OPT2 template).
-    slot_fills_enumerated: bool,
 }
 
 /// Why a template constraint cannot be evaluated against any instance.
@@ -584,8 +581,8 @@ impl Validator {
     /// must match a fixed sibling identity or an open slot, else it is an
     /// "unexpected node".
     ///
-    /// NOTE: AOM 1.4 `Valid_value` (`master04-constraint_model_package.adoc`) is
-    /// positive-only; closed-world rejection follows the AOM2 direction.
+    /// NOTE: AOM 1.4 `c_attribute.adoc`, `any_allowed` holds only where `children` is empty, and
+    /// an open slot stays in the template beside the archetypes that fill it.
     fn check_closure<'i, I: Instance<'i>>(
         &mut self,
         instance: I,
@@ -608,9 +605,6 @@ impl Validator {
 
     /// Matches every child under one closed attribute against its sibling
     /// alternatives and slots, and returns the per-slot filler counts.
-    ///
-    /// NOTE: an unmatched archetype-rooted child is admitted where the attribute
-    /// declares no ARCHETYPE_SLOT, since OPT 1.4 does not enumerate slot fills.
     #[expect(
         clippy::indexing_slicing,
         reason = "`counts` is sized `ca.slots.len()` and the index is a `position` over those same slots, so it is in bounds by construction"
@@ -649,10 +643,6 @@ impl Validator {
                     );
                 }
                 continue; // Matches a fixed sibling alternative.
-            }
-            if ca.slots.is_empty() && !self.slot_fills_enumerated && is_archetype_root_node_id(nid)
-            {
-                continue;
             }
             match ca.slots.iter().position(|s| s.admits(ct, nid)) {
                 Some(i) => counts[i] += 1,
@@ -2049,13 +2039,12 @@ mod tests {
             {"_type": "OBSERVATION", "archetype_node_id": "openEHR-EHR-OBSERVATION.foreign.v1",
              "name": {"_type": "DV_TEXT", "value": "o"}}
         ]});
-        // An unmatched archetype-rooted child is tolerated.
-        let msgs = walk_only(&inst, &root);
-        assert!(
-            msgs.is_empty(),
-            "foreign archetype-rooted content is tolerated (the closed-world admission rule), got {msgs:?}"
+        assert_eq!(
+            kinds(&walk_only(&inst, &root)),
+            vec![ValidationKind::Unexpected],
+            "an archetype the template does not name, where it leaves no slot open"
         );
-        // At-coded children remain closed: an at-coded child matching no sibling
+        // An at-coded child matching no sibling
         // constraint is rejected (closed-world rule 1).
         let at_foreign = json!({"_type": "COMPOSITION", "archetype_node_id": "x", "content": [
             {"_type": "SECTION", "archetype_node_id": "at0099",

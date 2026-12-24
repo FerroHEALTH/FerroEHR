@@ -312,7 +312,7 @@ async fn no_hot_path_keeps_a_connection_through_its_decode_or_encode() {
     let ledger = Ledger::default();
     let _guard =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(ledger.clone()));
-    let (_db, pool, svc, app, _pools) = Box::pin(super::steady()).await;
+    let (_db, pool, svc, app, _rest) = Box::pin(super::steady()).await;
     let world = World::build(&app).await;
     let mut report = String::from("path | hold µs | statements µs | idle µs | ");
     for stage in Stage::ALL {

@@ -1140,7 +1140,7 @@ async fn tag_get_and_delete_guard_the_target() {
 /// `target_path: ""` on a PUT normalizes to ABSENT (RM models `target_path`
 /// 0..1 with no non-empty invariant while the released `EHR_STATUS` example
 /// writes "" — one identity, adjudicated): a "" tag and an absent-path
-/// tag with the same key are ONE tag, last-wins.
+/// tag with the same key are ONE tag, so a list with both is refused.
 #[tokio::test]
 async fn tag_empty_target_path_normalizes_to_absent() {
     let (_pg, app) = common::app(common::api_config(false)).await;
@@ -1149,27 +1149,34 @@ async fn tag_empty_target_path_normalizes_to_absent() {
     let version_uid = commit_composition(&app, &ehr_id).await;
     let vo = vo_of(&version_uid).to_owned();
 
-    let body = serde_json::json!([
+    let put = |body: Value| {
+        send(
+            &app,
+            common::req("PUT", format!("{BASE}/ehr/{ehr_id}/composition/{vo}/tags"))
+                .prefer_representation()
+                .json(body.to_string())
+                .build(),
+        )
+    };
+    let (status, _h, resp) = put(serde_json::json!([
         { "key": "flag", "value": "first", "target_path": "" },
         { "key": "flag", "value": "second" }
-    ]);
-    let (status, _h, resp) = send(
-        &app,
-        common::req("PUT", format!("{BASE}/ehr/{ehr_id}/composition/{vo}/tags"))
-            .prefer_representation()
-            .json(body.to_string())
-            .build(),
-    )
+    ]))
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "\"\" and absent are ONE identity: {resp}"
+    );
+    let (status, _h, resp) = put(serde_json::json!([
+        { "key": "flag", "value": "first", "target_path": "" }
+    ]))
     .await;
     assert_eq!(status, StatusCode::OK, "tag put: {resp}");
     let tags: Value = serde_json::from_str(&resp).expect("tag list");
     let list = tags.as_array().expect("array");
-    assert_eq!(
-        list.len(),
-        1,
-        "\"\" and absent are ONE identity — last wins: {resp}"
-    );
-    assert_eq!(list[0]["value"], "second");
+    assert_eq!(list.len(), 1, "{resp}");
+    assert_eq!(list[0]["value"], "first");
     assert!(
         list[0].get("target_path").is_none(),
         "the normalized tag carries no target_path: {resp}"

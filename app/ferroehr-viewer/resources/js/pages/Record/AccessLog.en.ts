@@ -18,6 +18,7 @@ export const accessLog = {
     exceptional: 'Justified or emergency',
     own: 'Include the person’s own reads',
     clear: 'Clear filters',
+    export: 'Export the whole log',
     none: 'No access in the last 30 days.',
     count: { one: '{count} access, last 30 days', other: '{count} accesses, last 30 days' },
     capped: 'The newest {count} accesses of the last 30 days are listed.',

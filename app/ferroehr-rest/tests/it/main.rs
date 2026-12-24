@@ -39,6 +39,7 @@ mod cold_start_pools;
 mod commit_regrant;
 mod common;
 
+mod access_category_http;
 mod access_confidentiality_http;
 mod access_delay_http;
 mod access_delay_trail;
@@ -191,6 +192,7 @@ mod smart_metadata_file;
 mod smart_query_scopes_http;
 mod spec_profile_http;
 mod statement_budget;
+mod stored_interval_http;
 mod stored_query_definition_http;
 mod subject_query_privacy;
 mod system_grants;

@@ -92,8 +92,18 @@ export type FolderRow = {
 /** A version of a record's directory (`views::directory::Directory`). */
 export type DirectoryView = { version: string | null; number: number | null; folders: FolderRow[] };
 
+/** Whom an entry is about when that is not the patient (`views::record::About`). */
+export type About = { relationship: string | null; name: string | null };
+
+/** What an interval event says of its values (`views::record::Summarised`). */
+export type Summarised = { code: string; text: string | null; width: string | null };
+
+/** The state a step left an order in, its code null when the record leaves it open (`views::record::State`). */
+export type OrderState = { code: string | null; step: string | null; at: string | null };
+
 /** A problem or diagnosis of a record (`views::record::Problem`). */
 export type Problem = {
+    about: About | null;
     composition: string | null;
     name: string | null;
     terminology: string | null;
@@ -106,6 +116,7 @@ export type Problem = {
 
 /** A medication order of a record (`views::record::Order`). */
 export type Order = {
+    about: About | null;
     composition: string | null;
     medication: string | null;
     directions: string | null;
@@ -113,6 +124,9 @@ export type Order = {
     start: string | null;
     stop: string | null;
     prescriber: string | null;
+    expiry: string | null;
+    narrative: string | null;
+    state: OrderState | null;
 };
 
 /** A vital sign of the summary's strip (`cdr::record::Vital`). */
@@ -133,6 +147,7 @@ export type Reading = {
     /** The decimals the value was stated with, null when the record does not say. */
     precision: number | null;
     secondPrecision: number | null;
+    summarised: Summarised | null;
 };
 
 /** A composition a legal mark's dialog offers (`views::marks::Choice`). */
@@ -410,3 +425,15 @@ export type GrantView = {
 
 /** A purpose of use the CDR accepts (`cdr::purpose::Code`). */
 export type Purpose = { code: string; display: string | null };
+
+/** A concept beside another in its hierarchy (`cdr::terminology::Neighbour`). */
+export type Neighbour = { code: string; text: string | null };
+
+/** A concept with its names, its parents and its children (`cdr::terminology::Concept`). */
+export type Concept = {
+    code: string;
+    text: string | null;
+    designations: { language: string | null; use: string | null; text: string }[];
+    parents: Neighbour[];
+    children: Neighbour[];
+};

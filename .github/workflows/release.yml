@@ -106,6 +106,7 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
       sha: ${{ steps.rev.outputs.sha }}
+      epoch: ${{ steps.rev.outputs.epoch }}
       is-release: ${{ steps.kind.outputs.is-release }}
       is-prerelease: ${{ steps.kind.outputs.is-prerelease }}
       crates: ${{ steps.crates.outputs.list }}
@@ -151,8 +152,15 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
       - id: rev
-        name: Record the pinned commit
-        run: echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+        name: Record the pinned commit and its time
+        # The time is the SOURCE_DATE_EPOCH of every binary: the job container
+        # that builds them holds no git (#8096).
+        run: |
+          set -euo pipefail
+          {
+            echo "sha=${GITHUB_SHA}"
+            echo "epoch=$(git log -1 --format=%ct)"
+          } >> "$GITHUB_OUTPUT"
 
       # The tag comes from the step above (a dispatch names it, a push carries
       # it), never from the ref alone. THE prerelease rule, one definition.
@@ -165,13 +173,13 @@ jobs:
       # #5353): `plan` takes the version from it, and the release plan checks
       # the stamped version with it. No cache: the judge builds the crates
       # from this checkout and from crates.io.
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache: false
       - id: semver-pin
         name: Read the cargo-semver-checks pin
         run: echo "version=$(bash scripts/checks/semver.sh --pin)" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-semver-checks@${{ steps.semver-pin.outputs.version }}
       - name: Install the public-API diff (cargo-public-api and its nightly)
@@ -281,7 +289,7 @@ jobs:
       # supplier, component name, version, other unique identifiers (purl),
       # dependency relationships, SBOM author and timestamp
       # (https://www.cisa.gov/sbom).
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: syft@1.57.2
       - name: Generate the repository SPDX SBOM
@@ -353,7 +361,7 @@ jobs:
           bash scripts/release/definition-assets.sh stage definition-assets
 
       - name: Create the GitHub release as a draft
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           draft: true
           tag_name: ${{ needs.plan.outputs.tag }}
@@ -459,10 +467,10 @@ jobs:
           ref: ${{ github.sha }} # == plan's pinned commit: the dispatch-at-tag refusal makes them equal (#2790)
       # A publishing lane restores no cache: the archive packaged here must be
       # the one the crates leg uploads from the same commit.
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache: false
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-cyclonedx@0.5.10
       - name: The archive the SBOM describes, and the SBOM
@@ -491,7 +499,7 @@ jobs:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: cp "$BUNDLE" "${ARCHIVE}.sbom.sigstore.json"
       - name: Attach to the draft release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           draft: true
           tag_name: ${{ needs.plan.outputs.tag }}
@@ -567,7 +575,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Attach the record to the draft release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           draft: true
           tag_name: ${{ needs.plan.outputs.tag }}
@@ -720,19 +728,11 @@ jobs:
             exit 1
           fi
 
-      # This lane publishes images, so a restored cache is release input — kept
-      # only because no untrusted run can write these keys: neither this
-      # workflow nor containers.yml (which writes them) has a `pull_request`
-      # trigger at all, and a cache created on a child branch is unreadable
-      # from the default branch anyway
-      # (docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
-      # — "Workflow runs cannot restore caches created for child branches or
-      # sibling branches"). The binary lane that carries no such property
-      # (release-build.yml) builds cold instead.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: # zizmor: ignore[cache-poisoning]
-          shared-key: containers-${{ matrix.platform }}
-          save-if: "false"
+      # A publishing lane restores no cache: SLSA v1.2 asks that no build can put
+      # an entry into a cache another build uses
+      # (https://slsa.dev/spec/v1.2/build-requirements). The compiled crates of
+      # these builds took 4 GB of the 10 GB cache for four to six minutes each
+      # (#7827).
 
       # `cargo auditable` embeds the compressed dependency list in the binary's
       # own `.dep-v0` section, which survives the strip below, so a scan of the
@@ -741,7 +741,7 @@ jobs:
       # docker/Dockerfile and release-build.yml; the action fetches the
       # prebuilt binary and installs curl and jq into the slim container itself.
       - name: Install cargo-auditable
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-auditable@0.7.8
 
@@ -766,6 +766,7 @@ jobs:
         # reports the bare release version rather than `+dev.<commit>`.
         env:
           REVISION: ${{ github.sha }}
+          SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
           FERROEHR_RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           FERROEHR_OPENEHR_CRATE_VERSION: ${{ needs.plan.outputs.is-release == 'true' && needs.plan.outputs.crate-version || '' }}
         run: cargo auditable build --release --locked -p ferroehr-server
@@ -823,7 +824,7 @@ jobs:
             mv "debug-symbols-ferroehr-${platform}/ferroehr.debug" "ferroehr-${TAG}-image-${platform}.debug"
           done
       - name: Attach the debug files to the draft release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           draft: true
           tag_name: ${{ needs.plan.outputs.tag }}
@@ -904,20 +905,19 @@ jobs:
             exit 1
           fi
 
-      # Same publishing-lane reasoning as the app binary job above.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: # zizmor: ignore[cache-poisoning]
-          shared-key: containers-viewer-${{ matrix.platform }}
-          save-if: "false"
+      # No cache, as in the app binary job above.
 
       # The viewer binary carries its dependency list too (#3675): the same
       # pinned `cargo auditable` as the app binary job above.
       - name: Install cargo-auditable
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-auditable@0.7.8
 
       - name: Build the viewer binary (release, native)
+        # build.rs names the build date from SOURCE_DATE_EPOCH in Help.
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
         run: cargo auditable build --release --locked -p ferroehr-viewer
 
       - name: Strip
@@ -1141,7 +1141,7 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }} # == plan's pinned commit: the dispatch-at-tag refusal makes them equal (#2790)
       # No cache: this lane gates a publish, so it builds the load test cold.
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
         with:
           cache: false
@@ -1281,7 +1281,7 @@ jobs:
           if-no-files-found: ignore
       - name: Attach the logging performance evaluation to the draft release
         continue-on-error: ${{ needs.plan.outputs.is-prerelease == 'true' }}
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           draft: true
           tag_name: ${{ needs.plan.outputs.tag }}
@@ -1546,7 +1546,7 @@ jobs:
       # No cache in the lane that uploads to crates.io: a published version is
       # immutable, so it is built from this checkout and nothing else
       # (setup-rust-toolchain caches by default).
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache: false
       - id: auth

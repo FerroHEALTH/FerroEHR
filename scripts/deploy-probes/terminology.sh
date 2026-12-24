@@ -209,6 +209,16 @@ probes_terminology_ferroterm() {
     "1000003 is not, so the answer differs and cannot come from a constant"
   probe_done
 
+  probe "P-FT-CARE-ROLES" "$PROBE_WORKING" "compose" "#8110" \
+    "with the overlay on, the CDR lists HL7's care roles, which the viewer offers for a care relationship"
+  local roles
+  roles="$(curl -s -u "$BASIC" \
+    "$EXT/terminology/HL7_ParticipationType/value_set/$(jq -rn '"http://terminology.hl7.org/ValueSet/v3-ParticipationType" | @uri')")"
+  assert_eq "ATND CON PART RESP" \
+    "$(jq -r '[.terms // {} | keys[] | select(IN("ATND", "CON", "PART", "RESP"))] | sort | join(" ")' <<<"$roles" 2>/dev/null)" \
+    "the ferroehr image carries HL7's v3-ParticipationType beside the shaped seed: ${roles:0:200}"
+  probe_done
+
   probe "P-FT-DOWN-OPEN" "$PROBE_BROKEN" "server" "#3304" \
     "FerroTERM stopped, fail-open (the shipped default): the member commit is still accepted"
   dc -f docker-compose.yml -f "$TERM_FT_OVERLAY" stop ferroterm >/dev/null 2>&1

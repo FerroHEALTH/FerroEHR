@@ -25,6 +25,7 @@ use super::cell::{self, Cell};
 use super::error::{AqlError, ExecError};
 use super::fragment::FragmentPath;
 use super::fragment::write_jsonb;
+use super::ir::SUBJECT_IS_SELF;
 use super::sql::{CellKind, ColumnRender, ColumnSpec, FragmentCell, Layout};
 
 /// The resolved read plan of one page: per column its SQL column positions
@@ -301,6 +302,17 @@ impl GroupRow {
                         ("value", stored.cloned().unwrap_or(Value::Null)),
                     ])));
                 }
+            }
+            SUBJECT_IS_SELF => {
+                let marked: Option<bool> = row.try_get(start + 16).map_err(ExecError::from)?;
+                let is_self = if marked == Some(true) {
+                    Some(true)
+                } else {
+                    self.data(row, start)?
+                        .and_then(|data| data.get("subject")?.get("_type")?.as_str())
+                        .map(|class| class == "PARTY_SELF")
+                };
+                return Ok(is_self.map_or(Member::Absent, |is| Member::Owned(Value::Bool(is))));
             }
             _ if RESTORED.contains(&name) => return Ok(Member::Unread),
             _ => {}

@@ -31,6 +31,9 @@ export const query: typeof en.query = {
         'Waarden worden bij het uitvoeren gebonden. Zet een getal tussen aanhalingstekens om het als tekst te sturen.',
     results: 'Resultaten',
     ranMeta: '{rows} · pagina {page}',
+    exports: { csv: 'CSV exporteren', json: 'JSON exporteren' },
+    exportTooLarge:
+        'Een export bevat alle rijen of geen. Selecteert de query er te veel, verfijn hem dan of geef hem een LIMIT.',
     rows: { one: '{count} rij', other: '{count} rijen' },
     ownWindow: 'de query heeft een eigen LIMIT',
     noRows: 'De query gaf geen rijen.',
@@ -41,6 +44,10 @@ export const query: typeof en.query = {
     table: 'Tabel',
     chart: 'Grafiek',
     chartSummary: '{rows} rijen over {x}.',
+    chartUnplaced: {
+        one: '{count} rij met alleen een datum of een uur staat alleen in de tabel.',
+        other: '{count} rijen met alleen een datum of een uur staan alleen in de tabel.',
+    },
     noCard: 'Geen demografie',
     saveTitle: 'Opslaan in het CDR als opgeslagen query',
     saveLine: 'Een opgeslagen naam en versie veranderen nooit; sla een nieuwe versie op om iets te wijzigen.',

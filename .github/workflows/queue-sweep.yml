@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# .github/workflows/queue-sweep.yml: cancels the merge-queue runs whose group is
+# gone (scripts/watch/queue-sweep.sh, #7827). An entry that leaves the queue, or
+# a jump, rebuilds the groups behind it and starts new runs, so each new group
+# sweeps what it replaced; a push to main sweeps after the last one. Required by
+# nothing: the queue reads `conclusion` of ci.yml alone.
+name: Queue sweep
+
+on:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+# One sweep reads the whole queue, so a waiting one gives way to the newest.
+concurrency:
+  group: queue-sweep
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  sweep:
+    name: cancel dead queue runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # the queue's branches
+      actions: write # list and cancel the runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The sweep takes a live run for no dead one
+        run: bash scripts/watch/queue-sweep.sh --self-test
+      - name: Cancel the runs whose group is gone
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/watch/queue-sweep.sh --apply

@@ -26,12 +26,13 @@ import { useState } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
+import { systemName } from '@/lib/terminology';
 import { valueSetHref } from '@/lib/value-set';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
 
 /** One code of the set (`views::value_set::Row`). */
-type Row = { code: string; display: string | null };
+type Row = { code: string; display: string | null; system: string | null };
 
 /** The codes the CDR answered (`views::value_set::Codes`). */
 type Codes = { version: string | null; listing: { rows: Row[]; total: number; index: number; size: PageSize } };
@@ -44,15 +45,19 @@ type ValueSet = {
     check: { code: string; held: Part<boolean> } | null;
 };
 
+/** The id a set of the terminology server is read under, which names no code system (`cdr::terminology::SERVER`). */
+const SERVER = 'fhir';
+
 /** A value set's page: its codes with their displays, and whether it holds a code. */
 export default function ValueSetPage({ set }: Readonly<{ set: ValueSet }>) {
     const t = useViewerMessages().valueSet;
     const { number } = useFormat();
     const locale = useLocale();
     const [code, setCode] = useState(set.check?.code ?? '');
-    const [system, setSystem] = useState(set.terminology);
     const { check, codes, id, terminology } = set;
     const read = codes.state === 'read' ? codes.value : null;
+    const systems = read?.listing.rows.some((row) => row.system !== null) ?? false;
+    const [system, setSystem] = useState(terminology === SERVER ? (read?.listing.rows[0]?.system ?? '') : terminology);
     const answered = check !== null && check.code === code.trim() && terminology === system.trim() ? check : null;
 
     const visit = (query: { terminology: string; code: string }, page = 0, size?: PageSize) =>
@@ -83,9 +88,21 @@ export default function ValueSetPage({ set }: Readonly<{ set: ValueSet }>) {
             cell: ({ row }) =>
                 row.original.display ?? <span className="text-muted-foreground text-sm">{t.noDisplay}</span>,
         },
+        ...(systems
+            ? [
+                  {
+                      id: 'system',
+                      header: t.system,
+                      meta: { phone: 'under' as const },
+                      enableSorting: false,
+                      cell: ({ row }: { row: { original: Row } }) =>
+                          row.original.system && systemName(row.original.system),
+                  },
+              ]
+            : []),
     ];
     const line = [
-        terminology,
+        terminology === SERVER ? null : systemName(terminology),
         read?.version ? fill(t.version, { version: read.version }) : null,
         read ? counted(locale, read.listing.total, t.count, number(read.listing.total)) : null,
     ]
@@ -182,5 +199,10 @@ export default function ValueSetPage({ set }: Readonly<{ set: ValueSet }>) {
 }
 
 ValueSetPage.layout = (props: { set: ValueSet }): FrameProps => ({
-    crumbs: [{ nav: 'definitions' }, { nav: 'terminology' }, { nav: 'valueSets' }, { title: props.set.id }],
+    crumbs: [
+        { nav: 'definitions' },
+        { nav: 'terminology', href: '/terminology' },
+        { nav: 'valueSets', href: '/terminology/value-sets' },
+        { title: props.set.id },
+    ],
 });

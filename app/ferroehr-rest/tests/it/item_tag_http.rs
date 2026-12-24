@@ -28,6 +28,11 @@ use serde_json::{Value, json};
 use crate::common;
 use crate::common::{create_ehr, etag_uid, send};
 
+/// The versioned object `uid` is a version of.
+fn vo_of(uid: &str) -> &str {
+    uid.split("::").next().expect("object id")
+}
+
 const BASE: &str = "/ferroehr/rest/openehr/v1";
 const FOLDER_ARCHETYPE: &str = "openEHR-EHR-FOLDER.directory.v1";
 
@@ -569,14 +574,17 @@ async fn a_tag_put_preferring_an_identifier_answers_the_stored_list() {
 /// Two entries of one PUT body sharing the `ITEM_TAG` identity — the
 /// (`key`, `target_path`) pair (ITS-REST overview
 /// `Requests_and_responses.md` §openehr-item-tag and
-/// openehr-version-item-tag) — are ONE tag afterwards, and the LAST occurrence
-/// wins.
+/// openehr-version-item-tag) — name one tag with two values, so the list is
+/// refused and the stored one stays; the wrapper header is refused before the
+/// content is committed.
 #[tokio::test]
-async fn a_duplicate_identity_pair_in_one_tag_put_keeps_the_last() {
+async fn a_duplicate_identity_pair_in_one_tag_list_is_refused() {
     let (_pg, app) = common::test_router().await;
     let ehr = create_ehr(&app).await;
     let vo = status_vo(&app, &ehr).await;
 
+    let (status, text) = put_status_tags(&app, &ehr, &vo, &json!([{ "key": "kept" }])).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
     let (status, text) = put_status_tags(
         &app,
         &ehr,
@@ -587,10 +595,93 @@ async fn a_duplicate_identity_pair_in_one_tag_put_keeps_the_last() {
         ]),
     )
     .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
     let tags = ehr_tags(&app, &ehr).await;
-    assert_eq!(tags.len(), 1, "the identity pair is deduped: {tags:?}");
-    assert_eq!(tags[0]["value"], "last");
+    assert_eq!(tags.len(), 1, "the refused list replaces nothing: {tags:?}");
+    assert_eq!(tags[0]["key"], "kept");
+
+    let header = r#"key="alpha",value="first"; key="alpha",value="last""#;
+    let (status, _h, body) = create_directory(&app, &ehr, Some(header)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(
+        directory_status(&app, &ehr).await,
+        StatusCode::NOT_FOUND,
+        "the refused header commits no directory"
+    );
+}
+
+/// `return=representation` carries the version the write committed, the one its
+/// `ETag` names (ITS-REST overview `Requests_and_responses.md` §"`ETag` and
+/// Last-Modified"), when another write lands before the answer is read.
+///
+/// The first write commits and waits on the item tags its header asks for, so
+/// the second commits in between.
+#[tokio::test]
+async fn a_representation_is_the_version_its_etag_names() {
+    let (db, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let (status, _h, body) = create_directory(&app, &ehr, None).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let pool = db.pool();
+
+    for path in ["ehr_status", "directory"] {
+        let uri = format!("{BASE}/ehr/{ehr}/{path}");
+        let (_s, h, read) = send(&app, common::req("GET", uri.clone()).build()).await;
+        let v1 = etag_uid(&h);
+        let v2 = v1.replace("::1", "::2");
+        let mut content: Value = serde_json::from_str(&read).expect("the stored object");
+        content.as_object_mut().expect("an object").remove("uid");
+        let mut write = |name: &str, preceding: &str| {
+            content["name"]["value"] = json!(name);
+            common::req("PUT", uri.clone())
+                .if_match(format!("\"{preceding}\""))
+                .prefer_representation()
+                .json(content.to_string())
+        };
+        let first = write("first", &v1)
+            .header("openehr-item-tag", r#"key="seen""#)
+            .build();
+        let second = write("second", &v2).build();
+
+        let mut held = ferroehr::db::acquire::acquire(&pool)
+            .await
+            .expect("a connection");
+        let mut held = sqlx::Connection::begin(&mut *held)
+            .await
+            .expect("a transaction");
+        sqlx::query("LOCK TABLE item_tag IN ACCESS EXCLUSIVE MODE")
+            .execute(&mut *held)
+            .await
+            .expect("hold the item tags");
+        let first = tokio::spawn({
+            let app = app.clone();
+            async move { send(&app, first).await }
+        });
+        let committed = "SELECT EXISTS (SELECT 1 FROM version \
+             WHERE vo_id = $1::uuid AND trunk_version = 2)";
+        tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            while !sqlx::query_scalar::<_, bool>(committed)
+                .bind(vo_of(&v1))
+                .fetch_one(&pool)
+                .await
+                .expect("the versions read")
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the first write commits");
+        let (status, _h, body) = send(&app, second).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        held.rollback().await.expect("release the item tags");
+
+        let (status, h, body) = first.await.expect("the first write answers");
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        assert_eq!(etag_uid(&h), v2, "{path}");
+        let answered: Value = serde_json::from_str(&body).expect("the representation");
+        assert_eq!(answered["uid"]["value"], json!(v2), "{path}");
+        assert_eq!(answered["name"]["value"], "first", "{path}");
+    }
 }
 
 /// An empty-string `target_path` normalizes to ABSENT — one identity, not two,
