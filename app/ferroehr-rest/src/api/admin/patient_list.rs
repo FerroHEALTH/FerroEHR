@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 
 use axum::response::Response;
 use ferroehr::ids::EhrId;
+use ferroehr::party_binding::card::Untold;
 use ferroehr::service::admin::patient_list::{PatientListRequest, PatientPage};
 use ferroehr::storage::patient_list::PatientFilter;
 use http::StatusCode;

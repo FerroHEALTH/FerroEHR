@@ -102,7 +102,7 @@ pub(super) fn of_identities(body: &Value, legal: &LegalPurposes) -> Result<Optio
 /// the only one `legal` marks; `None` when there is none.
 ///
 /// # Errors
-/// [`Untold::Several`] when there are several and not one of them is marked.
+/// [`Untold::Several`] when there are several and `legal` marks not exactly one.
 pub(super) fn chosen<'a>(
     identities: impl IntoIterator<Item = &'a Value>,
     legal: &LegalPurposes,
@@ -196,21 +196,21 @@ mod tests {
         )
     }
 
-    /// The answer that the name is `name`.
-    fn told(name: &str) -> Result<Option<String>, Untold> {
-        Ok(Some(name.to_owned()))
+    /// `name` as the answer holds it.
+    fn told(name: &str) -> Option<String> {
+        Some(name.to_owned())
     }
 
     #[test]
     fn the_only_text_of_the_only_identity_is_the_name() {
         let only = identity("Roepnaam", &[" Eva Example "]);
-        assert_eq!(name(&[only]), told("Eva Example"));
+        assert_eq!(name(&[only]), Ok(told("Eva Example")));
     }
 
     #[test]
     fn a_text_that_holds_every_other_is_the_name() {
         let parts = identity("Name", &["Eva", "van Example", "Eva van Example"]);
-        assert_eq!(name(&[parts]), told("Eva van Example"));
+        assert_eq!(name(&[parts]), Ok(told("Eva van Example")));
     }
 
     #[test]
@@ -232,7 +232,7 @@ mod tests {
                 identity("Maiden name", &["Eva Proef"]),
                 identity(legal, &["Eva Example"]),
             ];
-            assert_eq!(name(&held), told("Eva Example"), "{legal}");
+            assert_eq!(name(&held), Ok(told("Eva Example")), "{legal}");
         }
     }
 
@@ -244,7 +244,7 @@ mod tests {
         ];
         assert_eq!(name(&held), Err(Untold::Several));
         let dutch = LegalPurposes::new(["legal", " WETTELIJKE naam"]);
-        assert_eq!(named(&held, &dutch), told("Eva Example"));
+        assert_eq!(named(&held, &dutch), Ok(told("Eva Example")));
     }
 
     #[test]
@@ -256,8 +256,8 @@ mod tests {
                 "code_string": "at24" } });
         let held = [identity("Meisjesnaam", &["Eva Proef"]), official];
         for (purpose, answer) in [
-            ("local::at24", told("Eva Example")),
-            ("officiële naam", told("Eva Example")),
+            ("local::at24", Ok(told("Eva Example"))),
+            ("officiële naam", Ok(told("Eva Example"))),
             ("other::at24", Err(Untold::Several)),
             ("at24", Err(Untold::Several)),
         ] {
@@ -305,7 +305,7 @@ mod tests {
         ] {
             let body = json!({ "identities": [{ "_type": "PARTY_IDENTITY", "details": details }] });
             let name = of_identities(&body, &LegalPurposes::default());
-            assert_eq!(name, told("Eva Example"), "{details}");
+            assert_eq!(name, Ok(told("Eva Example")), "{details}");
         }
     }
 

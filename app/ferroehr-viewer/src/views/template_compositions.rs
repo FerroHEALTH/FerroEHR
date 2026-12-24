@@ -29,8 +29,6 @@ pub struct Row {
     pub uid: Option<String>,
     /// The name.
     pub name: Option<String>,
-    /// Why the CDR names nobody, when its `PERSON` holds a name.
-    pub name_unknown: Option<NameUnknown>,
     /// The composer's name.
     pub composer: Option<String>,
     /// When its context started, an RFC 3339 instant.
@@ -68,6 +66,8 @@ pub struct Person {
     pub ehr_id: Uuid,
     /// The name.
     pub name: Option<String>,
+    /// Why the CDR names nobody, when its `PERSON` holds a name.
+    pub name_unknown: Option<NameUnknown>,
     /// The date of birth, `YYYY-MM-DD`.
     pub birth_date: Option<String>,
     /// The sex.

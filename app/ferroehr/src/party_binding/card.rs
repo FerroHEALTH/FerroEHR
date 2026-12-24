@@ -221,7 +221,7 @@ pub struct PatientSearch<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Untold {
-    /// It holds several names, and not one of them is marked as the legal one.
+    /// It holds several names, and not exactly one is marked as the legal one.
     Several,
     /// Its name is in parts, and no text holds the whole.
     Parts,
