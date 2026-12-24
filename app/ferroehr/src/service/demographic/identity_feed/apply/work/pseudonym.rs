@@ -1,0 +1,419 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The pseudonyms an applied message announces: the `PERSON` that declares
+//! them, made when there is none, and what one may never do.
+//!
+//! A pseudonym is the reference by which an EHR names its patient, so a
+//! `PERSON` declaring the wrong one opens somebody else's record. It is
+//! declared where nobody declares it, and one that another identity's `PERSON`
+//! declares refuses the message. Only a merge, and the undoing of one, takes it
+//! from one `PERSON` to another. No specification governs these rules: our own
+//! design (#8337).
+
+#![expect(
+    clippy::disallowed_types,
+    reason = "owner-approved 2026-08-03 (#1694 family 1): the stored canonical party body an \
+              applied identity change makes"
+)]
+
+use std::collections::BTreeSet;
+
+use openehr_rm::prelude::DvIdentifier;
+use serde_json::Value;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::super::super::body::{self, SubjectRef, named};
+use super::super::super::plan::{self, Identity};
+use super::super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
+use super::super::ApplyError;
+use super::{Base, Person, Work};
+use crate::templates::identity::canonical_key;
+
+/// The `DV_IDENTIFIER.type` a pseudonym is declared with: HL7 v2 table 0203,
+/// the patient internal identifier.
+const PSEUDONYM_TYPE: &str = "PI";
+
+/// Whose a `PERSON` is, to the identity a message announces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Whose {
+    /// Of no identity the feed named.
+    Nobodys,
+    /// Its own.
+    Own,
+    /// Of an identity the same message merges into it.
+    Merging,
+    /// Of an identity that stands merged into it.
+    Merged,
+    /// Of an identity it was merged into until this message, when it had no
+    /// `PERSON` of its own.
+    Survivors,
+    /// Of any other identity.
+    Anothers,
+}
+
+/// `pseudonym` as a record subject reference.
+fn reference(pseudonym: &Identifier) -> SubjectRef {
+    (pseudonym.system.clone(), pseudonym.value.clone())
+}
+
+impl Work<'_> {
+    /// Refuses `pseudonyms` when the `[privacy]` subject rule admits one of them
+    /// not: an EHR could not name its patient by it.
+    ///
+    /// # Errors
+    /// [`Refusal::NotPseudonymous`].
+    pub(super) fn admit(&self, pseudonyms: &[Identifier]) -> Result<(), ApplyError> {
+        let admitted = pseudonyms.iter().all(|pseudonym| {
+            self.service
+                .privacy
+                .admits_subject(&pseudonym.system, &pseudonym.value)
+        });
+        if admitted {
+            Ok(())
+        } else {
+            Err(ApplyError::Refused(Refusal::NotPseudonymous))
+        }
+    }
+
+    /// The identities `pix` stands merged into, one after the other.
+    pub(super) async fn line(
+        tx: &mut PgConnection,
+        pix: &str,
+    ) -> Result<BTreeSet<String>, ApplyError> {
+        let mut line = BTreeSet::new();
+        let mut next = Some(pix.to_owned());
+        while let Some(pix) = next {
+            next = plan::standing_merge(tx, &pix)
+                .await?
+                .map(|merge| merge.survivor_pix);
+            line.insert(pix);
+        }
+        Ok(line)
+    }
+
+    /// The `PERSON`s that declare `pseudonym` as this apply leaves them so far.
+    async fn declarers(
+        &self,
+        tx: &mut PgConnection,
+        pseudonym: &Identifier,
+    ) -> Result<BTreeSet<Uuid>, ApplyError> {
+        let subject = [reference(pseudonym)];
+        let mut declarers: BTreeSet<Uuid> = plan::declarers(tx, pseudonym)
+            .await?
+            .into_iter()
+            .filter(|holder| !self.persons.contains_key(holder))
+            .collect();
+        declarers.extend(
+            self.persons
+                .iter()
+                .filter(|(_, person)| body::declares(&person.body, &subject))
+                .map(|(holder, _)| *holder),
+        );
+        Ok(declarers)
+    }
+
+    /// Whose the `PERSON` `holder` is to the identity `pix`, into which
+    /// `merging` is being merged.
+    async fn whose(
+        &self,
+        tx: &mut PgConnection,
+        holder: Uuid,
+        pix: &str,
+        merging: Option<&str>,
+    ) -> Result<Whose, ApplyError> {
+        let Some(owner) = plan::identity_of(tx, holder).await? else {
+            return Ok(Whose::Nobodys);
+        };
+        if owner == pix {
+            return Ok(Whose::Own);
+        }
+        if self
+            .freed
+            .get(pix)
+            .is_some_and(|line| line.contains(&owner))
+        {
+            return Ok(Whose::Survivors);
+        }
+        let merges_here = |event: &FeedEvent| {
+            event.kind == ChangeKind::Merge
+                && event.id == owner
+                && event.replaced_by.as_deref() == Some(pix)
+        };
+        let merged_into = plan::identity(tx, &owner)
+            .await?
+            .and_then(|identity| identity.merged_into);
+        Ok(if merged_into.as_deref() == Some(pix) {
+            Whose::Merged
+        } else if merging == Some(owner.as_str()) || self.message.events.iter().any(merges_here) {
+            Whose::Merging
+        } else {
+            Whose::Anothers
+        })
+    }
+
+    /// The `PERSON` of the identity `pix` a merge of `merging` names as its
+    /// survivor, which none carries yet: that of the pseudonyms the message
+    /// announces for it; `None` when it announces none.
+    ///
+    /// # Errors
+    /// As [`Self::holder`].
+    pub(super) async fn survivor(
+        &mut self,
+        tx: &mut PgConnection,
+        pix: &str,
+        merging: (&str, Option<Uuid>),
+    ) -> Result<Option<Uuid>, ApplyError> {
+        let Some(event) = self
+            .announcement(pix)
+            .filter(|event| event.kind != ChangeKind::Delete && !event.pseudonyms.is_empty())
+            .cloned()
+        else {
+            return Ok(None);
+        };
+        self.admit(&event.pseudonyms)?;
+        self.holder(tx, &event, None, Some(merging)).await.map(Some)
+    }
+
+    /// The `PERSON` of the identity `event` announces with a pseudonym: the one
+    /// it is bound to, the one that declares a pseudonym of it, the one that
+    /// carries an identifier of it, or else one made for it.
+    ///
+    /// `merging` is the identity being merged into it, with its `PERSON`, whose
+    /// pseudonyms and identifiers the survivor announces already.
+    ///
+    /// # Errors
+    /// [`Refusal::PseudonymHeld`] when another identity's `PERSON` declares one
+    /// of the pseudonyms, or the one found by an identifier declares another;
+    /// [`Refusal::Ambiguous`] when several are found; those of [`Self::make`].
+    pub(super) async fn holder(
+        &mut self,
+        tx: &mut PgConnection,
+        event: &FeedEvent,
+        known: Option<&Identity>,
+        merging: Option<(&str, Option<Uuid>)>,
+    ) -> Result<Uuid, ApplyError> {
+        if let Some(person) = known.and_then(|identity| identity.person) {
+            return Ok(person);
+        }
+        let (merged, exclude) = merging.map_or((None, None), |(pix, person)| (Some(pix), person));
+        let mut own = BTreeSet::new();
+        for pseudonym in &event.pseudonyms {
+            for declarer in self.declarers(tx, pseudonym).await? {
+                match self.whose(tx, declarer, &event.id, merged).await? {
+                    Whose::Own | Whose::Nobodys if Some(declarer) != exclude => {
+                        own.insert(declarer);
+                    }
+                    Whose::Anothers => return Err(ApplyError::Refused(Refusal::PseudonymHeld)),
+                    _ => {}
+                }
+            }
+        }
+        let mut own = own.into_iter();
+        match (own.next(), own.next()) {
+            (Some(_), Some(_)) => return Err(ApplyError::Refused(Refusal::Ambiguous)),
+            (Some(person), None) => return Ok(person),
+            (None, _) => {}
+        }
+        if let Some(found) = plan::resolve(tx, None, &event.identifiers, exclude).await?
+            && matches!(
+                self.whose(tx, found, &event.id, merged).await?,
+                Whose::Own | Whose::Nobodys
+            )
+        {
+            return self.unclaimed(found, event).await;
+        }
+        self.make(tx, event).await
+    }
+
+    /// `found`, the `PERSON` that carries an identifier `event` announces, when
+    /// it declares no pseudonym of the domain but the announced ones.
+    ///
+    /// # Errors
+    /// [`Refusal::PseudonymHeld`] when it does: the index and the `PERSON`
+    /// disagree on whose record is meant.
+    async fn unclaimed(&mut self, found: Uuid, event: &FeedEvent) -> Result<Uuid, ApplyError> {
+        let announced: Vec<SubjectRef> = event.pseudonyms.iter().map(reference).collect();
+        let declared = self
+            .person(found)
+            .await?
+            .map_or_default(|person| body::record_subjects(&person.body));
+        let foreign = declared.iter().any(|subject| {
+            announced.iter().any(|(domain, _)| *domain == subject.0) && !named(&announced, subject)
+        });
+        if foreign {
+            Err(ApplyError::Refused(Refusal::PseudonymHeld))
+        } else {
+            Ok(found)
+        }
+    }
+
+    /// Makes the `PERSON` of the identity `event` announces, with the
+    /// pseudonyms nobody declares, and binds the identity to it. Its patient
+    /// identifiers follow as those of any `PERSON` do.
+    ///
+    /// # Errors
+    /// [`Refusal::Unmapped`] when the patient mapping has no place for a
+    /// pseudonym; the refusals of the template.
+    async fn make(&mut self, tx: &mut PgConnection, event: &FeedEvent) -> Result<Uuid, ApplyError> {
+        let Some(first) = event.pseudonyms.first() else {
+            return Err(ApplyError::Refused(Refusal::Unmapped));
+        };
+        let (template, drawn) = self.drawn(first).await?;
+        let allocated = self.service.allocate_party_id();
+        let holder = allocated.id().0;
+        self.persons.insert(
+            holder,
+            Person {
+                template,
+                base: Base::New(allocated),
+                body: body::emptied(drawn),
+                removes: false,
+            },
+        );
+        for pseudonym in &event.pseudonyms {
+            if self.declarers(tx, pseudonym).await?.is_empty() {
+                self.put(holder, pseudonym).await?;
+            }
+        }
+        Self::bind(tx, &event.id, Some(holder), None).await?;
+        Ok(holder)
+    }
+
+    /// Makes `holder`, the `PERSON` of the identity `pix`, declare `pseudonym`.
+    ///
+    /// # Errors
+    /// [`Refusal::PseudonymHeld`] when the `PERSON` of an unrelated identity, or
+    /// of none, declares it; [`Refusal::NoHolder`] and [`Refusal::Unmapped`]
+    /// when `holder` cannot take it.
+    pub(super) async fn declare(
+        &mut self,
+        tx: &mut PgConnection,
+        holder: Uuid,
+        pix: &str,
+        pseudonym: &Identifier,
+    ) -> Result<(), ApplyError> {
+        let declarers = self.declarers(tx, pseudonym).await?;
+        if declarers.contains(&holder) {
+            return Ok(());
+        }
+        let subject = [reference(pseudonym)];
+        for declarer in declarers {
+            match self.whose(tx, declarer, pix, None).await? {
+                Whose::Merging => return Ok(()),
+                Whose::Survivors => {
+                    self.rehome(declarer, holder, &subject, &subject).await?;
+                    self.forget(tx, pix, &subject).await?;
+                    return Ok(());
+                }
+                Whose::Merged => {
+                    self.rehome(declarer, holder, &subject, &subject).await?;
+                    self.withhold(tx, (declarer, holder), &subject).await?;
+                    Self::remember(tx, declarer, holder, &subject).await?;
+                    return Ok(());
+                }
+                Whose::Nobodys | Whose::Own | Whose::Anothers => {
+                    return Err(ApplyError::Refused(Refusal::PseudonymHeld));
+                }
+            }
+        }
+        self.put(holder, pseudonym).await
+    }
+
+    /// Takes `subjects`, which go back to the identity `pix`, off the standing
+    /// merges that moved them on from its former survivors.
+    async fn forget(
+        &self,
+        tx: &mut PgConnection,
+        pix: &str,
+        subjects: &[SubjectRef],
+    ) -> Result<(), ApplyError> {
+        for survivor in self.freed.get(pix).into_iter().flatten() {
+            let Some(mut merge) = plan::standing_merge(tx, survivor).await? else {
+                continue;
+            };
+            merge.subjects.retain(|moved| !named(subjects, moved));
+            sqlx::query("UPDATE pmir_merge SET subjects = $2 WHERE id = $1")
+                .bind(merge.id)
+                .bind(sqlx::types::Json(&merge.subjects))
+                .execute(&mut *tx)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Records that `subjects` moved from the `PERSON` `from`, of an identity
+    /// that stands merged, onto `to`, so the undoing of the merge gives them
+    /// back.
+    async fn remember(
+        tx: &mut PgConnection,
+        from: Uuid,
+        to: Uuid,
+        subjects: &[SubjectRef],
+    ) -> Result<(), ApplyError> {
+        let Some(merged) = plan::identity_of(tx, from).await? else {
+            return Ok(());
+        };
+        let Some(mut merge) = plan::standing_merge(tx, &merged).await? else {
+            return Ok(());
+        };
+        merge.subjects.extend_from_slice(subjects);
+        sqlx::query(
+            "UPDATE pmir_merge SET subjects = $2, merged_person = $3, survivor_person = $4 \
+             WHERE id = $1",
+        )
+        .bind(merge.id)
+        .bind(sqlx::types::Json(&merge.subjects))
+        .bind(from)
+        .bind(to)
+        .execute(&mut *tx)
+        .await?;
+        Ok(())
+    }
+
+    /// The patient template's id and a `PERSON` of it that holds `pseudonym` at
+    /// the mapped place and nothing else, the element named by the template.
+    ///
+    /// # Errors
+    /// [`Refusal::Unmapped`] when the mapping has no such place; the refusals of
+    /// the template.
+    async fn drawn(&self, pseudonym: &Identifier) -> Result<(String, Value), ApplyError> {
+        let Some((template, path)) = self.service.binding.patient_record_subject() else {
+            return Err(ApplyError::Refused(Refusal::Unmapped));
+        };
+        let value = openehr_its::json::to_canonical_value(&DvIdentifier {
+            issuer: Some(pseudonym.system.clone()),
+            assigner: None,
+            id: pseudonym.value.clone(),
+            r#type: Some(PSEUDONYM_TYPE.to_owned()),
+        });
+        let drawn = self
+            .service
+            .mapped_party_body(None, template, &[(path.to_owned(), value)])
+            .await?;
+        Ok((template.to_owned(), drawn))
+    }
+
+    /// Writes `pseudonym` into the body of `holder`, at the mapped place of the
+    /// patient template.
+    ///
+    /// # Errors
+    /// [`Refusal::NoHolder`] when `holder` is deleted, [`Refusal::Unmapped`]
+    /// when it is of another template or the mapping has no such place.
+    async fn put(&mut self, holder: Uuid, pseudonym: &Identifier) -> Result<(), ApplyError> {
+        let (template, drawn) = self.drawn(pseudonym).await?;
+        let template = canonical_key(&template);
+        let Some(person) = self.person(holder).await? else {
+            return Err(ApplyError::Refused(Refusal::NoHolder));
+        };
+        if canonical_key(&person.template) == template {
+            body::declare(&mut person.body, drawn);
+        }
+        if body::declares(&person.body, &[reference(pseudonym)]) {
+            Ok(())
+        } else {
+            Err(ApplyError::Refused(Refusal::Unmapped))
+        }
+    }
+}

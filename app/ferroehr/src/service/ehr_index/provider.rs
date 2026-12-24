@@ -63,6 +63,17 @@ impl EhrIndexProvider {
         }
     }
 
+    /// The domain whose identifiers are the pseudonyms this store's EHRs name
+    /// their patients by: `[pixm] assigning_authority`. `None` without an
+    /// identity source, which hands out no pseudonym.
+    #[must_use]
+    pub fn pseudonym_domain(&self) -> Option<&str> {
+        match self {
+            Self::Ihe(source) => Some(source.domain()),
+            Self::Local | Self::Unconfigured => None,
+        }
+    }
+
     /// The boot check: an identity source answers its capabilities read, so an
     /// unreachable one refuses the start rather than the first request. The
     /// local map needs no check.
