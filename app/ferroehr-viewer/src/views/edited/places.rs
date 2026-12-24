@@ -9,7 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::model::{attribute, is_a};
 use openehr_sdt::flat::attribute_keys::{KeyForm, attribute_of_key};
-use openehr_sdt::flat::webtemplate::model::WebTemplateInputType;
+use openehr_sdt::flat::validation::validate_datum;
+use openehr_sdt::flat::webtemplate::model::{WebTemplateInputType, WebTemplateNode};
+use openehr_sdt::rm_instance::ValidationKind;
 use serde_json::{Map, Value};
 
 use crate::cdr::carried::Stored;
@@ -225,8 +227,8 @@ impl<'v> Places<'v> {
         }
     }
 
-    /// Tells `field` what its stored value brings.
-    pub(super) fn describe(&self, field: &mut Field) {
+    /// Tells `field`, of the template node `node`, what its stored value brings.
+    pub(super) fn describe(&self, field: &mut Field, node: Option<&WebTemplateNode>) {
         let value = match self.held(field) {
             Held::Nothing => {
                 if let Some(reason) = field.unread {
@@ -250,7 +252,7 @@ impl<'v> Places<'v> {
                 if field.shows_precision(self.document) {
                     field.goes.retain(|part| part != "precision");
                 }
-                field.unshown(self.document)
+                self.opened(field, value, node)
             }
             Err(reason) => Some(reason),
         };
@@ -268,6 +270,31 @@ impl<'v> Places<'v> {
             Some(clearing) => field.required && clearing.clusters.is_empty(),
             None => self.is_mandatory(&field.key),
         };
+    }
+
+    /// Why `field` is locked for its stored `value`. One the template node
+    /// `node` refuses is named instead ([`Field::unlisted`]), and one outside a
+    /// list that is open to others stays locked, since it saves as it is.
+    fn opened(
+        &self,
+        field: &mut Field,
+        value: &Value,
+        node: Option<&WebTemplateNode>,
+    ) -> Option<LockReason> {
+        let reason = field.unshown(self.document);
+        let faults = node.map_or_else(Vec::new, |node| validate_datum(value, node));
+        match reason {
+            Some(LockReason::Unlisted) if !faults.is_empty() => {}
+            None if faults
+                .iter()
+                .any(|fault| fault.kind == ValidationKind::CodedValue) =>
+            {
+                field.foreign = terminology(value);
+            }
+            reason => return reason,
+        }
+        field.unlisted = field.refused(self.document);
+        None
     }
 
     /// The lock of `field` for `reason`, with what it holds.
@@ -358,6 +385,17 @@ impl<'v> Places<'v> {
             _ => text,
         }
     }
+}
+
+/// The terminology of the code `value` holds.
+fn terminology(value: &Value) -> Option<String> {
+    let named = [
+        "/defining_code/terminology_id/value",
+        "/symbol/defining_code/terminology_id/value",
+    ]
+    .into_iter()
+    .find_map(|at| value.pointer(at)?.as_str())?;
+    Some(named.to_owned())
 }
 
 /// Whether `node` is an entry, a section, a cluster or an element.

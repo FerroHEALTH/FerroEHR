@@ -6,7 +6,11 @@
 #![expect(clippy::panic, reason = "test fixture plumbing")]
 
 use openehr_its::opt14;
-use openehr_sdt::flat::convert::{composition_from_flat, composition_to_flat};
+use openehr_sdt::flat::convert::{
+    composition_from_flat, composition_to_flat, submitted_rm_from_tree,
+};
+use openehr_sdt::flat::error::FlatError;
+use openehr_sdt::flat::sim::flat::parse_flat_text;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use serde_json::{Map, Value, json};
@@ -522,5 +526,46 @@ fn a_composers_scheme_does_not_reach_an_id_without_one() {
             id_of(&built, attr),
             "{attr}: {written:?}"
         );
+    }
+}
+
+/// A `|raw` value is a part of a sender's document, so an interval in it
+/// states its `*_unbounded` flags (BASE `interval.adoc`, each `1..1`), whether
+/// the document was read as text or as a parsed value.
+#[test]
+fn an_interval_given_whole_states_its_unbounded_flags() {
+    let wt = web_template("all_types/Test_all_types.opt");
+    let limit =
+        |magnitude: f64| json!({ "_type": "DV_QUANTITY", "magnitude": magnitude, "units": "mg" });
+    let whole = json!({ "_type": "DV_INTERVAL", "lower": limit(1.0), "upper": limit(2.0),
+        "lower_unbounded": false, "upper_unbounded": false });
+    let mut partial = whole.clone();
+    partial
+        .as_object_mut()
+        .unwrap_or_else(|| panic!("an object"))
+        .remove("upper_unbounded");
+    let key = format!("{INTERVAL}|raw");
+    let read = |value: Value| {
+        let document = flat(&[(key.as_str(), value)]);
+        let text = Value::Object(document.clone()).to_string();
+        let tree = parse_flat_text(text.as_bytes())
+            .unwrap_or_else(|e| panic!("no JSON: {e}"))
+            .unwrap_or_else(|e| panic!("no FLAT document: {e}"));
+        [
+            composition_from_flat(&document, &wt, NOW).map(drop),
+            submitted_rm_from_tree(&tree, &wt, NOW).map(drop),
+        ]
+    };
+    for answer in read(whole) {
+        answer.unwrap_or_else(|e| panic!("a whole interval is read: {e}"));
+    }
+    for answer in read(partial) {
+        match answer {
+            Err(FlatError::RawDecode { path, source }) => {
+                assert!(path.contains("interval_quantity"), "{path}");
+                assert!(source.to_string().contains("upper_unbounded"), "{source}");
+            }
+            other => panic!("the missing flag is not refused: {other:?}"),
+        }
     }
 }

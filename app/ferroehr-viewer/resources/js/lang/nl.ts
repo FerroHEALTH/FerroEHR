@@ -220,6 +220,8 @@ const shell: ShellWords = {
             twin: 'Het template heeft dit veld twee keer en een opgeslagen waarde zegt niet welke het is. Gebruik het eerste.',
         } as Record<string, string>,
         stays: 'Ze blijft zoals ze is.',
+        // A stored value the template does not allow, in a field that stays open.
+        unlisted: 'Het template staat de opgeslagen waarde {value} niet toe. Kies een andere, of laat het veld leeg.',
         more: {
             one: 'Nog {count} opgeslagen waarde staat hier niet. Ze blijft zoals ze is.',
             other: 'Nog {count} opgeslagen waarden staan hier niet. Ze blijven zoals ze zijn.',
@@ -281,6 +283,7 @@ const shell: ShellWords = {
             time: 'Vul een tijd in zoals 14:30.',
             dateTime: 'Vul een datum en tijd in zoals 2026-12-23T14:30.',
             choice: 'Kies een waarde uit de lijst.',
+            unlisted: 'Het CDR heeft de compositie niet opgeslagen. Het template staat deze waarde niet toe.',
             locked: 'Het formulier kan deze waarde niet schrijven.',
             required: 'Deze waarde kan niet leeg blijven.',
             taken: 'Een element heeft één soort waarde. Maak eerst de andere leeg.',

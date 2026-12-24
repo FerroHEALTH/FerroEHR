@@ -500,8 +500,10 @@ impl std::fmt::Debug for NewVersionInput {
 /// state the version after `uid` cannot have, `reason` for a reason no header
 /// carries, `template` for a version of no template,
 /// `values` or `values.{key}` for a form that gives no document, `version`
-/// when a newer version was saved since the form was drawn, and `cdr` for
-/// any other refusal or failure of the CDR.
+/// when a newer version was saved since the form was drawn, `values.{key}`
+/// with `unlisted` when the CDR refuses a composition that keeps a value its
+/// template does not allow, and `cdr` for any other refusal or failure of the
+/// CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
@@ -541,8 +543,8 @@ pub async fn update(
     let Ok(edited) = EditedComposition::open(&composition, &wt, &now, locale) else {
         invalid!(values => "unopened");
     };
+    let edited = edited.with_draft(state == VersionLifecycleState::Incomplete);
     let next = edited
-        .with_draft(state == VersionLifecycleState::Incomplete)
         .next(&input.values, &wt)
         .or_else(|error| Refused::from(error).raise())?;
     match cdr
@@ -550,6 +552,15 @@ pub async fn update(
         .await
     {
         Ok(saved) => Ok(Redirect::to(page(ehr_id, &saved)).with(NOTICE, "compositionSaved")),
-        Err(error) => refused(WRITE, &error),
+        Err(error) => {
+            // NOTE: our own design (#8276), the CDR judges the whole composition, so a stored value its
+            // template refuses stops the save of any other field, and the form names that value.
+            if error.refused() == Some(StatusCode::UNPROCESSABLE_ENTITY)
+                && let Some(key) = edited.unlisted(&input.values)
+            {
+                return Refused::new(format!("values.{key}"), "unlisted").raise();
+            }
+            refused(WRITE, &error)
+        }
     }
 }
