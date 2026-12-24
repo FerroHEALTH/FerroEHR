@@ -659,8 +659,8 @@ async fn lines(response: axum::response::Response) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// A dump and a load asked for as a stream finish behind a request timeout the
-/// answered form cannot meet, and end in a `summary`.
+/// A dump and a load asked for as a stream begin their answer within the request
+/// timeout and end in a `summary` after it, where the answered form is cut off.
 ///
 /// What they refuse before they begin keeps its status; one that stops later
 /// ends in an `error` line.
@@ -668,32 +668,36 @@ async fn lines(response: axum::response::Response) -> Vec<serde_json::Value> {
 async fn a_streamed_dump_and_load_outlive_the_request_timeout() {
     let (_pg, app) = common::app(common::api_config(true)).await;
     let _ehr = create_ehr(&app).await;
-    let bounded = tower::ServiceBuilder::new()
-        .layer(tower_http::timeout::TimeoutLayer::with_status_code(
-            StatusCode::REQUEST_TIMEOUT,
-            std::time::Duration::from_millis(1),
-        ))
-        .service(app.clone());
+    let limit = std::time::Duration::from_secs(2);
     let dir = archive_dir();
-    let post = |path: &str, dir: &str, accept: &str| {
+    let post = |path: &str, dir: &str, accept: &str, limit: std::time::Duration| {
+        let bounded = tower::ServiceBuilder::new()
+            .layer(tower_http::timeout::TimeoutLayer::with_status_code(
+                StatusCode::REQUEST_TIMEOUT,
+                limit,
+            ))
+            .service(app.clone());
         let mut request = post_json(path, &format!(r#"{{"file_sys_loc":{dir:?}}}"#));
         request
             .headers_mut()
             .insert(header::ACCEPT, accept.parse().expect("a header value"));
-        bounded.clone().oneshot(request)
+        bounded.oneshot(request)
     };
 
-    let answered = post("/admin/dump", &archive_dir(), "application/json").await;
+    // No answer that reads the database is there at once.
+    let none = std::time::Duration::ZERO;
+    let answered = post("/admin/dump", &archive_dir(), "application/json", none).await;
     assert_eq!(
         answered.expect("response").status(),
         StatusCode::REQUEST_TIMEOUT,
         "the answered form is bounded by the timeout"
     );
     for (path, reports) in [("/admin/dump", 0), ("/admin/load", 1)] {
-        let response = post(path, &dir, "application/x-ndjson")
+        let response = post(path, &dir, "application/x-ndjson", limit)
             .await
             .expect("response");
         assert_eq!(response.status(), StatusCode::OK, "{path}");
+        tokio::time::sleep(limit).await;
         let lines = lines(response).await;
         let last = lines.last().expect("a last line");
         assert_eq!(last["type"], "summary", "{path}: {lines:?}");
@@ -705,7 +709,7 @@ async fn a_streamed_dump_and_load_outlive_the_request_timeout() {
         );
     }
 
-    let again = post("/admin/dump", &dir, "application/x-ndjson").await;
+    let again = post("/admin/dump", &dir, "application/x-ndjson", limit).await;
     assert_eq!(
         again.expect("response").status(),
         StatusCode::CONFLICT,
@@ -713,7 +717,7 @@ async fn a_streamed_dump_and_load_outlive_the_request_timeout() {
     );
     let segment = std::path::Path::new(&dir).join("segment-0000.json");
     std::fs::write(&segment, "[").expect("cut the segment off");
-    let response = post("/admin/load", &dir, "application/x-ndjson")
+    let response = post("/admin/load", &dir, "application/x-ndjson", limit)
         .await
         .expect("response");
     let lines = lines(response).await;

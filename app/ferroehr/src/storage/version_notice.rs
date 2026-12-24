@@ -31,7 +31,6 @@ pub async fn record(
     if notices.is_empty() {
         return Ok(());
     }
-    // The version row is new, so it is in the hot tier the column defaults to.
     sqlx::query("INSERT INTO version_notice (vo_id, sys_version, notices) VALUES ($1, $2, $3)")
         .bind(vo_id)
         .bind(sys_version)
@@ -53,8 +52,7 @@ pub async fn of_version(
 ) -> Result<Vec<Notice>, StorageError> {
     let row: Option<Json<Vec<Notice>>> = sqlx::query_scalar(
         "SELECT n.notices FROM version v \
-         JOIN version_notice n \
-             ON n.tier = v.tier AND n.vo_id = v.vo_id AND n.sys_version = v.sys_version \
+         JOIN version_notice n ON n.vo_id = v.vo_id AND n.sys_version = v.sys_version \
          WHERE v.vo_id = $1 AND v.trunk_version = $2 AND v.branch_number = $3 \
              AND v.branch_version = $4",
     )

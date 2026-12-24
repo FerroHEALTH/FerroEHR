@@ -1336,13 +1336,12 @@ async fn the_notices_of_a_version_follow_it() {
     target.load_ehrs(dir.clone()).await.expect("load");
     std::fs::remove_dir_all(&dir).expect("remove the archive");
     for (store, pool) in [("source", &pool), ("target", &loaded)] {
-        let held: (String, Value) =
-            sqlx::query_as("SELECT tier, notices FROM version_notice WHERE vo_id = $1")
-                .bind(vo_id)
-                .fetch_one(pool)
-                .await
-                .expect("the notices are held");
-        assert_eq!(held, ("cold".to_owned(), notices.clone()), "{store}");
+        let held: Value = sqlx::query_scalar("SELECT notices FROM version_notice WHERE vo_id = $1")
+            .bind(vo_id)
+            .fetch_one(pool)
+            .await
+            .expect("the notices are held");
+        assert_eq!(held, notices, "{store}");
     }
 
     svc.admin_ehr_delete(ehr).await.expect("admin delete");

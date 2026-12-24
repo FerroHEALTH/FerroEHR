@@ -9595,7 +9595,7 @@
           {
             "name": "ehr_id",
             "in": "path",
-            "description": "The EHR, by `EHR.ehr_id.value`.",
+            "description": "EHR identifier, taken from EHR.ehr_id.value — a UUID (`Resources.md` §\"Identifier types\").",
             "required": true,
             "schema": {
               "type": "string"

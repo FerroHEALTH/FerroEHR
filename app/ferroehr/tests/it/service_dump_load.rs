@@ -1931,8 +1931,9 @@ fn store_access_settings(dir: &str, settings: &Value) {
 /// refused with the `422` a CONTRIBUTION writing it gets, naming the party
 /// and the EHR, and nothing of it is written; so is a head gate-keeper
 /// naming one. The same directive and gate-keeper in an earlier version, the
-/// record of what was in force then, load, as does a head naming a party the
-/// archive carries, although the load writes the party after the EHR (#5517).
+/// record of what was in force then, load, and the report names the party
+/// (#8191). A head naming a party the archive carries loads too, although the
+/// load writes the party after the EHR (#5517).
 #[tokio::test]
 async fn an_archive_whose_head_directive_names_an_unknown_party_is_refused() {
     const NOBODY: &str = "0190b3a2-5a3e-7c1d-9e2f-3b4c5d6e7f99";
@@ -2029,7 +2030,11 @@ async fn an_archive_whose_head_directive_names_an_unknown_party_is_refused() {
         .load_ehrs(dir.clone())
         .await
         .expect("an earlier version naming nobody and a head naming an archived party load");
-    assert_clean(&reports, "load");
+    assert!(
+        matches!(&*reports, [one] if one.dump_status
+            && one.error.as_deref().is_some_and(|said| said.contains(NOBODY))),
+        "the EHR loaded, and its report names the party nobody holds: {reports:?}"
+    );
     assert!(
         ehr_row_exists(&dst_pool, ehr.into()).await,
         "the EHR loaded"
@@ -2129,7 +2134,7 @@ async fn an_archive_whose_access_settings_break_an_invariant_is_refused() {
 async fn a_commit_between_two_reads_of_a_record_is_in_none_of_them() {
     use ferroehr::storage::dump_repo::{Scope, read};
     let (_db, pool, svc) = repository().await;
-    let ehr = seed_full_ehr(&svc).await;
+    let ehr = crate::fixtures::create_ehr(&svc).await;
     let commit = |name: &'static str| {
         let svc = &svc;
         async move {
@@ -2139,6 +2144,7 @@ async fn a_commit_between_two_reads_of_a_record_is_in_none_of_them() {
         }
     };
 
+    commit("committed before the reads").await;
     let mut conn = pool.acquire().await.expect("a connection");
     let mut tx = read::snapshot(&mut conn).await.expect("the snapshot");
     let before = read::versions(&mut tx, Scope::Ehr(ehr))
