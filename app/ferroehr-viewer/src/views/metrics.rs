@@ -20,6 +20,16 @@ const DURATION: &str = "http_server_request_duration_seconds";
 /// How many routes the page shows, the slowest first.
 const SHOWN_ROUTES: usize = 8;
 
+/// A quantile read from a histogram's buckets.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Quantile {
+    /// The duration in seconds.
+    pub seconds: f64,
+    /// Whether it lies in the `+Inf` bucket, so all the buckets say is that it
+    /// is longer than `seconds`, their highest finite bound.
+    pub over: bool,
+}
+
 /// One route's calls and latency.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Route {
@@ -30,9 +40,9 @@ pub struct Route {
     /// The requests since the CDR started.
     pub calls: f64,
     /// The median duration in seconds, read from the buckets.
-    pub p50: Option<f64>,
+    pub p50: Option<Quantile>,
     /// The 95th percentile duration in seconds, read from the buckets.
-    pub p95: Option<f64>,
+    pub p95: Option<Quantile>,
 }
 
 /// The traffic since the CDR started.
@@ -149,10 +159,12 @@ fn traffic(samples: &[Measurement]) -> Traffic {
         })
         .collect();
     let requests = routes.iter().map(|route| route.calls).sum();
+    let slow = |route: &Route| route.p95.map_or(0.0, |p95| p95.seconds);
+    let past = |route: &Route| route.p95.is_some_and(|p95| p95.over);
     routes.sort_by(|a, b| {
-        b.p95
-            .unwrap_or_default()
-            .total_cmp(&a.p95.unwrap_or_default())
+        slow(b)
+            .total_cmp(&slow(a))
+            .then_with(|| past(b).cmp(&past(a)))
     });
     routes.truncate(SHOWN_ROUTES);
     Traffic {
@@ -164,9 +176,15 @@ fn traffic(samples: &[Measurement]) -> Traffic {
 
 /// The `q` quantile of cumulative `buckets` (bound, count), sorted by bound
 /// and ending at `+Inf`, by linear interpolation within the bucket that holds
-/// it, as Prometheus's `histogram_quantile` reads one. A quantile in the
-/// `+Inf` bucket is the highest finite bound.
-fn quantile(q: f64, buckets: &[(f64, f64)]) -> Option<f64> {
+/// it, as Prometheus's `histogram_quantile` reads one. Of a quantile in the
+/// `+Inf` bucket only the highest finite bound is known.
+fn quantile(q: f64, buckets: &[(f64, f64)]) -> Option<Quantile> {
+    let read = |seconds| {
+        Some(Quantile {
+            seconds,
+            over: false,
+        })
+    };
     let total = buckets.last().map(|&(_, count)| count)?;
     if total <= 0.0 {
         return None;
@@ -176,13 +194,16 @@ fn quantile(q: f64, buckets: &[(f64, f64)]) -> Option<f64> {
     for &(upper, count) in buckets {
         if count >= rank {
             if upper.is_infinite() {
-                return Some(lower.0);
+                return Some(Quantile {
+                    seconds: lower.0,
+                    over: true,
+                });
             }
             let within = count - lower.1;
             if within <= 0.0 {
-                return Some(upper);
+                return read(upper);
             }
-            return Some(lower.0 + (upper - lower.0) * (rank - lower.1) / within);
+            return read(lower.0 + (upper - lower.0) * (rank - lower.1) / within);
         }
         lower = (upper, count);
     }
@@ -224,8 +245,12 @@ mod tests {
         assert!((traffic.errors - 4.0).abs() < 1e-9);
         let route = traffic.routes.first().expect("one route");
         assert!((route.calls - 104.0).abs() < 1e-9);
-        assert!((route.p50.expect("a median") - (0.1 + 0.9 * 2.0 / 40.0)).abs() < 1e-9);
-        assert!((route.p95.expect("a p95") - 1.0).abs() < 1e-9, "{route:?}");
+        let median = route.p50.expect("a median");
+        assert!((median.seconds - (0.1 + 0.9 * 2.0 / 40.0)).abs() < 1e-9);
+        assert!(!median.over, "{median:?}");
+        let p95 = route.p95.expect("a p95");
+        assert!((p95.seconds - 1.0).abs() < 1e-9, "{p95:?}");
+        assert!(p95.over, "it lies past the last finite bound: {p95:?}");
     }
 
     #[test]

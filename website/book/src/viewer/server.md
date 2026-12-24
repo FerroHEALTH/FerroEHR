@@ -51,6 +51,23 @@ and the templates and stored queries the CDR lists. The counts of EHRs and
 compositions leave out every EHR whose `EHR_STATUS.is_queryable` is false; the
 admin reports do not.
 
+**Dump…** writes every EHR and every party to an archive on the CDR's own file system
+(`POST /admin/dump`), as canonical JSON or XML, in loose files, a ZIP or a 7z
+file. The archive holds patient data, so protect the location as you protect
+the database. **Load…** reads such an archive back (`POST /admin/load`) and
+leaves out an EHR or a party whose id the repository already holds. Both ask for a
+confirmation and need the CDR's admin API and its admin role. The page then
+names each one the CDR left out, with the CDR's reason, or shows the status
+of a refusal.
+
+The CDR answers when the work is done and ends it at its own
+[`server.request_timeout`](../installation/config-server.md), 30 seconds unless
+you set it. Raise that limit before you dump or load a large repository, and
+keep the page open until it shows the outcome. The viewer waits up to
+`cdr.archive_timeout`, 12 hours unless you set it. A dump that was cut off
+leaves no archive that **Load…** would open. A load that was cut off keeps the
+EHRs it had finished; run it again for the rest.
+
 ## Identity feed
 
 The identity feed at `/server/identity` lists the patient identity messages
@@ -67,7 +84,9 @@ The integrity page at `/server/integrity` runs the CDR's storage sweep
 (`POST /admin/integrity/verify`) when you choose Verify now, over every stored
 version or one EHR's. The sweep compares each version's stored body with the
 rows the query engine reads, and the page shows the result, the counts, the
-time it took and each version whose two copies disagree.
+time it took and each version whose two copies disagree. A sweep that read no
+version, as for an EHR id the CDR does not hold, says that there was nothing
+to check.
 
 ## API and SMART
 
@@ -84,7 +103,8 @@ The metrics page at `/server/metrics` shows the values the CDR exports on its
 management surface now (`GET /management/metrics` and
 `/management/metrics/{name}`). The requests, the server errors and the
 slowest routes come from the request duration histogram since the CDR
-started, each route's p50 and p95 read from its buckets. Every gauge follows
-with its labels and value. The page links the Prometheus endpoint
+started, each route's p50 and p95 read from its buckets. A quantile past the
+last bound of the buckets is written as more than that bound. Every gauge
+follows with its labels and value. The page links the Prometheus endpoint
 (`GET /management/prometheus`), where your metrics stack keeps the series
 over time.

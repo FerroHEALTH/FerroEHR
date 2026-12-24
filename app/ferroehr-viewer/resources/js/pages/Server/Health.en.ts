@@ -8,7 +8,10 @@ export const serverHealth = {
     checkAgain: 'Check again',
     liveness: 'Liveness',
     answers: 'The CDR answers',
+    down: 'The CDR says it is down',
     silent: 'The CDR does not answer',
+    refuses: 'The CDR answers {status}',
+    unreadable: 'The answer cannot be read',
     ready: 'Ready',
     notReady: 'Not ready',
     passing: (up: number, degraded: number, of: number) =>

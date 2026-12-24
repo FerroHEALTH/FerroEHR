@@ -15,6 +15,7 @@ pub mod access_policy;
 pub mod access_review;
 pub mod access_settings;
 pub mod archetypes;
+pub mod archive;
 pub mod audit;
 pub mod audit_record;
 pub mod care;
@@ -46,10 +47,12 @@ pub mod purpose;
 pub mod query;
 pub mod record;
 pub mod registers;
+pub mod repository;
 pub mod retention;
 pub mod server;
 pub mod status;
 pub mod stored;
+pub mod subject;
 pub mod tags;
 pub mod template;
 pub mod template_compositions;
@@ -431,6 +434,8 @@ pub enum Profile {
 #[derive(Debug, Clone)]
 pub struct Cdr {
     transport: ReqwestTransport,
+    /// The transport of a dump and a load, with their own limit.
+    archive_transport: ReqwestTransport,
     tls: PresentedTls,
     root: Url,
     api: Url,
@@ -448,10 +453,12 @@ impl Cdr {
     /// and [`CdrError::Call`] when the product root carries no openEHR API
     /// path.
     pub fn new(settings: &CdrSettings) -> Result<Self, CdrError> {
-        let builder = reqwest::Client::builder()
-            .use_preconfigured_tls(rustls::ClientConfig::clone(settings.tls.config()));
-        let transport = ReqwestTransport::with_builder_timeout(builder, settings.timeout)
-            .map_err(|source| CdrError::Transport { source })?;
+        let within = |timeout| {
+            let builder = reqwest::Client::builder()
+                .use_preconfigured_tls(rustls::ClientConfig::clone(settings.tls.config()));
+            ReqwestTransport::with_builder_timeout(builder, timeout)
+                .map_err(|source| CdrError::Transport { source })
+        };
         let below = |path: &str| {
             settings
                 .root
@@ -466,7 +473,8 @@ impl Cdr {
         let extensions = below("extensions/v1/")?;
         let fhir = below("fhir/r4/")?;
         Ok(Self {
-            transport,
+            transport: within(settings.timeout)?,
+            archive_transport: within(settings.archive_timeout)?,
             tls: settings.tls.clone(),
             root: settings.root.clone(),
             api,

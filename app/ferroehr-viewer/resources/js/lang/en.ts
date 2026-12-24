@@ -49,7 +49,11 @@ const shell = {
         review: 'Review',
     },
     notices: {
+        bindingKeyChanged: 'The binding key is changed.',
         ehrDeleted: 'The CDR deleted the EHR.',
+        ehrRestored: 'The CDR restored the EHR from its archive.',
+        partyArchived: 'The CDR archived the party.',
+        partyRestored: 'The CDR restored the party from its archive.',
         pageExpired: 'The page expired. Please try again.',
     } as Record<string, string>,
     shortcuts: {
@@ -115,6 +119,12 @@ const shell = {
         deleteConfirm: 'Delete EHR',
         deleteType: 'Type the first 8 characters of the EHR id:',
         deleteRole: "Needs the CDR's admin API and ADMIN role. The deletion is recorded in the audit trail.",
+        export: 'Export as EHR Extract',
+        restore: 'Restore from archive…',
+        restoreTitle: 'Restore this EHR?',
+        restoreLine: 'The CDR brings the EHR back from its archival storage, so queries find it again.',
+        restoreConfirm: 'Restore EHR',
+        moveRole: "Needs the CDR's ADMIN role. The move is recorded in the audit trail.",
     },
     hold: {
         title: 'Hold a composition from the person',

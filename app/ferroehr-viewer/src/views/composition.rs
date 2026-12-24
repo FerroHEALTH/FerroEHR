@@ -31,7 +31,7 @@ pub fn text(value: &DvText) -> &str {
 }
 
 /// The name of an identified party, `None` for `PARTY_SELF` or no name.
-fn party_name(party: &PartyProxy) -> Option<String> {
+pub(crate) fn party_name(party: &PartyProxy) -> Option<String> {
     match party {
         PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(identified)) => {
             identified.name.clone()
