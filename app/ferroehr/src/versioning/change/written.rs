@@ -2,16 +2,15 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! What a write is about to store, as the access evaluator judges it before
-//! anything is stored (#5626), and what is read off it for the commit. No openEHR spec governs this: our own design.
+//! anything is stored (#5626). No openEHR spec governs this: our own design.
 
-use super::{Committed, ResolvedWrite};
+use super::ResolvedWrite;
 use crate::access_eval::scope::{Item, Object};
 use crate::error::ServiceError;
 use crate::storage::compact::RootIdentity;
 use crate::storage::render::Decomposed;
 use crate::storage::render::index::Rendered;
 use crate::telemetry::stage::{self, Stage};
-use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
 use crate::versioning::restriction;
 
@@ -62,32 +61,4 @@ pub(super) fn nodes(
     let _stage = stage::enter(Stage::Nodes);
     crate::telemetry::conversion::record("text_to_nodes");
     Ok(crate::storage::render::decomposed(rendered, root)?)
-}
-
-/// The opt-in answer to an identical re-send (#4415): the existing version
-/// `r` shares its content with, and no commit, when `r` is a modify whose
-/// content equalled the preceding tip's; `None` otherwise. The tip is the
-/// one version the `If-Match` names, so an earlier version's content is
-/// never matched. ITS-REST does not govern skipping an identical commit: our
-/// own design, after what Cadasto answers.
-pub(super) fn skipped_resend(r: &ResolvedWrite, audit: &AuditInput) -> Option<Committed> {
-    let (Some(preceding), Some(_)) = (&r.preceding, r.shared_from) else {
-        return None;
-    };
-    Some(Committed {
-        vo_id: r.vo_id,
-        sys_version: preceding.sys_version,
-        tree: preceding.tree,
-        creating_system_id: preceding.creating_system_id.clone(),
-        kind: r.kind,
-        change_type: audit.change_type.clone(),
-        template_id: r.template_id.clone(),
-        root_archetype: root_archetype(r.body.as_ref()),
-        time_committed: preceding.committed_at,
-        skipped: true,
-        content_digest: r.content_digest,
-        deleted: None,
-        subject_moved: false,
-        not_checked: 0,
-    })
 }

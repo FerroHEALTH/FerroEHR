@@ -54,7 +54,7 @@ mod written;
 
 use precondition::Expected;
 use resolve::{Content, Placing, resolve_create, resolve_delete, resolve_modify};
-use written::{admit_written, skipped_resend};
+use written::{admit_written, root_archetype};
 
 /// The outcome of a versioned-object write: the object id, the new version's
 /// tree id, and the provenance carried into the event-outbox envelope.
@@ -948,27 +948,32 @@ fn folded_shape<'a>(
     }
 }
 
-/// Write the one PHI-free event-outbox row a single-object commit announces,
-/// when eventing is enabled (our own extension; no openEHR spec governs it — the
-/// row is skipped entirely, envelope included, when no consumer is configured).
-async fn write_single_outbox(
-    tx: &mut PgConnection,
-    ctx: &SigningCtx<'_>,
-    contribution_id: Uuid,
-    ehr_id: Option<EhrId>,
-    committed: &Committed,
-) -> Result<(), ServiceError> {
-    if ctx.outbox_enabled {
-        crate::storage::version_repo::commit::write_outbox(
-            tx,
-            contribution_id,
-            ehr_id,
-            committed.time_committed,
-            vec![committed.envelope_entry()],
-        )
-        .await?;
-    }
-    Ok(())
+/// The opt-in answer to an identical re-send (#4415): the existing version
+/// `r` shares its content with, and no commit, when `r` is a modify whose
+/// content equalled the preceding tip's; `None` otherwise. The tip is the
+/// one version the `If-Match` names, so an earlier version's content is
+/// never matched. ITS-REST does not govern skipping an identical commit: our
+/// own design, after what Cadasto answers.
+fn skipped_resend(r: &ResolvedWrite, audit: &AuditInput) -> Option<Committed> {
+    let (Some(preceding), Some(_)) = (&r.preceding, r.shared_from) else {
+        return None;
+    };
+    Some(Committed {
+        vo_id: r.vo_id,
+        sys_version: preceding.sys_version,
+        tree: preceding.tree,
+        creating_system_id: preceding.creating_system_id.clone(),
+        kind: r.kind,
+        change_type: audit.change_type.clone(),
+        template_id: r.template_id.clone(),
+        root_archetype: root_archetype(r.body.as_ref()),
+        time_committed: preceding.committed_at,
+        skipped: true,
+        content_digest: r.content_digest,
+        deleted: None,
+        subject_moved: false,
+        not_checked: 0,
+    })
 }
 
 /// One single-object write under its own CONTRIBUTION.
@@ -1034,7 +1039,7 @@ pub(crate) async fn commit(
     crate::versioning::party_refs::check(tx, &references).await?;
     crate::party_binding::grants::caller::subject::settle(tx, [committed.kind]).await?;
     if !committed.skipped && outbox {
-        write_single_outbox(tx, ctx, contribution_id, ehr_id, &committed).await?;
+        project::write_single_outbox(tx, ctx, contribution_id, ehr_id, &committed).await?;
     }
     Ok(committed)
 }
