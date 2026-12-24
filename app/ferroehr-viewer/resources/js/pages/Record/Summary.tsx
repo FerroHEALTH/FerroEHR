@@ -51,8 +51,11 @@ type Allergy = Item & { certainty: Certainty | null; sections: Sections };
 /** What the status of an allergy says (`views::record::Certainty`). */
 type Certainty = 'suspected' | 'likely' | 'confirmed' | 'resolved' | 'refuted';
 
+/** An allergy that is no risk any more, by its own status. */
+type PastAllergy = Allergy & { certainty: 'resolved' | 'refuted' };
+
 /** Whether an allergy is no risk any more, by its own status. */
-const isPast = ({ certainty }: Allergy) => certainty === 'resolved' || certainty === 'refuted';
+const isPast = (row: Allergy): row is PastAllergy => row.certainty === 'resolved' || row.certainty === 'refuted';
 
 /** The summary's lists (`views::record::Summary`). */
 type Summary = {
@@ -80,6 +83,7 @@ function Rail({
     none,
     line,
     all,
+    past,
     cut,
 }: Readonly<{
     title: string;
@@ -88,6 +92,7 @@ function Rail({
     none: string;
     line?: string;
     all?: All;
+    past?: ReactNode;
     cut: Part<unknown[]> | null;
 }>) {
     const t = useViewerMessages().summary;
@@ -127,9 +132,38 @@ function Rail({
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
                 {body}
+                {past}
                 <CutNote cut={cut?.state === 'read'} count={cut?.state === 'read' ? cut.value.length : 0} />
             </CardContent>
         </Card>
+    );
+}
+
+/**
+ * The allergies that are no risk any more, under those that are: each line opens with what its
+ * status says, so none reads as an allergy.
+ */
+function PastAllergies({ rows }: Readonly<{ rows: PastAllergy[] }>) {
+    const t = useViewerMessages().summary;
+    const filedUnder = useFiledUnder();
+    if (rows.length === 0) return null;
+    return (
+        <ul className="text-muted-foreground flex flex-col gap-2 border-t pt-3 text-sm">
+            {rows.map((row, index) => (
+                <li key={index} className="flex flex-col">
+                    <span>
+                        {[
+                            fill(t.pastAllergy[row.certainty], { substance: row.title ?? t.unnamed }),
+                            ...row.details,
+                            filedUnder(row.sections),
+                        ]
+                            .filter((words) => words !== null)
+                            .join(' · ')}
+                    </span>
+                    <AboutNote about={row.about} />
+                </li>
+            ))}
+        </ul>
     );
 }
 
@@ -223,16 +257,18 @@ export default function RecordSummary({
                 ),
             })),
     );
-    // A refuted or resolved one stays in the list, behind those that count.
+    const pastAllergies = summary.allergies.state === 'read' ? summary.allergies.value.filter(isPast) : [];
     const allergies = mapPart(summary.allergies, (rows) =>
-        [...rows.filter((row) => !isPast(row)), ...rows.filter(isPast)].map((row) => ({
-            ...row,
-            details: detailed(
-                row.certainty === null || row.certainty === 'confirmed' ? null : t.certainties[row.certainty],
-                ...row.details,
-                filedUnder(row.sections),
-            ),
-        })),
+        rows
+            .filter((row) => !isPast(row))
+            .map((row) => ({
+                ...row,
+                details: detailed(
+                    row.certainty === 'suspected' || row.certainty === 'likely' ? t.certainties[row.certainty] : null,
+                    ...row.details,
+                    filedUnder(row.sections),
+                ),
+            })),
     );
     return (
         <>
@@ -351,7 +387,8 @@ export default function RecordSummary({
                             title={t.allergies}
                             record={record}
                             part={allergies}
-                            none={t.noAllergies}
+                            none={pastAllergies.length > 0 ? t.noActiveAllergies : t.noAllergies}
+                            past={<PastAllergies rows={pastAllergies} />}
                             cut={summary.cut.allergies ? summary.allergies : null}
                         />
                     </aside>

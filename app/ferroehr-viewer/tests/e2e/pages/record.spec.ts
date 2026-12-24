@@ -19,6 +19,10 @@ test('the summary of a record', async ({ page }) => {
     await expect(page.getByText('About foetus (Foetus 1), not the patient')).toBeVisible();
     await expect(page.getByText('Naproxen 250 mg')).toBeHidden();
     await expect(page.getByText('Ibuprofen 400 mg')).toBeVisible();
+    await expect(
+        page.getByRole('listitem').filter({ hasText: /Penicillin G|Latex|Rhesus D antigen|Ruled out/ }),
+    ).toHaveText([/^Penicillin G/, /^Latex/, /^Rhesus D antigen/, /^Ruled out: Amoxicillin$/]);
+    await expect(page.getByText('Amoxicillin', { exact: true })).toHaveCount(0);
     await capture(page, 'record-summary');
 });
 

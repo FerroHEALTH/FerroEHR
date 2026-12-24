@@ -245,7 +245,8 @@ the query's one parameter (ITS-REST 1.1.0, `POST /query/aql`):
   (`at0091`).
 - **Allergies and intolerances:**
   `openEHR-EHR-EVALUATION.adverse_reaction_risk.v1`, the substance
-  (`at0002`) and the manifestation of a reaction (`at0011`).
+  (`at0002`), the manifestation of a reaction (`at0011`) and the status
+  (`at0063`).
 
 A problem's onset reads "Since" with its day, month or year. A list the CDR
 refuses shows its status beside the others. **All** beside the recent
@@ -358,8 +359,9 @@ use" is that of the current medication in HL7's patient summary. Each name opens
 summary, the Problems and Medication cards show the open problems, the active
 orders, and the orders that are halted or whose state is not known as such, a
 count line such as "3 open, 1 in the history, 5 ended" and an **All** link to the
-tab. An allergy that its status calls refuted or resolved says so and stands
-last.
+tab. An allergy that its status calls refuted or resolved is not among the
+others: it stands under them, on a line that opens with "Ruled out" or "No longer
+active".
 
 ![A record's active problems](img/record-problems.png)
 
