@@ -338,8 +338,11 @@ impl FerroEhrService {
                 .filter(|event| event.id == patient)),
             // NOTE: our own design, an answer that is no Patient will not become one by asking
             // again, so an operator hears of it and the reading goes on.
-            Err(PdqmError::Malformed(error)) => {
-                tracing::warn!(%error, "the Registry's answer for a tied patient does not read");
+            Err(error @ (PdqmError::Malformed(_) | PdqmError::NoId)) => {
+                tracing::warn!(
+                    error = %crate::error::ErrorChain::new(&error),
+                    "the Registry's answer for a tied patient does not read"
+                );
                 Ok(None)
             }
             Err(error) => Err(error.into()),

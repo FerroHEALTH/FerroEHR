@@ -268,7 +268,12 @@ async fn a_patient_without_an_answer_is_named_and_a_retry_reads_everybody_again(
     shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
     Mock::given(method("GET"))
         .and(path(format!("/fhir/Patient/{}", fed.a.pix)))
-        .respond_with(ResponseTemplate::new(404))
+        .respond_with(
+            ResponseTemplate::new(404)
+                .insert_header("content-type", JSON)
+                .set_body_json(json!({ "resourceType": "OperationOutcome",
+                    "issue": [{ "severity": "error", "code": "not-found" }] })),
+        )
         .up_to_n_times(1)
         .mount(&fed.registry)
         .await;
@@ -344,6 +349,40 @@ async fn a_feed_in_error_is_switched_on_only_where_the_registry_goes_on_by_itsel
         SubscribeOutcome::Resumed
     );
     assert!(standing(&fed.svc).await.stopped_since.is_some());
+}
+
+/// A merged patient whose Registry does not say into whom proves no more than one
+/// it does not answer for, and a request that went astray is no answer at all.
+#[tokio::test]
+async fn a_patient_merged_into_nobody_named_is_named_and_a_request_astray_is_repeated() {
+    let fed = fed().await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
+    let _active = fed.stopped_and_active().await;
+    // Nothing answers for A yet, so the step fails and stays where it is.
+    let first = if fed.a.pix < fed.b.pix { 0 } else { 1 };
+    for _ in 0..first {
+        assert_eq!(step(&fed.svc, &fed.subscription).await, ReadBack::Read);
+    }
+    Box::pin(fed.svc.pmir_read_back_next(&fed.subscription))
+        .await
+        .expect_err("a bare 404 says nothing about a patient");
+    Mock::given(method("GET"))
+        .and(path(format!("/fhir/Patient/{}", fed.a.pix)))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", JSON)
+                .set_body_json(json!({ "resourceType": "Patient", "id": fed.a.pix,
+                                       "active": false })),
+        )
+        .mount(&fed.registry)
+        .await;
+    while step(&fed.svc, &fed.subscription).await == ReadBack::Read {}
+    let turn = apply(&fed.svc).await;
+    assert!(
+        matches!(turn, Some(Applied::Refused(_, Refusal::Unanswered))),
+        "{turn:?}"
+    );
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-A").await, [fed.a.ehr]);
 }
 
 /// A check that comes long after the one before cannot tell whether the feed
