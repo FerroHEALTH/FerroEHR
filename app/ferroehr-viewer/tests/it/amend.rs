@@ -359,8 +359,11 @@ async fn a_dutch_form_shows_and_reads_a_decimal_comma() {
         .equals(&format!("form.value.filled.{WEIGHT}|magnitude"), "71,5");
 
     let mut form = posted();
-    form.values
-        .insert(format!("{WEIGHT}|magnitude"), String::from("71,5"));
+    for text in form.values.values_mut() {
+        if ["71.5", "5.6"].contains(&text.as_str()) {
+            *text = text.replace('.', ",");
+        }
+    }
     let save = async |form: &Posted| {
         viewer
             .app
@@ -576,12 +579,26 @@ async fn a_conflicting_save_keeps_the_input_with_its_409() {
 }
 
 #[tokio::test]
-async fn a_version_the_template_refuses_keeps_the_input_with_its_422() {
+async fn a_version_the_template_refuses_names_the_value_it_does_not_allow() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_version(&viewer).await;
     refuse_saves(&viewer, 422).await;
-    save(&viewer, &session, &posted())
+    let mut form = posted();
+    // The height of the version is in a unit its template does not list.
+    let height = form
+        .values
+        .iter()
+        .find_map(|(key, text)| (text == "[ft_i]").then(|| key.clone()))
+        .expect("the height's unit");
+    let field = format!("values.{height}");
+    save(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[(field.as_str(), "unlisted")]);
+
+    // With a listed unit the refusal is about something the form cannot name.
+    form.values.insert(height, String::from("cm"));
+    save(&viewer, &session, &form)
         .await
         .assert_invalid_messages(&[("cdr", "refused:422")]);
 }
