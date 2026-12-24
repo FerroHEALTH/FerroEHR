@@ -7591,12 +7591,8 @@ impl<T: AsRm + FromRm + Clone + std::fmt::Debug + Send + Sync + 'static> FromRm
                 Ok(Self {
                     lower: p.opt_object(0, "lower")?,
                     upper: p.opt_object(1, "upper")?,
-                    lower_unbounded: p
-                        .opt_primitive(2, "lower_unbounded")?
-                        .unwrap_or(!__present_lower),
-                    upper_unbounded: p
-                        .opt_primitive(3, "upper_unbounded")?
-                        .unwrap_or(!__present_upper),
+                    lower_unbounded: p.primitive(2, "lower_unbounded")?,
+                    upper_unbounded: p.primitive(3, "upper_unbounded")?,
                     lower_included: p
                         .opt_primitive(4, "lower_included")?
                         .unwrap_or(__present_lower),
@@ -30768,12 +30764,8 @@ impl FromRm
                 Ok(Self {
                     lower: p.opt_primitive(0, "lower")?,
                     upper: p.opt_primitive(1, "upper")?,
-                    lower_unbounded: p
-                        .opt_primitive(2, "lower_unbounded")?
-                        .unwrap_or(!__present_lower),
-                    upper_unbounded: p
-                        .opt_primitive(3, "upper_unbounded")?
-                        .unwrap_or(!__present_upper),
+                    lower_unbounded: p.primitive(2, "lower_unbounded")?,
+                    upper_unbounded: p.primitive(3, "upper_unbounded")?,
                     lower_included: p
                         .opt_primitive(4, "lower_included")?
                         .unwrap_or(__present_lower),
@@ -31622,12 +31614,8 @@ impl<T: AsRm + FromRm + Clone + std::fmt::Debug + Send + Sync + 'static> FromRm
                 Ok(Self {
                     lower: p.opt_object(0, "lower")?,
                     upper: p.opt_object(1, "upper")?,
-                    lower_unbounded: p
-                        .opt_primitive(2, "lower_unbounded")?
-                        .unwrap_or(!__present_lower),
-                    upper_unbounded: p
-                        .opt_primitive(3, "upper_unbounded")?
-                        .unwrap_or(!__present_upper),
+                    lower_unbounded: p.primitive(2, "lower_unbounded")?,
+                    upper_unbounded: p.primitive(3, "upper_unbounded")?,
                     lower_included: p
                         .opt_primitive(4, "lower_included")?
                         .unwrap_or(__present_lower),

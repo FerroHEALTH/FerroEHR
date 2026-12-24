@@ -24,12 +24,12 @@ use crate::ids::VoId;
 use crate::party_binding::grants::caller::is_care;
 use crate::party_binding::provisioned;
 use crate::service::FerroEhrService;
+use crate::service::demographic::held::Held;
 use crate::service::demographic::mapped_write::clear_mapped_value;
 use crate::service::demographic::provision::ProvisionedUser;
 use crate::service::demographic::template::TemplateFit;
 use crate::service::demographic::types::PartyKind;
 use crate::service::demographic::user_lifecycle::{Transition, transition};
-use crate::service::demographic::validate::Container;
 use crate::storage::error::StorageError;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
@@ -103,7 +103,8 @@ impl FerroEhrService {
     /// [`ServiceError::VersionConflict`] when the current version is not the
     /// one `update` names; the `422` of an attribute change
     /// to an inactive or abandoned User that does not reactivate it, and of a
-    /// body that does not fit its template even incomplete; the commit
+    /// body that `update` makes wrong under its template even incomplete, while
+    /// what the stored version has wrong already passes; the commit
     /// refusals, a protected identifier dropped or a key changed among them;
     /// a storage failure; [`UserWriteError::Limited`] for a deactivation past
     /// `limit`.
@@ -118,24 +119,16 @@ impl FerroEhrService {
             return Ok(None);
         };
         expect_version(&user, update.expected.as_deref())?;
-        let template = user
-            .body
-            .pointer("/archetype_details/template_id/value")
-            .and_then(Value::as_str)
-            .ok_or_else(|| ServiceError::exception(format!("the PERSON {id} names no template")))?
-            .to_owned();
-        let mut body = self
-            .mapped_party_body(Some(&user.body), &template, &update.set)
-            .await?;
-        for (path, identifier) in &update.clear {
-            let identifier = identifier.as_ref().map(|(t, i)| (t.as_str(), i.as_str()));
-            clear_mapped_value(&mut body, path, identifier);
-        }
+        // A deactivation that changes nothing else answers for none of the content.
+        let only_ends =
+            update.active == Some(false) && update.set.is_empty() && update.clear.is_empty();
+        let held = Held::new(&user.body, &user.row.lifecycle_state);
+        let (body, fits) = if only_ends {
+            (user.body.clone(), false)
+        } else {
+            self.updated(id, &update, held).await?
+        };
         let changed = body != user.body;
-        let fits = matches!(
-            self.party_template_fit(&body, &template).await?,
-            TemplateFit::Complete
-        );
         let outcome = transition(&user.row.lifecycle_state, update.active, changed, fits).map_err(
             |refused| {
                 ServiceError::content_invalid(
@@ -158,14 +151,12 @@ impl FerroEhrService {
             // NOTE: RM common master06 §Abandoned and Inactive States, an abandoned
             // item is one that lost relevance while incomplete, so its content is.
             let incomplete = matches!(*lifecycle, state::INCOMPLETE | state::ABANDONED);
-            let typed = decoded(Kind::Person, body.clone(), incomplete)?;
-            self.demographic_body_check(
-                Kind::Person,
-                &typed,
-                incomplete,
-                Some(Container::Existing(id)),
-            )
-            .await?;
+            // The content a deactivation leaves as it is stays the stored value.
+            let typed = decoded(Kind::Person, body.clone(), incomplete || only_ends)?;
+            if !only_ends {
+                self.demographic_change_check(Kind::Person, (id, &typed), held, incomplete)
+                    .await?;
+            }
             let tree = self.head_tree(id).await?;
             let envelope = WriteEnvelope {
                 lifecycle_state: Some((*lifecycle).to_owned()),
@@ -182,6 +173,34 @@ impl FerroEhrService {
             self.commit_scim(commit, set).await?;
         }
         Ok(self.provisioned_user(binding_issuer, id).await?)
+    }
+
+    /// The body `held`, the version of the `PERSON` `id`, has after `update`, and
+    /// whether it fits its template in full.
+    ///
+    /// # Errors
+    /// The `422` of a value `update` makes wrong; the
+    /// [`FerroEhrService::web_template`] refusals.
+    async fn updated(
+        &self,
+        id: VoId,
+        update: &UserUpdate,
+        held: Held<'_>,
+    ) -> Result<(Value, bool), ServiceError> {
+        let template = held
+            .body
+            .pointer("/archetype_details/template_id/value")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ServiceError::exception(format!("the PERSON {id} names no template")))?;
+        let mut body = self
+            .mapped_party_body(Some(held.body), template, &update.set)
+            .await?;
+        for (path, identifier) in &update.clear {
+            let identifier = identifier.as_ref().map(|(t, i)| (t.as_str(), i.as_str()));
+            clear_mapped_value(&mut body, path, identifier);
+        }
+        let fit = self.party_change_fit(&body, template, held).await?;
+        Ok((body, matches!(fit, TemplateFit::Complete)))
     }
 
     /// Logically deletes the User `id` of the client of `binding_issuer`:
