@@ -93,3 +93,18 @@ test('a record whose patient has no name here says so and shows the subject id',
     await expect(page.getByText('7063').first()).toBeVisible();
     await capture(page, 'record-nameless');
 });
+
+const UNTOLD = [
+    ['5b1d7e34-2c90-4a6e-8f13-c7d0a94e2615', 'Several names held here', 'record-several-names'],
+    ['9c4f0a28-71be-4d53-b6a9-02e8d5f71b37', 'Name held in parts', 'record-name-parts'],
+] as const;
+
+for (const [ehr, title, screen] of UNTOLD) {
+    test(`a record whose patient's name cannot be told says why: ${screen}`, async ({ page }) => {
+        await page.goto(`/patients/${ehr}`);
+        await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+        await expect(page.getByText(/^This CDR holds .* Check the subject id\.$/)).toBeVisible();
+        await expect(page.getByText(ehr.slice(-4)).first()).toBeVisible();
+        await capture(page, screen);
+    });
+}

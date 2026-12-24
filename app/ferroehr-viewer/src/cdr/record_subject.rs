@@ -17,7 +17,7 @@ use openehr_its::rest::client::Request;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::cdr::patients::{Patient, PatientQuery};
+use crate::cdr::patients::{NameUnknown, Patient, PatientQuery};
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// The subject of one record, as the CDR answers it.
@@ -35,6 +35,8 @@ pub struct RecordSubject {
     pub subject_namespace: Option<String>,
     /// The subject's name.
     pub name: Option<String>,
+    /// Why the CDR names nobody, when its `PERSON` holds a name.
+    pub name_unknown: Option<NameUnknown>,
     /// The subject's date of birth, `YYYY-MM-DD`.
     pub birth_date: Option<String>,
     /// The subject's sex.
@@ -59,6 +61,7 @@ impl From<Patient> for RecordSubject {
             subject_id: patient.subject_id,
             subject_namespace: patient.subject_namespace,
             name: patient.name,
+            name_unknown: patient.name_unknown,
             birth_date: patient.birth_date,
             sex: patient.sex,
         }

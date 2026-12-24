@@ -171,13 +171,14 @@ export function RecordHeader({
         );
     }
     const patient = record.value;
+    const untold = patient.nameUnknown ? messages.nameUnknown[patient.nameUnknown] : null;
     return (
         <div className="flex flex-col gap-4">
             <RefusalAlert code={errors?.cdr} />
             <LaunchAlert code={errors?.launch} />
             {exportFailure ? <FailureNote failure={exportFailure} /> : null}
             <PageHeader
-                title={patient.name ?? t.nameless}
+                title={patient.name ?? untold?.title ?? t.nameless}
                 avatar={initials(patient.name)}
                 description={<Facts record={patient} now={now} />}
                 primary={primary}
@@ -195,7 +196,7 @@ export function RecordHeader({
             >
                 {patient.name === null ? (
                     <p className="text-muted-foreground text-sm">
-                        {patient.subjectLast === null ? t.noSubject : t.noPerson}
+                        {untold?.line ?? (patient.subjectLast === null ? t.noSubject : t.noPerson)}
                     </p>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-2">

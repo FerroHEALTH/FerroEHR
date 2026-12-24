@@ -68,6 +68,14 @@ x-hospital-env: &hospital-env
   FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__ARCHETYPE: openEHR-DEMOGRAPHIC-PERSON.patient.v3
   FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__NODE: id4
   FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__KIND: birth_date
+  # The shipped patient mapping, with the Dutch purpose of a legal name beside
+  # the default ones (#8282); a section that is set replaces its default whole.
+  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__TEMPLATE_ID: openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0
+  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__IDENTIFIER: /details[id2]/items[id3]
+  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__NAME: /identities[id6]/details[id7]/items[id8]
+  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__LEGAL_PURPOSES: legal,legal name,Wettelijke naam
+  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__BIRTH_DATE: /details[id2]/items[id4]
+  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__SEX: /details[id2]/items[id5]
 services:
   # The quickstart issuer signs FerroPIX's PMIR feed token for FerroEHR's
   # \`ferroehr-system\` audience, which the \`quickstart\` issuer accepts above; any other
@@ -863,6 +871,20 @@ hospital_setup() {
     h_care "care_${marked}_psychiatry" 1 admin "$(j_care_of "$(hv "person_$marked")" GROUP "$(hv psychiatry)" "$admitted")" \
       || h_fail_call "the admission of $marked to Psychiatry"
     h_ehr "$marked" "$(hv "person_$marked")" || h_fail_call "the EHR $marked"
+  done
+  # Two with a second name (#8282): one whose legal name a Dutch purpose marks,
+  # and one of whose names none is marked.
+  local named legal
+  for named in dutch:"Wettelijke naam" several:Roepnaam; do
+    legal="${named#*:}"
+    named="${named%%:*}"
+    h_party "person_$named" person "$(j_card_patient "Synthetic $named" | jq -c --arg p "$legal" 'del(.details)
+      | .identities[0].name.value = $p
+      | .identities = [(.identities[0] | .name.value = "Meisjesnaam"
+          | .details.items[0].value.value = "Synthetic maiden"), .identities[0]]')" || h_fail_call "the PERSON $named"
+    h_care "care_${named}_psychiatry" 1 admin "$(j_care_of "$(hv "person_$named")" GROUP "$(hv psychiatry)" "$admitted")" \
+      || h_fail_call "the admission of $named to Psychiatry"
+    h_ehr "$named" "$(hv "person_$named")" || h_fail_call "the EHR $named"
   done
   # Three more for the queries the viewer writes (#8233): one of 30 and one of
   # 80 years for its cohort, and one for its builder.
@@ -1806,6 +1828,13 @@ hospital_viewer_records() {
     h_viewer_subject "the compositions page of the record $record" "Synthetic $record"
     echo "      the record $record: $H_CODE, $(h_viewer_prop .props.compositions.listing.value.total) composition"
   done
+  h_viewer_page "/patients/$(hv ehr_dutch)"
+  h_viewer_subject "the record of a legal name with a Dutch purpose" "Synthetic dutch" bare
+  h_viewer_page "/patients/$(hv ehr_several)"
+  assert_eq "read null several demographic" \
+    "$(h_viewer_prop '.props.record | "\(.state) \(.value.name) \(.value.nameUnknown) \(.value.namespace)"')" \
+    "the record of several names and none marked says so"
+  assert_eq no "$([[ "$H_BODY" == *"Synthetic maiden"* ]] && echo yes || echo no)" "the page carries a name it cannot tell"
   for record in "" /compositions /problems /medication /results; do
     h_viewer_page "/patients/$(hv ehr_restricted)$record"
     assert_eq "403 Record/Refused processing-restricted" \

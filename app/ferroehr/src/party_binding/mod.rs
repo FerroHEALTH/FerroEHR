@@ -27,7 +27,7 @@ pub mod grants;
 pub mod key_space;
 pub mod live;
 pub mod lookup;
-mod name;
+pub(crate) mod name;
 pub mod policy;
 pub mod policy_mark;
 pub mod protect;
@@ -417,6 +417,8 @@ pub struct BindingMapping {
     policy: bool,
     /// The patient's `PERSON` template with the path of its identifiers.
     patient: Option<PatientSelector>,
+    /// The purposes that mark the legal one of a person's several names.
+    legal: name::LegalPurposes,
 }
 
 /// The patient's `PERSON` template, the path of the `ELEMENT` holding its
@@ -550,6 +552,14 @@ impl BindingMapping {
         Ok(self)
     }
 
+    /// Returns this mapping taking an identity of one of `purposes` for a
+    /// person's legal name, each a purpose's text or its `terminology::code`.
+    #[must_use]
+    pub fn with_legal_purposes(mut self, purposes: &[String]) -> Self {
+        self.legal = name::LegalPurposes::new(purposes);
+        self
+    }
+
     /// What a search of the patients by name and date of birth matches
     /// against, when a patient template is mapped.
     #[must_use]
@@ -573,7 +583,7 @@ impl BindingMapping {
             .patient
             .as_ref()
             .map(|patient| (patient.template.as_str(), patient.card.as_ref()));
-        card::read_stored(mapped, body)
+        card::read_stored(mapped, &self.legal, body)
     }
 
     /// The patient template's canonical id and the path of the `ELEMENT`s

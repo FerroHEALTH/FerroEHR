@@ -511,6 +511,10 @@ mod tests {
                 "14d",
             ),
             ("FERROEHR__AUTHZ__RBAC__ROLE_ISSUERS", "a,b"),
+            (
+                "FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__LEGAL_PURPOSES",
+                "legal name,Wettelijke naam",
+            ),
         ]);
         assert_eq!(c.authz.assurance.claim, "loa");
         assert_eq!(
@@ -530,5 +534,9 @@ mod tests {
             })
         );
         assert_eq!(c.authz.rbac.role_issuers, ["a", "b"]);
+        assert_eq!(
+            c.authz.party_binding.patient.map(|p| p.legal_purposes),
+            Some(vec!["legal name".to_owned(), "Wettelijke naam".to_owned()])
+        );
     }
 }

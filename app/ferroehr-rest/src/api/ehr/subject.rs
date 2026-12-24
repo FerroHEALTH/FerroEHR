@@ -12,6 +12,7 @@
 //! ITS-REST operation governs it.
 
 use axum::response::Response;
+use ferroehr::party_binding::card::Untold;
 use ferroehr::service::ehr::subject::RecordSubject;
 use http::StatusCode;
 use openehr_its::rest::runtime::ApiError;
@@ -73,6 +74,9 @@ struct Answer {
     /// The subject's name.
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
+    /// Why the name is absent, when the `PERSON` holds one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name_unknown: Option<Untold>,
     /// The subject's date of birth.
     #[serde(skip_serializing_if = "Option::is_none")]
     birth_date: Option<String>,
@@ -94,8 +98,12 @@ guarded_handler! {
                                           last four characters with its namespace, and the \
                                           `name`, `birth_date` and `sex` of the subject's \
                                           `PERSON` at the `[authz.party_binding.patient]` \
-                                          paths. A subject this server shows no such \
-                                          `PERSON` for carries none of the three.",
+                                          paths, or the `name` alone from the identities of a \
+                                          `PERSON` of another template. `name_unknown` says why \
+                                          a `PERSON` that holds a name shows none: `several` \
+                                          names and no single legal one, or a name in `parts`. \
+                                          A subject this server shows no `PERSON` for carries \
+                                          none of the four.",
              body = serde_json::Value,
              example = json!({ "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
                  "is_queryable": true, "is_modifiable": true,
@@ -136,6 +144,7 @@ fn answer(ehr_id: uuid::Uuid, about: RecordSubject) -> Answer {
         subject_id,
         subject_namespace,
         name: about.card.name,
+        name_unknown: about.card.untold,
         birth_date: about.card.birth_date,
         sex: about.card.sex,
     }

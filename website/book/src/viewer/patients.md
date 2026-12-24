@@ -121,7 +121,9 @@ administrator's role
 ([whom the record is about](../using-the-api/resources.md#whom-the-record-is-about)).
 Where the CDR holds no name for the subject, the header says *Name not known
 here* and why, and keeps the namespace and the last characters of the subject
-id. On a record you may not read it names the EHR id and nobody. An
+id. A person with several names of whom the CDR cannot tell the legal one is
+headed *Several names held here*, and one whose name is held in pieces *Name held
+in parts*, each with the reason. On a record you may not read it names the EHR id and nobody. An
 administrator who opens the *Access*, *Access log*, *Care*, *Legal marks* or
 *Status* tab of such a record sees its row of the patient list. Its tabs open the record's views: **Summary**,
 **Compositions**, **Problems**, **Medication**, **Results**, **Directory**,

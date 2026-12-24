@@ -86,6 +86,18 @@ const shell = {
             403: 'Your role may not store templates or archetypes. Ask the administrator of the CDR for it.',
         } as Record<string, string>,
     },
+    nameUnknown: {
+        several: {
+            short: 'Several names',
+            title: 'Several names held here',
+            line: 'This CDR holds several names of this person and cannot tell which one is the legal name. Check the subject id.',
+        },
+        parts: {
+            short: 'Name in parts',
+            title: 'Name held in parts',
+            line: 'This CDR holds parts of the name of this person and not the name in full. Check the subject id.',
+        },
+    },
     record: {
         views: 'Views of this record',
         nameless: 'Name not known here',

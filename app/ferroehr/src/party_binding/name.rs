@@ -10,9 +10,12 @@
 //! "e.g. legal, stagename, nickname"; and `PARTY_IDENTITY.details` is "a
 //! parseable string or a small structure of strings". Which identity a list
 //! shows, and which string of a structure is the whole name, no openEHR spec
-//! governs: our own design, and a name these rules do not settle is no name.
+//! governs: our own design, and a name these rules do not settle is not shown
+//! but told as [`Untold`].
 //!
-//! - The identity is the only one, or the only one whose purpose is legal.
+//! - The identity is the only one, or the only one whose purpose is legal
+//!   ([`LegalPurposes`]): the purpose is free text or coded, so a deployment
+//!   lists what its own `PERSON`s write.
 //! - The name is the only text of that identity, or the one text that holds
 //!   the words of every other, as a full name holds the given and the family
 //!   name. Parts alone are not joined: their order is the archetype's.
@@ -25,39 +28,107 @@
 
 use serde_json::Value;
 
-/// The purposes that name the legal identity, in the words of RM demographic
+use super::card::Untold;
+
+/// The default legal purposes, in the words of RM demographic
 /// `PARTY_IDENTITY.purpose` and `PARTY.identities`.
-const LEGAL: [&str; 2] = ["legal", "legal name"];
+pub(crate) const LEGAL_PURPOSES: [&str; 2] = ["legal", "legal name"];
+
+/// The purposes that mark the legal identity, each the text of the purpose
+/// or, for a coded one, its `terminology::code`, compared without case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct LegalPurposes(Vec<String>);
+
+impl Default for LegalPurposes {
+    fn default() -> Self {
+        Self::new(LEGAL_PURPOSES)
+    }
+}
+
+impl LegalPurposes {
+    /// The purposes `written`.
+    pub(super) fn new(written: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
+        Self(
+            written
+                .into_iter()
+                .map(|purpose| compared(purpose.as_ref()))
+                .collect(),
+        )
+    }
+
+    /// Whether the purpose of `identity`, its `name`, is one of these.
+    fn mark(&self, identity: &Value) -> bool {
+        let Some(purpose) = identity.get("name") else {
+            return false;
+        };
+        let text = |pointer: &str| purpose.pointer(pointer).and_then(Value::as_str);
+        let code = text("/defining_code/terminology_id/value")
+            .zip(text("/defining_code/code_string"))
+            .map(|(terminology, code)| format!("{terminology}::{code}"));
+        text("/value")
+            .into_iter()
+            .chain(code.as_deref())
+            .any(|held| self.0.contains(&compared(held)))
+    }
+}
+
+/// `purpose` as purposes are compared.
+fn compared(purpose: &str) -> String {
+    purpose.trim().to_lowercase()
+}
 
 /// The attributes an `ITEM_STRUCTURE` and a `CLUSTER` hold their nodes in.
 const NODES: [&str; 3] = ["items", "item", "rows"];
 
-/// The name `body`, a `PERSON`, holds in its identities, when it can be told.
-pub(super) fn of_identities(body: &Value) -> Option<String> {
-    let identities = body.get("identities")?.as_array()?;
-    let mut held = Vec::new();
-    texts(chosen(identities)?.get("details")?, &mut held);
-    whole(&held).map(str::to_owned)
+/// The name `body`, a `PERSON`, holds in its identities; `None` when they
+/// hold no text.
+///
+/// # Errors
+/// [`Untold`] when they hold one that cannot be told.
+pub(super) fn of_identities(body: &Value, legal: &LegalPurposes) -> Result<Option<String>, Untold> {
+    let identities = body.get("identities").and_then(Value::as_array);
+    let Some(identity) = chosen(identities.into_iter().flatten(), legal)? else {
+        return Ok(None);
+    };
+    let held = held(identity);
+    match whole(&held) {
+        Some(name) => Ok(Some(name.to_owned())),
+        None if held.is_empty() => Ok(None),
+        None => Err(Untold::Parts),
+    }
 }
 
 /// The identity of `identities` a person is shown under: the only one, or
-/// the only one whose purpose is legal.
-pub(super) fn chosen<'a>(identities: impl IntoIterator<Item = &'a Value>) -> Option<&'a Value> {
+/// the only one `legal` marks; `None` when there is none.
+///
+/// # Errors
+/// [`Untold::Several`] when there are several and not one of them is marked.
+pub(super) fn chosen<'a>(
+    identities: impl IntoIterator<Item = &'a Value>,
+    legal: &LegalPurposes,
+) -> Result<Option<&'a Value>, Untold> {
     let identities: Vec<&Value> = identities.into_iter().collect();
-    if let [only] = identities.as_slice() {
-        return Some(*only);
+    match identities.as_slice() {
+        [] => return Ok(None),
+        [only] => return Ok(Some(*only)),
+        _ => {}
     }
-    let mut legal = identities.into_iter().filter(|identity| is_legal(identity));
-    let first = legal.next()?;
-    legal.next().is_none().then_some(first)
+    let mut marked = identities
+        .into_iter()
+        .filter(|identity| legal.mark(identity));
+    match (marked.next(), marked.next()) {
+        (Some(only), None) => Ok(Some(only)),
+        _ => Err(Untold::Several),
+    }
 }
 
-/// Whether the purpose of `identity`, its `name`, is legal.
-fn is_legal(identity: &Value) -> bool {
-    identity
-        .pointer("/name/value")
-        .and_then(Value::as_str)
-        .is_some_and(|purpose| LEGAL.contains(&purpose.trim().to_lowercase().as_str()))
+/// The texts of the structure of `identity`, in document order.
+pub(super) fn held(identity: &Value) -> Vec<&str> {
+    let mut held = Vec::new();
+    if let Some(details) = identity.get("details") {
+        texts(details, &mut held);
+    }
+    held
 }
 
 /// Pushes the text of each `ELEMENT` under `node` onto `out`, in document
@@ -97,7 +168,7 @@ fn holds_words(name: &str, part: &str) -> bool {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::of_identities;
+    use super::{LegalPurposes, Untold, of_identities};
 
     fn identity(purpose: &str, texts: &[&str]) -> Value {
         let items: Vec<Value> = texts
@@ -113,30 +184,45 @@ mod tests {
             "details": { "_type": "ITEM_TREE", "archetype_node_id": "at0002", "items": items } })
     }
 
-    fn name(identities: &[Value]) -> Option<String> {
-        of_identities(&json!({ "_type": "PERSON", "identities": identities }))
+    /// The name of a `PERSON` of `identities` under the default purposes.
+    fn name(identities: &[Value]) -> Result<Option<String>, Untold> {
+        named(identities, &LegalPurposes::default())
+    }
+
+    fn named(identities: &[Value], legal: &LegalPurposes) -> Result<Option<String>, Untold> {
+        of_identities(
+            &json!({ "_type": "PERSON", "identities": identities }),
+            legal,
+        )
+    }
+
+    /// The answer that the name is `name`.
+    fn told(name: &str) -> Result<Option<String>, Untold> {
+        Ok(Some(name.to_owned()))
     }
 
     #[test]
     fn the_only_text_of_the_only_identity_is_the_name() {
         let only = identity("Roepnaam", &[" Eva Example "]);
-        assert_eq!(name(&[only]).as_deref(), Some("Eva Example"));
+        assert_eq!(name(&[only]), told("Eva Example"));
     }
 
     #[test]
     fn a_text_that_holds_every_other_is_the_name() {
         let parts = identity("Name", &["Eva", "van Example", "Eva van Example"]);
-        assert_eq!(name(&[parts]).as_deref(), Some("Eva van Example"));
+        assert_eq!(name(&[parts]), told("Eva van Example"));
     }
 
     #[test]
-    fn parts_without_a_whole_name_are_no_name() {
-        assert_eq!(name(&[identity("Legal name", &["Example", "Eva"])]), None);
+    fn parts_without_a_whole_name_are_told_as_parts() {
+        let parts = identity("Legal name", &["Example", "Eva"]);
+        assert_eq!(name(&[parts]), Err(Untold::Parts));
     }
 
     #[test]
     fn a_part_of_a_word_is_not_held() {
-        assert_eq!(name(&[identity("Name", &["Evaline Example", "Eva"])]), None);
+        let parts = identity("Name", &["Evaline Example", "Eva"]);
+        assert_eq!(name(&[parts]), Err(Untold::Parts));
     }
 
     #[test]
@@ -146,16 +232,55 @@ mod tests {
                 identity("Maiden name", &["Eva Proef"]),
                 identity(legal, &["Eva Example"]),
             ];
-            assert_eq!(name(&held).as_deref(), Some("Eva Example"), "{legal}");
+            assert_eq!(name(&held), told("Eva Example"), "{legal}");
         }
     }
 
     #[test]
-    fn several_identities_with_no_single_legal_one_are_no_name() {
+    fn a_deployment_lists_the_purposes_its_persons_write() {
+        let held = [
+            identity("Meisjesnaam", &["Eva Proef"]),
+            identity("Wettelijke naam", &["Eva Example"]),
+        ];
+        assert_eq!(name(&held), Err(Untold::Several));
+        let dutch = LegalPurposes::new(["legal", " WETTELIJKE naam"]);
+        assert_eq!(named(&held, &dutch), told("Eva Example"));
+    }
+
+    #[test]
+    fn a_coded_purpose_is_compared_by_its_code_too() {
+        let mut official = identity("Officiële naam", &["Eva Example"]);
+        official["name"] = json!({ "_type": "DV_CODED_TEXT", "value": "Officiële naam",
+            "defining_code": { "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "local" },
+                "code_string": "at24" } });
+        let held = [identity("Meisjesnaam", &["Eva Proef"]), official];
+        for (purpose, answer) in [
+            ("local::at24", told("Eva Example")),
+            ("officiële naam", told("Eva Example")),
+            ("other::at24", Err(Untold::Several)),
+            ("at24", Err(Untold::Several)),
+        ] {
+            assert_eq!(
+                named(&held, &LegalPurposes::new([purpose])),
+                answer,
+                "{purpose}"
+            );
+        }
+    }
+
+    #[test]
+    fn several_identities_with_no_single_legal_one_are_told_as_several() {
         let nickname = || identity("nickname", &["Eef"]);
-        assert_eq!(name(&[nickname(), identity("alias", &["Eva"])]), None);
+        assert_eq!(
+            name(&[nickname(), identity("alias", &["Eva"])]),
+            Err(Untold::Several)
+        );
         let legal = |text| identity("legal", &[text]);
-        assert_eq!(name(&[legal("Eva Example"), legal("Eva Proef")]), None);
+        assert_eq!(
+            name(&[legal("Eva Example"), legal("Eva Proef")]),
+            Err(Untold::Several)
+        );
     }
 
     #[test]
@@ -164,7 +289,7 @@ mod tests {
             identity("legal", &["Example", "Eva"]),
             identity("nickname", &["Eef"]),
         ];
-        assert_eq!(name(&held), None);
+        assert_eq!(name(&held), Err(Untold::Parts));
     }
 
     #[test]
@@ -179,18 +304,16 @@ mod tests {
             json!({ "_type": "ITEM_TABLE", "rows": [cluster] }),
         ] {
             let body = json!({ "identities": [{ "_type": "PARTY_IDENTITY", "details": details }] });
-            assert_eq!(
-                of_identities(&body).as_deref(),
-                Some("Eva Example"),
-                "{details}"
-            );
+            let name = of_identities(&body, &LegalPurposes::default());
+            assert_eq!(name, told("Eva Example"), "{details}");
         }
     }
 
     #[test]
     fn a_person_without_a_text_in_its_identities_has_no_name() {
-        assert_eq!(name(&[]), None);
-        assert_eq!(name(&[identity("legal", &[" "])]), None);
-        assert_eq!(of_identities(&json!({ "_type": "PERSON" })), None);
+        assert_eq!(name(&[]), Ok(None));
+        assert_eq!(name(&[identity("legal", &[" "])]), Ok(None));
+        let bare = json!({ "_type": "PERSON" });
+        assert_eq!(of_identities(&bare, &LegalPurposes::default()), Ok(None));
     }
 }

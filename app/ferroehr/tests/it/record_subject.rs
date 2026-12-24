@@ -7,11 +7,12 @@
 
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
-use ferroehr::party_binding::card::PatientCard;
+use ferroehr::party_binding::card::{PatientCard, Untold};
 use ferroehr::service::ehr_index::types::SubjectRef;
 
 use crate::fixtures::{create_ehr, create_ehr_subject, set_not_queryable};
 use crate::patient_list::{FEMALE, ehr_of, elsewhere, patient, service};
+use crate::policy_fixtures::ADMIN;
 
 #[tokio::test]
 async fn a_record_names_its_subject_with_the_card() {
@@ -41,6 +42,43 @@ async fn a_subject_of_another_template_is_named_alone() {
         ..PatientCard::default()
     };
     assert_eq!(about.card, named);
+}
+
+/// A woman with a maiden name and, by its Dutch purpose, a legal one.
+fn of_two_names() -> serde_json::Value {
+    elsewhere(&[
+        ("Meisjesnaam", &["Eva Proef"]),
+        ("Wettelijke naam", &["Eva Ander"]),
+    ])
+}
+
+/// Several names of which none is marked as the legal one: the read says so
+/// and names nobody.
+#[tokio::test]
+async fn a_subject_of_several_names_is_told_as_such() {
+    let (_db, svc) = service().await;
+    let ehr = ehr_of(&svc, &of_two_names()).await;
+    let about = svc.record_subject(ehr).await.expect("the subject reads");
+    assert_eq!(about.card.name, None);
+    assert_eq!(about.card.untold, Some(Untold::Several));
+}
+
+/// The purposes a deployment lists mark the legal name in its own language.
+#[tokio::test]
+async fn a_listed_dutch_purpose_marks_the_legal_name() {
+    let (_db, svc) = service().await;
+    let mut config = ferroehr::config::FerroEhrConfig::default();
+    let section = config.authz.party_binding.patient.as_mut();
+    section.expect("a patient mapping").legal_purposes = vec!["wettelijke naam".to_owned()];
+    let sections = config.authz.party_binding.sections();
+    let mapping = sections
+        .binding_mapping(&[], ADMIN)
+        .expect("the mapping compiles");
+    let svc = svc.with_binding_mapping(mapping);
+    let ehr = ehr_of(&svc, &of_two_names()).await;
+    let about = svc.record_subject(ehr).await.expect("the subject reads");
+    assert_eq!(about.card.name.as_deref(), Some("Eva Ander"));
+    assert_eq!(about.card.untold, None);
 }
 
 #[tokio::test]

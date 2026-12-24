@@ -888,6 +888,10 @@ profile = "sandbox"
 #? identifier = "/details[id2]/items[id3]"
 # The path of the patient's name, a `DV_TEXT` in `identities`. Optional.
 #? name = "/identities[id6]/details[id7]/items[id8]"
+# The purposes that mark the legal one of a person's several names, the one a
+# patient is shown under: each the text of `PARTY_IDENTITY.name` or, for a
+# coded one, its `terminology::code`, compared without case. Optional.
+#? legal_purposes = ["legal", "legal name"]
 # The path of the patient's date of birth, a `DV_DATE` in `details`. Optional.
 #? birth_date = "/details[id2]/items[id4]"
 # The path of the patient's administrative sex, a `DV_CODED_TEXT` or `DV_TEXT`
