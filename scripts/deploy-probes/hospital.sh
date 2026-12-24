@@ -316,7 +316,7 @@ j_named_party() {
 
 # A patient's PERSON named `name`, a woman born on 5 May 1975, in the patient
 # template, whose paths the CDR reads a patient's name, birth date and sex at.
-j_patient() {
+j_card_patient() {
   local name="$1"
   jq -nc --arg a "openEHR-DEMOGRAPHIC-PERSON.patient.v3" --arg n "$name" 'def text(v): {_type:"DV_TEXT",value:v};
     def element(id; n; v): {_type:"ELEMENT",archetype_node_id:id,name:text(n),value:v};
@@ -849,7 +849,7 @@ hospital_setup() {
   # under a restriction of processing. h_marks sets the marks.
   local marked
   for marked in unqueryable objecting restricted; do
-    h_party "person_$marked" person "$(j_patient "Synthetic $marked")" || h_fail_call "the PERSON $marked"
+    h_party "person_$marked" person "$(j_card_patient "Synthetic $marked")" || h_fail_call "the PERSON $marked"
     h_care "care_${marked}_psychiatry" 1 admin "$(j_care_of "$(hv "person_$marked")" GROUP "$(hv psychiatry)" "$admitted")" \
       || h_fail_call "the admission of $marked to Psychiatry"
     h_ehr "$marked" "$(hv "person_$marked")" || h_fail_call "the EHR $marked"
@@ -1676,7 +1676,7 @@ h_viewer_prop() { local filter="$1"; jq -r "$filter // empty" <<<"$H_BODY" 2>/de
 
 # Asserts whom the head of the record page h_viewer_page read names, for a
 # professional who is no administrator (#8277): `name`, the birth date and the
-# sex j_patient gives, or with no `name` a PERSON of another template, whose
+# sex j_card_patient gives, or with no `name` a PERSON of another template, whose
 # reference the head then keeps.
 h_viewer_subject() {
   local what="$1" name="${2:-}" expected
