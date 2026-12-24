@@ -53,6 +53,7 @@ pub mod retention;
 pub mod server;
 pub mod status;
 pub mod stored;
+pub mod subject;
 pub mod tags;
 pub mod template;
 pub mod template_compositions;

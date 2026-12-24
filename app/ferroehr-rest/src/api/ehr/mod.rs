@@ -143,13 +143,14 @@ pub(super) fn refuse_unmapped_xml<T: EhrObjectType>(headers: &HeaderMap) -> Resu
 ///
 /// # Errors
 /// Propagates the service's failure when a referenced blob cannot be fetched or
-/// fails its integrity check — never a silent fall back to the stored form.
+/// fails its integrity check — never a silent fall back to the stored form —
+/// and the `400` of [`expand_requested`].
 pub(super) async fn expand_multimedia_if_requested(
     state: &AppState,
     query: Option<&str>,
     body: Value,
 ) -> Result<Value, RestError> {
-    if query_param(query, "expand_multimedia").as_deref() == Some("true") {
+    if expand_requested(query)? {
         return Ok(state.backend().expand_multimedia(body).await?);
     }
     Ok(body)
@@ -183,7 +184,7 @@ pub(super) async fn expand_read_if_requested(
     query: Option<&str>,
     resp: RawServiceResponse,
 ) -> Result<RawServiceResponse, RestError> {
-    if query_param(query, "expand_multimedia").as_deref() != Some("true") {
+    if !expand_requested(query)? {
         return Ok(resp);
     }
     let RawServiceResponse { body, meta, .. } = resp;
@@ -201,8 +202,11 @@ pub(super) async fn expand_read_if_requested(
 }
 
 /// Whether the read asked for its externalized media re-inlined.
-pub(super) fn expand_requested(query: Option<&str>) -> bool {
-    query_param(query, "expand_multimedia").as_deref() == Some("true")
+///
+/// # Errors
+/// A `400` when `expand_multimedia` is given more than once.
+pub(super) fn expand_requested(query: Option<&str>) -> Result<bool, ApiError> {
+    Ok(query_param(query, "expand_multimedia")?.as_deref() == Some("true"))
 }
 
 /// Builds the answer of a read on the bounded CPU pool when the read was

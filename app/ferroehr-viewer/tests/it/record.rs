@@ -318,7 +318,7 @@ async fn a_vital_sign_the_cdr_refuses_fails_the_strip_beside_the_other_lists() {
     Mock::given(method("POST"))
         .and(path("/ferroehr/rest/openehr/v1/query/aql"))
         .and(body_partial_json(RecordQuery {
-            q: VITALS[1].1,
+            q: &VITALS[1].1,
             query_parameters: BTreeMap::from([("ehr_id", EHR)]),
         }))
         .respond_with(ResponseTemplate::new(403))
@@ -345,7 +345,7 @@ async fn a_vital_sign_the_record_holds_no_reading_of_is_left_out() {
     Mock::given(method("POST"))
         .and(path("/ferroehr/rest/openehr/v1/query/aql"))
         .and(body_partial_json(RecordQuery {
-            q: VITALS[6].1,
+            q: &VITALS[6].1,
             query_parameters: BTreeMap::from([("ehr_id", EHR)]),
         }))
         .respond_with(ResponseTemplate::new(200).set_body_raw(r#"{"rows":[]}"#, "application/json"))

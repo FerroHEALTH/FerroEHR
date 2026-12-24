@@ -70,7 +70,7 @@ impl Cdr {
     }
 
     /// Runs the stored query `name` at `version` (its latest without one)
-    /// with `parameters`, `fetch` rows from `offset`
+    /// with `parameters`, the rows of `window` (`offset`, `fetch`) when one is given
     /// (`POST {api}query/{qualified_query_name}[/{version}]`).
     ///
     /// # Errors
@@ -82,10 +82,9 @@ impl Cdr {
         name: &QualifiedQueryName,
         version: Option<VersionPattern>,
         parameters: QueryParameters,
-        offset: i64,
-        fetch: i64,
+        window: Option<(i64, i64)>,
     ) -> Result<ResultSet, CdrError> {
-        let request = stored(name, version, parameters, Some((offset, fetch)))?;
+        let request = stored(name, version, parameters, window)?;
         self.send(request, credential).await
     }
 

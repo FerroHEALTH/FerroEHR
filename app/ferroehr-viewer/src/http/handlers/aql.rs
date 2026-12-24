@@ -27,7 +27,7 @@ use crate::cdr::{Cdr, Credential};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::aql::{Checked, Named, check};
 use crate::views::part::Part;
-use crate::views::result::Ran;
+use crate::views::result::{Paging, Ran};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -37,9 +37,6 @@ pub fn routes(route: &mut Router) {
     route.post("/queries/aql/check", check_text);
     route.put("/queries/stored", save);
 }
-
-/// The rows a page of a run holds.
-const PAGE_ROWS: u16 = 25;
 
 /// The patient lookups a page of rows runs at once.
 const AT_ONCE: usize = 8;
@@ -269,15 +266,13 @@ pub(crate) async fn answer(
     fields: &BTreeMap<String, Option<String>>,
     page: u32,
 ) -> Answered {
-    let size = i64::from(PAGE_ROWS);
-    let (page, window, rows) = if checked.windowed {
-        (0, None, u16::MAX)
+    let paging = if checked.windowed {
+        Paging::whole()
     } else {
-        let offset = i64::from(page).saturating_mul(size);
-        (page, Some((offset, size + 1)), PAGE_ROWS)
+        Paging::page(page)
     };
     let ran = cdr
-        .run_aql(credential, aql, parameters(fields), window)
+        .run_aql(credential, aql, parameters(fields), paging.window)
         .await;
     let patients = match &ran {
         Ok(set) => {
@@ -291,7 +286,7 @@ pub(crate) async fn answer(
         Err(_) => None,
     };
     let run = Part::of("AQL run", ran, |set| {
-        Ran::of(set, page, rows, String::from("POST /query/aql"))
+        Ran::of(set, paging, String::from("POST /query/aql"), Some(checked))
     });
     Answered { run, patients }
 }

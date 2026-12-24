@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { aql, json, post, type Answer } from '../answer.ts';
+import { aql, get, json, post, type Answer } from '../answer.ts';
 
-/** The cohort count after each criterion, and the count the CDR's cohort extension releases. */
+/** The cohort count after each criterion, and the count the CDR's cohort extension withholds. */
 export const answers: Answer[] = [
     aql(
         'of a cohort count',
@@ -15,12 +15,16 @@ export const answers: Answer[] = [
             return json({ q, columns: [{ name: 'n', path: 'n' }], rows: [[n]] });
         },
     ),
+    /** The concept as the terminology server names it. */
+    get('extensions/v1/terminology/http:%2F%2Fsnomed.info%2Fsct/term/233604007', () =>
+        json({ terms: { '233604007': { code: '233604007', text: 'Pneumonia' } } }),
+    ),
     post('extensions/v1/query/cohort', ({ body }) =>
         json({
-            meta: { cohort: { size: 4, served_ehrs: 0, suppressed: false, definition: 'e2e' } },
+            meta: { cohort: { size: 214, served_ehrs: 0, suppressed: true, definition: 'e2e' } },
             q: (JSON.parse(body) as { q: string }).q,
             columns: [{ name: 'n', path: 'n' }],
-            rows: [[4]],
+            rows: [],
         }),
     ),
 ];

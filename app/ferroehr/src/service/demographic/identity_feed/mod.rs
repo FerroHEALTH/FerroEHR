@@ -164,6 +164,11 @@ pub enum Refusal {
     /// itself merged.
     #[error("a merge names a survivor that is unknown or itself merged")]
     Survivor,
+    /// A record subject the message moves, or an identifier it announces, has
+    /// no `PERSON` to hold it: the one it goes to is deleted or cannot carry
+    /// it, or the one it comes back from no longer declares it.
+    #[error("a record subject or an identifier has no live PERSON to hold it")]
+    NoHolder,
     /// A linked identifier's domain has no `DV_IDENTIFIER` type: no
     /// `[[pix.identifier_domain]]` entry names it and the patient `PERSON`s
     /// carry it with none or more than one.
@@ -183,6 +188,7 @@ impl Refusal {
             Self::Ambiguous => "ambiguous",
             Self::Contested => "contested",
             Self::Survivor => "survivor",
+            Self::NoHolder => "no-holder",
             Self::UnknownDomainType => "unknown-domain-type",
             Self::Commit => "commit",
         }

@@ -325,6 +325,9 @@ curl -u ferroehr:ferroehr \
 - `GET /ehr/{ehr_id}/directory`: the current folder tree, optionally filtered
   by `?version_at_time=` and `?path=` (slash-separated folder names). **204** if
   deleted at that time.
+  A `path` names one folder: **404** when there is none, and **400** when it has
+  an empty segment (`a//b`, `a/`) or fits more than one folder because folders
+  beside each other share a name. Read the tree without `path` then.
 - `GET /ehr/{ehr_id}/directory/{version_uid}`: a specific version, optionally
   `?path=`.
 - `GET …/ehr/{ehr_id}/versioned_directory/revision_history` below the
@@ -542,7 +545,8 @@ instead of `OBJECT_REF`s (see
 EHR's contributions you may open, newest first. It is a FerroEHR extension (the
 openEHR REST API defines only the by-uid read), so it sits under the extensions
 root beside the openEHR API. Paginate with `?offset=` (default 0) and `?fetch=` (default 20, capped at
-100). It returns **200** with a JSON summary, or **404** for an unknown EHR:
+100). It returns **200** with a JSON summary, **400** for an `offset` or `fetch`
+that is negative or no whole number, or **404** for an unknown EHR:
 
 ```json
 {

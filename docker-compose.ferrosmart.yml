@@ -376,6 +376,9 @@ services:
       FERROEHR_VIEWER__OIDC__SCOPES__2: user/aql-*.cruds
       FERROEHR_VIEWER__OIDC__SCOPES__3: user/template-*.cruds
       FERROEHR_VIEWER__OIDC__SCOPES__4: __ferroehr.platform
+      # A role that only reads templates grants this one and not the wider one
+      # above, which FerroSMART then leaves out whole.
+      FERROEHR_VIEWER__OIDC__SCOPES__5: user/template-*.rs
       # The record launches the example app through FerroSMART's EHR launch
       # API under the viewer's client, whose registration lists system/launch.c.
       FERROEHR_VIEWER__LAUNCH__RESOURCE: http://localhost:8080/ferroehr/rest/openehr/v1

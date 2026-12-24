@@ -901,6 +901,64 @@ async fn get_by_version_id_path_navigates_subfolders() {
     );
 }
 
+/// `path.yaml`: `path` "consists of slash-separated values of the name attribute
+/// of FOLDERs", so an empty segment names no FOLDER and is a `400` on both reads.
+/// One leading slash is accepted, and `/` alone is the root.
+#[tokio::test]
+async fn an_empty_path_segment_is_400() {
+    let (_pg, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let emergency = folder_json("emergency", vec![folder_json("episode_x", vec![])]);
+    let root = folder_json("root", vec![emergency]);
+    let (_s, h, _b) = create_directory(&app, &ehr, &root, None).await;
+    let directory = format!("{BASE}/ehr/{ehr}/directory");
+
+    for read in [directory.clone(), format!("{directory}/{}", etag_uid(&h))] {
+        for path in ["emergency//episode_x", "emergency/", "//emergency", "//"] {
+            let (status, _h, body) = send(&app, get(format!("{read}?path={path}"), None)).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "path={path}: {body}");
+            assert!(body.contains("empty segment"), "path={path}: {body}");
+        }
+        for (path, name) in [("/emergency/episode_x", "episode_x"), ("/", "root")] {
+            let (status, _h, body) = send(&app, get(format!("{read}?path={path}"), None)).await;
+            assert_eq!(status, StatusCode::OK, "path={path}: {body}");
+            let v: Value = serde_json::from_str(&body).expect("folder json");
+            assert_eq!(v["name"]["value"], name, "path={path}");
+        }
+    }
+}
+
+/// Sibling FOLDERs may share a name (BASE `architecture_overview` master11
+/// §"Data Paths and Uniqueness"), and the operation serves "the sub-FOLDER"
+/// (`directory_get_at_time.yaml`): a path that fits two is a `400`, and one that
+/// only one of them can complete still names one FOLDER.
+#[tokio::test]
+async fn a_path_that_names_two_folders_is_400() {
+    let (_pg, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let episode = |children: &[&str]| {
+        let children = children.iter().map(|name| folder_json(name, vec![]));
+        folder_json("episode", children.collect())
+    };
+    let root = folder_json("root", vec![episode(&["a", "b"]), episode(&["b"])]);
+    let (_s, h, body) = create_directory(&app, &ehr, &root, None).await;
+    let directory = format!("{BASE}/ehr/{ehr}/directory");
+
+    for read in [directory.clone(), format!("{directory}/{}", etag_uid(&h))] {
+        for path in ["episode", "episode/b"] {
+            let (status, _h, body) = send(&app, get(format!("{read}?path={path}"), None)).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "path={path}: {body}");
+            assert!(body.contains("more than one FOLDER"), "path={path}: {body}");
+        }
+        let (status, _h, served) = send(&app, get(format!("{read}?path=episode/a"), None)).await;
+        assert_eq!(status, StatusCode::OK, "{body}: {served}");
+        let v: Value = serde_json::from_str(&served).expect("folder json");
+        assert_eq!(v["name"]["value"], "a");
+        let (status, _h, _b) = send(&app, get(format!("{read}?path=episode/c"), None)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "no FOLDER of that name");
+    }
+}
+
 // ── 15. GET /directory/{version_uid} — historic version + 404s ────────────────
 
 /// `directory_get_by_version_id.yaml`: the named (superseded) version resolves

@@ -19,6 +19,7 @@
 
 use std::collections::BTreeSet;
 
+use axum::Extension;
 use axum::extract::Path;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -41,6 +42,7 @@ use crate::cdr::parties::text_of;
 use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError};
 use crate::config::Site;
+use crate::http::handlers::lost_answer::{Attempt, Writer, committer};
 use crate::http::handlers::record::header;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
@@ -202,7 +204,7 @@ fn read(access: Result<EhrAccess, CdrError>) -> Result<Settings, CdrError> {
 pub async fn update(
     cdr: Inject<Cdr>,
     site: Inject<Site>,
-    Signed(credential): Signed,
+    (Signed(credential), Extension(held), provider): Writer,
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<AccessInput>,
 ) -> laravel::Result<Redirect> {
@@ -215,15 +217,26 @@ pub async fn update(
     };
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
     let access = edited(current, &input.directives, &zone)?;
-    match cdr
+    let attempt = Attempt {
+        by: committer(&held, &provider),
+        replaces: &input.version,
+    };
+    if let Err(error) = cdr
         .update_ehr_access(&credential, ehr_id, &input.version, &access, &audit)
         .await
+        && attempt
+            .landed(
+                &error,
+                &access,
+                cdr.ehr_access_history(&credential, ehr_id),
+                |_| cdr.ehr_access(&credential, ehr_id),
+            )
+            .await
+            .is_none()
     {
-        Ok(()) => {
-            Ok(Redirect::to(format!("/patients/{ehr_id}/access")).with(NOTICE, "accessSaved"))
-        }
-        Err(error) => version_refused(&error, SAVE_ACCESS),
+        return version_refused(&error, SAVE_ACCESS);
     }
+    Ok(Redirect::to(format!("/patients/{ehr_id}/access")).with(NOTICE, "accessSaved"))
 }
 
 /// `access` with its directives replaced by `rows`: a kept row carries its
