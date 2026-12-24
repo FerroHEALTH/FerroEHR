@@ -27,9 +27,9 @@ import { FailureNote } from '@/components/FailureNote';
 import { GiveGrant } from '@/components/GiveGrant';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
-import { useValidity, written } from '@/lib/grants';
+import { standingTone, useValidity, written } from '@/lib/grants';
 import type { FrameProps } from '@/types/global';
-import type { Commit, Failure, GrantView, Part, Performer, Validity } from '@/types/view';
+import type { Commit, Failure, GrantView, Part, Performer, Standing, Validity } from '@/types/view';
 
 /** One role with its grants, its performer and its versions (`views::access::RoleDetail`). */
 type RoleDetail = {
@@ -38,7 +38,7 @@ type RoleDetail = {
     grants: GrantView[];
     performer: Performer;
     validity: Validity;
-    inForce: boolean;
+    standing: Standing;
     history: Part<{ versions: number; created: Commit; changed: Commit }>;
 };
 
@@ -118,8 +118,8 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                                         </TableCell>
                                                         <TableCell oneLine>{validity(grant.validity)}</TableCell>
                                                         <TableCell oneLine>
-                                                            <StatusBadge tone={grant.inForce ? 'ok' : 'neutral'}>
-                                                                {grant.inForce ? g.yes : g.ended}
+                                                            <StatusBadge tone={standingTone[grant.standing]}>
+                                                                {g.standings[grant.standing]}
                                                             </StatusBadge>
                                                         </TableCell>
                                                     </TableRow>
@@ -177,7 +177,7 @@ export default function Role({ role, unnamed }: Readonly<Props>) {
                                             {
                                                 id: 'inForce',
                                                 label: g.inForce,
-                                                value: detail.inForce ? g.yes : g.ended,
+                                                value: g.standings[detail.standing],
                                             },
                                             ...(detail.history.state === 'read'
                                                 ? [

@@ -320,7 +320,7 @@ pub(super) fn merge_body_and_url_i64(
         reason = "`ParseIntError` adds only \"invalid digit\"/\"out of range\" to a 400 \
                   body that already names the parameter and echoes the rejected value"
     )]
-    let url = crate::params::query_param(query, key)
+    let url = crate::params::query_param(query, key)?
         .map(|raw| {
             raw.parse::<i64>().map_err(|_| {
                 RestError::from(ApiError::BadRequest(format!(
@@ -350,7 +350,7 @@ pub(super) fn merge_body_and_url_parameters(
     let url_only = crate::params::aql_binds(Some(crate::params::url_members(
         query,
         crate::params::QUERY_RESERVED_KEYS,
-    )))?;
+    )?))?;
     // A disagreement between the two carriers is loud, never silently won.
     for (key, url_value) in &url_only {
         if let Some(body_value) = body.get(key)

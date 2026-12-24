@@ -518,7 +518,7 @@ fn target(parts: &RequestParts) -> Result<(VoId, Precondition), RestError> {
              If-Match",
         ));
     }
-    let Some(if_match) = crate::overview::version_id::if_match(&parts.headers) else {
+    let Some(if_match) = crate::overview::version_id::if_match(&parts.headers)? else {
         return Err(malformed(
             "If-Match is required: it names the relationship's current version uid",
         ));

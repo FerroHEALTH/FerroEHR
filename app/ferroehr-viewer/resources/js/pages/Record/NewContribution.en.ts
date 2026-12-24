@@ -23,6 +23,7 @@ export const newContribution = {
     description: 'Description',
     changeType: 'Change type for the audit',
     commit: { one: 'Commit {count} change', other: 'Commit {count} changes' },
+    unstaged: 'A change is open and not staged. Stage it or cancel it before the commit.',
     cancel: 'Cancel',
     composition: 'Composition',
     pickComposition: 'Pick a composition',
@@ -38,7 +39,7 @@ export const newContribution = {
     modifiableTo: 'Modifiable: {value}',
     namespaceTo: 'Subject namespace: {value}',
     subjectNew: 'A new subject id',
-    stale: 'Someone saved a newer version of one of these since you staged it. Nothing was committed and your changes are kept: remove that change and stage it again.',
+    stale: 'A newer version of one of these was saved since you staged it. Nothing was committed and your changes are kept: remove that change and stage it again.',
     errors: {
         description: 'Say why the record changes.',
         descriptionLength: 'Keep the description under 500 characters.',

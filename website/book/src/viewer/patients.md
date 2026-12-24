@@ -84,8 +84,10 @@ refused before the CDR is asked.
 which writes nothing, and draws what it found: whether the file parses as an
 EHR Extract, whether the CDR already holds the EHR or its subject, whether
 every template the compositions name is uploaded, and whether every
-composition passes its template. A failed check names the missing templates
-and counts the compositions that fail, never their content. The CDR stores
+composition version passes its template. A failed check names the missing
+templates and counts the versions that fail, never their content. A check the
+CDR did not make, as for a file it cannot read or a version whose template is
+missing, says *Not checked*. The CDR stores
 imported compositions as they are, so the import waits until every check
 passes: upload a missing template, then check again. A different file needs
 its own check.
@@ -400,9 +402,13 @@ showed, the state, and the change type and the reason as its audit details
 (`PUT /ehr/{ehr_id}/composition/{versioned_object_uid}` with
 `openehr-version` and `openehr-audit-details`). The reason
 travels in a header, so it takes letters without accents, digits and
-punctuation, and no double quote. When someone saved a newer version since
+punctuation, and no double quote. When a newer version was saved since
 the form opened, the form keeps your input and says so; any other refusal
-shows the CDR's status.
+shows the CDR's status. When the CDR committed your save and only its answer was
+lost, the viewer sends it again, finds your own version in the revision
+history, compares it with what you sent and says that it is saved. The status,
+the directory, the access settings, a party and a care relationship do the
+same.
 
 The new version is the stored composition, in canonical JSON, with only the
 fields you change put into it:
@@ -524,12 +530,13 @@ change (ITS-REST 1.1.0, `GET /ehr/{ehr_id}/ehr_status`,
 
 **Edit status** opens a sheet with the two switches, the subject namespace,
 a new subject id and the reason for the change. The page never receives the
-stored subject id: leave the field empty to keep it. **Save** commits the
+stored subject id: leave the field empty to keep it. A stored subject keeps a
+namespace, so an emptied one is refused. **Save** commits the
 next version with `If-Match` naming the version the sheet showed and the
 reason as the version's audit description, change type modification
 (`PUT /ehr/{ehr_id}/ehr_status` with `openehr-audit-details`). The reason
 travels in that header, so it takes letters without accents, digits and
-punctuation, and no double quote. When someone saved a newer version since
+punctuation, and no double quote. When a newer version was saved since
 the sheet opened, the sheet keeps your input and says so; any other refusal
 shows the CDR's status.
 
@@ -577,11 +584,12 @@ its template builds, a new version of one of the record's 50 newest
 compositions, in its form filled from the version it replaces, and a change of
 the EHR status. Your browser holds the staged changes until you commit; the
 viewer's server keeps none, so leaving the page drops them. Select a staged
-change to see what it writes, **Edit** it, or remove it.
+change to see what it writes, **Edit** it, or remove it. While a change is open
+and not staged, the commit waits for you to stage it or cancel it.
 
 Give a description and the change type for the audit, and commit. The
 description is written to the contribution's audit and to each version's. When
-someone saved a newer version of one of them since you staged it, the CDR
+a newer version of one of them was saved since you staged it, the CDR
 refuses the contribution with a `412`. This and every other refusal commits
 nothing and keeps every staged change.
 
@@ -638,8 +646,12 @@ id on the clipboard.
 The **Access** tab at `/patients/{ehr_id}/access` shows the person's access
 settings, the record's `EHR_ACCESS`: each directive with its kind (a
 consent, restriction, opt-out or delegation), whether it permits or denies,
-the data it covers, whom it names, its period and whether an emergency
-overrides it, and the rule that holds where no directive applies. Below it,
+what the rule says and whether an emergency overrides it, and the rule that
+holds where no directive applies. A rule is written as on the
+[access policy](access.md): whom it names, the operations, the data, the
+purposes and the period it covers, its exceptions, and the names of what the
+page does not draw. Where the controller marked the record or keeps a party
+out of it, a card says so to the readers the CDR answers that to. Below it,
 **Versions** lists every version of the settings. The CDR shows the settings
 only to the parties that may commit them, and settings of another scheme are
 named and not drawn (`GET /ehr/{ehr_id}/ehr_access` and

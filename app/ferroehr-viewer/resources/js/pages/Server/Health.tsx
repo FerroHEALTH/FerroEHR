@@ -78,10 +78,16 @@ export default function Health({ live, readiness, checked }: Readonly<Props>) {
                     <Figure title={t.liveness}>
                         {live.state === 'read' ? (
                             <StatusBadge tone={live.value ? 'ok' : 'bad'}>
-                                {live.value ? t.answers : t.silent}
+                                {live.value ? t.answers : t.down}
                             </StatusBadge>
                         ) : (
-                            <StatusBadge tone="bad">{t.silent}</StatusBadge>
+                            <StatusBadge tone="bad">
+                                {live.failure.status !== null
+                                    ? fill(t.refuses, { status: live.failure.status })
+                                    : live.failure.kind === 'unreadable'
+                                      ? t.unreadable
+                                      : t.silent}
+                            </StatusBadge>
                         )}
                     </Figure>
                     <Figure

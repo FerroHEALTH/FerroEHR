@@ -19,6 +19,7 @@
 
 use std::collections::BTreeSet;
 
+use axum::Extension;
 use axum::extract::Path;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -43,6 +44,7 @@ use crate::cdr::parties::text_of;
 use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError};
 use crate::config::Site;
+use crate::http::handlers::lost_answer::{Attempt, InState, Writer, committer};
 use crate::http::handlers::record::header;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
@@ -205,7 +207,7 @@ fn read(access: Result<EhrAccess, CdrError>) -> Result<Settings, CdrError> {
 pub async fn update(
     cdr: Inject<Cdr>,
     site: Inject<Site>,
-    Signed(credential): Signed,
+    (Signed(credential), Extension(held), provider): Writer,
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<AccessInput>,
 ) -> laravel::Result<Redirect> {
@@ -228,15 +230,41 @@ pub async fn update(
     };
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
     let access = edited(current, &input.directives, &zone)?;
-    match cdr
+    let attempt = Attempt {
+        by: committer(&held, &provider),
+        replaces: &input.version,
+    };
+    if let Err(error) = cdr
         .update_ehr_access(&credential, ehr_id, &input.version, &access, state, &audit)
         .await
+        && attempt
+            .landed(
+                &error,
+                &InState::sent(&access, state),
+                cdr.ehr_access_history(&credential, ehr_id),
+                |version| committed(&cdr, &credential, ehr_id, version),
+            )
+            .await
+            .is_none()
     {
-        Ok(()) => {
-            Ok(Redirect::to(format!("/patients/{ehr_id}/access")).with(NOTICE, "accessSaved"))
-        }
-        Err(error) => version_refused(&error, SAVE_ACCESS),
+        return version_refused(&error, SAVE_ACCESS);
     }
+    Ok(Redirect::to(format!("/patients/{ehr_id}/access")).with(NOTICE, "accessSaved"))
+}
+
+/// The latest `EHR_ACCESS` of the record `ehr_id` in the state of `version`.
+async fn committed(
+    cdr: &Cdr,
+    credential: &Credential,
+    ehr_id: Uuid,
+    version: String,
+) -> Result<InState<EhrAccess>, CdrError> {
+    let uid: VersionUid = version.parse().map_err(|_no_version_id| CdrError::Shape)?;
+    let (access, state) = futures::try_join!(
+        cdr.ehr_access(credential, ehr_id),
+        cdr.ehr_access_state(credential, ehr_id, &uid),
+    )?;
+    InState::held(access, state)
 }
 
 /// `access` with its directives replaced by `rows`: a kept row carries its

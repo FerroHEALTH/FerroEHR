@@ -37,7 +37,7 @@ type TemplateNode = {
     flatPath: string;
     archetype: boolean;
     leaf: boolean;
-    units: string[];
+    units: { code: string; range: Range | null }[];
     codes: string[];
     range: Range | null;
 };
@@ -143,20 +143,19 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
     const { header, id, tab } = template;
     const row = header.state === 'read' ? header.value : null;
 
+    // Each unit has a range of its own, so each is written beside its own.
+    const unitsOf = (node: TemplateNode) =>
+        node.units.map(({ code, range }) => (range ? `${rangeText(range, t.to)} ${code}` : code)).join('; ');
     const constraint = (node: TemplateNode) => {
         const parts = [
-            node.units.length > 0 && node.range ? `${rangeText(node.range, t.to)} ${node.units[0]}` : null,
-            node.units.length > 0 && !node.range ? node.units.join(', ') : null,
-            node.units.length === 0 && node.range ? rangeText(node.range, t.to) : null,
+            node.units.length > 0 ? unitsOf(node) : null,
+            node.range ? rangeText(node.range, t.to) : null,
             node.codes.length > 0 ? node.codes.join(', ') : null,
         ].filter((part): part is string => part !== null);
         return parts.length > 0 ? parts.join(' · ') : t.noConstraint;
     };
     const unitOrValues = (node: TemplateNode) => {
-        if (node.units.length > 0) {
-            const range = node.range ? `, ${rangeText(node.range, t.to)}` : '';
-            return `${node.units.join(', ')}${range}`;
-        }
+        if (node.units.length > 0) return unitsOf(node);
         if (node.codes.length > 0)
             return fill(node.codes.length === 1 ? t.code : t.codes, { count: number(node.codes.length) });
         if (node.rmType === 'DV_TEXT') return t.freeText;

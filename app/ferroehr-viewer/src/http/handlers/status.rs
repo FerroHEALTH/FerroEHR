@@ -10,6 +10,7 @@
 //! the `cdr` error, a version that is no longer the latest as the `version`
 //! error. No subject id or reason reaches a log line.
 
+use axum::Extension;
 use axum::extract::Path;
 use http::StatusCode;
 use laravel::inertia::{self, Page, props};
@@ -25,6 +26,7 @@ use crate::cdr::composition::VersionUid;
 use crate::cdr::lifecycle::chosen_or_kept;
 use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError, Credential};
+use crate::http::handlers::lost_answer::{Attempt, InState, Writer, committer};
 use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::composition::revisions;
@@ -192,8 +194,8 @@ pub(super) fn changed(
             reference.namespace = namespace;
             Some(reference)
         }
-        (None, None, kept) => kept,
-        (None, Some(_), _) | (Some(_), None, None) => return Err(HalfSubject),
+        (None, None, None) => None,
+        (None, _, _) | (Some(_), None, None) => return Err(HalfSubject),
     };
     Ok(status)
 }
@@ -209,7 +211,7 @@ pub(super) fn changed(
 /// refusal or failure of the CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
-    Signed(credential): Signed,
+    (Signed(credential), Extension(held), provider): Writer,
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<StatusInput>,
 ) -> laravel::Result<Redirect> {
@@ -239,15 +241,41 @@ pub async fn update(
     let Ok(status) = changed(current, change) else {
         invalid!(subject => "both");
     };
-    match cdr
+    let attempt = Attempt {
+        by: committer(&held, &provider),
+        replaces: &input.version,
+    };
+    if let Err(error) = cdr
         .update_ehr_status(&credential, ehr_id, &input.version, &status, state, &audit)
         .await
+        && attempt
+            .landed(
+                &error,
+                &InState::sent(&status, state),
+                cdr.ehr_status_history(&credential, ehr_id),
+                |version| committed(&cdr, &credential, ehr_id, version),
+            )
+            .await
+            .is_none()
     {
-        Ok(()) => {
-            Ok(Redirect::to(format!("/patients/{ehr_id}/status")).with(NOTICE, "statusSaved"))
-        }
-        Err(error) => version_refused(&error, SAVE_STATUS),
+        return version_refused(&error, SAVE_STATUS);
     }
+    Ok(Redirect::to(format!("/patients/{ehr_id}/status")).with(NOTICE, "statusSaved"))
+}
+
+/// The latest `EHR_STATUS` of the record `ehr_id` in the state of `version`.
+async fn committed(
+    cdr: &Cdr,
+    credential: &Credential,
+    ehr_id: Uuid,
+    version: String,
+) -> Result<InState<EhrStatus>, CdrError> {
+    let uid: VersionUid = version.parse().map_err(|_no_version_id| CdrError::Shape)?;
+    let (status, state) = futures::try_join!(
+        cdr.ehr_status(credential, ehr_id),
+        cdr.ehr_status_state(credential, ehr_id, &uid),
+    )?;
+    InState::held(status, state)
 }
 
 /// The form error for a new version the CDR refused, `write` naming it in

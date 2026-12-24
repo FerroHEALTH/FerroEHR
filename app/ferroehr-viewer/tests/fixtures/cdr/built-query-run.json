@@ -1,0 +1,84 @@
+{
+  "meta": {
+    "_type": "RESULTSET",
+    "_schema_version": "1.0.0",
+    "_created": "2026-12-18T10:42:00Z",
+    "_executed_aql": "SELECT\n  c/context/start_time/value AS time,\n  o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic,\n  o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude_status AS systolic_bound,\n  o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units AS systolic_unit,\n  o/data[at0001]/events[at0006]/math_function/value AS systolic_function,\n  c/uid/value AS uid\nFROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]\n  CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]\nWHERE c/archetype_details/template_id/value = $template\n  AND (o/subject_is_self = true OR (o/subject/relationship/defining_code/terminology_id/value = 'openehr' AND o/subject/relationship/defining_code/code_string = '0'))\n  AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $v1\nORDER BY c/context/start_time/value DESC\nLIMIT 100"
+  },
+  "columns": [
+    {
+      "name": "time",
+      "path": "c/context/start_time/value"
+    },
+    {
+      "name": "systolic",
+      "path": "o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude"
+    },
+    {
+      "name": "systolic_bound",
+      "path": "o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude_status"
+    },
+    {
+      "name": "systolic_unit",
+      "path": "o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units"
+    },
+    {
+      "name": "systolic_function",
+      "path": "o/data[at0001]/events[at0006]/math_function/value"
+    },
+    {
+      "name": "uid",
+      "path": "c/uid/value"
+    }
+  ],
+  "rows": [
+    [
+      "2026-12-18T10:42:00Z",
+      128,
+      null,
+      "mm[Hg]",
+      null,
+      "0f3c1c56-5a0e-4c0b-9a53-000000000001::ferroehr.example.org::1"
+    ],
+    [
+      "2026-12-16T19:40:00Z",
+      131,
+      null,
+      "mm[Hg]",
+      null,
+      "0f3c1c56-5a0e-4c0b-9a53-000000000011::ferroehr.example.org::1"
+    ],
+    [
+      "2026-12-04T09:00:00Z",
+      124,
+      null,
+      "mm[Hg]",
+      null,
+      "0f3c1c56-5a0e-4c0b-9a53-000000000021::ferroehr.example.org::1"
+    ],
+    [
+      "2026-11-27T13:50:00Z",
+      300,
+      ">",
+      "mm[Hg]",
+      null,
+      "0f3c1c56-5a0e-4c0b-9a53-000000000031::ferroehr.example.org::1"
+    ],
+    [
+      "2026-11-15T08:30:00Z",
+      129,
+      null,
+      "mm[Hg]",
+      null,
+      "0f3c1c56-5a0e-4c0b-9a53-000000000041::ferroehr.example.org::1"
+    ],
+    [
+      "2026-11-02T11:15:00Z",
+      126,
+      null,
+      "mm[Hg]",
+      "mean",
+      "0f3c1c56-5a0e-4c0b-9a53-000000000051::ferroehr.example.org::1"
+    ]
+  ]
+}

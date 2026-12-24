@@ -33,7 +33,7 @@ use uuid::Uuid;
 use crate::cdr::caller::composer;
 use crate::cdr::composition::VersionUid;
 use crate::cdr::compositions::{Listed, Narrowing};
-use crate::cdr::contribute::{Audit, Change, Committer, Provider, composition};
+use crate::cdr::contribute::{Audit, Change, Provider, composition};
 use crate::cdr::dashboard::Adl;
 use crate::cdr::lifecycle::{chosen_or_kept, next_state, state_of};
 use crate::cdr::query::Scope;
@@ -43,6 +43,7 @@ use crate::http::handlers::compose::{
     CHANGE_TYPES, Edited, Event, OpenedForm, Refused, context, template_of,
 };
 use crate::http::handlers::composition::version_uid;
+use crate::http::handlers::lost_answer::committer;
 use crate::http::handlers::record::header;
 use crate::http::handlers::status::{HalfSubject, StatusChange, changed, status_states};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
@@ -427,23 +428,6 @@ fn replaced(staged: &Staged) -> Result<VersionUid, Unstaged> {
         .version
         .parse()
         .map_err(|_no_version_id| field("version", "stale"))
-}
-
-/// Who commits: the login of the live session of `held` at `provider`, or
-/// the name of its CDR account.
-fn committer(held: &Held, provider: &Provider) -> Option<Committer> {
-    let Held::SignedIn(session) = held else {
-        return None;
-    };
-    match (session.subject(), &provider.0) {
-        (Some(subject), Some(issuer)) => Some(Committer::Login {
-            issuer: issuer.clone(),
-            subject: subject.to_owned(),
-        }),
-        _ => session
-            .operator()
-            .map(|name| Committer::Account(name.to_owned())),
-    }
 }
 
 /// `POST /patients/{ehr_id}/contributions`: commits every staged change as

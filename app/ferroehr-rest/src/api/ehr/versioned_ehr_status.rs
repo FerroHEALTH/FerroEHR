@@ -104,7 +104,7 @@ where
     // resource does, so it re-inlines on the same request.
     resp.body = super::expand_multimedia_if_requested(&state, q, resp.body).await?;
     let headers = h.clone();
-    super::answered(super::expand_requested(q), move || {
+    super::answered(super::expand_requested(q)?, move || {
         negotiate::resource::read_rm::<Version<T>>(&headers, &resp, VERSION_ROOT_TAG)
     })
     .await
@@ -139,7 +139,7 @@ where
     // resource does, so it re-inlines on the same request.
     resp.body = super::expand_multimedia_if_requested(&state, q, resp.body).await?;
     let headers = h.clone();
-    super::answered(super::expand_requested(q), move || {
+    super::answered(super::expand_requested(q)?, move || {
         negotiate::resource::read_rm::<Version<T>>(&headers, &resp, VERSION_ROOT_TAG)
     })
     .await

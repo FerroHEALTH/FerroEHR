@@ -30,7 +30,7 @@ export const compositionEdit = {
     cancel: 'Cancel',
     noTemplate: 'This version names no template, so no form edits it.',
     notOpened: 'The form cannot show everything this version holds, so it does not edit it.',
-    stale: 'Someone saved a newer version since this form opened. Your input is kept: open the latest version to edit it.',
+    stale: 'A newer version was saved since this form opened. Your input is kept: open the latest version to edit it.',
     errors: {
         changeType: 'Pick a change type.',
         lifecycle: 'Pick the state of the new version.',

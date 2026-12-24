@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Alert,
+    AlertDescription,
     Button,
     Card,
     CardContent,
@@ -21,12 +23,15 @@ import { useState, type ReactNode } from 'react';
 
 import { ExportResult } from '@/components/ExportResult';
 import { FailureNote } from '@/components/FailureNote';
+import { RecordedTime } from '@/components/RecordedTime';
 import { useViewerMessages } from '@/lang';
 import type { Exported } from '@/lib/export';
 import { counted, fill } from '@/lib/format';
 import { useRecorded } from '@/lib/use-recorded';
 import { magnitudeWriter } from '@/lib/magnitude';
+import { TIME } from '@/lib/build';
 import { chartOf } from '@/lib/result';
+import { around, valueColumns, type ValueColumn } from '@/lib/valued';
 import type { NamedPatient, Part, StoredRan } from '@/types/view';
 
 /** A cell of a result row: a patient by name, text as written, a number in the locale, else JSON. */
@@ -34,7 +39,8 @@ function Cell({ value, patients }: Readonly<{ value: unknown; patients: readonly
     const { day } = useRecorded();
     const locale = useLocale();
     const t = useViewerMessages().query;
-    if (value === null || value === undefined) return <span className="text-muted-foreground">-</span>;
+    if (value === null || value === undefined)
+        return <span className="text-muted-foreground text-xs italic">{t.noValue}</span>;
     if (typeof value === 'number') return <span className="tabular-nums">{magnitudeWriter(locale)(value, null)}</span>;
     if (typeof value === 'string') {
         const patient = patients.find((candidate) => candidate.ehrId === value);
@@ -65,7 +71,8 @@ export function QueryResult({
     run,
     patients,
     notRun,
-    note,
+    built = false,
+    changed = false,
     busy,
     exported,
     onPage,
@@ -73,12 +80,15 @@ export function QueryResult({
     run: Part<StoredRan> | null;
     patients?: Part<NamedPatient[]> | null;
     notRun: string;
-    /** A line the heading adds, such as that the query carries its own window. */
-    note?: string;
+    /** Whether the query builder wrote the query, whose columns say what a value means. */
+    built?: boolean;
+    /** Whether the form asks for something else than what ran by now. */
+    changed?: boolean;
     busy: boolean;
     /** What the rows on screen are of, for the export of all of them. */
     exported: Exported | null;
-    onPage: (page: number) => void;
+    /** Draws another page of what ran; none while the page does not hold what that was. */
+    onPage: ((page: number) => void) | null;
 }>) {
     const t = useViewerMessages().query;
     const locale = useLocale();
@@ -88,6 +98,8 @@ export function QueryResult({
     const ran = run?.state === 'read' ? run.value : null;
     const named = patients?.state === 'read' ? patients.value : [];
     const chart = ran ? chartOf(ran) : null;
+    const names = ran?.columns ?? [];
+    const columns: ValueColumn[] = built ? valueColumns(names) : names.map((name, at) => ({ name, at }));
     let body: ReactNode;
     if (run === null) body = <p className="text-muted-foreground text-sm">{notRun}</p>;
     else if (run.state === 'failed') body = <FailureNote failure={run.failure} />;
@@ -101,6 +113,7 @@ export function QueryResult({
                 series={chart.series.map((key) => ({ key, label: key }))}
                 summary={[
                     fill(t.chartSummary, { rows: number(chart.points.length), x: chart.x }),
+                    chart.bounded > 0 ? counted(locale, chart.bounded, t.chartBounded, number(chart.bounded)) : '',
                     chart.unplaced > 0 ? counted(locale, chart.unplaced, t.chartUnplaced, number(chart.unplaced)) : '',
                 ]
                     .filter(Boolean)
@@ -119,8 +132,8 @@ export function QueryResult({
                         <TableHeader>
                             <TableRow>
                                 <TableHead className="w-10">#</TableHead>
-                                {run.value.columns.map((column) => (
-                                    <TableHead key={column}>{column}</TableHead>
+                                {columns.map(({ name: column, at }) => (
+                                    <TableHead key={at}>{column}</TableHead>
                                 ))}
                             </TableRow>
                         </TableHeader>
@@ -130,11 +143,27 @@ export function QueryResult({
                                     <TableCell oneLine className="text-muted-foreground tabular-nums">
                                         {number(run.value.page * run.value.size + index + 1)}
                                     </TableCell>
-                                    {row.map((value, column) => (
-                                        <TableCell key={run.value.columns[column] ?? String(column)}>
-                                            <Cell value={value} patients={named} />
-                                        </TableCell>
-                                    ))}
+                                    {columns.map((column) => {
+                                        const value = row[column.at];
+                                        const { before, after } = around(column, row);
+                                        const cell =
+                                            built && column.name === TIME && typeof value === 'string' ? (
+                                                <RecordedTime at={value} />
+                                            ) : (
+                                                <Cell value={value} patients={named} />
+                                            );
+                                        return (
+                                            <TableCell key={column.at}>
+                                                {value === null || value === undefined || !(before || after) ? (
+                                                    cell
+                                                ) : (
+                                                    <>
+                                                        {before} {cell} {after}
+                                                    </>
+                                                )}
+                                            </TableCell>
+                                        );
+                                    })}
                                 </TableRow>
                             ))}
                         </TableBody>
@@ -155,7 +184,7 @@ export function QueryResult({
                                 rows: counted(locale, ran.rows.length, t.rows, number(ran.rows.length)),
                                 page: number(ran.page + 1),
                             }),
-                            note,
+                            ran.windowed ? t.ownWindow : '',
                         ]
                             .filter(Boolean)
                             .join(' · ')}
@@ -179,8 +208,16 @@ export function QueryResult({
             {ran ? <code className="text-muted-foreground font-mono text-xs">{ran.request}</code> : null}
             {ran && ran.rows.length > 0 && exported ? <ExportResult exported={exported} /> : null}
             {patients?.state === 'failed' ? <FailureNote failure={patients.failure} /> : null}
+            {ran && changed ? (
+                <Alert role="status">
+                    <AlertDescription>{t.changed}</AlertDescription>
+                </Alert>
+            ) : null}
             {body}
-            {ran && (ran.page > 0 || ran.more) ? (
+            {ran && ran.unordered && (ran.page > 0 || ran.more) ? (
+                <p className="text-muted-foreground text-sm">{t.unordered}</p>
+            ) : null}
+            {ran && onPage && (ran.page > 0 || ran.more) ? (
                 <div className="flex justify-end gap-2">
                     <Button
                         variant="outline"
