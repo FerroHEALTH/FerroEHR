@@ -11,7 +11,8 @@ use std::time::Duration;
 use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::Missing;
 use serde_json::json;
-use wiremock::{MockServer, ResponseTemplate};
+use stub_server::MockServer;
+use wiremock::ResponseTemplate;
 
 use crate::fixtures::provider;
 use crate::terminology_wire::{Absent, operation, parameter};

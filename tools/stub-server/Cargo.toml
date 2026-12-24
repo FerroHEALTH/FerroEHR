@@ -1,0 +1,24 @@
+[package]
+name = "stub-server"
+version.workspace = true
+description = "The wiremock server every test stubs another system with, verified and stopped on a thread of its own"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish = false
+
+# Apart from `testkit`, which depends on the CDR: the viewer and `openehr-its`
+# stub a server without building one.
+[dependencies]
+wiremock = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true

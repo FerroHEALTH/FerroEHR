@@ -2407,6 +2407,7 @@ dependencies = [
  "sevenz-rust2",
  "sha2 0.11.3",
  "sqlx",
+ "stub-server",
  "testcontainers",
  "testkit",
  "thiserror",
@@ -2444,6 +2445,7 @@ dependencies = [
  "secrecy",
  "serde_json",
  "sha2 0.11.3",
+ "stub-server",
  "thiserror",
  "tokio",
  "tracing",
@@ -2507,6 +2509,7 @@ dependencies = [
  "serde_path_to_error",
  "sha2 0.11.3",
  "sqlx",
+ "stub-server",
  "testcontainers",
  "testkit",
  "thiserror",
@@ -2583,6 +2586,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "stub-server",
  "thiserror",
  "tokio",
  "tracing",
@@ -5639,6 +5643,7 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "sha2 0.11.3",
+ "stub-server",
  "testkit",
  "thiserror",
  "tokio",
@@ -8172,6 +8177,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "stub-server"
+version = "6.0.0-rc15"
+dependencies = [
+ "tokio",
+ "wiremock",
 ]
 
 [[package]]
