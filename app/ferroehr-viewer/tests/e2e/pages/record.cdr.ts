@@ -108,9 +108,15 @@ function results(): { columns: unknown[]; rows: unknown[][] } {
         [uid, self, 'Blood tests', 'Thyrotropin', 0.0004, 'mIU/L', 'LL', 0.4, 4, '0.4 to 4 mIU/L', ...at],
         [uid, self, 'Swab', LONG_ANALYTE, null, ...bare, ...at, null, 'Not detected'],
     ];
+    // The oldest C-reactive protein, three weeks before the others, was below what the test measures.
+    const listed = list.rows.map((row) =>
+        row[3] === 'C-reactive protein' && String(row[10]).startsWith('2026-11-27')
+            ? [...row.slice(0, 4), 5, ...row.slice(5), '<']
+            : row,
+    );
     // The query answers the newest first; the column at index 10 holds the time.
     const time = (row: unknown[]) => Date.parse(String(row[10]));
-    const dated = [...list.rows, troponin, influenza, ...extra].sort((a, b) => time(b) - time(a));
+    const dated = [...listed, troponin, influenza, ...extra].sort((a, b) => time(b) - time(a));
     return { ...list, rows: [...dated, ...times] };
 }
 

@@ -22,6 +22,7 @@ import { useState, type ReactNode } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
+import { useChartPeriod } from '@/lib/use-chart-period';
 import { useRecorded } from '@/lib/use-recorded';
 import { magnitudeWriter } from '@/lib/magnitude';
 import { chartOf } from '@/lib/result';
@@ -78,11 +79,12 @@ export function QueryResult({
     const t = useViewerMessages().query;
     const locale = useLocale();
     const { number } = useFormat();
-    const { dayMonth, written } = useRecorded();
+    const { day, dayMonth, written } = useRecorded();
     const [view, setView] = useState('table');
     const ran = run?.state === 'read' ? run.value : null;
     const named = patients?.state === 'read' ? patients.value : [];
     const chart = ran ? chartOf(ran) : null;
+    const period = useChartPeriod(chart?.points ?? [], chart?.x ?? '');
     let body: ReactNode;
     if (run === null) body = <p className="text-muted-foreground text-sm">{notRun}</p>;
     else if (run.state === 'failed') body = <FailureNote failure={run.failure} />;
@@ -91,19 +93,22 @@ export function QueryResult({
         body = (
             <ChartCard
                 title={t.results}
-                data={chart.points}
+                kind="line"
+                data={period.points}
                 xKey={chart.x}
                 series={chart.series.map((key) => ({ key, label: key }))}
                 summary={[
-                    fill(t.chartSummary, { rows: number(chart.points.length), x: chart.x }),
+                    fill(t.chartSummary, { rows: number(period.points.length), x: chart.x }),
+                    period.older,
                     chart.unplaced > 0 ? counted(locale, chart.unplaced, t.chartUnplaced, number(chart.unplaced)) : '',
                 ]
                     .filter(Boolean)
                     .join(' ')}
                 timeAxis={{
-                    tick: (at) => dayMonth(chart.recorded.get(at) ?? at),
+                    tick: (at) => (period.overYears ? day : dayMonth)(chart.recorded.get(at) ?? at),
                     point: (at) => written(chart.recorded.get(at) ?? at),
                 }}
+                {...period.choice}
             />
         );
     else

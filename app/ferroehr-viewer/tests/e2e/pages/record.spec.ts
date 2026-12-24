@@ -51,19 +51,31 @@ test('the laboratory results of a record', async ({ page }) => {
     await page.getByRole('link', { name: 'Results', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'C-reactive protein' })).toBeVisible();
     await expect(page.getByText('reference range 0 to 10', { exact: false })).toBeVisible();
-    // The record holds several results of one day and one three weeks earlier: a day stands on the axis once.
+    // The latest results open on their own week, and the one of three weeks earlier is a period away.
     const drawn = page.locator('[data-slot="chart"] svg text');
+    await expect(
+        page.getByText('1 older value is not in this period; the table has it.', { exact: false }),
+    ).toBeVisible();
+    await expect(drawn.filter({ hasText: '27 Nov' })).toHaveCount(0);
+    await expect(page.getByRole('cell', { name: '< 5 mg/L', exact: true })).toBeVisible();
+    await capture(page, 'record-results');
+    await page.getByRole('button', { name: 'All', exact: true }).click();
+    // Several results of one day and one three weeks earlier: a day stands on the axis once.
     await expect(drawn.filter({ hasText: '27 Nov' })).toHaveCount(1);
     await expect(drawn.filter({ hasText: '18 Dec' })).toHaveCount(1);
-    await capture(page, 'record-results');
+    await expect(page.locator('[data-slot="chart-bound"][data-bound="under"]')).toHaveCount(1);
+    await expect(page.getByText('At most the value shown')).toBeVisible();
+    await capture(page, 'record-results-all');
     await page.getByRole('button', { name: /Potassium/ }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Potassium' })).toBeVisible();
     await expect(page.getByRole('cell', { name: '4.0 mmol/L', exact: true }).first()).toBeVisible();
     await expect(page.getByRole('cell', { name: '4 mmol/L', exact: true }).first()).toBeVisible();
-    // The newest point stands at the right end, and the chart writes it as the table does.
+    // Pointed at, the newest point reads as the table writes it.
     const chart = page.locator('[data-slot="chart"]');
-    const box = await chart.boundingBox();
-    await chart.hover({ position: { x: (box?.width ?? 40) - 20, y: (box?.height ?? 40) / 2 } });
+    await chart.scrollIntoViewIfNeeded();
+    const newest = await chart.locator('.recharts-line-dot').last().boundingBox();
+    if (newest === null) throw new Error('the chart draws no point');
+    await page.mouse.move(newest.x + newest.width / 2, newest.y + newest.height / 2);
     await expect(chart.getByText('4.1 mmol/L', { exact: true })).toBeVisible();
     await capture(page, 'record-results-potassium');
     await page.getByRole('button', { name: /Troponin T/ }).click();
@@ -91,7 +103,7 @@ test('the laboratory results of a record', async ({ page }) => {
     ])
         await expect(page.getByRole('cell', { name: time, exact: true })).toBeVisible();
     await expect(page.getByTitle('2026-12-10T08:15:00Z')).toHaveText('10 Dec 2026, 09:15');
-    await expect(page.getByText('3 results with a bound', { exact: false })).toBeVisible();
+    await expect(page.getByText('3 results with a sum', { exact: false })).toBeVisible();
     await capture(page, 'record-results-times');
 });
 

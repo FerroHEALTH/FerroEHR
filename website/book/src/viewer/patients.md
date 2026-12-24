@@ -329,8 +329,8 @@ the record's laboratory results
 (`openEHR-EHR-CLUSTER.laboratory_test_analyte.v1` inside
 `openEHR-EHR-OBSERVATION.laboratory_test_result.v1`), newest first, with one
 AQL query. The analytes are listed with their latest value and flag; pick one
-to see its results over time, each at its own moment, with the normal range as
-a band (a dashed line where it has one limit), and a table of each result with its time, value, flag and
+to see its results over time, each a mark at its own moment, with the normal range as
+a band between its two limits (a dashed line where it has one), and a table of each result with its time, value, flag and
 receiving laboratory. Units are written by their UCUM print symbol, as on the
 Summary. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
@@ -339,10 +339,18 @@ composition that holds it.
 
 A result with a bound shows it, such as "< 5 ng/L", and is flagged from the
 normal range only when every value it can be lies outside it. The chart joins
-measured values of one unit, so a bounded result or a mean over an interval
-stands in the table only,
-and the line under the chart counts what it leaves out. A result that is a text, a coded text, an
-ordinal or a proportion shows as that, and an absent one with the reason the
+values of one unit. A bounded result has an open mark with a stroke towards the
+side the real value lies on, and dashed lines to its neighbours
+(RM 1.2.0 `DV_QUANTIFIED.magnitude_status`). A mean over an interval stands in
+the table only, and the line under the chart counts what it leaves out.
+
+The chart opens on the shortest period that holds the five latest results: 7,
+30 or 90 days or a year, counted back from the newest, or all of them. The line
+under it says how many older results lie outside that period, and the table
+lists every result. No specification governs this: our own design, so that a
+result of weeks ago does not press the latest ones together.
+
+A result that is a text, a coded text, an ordinal or a proportion shows as that, and an absent one with the reason the
 laboratory gave. A value the tab cannot write reads "In the composition".
 
 ![A record's laboratory results, with C-reactive protein over time against its reference range](img/record-results.png)

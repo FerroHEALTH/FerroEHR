@@ -11,6 +11,13 @@ const shell: ShellWords = {
         hourAlone: '{hour} uur',
         unreadable: '{text} (geen leesbare datum)',
     },
+    chartPeriod: {
+        names: { 7: '7 dagen', 30: '30 dagen', 90: '90 dagen', 365: '1 jaar', all: 'Alles' },
+        older: {
+            one: '{count} oudere waarde valt buiten deze periode en staat in de tabel.',
+            other: '{count} oudere waarden vallen buiten deze periode en staan in de tabel.',
+        },
+    },
     product: 'FerroEHR Viewer',
     provider: 'FerroSMART',
     signInHint: 'Het klinische dossiersysteem van uw organisatie. Toegang wordt vastgelegd.',

@@ -24,6 +24,10 @@ test('an AQL query is checked as it is written and runs with its parameters', as
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.getByRole('cell', { name: /72\.4/ })).toBeVisible();
     await capture(page, 'query-aql');
+    await page.getByRole('radio', { name: 'Chart' }).click();
+    await expect(page.getByText('4 rows over time.', { exact: false })).toBeVisible();
+    await expect(page.locator('.recharts-line-dot')).toHaveCount(4);
+    await capture(page, 'query-aql-chart');
 });
 
 test('an AQL query is saved to the CDR as a stored query', async ({ page }) => {

@@ -24,7 +24,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RecordedTime } from '@/components/RecordedTime';
 import { useViewerMessages } from '@/lang';
-import { flagOf, writtenAccuracy, writtenValue, type Flag } from '@/lib/clinical';
+import { boundSide, flagOf, writtenAccuracy, writtenValue, type Flag } from '@/lib/clinical';
 import { durationWriter } from '@/lib/duration';
 import { summarisedText } from '@/lib/rm';
 import { withPrintSymbols } from '@/lib/units';
@@ -33,6 +33,7 @@ import { counted, fill } from '@/lib/format';
 import { magnitudeWriter, type WriteMagnitude } from '@/lib/magnitude';
 import { placeOf } from '@/lib/recorded';
 import { useRecorded } from '@/lib/use-recorded';
+import { useChartPeriod } from '@/lib/use-chart-period';
 import type { FrameProps } from '@/types/global';
 import type { About, Part, PatientRow, Summarised } from '@/types/view';
 
@@ -120,8 +121,7 @@ function valueLine(row: Analyte, write: WriteMagnitude, t: { inComposition: stri
     return `${resultText(row, write, t)} ${row.units ?? ''}`.trim() + writtenAccuracy(row, write);
 }
 
-/** The selected analyte:
- its heading, its results over time with the upper reference limit, and its table. */
+/** The selected analyte: its heading, its results over time with their reference range, and its table. */
 function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Series }>) {
     const t = useViewerMessages().results;
     const { number } = useFormat();
@@ -133,8 +133,8 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
     const latest = series.rows[0];
     const units = latest?.units ?? '';
     const range = latest ? (rangeText(latest, write, t) ?? latest.guidance) : null;
-    // The line joins measured points of one unit: "< 5" is no measured 5, 4 mmol/L is no 4 mg/L, and
-    // "May 2026" is no moment.
+    // The line joins points of one unit: 4 mmol/L is no 4 mg/L, and "May 2026" is no moment. A bound such as
+    // "< 5" is drawn as one, with a mark of its own.
     const timed = series.rows.filter(
         (row) =>
             row.time !== null &&
@@ -142,7 +142,6 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
             row.value !== null &&
             row.over === null &&
             row.summarised === null &&
-            (row.bound === null || row.bound === '=') &&
             row.units === latest?.units &&
             Number.isFinite(Number(row.value)),
     );
@@ -154,24 +153,33 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
         when,
         value: Number(row.value),
         written: valueLine(row, write, t),
+        bound: row.bound ?? '=',
     }));
     const recordedAt = new Map(drawn.map(({ when, time }) => [when, time]));
+    const period = useChartPeriod(data, 'when');
     const undrawn = series.rows.length - timed.length;
     const limit = (text: string | null | undefined) =>
         text != null && Number.isFinite(Number(text)) ? Number(text) : null;
     const low = limit(latest?.low);
     const high = limit(latest?.high);
+    // A limit is written with the precision it was stated in, and a tick of the axis with its own digits.
+    const limitText = (value: number) =>
+        write(
+            value,
+            value === high ? (latest?.highPrecision ?? null) : value === low ? (latest?.lowPrecision ?? null) : null,
+        );
     // Both limits are a band; one alone is a line at it.
     const normal =
         low !== null && high !== null
             ? { referenceRange: { from: low, to: high, label: t.normal } }
             : high !== null
-              ? { reference: { value: high, label: t.upper } }
+              ? { reference: { value: high, label: `${t.upper} ${limitText(high)}` } }
               : low !== null
-                ? { reference: { value: low, label: t.lower } }
+                ? { reference: { value: low, label: `${t.lower} ${limitText(low)}` } }
                 : {};
-    const oldest = drawn[0]?.time;
-    const newest = drawn.at(-1)?.time;
+    const recorded = (point: ChartPoint | undefined) => recordedAt.get(String(point?.when));
+    const oldest = recorded(period.points[0]);
+    const newest = recorded(period.points.at(-1));
     return (
         <section className="flex min-w-0 flex-col gap-4" aria-labelledby="analyte">
             <div className="flex flex-wrap items-start gap-3">
@@ -203,24 +211,29 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
             {data.length > 1 && oldest && newest && latest ? (
                 <ChartCard
                     title={t.chart}
-                    data={data}
+                    kind="line"
+                    data={period.points}
                     xKey="when"
                     series={[{ key: 'value', label: t.result }]}
                     pointText={({ point }) => String(point.written)}
+                    pointBound={({ point }) => boundSide(String(point.bound))}
+                    valueText={limitText}
                     timeAxis={{
-                        tick: (at) => dayMonth(recordedAt.get(at) ?? at),
+                        tick: (at) => (period.overYears ? day : dayMonth)(recordedAt.get(at) ?? at),
                         point: (at) => written(recordedAt.get(at) ?? at),
                     }}
                     {...normal}
+                    {...period.choice}
                     summary={[
                         fill(t.summary, {
-                            count: number(data.length),
+                            count: number(period.points.length),
                             name: series.name,
                             first: day(oldest),
                             last: day(newest),
                             value: resultText(latest, write, t),
                             units,
                         }),
+                        period.older,
                         undrawn > 0 ? counted(locale, undrawn, t.undrawn, number(undrawn)) : '',
                     ]
                         .filter(Boolean)
@@ -327,7 +340,7 @@ export default function RecordResults({ ehrId, record, cut, results, units, now 
                                 })}
                             </nav>
                             <div className="min-w-0 flex-[4_1_560px]">
-                                <AnalyteResults ehrId={ehrId} series={shown} />
+                                <AnalyteResults key={shown.key} ehrId={ehrId} series={shown} />
                             </div>
                         </div>
                         <p className="text-muted-foreground text-sm">{t.source}</p>

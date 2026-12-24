@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import {
     aboutText,
+    boundSide,
     flagOf,
     isActiveOrder,
     isActiveProblem,
@@ -155,5 +156,12 @@ describe('where an order stands', () => {
             'About foetus (Foetus 1), not the patient',
         );
         expect(aboutText({ relationship: null, name: null }, words)).toBe('About another person, not the patient');
+    });
+});
+
+describe('boundSide', () => {
+    it('reads every magnitude status of the Reference Model, and an absent one as measured', () => {
+        const sides = ['<', '<=', '>', '>=', '~', '=', null].map(boundSide);
+        expect(sides).toEqual(['under', 'under', 'over', 'over', 'about', undefined, undefined]);
     });
 });
