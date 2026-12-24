@@ -104,7 +104,7 @@ impl From<&AuditDetails> for Commit {
         Self {
             committed: at.clone(),
             committer: party_name(by),
-            by: CommittedBy::from(by),
+            by: CommittedBy::from(&**by),
             change: change.clone(),
             description: description.map(|text| self::text(text).to_owned()),
         }
