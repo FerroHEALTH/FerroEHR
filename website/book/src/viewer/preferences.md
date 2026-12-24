@@ -13,6 +13,9 @@ browser, so another browser or device starts from the defaults.
 - **Density:** how much space the lists and tables take.
 - **Date format** and **time zone:** how dates are written, and the zone
   they are shown in. The site's zone (`site.time_zone`) comes first.
+- **Purpose of use:** the purpose the viewer declares with each request, one
+  of those the CDR lists, shown when it lists any. When the list does not
+  read, the page says so and keeps the purpose you chose.
 - **Single-key shortcuts:** whether a key on its own, such as `g` then `d`
   for the overview, moves you. The page lists every shortcut.
 
