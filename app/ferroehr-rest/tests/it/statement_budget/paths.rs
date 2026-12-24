@@ -1230,11 +1230,12 @@ impl Call {
     }
 }
 
-/// Sends `request` and reads its whole answer.
+/// Sends `request` and reads its whole answer, the bytes as the server
+/// gave them: a copy here would count as an allocation of the path.
 pub(super) async fn exchange(
     app: &Router,
     request: Request<Body>,
-) -> (StatusCode, HeaderMap, Vec<u8>) {
+) -> (StatusCode, HeaderMap, bytes::Bytes) {
     let response = app.clone().oneshot(request).await.expect("a response");
     let status = response.status();
     let headers = response.headers().clone();
@@ -1244,13 +1245,13 @@ pub(super) async fn exchange(
         .await
         .expect("the body")
         .to_bytes();
-    (status, headers, body.to_vec())
+    (status, headers, body)
 }
 
 /// Sends `call` unmeasured; its status, headers and body.
 async fn plain(app: &Router, call: &Call) -> (StatusCode, HeaderMap, String) {
     let (status, headers, body) = exchange(app, call.request()).await;
-    (status, headers, String::from_utf8(body).unwrap())
+    (status, headers, String::from_utf8(body.to_vec()).unwrap())
 }
 
 /// The fixtures the paths read and write.
