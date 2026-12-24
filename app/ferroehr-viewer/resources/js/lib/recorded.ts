@@ -24,10 +24,11 @@ export type Recorded = Readonly<{
     instant?: true;
 }>;
 
-const EXTENDED =
-    /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?(Z|[+-](?:[01]\d|2[0-3])(?::[0-5]\d)?)?)?)?)?$/;
-const COMPACT =
-    /^(\d{4})(\d{2})(?:(\d{2})(?:T(\d{2})(?:(\d{2})(?:(\d{2})(?:[.,](\d+))?)?)?(Z|[+-](?:[01]\d|2[0-3])(?:[0-5]\d)?)?)?)?$/;
+// A date, a time of day and an offset, each in the extended or the compact form: the CDR takes a value
+// that mixes them, and stored data holds such.
+const DATE = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?|(\d{2})(\d{2})?)?$/;
+const TIME = /^(\d{2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?|(\d{2})(?:(\d{2})(?:[.,](\d+))?)?)?$/;
+const OFFSET = /(?:Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)$/;
 
 /** The minutes of `Z`, `+01`, `+0100` or `+01:00`. */
 function minutesOf(offset: string): number {
@@ -47,23 +48,29 @@ function utc(year: number, month: number, day: number): number {
  * day the calendar does not hold, `24:00`, a fraction of a minute or of an hour.
  */
 export function readRecorded(text: string): Recorded | null {
-    const parts = EXTENDED.exec(text) ?? COMPACT.exec(text);
-    if (!parts) return null;
-    const part = (at: number) => (parts[at] === undefined ? undefined : Number(parts[at]));
-    const [year = 0, month, day, hour, minute, second] = [1, 2, 3, 4, 5, 6].map(part);
+    const [dated = '', timed, ...rest] = text.split('T');
+    const zone = timed === undefined ? undefined : OFFSET.exec(timed)?.[0];
+    const date = DATE.exec(dated);
+    const time = timed === undefined ? null : TIME.exec(timed.slice(0, timed.length - (zone?.length ?? 0)));
+    if (!date || rest.length > 0 || (timed !== undefined && !time)) return null;
+    const part = (digits: string | undefined) => (digits === undefined ? undefined : Number(digits));
+    const [year = 0, month, day] = [part(date[1]), part(date[2] ?? date[4]), part(date[3] ?? date[5])];
+    const [hour, minute, second] = [part(time?.[1]), part(time?.[2] ?? time?.[5]), part(time?.[3] ?? time?.[6])];
+    const fraction = time?.[4] ?? time?.[7] ?? '0';
+    if (hour !== undefined && day === undefined) return null;
     if (month !== undefined && (month < 1 || month > 12)) return null;
     if (day !== undefined && (day < 1 || new Date(utc(year, month ?? 1, day)).getUTCDate() !== day)) return null;
     if ((hour ?? 0) > 23 || (minute ?? 0) > 59 || (second ?? 0) > 59) return null;
-    const offset = parts[8] === undefined ? undefined : minutesOf(parts[8]);
+    const offset = zone === undefined ? undefined : minutesOf(zone);
     return {
         year,
         ...(month !== undefined && { month }),
         ...(day !== undefined && { day }),
         ...(hour !== undefined && { hour }),
         ...(minute !== undefined && { minute }),
-        ...(second !== undefined && { milliseconds: second * 1000 + Math.trunc(Number(`0.${parts[7] ?? 0}`) * 1000) }),
+        ...(second !== undefined && { milliseconds: second * 1000 + Math.trunc(Number(`0.${fraction}`) * 1000) }),
         ...(offset !== undefined && { offset }),
-        ...(parts[8] === 'Z' && { instant: true as const }),
+        ...(zone === 'Z' && { instant: true as const }),
     };
 }
 

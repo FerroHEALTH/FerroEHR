@@ -19,9 +19,10 @@ export const results: typeof en.results = {
     lower: 'Ondergrens referentiebereik',
     summary: '{count} uitslagen van {name} van {first} tot {last}, de laatste {value} {units}.',
     undrawn: {
-        one: '{count} uitslag met een grens zoals < 5, een andere eenheid, geen getal of een tijd zonder minuten staat alleen in de tabel.',
-        other: '{count} uitslagen met een grens zoals < 5, een andere eenheid, geen getal of een tijd zonder minuten staan alleen in de tabel.',
+        one: '{count} uitslag met een grens zoals < 5, een waarde over een interval zoals een gemiddelde, een andere eenheid, geen getal of een tijd zonder minuten staat alleen in de tabel.',
+        other: '{count} uitslagen met een grens zoals < 5, een waarde over een interval zoals een gemiddelde, een andere eenheid, geen getal of een tijd zonder minuten staan alleen in de tabel.',
     },
+    absent: 'Niet vastgelegd: {why}',
     inComposition: 'In de compositie',
     caption: 'De uitslagen van {name}',
     collected: 'Afgenomen',

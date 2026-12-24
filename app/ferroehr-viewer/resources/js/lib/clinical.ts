@@ -5,8 +5,9 @@ import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import type { WriteMagnitude } from '@/lib/magnitude';
 import { endOf, readRecorded } from '@/lib/recorded';
+import { whoText, type EntryWords } from '@/lib/rm';
 import { useRecorded } from '@/lib/use-recorded';
-import type { Order, Problem } from '@/types/view';
+import type { About, Order, Problem } from '@/types/view';
 
 /** The onset of a problem after "Since", written as a partial date. */
 export function useOnset(): (value: string) => string {
@@ -15,18 +16,69 @@ export function useOnset(): (value: string) => string {
     return (value) => (readRecorded(value) ? fill(t.since, { date: day(value) }) : day(value));
 }
 
-/** Whether a problem is active: no date of resolution is recorded for it. */
+/** `about` in words: "About foetus, not the patient" (RM 1.2.0 `ENTRY.subject`). */
+export function aboutText(about: About, words: Pick<EntryWords, 'about' | 'another'>): string {
+    return fill(words.about, { who: whoText(about.relationship, about.name) || words.another });
+}
+
+/** Whether a problem is an active one of the patient: it is the patient's, and has no date of resolution. */
 export function isActiveProblem(problem: Problem): boolean {
-    return problem.resolved === null;
+    return problem.about === null && problem.resolved === null;
 }
 
 /**
- * Whether an order is active at `now`: it has no stop, its stop is still ahead, or its stop is no
- * readable time, which ends nothing.
+ * Where an order stands: `unknown` when the record does not say which of its orders a step ended, or
+ * when its stop or its expiry cannot be read. A partial one has passed when its last part has.
  */
+export type OrderStatus =
+    | 'active'
+    | 'stopped'
+    | 'expired'
+    | 'cancelled'
+    | 'aborted'
+    | 'completed'
+    | 'postponed'
+    | 'suspended'
+    | 'unknown';
+
+/** The instruction states that end or halt an order (RM 1.2.0 `ehr`, The Standard Instruction State Machine). */
+const HALTED: Readonly<Record<string, OrderStatus>> = {
+    '527': 'postponed',
+    '528': 'cancelled',
+    '530': 'suspended',
+    '531': 'aborted',
+    '532': 'completed',
+    '533': 'expired',
+};
+
+/**
+ * Where `order` stands at `now`: what its latest step says, else its stop and its expiry
+ * (`INSTRUCTION.expiry_time`), else active.
+ */
+export function orderStatus(order: Order, now: string): OrderStatus {
+    if (order.state !== null) {
+        if (order.state.code === null) return 'unknown';
+        const halted = HALTED[order.state.code];
+        if (halted) return halted;
+    }
+    const past = (text: string | null) => {
+        const at = text === null ? null : readRecorded(text);
+        return at !== null && endOf(at) <= Date.parse(now);
+    };
+    if (past(order.stop)) return 'stopped';
+    if (past(order.expiry)) return 'expired';
+    const unread = [order.stop, order.expiry].some((text) => text !== null && readRecorded(text) === null);
+    return unread ? 'unknown' : 'active';
+}
+
+/** Whether an order is an active one of the patient at `now`. */
 export function isActiveOrder(order: Order, now: string): boolean {
-    const stop = order.stop === null ? null : readRecorded(order.stop);
-    return stop === null || endOf(stop) > Date.parse(now);
+    return order.about === null && orderStatus(order, now) === 'active';
+}
+
+/** Whether an order of the patient may still count at `now`: active, halted for a while, or not known to have ended. */
+export function isOpenOrder(order: Order, now: string): boolean {
+    return order.about === null && ['active', 'postponed', 'suspended', 'unknown'].includes(orderStatus(order, now));
 }
 
 /** Which side of its normal range a value lies on, or `null` when it is normal or not said. */
@@ -45,6 +97,8 @@ export function flagOf(
         bound?: string | null;
         low?: string | null;
         high?: string | null;
+        lowExcluded?: boolean;
+        highExcluded?: boolean;
     }>,
 ): Flag {
     if (reading.status !== null) {
@@ -57,8 +111,13 @@ export function flagOf(
     const bound = reading.bound ?? '=';
     const high = reading.high != null ? Number(reading.high) : Infinity;
     const low = reading.low != null ? Number(reading.low) : -Infinity;
-    if (!bound.startsWith('<') && (value > high || (bound === '>' && value === high))) return 'high';
-    if (!bound.startsWith('>') && (value < low || (bound === '<' && value === low))) return 'low';
+    if (
+        !bound.startsWith('<') &&
+        (value > high || (value === high && (bound === '>' || reading.highExcluded === true)))
+    )
+        return 'high';
+    if (!bound.startsWith('>') && (value < low || (value === low && (bound === '<' || reading.lowExcluded === true))))
+        return 'low';
     return null;
 }
 
@@ -69,6 +128,7 @@ export type Recorded = Readonly<{
     over?: string | null;
     text?: string | null;
     precision?: number | null;
+    accuracy?: Readonly<{ half: string; percent: boolean }> | null;
 }>;
 
 /**
@@ -85,4 +145,10 @@ export function writtenValue(recorded: Recorded, write: WriteMagnitude): string 
         magnitude(recorded.value),
         recorded.over ? `/${magnitude(recorded.over)}` : '',
     ].join('');
+}
+
+/** The accuracy `recorded` carries, after its units: " ± 0.5" or " ± 5 %" (`DV_AMOUNT.accuracy`), else nothing. */
+export function writtenAccuracy(recorded: Recorded, write: WriteMagnitude): string {
+    if (!recorded.accuracy) return '';
+    return ` ± ${write(Number(recorded.accuracy.half), null)}${recorded.accuracy.percent ? ' %' : ''}`;
 }

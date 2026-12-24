@@ -10,12 +10,12 @@ import {
     DefinitionList,
     JsonBlock,
     SegmentedChoice,
+    StatusBadge,
     Tabs,
     TabsContent,
     TabsList,
     TabsTrigger,
     buttonVariants,
-    useLocale,
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
@@ -24,10 +24,10 @@ import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
-import { useRecorded } from '@/lib/use-recorded';
 import { fill } from '@/lib/format';
-import { magnitudeWriter } from '@/lib/magnitude';
-import { readComposition, type Reading, type UnitSymbols } from '@/lib/rm';
+import { useReadingWords } from '@/lib/reading';
+import { useRecorded } from '@/lib/use-recorded';
+import { readComposition, type Line, type Reading, type UnitSymbols } from '@/lib/rm';
 import type { FrameProps } from '@/types/global';
 import type { CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
 
@@ -88,29 +88,35 @@ function Nearby({
 /** The Reading tab: the context, each entry with its values, and the template and archetypes. */
 function ReadingView({ reading }: Readonly<{ reading: Reading }>) {
     const t = useViewerMessages().composition;
-    const { long } = useRecorded();
     const { facts } = reading;
-    const context = [
-        { id: 'setting', label: t.setting, value: facts.setting },
-        { id: 'facility', label: t.facility, value: facts.facility },
-        { id: 'composer', label: t.composer, value: facts.composer },
-        { id: 'start', label: t.start, value: facts.start ? long(facts.start) : null },
-        { id: 'language', label: t.language, value: facts.language },
-    ].filter((item): item is { id: string; label: string; value: string } => item.value !== null);
+    const items = (lines: readonly Line[], of: string) =>
+        lines.map((line, at) => ({
+            id: `${of}-${at}`,
+            label: line.label,
+            value: (
+                <span className="flex flex-col gap-0.5">
+                    <span className="whitespace-pre-line">{line.value}</span>
+                    {line.notes.map((note, nth) => (
+                        <span key={`${nth}-${note}`} className="text-muted-foreground text-xs">
+                            {note}
+                        </span>
+                    ))}
+                </span>
+            ),
+        }));
     return (
         <div className="flex flex-col gap-6">
-            {context.length > 0 ? <DefinitionList items={context} /> : null}
+            {reading.context.length > 0 ? <DefinitionList items={items(reading.context, 'context')} /> : null}
             {reading.entries.map((entry, index) => (
                 <section key={`${entry.title}-${index}`} className="flex flex-col gap-2">
                     <h3 className="text-base font-semibold">{entry.title || t.unnamed}</h3>
+                    {entry.warnings?.map((warning) => (
+                        <p key={warning}>
+                            <StatusBadge tone="warn">{warning}</StatusBadge>
+                        </p>
+                    ))}
                     {entry.lines.length > 0 ? (
-                        <DefinitionList
-                            items={entry.lines.map((line, at) => ({
-                                id: `${index}-${at}`,
-                                label: line.label,
-                                value: line.value,
-                            }))}
-                        />
+                        <DefinitionList items={items(entry.lines, String(index))} />
                     ) : (
                         <p className="text-muted-foreground text-sm">{t.empty}</p>
                     )}
@@ -190,9 +196,9 @@ export default function RecordComposition({
 }>) {
     const t = useViewerMessages().composition;
     const { written } = useRecorded();
-    const write = magnitudeWriter(useLocale());
+    const how = useReadingWords(units);
     const shown = composition.state === 'read' ? composition.value : null;
-    const reading = shown?.document ? readComposition(shown.document, units, write) : null;
+    const reading = shown?.document ? readComposition(shown.document, how) : null;
     const latest = revisions.state === 'read' ? revisions.value[0]?.number : undefined;
     const line = [
         reading?.facts.template ? fill(t.templateLine, { template: reading.facts.template }) : null,

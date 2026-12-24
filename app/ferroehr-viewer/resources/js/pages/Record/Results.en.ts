@@ -17,9 +17,10 @@ export const results = {
     lower: 'Lower reference limit',
     summary: '{count} results of {name} from {first} to {last}, the latest {value} {units}.',
     undrawn: {
-        one: '{count} result with a bound such as < 5, another unit, no number or a time without its minutes is in the table only.',
-        other: '{count} results with a bound such as < 5, another unit, no number or a time without its minutes are in the table only.',
+        one: '{count} result with a bound such as < 5, a sum over an interval such as a mean, another unit, no number or a time without its minutes is in the table only.',
+        other: '{count} results with a bound such as < 5, a sum over an interval such as a mean, another unit, no number or a time without its minutes are in the table only.',
     },
+    absent: 'Not recorded: {why}',
     inComposition: 'In the composition',
     caption: 'The results of {name}',
     collected: 'Collected',

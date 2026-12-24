@@ -34,6 +34,19 @@ describe('a recorded date and time', () => {
         });
     });
 
+    // openEHR's own conformance data and the CDR mix the two forms in one value.
+    it('is read with the date, the time and the offset each in its own form', () => {
+        const at = { year: 2026, month: 12, day: 18, hour: 10, minute: 42, milliseconds: 0 };
+        expect(readRecorded('2026-12-18T10:42:00+0100')).toEqual({ ...at, offset: 60 });
+        expect(readRecorded('2026-12-18T104200Z')).toEqual({ ...at, offset: 0, instant: true });
+        expect(readRecorded('20261218T10:42:00-05:30')).toEqual({ ...at, offset: -330 });
+        expect(readRecorded('2026-1218')).toBeNull();
+        expect(readRecorded('2026-12-18T1042:00')).toBeNull();
+        expect(readRecorded('2026-12-18T10T42')).toBeNull();
+        expect(readRecorded('2026-12-18T')).toBeNull();
+        expect(readRecorded('2026-12-18Z')).toBeNull();
+    });
+
     it('is not read where openEHR leaves the form out', () => {
         for (const text of [
             '',
