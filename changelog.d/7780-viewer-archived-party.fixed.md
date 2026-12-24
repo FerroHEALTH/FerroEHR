@@ -1,0 +1,1 @@
+- The viewer opens the page of an archived party.

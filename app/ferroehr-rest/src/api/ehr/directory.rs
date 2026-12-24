@@ -30,7 +30,8 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::{Folder, RevisionHistory};
 
 use ferroehr::error::ServiceError;
-use ferroehr::service::response::{RawServiceResponse, ServiceResponse};
+use ferroehr::ids::EhrId;
+use ferroehr::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -136,11 +137,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
             .await?;
             let repr =
                 if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-                    state
-                        .backend()
-                        .get_directory_at_time(ehr_id, None, None)
-                        .await?
-                        .body
+                    written_directory(&state, ehr_id, &meta).await?
                 } else {
                     Value::Null
                 };
@@ -172,6 +169,23 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
         }
         Err(e) => Err(RestError::from(e)),
     }
+}
+
+/// The directory a write answers `return=representation` with: the version it
+/// committed, the one its `ETag` names, whatever was written since.
+///
+/// # Errors
+/// The read failures of the service.
+async fn written_directory(
+    state: &AppState,
+    ehr_id: EhrId,
+    meta: &ResourceMeta,
+) -> Result<Value, RestError> {
+    let read = state
+        .backend()
+        .get_directory_at_version(ehr_id, parse_version_uid(&meta.uid)?, None)
+        .await?;
+    super::composition::stored_body(read.body)
 }
 
 /// `directory_create` — commit the EHR's first directory version.
@@ -209,11 +223,7 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
     )
     .await?;
     let repr = if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-        state
-            .backend()
-            .get_directory_at_time(ehr_id, None, None)
-            .await?
-            .body
+        written_directory(&state, ehr_id, &meta).await?
     } else {
         Value::Null
     };

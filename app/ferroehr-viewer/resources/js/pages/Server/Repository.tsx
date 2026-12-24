@@ -6,6 +6,7 @@ import { Head } from '@inertiajs/react';
 
 import { Fact } from '@/components/Fact';
 import { FailureNote } from '@/components/FailureNote';
+import { RepositoryArchive } from '@/components/RepositoryArchive';
 import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
@@ -114,6 +115,7 @@ export default function Repository(props: Readonly<Props>) {
                         </CardContent>
                     </Card>
                 </div>
+                <RepositoryArchive />
             </div>
         </>
     );

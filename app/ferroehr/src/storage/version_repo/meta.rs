@@ -319,32 +319,33 @@ pub async fn vo_owner_kind(
         .await?)
 }
 
-/// Whether a specific VERSION of a versioned object exists, addressed by its
-/// `VERSION_TREE_ID` parts (trunk / branch pair, branch 0 0 = trunk row).
+/// The `creating_system_id` of one VERSION of a versioned object, addressed by
+/// its `VERSION_TREE_ID` parts (trunk / branch pair, branch 0 0 = trunk row), or
+/// `None` when the object has no such version.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
-pub async fn version_exists(
+pub async fn version_creating_system(
     pool: &PgPool,
     vo_id: VoId,
     trunk: i32,
     branch_number: i32,
     branch_version: i32,
-) -> Result<bool, StorageError> {
-    Ok(sqlx::query_scalar(EXISTS_SQL)
+) -> Result<Option<String>, StorageError> {
+    Ok(sqlx::query_scalar(CREATING_SYSTEM_SQL)
         .bind(vo_id)
         .bind(trunk)
         .bind(branch_number)
         .bind(branch_version)
-        .fetch_one(&mut *acquire(pool).await?)
+        .fetch_optional(&mut *acquire(pool).await?)
         .await?)
 }
 
-/// The version-addressed existence probe (both tiers: the statement names none,
+/// The version-addressed identity probe (both tiers: the statement names none,
 /// so neither partition is pruned).
-const EXISTS_SQL: &str = "SELECT EXISTS(SELECT 1 FROM version WHERE vo_id = $1 \
-                          AND trunk_version = $2 AND branch_number = $3 \
-                          AND branch_version = $4)";
+const CREATING_SYSTEM_SQL: &str = "SELECT creating_system_id FROM version WHERE vo_id = $1 \
+                                   AND trunk_version = $2 AND branch_number = $3 \
+                                   AND branch_version = $4";
 
 // ── current-version identity reads ────────────────────────────────────────────
 

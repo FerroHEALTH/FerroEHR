@@ -46,7 +46,7 @@ use crate::versioning::audit::{
     change_type, change_type_rubric, check_committer, dv_date_time, openehr_coded_text,
 };
 use crate::versioning::change::Committed;
-use crate::versioning::object_version_id::TreeId;
+use crate::versioning::change::precondition::Expected;
 
 /// A `666|attestation|` of an **existing** `ORIGINAL_VERSION` committed within a
 /// CONTRIBUTION (master06 §Contributions — adds no new version). Carried
@@ -56,7 +56,7 @@ pub(crate) struct PendingAttest {
     pub(crate) kind: Kind,
     /// The target version to attest (from `preceding_version_uid` — trunk or
     /// branch).
-    pub(crate) expected: TreeId,
+    pub(crate) expected: Expected,
     /// The `system_id` the attestation takes when it states none: the
     /// `666|attestation|` member audit's.
     pub(crate) system_id: String,
@@ -73,7 +73,8 @@ pub(crate) struct PendingAttest {
 ///
 /// # Errors
 /// [`ServiceError::NotFound`] when the target `(vo_id, tree, kind)` does not
-/// exist or does not belong to `ehr_id`; the storage errors of the target
+/// exist, was created by another system than the one named, or does not belong
+/// to `ehr_id`; the storage errors of the target
 /// lookup / attestation insert.
 #[expect(
     clippy::too_many_arguments,
@@ -85,7 +86,7 @@ pub(crate) async fn attest(
     ehr_id: Option<EhrId>,
     vo_id: VoId,
     kind: Kind,
-    expected: TreeId,
+    expected: &Expected,
     attestation: &Attestation,
     contribution_id: Uuid,
     time_committed: jiff::Timestamp,
@@ -95,14 +96,16 @@ pub(crate) async fn attest(
     let target = crate::storage::version_repo::attestation::attestation_target(
         tx,
         vo_id,
-        expected.columns(),
+        expected.tree.columns(),
         kind.as_str(),
     )
     .await?;
-    let Some(target) = target.filter(|t| t.ehr_id == ehr_id) else {
+    let Some(target) =
+        target.filter(|t| t.ehr_id == ehr_id && expected.is_of(&t.creating_system_id))
+    else {
         return Err(ServiceError::not_found(
             Missing::ObjectVersion,
-            format!("{} version {vo_id}::{expected}", kind.as_str()),
+            format!("{} version {vo_id}::{}", kind.as_str(), expected.tree),
         ));
     };
     // The is_original_version(a_ver_id) half of the commit_attestation
@@ -137,7 +140,7 @@ pub(crate) async fn attest(
     Ok(Committed {
         vo_id,
         sys_version: target.sys_version,
-        tree: expected,
+        tree: expected.tree,
         creating_system_id: target.creating_system_id,
         kind,
         // A 666 attestation adds no new version; it is announced in the

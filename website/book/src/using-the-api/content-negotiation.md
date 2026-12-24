@@ -470,13 +470,13 @@ They are accepted on the EHR-group change-controlled writes (composition
 create/update, EHR_STATUS update, directory create/update) and on demographic
 party writes. Sending the header with an **empty value** removes all tags. A
 defective tag refuses the whole request before the content is committed, so a bad
-tag never leaves a half-applied write behind.
+tag never leaves a half-applied write behind. A tag is identified by its `key`
+and `target_path` together, and a list with one tag twice is a **422**.
 
 The two headers address **different targets**, so the response echo keeps them
 apart: `openehr-item-tag` confirms the tags now stored on the versioned object,
 `openehr-version-item-tag` those stored on the version just committed, and a
-header you did not send is not echoed at all. (Demographic parties store tags
-against the versioned object only, so both headers carry the same list there.)
+header you did not send is not echoed at all.
 
 ## Error responses
 

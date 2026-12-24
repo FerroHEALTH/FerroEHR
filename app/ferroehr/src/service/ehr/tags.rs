@@ -22,9 +22,12 @@
 //! or one VERSION's, never both. The `item_tag`
 //! table SQL is spec-silent (storage seam — our own design).
 
+use std::collections::BTreeSet;
+
 use openehr_base::prelude::{
     HierObjectId, ObjectId, ObjectRef, ObjectRefData, ObjectVersionId, UidBasedId,
 };
+use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
 use openehr_its::rest::generated::common::UpdateItemTag;
 use openehr_rm::prelude::ItemTag;
 use sqlx::PgPool;
@@ -35,7 +38,7 @@ use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::tag_repo::{NewTag, TagRow};
-use crate::versioning::object_version_id::{UidAddress, VersionIdError};
+use crate::versioning::object_version_id::{UidAddress, VersionIdError, components, version_id};
 
 impl FerroEhrService {
     /// `GET /ehr/{ehr_id}/tags` — the tags in an EHR, optionally filtered, of
@@ -121,7 +124,8 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError::NotFound`] when the EHR does not exist or the target
     /// versioned object is not in this EHR; [`ServiceError::Unprocessable`]
-    /// when a tag violates `Inv_key_valid` / `Inv_value_valid`;
+    /// when a tag violates `Inv_key_valid` / `Inv_value_valid` or the set holds
+    /// one identity twice;
     /// [`ServiceError::VersionConflict`] when `if_match` names another state
     /// of the collection than [`tags_state`] gives it;
     /// [`ServiceError::Database`] on a storage failure.
@@ -136,38 +140,16 @@ impl FerroEhrService {
     ) -> Result<Vec<ItemTag>, ServiceError> {
         crate::storage::ehr_repo::require_processable_ehr(&mut *acquire(&self.pool).await?, ehr_id)
             .await?;
-        self.ensure_tag_target(ehr_id, target_vo_id, target_version, target_type)
+        let target_version = self
+            .ensure_tag_target(ehr_id, target_vo_id, target_version, target_type)
             .await?;
-        // The storage replace dedupes the posted set on the ITEM_TAG identity —
-        // the (key, target_path) PAIR (ITS-REST Requests_and_responses.md
-        // §item-tag headers), last-wins. Each posted UPDATE_ITEM_TAG is first
-        // turned into the ITEM_TAG the write would store, with the server's own
-        // `target`/`owner_id`, and judged by `ItemTag`'s own `Validate` impl.
-        let target = match target_version {
-            Some(version) => UidBasedId::ObjectVersionId(version.clone()),
-            None => UidBasedId::HierObjectId(HierObjectId::from(target_vo_id.0)),
-        };
-        let owner_id = ehr_owner_ref(ehr_id);
-        let mut new_tags: Vec<NewTag<'_>> = Vec::with_capacity(tags.len());
-        for tag in tags {
-            let target_path = normalized_target_path(tag.target_path.as_deref());
-            // Construction IS the invariant check: a violating tag cannot exist
-            // as a typed ItemTag.
-            ItemTag::new(
-                tag.key.clone(),
-                tag.value.clone(),
-                target.clone(),
-                target_path.map(str::to_owned),
-                owner_id.clone(),
-            )
-            .map_err(|e| item_tag_refusal(&e))?;
-            new_tags.push(NewTag {
-                target_type,
-                key: &tag.key,
-                value: tag.value.as_deref(),
-                target_path,
-            });
-        }
+        let target_version = target_version.as_ref();
+        let new_tags = accepted_tags(
+            tags,
+            target_type,
+            (target_vo_id, target_version),
+            &ehr_owner_ref(ehr_id),
+        )?;
         self.replace_collection(
             &self.pool,
             Some(ehr_id),
@@ -223,15 +205,16 @@ impl FerroEhrService {
     /// THIS EHR ("Tag target values can only be within the same EHR" — RM ehr
     /// `ehr.adoc` `EHR.tags`), its stored kind must match the route family
     /// (a COMPOSITION route must not tag an `EHR_STATUS` container), and a
-    /// VERSION-addressed target must name an existing version. The `item_tag`
-    /// table is deliberately FK-less, so these checks live here.
+    /// VERSION-addressed target must name an existing version, which it answers
+    /// under its stored identifier ([`tagged_version`]). The `item_tag` table is
+    /// deliberately FK-less, so these checks live here.
     async fn ensure_tag_target(
         &self,
         ehr_id: EhrId,
         target_vo_id: VoId,
         target_version: Option<&ObjectVersionId>,
         target_type: &str,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Option<ObjectVersionId>, ServiceError> {
         let not_found = || {
             ServiceError::not_found(
                 Missing::VersionedObject,
@@ -256,25 +239,12 @@ impl FerroEhrService {
                 "versioned object {target_vo_id}"
             )));
         }
-        if let Some(version) = target_version {
-            let (_, tree) = crate::versioning::object_version_id::components(version)?;
-            let (trunk, branch_number, branch_version) = tree.columns();
-            if !crate::storage::version_repo::meta::version_exists(
-                &self.pool,
-                target_vo_id,
-                trunk,
-                branch_number,
-                branch_version,
-            )
-            .await?
-            {
-                return Err(ServiceError::not_found(
-                    Missing::ObjectVersion,
-                    format!("tag target version {}", version.value()),
-                ));
-            }
+        match target_version {
+            Some(version) => tagged_version(&self.pool, target_vo_id, version)
+                .await
+                .map(Some),
+            None => Ok(None),
         }
-        Ok(())
     }
 
     /// Delete a target collection's tags by key. The wire addresses tags by
@@ -300,7 +270,8 @@ impl FerroEhrService {
         // EHR-scoped ("owned by EHR identified by `ehr_id`"), and the route
         // family is kind-checked — a composition-route DELETE must not touch
         // an EHR_STATUS container's tags (adjudicated).
-        self.ensure_tag_target(ehr_id, target_vo_id, target_version, target_type)
+        let target_version = self
+            .ensure_tag_target(ehr_id, target_vo_id, target_version, target_type)
             .await?;
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
@@ -308,7 +279,7 @@ impl FerroEhrService {
             &mut tx,
             Some(ehr_id),
             target_vo_id,
-            tag_target_tail(target_version),
+            tag_target_tail(target_version.as_ref()),
             key,
         )
         .await?;
@@ -353,10 +324,7 @@ impl FerroEhrService {
     /// `ItemTag.yaml` discriminator names it, and `target` is the RM's bare
     /// `UID_BASED_ID`, not the OAS's `OBJECT_REF` wrapper: where the wire
     /// projection and the released model disagree, the model decides.
-    fn stored_item_tag(
-        ehr_id: EhrId,
-        row: &crate::storage::tag_repo::TagRow,
-    ) -> Result<ItemTag, ServiceError> {
+    fn stored_item_tag(ehr_id: EhrId, row: &TagRow) -> Result<ItemTag, ServiceError> {
         // A stored row that does not construct is storage corruption, not a
         // client fault.
         ItemTag::new(
@@ -416,9 +384,7 @@ fn ensure_state(expected: &str, standing: &[ItemTag]) -> Result<(), ServiceError
 /// with the target key into a well-formed `OBJECT_VERSION_ID` (BASE
 /// `master05-identification_package.adoc` §Syntaxes) — the identifier is
 /// refused rather than served malformed.
-pub(in crate::service) fn tag_target(
-    row: &crate::storage::tag_repo::TagRow,
-) -> Result<UidBasedId, VersionIdError> {
+pub(in crate::service) fn tag_target(row: &TagRow) -> Result<UidBasedId, VersionIdError> {
     let target_vo_id = row.target_vo_id;
     Ok(match &row.target_version {
         Some(tail) => {
@@ -454,13 +420,120 @@ fn ehr_owner_ref(ehr_id: EhrId) -> ObjectRef {
 /// `ItemTagOf<T>` examples write `""`; under the (`key`, `target_path`)
 /// identity those would be two tags. Our own normalization, shared by the EHR
 /// and demographic families.
-pub(in crate::service) fn normalized_target_path(raw: Option<&str>) -> Option<&str> {
+fn normalized_target_path(raw: Option<&str>) -> Option<&str> {
     raw.filter(|p| !p.is_empty())
 }
+
+/// The posted `tags` as the rows a replace of `target`'s collection stores.
+///
+/// Each is first made the `ITEM_TAG` the write would store, with the server's
+/// own `target` and `owner`, so the RM judges it.
+///
+/// # Errors
+/// [`ServiceError::Unprocessable`] when a tag breaks an RM invariant, and the
+/// refusal of [`refuse_repeated_tag`].
+pub(in crate::service) fn accepted_tags<'a>(
+    tags: &'a [UpdateItemTag],
+    target_type: &'a str,
+    (vo_id, version): (VoId, Option<&ObjectVersionId>),
+    owner: &ObjectRef,
+) -> Result<Vec<NewTag<'a>>, ServiceError> {
+    refuse_repeated_tag(tags)?;
+    // A bare container key is a UUID by type, so the conversion is total (BASE
+    // `master05-identification_package.adoc` §Syntaxes: `uid = iso_oid | uuid |
+    // internet_id`).
+    let target = match version {
+        Some(version) => UidBasedId::ObjectVersionId(version.clone()),
+        None => UidBasedId::HierObjectId(HierObjectId::from(vo_id.0)),
+    };
+    tags.iter()
+        .map(|tag| {
+            let target_path = normalized_target_path(tag.target_path.as_deref());
+            ItemTag::new(
+                tag.key.clone(),
+                tag.value.clone(),
+                target.clone(),
+                target_path.map(str::to_owned),
+                owner.clone(),
+            )
+            .map_err(|e| item_tag_refusal(&e))?;
+            Ok(NewTag {
+                target_type,
+                key: &tag.key,
+                value: tag.value.as_deref(),
+                target_path,
+            })
+        })
+        .collect()
+}
+
+/// Refuses a tag list that holds one `ITEM_TAG` twice.
+///
+/// NOTE: ITS-REST overview `Requests_and_responses.md` §"openehr-item-tag and
+/// openehr-version-item-tag": the tags of one target "are uniquely identified by
+/// their `key` and `target_path` pair", so a list with one pair twice is of no target.
+///
+/// # Errors
+/// [`ServiceError::Unprocessable`] naming the repeated key.
+pub fn refuse_repeated_tag(tags: &[UpdateItemTag]) -> Result<(), ServiceError> {
+    let mut seen = BTreeSet::new();
+    for tag in tags {
+        let target_path = normalized_target_path(tag.target_path.as_deref());
+        if !seen.insert((tag.key.as_str(), target_path)) {
+            return Err(ServiceError::content_invalid(
+                Violation::new(format!(
+                    "holds the key {:?} twice for one target_path; the tags of a target are \
+                     uniquely identified by their key and target_path",
+                    tag.key
+                ))
+                .with_path("ITEM_TAG"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The version `addressed` names of the object `vo_id`, under the identifier it
+/// is stored with.
+///
+/// The three parts together identify a VERSION (ITS-REST overview
+/// `Resources.md` §Identifier types), compared without regard to case (BASE
+/// master05 §"Composite Identifiers and Case"), so a tag is kept under the one
+/// spelling the version is served with.
+///
+/// # Errors
+/// [`ServiceError::NotFound`] when the object has no such version, or it was
+/// created by another system than the one named;
+/// [`ServiceError::Database`] on a storage failure.
+pub(in crate::service) async fn tagged_version(
+    pool: &PgPool,
+    vo_id: VoId,
+    addressed: &ObjectVersionId,
+) -> Result<ObjectVersionId, ServiceError> {
+    let (_, tree) = components(addressed)?;
+    let (trunk, branch_number, branch_version) = tree.columns();
+    let creating_system_id = crate::storage::version_repo::meta::version_creating_system(
+        pool,
+        vo_id,
+        trunk,
+        branch_number,
+        branch_version,
+    )
+    .await?
+    .filter(|stored| composite_ids_equal(stored, addressed.creating_system_id_str()))
+    .ok_or_else(|| {
+        ServiceError::not_found(
+            Missing::ObjectVersion,
+            format!("tag target version {}", addressed.value()),
+        )
+    })?;
+    Ok(version_id(vo_id, &creating_system_id, tree)?)
+}
+
 /// Maps an
 /// [`ItemTagError`](openehr_rm::v1_2::common::tags::item_tag_impl::ItemTagError)
 /// to the ITS-REST 422 shape.
-pub(in crate::service) fn item_tag_refusal(
+fn item_tag_refusal(
     err: &openehr_rm::v1_2::common::tags::item_tag_impl::ItemTagError,
 ) -> ServiceError {
     ServiceError::content_invalid(
@@ -489,7 +562,8 @@ impl FerroEhrService {
         // exist" — plus the EHR scope and the route-kind discipline
         // (adjudicated): the guard runs on the GET too; an existing
         // target with no tags stays an empty 200 list.
-        self.ensure_tag_target(an_ehr_id, vo_id, version.as_ref(), target_type)
+        let version = self
+            .ensure_tag_target(an_ehr_id, vo_id, version.as_ref(), target_type)
             .await?;
         self.target_tags(an_ehr_id, vo_id, tag_target_tail(version.as_ref()))
             .await

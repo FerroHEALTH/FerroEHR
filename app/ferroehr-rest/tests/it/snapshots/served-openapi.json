@@ -83,6 +83,38 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/access/categories": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "The categories of data in force (`GET /access/categories`).",
+        "description": "**Our own extension, no ITS-REST operation governs this** (module docs).",
+        "operationId": "access_categories",
+        "responses": {
+          "200": {
+            "description": "The category map in force: each category with the templates and root archetypes that hold its data and the stored templates it covers, and the stored templates no entry names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoriesInForce"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/access/purposes": {
       "get": {
         "tags": [
@@ -2338,7 +2370,7 @@
         },
         "responses": {
           "200": {
-            "description": "The archive was written. The body is the list of fail reports the operation returns — EMPTY when every EHR was dumped successfully.",
+            "description": "The archive was written. The body is the list of fail reports the operation returns — EMPTY when every EHR was dumped successfully. The archive gets the name a load looks for only when it is complete, so a dump that was cut off leaves none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2389,6 +2421,16 @@
                 "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
               }
             },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The location holds an archive already. It is left as it is; name another location.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9696,6 +9738,14 @@
         "responses": {
           "200": {
             "description": "Replaced, with the identifier or the EHR_ACCESS the `Prefer` header asked for. `ETag`, `Last-Modified` and `Location` name the new version.",
+            "headers": {
+              "covers-nothing": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The directives that name a category of data and cover no composition of the record now, as `directives[0], directives[2]`; absent when there is none."
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {}
@@ -9703,7 +9753,15 @@
             }
           },
           "204": {
-            "description": "Replaced. `ETag`, `Last-Modified` and `Location` name the new version."
+            "description": "Replaced. `ETag`, `Last-Modified` and `Location` name the new version.",
+            "headers": {
+              "covers-nothing": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The directives that name a category of data and cover no composition of the record now, as `directives[0], directives[2]`; absent when there is none."
+              }
+            }
           },
           "400": {
             "description": "`ehr_id` is not a UUID, `If-Match` is absent or not a version uid, or the body is not an EHR_ACCESS.",
@@ -9787,6 +9845,133 @@
           },
           "422": {
             "description": "The body parses and breaks the reference model or the access settings' rules.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/coverage": {
+      "post": {
+        "tags": [
+          "EHR_ACCESS"
+        ],
+        "summary": "Count the compositions of an EHR some data scopes cover\n(`POST /ehr/{ehr_id}/ehr_access/coverage`). **Our own extension**\n(module docs).",
+        "description": "A read: it stores nothing. It says what a directive with these scopes\ncovers now, before the directive is written, so a restriction on a\ncategory that covers nothing is known at once. A composition committed\nlater is covered as well.",
+        "operationId": "ehr_access_get_coverage",
+        "parameters": [
+          {
+            "name": "ehr_id",
+            "in": "path",
+            "description": "The EHR, by `EHR.ehr_id.value`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "`{ \"scopes\": [...] }`: the ACCESS_DATA_SCOPEs, each as a directive's `data` states it, held to the rules of the settings write.",
+          "content": {
+            "application/json": {
+              "schema": {},
+              "example": {
+                "scopes": [
+                  {
+                    "categories": [
+                      {
+                        "_type": "DV_CODED_TEXT",
+                        "value": "Laboratory reports",
+                        "defining_code": {
+                          "_type": "CODE_PHRASE",
+                          "terminology_id": {
+                            "_type": "TERMINOLOGY_ID",
+                            "value": "http://hl7.eu/fhir/health-data-api/CodeSystem/eehrxf-document-priority-category-cs"
+                          },
+                          "code_string": "Laboratory-Reports"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`compositions`: how many compositions the counts are out of; `each`: how many each scope covers alone, in the order asked; `together`: how many they cover as one directive's `data`, every one when no scope is asked. A composition a professional has not released to the person yet is not counted for the person, and one a rule outside the settings refuses a gate-keeper is not counted for them.",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": {
+                  "compositions": 12,
+                  "each": [
+                    3
+                  ],
+                  "together": 3
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`ehr_id` is not a UUID, or the body is no list of ACCESS_DATA_SCOPEs.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The access evaluator refuses the caller this EHR, naming its `refused-*` code, or the role, scope or ABAC layer refuses the read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such EHR, an EHR an EHDS restriction or opt-out hides from the caller, or one whose settings the caller may not read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not `application/json`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A scope parses and breaks the access settings' rules, such as one that names nothing.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14919,7 +15104,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`agent_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`agent_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -16804,7 +16989,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`group_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`group_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -18252,7 +18437,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`organisation_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`organisation_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -19700,7 +19885,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`person_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`person_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -21148,7 +21333,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`role_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`role_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -24168,7 +24353,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the addressed target (required; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED, `value` and `target_path` are optional, and no other member is defined. `target` and `owner_id` are NOT client input — the server assigns them from the route (`target` = the addressed `uid_based_id`, `owner_id` = the addressed EHR), which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member. The schema declares `additionalProperties: false`, and the ITS-REST docs text says nothing about the write body's member set, so the released OAS grounds the expectation under the documented oracle order; the refusal is the released constraint, not our own strictness. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. `[]` is the clear-all form, never an error: \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`composition_tags_update.yaml`). Identity inside the list is the (`key`, `target_path`) PAIR (`Requests_and_responses.md` §item-tag headers: \"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, so it is the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while the released EHR_STATUS example uses `\"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the addressed target (required; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED, `value` and `target_path` are optional, and no other member is defined. `target` and `owner_id` are NOT client input — the server assigns them from the route (`target` = the addressed `uid_based_id`, `owner_id` = the addressed EHR), which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member. The schema declares `additionalProperties: false`, and the ITS-REST docs text says nothing about the write body's member set, so the released OAS grounds the expectation under the documented oracle order; the refusal is the released constraint, not our own strictness. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. `[]` is the clear-all form, never an error: \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`composition_tags_update.yaml`). Identity inside the list is the (`key`, `target_path`) PAIR (`Requests_and_responses.md` §item-tag headers: \"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, so it is the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while the released EHR_STATUS example uses `\"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -26895,7 +27080,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the addressed target (required; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED, `value` and `target_path` are optional, and no other member is defined. `target` and `owner_id` are NOT client input — the server assigns them from the route (`target` = the addressed `uid_based_id`, `owner_id` = the addressed EHR), which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member. The schema declares `additionalProperties: false`, and the ITS-REST docs text says nothing about the write body's member set, so the released OAS grounds the expectation under the documented oracle order; the refusal is the released constraint, not our own strictness. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. `[]` is the clear-all form, never an error: \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`ehr_status_tags_update.yaml`). Identity inside the list is the (`key`, `target_path`) PAIR (`Requests_and_responses.md` §item-tag headers: \"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, so it is the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while the released EHR_STATUS example uses `\"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the addressed target (required; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED, `value` and `target_path` are optional, and no other member is defined. `target` and `owner_id` are NOT client input — the server assigns them from the route (`target` = the addressed `uid_based_id`, `owner_id` = the addressed EHR), which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member. The schema declares `additionalProperties: false`, and the ITS-REST docs text says nothing about the write body's member set, so the released OAS grounds the expectation under the documented oracle order; the refusal is the released constraint, not our own strictness. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. `[]` is the clear-all form, never an error: \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`ehr_status_tags_update.yaml`). Identity inside the list is the (`key`, `target_path`) PAIR (`Requests_and_responses.md` §item-tag headers: \"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, so it is the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while the released EHR_STATUS example uses `\"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -30809,6 +30994,50 @@
   },
   "components": {
     "schemas": {
+      "CategoriesInForce": {
+        "type": "object",
+        "description": "The category map in force, beside the templates this store holds.",
+        "required": [
+          "version",
+          "source",
+          "categories",
+          "unmapped_templates"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MappedCategory"
+            },
+            "description": "Every priority category of EHDS Art. 14(1) and every national one the\ndeployment declares, one that holds nothing included."
+          },
+          "source": {
+            "$ref": "#/components/schemas/CategorySource",
+            "description": "Whose entries apply."
+          },
+          "unmapped_templates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stored templates no entry names, by their id or by their root\narchetype: no category covers their compositions."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version of the `audit-categories` register; `0` is the default."
+          }
+        }
+      },
+      "CategorySource": {
+        "type": "string",
+        "description": "Whose entries the category map in force holds: the deployment's own\n(`declared`), the ones FerroEHR ships (`shipped`), or none (`none`).",
+        "enum": [
+          "declared",
+          "shipped",
+          "none"
+        ]
+      },
       "Conversion": {
         "type": "object",
         "description": "The answer of a conversion: one ADL 2 source per archetype root, each with\nits log, and the slot fills that joined the roots.",
@@ -30896,6 +31125,48 @@
             "propertyNames": {
               "type": "string"
             }
+          }
+        }
+      },
+      "MappedCategory": {
+        "type": "object",
+        "description": "One category of data, with what holds its data.",
+        "required": [
+          "system",
+          "code",
+          "templates",
+          "archetypes",
+          "stored_templates"
+        ],
+        "properties": {
+          "archetypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The root archetypes the map puts in the category, in lower case, read\nfor a composition whose template the map does not name."
+          },
+          "code": {
+            "type": "string",
+            "description": "The code of the category."
+          },
+          "stored_templates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stored templates whose compositions are of the category."
+          },
+          "system": {
+            "type": "string",
+            "description": "The code system of the category."
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The templates the map puts in the category, in lower case."
           }
         }
       },
@@ -31035,6 +31306,23 @@
                 "type": "null"
               }
             ]
+          },
+          "required_role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`forbidden` for want of a role, with `Prefer: return=representation`:\nthe role the operation needs, as the site names it."
+          },
+          "roles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`forbidden` for want of a role, with `Prefer: return=representation`:\nthe caller's own roles in upper case, empty when they hold none. Compare\nthem with `required_role` without regard to case."
           },
           "status": {
             "type": "integer",

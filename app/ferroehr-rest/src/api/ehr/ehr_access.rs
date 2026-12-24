@@ -28,12 +28,20 @@
 //! answer. It commits the one-version CONTRIBUTION the contribution route
 //! would, with the committer the server writes for the caller, so both
 //! writes meet one `EHR_ACCESS` writer gate and give one set of refusals.
+//!
+//! A directive may name data by category, which the deployment's category map
+//! reads, so one can cover nothing in a record. `POST
+//! /ehr/{ehr_id}/ehr_access/coverage` counts what data scopes cover before
+//! they are written, and the replacement names the directives that cover
+//! nothing in its `covers-nothing` header (#8158,
+//! [`ferroehr::service::ehr::access_coverage`]).
 
 use axum::response::Response;
 use ferroehr::error::ServiceError;
+use ferroehr::service::ehr::access_coverage;
 use ferroehr::service::ehr::object::EhrObject;
 use ferroehr::service::response::ServiceResponse;
-use http::StatusCode;
+use http::{HeaderValue, StatusCode};
 use openehr_its::rest::generated::ehr::EhrStatusUpdateParams;
 use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::EhrAccess;
@@ -55,11 +63,16 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(ehr_access_get_at_time, ehr_access_update))
         .routes(routes!(ehr_access_get_by_version_id))
+        .routes(routes!(ehr_access_get_coverage))
         .routes(routes!(versioned_ehr_access_get))
         .routes(routes!(versioned_ehr_access_revision_history))
         .routes(routes!(versioned_ehr_access_version_get_at_time))
         .routes(routes!(versioned_ehr_access_version_get_by_id))
 }
+
+/// The `403` of a read of an EHR's access settings.
+const READ_REFUSED: &str = "The access evaluator refuses the caller this EHR, naming its \
+     `refused-*` code, or the role, scope or ABAC layer refuses the read.";
 
 /// The answers every `EHR_ACCESS` read can give besides its `200`, as one
 /// response map for the OpenAPI document.
@@ -74,11 +87,7 @@ impl utoipa::IntoResponses for EhrAccessRefusal {
                  `version_at_time` is not an extended ISO 8601 date-time.",
             ),
             (401, NO_CREDENTIAL),
-            (
-                403,
-                "The access evaluator refuses the caller this EHR, naming its \
-                 `refused-*` code, or the role, scope or ABAC layer refuses the read.",
-            ),
+            (403, READ_REFUSED),
             (
                 404,
                 "No such EHR, an EHR an EHDS restriction or opt-out hides from the \
@@ -252,6 +261,125 @@ guarded_handler! {
         super::versioned_ehr_status::version_get_by_id::<EhrAccess>
 }
 
+/// The answers a coverage read can give besides its `200`, as one response map
+/// for the OpenAPI document.
+struct CoverageRefusal;
+
+impl utoipa::IntoResponses for CoverageRefusal {
+    fn responses() -> ResponseMap {
+        json_responses(&[
+            (
+                400,
+                "`ehr_id` is not a UUID, or the body is no list of ACCESS_DATA_SCOPEs.",
+            ),
+            (401, NO_CREDENTIAL),
+            (403, READ_REFUSED),
+            (
+                404,
+                "No such EHR, an EHR an EHDS restriction or opt-out hides from the \
+                 caller, or one whose settings the caller may not read.",
+            ),
+            (415, "The body is not `application/json`."),
+            (
+                422,
+                "A scope parses and breaks the access settings' rules, such as one \
+                 that names nothing.",
+            ),
+        ])
+    }
+}
+
+/// The data scopes a coverage read counts.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CoverageAsked {
+    /// The `ACCESS_DATA_SCOPE`s, each as a directive's `data` states it.
+    scopes: Vec<Value>,
+}
+
+guarded_handler! {
+    /// Count the compositions of an EHR some data scopes cover
+    /// (`POST /ehr/{ehr_id}/ehr_access/coverage`). **Our own extension**
+    /// (module docs).
+    ///
+    /// A read: it stores nothing. It says what a directive with these scopes
+    /// covers now, before the directive is written, so a restriction on a
+    /// category that covers nothing is known at once. A composition committed
+    /// later is covered as well.
+    #[utoipa::path(
+        post, path = "/ehr/{ehr_id}/ehr_access/coverage", tag = "EHR_ACCESS",
+        params(("ehr_id" = String, Path, description = "The EHR, by `EHR.ehr_id.value`.")),
+        request_body(content = serde_json::Value, content_type = "application/json",
+                     description = "`{ \"scopes\": [...] }`: the ACCESS_DATA_SCOPEs, each \
+                                    as a directive's `data` states it, held to the rules \
+                                    of the settings write.",
+                     example = json!({ "scopes": [{ "categories": [{
+                         "_type": "DV_CODED_TEXT", "value": "Laboratory reports",
+                         "defining_code": { "_type": "CODE_PHRASE",
+                             "terminology_id": { "_type": "TERMINOLOGY_ID",
+                                 "value": "http://hl7.eu/fhir/health-data-api/CodeSystem/eehrxf-document-priority-category-cs" },
+                             "code_string": "Laboratory-Reports" } }] }] })),
+        responses(
+            (status = 200, description = "`compositions`: how many compositions the counts \
+                                          are out of; `each`: how many each scope covers \
+                                          alone, in the order asked; `together`: how many \
+                                          they cover as one directive's `data`, every one \
+                                          when no scope is asked. A composition a \
+                                          professional has not released to the person yet \
+                                          is not counted for the person, and one a rule \
+                                          outside the settings refuses a gate-keeper is \
+                                          not counted for them.",
+             body = serde_json::Value,
+             example = json!({ "compositions": 12, "each": [3], "together": 3 })),
+            CoverageRefusal
+        )
+    )]
+    ehr_access_get_coverage => |state, parts| async move { coverage(&state, &parts).await }
+}
+
+/// The `ehr_access_get_coverage` operation.
+async fn coverage(state: &AppState, parts: &RequestParts) -> Result<Response, RestError> {
+    let ehr_id = parts.path.get("ehr_id").ok_or_else(|| {
+        RestError::from(ApiError::Internal(
+            "missing path parameter `ehr_id`".to_owned(),
+        ))
+    })?;
+    let ehr_id = parse_ehr_id(ehr_id)?;
+    let body = negotiate::decode::json_value(&parts.headers, &parts.body)?;
+    let asked: CoverageAsked = serde_json::from_value(body).map_err(|error| {
+        RestError::from(ApiError::BadRequest(format!(
+            "the body is no `{{ \"scopes\": [...] }}`: {error}"
+        )))
+    })?;
+    let scopes = access_coverage::read_scopes(&asked.scopes)?;
+    let counted = state.backend().access_coverage(ehr_id, &scopes).await?;
+    Ok(negotiate::body::respond(
+        &parts.headers,
+        StatusCode::OK,
+        &counted,
+    ))
+}
+
+/// The response header of a settings write that names the directives covering
+/// nothing now, by their place in the written settings. No openEHR spec
+/// governs it: our own design (#8158).
+const H_COVERS_NOTHING: &str = "covers-nothing";
+
+/// `resp`, the answer of a settings write, naming the directives at
+/// `positions` as covering nothing.
+fn naming_uncovering(mut resp: Response, positions: &[usize]) -> Response {
+    if !positions.is_empty() {
+        let named: Vec<String> = positions
+            .iter()
+            .map(|at| format!("directives[{at}]"))
+            .collect();
+        if let Ok(value) = HeaderValue::from_str(&named.join(", ")) {
+            resp.headers_mut().insert(H_COVERS_NOTHING, value);
+        }
+    }
+    resp
+}
+
 /// The answers the `EHR_ACCESS` replacement can give besides its `200` and
 /// `204`, as one response map for the OpenAPI document.
 struct EhrAccessWriteRefusal;
@@ -333,9 +461,17 @@ guarded_handler! {
                                           EHR_ACCESS the `Prefer` header asked for. \
                                           `ETag`, `Last-Modified` and `Location` name \
                                           the new version.",
+             headers(("covers-nothing" = String, description = "The directives \
+                      that name a category of data and cover no composition of the \
+                      record now, as `directives[0], directives[2]`; absent when \
+                      there is none.")),
              body = serde_json::Value),
             (status = 204, description = "Replaced. `ETag`, `Last-Modified` and \
-                                          `Location` name the new version."),
+                                          `Location` name the new version.",
+             headers(("covers-nothing" = String, description = "The directives \
+                      that name a category of data and cover no composition of the \
+                      record now, as `directives[0], directives[2]`; absent when \
+                      there is none."))),
             EhrAccessWriteRefusal,
             SpecProfileConflict
         )
@@ -364,6 +500,15 @@ async fn update(state: AppState, parts: RequestParts) -> Result<Response, RestEr
     )?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
     let body = negotiate::decode::rm_value::<EhrAccess>(h, &parts.body)?;
+    let uncovering = match &body.settings {
+        Some(settings) => {
+            state
+                .backend()
+                .directives_covering_nothing(ehr_id, settings)
+                .await?
+        }
+        None => Vec::new(),
+    };
     let committer =
         ferroehr::versioning::committer::request_committer(state.config().api.system_id());
     let request = crate::overview::committal::write_request(
@@ -380,15 +525,11 @@ async fn update(state: AppState, parts: RequestParts) -> Result<Response, RestEr
         Ok(meta) => {
             let repr =
                 if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-                    state
-                        .backend()
-                        .ehr_object(ehr_id, EhrObject::Access, None)
-                        .await?
-                        .body
+                    super::written_object(&state, ehr_id, EhrObject::Access, &meta).await?
                 } else {
                     Value::Null
                 };
-            Ok(negotiate::resource::write_rm::<EhrAccess>(
+            let resp = negotiate::resource::write_rm::<EhrAccess>(
                 h,
                 &base,
                 StatusCode::NO_CONTENT,
@@ -396,7 +537,8 @@ async fn update(state: AppState, parts: RequestParts) -> Result<Response, RestEr
                 Some("ehr_access"),
                 &ServiceResponse::new(repr, meta),
                 openehr_its::xml::LOCATABLE_ROOT,
-            ))
+            );
+            Ok(naming_uncovering(resp, &uncovering))
         }
         Err(e @ ServiceError::VersionConflict(_)) => {
             let meta = state

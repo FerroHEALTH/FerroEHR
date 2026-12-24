@@ -100,7 +100,10 @@ guarded_handler! {
             (status = 200, description = "The archive was written. The body is the \
                                           list of fail reports the \
                                           operation returns — EMPTY when every EHR \
-                                          was dumped successfully.",
+                                          was dumped successfully. The archive \
+                                          gets the name a load looks for only when \
+                                          it is complete, so a dump that was cut \
+                                          off leaves none.",
              body = Vec<serde_json::Value>, example = json!([])),
             (status = 400, description = "`file_sys_loc` is absent or blank, a \
                                           format value names no member of its \
@@ -110,6 +113,10 @@ guarded_handler! {
                                           not a positive integer.",
              body = serde_json::Value),
             AdminRefusal,
+            (status = 409, description = "The location holds an archive already. \
+                                          It is left as it is; name another \
+                                          location.",
+             body = serde_json::Value),
             JsonBodyRequired,
             (status = 500, description = "The location, a \
                                           segment entry, a version-payload entry or \

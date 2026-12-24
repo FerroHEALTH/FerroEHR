@@ -18,3 +18,7 @@ helm 4.2.3
 # (checksum-verified in the helm-golden job); validate.sh FAILS in CI when it
 # is absent, because the self-skip is how the v4.0.5 README shipped stale.
 helm-docs 1.14.2
+# The manifest schema gate (gates/manifest-schemas.sh, #8064). CI installs
+# exactly this version, checksum-verified in the helm-golden and build-chart
+# jobs; validate.sh FAILS in CI when it is absent.
+kubeconform 0.8.0

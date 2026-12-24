@@ -141,6 +141,7 @@ macro_rules! operations {
 /// totality only: the router mounts the manifest above the authentication
 /// layer.
 static OPERATIONS: &[Operation] = operations! {
+    "access_categories" => Read, None, ApplicationActivity, None;
     "access_purposes" => Read, None, ApplicationActivity, None;
     "admin_access_delay_register" => Read, None, ApplicationActivity, None;
     "admin_access_log_seals" => Read, None, ApplicationActivity, None;
@@ -269,6 +270,7 @@ static OPERATIONS: &[Operation] = operations! {
     "directory_update" => Update, Clinical, Directory, None;
     "ehr_access_get_at_time" => Read, None, Ehr, None;
     "ehr_access_get_by_version_id" => Read, None, Ehr, None;
+    "ehr_access_get_coverage" => Read, None, Ehr, None;
     "ehr_access_log_get" => Read, None, ApplicationActivity, None;
     "ehr_access_log_list" => Read, None, ApplicationActivity, None;
     "ehr_access_update" => Update, None, Ehr, None;
