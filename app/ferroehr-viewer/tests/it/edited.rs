@@ -388,7 +388,6 @@ fn hold(name: &str, stored: &Value, wt: &WebTemplate, scope: Scope) -> Result<()
     let mut before = Vec::new();
     elements(stored, &mut before);
     let mut seen = BTreeSet::new();
-    let mut failed = Vec::new();
     for field in fields(&edited).filter(|field| field.locked.is_none()) {
         let held = field
             .inputs
@@ -397,76 +396,60 @@ fn hold(name: &str, stored: &Value, wt: &WebTemplate, scope: Scope) -> Result<()
         if scope == Scope::OnePerType && !seen.insert((held, &field.rm_type)) {
             continue;
         }
-        if let Err(error) = hold_field(&edited, field, &values, &before, stored, wt) {
-            failed.push(format!("{name} {}: {error:#}", field.key));
+        let at = || format!("{name} {}", field.key);
+        if let Some(values) = changed(field, &values) {
+            let next = edited.next(&values, wt).with_context(at)?;
+            holds_to_one_value(stored, &to_canonical_value(&next)).with_context(at)?;
         }
-    }
-    all_hold(&failed)
-}
-
-/// Fails with each of `failed` on a line, so that one run names them all.
-fn all_hold(failed: &[String]) -> Result<()> {
-    ensure!(failed.is_empty(), "{}", failed.join("\n"));
-    Ok(())
-}
-
-/// Changes, fills or clears `field` of `stored`, whose untouched form posts
-/// `values` and whose elements are `before`.
-fn hold_field(
-    edited: &EditedComposition,
-    field: &Field,
-    values: &Values,
-    before: &[String],
-    stored: &Value,
-    wt: &WebTemplate,
-) -> Result<()> {
-    if let Some(values) = changed(field, values) {
-        holds_to_one_value(stored, &to_canonical_value(&edited.next(&values, wt)?))?;
-    }
-    if let Some(filled) = filled(field, values) {
-        let holds = |key: &&String| {
-            fields(edited).any(|other| other.key == **key && has_value(other, values))
-        };
-        match field.other_kinds.iter().find(holds) {
-            None => {
-                let next = match edited.next(&filled, wt) {
-                    // The entry the value brings asks for what only its sender can say.
-                    Err(Unsaved::Form(Unwritten::Value {
-                        key,
-                        refusal: Refusal::Required,
-                    })) if is_statement(&key) => {
-                        edited.next(&with_statements(edited.form(), &filled), wt)
-                    }
-                    next => next,
-                };
-                adds_one_value(before, &to_canonical_value(&next?), wt)?;
+        if let Some(filled) = filled(field, &values) {
+            let holds = |key: &&String| {
+                fields(&edited).any(|other| other.key == **key && has_value(other, &values))
+            };
+            match field.other_kinds.iter().find(holds) {
+                None => {
+                    let next = match edited.next(&filled, wt) {
+                        // The entry the value brings asks for what only its sender can say.
+                        Err(Unsaved::Form(Unwritten::Value {
+                            key,
+                            refusal: Refusal::Required,
+                        })) if is_statement(&key) => {
+                            edited.next(&with_statements(edited.form(), &filled), wt)
+                        }
+                        next => next,
+                    };
+                    let next = to_canonical_value(&next.with_context(at)?);
+                    adds_one_value(&before, &next, wt).with_context(at)?;
+                }
+                Some(holder) => {
+                    switch_kind(&edited, holder, &filled, stored, wt).with_context(at)?;
+                }
             }
-            Some(holder) => switch_kind(edited, holder, &filled, stored, wt)?,
         }
-    }
-    if field
-        .inputs
-        .iter()
-        .any(|input| values.contains_key(&input.key))
-    {
-        let next = match edited.next(&cleared(field, values), wt) {
-            Ok(next) => to_canonical_value(&next),
-            // A value the reference model asks is not cleared.
-            Err(Unsaved::Form(Unwritten::Value {
-                refusal: Refusal::Required,
-                ..
-            })) => return Ok(()),
-            Err(error) => return Err(error.into()),
-        };
-        let mut after = Vec::new();
-        elements(&next, &mut after);
-        let mut left = before.iter();
-        ensure!(
-            after.iter().all(|element| left.any(|held| held == element))
-                && before.len() <= after.len() + 1,
-            "cleared more than itself"
-        );
-        refill(edited, field, &next, stored, wt)?;
+        if field
+            .inputs
+            .iter()
+            .any(|input| values.contains_key(&input.key))
+        {
+            let next = match edited.next(&cleared(field, &values), wt) {
+                Ok(next) => to_canonical_value(&next),
+                // A value the reference model asks is not cleared.
+                Err(Unsaved::Form(Unwritten::Value {
+                    refusal: Refusal::Required,
+                    ..
+                })) => continue,
+                Err(error) => return Err(error).with_context(at),
+            };
+            let mut after = Vec::new();
+            elements(&next, &mut after);
+            let mut left = before.iter();
+            ensure!(
+                after.iter().all(|element| left.any(|held| held == element))
+                    && before.len() <= after.len() + 1,
+                "{} cleared more than itself",
+                at()
+            );
+            refill(&edited, field, &next, stored, wt).with_context(at)?;
+        }
     }
     Ok(())
 }
@@ -1388,25 +1371,20 @@ fn turn_around(tree: &mut Value) {
 /// Holds a composition built from every CKM template of the corpus, at two
 /// levels of detail, to `scope` of its fields.
 fn hold_ckm(scope: Scope) -> Result<()> {
-    let mut failed = Vec::new();
     for path in corpus("ckm", ".opt")? {
         let name = path.to_string_lossy().into_owned();
         let wt = web_template(&path)?;
         for level in [DetailLevel::Complete, DetailLevel::Required] {
             let example = example_composition(&wt, level)?;
             let mut stored = to_canonical_value(&composition(&example)?);
-            if let Err(error) = hold(&name, &stored, &wt, scope) {
-                failed.push(format!("{error:#}"));
-            }
+            hold(&name, &stored, &wt, scope)?;
             if level == DetailLevel::Required {
                 turn_around(&mut stored);
-                if let Err(error) = hold(&name, &stored, &wt, scope) {
-                    failed.push(format!("turned around: {error:#}"));
-                }
+                hold(&name, &stored, &wt, scope).context("turned around")?;
             }
         }
     }
-    all_hold(&failed)
+    Ok(())
 }
 
 /// A field changes only its own value, and a cleared one leaves its entry and
