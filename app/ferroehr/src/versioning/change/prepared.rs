@@ -146,7 +146,7 @@ impl Prepared {
 
     /// Whether the version becomes the one its object's head row names: it is on
     /// the trunk, or the object's head is its latest version
-    /// ([`Kind::head_is_latest`]).
+    /// ([`Kind::head_is_latest`](crate::versioning::Kind::head_is_latest)).
     pub(super) fn is_head(&self) -> bool {
         self.r.tree.branch.is_none() || self.r.kind.head_is_latest()
     }

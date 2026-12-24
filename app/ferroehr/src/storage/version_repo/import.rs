@@ -432,7 +432,7 @@ pub async fn has_version_tree(
 /// Bring the head row of every named versioned object back into agreement with
 /// its version rows.
 ///
-/// Which version the head names is [`crate::versioning::latest`]'s.
+/// Which version the head names is the rule of `versioning::latest`.
 ///
 /// The import and archive-load paths write many versions of a container at
 /// once, so they recompute the head once per object; the head is a pure

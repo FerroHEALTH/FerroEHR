@@ -29,8 +29,8 @@ impl FerroEhrService {
     /// start tries it again; every other one is moved.
     ///
     /// # Errors
-    /// The party store or the access policy does not answer ([`store_failed`]), at
-    /// any party: no replica serves while one may stand at an earlier version.
+    /// The party store or the access policy does not answer, at any
+    /// party: no replica serves while one may stand at an earlier version.
     pub async fn point_heads_at_latest(&self) -> Result<usize, ServiceError> {
         let behind: Vec<(Uuid, String)> = {
             let mut conn = acquire(&self.demographic_pool).await?;
