@@ -264,9 +264,9 @@ impl SmartRoutes {
         if under("/terminology") || under("/fhir") {
             return Requirement::Caller;
         }
-        if under("/access/purposes") {
-            // NOTE: our own design (#6105), the accepted purposes of use name no personal
-            // data, so any authenticated caller reads them with no grant.
+        if under("/access/purposes") || under("/access/categories") {
+            // NOTE: our own design (#6105, #8158), the accepted purposes of use and the categories
+            // in force name no personal data, so any authenticated caller reads them with no grant.
             return Requirement::Caller;
         }
         if under("/ehr") && relative.split('/').any(|segment| segment == "access_log") {
@@ -278,6 +278,11 @@ impl SmartRoutes {
             // NOTE: EHDS Art. 3(3), releasing a held composition changes what the person
             // reads of it, so it needs the `u` grant of a composition update.
             return ehr_data(Permission::Update);
+        }
+        if under("/ehr") && relative.ends_with("/ehr_access/coverage") {
+            // NOTE: our own design (#8158), the count of what data scopes cover stores nothing,
+            // so its `POST` needs the grant of the settings read.
+            return ehr_data(Permission::Read);
         }
         if under("/ehr") && path_param(template, path, "ehr_id").is_some() {
             return ehr_data(permission_of_method(method));
