@@ -15,15 +15,16 @@ Each row shows:
   (`Accept: application/openehr.wt+json`); for an ADL 2 template, its root
   archetype and the component archetypes of its operational template.
 - **Compositions:** the compositions that use the template, an AQL `COUNT`
-  over `c/archetype_details/template_id/value`, without the EHRs
-  whose status is not queryable.
+  over `c/archetype_details/template_id/value`. The CDR counts the
+  compositions you may read, without the EHRs whose status is not queryable,
+  so a template with a count of 0 can be in use in records you may not read.
 
 A count the CDR does not answer shows *unknown*, never zero. **View**
 chooses which columns the list shows.
 
 The filter box keeps the templates whose id or concept holds the text, in any
 case. **ADL** keeps one release, and **In use** keeps the templates a
-composition uses, or those none uses, read with
+composition you may read uses, or those none uses, read with
 `SELECT DISTINCT c/archetype_details/template_id/value`. A template id is no
 patient data, so the filters are in the address and a filtered list can be
 shared as a link.
@@ -54,7 +55,7 @@ The page has four tabs:
   Template Metadata"), indented by depth with its RM type and occurrences.
   An arrow beside a node opens and closes it. Selecting a node shows its
   AQL path, its FLAT path and the constraint on its value: a quantity's
-  units and range, or a coded value's codes.
+  units, each with its range, or a coded value's codes.
   **Copy path** copies the AQL path, and **Use in Build** opens the query
   builder on the template.
 - **Web template:** the FLAT path of every node a composition fills, with

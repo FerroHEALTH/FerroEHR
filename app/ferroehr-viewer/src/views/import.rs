@@ -26,8 +26,11 @@ pub struct Check {
     /// The templates the compositions name that the CDR does not hold, each
     /// once and sorted.
     pub missing_templates: Vec<String>,
-    /// The compositions that fail the validation a commit runs.
+    /// The composition versions that fail the validation a commit runs.
     pub invalid: usize,
+    /// The composition versions not validated, since the CDR does not hold
+    /// the template they name.
+    pub unvalidated: usize,
 }
 
 /// Why the import would be refused.
@@ -57,15 +60,19 @@ impl From<ExtractCheck> for Check {
             .filter(|found| found.outcome == Outcome::TemplateMissing)
             .filter_map(|found| found.template_id.clone())
             .collect();
+        let counted = |outcome| {
+            check
+                .compositions
+                .iter()
+                .filter(|found| found.outcome == outcome)
+                .count()
+        };
         Self {
+            invalid: counted(Outcome::Invalid),
+            unvalidated: counted(Outcome::TemplateMissing),
             compositions: check.compositions.len(),
             refusal,
             missing_templates: missing.into_iter().collect(),
-            invalid: check
-                .compositions
-                .iter()
-                .filter(|found| found.outcome == Outcome::Invalid)
-                .count(),
         }
     }
 }
@@ -97,6 +104,7 @@ mod tests {
         assert_eq!(check.compositions, 5);
         assert_eq!(check.missing_templates, ["Invented.B.v1"]);
         assert_eq!(check.invalid, 1);
+        assert_eq!(check.unvalidated, 2);
         assert_eq!(check.refusal, None);
     }
 
