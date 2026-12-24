@@ -168,8 +168,8 @@ pub struct DirectoryInput {
     /// The version the editor opened, the one the save replaces.
     #[validate(required.message("version"))]
     version: String,
-    /// The folders below the root, in document order.
-    #[serde(default)]
+    /// The folders below the root, in document order. They are always posted,
+    /// since an edit without one removes them all.
     folders: Vec<EditedFolder>,
     /// The lifecycle state of the new version, a code of the openEHR
     /// "version lifecycle state" group; empty keeps the one it has.

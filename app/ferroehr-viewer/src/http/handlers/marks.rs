@@ -16,7 +16,7 @@
 use axum::extract::Path;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use uuid::Uuid;
 
 use crate::cdr::marks::{
@@ -187,13 +187,16 @@ pub async fn restrict(
 pub struct GrainInput {
     /// The composition, empty for the whole record.
     #[validate(uuid.message("covers"))]
-    covers: Option<Uuid>,
+    covers: Sometimes<Option<Uuid>>,
 }
 
 impl std::fmt::Debug for GrainInput {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GrainInput")
-            .field("covers", &self.covers.is_some())
+            .field(
+                "covers",
+                &self.covers.present().is_some_and(Option::is_some),
+            )
             .finish()
     }
 }
@@ -202,17 +205,18 @@ impl std::fmt::Debug for GrainInput {
 /// restriction in force at the grain; the register keeps each request.
 ///
 /// # Errors
-/// Fails validation with `cdr` when the CDR refuses or fails the lift.
+/// Fails validation with `covers` for a request that does not say what the
+/// lift covers, and with `cdr` when the CDR refuses or fails the lift.
 pub async fn lift(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<GrainInput>,
 ) -> laravel::Result<Redirect> {
-    let grain = Grain {
-        ehr_id,
-        vo_id: input.covers,
+    let Sometimes::Present(vo_id) = input.covers else {
+        invalid!(covers => "covers");
     };
+    let grain = Grain { ehr_id, vo_id };
     match cdr.mark(&credential, Write::Lift, &grain).await {
         Ok(()) => Ok(done(ehr_id, "restrictionLifted")),
         Err(error) => refused("lift a restriction", &error),
@@ -321,7 +325,7 @@ pub async fn release(
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<GrainInput>,
 ) -> laravel::Result<Redirect> {
-    let Some(vo_id) = input.covers else {
+    let Sometimes::Present(Some(vo_id)) = input.covers else {
         invalid!(covers => "covers");
     };
     let grain = Grain {

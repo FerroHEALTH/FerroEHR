@@ -761,7 +761,8 @@ else changed meanwhile is refused and nothing is overwritten.
 
 - **Change** saves a new role or period as the next version. A part you leave as
   it is goes back to the CDR as it was, with what the form does not show, such as
-  the mappings of a role. The last day belongs to the period. An empty one
+  the mappings of a role. A change and an end keep the lifecycle state too, and
+  one stored as inactive or abandoned is not changed here. The last day belongs to the period. An empty one
   leaves the end to the access policy, which gives a default end, keeps the
   period open or asks for a last day; the form then says so at the date.
 - **End** closes the period today and leaves today out of it, so the carer loses

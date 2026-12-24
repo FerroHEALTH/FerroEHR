@@ -213,6 +213,19 @@ async fn get_value_set_unknown_maps_to_404() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// The list goes on by its `cursor` alone, so an `offset` is refused where it
+/// was dropped without a word.
+#[tokio::test]
+async fn a_value_set_list_takes_no_offset() {
+    let (_pg, app) = app(true).await;
+    let list = format!("{EXT}/terminology/{KNOWN}/value_set");
+    let (status, body) = send_body(&app, get(&format!("{list}?fetch=2"))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = send_body(&app, get(&format!("{list}?fetch=2&offset=2"))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.contains("cursor"), "{body}");
+}
+
 #[tokio::test]
 async fn value_set_validate_returns_valid() {
     let (_pg, app) = app(true).await;

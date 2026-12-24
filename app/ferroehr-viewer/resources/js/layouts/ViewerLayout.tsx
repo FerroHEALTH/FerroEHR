@@ -41,7 +41,7 @@ import { fill } from '@/lib/format';
 import { keepPage, pageFor, see } from '@/lib/return';
 import { changeLanguage, isSignedIn, signOut } from '@/lib/session';
 import { generalShortcuts, goToKeys } from '@/lib/shortcuts';
-import { offered, useReach } from '@/lib/reach';
+import { closed, offered, useReach } from '@/lib/reach';
 import type { FrameCrumb } from '@/types/global';
 
 /** An Inertia visit for every link the shell draws. Prefetch stays off. */
@@ -239,6 +239,7 @@ function useNav(url: string): NavGroup[] {
 
 /** The ⌘K menu's pages: every sidebar page, Settings, Preferences and Help, by its title. */
 function useCommands(nav: readonly NavGroup[]): CommandSection[] {
+    const reach = useReach();
     const t = useViewerMessages().nav;
     const pages = nav.map((group) => ({
         heading: group.label ?? '',
@@ -265,12 +266,16 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
         {
             heading: t.help,
             entries: [
-                {
-                    id: '/settings',
-                    title: t.settings,
-                    href: '/settings',
-                    icon: <SettingsIcon aria-hidden="true" />,
-                },
+                ...(closed('/settings', reach)
+                    ? []
+                    : [
+                          {
+                              id: '/settings',
+                              title: t.settings,
+                              href: '/settings',
+                              icon: <SettingsIcon aria-hidden="true" />,
+                          },
+                      ]),
                 {
                     id: '/preferences',
                     title: t.preferences,
@@ -305,7 +310,8 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
     const page = usePage();
     const { user, session, locale, site, preferences, notice, cdr, product: build } = page.props;
     const t = useViewerMessages();
-    const nav = offered(useNav(page.url), useReach());
+    const reach = useReach();
+    const nav = offered(useNav(page.url), reach);
     useEffect(() => {
         const words = notice ? t.notices[notice] : undefined;
         if (words) toast(words);
@@ -333,7 +339,7 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
                 organisation={site?.organisation ?? ''}
                 nav={nav}
                 links={{
-                    settingsHref: '/settings',
+                    settingsHref: closed('/settings', reach) ? undefined : '/settings',
                     helpHref: '/help',
                     active: footLink(page.url),
                 }}

@@ -162,7 +162,9 @@ care team does: the access policy counts it, and only when it is coded
 A relationship is part of its source party, so **Add relationship** saves an
 outgoing one as the next version of the party you see, and an incoming one as
 the next version of the other party, with `PUT /demographic/{kind}/{uid}` and
-`If-Match`. Everything else the party holds stays as it was. If someone saved
+`If-Match`. Everything else the party holds stays as it was. A draft
+stays a draft; a party that is inactive or abandoned has to be given another
+state with **Edit** first. If someone saved
 that party in the meantime the CDR answers `412`, and the dialog keeps what
 you filled in and says to add it again. The search travels in a `POST` body
 and the CDR writes it to its access log.
@@ -189,6 +191,10 @@ as the next version, with `If-Match`; what you leave as it is stays as it is.
 period today. The CDR keeps every version with the name of who wrote it. If
 someone saved the membership in the meantime, the page says so and saves
 nothing.
+
+A change and an end keep the lifecycle state of the version they replace. The
+access policy counts a complete and an incomplete membership alone, so one
+stored as inactive or abandoned is not changed here, and the page says so.
 
 A membership your identity provider keeps over SCIM shows *Kept by: The identity
 provider* and is not changed here, since the provider would write over it.

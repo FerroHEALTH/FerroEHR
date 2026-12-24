@@ -43,21 +43,32 @@ How to move a running deployment to a new release, and how long a release is sup
   the commit time of its audit, which a query on `commit_audit/time_committed`
   reads. A replica of the earlier release that imports an EHR extract or loads
   an archive after they ran stores times that can differ from the audit's.
+- **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
+  earlier viewer had 30 seconds as its own default, so a file may name
+  `timeout = "30s"`. Lower it or take the line out, or the viewer does not
+  start. A call to the CDR ends after 20 seconds unless the file says otherwise.
 - **The viewer waits less long since v6.0.0-rc12.** A session without activity
   ends after 30 minutes, where it was one hour; `idle_timeout = "1h"` under
   `[session]` in the viewer's own file keeps the hour. A request the viewer
   cannot answer in 30 seconds ends with its error page, where it had 60, and
   the limit is no setting any more: the viewer refuses a file that names
-  `[server] request_timeout`. A call to the CDR ends after 20 seconds, where it
-  had 30, and `[cdr] timeout` takes no value of 30 seconds or more.
-- **Bound the DDL yourself.** Every pooled connection carries the
-  `[database] statement_timeout` value (60 seconds by default), and the migration
-  step runs on that pool, so a runaway statement is cut off, but there is **no
-  `lock_timeout`**, so a migration that waits behind a long transaction waits
-  as long as that transaction lasts. On a busy table use
-  `CREATE INDEX CONCURRENTLY`, add constraints `NOT VALID` and `VALIDATE`
-  later, and set `lock_timeout` in the migration session (or on the migrator
-  role) if you need the wait bounded.
+  `[server] request_timeout`.
+- **A migration runs without a time limit.** The server applies its migrations
+  over a connection of its own when it starts. That connection has neither the
+  `[database] statement_timeout` nor a `lock_timeout`, so a long migration is
+  not cut off halfway, and one that waits behind a long transaction waits as
+  long as that transaction lasts. Set `lock_timeout` on the migrator role if
+  you need the wait bounded. Each migration file is one transaction, which
+  keeps its locks to its end.
+- **Plan for the index builds of v6.0.0-rc16.** Its first start builds four
+  indexes on the commit audits (clinical migration `0020`), three of them over
+  every audit in the store. Until the migration ends, every commit to an EHR
+  waits, those of replicas on the earlier release included. Reads go on, and
+  those that need the audits wait only at the end, while the old index is
+  dropped. The time grows with the number of versions and has not been
+  measured, so this page gives no figure. Restore a backup into a copy of the
+  database, start the new release against the copy, time it, and choose a
+  quiet moment by what you find.
 - **Pin the image.** Deploy an immutable tag or, better, a `@sha256` digest,
   never `latest`; roll back by re-pinning the prior digest, since the schema's
   backward compatibility makes that safe.
