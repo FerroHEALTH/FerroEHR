@@ -39,6 +39,7 @@ mod cold_start_pools;
 mod commit_regrant;
 mod common;
 
+mod access_category_http;
 mod access_confidentiality_http;
 mod access_delay_http;
 mod access_delay_trail;

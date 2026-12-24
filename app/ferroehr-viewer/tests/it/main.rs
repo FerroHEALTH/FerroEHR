@@ -32,6 +32,8 @@ mod archetype_upload;
 #[cfg(test)]
 mod archetypes;
 #[cfg(test)]
+mod archive;
+#[cfg(test)]
 mod audit;
 #[cfg(test)]
 mod audit_record;
@@ -97,6 +99,8 @@ mod record;
 #[cfg(test)]
 mod refused_record;
 #[cfg(test)]
+mod repository;
+#[cfg(test)]
 mod retention;
 #[cfg(test)]
 mod sandbox;
@@ -108,6 +112,8 @@ mod sign_in;
 mod status;
 #[cfg(test)]
 mod stored;
+#[cfg(test)]
+mod stub;
 #[cfg(test)]
 mod support;
 #[cfg(test)]

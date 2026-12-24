@@ -11,7 +11,7 @@ export const template = {
     adl14: 'ADL 1.4 operational template',
     adl2: 'ADL 2 operational template',
     archetypes: '{count} archetypes',
-    compositions: '{count} compositions',
+    compositions: '{count} compositions you may read',
     uploaded: 'uploaded {date}',
     downloadOpt: 'Download OPT',
     downloadSource: 'Download source',

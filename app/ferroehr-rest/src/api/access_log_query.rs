@@ -37,7 +37,6 @@ use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecor
 use crate::extensions::access::authn::current_principal;
 use crate::extensions::access::authz::AuthzHandle;
 use crate::extensions::access::authz::classify::OperationClass;
-use crate::extensions::access::authz::roles::RbacDecision;
 use crate::overview::error::RestError;
 use crate::overview::params::query_pairs;
 use crate::state::AppState;
@@ -99,9 +98,7 @@ pub(crate) fn standing(state: &AppState) -> LogStanding {
     let admitted = authz
         .as_deref()
         .and_then(AuthzHandle::rbac)
-        .is_none_or(|rbac| {
-            rbac.decide(OperationClass::Admin, &principal.roles) == RbacDecision::Allow
-        });
+        .is_none_or(|rbac| rbac.admits(OperationClass::Admin, &principal.roles));
     if admitted {
         LogStanding::Reviewer
     } else {

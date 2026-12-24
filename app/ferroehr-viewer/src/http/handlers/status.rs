@@ -171,8 +171,8 @@ pub(super) fn changed(
             reference.namespace = namespace;
             Some(reference)
         }
-        (None, None, kept) => kept,
-        (None, Some(_), _) | (Some(_), None, None) => return Err(HalfSubject),
+        (None, None, None) => None,
+        (None, _, _) | (Some(_), None, None) => return Err(HalfSubject),
     };
     Ok(status)
 }

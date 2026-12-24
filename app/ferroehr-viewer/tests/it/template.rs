@@ -123,7 +123,10 @@ async fn the_tree_holds_every_node_of_the_web_template() {
             "template.nodes.value.2.flatPath",
             "example_vital_signs/blood_pressure/systolic",
         )
-        .equals("template.nodes.value.2.units.0", "mm[Hg]")
+        .equals("template.nodes.value.2.units.0.code", "mm[Hg]")
+        .equals("template.nodes.value.2.units.0.range.min", "0")
+        .equals("template.nodes.value.2.units.0.range.max", "1000")
+        .equals("template.nodes.value.2.range", ())
         .equals("template.web", serde_json::Value::Null)
         .equals("template.source", serde_json::Value::Null);
 }
