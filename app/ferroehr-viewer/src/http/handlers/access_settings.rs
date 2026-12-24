@@ -42,7 +42,7 @@ use crate::cdr::composition::VersionUid;
 use crate::cdr::lifecycle::chosen_or_kept;
 use crate::cdr::parties::text_of;
 use crate::cdr::status::{MODIFICATION, audit_details};
-use crate::cdr::{Cdr, CdrError};
+use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::http::handlers::lost_answer::{Attempt, InState, Writer, committer};
 use crate::http::handlers::record::header;
