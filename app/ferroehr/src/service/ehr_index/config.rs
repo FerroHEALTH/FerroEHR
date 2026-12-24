@@ -117,6 +117,19 @@ pub fn unused_keys(index: Option<SubjectIndex>, pixm: Option<&PixmConfig>) -> Ve
     }
 }
 
+/// Whether the server asks a patient identity source who a patient is and
+/// holds no subscription to its merges and splits; boot says so.
+///
+/// `feed` is the `[pix]` table, the PMIR subscription (ITI-94) a merge or its
+/// revert arrives by.
+#[must_use]
+pub fn merges_not_followed(
+    index: Option<SubjectIndex>,
+    feed: Option<&crate::service::demographic::identity_feed::config::PixConfig>,
+) -> bool {
+    index == Some(SubjectIndex::Pixm) && feed.is_none()
+}
+
 impl PixmConfig {
     /// The keys of this table that carry a value.
     fn set_keys(&self) -> Vec<&'static str> {
@@ -227,6 +240,14 @@ mod tests {
             unused_keys(Some(SubjectIndex::Pixm), Some(&pixm())),
             Vec::<&str>::new()
         );
+    }
+
+    #[test]
+    fn only_an_asked_source_without_a_feed_leaves_merges_out() {
+        let feed = crate::service::demographic::identity_feed::config::PixConfig::default();
+        assert!(merges_not_followed(Some(SubjectIndex::Pixm), None));
+        assert!(!merges_not_followed(Some(SubjectIndex::Pixm), Some(&feed)));
+        assert!(!merges_not_followed(Some(SubjectIndex::Local), None));
     }
 
     #[test]

@@ -736,6 +736,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/checks/compose-image-tags.sh
 
+      # ---- compose-ports -----------------------------------------------
+      # The quickstart and its overlays stack on one machine, so no two of
+      # their services publish one host port by default (#8338).
+      - name: compose-ports / The guard refuses each clash it claims to
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/compose-ports.sh --self-test
+      - name: compose-ports / Every service has a default port of its own
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/compose-ports.sh
+
       # ---- ferropix-pins -----------------------------------------------
       # FerroPIX pin guard (#4392): the quickstart, the Helm chart and the hosted
       # sandbox pin one FerroPIX release by digest, and the sandbox's
@@ -876,6 +886,9 @@ jobs:
       - name: shellcheck / The release rewrite of the quickstart passes its check
         if: ${{ !cancelled() }}
         run: bash scripts/release/quickstart-compose.sh --self-test
+      - name: shellcheck / The release stages each file of the quickstart, pinned, with a checksum that verifies
+        if: ${{ !cancelled() }}
+        run: bash scripts/release/quickstart-files.sh --self-test
       - name: shellcheck / The release stages each default demographic definition with a checksum that verifies
         if: ${{ !cancelled() }}
         run: bash scripts/release/definition-assets.sh --self-test
@@ -1252,13 +1265,12 @@ jobs:
         run: bash scripts/checks/docs-claims.sh --all
 
       # ---- readme-quickstart -------------------------------------------
-      # The README's quick start is the anchored steps of docker/smoke-test.sh,
-      # which the containers workflow runs against the standalone
-      # docker-compose.yml; the guard refuses a README copy that drifts.
+      # docker/smoke-test.sh runs the commands the README and the book mark,
+      # read from the pages; the guard refuses a mark it does not run.
       - name: readme-quickstart / The guard refuses each drift it claims to
         if: ${{ !cancelled() }}
         run: bash scripts/checks/readme-quickstart.sh --self-test
-      - name: readme-quickstart / The README shows the quick start CI runs
+      - name: readme-quickstart / The smoke test runs every marked command
         if: ${{ !cancelled() }}
         run: bash scripts/checks/readme-quickstart.sh
       # Image metadata (#2146): the OCI keys are declared in two places — the

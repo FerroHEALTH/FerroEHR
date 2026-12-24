@@ -218,6 +218,9 @@ discard, so asking for it breaks data minimisation
 
 ## `[pix]`
 
+Without this table a server with `record.subject_index = "pixm"` does not hear
+of merges and splits, and says so in a `WARN` line at every start.
+
 **`[pix]` applies FerroPIX's merges, unmerges and links.** FerroEHR becomes
 an IHE PMIR Patient Identity Consumer: it subscribes to the Patient Identity
 Registry with [ITI-94](https://profiles.ihe.net/ITI/PMIR/ITI-94.html) for
@@ -457,8 +460,8 @@ composition must be a member of the value set that query returns.
   the bound query. That is a real constraint violation, not a service failure,
   so `on_error` does not change it.
 - The value set could **not be resolved** (server down, error response, unknown
-  value set) → `on_error` decides: `false` (the default) accepts the
-  commit and logs a warning; `true` rejects it with `422`.
+  value set) → `on_error` decides: `accept` (the default) accepts the
+  commit and logs a warning; `refuse` rejects it with `422`.
 
 With `[terminology]` disabled (the default) no binding is resolved
 and no request is made, so commit behaviour is exactly as if this section did
