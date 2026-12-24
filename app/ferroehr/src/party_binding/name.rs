@@ -196,21 +196,16 @@ mod tests {
         )
     }
 
-    /// `name` as the answer holds it.
-    fn told(name: &str) -> Option<String> {
-        Some(name.to_owned())
-    }
-
     #[test]
     fn the_only_text_of_the_only_identity_is_the_name() {
         let only = identity("Roepnaam", &[" Eva Example "]);
-        assert_eq!(name(&[only]), Ok(told("Eva Example")));
+        assert_eq!(name(&[only]), Ok(Some("Eva Example".to_owned())));
     }
 
     #[test]
     fn a_text_that_holds_every_other_is_the_name() {
         let parts = identity("Name", &["Eva", "van Example", "Eva van Example"]);
-        assert_eq!(name(&[parts]), Ok(told("Eva van Example")));
+        assert_eq!(name(&[parts]), Ok(Some("Eva van Example".to_owned())));
     }
 
     #[test]
@@ -232,7 +227,7 @@ mod tests {
                 identity("Maiden name", &["Eva Proef"]),
                 identity(legal, &["Eva Example"]),
             ];
-            assert_eq!(name(&held), Ok(told("Eva Example")), "{legal}");
+            assert_eq!(name(&held), Ok(Some("Eva Example".to_owned())), "{legal}");
         }
     }
 
@@ -244,7 +239,7 @@ mod tests {
         ];
         assert_eq!(name(&held), Err(Untold::Several));
         let dutch = LegalPurposes::new(["legal", " WETTELIJKE naam"]);
-        assert_eq!(named(&held, &dutch), Ok(told("Eva Example")));
+        assert_eq!(named(&held, &dutch), Ok(Some("Eva Example".to_owned())));
     }
 
     #[test]
@@ -256,8 +251,8 @@ mod tests {
                 "code_string": "at24" } });
         let held = [identity("Meisjesnaam", &["Eva Proef"]), official];
         for (purpose, answer) in [
-            ("local::at24", Ok(told("Eva Example"))),
-            ("officiële naam", Ok(told("Eva Example"))),
+            ("local::at24", Ok(Some("Eva Example".to_owned()))),
+            ("officiële naam", Ok(Some("Eva Example".to_owned()))),
             ("other::at24", Err(Untold::Several)),
             ("at24", Err(Untold::Several)),
         ] {
@@ -305,7 +300,7 @@ mod tests {
         ] {
             let body = json!({ "identities": [{ "_type": "PARTY_IDENTITY", "details": details }] });
             let name = of_identities(&body, &LegalPurposes::default());
-            assert_eq!(name, Ok(told("Eva Example")), "{details}");
+            assert_eq!(name, Ok(Some("Eva Example".to_owned())), "{details}");
         }
     }
 
