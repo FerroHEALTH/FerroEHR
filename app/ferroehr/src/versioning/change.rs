@@ -486,13 +486,8 @@ async fn next_version(
         // Local modification of a version copied from elsewhere: fork a branch
         // at the preceding version's trunk fork point (master06 §Distributed
         // Versioning); the copied version itself stays valid.
-        //
-        // A trunk whose creating system changes mid-line is unrepresentable
-        // through this engine, but storage and the read paths tolerate one, so
-        // an imported container carrying such a lineage still serves.
-        // NOTE: master06 §Copying §Subsequent Local Modifications and §Moving
-        // Version Containers contradict each other on the identical observable
-        // state; §Copying is followed — the rule with a procedure and a wire.
+        // NOTE: master06 §Copying branches and §Moving Version Containers goes on on the trunk
+        // over the same identifiers; the mark of an import says which of the two holds.
         let next_branch =
             crate::storage::version_repo::placement::next_branch_number(tx, vo_id, tip.tree.trunk)
                 .await?;
