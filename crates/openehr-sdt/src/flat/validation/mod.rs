@@ -906,13 +906,24 @@ impl Validator {
         trailing: &[Selector],
         members: &[&WebTemplateNode],
     ) {
+        // Most groups end at their own node, which needs no list of one.
+        if trailing.is_empty() {
+            self.visit(node, members);
+            return;
+        }
         let mut targets = Vec::new();
         compiled::reach(node, trailing, &mut targets);
         for target in targets {
-            match members {
-                [only] => self.walk(target, only),
-                _ => self.visit_choice(target, members),
-            }
+            self.visit(target, members);
+        }
+    }
+
+    /// Validates `target` against the one constraint of its group, or against
+    /// its alternatives.
+    fn visit<'i, I: Instance<'i>>(&mut self, target: I, members: &[&WebTemplateNode]) {
+        match members {
+            [only] => self.walk(target, only),
+            _ => self.visit_choice(target, members),
         }
     }
 
