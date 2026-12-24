@@ -20,8 +20,8 @@ export const hierarchy: typeof en.hierarchy = {
     run: 'Toetsen',
     relations: {
         same: 'A en B zijn dezelfde code.',
-        below: 'A valt onder B. Een AQL MATCHES op B vindt dossiers met code A.',
-        above: 'B valt onder A. Een AQL MATCHES op A vindt dossiers met code B.',
+        below: 'A valt onder B. Een AQL MATCHES op de uitbreiding van B (TERMINOLOGY) vindt dossiers met code A; een op B alleen niet.',
+        above: 'B valt onder A. Een AQL MATCHES op de uitbreiding van A (TERMINOLOGY) vindt dossiers met code B; een op A alleen niet.',
         neither: 'Geen van beide codes valt onder de andere.',
     } as Record<string, string>,
 };

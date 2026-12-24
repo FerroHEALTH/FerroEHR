@@ -18,8 +18,8 @@ export const hierarchy = {
     run: 'Test',
     relations: {
         same: 'A and B are the same code.',
-        below: 'A is subsumed by B. An AQL MATCHES on B finds records coded A.',
-        above: 'B is subsumed by A. An AQL MATCHES on A finds records coded B.',
+        below: 'A is subsumed by B. An AQL MATCHES on the expansion of B (TERMINOLOGY) finds records coded A; one on B alone does not.',
+        above: 'B is subsumed by A. An AQL MATCHES on the expansion of A (TERMINOLOGY) finds records coded B; one on A alone does not.',
         neither: 'Neither code falls under the other.',
     } as Record<string, string>,
 };
