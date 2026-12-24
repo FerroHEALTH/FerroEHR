@@ -36,7 +36,6 @@
 //! inside each handler (a disabled group answers `404`), so a stock server
 //! exposes only the standardised ITS-REST surface.
 
-pub(crate) mod access_caller;
 pub(crate) mod access_log_query;
 pub(crate) mod access_purposes;
 pub mod admin;
@@ -286,7 +285,6 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(ehr::directory::extension_routes())
         .merge(ehr::ehr_access::routes())
         .merge(ehr::access_delay::routes())
-        .merge(access_caller::routes())
         .merge(access_purposes::routes())
         .merge(ehr::access_log::routes())
         .merge(demographic::relationship::relationship_routes())
@@ -294,6 +292,7 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(demographic::versioned_relationship::versioned_relationship_routes())
         .merge(demographic::care_relationship::care_relationship_routes())
         .merge(demographic::care_relationship_versioned::versioned_care_relationship_routes())
+        .merge(demographic::caller::routes())
         .merge(definition::archetype::archetype_routes())
         .merge(definition::conversion::conversion_routes())
         .merge(definition::archetype_summary::summary_routes())

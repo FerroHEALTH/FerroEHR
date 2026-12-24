@@ -569,6 +569,10 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
     ("PUT", "/admin/access_policy"),
 ];
 
+/// Who the caller is, which any authenticated caller reads of themself (#8238).
+/// Our own design, spelled at the full extension path.
+const OWN_READ: &[(&str, &str)] = &[("GET", "/ferroehr/rest/extensions/v1/access/caller")];
+
 /// The ITI-81 audit retrieval: the node's security-surveillance record, so the
 /// handler enforces the admin role itself because the coarse gate would class
 /// this FHIR-rooted path `Clinical` (`extensions::fhir::audit_search` and
@@ -580,12 +584,10 @@ const HANDLER_ADMIN_READ: &[(&str, &str)] = &[
 ];
 
 /// The reads any authenticated caller makes, a roleless one included: the
-/// accepted purposes of use, which name no personal data (#6105), and who the
-/// caller is (#8238). Our own design, spelled at the full extension path.
-const AUTHENTICATED_READ: &[(&str, &str)] = &[
-    ("GET", "/ferroehr/rest/extensions/v1/access/caller"),
-    ("GET", "/ferroehr/rest/extensions/v1/access/purposes"),
-];
+/// accepted purposes of use, which name no personal data (#6105). Our own
+/// design, spelled at the full extension path.
+const AUTHENTICATED_READ: &[(&str, &str)] =
+    &[("GET", "/ferroehr/rest/extensions/v1/access/purposes")];
 
 /// The declared classification of every mounted route, keyed by
 /// `(method, absolute path)`.
@@ -618,6 +620,7 @@ fn declared() -> BTreeMap<(String, String), (Class, Effect)> {
         Class::Authenticated,
         Effect::Read,
     );
+    rows(OWN_READ, false, Class::Authenticated, Effect::Read);
     out
 }
 

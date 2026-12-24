@@ -127,15 +127,12 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
 
 /// Extension routes that are [`OperationClass::Authenticated`]: any caller the
 /// authentication layer admitted reads them, a bound person and a roleless
-/// principal included, because they disclose no personal data but the
-/// caller's own.
+/// principal included, because they disclose no personal data.
 ///
 /// The accepted purposes of use are what a caller must declare to reach any
-/// record (#6105), and the caller route tells a caller which party they are
-/// (#8238). Our own design: no openEHR spec governs role semantics.
+/// record (#6105). Our own design: no openEHR spec governs role semantics.
 /// Matched by method + path SUFFIX so the configured base path is irrelevant.
-const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] =
-    &[("GET", "/access/caller"), ("GET", "/access/purposes")];
+const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] = &[("GET", "/access/purposes")];
 
 /// Extension routes that are [`OperationClass::Admin`] despite not sitting under
 /// `/admin/` — the destructive half of the shared-definition surface.
@@ -155,6 +152,13 @@ const EXTENSION_ADMIN_ROUTES: &[(&str, &str)] = &[
     ("DELETE", "/definition/archetype/adl1.4/{archetype_id}"),
     ("DELETE", "/definition/artefact/adl2/{artefact_id}"),
 ];
+
+/// Extension routes that tell a caller about themself alone.
+///
+/// They are [`OperationClass::Authenticated`] too, though what they answer is
+/// personal data, since it is the caller's own: which party they are (#8238).
+/// Our own design, matched by method and path suffix.
+const EXTENSION_OWN_ROUTES: &[(&str, &str)] = &[("GET", "/access/caller")];
 
 /// Whether an EXTENSION route (one outside the generated ITS-REST tables) is a
 /// write for the read-only gate: the mutating verbs are, except for the pinned
@@ -217,6 +221,7 @@ impl RbacGate {
                             .any(|(verb, suffix)| method.as_str() == *verb && mp.ends_with(suffix));
                     let authenticated = EXTENSION_AUTHENTICATED_ROUTES
                         .iter()
+                        .chain(EXTENSION_OWN_ROUTES)
                         .any(|(verb, suffix)| method.as_str() == *verb && mp.ends_with(suffix));
                     if admin {
                         OperationClass::Admin
