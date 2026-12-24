@@ -11,7 +11,7 @@ import {
     useTheme,
     type PreferenceValues,
 } from '@ferrohealth/ui';
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { languages, useViewerMessages } from '@/lang';
@@ -75,8 +75,8 @@ export default function Preferences({ purposes }: Readonly<{ purposes: Purpose[]
                 ]}
                 shortcuts={everyShortcut(t.shortcuts)}
                 processing={processing}
-                sections={
-                    purposes.length > 0
+                sections={[
+                    ...(purposes.length > 0
                         ? [
                               {
                                   id: 'purpose',
@@ -104,8 +104,20 @@ export default function Preferences({ purposes }: Readonly<{ purposes: Purpose[]
                                   ),
                               },
                           ]
-                        : undefined
-                }
+                        : []),
+                    {
+                        id: 'access',
+                        legend: t.nav.yourAccess,
+                        content: (
+                            <p className="text-muted-foreground text-sm">
+                                {t.yourAccess.line}{' '}
+                                <Link href="/your-access" className="text-primary underline underline-offset-4">
+                                    {t.yourAccess.see}
+                                </Link>
+                            </p>
+                        ),
+                    },
+                ]}
             />
         </>
     );

@@ -120,6 +120,25 @@ list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
 tabs stay in one row that scrolls sideways; from a tablet up they wrap. Dates are
 written day first in English ("16 Dec 2026") and in Dutch.
 
+A date or time a record holds is written with the parts that were recorded and
+no other (BASE 1.3.0 `Iso8601_date_time`): "May 2026" for a month, "18 Dec 2026,
+10 h" for an hour without its minutes. A time with an offset states the local time where it was
+recorded, so it keeps that clock, with the offset behind it where yours is
+another at that moment: "10:42 UTC+02:00", or "08:15 UTC" for `+00:00`. A time
+that ends in `Z` states an instant in UTC and not the local time (RFC 9557
+section 2.2), so it is in your time zone, and pointing at it gives the text as
+it is stored; a composition's page writes that text behind its start time. A
+time recorded without an offset stands without one. A text that is no date of openEHR
+stands as it was recorded, with "(not a readable date)" behind it. That holds for a
+composition, a party, a relationship, a grant and a restriction alike. What the
+CDR itself writes down, such as when a version was committed or a record was
+read, is in your time zone.
+
+Lists are in the order the CDR answers them, in which a partial time counts from
+its first moment: "May 2026" as 1 May. No specification orders partial times:
+our own design. A partial time is a span, so a chart leaves it out and says how
+many it leaves out.
+
 Before a page of a record is drawn, the viewer asks the CDR for its status
 (`GET /ehr/{ehr_id}/ehr_status`). When the CDR refuses, because you may not
 read the record or because its processing is restricted (GDPR Art. 18), the
@@ -160,8 +179,8 @@ one the viewer declares the purpose the site configures
 (`purpose_required`) refuses every record to a user with neither, and the
 page then says so; a site with such a policy sets `cdr.purpose_of_use`.
 
-On the **Summary**, **Vital signs** leads with the latest reading of each vital sign the
-record holds, each read by AQL ordered by its event time with `LIMIT 1`:
+On the **Summary**, **Vital signs** leads with the latest reading of each vital sign of the
+patient, each read by AQL ordered by its event time:
 blood pressure (`openEHR-EHR-OBSERVATION.blood_pressure.v2`, `at0004` over
 `at0005`), pulse (`pulse.v2`, `at0004`), temperature (`body_temperature.v2`,
 `at0004`), respiration (`respiration.v2`, `at0004`), SpO₂
@@ -179,6 +198,15 @@ the decimals it was stated with (`DV_QUANTITY.precision`): 5 with precision 1 is
 "5.0". Where the record states none, the page adds none, and it never rounds a
 value. **Trends** opens the
 Results tab.
+
+An entry can be about another person than the patient, such as a foetus or a
+donor (RM 1.2.0 `ENTRY.subject`); it is never the patient's vital sign, and
+every list marks it "About foetus (Foetus 1), not
+the patient". An interval event gives a
+sum over its width, such as a mean over a day
+(`INTERVAL_EVENT.math_function` and `width`). The strip takes the latest actual
+value among the ten latest readings, and only without one the latest interval,
+which then reads "Mean over 24 hours".
 
 The **Summary** shows the record's four latest compositions with their
 composer and start time, beside three lists read by AQL with the EHR id as
@@ -268,9 +296,18 @@ onset, severity and the composer who recorded it, under **Active**,
 **Resolved** and **All**. A problem with a date of resolution is resolved.
 The **Medication** tab lists every medication order
 (`openEHR-EHR-INSTRUCTION.medication_order.v3`) with its dose and timing,
-route, period and prescriber; an order whose stop has passed is stopped and
-keeps its row. Each name opens the composition that holds it. On the
-summary, the Problems and Medication cards show the active ones, a count
+route, period and prescriber, and where it stands. That is what the latest
+`ACTION` on it says (RM 1.2.0 `ISM_TRANSITION.current_state`): cancelled,
+aborted, completed, expired, postponed or suspended, with its careflow step and
+date. Without one it is stopped once its stop has passed, expired once
+`INSTRUCTION.expiry_time` has, and active else. A partial stop or expiry has passed when
+its last part has, so "2026-12" ends with December, and one that cannot be read
+reads "State not known". An action names its order by
+`instruction_details`; where it names a composition with several orders and not
+which, those read "State not known", and actions that name no order at all are
+counted above the list. An order that ended keeps its row. Each name opens the composition that holds it. On the
+summary, the Problems and Medication cards show the active ones,
+and the orders that are halted or whose state is not known as such, a count
 line such as "3 active, 5 resolved" and an **All** link to the tab.
 
 ![A record's active problems](img/record-problems.png)
@@ -292,8 +329,8 @@ the record's laboratory results
 (`openEHR-EHR-CLUSTER.laboratory_test_analyte.v1` inside
 `openEHR-EHR-OBSERVATION.laboratory_test_result.v1`), newest first, with one
 AQL query. The analytes are listed with their latest value and flag; pick one
-to see its results over time with the upper end of its normal range as a
-dashed line, and a table of each result with its time, value, flag and
+to see its results over time, each at its own moment, with the normal range as
+a band (a dashed line where it has one limit), and a table of each result with its time, value, flag and
 receiving laboratory. Units are written by their UCUM print symbol, as on the
 Summary. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
@@ -302,7 +339,8 @@ composition that holds it.
 
 A result with a bound shows it, such as "< 5 ng/L", and is flagged from the
 normal range only when every value it can be lies outside it. The chart joins
-measured values of one unit, so a bounded result stands in the table only,
+measured values of one unit, so a bounded result or a mean over an interval
+stands in the table only,
 and the line under the chart counts what it leaves out. A result that is a text, a coded text, an
 ordinal or a proportion shows as that, and an absent one with the reason the
 laboratory gave. A value the tab cannot write reads "In the composition".
@@ -321,9 +359,16 @@ A composition's name in the list opens that version at
 `/patients/{ehr_id}/compositions/{version_uid}`, beside the record's twelve
 latest compositions by month. Its line names the template, the category,
 the start time and "Version 2 of 3". **Reading** shows the context (setting,
-facility, composer, start time, language) and each entry with the values it
-records, labelled by the cluster names that lead to them, then the template
-and archetypes. A quantity has its bound and the print symbol of its unit, as on
+facility, location, composer, start and end time, language, territory,
+participations and other context) and each entry with the values it
+records, labelled by the names that lead to them, then the template
+and archetypes. An entry about another person, or an action that is cancelled,
+planned or otherwise not carried out, says so before its values. Each event has
+its time, and each value of an interval what it sums up. A date or a time inside a value is written as on the other pages, with its seconds
+where they were recorded, and pointing at it gives the text as it is stored; a comparison of two
+versions shows that text where two dates read the same and are stored otherwise. The state of the
+patient, the protocol, who gave the information, the timing of an order, links
+and the source system stand as lines of their own. A quantity has its bound and the print symbol of its unit, as on
 the Summary. **Document** shows the composition as canonical JSON, and
 as XML, FLAT or STRUCTURED once you pick one, each read from the CDR in the
 format its `Accept` names. The version is the CDR's `ORIGINAL_VERSION`
@@ -671,6 +716,10 @@ The log is the draft access log package's resource
 person, their representative and a reviewer, and records each read of it in the log
 itself, so opening this page is logged. A window with more than 1000
 entries lists the newest 1000 and says so.
+
+**Export the whole log** saves every entry since the record began, not the last
+30 days alone, as JSON. Each entry is what the CDR answers you, unchanged, so it
+also holds what the page leaves out, such as the reason of a justified access.
 
 ![The Access log tab: the accesses of the last 30 days with their accessor, action, what they reached and their outcome, one justified and one emergency access marked](img/record-access-log.png)
 

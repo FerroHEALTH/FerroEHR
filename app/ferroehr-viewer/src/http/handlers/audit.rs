@@ -6,15 +6,14 @@
 //!
 //! The days, the filters and the page are numbers and codes in the query; no
 //! patient is ever in it. Each patient a page names is read from the patient
-//! list by its subject id, sent in that search's body, so the page draws the
-//! name, date of birth, sex and masked subject id the list answers and never
-//! the identifier the record holds. The CDR writes every read to its access
-//! log. No openEHR specification governs the trail: our own design.
+//! list by its subject id and namespace, sent in that search's body, so the
+//! page draws the name, date of birth, sex and masked subject id the list
+//! answers and never the identifier the record holds. The CDR writes every read
+//! to its access log. No openEHR specification governs the trail: our own design.
 
 use std::collections::BTreeMap;
 
 use axum::extract::Query;
-use ferrohealth_secret::secret::Secret;
 use jiff::ToSpan as _;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -23,13 +22,13 @@ use laravel::prelude::*;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::cdr::audit::{Action, AuditBundle, AuditQuery, FHIR_JSON};
+use crate::cdr::audit::{Action, AuditBundle, AuditEvent, AuditQuery, FHIR_JSON, PatientId};
 use crate::cdr::patients::PatientQuery;
 use crate::cdr::{Cdr, CdrError, Credential, FailureKind};
 use crate::config::Site;
 use crate::views::audit::{Filters, Listing, Row, Trail};
 use crate::views::part::Part;
-use crate::views::patients::{PAGE_SIZES, Person, Subject};
+use crate::views::patients::{PAGE_SIZES, Person, Subject, last_of};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -113,14 +112,7 @@ pub async fn export(
         Err(error) => {
             let failure = error.failure();
             tracing::warn!(read = "audit export", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-            let status = match failure.kind {
-                FailureKind::Forbidden => StatusCode::FORBIDDEN,
-                _ => failure
-                    .status
-                    .and_then(|status| StatusCode::from_u16(status).ok())
-                    .unwrap_or(StatusCode::BAD_GATEWAY),
-            };
-            laravel::abort!(status);
+            laravel::abort!(failure.answered());
         }
     };
     let disposition = format!(
@@ -203,7 +195,7 @@ async fn page(
         .map(|event| {
             let subject = event.patient().map_or(Subject::None, |subject| {
                 people
-                    .get(subject.expose())
+                    .get(&key(&subject))
                     .cloned()
                     .unwrap_or(Subject::Unread)
             });
@@ -217,32 +209,54 @@ async fn page(
     })
 }
 
-/// Each patient `bundle` names, by its subject id, as the patient list
-/// answers it.
+/// The key one patient has among those a page names.
+fn key(patient: &PatientId) -> (Option<String>, String) {
+    (patient.namespace.clone(), patient.value.expose().to_owned())
+}
+
+/// Each patient `bundle` names, by its namespace and subject id, as the
+/// patient list answers it.
 async fn people(
     cdr: &Cdr,
     credential: &Credential,
     bundle: &AuditBundle,
-) -> BTreeMap<String, Subject> {
-    let subjects: BTreeMap<&str, &Secret> = bundle
+) -> BTreeMap<(Option<String>, String), Subject> {
+    let patients: BTreeMap<_, _> = bundle
         .entry
         .iter()
         .filter_map(|entry| entry.resource.as_ref())
-        .filter_map(|event| event.patient())
-        .map(|subject| (subject.expose(), subject))
+        .filter_map(AuditEvent::patient)
+        .map(|patient| (key(&patient), patient))
         .collect();
-    let reads = subjects.into_values().map(|subject| async move {
-        let query = PatientQuery {
-            subject_id: Some(subject.expose().to_owned()),
-            limit: 1,
-            ..PatientQuery::default()
-        };
-        (
-            subject.expose().to_owned(),
-            person(cdr, credential, &query).await.0,
-        )
-    });
+    let reads = patients
+        .into_iter()
+        .map(|(key, patient)| async move { (key, named(cdr, credential, &patient).await.0) });
     futures::future::join_all(reads).await.into_iter().collect()
+}
+
+/// The patient an audit record names and the EHR it holds for the patient,
+/// read by the subject id and its namespace together: two namespaces may issue
+/// one id, so an id whose EHR the list does not hold in that namespace, or
+/// whose namespace the record does not say, names nobody.
+pub(super) async fn named(
+    cdr: &Cdr,
+    credential: &Credential,
+    patient: &PatientId,
+) -> (Subject, Option<Uuid>) {
+    let subject_last = last_of(patient.value.expose());
+    if patient.namespace.is_none() {
+        return (Subject::Unplaced { subject_last }, None);
+    }
+    let query = PatientQuery {
+        subject_id: Some(patient.value.expose().to_owned()),
+        subject_namespace: patient.namespace.clone(),
+        limit: 1,
+        ..PatientQuery::default()
+    };
+    match person(cdr, credential, &query).await {
+        (Subject::Unlisted { .. }, _) => (Subject::Unlisted { subject_last }, None),
+        found => found,
+    }
 }
 
 /// The first patient the patient list answers `query` with, and the EHR it
@@ -253,15 +267,14 @@ pub(super) async fn person(
     query: &PatientQuery,
 ) -> (Subject, Option<Uuid>) {
     match cdr.patients(credential, query).await {
-        Ok(list) => list
-            .patients
-            .into_iter()
-            .next()
-            .map_or((Subject::Unlisted, None), |patient| {
+        Ok(list) => list.patients.into_iter().next().map_or(
+            (Subject::Unlisted { subject_last: None }, None),
+            |patient| {
                 let ehr_id = patient.ehr_id;
                 let person = Person::from(patient);
                 (Subject::Known { person }, Some(ehr_id))
-            }),
+            },
+        ),
         Err(error) => {
             let failure = error.failure();
             tracing::warn!(read = "patient", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");

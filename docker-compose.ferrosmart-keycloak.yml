@@ -76,6 +76,13 @@ services:
     secrets:
       - ferrosmart_upstream_assertion_key
 
+  # The demo person's FerroSMART subject: base64url of the SHA-256 of the
+  # provider's issuer, a zero octet and the user's `id` in realm.json
+  # (FerroSMART docs/architecture.md §13.6 item 9).
+  ferroehr-provision-demo:
+    environment:
+      DEMO_LOGIN: uNLfhRaAdfFxVLaszkbF97Csl3LVLGFPucXQ94OTlbo
+
 secrets:
   ferrosmart_upstream_assertion_key:
     file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/upstream_assertion_key.pem

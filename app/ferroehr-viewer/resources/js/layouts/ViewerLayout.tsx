@@ -18,7 +18,9 @@ import {
     CodeIcon,
     ContactIcon,
     FileClockIcon,
+    LanguagesIcon,
     LayersIcon,
+    KeyRoundIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
     LockIcon,
@@ -97,6 +99,28 @@ function useNav(url: string): NavGroup[] {
                     href: '/archetypes',
                     icon: <WorkflowIcon aria-hidden="true" />,
                     isActive: within(url, '/archetypes'),
+                },
+                {
+                    title: t.terminology,
+                    icon: <LanguagesIcon aria-hidden="true" />,
+                    isActive: within(url, '/terminology'),
+                    items: [
+                        {
+                            title: t.lookUp,
+                            href: '/terminology',
+                            isActive: (url.split('?')[0] ?? url) === '/terminology',
+                        },
+                        {
+                            title: t.valueSets,
+                            href: '/terminology/value-sets',
+                            isActive: within(url, '/terminology/value-sets'),
+                        },
+                        {
+                            title: t.hierarchy,
+                            href: '/terminology/hierarchy',
+                            isActive: within(url, '/terminology/hierarchy'),
+                        },
+                    ],
                 },
             ],
         },
@@ -238,6 +262,12 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
                     title: t.preferences,
                     href: '/preferences',
                     icon: <SlidersHorizontalIcon aria-hidden="true" />,
+                },
+                {
+                    id: '/your-access',
+                    title: t.yourAccess,
+                    href: '/your-access',
+                    icon: <KeyRoundIcon aria-hidden="true" />,
                 },
                 {
                     id: '/help',

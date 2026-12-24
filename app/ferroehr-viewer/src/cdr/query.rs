@@ -10,8 +10,8 @@
 
 use std::collections::BTreeMap;
 
-use http::Method;
-use openehr_its::rest::client::{ClientError, Request};
+use http::{Method, StatusCode};
+use openehr_its::rest::client::{Answer, ClientError, Request};
 use openehr_its::rest::generated::query::{AdhocQueryExecute, QueryParameters, ResultSet};
 use uuid::Uuid;
 
@@ -99,21 +99,49 @@ impl Cdr {
         parameters: QueryParameters,
         window: Option<(i64, i64)>,
     ) -> Result<ResultSet, CdrError> {
-        let mut request = Request::new(Method::POST, String::from("/query/aql"));
-        request
-            .json_body(
-                &AdhocQueryExecute {
-                    q: aql.to_owned(),
-                    offset: window.map(|(offset, _)| offset),
-                    fetch: window.map(|(_, fetch)| fetch),
-                    query_parameters: (!parameters.is_empty()).then_some(parameters),
-                    additional_properties: BTreeMap::new(),
-                },
-                None,
-            )
-            .map_err(|source: ClientError| CdrError::Call { source })?;
-        self.send(request, credential).await
+        self.send(ad_hoc(aql, parameters, window)?, credential)
+            .await
     }
+
+    /// Runs the ad hoc `aql` with `parameters` for every row, and returns the
+    /// CDR's answer as it sent it. Without a window a CDR answers every row,
+    /// or refuses a query of more rows than it serves at once.
+    ///
+    /// # Errors
+    /// The errors of [`Cdr::run_aql`] but the decoding.
+    pub async fn export_aql(
+        &self,
+        credential: &Credential,
+        aql: &str,
+        parameters: QueryParameters,
+    ) -> Result<Answer, CdrError> {
+        let request = ad_hoc(aql, parameters, None)?;
+        self.answer(&self.api, request, credential, StatusCode::OK)
+            .await
+    }
+}
+
+/// The request that runs the ad hoc `aql` with `parameters` and the rows of
+/// `window` (`offset`, `fetch`), when one is given.
+fn ad_hoc(
+    aql: &str,
+    parameters: QueryParameters,
+    window: Option<(i64, i64)>,
+) -> Result<Request, CdrError> {
+    let mut request = Request::new(Method::POST, String::from("/query/aql"));
+    request
+        .json_body(
+            &AdhocQueryExecute {
+                q: aql.to_owned(),
+                offset: window.map(|(offset, _)| offset),
+                fetch: window.map(|(_, fetch)| fetch),
+                query_parameters: (!parameters.is_empty()).then_some(parameters),
+                additional_properties: BTreeMap::new(),
+            },
+            None,
+        )
+        .map_err(|source: ClientError| CdrError::Call { source })?;
+    Ok(request)
 }
 
 /// The value the text of a parameter's field binds: a JSON number when the

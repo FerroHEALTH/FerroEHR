@@ -6,12 +6,40 @@
 //! deletion of one version (the CDR's own admin route).
 
 use http::{Method, StatusCode};
-use openehr_its::rest::client::{ClientError, Request, path_segment};
+use openehr_its::rest::client::{Answer, ClientError, Request, path_segment};
 use openehr_its::rest::generated::definition::StoredQuery;
 use openehr_its::rest::generated::query::{Query, QueryParameters, ResultSet};
 use openehr_its::rest::stored_query::{QualifiedQueryName, QueryVersion, VersionPattern};
 
 use crate::cdr::{Cdr, CdrError, Credential};
+
+/// The request that runs the stored query `name` at `version` with
+/// `parameters` and the rows of `window` (`offset`, `fetch`), when one is
+/// given.
+fn stored(
+    name: &QualifiedQueryName,
+    version: Option<VersionPattern>,
+    parameters: QueryParameters,
+    window: Option<(i64, i64)>,
+) -> Result<Request, CdrError> {
+    let path = match version {
+        Some(version) => format!("/query/{}/{}", path_segment(name), path_segment(&version)),
+        None => format!("/query/{}", path_segment(name)),
+    };
+    let mut request = Request::new(Method::POST, path);
+    request
+        .json_body(
+            &Query {
+                offset: window.map(|(offset, _)| offset),
+                fetch: window.map(|(_, fetch)| fetch),
+                query_parameters: (!parameters.is_empty()).then_some(parameters),
+                additional_properties: std::collections::BTreeMap::new(),
+            },
+            None,
+        )
+        .map_err(|source: ClientError| CdrError::Call { source })?;
+    Ok(request)
+}
 
 impl Cdr {
     /// Reads every version of the stored query `name`, highest first
@@ -57,23 +85,26 @@ impl Cdr {
         offset: i64,
         fetch: i64,
     ) -> Result<ResultSet, CdrError> {
-        let path = match version {
-            Some(version) => format!("/query/{}/{}", path_segment(name), path_segment(&version)),
-            None => format!("/query/{}", path_segment(name)),
-        };
-        let mut request = Request::new(Method::POST, path);
-        request
-            .json_body(
-                &Query {
-                    offset: Some(offset),
-                    fetch: Some(fetch),
-                    query_parameters: (!parameters.is_empty()).then_some(parameters),
-                    additional_properties: std::collections::BTreeMap::new(),
-                },
-                None,
-            )
-            .map_err(|source: ClientError| CdrError::Call { source })?;
+        let request = stored(name, version, parameters, Some((offset, fetch)))?;
         self.send(request, credential).await
+    }
+
+    /// Runs the stored query `name` at `version` (its latest without one)
+    /// with `parameters` for every row, and returns the CDR's answer as it
+    /// sent it, as [`Cdr::export_aql`] does.
+    ///
+    /// # Errors
+    /// The errors of [`Cdr::run_stored`] but the decoding.
+    pub async fn export_stored(
+        &self,
+        credential: &Credential,
+        name: &QualifiedQueryName,
+        version: Option<VersionPattern>,
+        parameters: QueryParameters,
+    ) -> Result<Answer, CdrError> {
+        let request = stored(name, version, parameters, None)?;
+        self.answer(&self.api, request, credential, StatusCode::OK)
+            .await
     }
 
     /// Stores `aql` as the version `version` of the stored query `name`
