@@ -115,6 +115,8 @@ pub struct EditedComposition {
     form: Form,
     /// The language the numbers are written in.
     locale: Locale,
+    /// Whether the next version is a draft.
+    is_draft: bool,
 }
 
 impl std::fmt::Debug for EditedComposition {
@@ -161,7 +163,19 @@ impl EditedComposition {
             now: now.to_owned(),
             form,
             locale,
+            is_draft: false,
         })
+    }
+
+    /// The composition edited into a draft, which may leave out what the
+    /// template asks.
+    ///
+    /// NOTE: RM 1.2.0 common, "Incomplete Content": an incomplete version respects its template "with
+    /// all existence and cardinality lower limits set to zero".
+    #[must_use]
+    pub fn with_draft(mut self, is_draft: bool) -> Self {
+        self.is_draft = is_draft;
+        self
     }
 
     /// The form, each field with what the stored value brings: its status,
@@ -208,7 +222,8 @@ impl EditedComposition {
     ) -> Result<Composition, Unsaved> {
         let values = &all_read(&self.form, values, self.locale).map_err(Unsaved::Form)?;
         let carried = self.carry(values, wt)?;
-        if let Ok(next) = &carried
+        if !self.is_draft
+            && let Ok(next) = &carried
             && let Some(field) = self.missed(next, values, wt)
         {
             return Err(Unsaved::Form(Unwritten::whole(field, Refusal::Required)));
@@ -364,7 +379,9 @@ impl EditedComposition {
             // The element has a value of another type now, or the field is an attribute of its node.
             let replaced = element
                 .is_some_and(|element| written.iter().any(|key| below(key, &element).is_some()));
-            if field.mandatory && !replaced {
+            // The reference model asks an attribute of its object in a draft too.
+            let is_asked = field.mandatory && !(self.is_draft && field.clearing.is_some());
+            if is_asked && !replaced {
                 return Err(Unwritten::whole(field, Refusal::Required));
             }
             match mark.filter(|_| !replaced) {
@@ -422,6 +439,7 @@ fn json_of(value: FlatValue) -> Value {
         FlatValue::Integer(value) => value.into(),
         FlatValue::Decimal(value) => value.into(),
         FlatValue::Text(value) => value.into(),
+        FlatValue::Raw(value) => value.into(),
     }
 }
 

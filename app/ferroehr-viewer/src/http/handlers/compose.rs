@@ -33,7 +33,7 @@ use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::common::generic::party_identified::PartyIdentifiedData;
 use openehr_rm::v1_2::composition::composition::Composition;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
-use openehr_term::codes::{AuditChangeType, Setting};
+use openehr_term::codes::{AuditChangeType, Setting, VersionLifecycleState};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -542,6 +542,7 @@ pub async fn update(
         invalid!(values => "unopened");
     };
     let next = edited
+        .with_draft(state == VersionLifecycleState::Incomplete)
         .next(&input.values, &wt)
         .or_else(|error| Refused::from(error).raise())?;
     match cdr

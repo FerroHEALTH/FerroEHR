@@ -329,13 +329,14 @@ pub struct Form {
     pub groups: Vec<Group>,
 }
 
-/// The text the form shows of a FLAT value.
+/// The text the form shows of a FLAT value, empty for canonical JSON.
 pub(crate) fn text_of(value: &FlatValue) -> String {
     match value {
         FlatValue::Boolean(value) => value.to_string(),
         FlatValue::Integer(value) => value.to_string(),
         FlatValue::Decimal(value) => value.to_string(),
         FlatValue::Text(value) => value.clone(),
+        FlatValue::Raw(_) => String::new(),
     }
 }
 

@@ -308,6 +308,7 @@ impl<'v> Places<'v> {
             .iter()
             .filter(|(held, _)| below(held, key).is_some_and(is_data))
             .map(|(_, value)| self.text(value))
+            .filter(|text| !text.is_empty())
             .collect()
     }
 

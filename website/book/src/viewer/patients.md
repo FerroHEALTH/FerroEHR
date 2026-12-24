@@ -373,7 +373,7 @@ fields you change put into it:
 - A field you clear loses its value and what belongs to it. The entry stays, and
   so does the event with its time. The form says so under the field and names
   what goes, among it a group that is left empty. A value the template requires
-  cannot be cleared.
+  cannot be cleared, except in a draft, which may lack it until it is completed.
 - The entries, events and items keep the order they were stored in.
 - A date or time with a time zone, and a date without its day, are edited as
   text: `2026-12`, `2026-12-23T14:30+01:00`. A text that is no date or time, or a

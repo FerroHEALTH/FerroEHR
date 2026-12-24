@@ -35,7 +35,12 @@ use crate::cdr::status::AUDIT_DETAILS;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// One value of a FLAT document: a JSON string, number or boolean
-/// (Simplified Formats `master04`, "FLAT format").
+/// (Simplified Formats `master04`, "FLAT format"), or canonical JSON under a
+/// `|raw` key ("Raw canonical JSON").
+#[expect(
+    clippy::disallowed_types,
+    reason = "a `|raw` value is canonical JSON of any RM class"
+)]
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum FlatValue {
@@ -47,6 +52,8 @@ pub enum FlatValue {
     Decimal(f64),
     /// Text, of every other input.
     Text(String),
+    /// An object the FLAT keys cannot say, which no input writes.
+    Raw(serde_json::Map<String, serde_json::Value>),
 }
 
 impl fmt::Debug for FlatValue {
@@ -56,6 +63,7 @@ impl fmt::Debug for FlatValue {
             Self::Integer(_) => "Integer",
             Self::Decimal(_) => "Decimal",
             Self::Text(_) => "Text",
+            Self::Raw(_) => "Raw",
         })
     }
 }

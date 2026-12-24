@@ -28,7 +28,7 @@ import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { postedValues, startingValues, type Values } from '@/lib/form';
 import { fill } from '@/lib/format';
-import { keptState } from '@/lib/lifecycle';
+import { INCOMPLETE, keptState } from '@/lib/lifecycle';
 import type { FrameProps } from '@/types/global';
 import type { EditedVersion, OpenedForm, Part, PatientRow, TemplateForm } from '@/types/view';
 
@@ -87,7 +87,13 @@ function Amend({
         <form onSubmit={submit} noValidate className="flex flex-wrap items-start gap-6">
             <div className="flex min-w-0 flex-[3_1_35rem] flex-col gap-4">
                 <h2 className="text-xl font-semibold">{fill(t.title, { name })}</h2>
-                <TemplateFields form={templateForm} values={form.data.values} errors={errors} onChange={setValue} />
+                <TemplateFields
+                    form={templateForm}
+                    values={form.data.values}
+                    errors={errors}
+                    draft={form.data.lifecycle === INCOMPLETE}
+                    onChange={setValue}
+                />
             </div>
             <Card className="min-w-0 flex-[1_1_17.5rem] lg:sticky lg:top-4">
                 <CardContent className="flex flex-col gap-4">

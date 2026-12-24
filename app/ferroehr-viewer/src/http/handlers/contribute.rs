@@ -383,7 +383,10 @@ impl Desk<'_> {
         let wt = self.cdr.web_template(self.credential, &template).await?;
         let edited = EditedComposition::open(&stored, &wt, &self.now.to_string(), self.locale)
             .map_err(|_unopened| field("values", "unopened"))?;
-        let next = edited.next(&staged.values, &wt).map_err(Refused::from)?;
+        let next = edited
+            .with_draft(state == VersionLifecycleState::Incomplete)
+            .next(&staged.values, &wt)
+            .map_err(Refused::from)?;
         Ok(Change {
             kind,
             replaces: Some(uid),

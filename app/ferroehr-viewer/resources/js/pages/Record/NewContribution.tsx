@@ -55,7 +55,7 @@ import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { localMinute } from '@/lib/minute';
 import { startingSetting, startingValues } from '@/lib/form';
-import { keptState, keptStateOf } from '@/lib/lifecycle';
+import { INCOMPLETE, keptState, keptStateOf } from '@/lib/lifecycle';
 import type { FrameProps } from '@/types/global';
 import type {
     CompositionRow,
@@ -286,6 +286,7 @@ function Editor({
                     form={change.form}
                     values={change.values}
                     errors={errors}
+                    draft={change.kind === 'version' && change.lifecycle === INCOMPLETE}
                     onChange={(key, value) => setChange({ ...change, values: { ...change.values, [key]: value } })}
                 />
             )}

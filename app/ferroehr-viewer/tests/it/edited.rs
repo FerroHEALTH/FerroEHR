@@ -665,6 +665,139 @@ fn each_data_type_keeps_the_parts_the_form_does_not_draw() -> Result<()> {
     Ok(())
 }
 
+/// Puts on the composition `tree` and its entries what no field shows: who
+/// and where, whom an entry is about, the workflow it is of, and where it came
+/// from. The facility and the provider are references to no `PERSON`, which
+/// FLAT has no key for.
+fn with_surroundings(tree: &mut Value) {
+    let party = |class: &str, id: &str| {
+        json!({
+            "_type": "PARTY_REF",
+            "namespace": "demographic",
+            "type": class,
+            "id": {"_type": "HIER_OBJECT_ID", "value": id},
+        })
+    };
+    let id = "0190a6b2-0000-7000-8000-00000000000a";
+    if tree.get("_type").and_then(Value::as_str) == Some("COMPOSITION") {
+        tree["links"] = json!([{
+            "_type": "LINK",
+            "meaning": {"_type": "DV_TEXT", "value": "follows"},
+            "type": {"_type": "DV_TEXT", "value": "problem"},
+            "target": {"_type": "DV_EHR_URI", "value": "ehr:tree/x"},
+        }]);
+        tree["feeder_audit"] = json!({
+            "_type": "FEEDER_AUDIT",
+            "originating_system_audit": {
+                "_type": "FEEDER_AUDIT_DETAILS",
+                "system_id": "example.lab",
+                "location": {
+                    "_type": "PARTY_IDENTIFIED",
+                    "name": "Example Laboratory",
+                    "external_ref": party("ORGANISATION", id),
+                },
+            },
+        });
+        if let Some(context) = tree.get_mut("context") {
+            context["location"] = json!("Room 4");
+            context["health_care_facility"] = json!({
+                "_type": "PARTY_IDENTIFIED",
+                "name": "Example Hospital",
+                "external_ref": party("ORGANISATION", id),
+                "identifiers": [
+                    {"_type": "DV_IDENTIFIER", "issuer": "example.org", "id": "H-1"},
+                ],
+            });
+            context["participations"] = json!([{
+                "_type": "PARTICIPATION",
+                "function": {"_type": "DV_TEXT", "value": "witness"},
+                "performer": {
+                    "_type": "PARTY_IDENTIFIED",
+                    "name": "Sam Example",
+                    "external_ref": party("PERSON", id),
+                },
+            }]);
+        }
+    }
+    if tree.get("subject").is_some() {
+        tree["subject"] = json!({
+            "_type": "PARTY_RELATED",
+            "name": "Synthetic Foetus",
+            "relationship": {
+                "_type": "DV_CODED_TEXT",
+                "value": "foetus",
+                "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {"_type": "TERMINOLOGY_ID", "value": "openehr"},
+                    "code_string": "3",
+                },
+            },
+        });
+        tree["provider"] = json!({
+            "_type": "PARTY_IDENTIFIED",
+            "name": "Example Device",
+            "external_ref": party("AGENT", id),
+        });
+        tree["workflow_id"] = json!({
+            "_type": "OBJECT_REF",
+            "namespace": "example",
+            "type": "WORKFLOW",
+            "id": {"_type": "GENERIC_ID", "scheme": "example", "value": "w-1"},
+        });
+    }
+    match tree {
+        Value::Object(members) => members.values_mut().for_each(with_surroundings),
+        Value::Array(entries) => entries.iter_mut().for_each(with_surroundings),
+        _ => {}
+    }
+}
+
+/// An entry about a foetus stays about the foetus, and where and by whom it was
+/// recorded stays, whatever field beside them changes.
+#[test]
+fn what_stands_around_the_fields_stays() -> Result<()> {
+    for path in corpus("ckm", ".opt")? {
+        let name = path.to_string_lossy().into_owned();
+        let wt = web_template(&path)?;
+        let example = example_composition(&wt, DetailLevel::Complete)?;
+        let mut stored = to_canonical_value(&composition(&example)?);
+        with_surroundings(&mut stored);
+        with_hidden_parts(&mut stored);
+        let stored = to_canonical_value(&composition(&stored)?);
+        hold(&name, &stored, &wt, Scope::OnePerType)?;
+    }
+    Ok(())
+}
+
+/// RM 1.2.0 common, "Incomplete Content": a draft may lack what the template
+/// asks, so its form takes a cleared required value, and the finished version
+/// does not.
+#[test]
+fn a_required_value_is_cleared_in_a_draft_alone() -> Result<()> {
+    let path = corpus("ckm", "/vital-signs.opt")?;
+    let wt = web_template(path.first().context("the template")?)?;
+    let example = composition(&example_composition(&wt, DetailLevel::Complete)?)?;
+    let open = || EditedComposition::open(&example, &wt, NOW, Locale::En);
+    let edited = open()?;
+    let field = fields(&edited)
+        .find(|field| field.mandatory && field.clearing.is_some())
+        .context("a required element")?;
+    let values = cleared(field, &untouched(&edited));
+    assert!(matches!(
+        edited.next(&values, &wt),
+        Err(Unsaved::Form(Unwritten::Value {
+            refusal: Refusal::Required,
+            ..
+        }))
+    ));
+    let draft = to_canonical_value(&open()?.with_draft(true).next(&values, &wt)?);
+    let (mut before, mut after) = (Vec::new(), Vec::new());
+    elements(&to_canonical_value(&example), &mut before);
+    elements(&draft, &mut after);
+    assert_eq!(after.len() + 1, before.len(), "the one element goes");
+    Ok(())
+}
+
 /// The composition of the corpus template `template`, with `change` made to
 /// its first element.
 fn with_first_element(template: &str, change: impl Fn(&mut Value)) -> Result<(Value, WebTemplate)> {

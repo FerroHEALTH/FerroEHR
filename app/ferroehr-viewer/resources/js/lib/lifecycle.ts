@@ -6,6 +6,9 @@ import type { LifecycleStates, Part } from '@/types/view';
 /** The code of a complete version (openEHR terminology, group "version lifecycle state"). */
 export const COMPLETE = '532';
 
+/** The code of a draft. */
+export const INCOMPLETE = '553';
+
 /** The state a new version of `version` starts with: the one it has, or empty where it cannot stay in it. */
 export function keptState({ lifecycle, nextStates }: LifecycleStates): string {
     return lifecycle !== null && nextStates.includes(lifecycle) ? lifecycle : '';
