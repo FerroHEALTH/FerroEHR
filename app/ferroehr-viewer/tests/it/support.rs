@@ -9,7 +9,7 @@ use std::error::Error;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
-use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, VITALS, Vital};
+use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, STEPS, VITALS, Vital};
 use app::config::{Config, SignInSection, Site};
 use app::launch::{LaunchApp, LaunchSection};
 use app::sign_in::sign_in;
@@ -448,6 +448,7 @@ impl Viewer {
             (MEDICATION, "record-medication.json"),
             (ALLERGIES, "record-allergies.json"),
             (RESULTS, "record-results.json"),
+            (STEPS, "record-steps.json"),
         ]
         .into_iter()
         .chain(VITALS.map(|(vital, aql)| (aql, vital_fixture(vital))))

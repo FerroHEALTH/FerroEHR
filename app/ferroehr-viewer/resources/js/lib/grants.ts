@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { useFormat } from '@ferrohealth/ui';
-
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
+import { useRecorded } from '@/lib/use-recorded';
 import type { Qualifier, Validity } from '@/types/view';
 
 /** A qualifier as the policy writes it: its code, `=`, and its text. */
@@ -15,11 +14,11 @@ export function written(qualifier: Qualifier): string {
 /** Words for a validity: both bounds, one open bound, or none at all. */
 export function useValidity(): (validity: Validity) => string {
     const t = useViewerMessages().grants;
-    const { date } = useFormat();
+    const { day: written } = useRecorded();
     return ({ lower, upper }) => {
-        if (lower && upper) return fill(t.range, { from: date(lower), until: date(upper) });
-        if (lower) return fill(t.from, { date: date(lower) });
-        if (upper) return fill(t.until, { date: date(upper) });
+        if (lower && upper) return fill(t.range, { from: written(lower), until: written(upper) });
+        if (lower) return fill(t.from, { date: written(lower) });
+        if (upper) return fill(t.until, { date: written(upper) });
         return t.always;
     };
 }

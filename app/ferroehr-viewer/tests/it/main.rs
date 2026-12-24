@@ -65,6 +65,8 @@ mod edited;
 #[cfg(test)]
 mod ehrs;
 #[cfg(test)]
+mod export;
+#[cfg(test)]
 mod give;
 #[cfg(test)]
 mod help;
@@ -126,3 +128,5 @@ mod template_upload;
 mod templates;
 #[cfg(test)]
 mod value_set;
+#[cfg(test)]
+mod your_access;

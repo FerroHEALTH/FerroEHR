@@ -23,7 +23,6 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
-    useFormat,
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
@@ -35,6 +34,7 @@ import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
+import { useRecorded } from '@/lib/use-recorded';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { Part, RecordHead } from '@/types/view';
@@ -78,7 +78,7 @@ function SetTag({
     onOpenChange,
 }: Readonly<{ ehrId: string; choices: TagChoice[]; open: boolean; onOpenChange: (open: boolean) => void }>) {
     const t = useViewerMessages().tags;
-    const { date } = useFormat();
+    const { day } = useRecorded();
     const first = choices.find((choice) => choice.on === 'composition') ?? choices[0];
     const form = useForm({ on: first?.on ?? 'composition', uid: first?.uid ?? '', key: '', value: '' });
     const errors: Partial<Record<string, string>> = form.errors;
@@ -87,7 +87,7 @@ function SetTag({
         label:
             choice.on === 'ehrStatus'
                 ? t.kinds.ehrStatus
-                : [choice.name ?? t.unnamed, choice.start ? date(choice.start) : null]
+                : [choice.name ?? t.unnamed, choice.start ? day(choice.start) : null]
                       .filter((part): part is string => part !== null)
                       .join(' · '),
     }));

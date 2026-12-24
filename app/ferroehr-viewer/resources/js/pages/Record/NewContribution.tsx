@@ -49,6 +49,7 @@ import {
     replacedVersion,
     type StagedChange,
 } from '@/lib/contribution';
+import { useRecorded } from '@/lib/use-recorded';
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { localMinute } from '@/lib/minute';
@@ -396,7 +397,8 @@ export default function NewContribution(props: Readonly<Props>) {
     const { ehrId, record, templates, compositions, settings, changeTypes, contributionTypes, now } = props;
     const { newContribution: t, newComposition, compositionEdit } = useViewerMessages();
     const locale = useLocale();
-    const { moment, number } = useFormat();
+    const { number } = useFormat();
+    const { written } = useRecorded();
     const nameOf = useChangeName();
     const next = useRef(0);
     const [staged, setStaged] = useState<StagedChange[]>([]);
@@ -469,7 +471,7 @@ export default function NewContribution(props: Readonly<Props>) {
                             : [
                                   {
                                       value: row.uid,
-                                      label: [row.name ?? row.template, row.start ? moment(row.start) : null]
+                                      label: [row.name ?? row.template, row.start ? written(row.start) : null]
                                           .filter((part) => part !== null)
                                           .join(', '),
                                   },

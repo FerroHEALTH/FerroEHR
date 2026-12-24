@@ -26,7 +26,6 @@ import {
     SheetHeader,
     SheetTitle,
     StatusBadge,
-    useFormat,
     type Tone,
 } from '@ferrohealth/ui';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
@@ -40,6 +39,7 @@ import { RefusalAlert } from '@/components/RefusalAlert';
 import { VersionsCard } from '@/components/VersionsCard';
 import { useViewerMessages } from '@/lang';
 import { readCareRoles } from '@/lib/care';
+import { useRecorded } from '@/lib/use-recorded';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import { partyHref } from '@/lib/party';
@@ -90,7 +90,7 @@ function ChangeForm({
     const messages = useViewerMessages();
     const t = messages.careRelationship;
     const care = messages.care;
-    const { date } = useFormat();
+    const { day: written } = useRecorded();
     const [role, setRole] = useState<CareRole | null>(storedRole(relationship));
     const form = useForm({
         version: relationship.uid ?? '',
@@ -107,7 +107,7 @@ function ChangeForm({
     };
     // A bound that is a year or a month is no day the field can hold, so the page says it stays.
     const kept = (stored: string | null, day: string | null) =>
-        stored !== null && day === null ? fill(t.kept, { value: date(stored) }) : undefined;
+        stored !== null && day === null ? fill(t.kept, { value: written(stored) }) : undefined;
     type Fields = typeof form.data;
     const change = (values: Partial<Fields>) => {
         form.setData((data) => ({ ...data, ...values }));
@@ -191,7 +191,7 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
     const messages = useViewerMessages();
     const t = messages.careRelationship;
     const care = messages.care;
-    const { date } = useFormat();
+    const { day: written } = useRecorded();
     const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
     const [asked, setAsked] = useState<'change' | 'end' | 'remove' | null>(null);
     const [processing, setProcessing] = useState(false);
@@ -212,7 +212,7 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
     };
     const version = { version: shown?.uid ?? '' };
     const carer = shown?.carer.state === 'read' ? shown.carer.value : t.thisCarer;
-    const day = (value: string | null) => (value === null ? care.open : date(value));
+    const day = (value: string | null) => (value === null ? care.open : written(value));
     // The header says the CDR refused and with which status; a refused period needs a way on too.
     const refusedPeriod = errors?.cdr?.endsWith(':422') ? t.endRefused : null;
     const failed = errors?.version ? t.stale : errors?.end ? t.notBegun : refusedPeriod;

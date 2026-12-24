@@ -1,0 +1,1 @@
+- **Access log** in the viewer: an administrator erases one entry on the ground of the law that orders it, signs a checkpoint of the log, and sees the newest checkpoint with its time.

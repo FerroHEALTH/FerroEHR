@@ -14,12 +14,14 @@ import {
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
 import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
-import { isActiveProblem, usePartialDate } from '@/lib/clinical';
+import { isActiveProblem } from '@/lib/clinical';
+import { useRecorded } from '@/lib/use-recorded';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import type { FrameProps } from '@/types/global';
 import type { Part, Problem, RecordHead } from '@/types/view';
@@ -38,28 +40,32 @@ type Props = { ehrId: string; record: RecordHead; problems: Part<Problem[]>; cut
 export default function RecordProblems({ ehrId, record, cut, problems, now }: Readonly<Props>) {
     const t = useViewerMessages().problems;
     const { number } = useFormat();
-    const partial = usePartialDate();
+    const { day } = useRecorded();
     const [shown, setShown] = useState<Shown>('active');
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
     const all = problems.state === 'read' ? problems.value : [];
     const active = all.filter(isActiveProblem);
-    const resolved = all.filter((problem) => !isActiveProblem(problem));
+    const resolved = all.filter((problem) => problem.about === null && !isActiveProblem(problem));
     const rows = { active, resolved, all }[shown];
     const columns: DataTableColumn<Problem>[] = [
         {
             id: 'name',
             header: t.problem,
-            cell: ({ row }) =>
-                row.original.composition ? (
-                    <Link
-                        href={compositionHref(ehrId, row.original.composition)}
-                        className="font-medium hover:underline"
-                    >
-                        {row.original.name ?? t.unnamed}
-                    </Link>
-                ) : (
-                    <span className="font-medium">{row.original.name ?? t.unnamed}</span>
-                ),
+            cell: ({ row }) => (
+                <span className="flex flex-col items-start gap-1">
+                    {row.original.composition ? (
+                        <Link
+                            href={compositionHref(ehrId, row.original.composition)}
+                            className="font-medium hover:underline"
+                        >
+                            {row.original.name ?? t.unnamed}
+                        </Link>
+                    ) : (
+                        <span className="font-medium">{row.original.name ?? t.unnamed}</span>
+                    )}
+                    <AboutNote about={row.original.about} />
+                </span>
+            ),
         },
         {
             id: 'code',
@@ -76,7 +82,7 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
             id: 'onset',
             header: t.onset,
             meta: { oneLine: true, phone: 'under' },
-            cell: ({ row }) => (row.original.onset ? partial(row.original.onset) : ''),
+            cell: ({ row }) => (row.original.onset ? day(row.original.onset) : ''),
         },
         {
             id: 'severity',
@@ -90,7 +96,7 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
             header: t.status,
             meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) =>
-                isActiveProblem(row.original) ? (
+                row.original.resolved === null ? (
                     <StatusBadge tone="info">{t.active}</StatusBadge>
                 ) : (
                     <StatusBadge tone="neutral">{t.resolved}</StatusBadge>
