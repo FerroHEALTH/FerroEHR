@@ -24,12 +24,12 @@ use crate::ids::VoId;
 use crate::party_binding::grants::caller::is_care;
 use crate::party_binding::provisioned;
 use crate::service::FerroEhrService;
+use crate::service::demographic::held::Held;
 use crate::service::demographic::mapped_write::clear_mapped_value;
 use crate::service::demographic::provision::ProvisionedUser;
 use crate::service::demographic::template::TemplateFit;
 use crate::service::demographic::types::PartyKind;
 use crate::service::demographic::user_lifecycle::{Transition, transition};
-use crate::service::demographic::validate::Container;
 use crate::storage::error::StorageError;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
@@ -103,7 +103,8 @@ impl FerroEhrService {
     /// [`ServiceError::VersionConflict`] when the current version is not the
     /// one `update` names; the `422` of an attribute change
     /// to an inactive or abandoned User that does not reactivate it, and of a
-    /// body that does not fit its template even incomplete; the commit
+    /// body that `update` makes wrong under its template even incomplete, while
+    /// what the stored version has wrong already passes; the commit
     /// refusals, a protected identifier dropped or a key changed among them;
     /// a storage failure; [`UserWriteError::Limited`] for a deactivation past
     /// `limit`.
@@ -132,8 +133,9 @@ impl FerroEhrService {
             clear_mapped_value(&mut body, path, identifier);
         }
         let changed = body != user.body;
+        let held = Held::new(&user.body, &user.row.lifecycle_state);
         let fits = matches!(
-            self.party_template_fit(&body, &template).await?,
+            self.party_change_fit(&body, &template, held).await?,
             TemplateFit::Complete
         );
         let outcome = transition(&user.row.lifecycle_state, update.active, changed, fits).map_err(
@@ -159,13 +161,8 @@ impl FerroEhrService {
             // item is one that lost relevance while incomplete, so its content is.
             let incomplete = matches!(*lifecycle, state::INCOMPLETE | state::ABANDONED);
             let typed = decoded(Kind::Person, body.clone(), incomplete)?;
-            self.demographic_body_check(
-                Kind::Person,
-                &typed,
-                incomplete,
-                Some(Container::Existing(id)),
-            )
-            .await?;
+            self.demographic_change_check(Kind::Person, (id, &typed), held, incomplete)
+                .await?;
             let tree = self.head_tree(id).await?;
             let envelope = WriteEnvelope {
                 lifecycle_state: Some((*lifecycle).to_owned()),

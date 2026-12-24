@@ -38,6 +38,7 @@ use crate::service::demographic::validate::Container;
 use crate::system_log::event::{
     AccessDomain, AuditEvent, EventActionCode, EventOutcome, ObjectClass,
 };
+use crate::versioning::Kind;
 use crate::versioning::audit::{AuditInput, change_type, dv_text};
 use crate::versioning::body::decoded;
 use crate::versioning::change::{Change, WriteEnvelope};
@@ -199,6 +200,7 @@ impl FerroEhrService {
             .read_party(PartyKind::Person, person, Some(current.tree), None)
             .await?
             .body;
+        let held = body.clone();
         let role_id = self.allocate_party_id();
         let role_vo = role_id.id();
         let role = self
@@ -214,34 +216,22 @@ impl FerroEhrService {
                 }
             }
         }
-        let role = decoded(
-            support::kind_of(PartyKind::Role),
-            role,
+        let role = decoded(Kind::Role, role, role_state == state::INCOMPLETE)?;
+        let body = decoded(Kind::Person, body, lifecycle == state::INCOMPLETE)?;
+        self.demographic_body_check(
+            Kind::Role,
+            &role,
             role_state == state::INCOMPLETE,
-        )?;
-        let body = decoded(
-            support::kind_of(PartyKind::Person),
-            body,
+            Some(Container::New(role_vo)),
+        )
+        .await?;
+        self.demographic_change_check(
+            Kind::Person,
+            (person, &body),
+            Held::new(&held, &lifecycle),
             lifecycle == state::INCOMPLETE,
-        )?;
-        for (kind, data, incomplete, container) in [
-            (
-                PartyKind::Role,
-                &role,
-                role_state == state::INCOMPLETE,
-                Container::New(role_vo),
-            ),
-            (
-                PartyKind::Person,
-                &body,
-                lifecycle == state::INCOMPLETE,
-                Container::Existing(person),
-            ),
-        ] {
-            let kind = support::kind_of(kind);
-            self.demographic_body_check(kind, data, incomplete, Some(container))
-                .await?;
-        }
+        )
+        .await?;
         let role_change = Change::create_allocated(
             role_id,
             support::kind_of(PartyKind::Role),

@@ -493,6 +493,126 @@ fn active(active: bool) -> UserUpdate {
     }
 }
 
+/// Stores the User `id` with `fault` in it through a server that checks no
+/// template, as content stored before a rule came is.
+async fn store_a_fault(
+    db: &testkit::TestDb,
+    svc: &FerroEhrService,
+    id: VoId,
+    fault: fn(&mut Value),
+) {
+    use ferroehr::service::demographic::types::PartyKind;
+    use ferroehr::service::version_update::WriteRequest;
+    let user = svc
+        .provisioned_user(LOGIN, id)
+        .await
+        .expect("the store answers")
+        .expect("the User");
+    let mut body = user.body;
+    fault(&mut body);
+    let unchecked =
+        FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()));
+    let mut write = WriteRequest::new(crate::typed_body::typed(&body));
+    write.lifecycle_state = Some(user.row.lifecycle_state);
+    write.preceding = Some(user.version_uid.parse().expect("an OBJECT_VERSION_ID"));
+    as_client(Box::pin(unchecked.party_update(
+        PartyKind::Person,
+        id,
+        crate::fixtures::if_match(&user.version_uid),
+        write,
+    )))
+    .await
+    .expect("a server without the template stores it");
+}
+
+/// Adds an identifier element that holds a text, which the template refuses.
+fn text_for_an_identifier(body: &mut Value) {
+    let identifiers = body
+        .pointer_mut("/details/items")
+        .and_then(Value::as_array_mut)
+        .expect("the identifiers");
+    let mut wrong = identifiers.first().expect("an identifier").clone();
+    wrong["value"] = json!({ "_type": "DV_TEXT", "value": "no identifier" });
+    identifiers.push(wrong);
+}
+
+/// A stored fault never keeps a User active: content the template refuses since
+/// passes in a write that leaves it as it was, while a value the request itself
+/// gets wrong is refused.
+#[tokio::test]
+async fn a_stored_fault_never_blocks_a_deactivation() {
+    let (db, svc) = service().await;
+    let new = user(
+        LOGIN,
+        "5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e",
+        "ada@example.org",
+        "ext-held",
+        "Ada Roe",
+    );
+    let id = provision(&svc, LOGIN, new)
+        .await
+        .expect("created")
+        .row
+        .party;
+    store_a_fault(&db, &svc, id, text_for_an_identifier).await;
+
+    let wrong = UserUpdate {
+        set: vec![(
+            EMAIL_PATH.to_owned(),
+            json!({ "_type": "DV_COUNT", "magnitude": 1 }),
+        )],
+        ..UserUpdate::default()
+    };
+    let refused = update(&svc, id, wrong, BOUND).await;
+    assert!(
+        matches!(
+            refused,
+            Err(UserWriteError::Service(
+                ServiceError::ValidationFailed(_) | ServiceError::Unprocessable { .. }
+            ))
+        ),
+        "a request answers for what it brings: {refused:?}"
+    );
+
+    for (state, lifecycle) in [(false, "800"), (true, "532"), (false, "800")] {
+        let written = update(&svc, id, active(state), BOUND)
+            .await
+            .unwrap_or_else(|error| panic!("active = {state}: {error:?}"))
+            .expect("found");
+        assert_eq!(written.row.lifecycle_state, lifecycle, "active = {state}");
+    }
+}
+
+/// An incomplete User with a stored fault is read and abandoned too: what is
+/// wrong in it is none of the values it lacks.
+#[tokio::test]
+async fn a_stored_fault_never_blocks_an_incomplete_user() {
+    let (db, svc) = service().await;
+    let mut new = user(
+        LOGIN,
+        "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "bo@example.org",
+        "ext-held-2",
+        "Bo Roe",
+    );
+    new.values.retain(|(path, _)| path != NAME_PATH);
+    let created = provision(&svc, LOGIN, new).await.expect("created");
+    let id = created.row.party;
+    assert_eq!(created.row.lifecycle_state, "553");
+    store_a_fault(&db, &svc, id, text_for_an_identifier).await;
+    let read = svc
+        .provisioned_user(LOGIN, id)
+        .await
+        .expect("answers")
+        .expect("found");
+    assert_eq!(read.missing, created.missing);
+    let abandoned = update(&svc, id, active(false), BOUND)
+        .await
+        .expect("abandoned")
+        .expect("found");
+    assert_eq!(abandoned.row.lifecycle_state, "801");
+}
+
 /// RM common master06 §Version Lifecycle: an abandoned User completed in one
 /// request is retrieved to `incomplete` and completed, two commits.
 #[tokio::test]
