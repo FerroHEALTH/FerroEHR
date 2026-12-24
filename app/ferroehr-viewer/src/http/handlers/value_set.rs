@@ -13,6 +13,7 @@ use laravel::prelude::*;
 use serde::Deserialize;
 
 use crate::cdr::Cdr;
+use crate::cdr::terminology::SERVER;
 use crate::views::part::Part;
 use crate::views::patients::Window;
 use crate::views::user::Signed;
@@ -25,7 +26,7 @@ pub fn routes(route: &mut Router) {
 
 /// The terminology a value set is read from when the address names none, the
 /// one every CDR answers for.
-const OPENEHR: &str = "openehr";
+pub(crate) const OPENEHR: &str = "openehr";
 
 /// What a `GET` asks of the value set.
 #[derive(Debug, Default, Deserialize)]
@@ -42,7 +43,7 @@ pub struct ValueSetQuery {
 }
 
 /// `asked` without the blanks around it, `None` when nothing is left.
-fn filled(asked: Option<String>) -> Option<String> {
+pub(crate) fn filled(asked: Option<String>) -> Option<String> {
     asked
         .map(|text| text.trim().to_owned())
         .filter(|text| !text.is_empty())
@@ -56,7 +57,15 @@ pub async fn show(
     Query(query): Query<ValueSetQuery>,
 ) -> Page {
     let window = Window::new(query.page, query.size);
-    let terminology = filled(query.terminology).unwrap_or_else(|| String::from(OPENEHR));
+    // NOTE: FHIR R4B valueset.html `url`: a value set of a terminology server is named by a URL,
+    // and the openEHR terminology's own sets by a name.
+    let terminology = filled(query.terminology).unwrap_or_else(|| {
+        String::from(if value_set_id.contains("://") {
+            SERVER
+        } else {
+            OPENEHR
+        })
+    });
     let (codes, check) = futures::future::join(
         cdr.value_set(&credential, &terminology, &value_set_id),
         async {
