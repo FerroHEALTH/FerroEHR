@@ -26,7 +26,9 @@ use serde::Serialize;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
 use url::Url;
-use wiremock::matchers::{body_partial_json, header, method, path, path_regex};
+use wiremock::matchers::{
+    body_partial_json, body_string_contains, header, method, path, path_regex,
+};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::provider::Provider;
@@ -453,6 +455,20 @@ impl Viewer {
         Mock::given(method("GET"))
             .and(path(at))
             .respond_with(ResponseTemplate::new(200).set_body_raw(version, "application/json"))
+            .mount(&self.cdr)
+            .await;
+    }
+
+    /// Mounts the answer to the query for the state of the version `uid`, which
+    /// is in `state` (QUERY AQL 1.1).
+    pub(crate) async fn serve_queried_state(&self, uid: &str, state: VersionLifecycleState) {
+        let set = format!(r#"{{"q":"","rows":[["{uid}","{}"]]}}"#, state.code());
+        Mock::given(method("POST"))
+            .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+            .and(body_string_contains("v/lifecycle_state"))
+            .and(body_string_contains(uid))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(set, "application/json"))
+            .with_priority(1)
             .mount(&self.cdr)
             .await;
     }

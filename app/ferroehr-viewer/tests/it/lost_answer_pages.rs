@@ -20,7 +20,7 @@ use openehr_its::json::from_canonical_value;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_term::codes::VersionLifecycleState;
 use serde_json::{Value, json};
-use wiremock::matchers::{body_string_contains, method, path};
+use wiremock::matchers::{method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::lost_answer::{USER, document, lose_the_answer, serve, succession};
@@ -241,20 +241,6 @@ enum Answered {
     Refused,
 }
 
-/// Mounts the state of the version `uid` of the directory (QUERY AQL 1.1).
-async fn serve_directory_state(viewer: &Viewer, uid: &str) {
-    Mock::given(method("POST"))
-        .and(path(format!("{API}/query/aql")))
-        .and(body_string_contains("v/lifecycle_state"))
-        .and(body_string_contains(uid))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({"q": "", "rows": [[uid, "532"]]})),
-        )
-        .with_priority(1)
-        .mount(&viewer.cdr)
-        .await;
-}
-
 /// The answer to `save` over a CDR whose latest version is `held`, which the
 /// user committed right after the one the page shows with the audit `audit`,
 /// and the content the write sent.
@@ -282,7 +268,9 @@ async fn over(
             .serve_version(&at, VersionLifecycleState::Complete, content)
             .await;
         serve(&viewer, &format!("{}/{uid}", save.at), content).await;
-        serve_directory_state(&viewer, uid).await;
+        viewer
+            .serve_queried_state(uid, VersionLifecycleState::Complete)
+            .await;
     }
     let login = (viewer.provider.uri(), USER);
     let history = succession(save.replaces(), &next, audit, (&login.0, login.1));

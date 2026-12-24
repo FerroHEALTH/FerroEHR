@@ -161,6 +161,11 @@ pub const DIRECTORY_VERSION_STATE: &str = "SELECT v/uid/value, v/lifecycle_state
      FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS FOLDER f \
      WHERE e/ehr_id/value = $ehr_id AND v/uid/value = $version LIMIT 1";
 
+/// The state of the version `$version` of a record's `EHR_ACCESS`.
+pub const ACCESS_VERSION_STATE: &str = "SELECT v/uid/value, v/lifecycle_state/defining_code/code_string \
+     FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a \
+     WHERE e/ehr_id/value = $ehr_id AND v/uid/value = $version LIMIT 1";
+
 impl Cdr {
     /// Reads what the version at `path` below `base` holds.
     ///
@@ -252,23 +257,32 @@ impl Cdr {
     }
 
     /// Reads the version `uid` of the `EHR_ACCESS` of the EHR `ehr_id`
-    /// (`GET {extensions}ehr/{ehr_id}/versioned_ehr_access/version/{uid}`).
+    /// (`GET {extensions}ehr/{ehr_id}/ehr_access/{uid}`), and its state with
+    /// [`ACCESS_VERSION_STATE`].
+    ///
+    /// The CDR withholds the version envelope of settings that carry the
+    /// controller's exclusions from every other reader, so the content is
+    /// read without it.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
-    /// of the call.
+    /// of the calls.
     pub async fn ehr_access_version(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
         uid: &VersionUid,
     ) -> Result<Stored<EhrAccess>, CdrError> {
-        let path = format!(
-            "/ehr/{ehr_id}/versioned_ehr_access/version/{}",
-            path_segment(uid)
-        );
-        self.stored_version(credential, &self.extensions, path)
-            .await
+        let path = format!("/ehr/{ehr_id}/ehr_access/{}", path_segment(uid));
+        let request = Request::new(Method::GET, path);
+        let (access, state) = futures::try_join!(
+            self.answer(&self.extensions, request, credential, StatusCode::OK),
+            self.queried_state(credential, ehr_id, ACCESS_VERSION_STATE, uid),
+        )?;
+        Ok(Stored {
+            content: Some(decode(&access)?),
+            state,
+        })
     }
 
     /// Reads the version id and the state of the current version of the
@@ -284,7 +298,7 @@ impl Cdr {
         credential: &Credential,
         ehr_id: Uuid,
     ) -> Result<Option<(String, VersionLifecycleState)>, CdrError> {
-        self.directory_row(credential, ehr_id, DIRECTORY_STATE, &BTreeMap::new())
+        self.state_row(credential, ehr_id, DIRECTORY_STATE, &BTreeMap::new())
             .await
     }
 
@@ -300,17 +314,28 @@ impl Cdr {
         ehr_id: Uuid,
         uid: &VersionUid,
     ) -> Result<Option<VersionLifecycleState>, CdrError> {
+        self.queried_state(credential, ehr_id, DIRECTORY_VERSION_STATE, uid)
+            .await
+    }
+
+    /// The state `aql` answers for its `$version`, the version `uid`, `None`
+    /// for no such version.
+    async fn queried_state(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        aql: &str,
+        uid: &VersionUid,
+    ) -> Result<Option<VersionLifecycleState>, CdrError> {
         let uid = uid.to_string();
         let parameters = BTreeMap::from([("version", uid.clone())]);
-        let row = self
-            .directory_row(credential, ehr_id, DIRECTORY_VERSION_STATE, &parameters)
-            .await?;
+        let row = self.state_row(credential, ehr_id, aql, &parameters).await?;
         Ok(row.filter(|(held, _)| *held == uid).map(|(_, state)| state))
     }
 
     /// The version id and the state in the one row `aql` answers, `None` for
     /// no row.
-    async fn directory_row(
+    async fn state_row(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
@@ -343,13 +368,17 @@ mod tests {
     use openehr_query::parser::parse_str;
 
     use super::{
-        DIRECTORY_STATE, DIRECTORY_VERSION_STATE, Enveloped, chosen_or_kept, states_after,
-        version_header,
+        ACCESS_VERSION_STATE, DIRECTORY_STATE, DIRECTORY_VERSION_STATE, Enveloped, chosen_or_kept,
+        states_after, version_header,
     };
 
     #[test]
-    fn every_directory_query_parses() {
-        for aql in [DIRECTORY_STATE, DIRECTORY_VERSION_STATE] {
+    fn every_state_query_parses() {
+        for aql in [
+            DIRECTORY_STATE,
+            DIRECTORY_VERSION_STATE,
+            ACCESS_VERSION_STATE,
+        ] {
             assert!(parse_str(aql).is_ok(), "{aql}");
         }
     }

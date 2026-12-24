@@ -40,10 +40,13 @@ async fn serve_access(viewer: &Viewer) {
 /// [`serve_access`] with a version that holds `access`.
 async fn serve_access_of(viewer: &Viewer, access: &EhrAccess) {
     viewer.serve_record().await.expect("the record's reads");
-    let version =
-        format!("/ferroehr/rest/extensions/v1/ehr/{EHR}/versioned_ehr_access/version/{VERSION}");
+    Mock::given(method("GET"))
+        .and(path(format!("{}/{VERSION}", access_path())))
+        .respond_with(ResponseTemplate::new(200).set_body_json(access))
+        .mount(&viewer.cdr)
+        .await;
     viewer
-        .serve_version(&version, VersionLifecycleState::Complete, access)
+        .serve_queried_state(VERSION, VersionLifecycleState::Complete)
         .await;
     Mock::given(method("GET"))
         .and(path(format!(
