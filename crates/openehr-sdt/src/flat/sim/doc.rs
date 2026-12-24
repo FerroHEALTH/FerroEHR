@@ -267,7 +267,7 @@ impl<'de> serde::de::Visitor<'de> for TreeSeed<'_> {
     }
 
     fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-        let mut entries = Vec::new();
+        let mut entries: Vec<Entry<'de>> = Vec::new();
         while let Some(Key(key)) = map.next_key()? {
             let value = if key == RAW {
                 self.raw.set(true);
@@ -275,27 +275,41 @@ impl<'de> serde::de::Visitor<'de> for TreeSeed<'_> {
             } else {
                 map.next_value_seed(self)?
             };
-            entries.push((key, value));
+            let held = if entries.len() < FEW {
+                entries.iter_mut().find(|(seen, _)| *seen == key)
+            } else {
+                None
+            };
+            match held {
+                Some((_, held)) => *held = value,
+                None => entries.push((key, value)),
+            }
         }
         Ok(Tree::Object(as_a_map(entries)))
     }
 }
 
+/// The properties up to which an object's keys are compared one by one, with
+/// no map built for it. No specification governs this: our own design.
+const FEW: usize = 32;
+
 /// `entries` as a [`Map`] built from them holds them: a repeated key keeps its
-/// first place and its last value, in the [`Map`]'s key order.
+/// first place and its last value, in the [`Map`]'s key order. The first
+/// [`FEW`] of them repeat no key.
 fn as_a_map(mut entries: Vec<Entry<'_>>) -> Vec<Entry<'_>> {
-    if !map_sorts() {
+    if map_sorts() {
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        entries.dedup_by(|later, kept| {
+            let repeated = later.0 == kept.0;
+            if repeated {
+                std::mem::swap(later, kept);
+            }
+            repeated
+        });
+    } else if entries.len() > FEW {
         let map: indexmap::IndexMap<_, _> = entries.into_iter().collect();
-        return map.into_iter().collect();
+        entries = map.into_iter().collect();
     }
-    entries.sort_by(|a, b| a.0.cmp(&b.0));
-    entries.dedup_by(|later, kept| {
-        let repeated = later.0 == kept.0;
-        if repeated {
-            std::mem::swap(later, kept);
-        }
-        repeated
-    });
     entries
 }
 

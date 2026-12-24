@@ -498,3 +498,14 @@ fn the_corner_cases_parse_alike() {
         agree(text.as_bytes(), label);
     }
 }
+
+/// An object of many properties, one of its first keys repeated among the
+/// last and one of the last repeated beside it.
+#[test]
+fn a_large_object_with_repeated_keys_parses_alike() {
+    let mut properties: Vec<String> = (0..80).rev().map(|n| format!(r#""k{n}": [{n}]"#)).collect();
+    properties.push(r#""k79": ["the first again"]"#.to_owned());
+    properties.push(r#""k1": ["a late one again"]"#.to_owned());
+    let text = format!(r#"{{"a": {{{}}}}}"#, properties.join(", "));
+    agree(text.as_bytes(), "a large object");
+}
