@@ -284,7 +284,7 @@ async fn a_patient_without_an_answer_is_named_and_a_retry_reads_everybody_again(
             .fetch_one(&fed.db.pool())
             .await
             .expect("the message reads");
-    assert_eq!(named, [fed.a.pix.clone()]);
+    assert_eq!(named, std::slice::from_ref(&fed.a.pix));
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-A").await, [fed.a.ehr]);
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-B").await, [fed.b.ehr]);
 
