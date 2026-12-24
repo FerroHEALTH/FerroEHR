@@ -47,6 +47,7 @@ function auditBundle(search: URLSearchParams) {
     ).map(([minutes, who, operation, act, outcome, subject], index) => ({
         resource: {
             resourceType: 'AuditEvent',
+            id: `access-log-${4711 - index}`,
             type: { system: 'http://terminology.hl7.org/CodeSystem/audit-event-type', code: 'rest' },
             subtype: [{ system: 'urn:openehr:its-rest:operation', code: operation }],
             action: act,

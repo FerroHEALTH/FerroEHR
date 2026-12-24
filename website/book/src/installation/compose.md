@@ -347,6 +347,10 @@ docker compose -f docker-compose.yml -f docker-compose.ferrosmart.yml \
   in the discovery document.
   The viewer signs its users in there, as the OpenID client
   `ferroehr-viewer` with `private_key_jwt`.
+  It provisions the demo user `clinician` of either provider in FerroEHR, and
+  gives that user every scope the viewer's pages need, the product scope
+  included, as the quickstart user has. In a deployment only the
+  administrators' role carries the product scope.
   FerroSMART's configuration is `docker/ferrosmart/ferrosmart.toml`
   (`FERROSMART_CONFIG_FILE` names another), its picker looks EHRs up under
   `FERROSMART_SUBJECT_NAMESPACE` (the FerroPIX domain `urn:oid:2.999.7.1` by

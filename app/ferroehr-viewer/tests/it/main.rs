@@ -14,6 +14,10 @@ mod access;
 #[cfg(test)]
 mod access_log;
 #[cfg(test)]
+mod access_policy;
+#[cfg(test)]
+mod access_policy_edit;
+#[cfg(test)]
 mod access_review;
 #[cfg(test)]
 mod access_settings;
@@ -29,6 +33,8 @@ mod archetype_upload;
 mod archetypes;
 #[cfg(test)]
 mod audit;
+#[cfg(test)]
+mod audit_record;
 #[cfg(test)]
 mod build;
 #[cfg(test)]
@@ -56,6 +62,8 @@ mod directory;
 mod edited;
 #[cfg(test)]
 mod ehrs;
+#[cfg(test)]
+mod export;
 #[cfg(test)]
 mod give;
 #[cfg(test)]
@@ -114,3 +122,5 @@ mod template_upload;
 mod templates;
 #[cfg(test)]
 mod value_set;
+#[cfg(test)]
+mod your_access;

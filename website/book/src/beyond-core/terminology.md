@@ -33,8 +33,12 @@ serves:
 | `GET` | `/terminology` | list terminologies |
 | `GET` | `/terminology/{terminology_id}` | describe one terminology |
 | `GET` | `/terminology/{terminology_id}/term/{code}?attribute=&at_date=` | look up a term |
+| `GET` | `/terminology/{terminology_id}/concept?filter=&offset=&fetch=` | search the concepts by text |
+| `GET` | `/terminology/{terminology_id}/concept/{code}` | a concept with its other names, parents and children |
 | `GET` | `/terminology/{terminology_id}/subsumes?ref_code=&candidate=` | subsumption test |
+| `GET` | `/terminology/{terminology_id}/value_set?title=&fetch=&cursor=` | list the value sets |
 | `GET` | `/terminology/{terminology_id}/value_set/{value_set_id}` | get a value set |
+| `GET` | `/terminology/{terminology_id}/value_set/{value_set_id}/count` | count its codes |
 | `GET` | `/terminology/{terminology_id}/value_set/{value_set_id}/validate?candidate_code=&at_date=` | test membership |
 
 All paths are relative to the extensions root, `/ferroehr/rest/extensions/v1`,
@@ -44,6 +48,18 @@ is a `400`. Each member of a value set the terminology server
 expands names its code system in `code_system`: by the identifier openEHR content
 uses for the HL7 code systems of the access policy, such as
 `HL7_ParticipationType`, and by the URL the server gives for any other.
+A member the server marks abstract, a grouper no user selects, carries
+`"attributes": {"abstract": "true"}`; AQL `TERMINOLOGY('expand', ...)` still
+matches it.
+
+The search, a concept's hierarchy and the value set list each make one call to
+the terminology server: `ValueSet/$expand` with `filter`, `CodeSystem/$lookup`
+with the `parent` and `child` properties, and a `ValueSet` search by `title`.
+The CDR keeps no index of its own, so what matches is the server's decision.
+The openEHR terminology is answered in process and has no hierarchy. The value
+set list belongs to the server and to no single code system, so any
+terminology id the bundle does not know lists all of it. A page of it names
+the next one with `cursor`: send it back as it is.
 
 ## The terminology server
 
@@ -215,7 +231,9 @@ What the sandbox shows, and how it is arranged:
   conformance instrument names it as an option, and the party statement
   selects the arm that accepts.
 - **The content is the shaped seed**: two code systems and two value sets under
-  the reserved `example.test` domain, with no licensed terminology in them.
+  the reserved `example.test` domain, with no licensed terminology in them. Beside
+  it lies HL7's value set of the care roles, `v3-ParticipationType`, from the
+  `hl7.terminology.r4` package 7.5.0 (CC0 1.0).
 
 ### SNOMED CT on a public sandbox
 
@@ -279,8 +297,8 @@ The quickest local terminology server is the quickstart's
 [terminology overlay](../installation/compose-overlays.md#the-terminology-overlay-ferroterm):
 FerroTERM beside the CDR, the shaped seed served, the CDR wired, one command
 and no checkout. The conformance lane runs the same server from a checkout of
-the repository, with the shaped seed mounted read-only out of
-`docker/terminology/seed/`:
+the repository, with the shaped seed and HL7's care roles mounted read-only out
+of `docker/terminology/`:
 
 ```bash
 docker compose -p ferroehr-cnf --project-directory . --profile terminology \

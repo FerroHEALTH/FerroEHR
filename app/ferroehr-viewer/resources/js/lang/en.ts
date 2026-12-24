@@ -5,6 +5,20 @@ import { compose, type PageFile } from './compose';
 
 /** The words of the shell and the shared components in English; the library brings its own. */
 const shell = {
+    /** A recorded date or time (`lib/recorded.ts`). */
+    recordedTime: {
+        hour: '{date}, {hour} h',
+        hourAlone: '{hour} h',
+        unreadable: '{text} (not a readable date)',
+    },
+    /** The period a chart over time draws (`lib/chart-period.ts`). */
+    chartPeriod: {
+        names: { 7: '7 days', 30: '30 days', 90: '90 days', 365: '1 year', all: 'All' },
+        older: {
+            one: '{count} older value is not in this period; the table has it.',
+            other: '{count} older values are not in this period; the table has them.',
+        },
+    },
     product: 'FerroEHR Viewer',
     provider: 'FerroSMART',
     signInHint: 'The clinical data repository of your organisation. Access is logged.',

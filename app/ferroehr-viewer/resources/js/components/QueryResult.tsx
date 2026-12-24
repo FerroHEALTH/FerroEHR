@@ -13,41 +13,38 @@ import {
     TableHead,
     TableHeader,
     TableRow,
-    dateWriter,
     useFormat,
     useLocale,
-    utcDay,
 } from '@ferrohealth/ui';
-import { usePage } from '@inertiajs/react';
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { ExportResult } from '@/components/ExportResult';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
+import type { Exported } from '@/lib/export';
 import { counted, fill } from '@/lib/format';
+import { useChartPeriod } from '@/lib/use-chart-period';
+import { useRecorded } from '@/lib/use-recorded';
+import { magnitudeWriter } from '@/lib/magnitude';
 import { chartOf } from '@/lib/result';
 import type { NamedPatient, Part, StoredRan } from '@/types/view';
 
 /** A cell of a result row: a patient by name, text as written, a number in the locale, else JSON. */
 function Cell({ value, patients }: Readonly<{ value: unknown; patients: readonly NamedPatient[] }>) {
-    const { number } = useFormat();
+    const { day } = useRecorded();
     const locale = useLocale();
-    const { preferences } = usePage().props;
     const t = useViewerMessages().query;
     if (value === null || value === undefined) return <span className="text-muted-foreground">-</span>;
-    if (typeof value === 'number') return <span className="tabular-nums">{number(value)}</span>;
+    if (typeof value === 'number') return <span className="tabular-nums">{magnitudeWriter(locale)(value, null)}</span>;
     if (typeof value === 'string') {
         const patient = patients.find((candidate) => candidate.ehrId === value);
         if (!patient) return <>{value}</>;
-        // A date of birth is a calendar day, so it is written in no time zone of its own.
-        const day = dateWriter(locale, 'UTC', preferences.dateFormat);
         return (
             <span className="flex flex-col">
                 <span className="font-medium">{patient.name ?? t.noCard}</span>
                 <span className="text-muted-foreground text-xs">
-                    {[patient.birthDate ? day.date(utcDay(patient.birthDate)) : null, patient.sex]
-                        .filter(Boolean)
-                        .join(' · ')}
+                    {[patient.birthDate ? day(patient.birthDate) : null, patient.sex].filter(Boolean).join(' · ')}
                 </span>
                 <code className="text-muted-foreground font-mono text-xs" title={value}>
                     {value.slice(0, 8)}…
@@ -71,6 +68,7 @@ export function QueryResult({
     notRun,
     note,
     busy,
+    exported,
     onPage,
 }: Readonly<{
     run: Part<StoredRan> | null;
@@ -79,15 +77,19 @@ export function QueryResult({
     /** A line the heading adds, such as that the query carries its own window. */
     note?: string;
     busy: boolean;
+    /** What the rows on screen are of, for the export of all of them. */
+    exported: Exported | null;
     onPage: (page: number) => void;
 }>) {
     const t = useViewerMessages().query;
     const locale = useLocale();
     const { number } = useFormat();
+    const { day, dayMonth, written } = useRecorded();
     const [view, setView] = useState('table');
     const ran = run?.state === 'read' ? run.value : null;
     const named = patients?.state === 'read' ? patients.value : [];
     const chart = ran ? chartOf(ran) : null;
+    const period = useChartPeriod(chart?.points ?? [], chart?.x ?? '');
     let body: ReactNode;
     if (run === null) body = <p className="text-muted-foreground text-sm">{notRun}</p>;
     else if (run.state === 'failed') body = <FailureNote failure={run.failure} />;
@@ -96,11 +98,22 @@ export function QueryResult({
         body = (
             <ChartCard
                 title={t.results}
-                data={chart.points}
+                kind="line"
+                data={period.points}
                 xKey={chart.x}
                 series={chart.series.map((key) => ({ key, label: key }))}
-                summary={fill(t.chartSummary, { rows: number(chart.points.length), x: chart.x })}
-                formatX={(value) => new Date(value).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}
+                summary={[
+                    fill(t.chartSummary, { rows: number(period.points.length), x: chart.x }),
+                    period.older,
+                    chart.unplaced > 0 ? counted(locale, chart.unplaced, t.chartUnplaced, number(chart.unplaced)) : '',
+                ]
+                    .filter(Boolean)
+                    .join(' ')}
+                timeAxis={{
+                    tick: (at) => (period.overYears ? day : dayMonth)(chart.recorded.get(at) ?? at),
+                    point: (at) => written(chart.recorded.get(at) ?? at),
+                }}
+                {...period.choice}
             />
         );
     else
@@ -169,6 +182,7 @@ export function QueryResult({
                 ) : null}
             </div>
             {ran ? <code className="text-muted-foreground font-mono text-xs">{ran.request}</code> : null}
+            {ran && ran.rows.length > 0 && exported ? <ExportResult exported={exported} /> : null}
             {patients?.state === 'failed' ? <FailureNote failure={patients.failure} /> : null}
             {body}
             {ran && (ran.page > 0 || ran.more) ? (

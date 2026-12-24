@@ -12,10 +12,13 @@ test('the summary of a record', async ({ page }) => {
     await expect(page.getByText('Community-acquired pneumonia')).toBeVisible();
     await expect(page.getByText('Amoxicillin 500 mg')).toBeVisible();
     await expect(page.getByText('3 active, 5 resolved')).toBeVisible();
-    await expect(page.getByText('4 active', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^5 active/)).toBeVisible();
     await expect(page.getByText('NEWS2 score 5', { exact: false })).toBeVisible();
     await expect(page.getByText('38.6', { exact: true })).toBeVisible();
     await expect(page.getByText('Your view is logged')).toBeVisible();
+    await expect(page.getByText('About foetus (Foetus 1), not the patient')).toBeVisible();
+    await expect(page.getByText('Naproxen 250 mg')).toBeHidden();
+    await expect(page.getByText('Ibuprofen 400 mg')).toBeVisible();
     await capture(page, 'record-summary');
 });
 
@@ -36,6 +39,10 @@ test('the medication of a record', async ({ page }) => {
     await page.getByRole('link', { name: 'Medication', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Enoxaparin 40 mg' })).toBeVisible();
     await expect(page.getByText('Stopped', { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('Cancelled', { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(
+        page.getByText('1 step in this record ended or halted an order and does not say which.'),
+    ).toBeVisible();
     await capture(page, 'record-medication');
 });
 
@@ -44,10 +51,64 @@ test('the laboratory results of a record', async ({ page }) => {
     await page.getByRole('link', { name: 'Results', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'C-reactive protein' })).toBeVisible();
     await expect(page.getByText('reference range 0 to 10', { exact: false })).toBeVisible();
+    // The latest results open on their own week, and the one of three weeks earlier is a period away.
+    const drawn = page.locator('[data-slot="chart"] svg text');
+    await expect(
+        page.getByText('1 older value is not in this period; the table has it.', { exact: false }),
+    ).toBeVisible();
+    await expect(drawn.filter({ hasText: '27 Nov' })).toHaveCount(0);
+    await expect(page.getByRole('cell', { name: '< 5 mg/L', exact: true })).toBeVisible();
     await capture(page, 'record-results');
+    await page.getByRole('button', { name: 'All', exact: true }).click();
+    // Several results of one day and one three weeks earlier: a day stands on the axis once.
+    await expect(drawn.filter({ hasText: '27 Nov' })).toHaveCount(1);
+    await expect(drawn.filter({ hasText: '18 Dec' })).toHaveCount(1);
+    await expect(page.locator('[data-slot="chart-bound"][data-bound="under"]')).toHaveCount(1);
+    await expect(page.getByText('At most the value shown')).toBeVisible();
+    await capture(page, 'record-results-all');
     await page.getByRole('button', { name: /Potassium/ }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Potassium' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '4.0 mmol/L', exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('cell', { name: '4 mmol/L', exact: true }).first()).toBeVisible();
+    // Pointed at, the newest point reads as the table writes it.
+    const chart = page.locator('[data-slot="chart"]');
+    await chart.scrollIntoViewIfNeeded();
+    const newest = await chart.locator('.recharts-line-dot').last().boundingBox();
+    if (newest === null) throw new Error('the chart draws no point');
+    await page.mouse.move(newest.x + newest.width / 2, newest.y + newest.height / 2);
+    await expect(chart.getByText('4.1 mmol/L', { exact: true })).toBeVisible();
     await capture(page, 'record-results-potassium');
+    await page.getByRole('button', { name: /Troponin T/ }).click();
+    await expect(page.getByRole('cell', { name: '< 5 ng/L', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Influenza A RNA/ }).click();
+    await expect(page.getByRole('cell', { name: 'Not detected', exact: true })).toBeVisible();
+    await capture(page, 'record-results-text');
+    await page.getByRole('button', { name: /Blood group/ }).click();
+    await expect(page.getByRole('cell', { name: 'Example', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Thyrotropin/ }).click();
+    await expect(page.getByRole('cell', { name: '0.0004 mIU/L', exact: true })).toBeVisible();
+    await capture(page, 'record-results-small');
+    await page.getByRole('button', { name: /Extended-spectrum beta-lactamase/ }).click();
+    await expect(page.getByRole('heading', { level: 2, name: /Extended-spectrum beta-lactamase/ })).toBeVisible();
+    await capture(page, 'record-results-long');
+    await page.getByRole('button', { name: /Ferritin/ }).click();
+    for (const time of [
+        '18 Dec 2026, 10 h',
+        '17 Dec 2026, 10:42',
+        '16 Dec 2026, 10:42 UTC+02:00',
+        '10 Dec 2026, 09:15',
+        '9 Dec 2026, 08:15 UTC',
+        'May 2026',
+        'before the summer (not a readable date)',
+    ])
+        await expect(page.getByRole('cell', { name: time, exact: true })).toBeVisible();
+    await expect(page.getByTitle('2026-12-10T08:15:00Z')).toHaveText('10 Dec 2026, 09:15');
+    // The newest result has no minutes, so the line under the chart names the last one drawn.
+    await expect(page.getByText('to 17 Dec 2026, the last of them 46 ug/L.', { exact: false })).toBeVisible();
+    await expect(
+        page.getByText('3 results are in the table only: their time is not complete.', { exact: false }),
+    ).toBeVisible();
+    await capture(page, 'record-results-times');
 });
 
 test('a record the CDR refuses is its refusal, never an empty record', async ({ page }) => {

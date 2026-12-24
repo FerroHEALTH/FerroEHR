@@ -12,8 +12,30 @@ export const results = {
     range: '{low} to {high}',
     chart: 'Results over time',
     result: 'Result',
+    normal: 'Reference range',
     upper: 'Upper reference limit',
-    summary: '{count} results of {name} from {first} to {last}, the latest {value} {units}.',
+    lower: 'Lower reference limit',
+    summary: '{count} results of {name} from {first} to {last}, the last of them {value}.',
+    undrawn: {
+        time: {
+            one: '{count} result is in the table only: its time is not complete.',
+            other: '{count} results are in the table only: their time is not complete.',
+        },
+        unit: {
+            one: '{count} result is in the table only: it is in another unit.',
+            other: '{count} results are in the table only: they are in another unit.',
+        },
+        interval: {
+            one: '{count} result is in the table only: it sums up an interval, such as a mean.',
+            other: '{count} results are in the table only: they sum up an interval, such as a mean.',
+        },
+        number: {
+            one: '{count} result is in the table only: it is no single number.',
+            other: '{count} results are in the table only: they are no single number.',
+        },
+    },
+    absent: 'Not recorded: {why}',
+    inComposition: 'In the composition',
     caption: 'The results of {name}',
     collected: 'Collected',
     value: 'Value',

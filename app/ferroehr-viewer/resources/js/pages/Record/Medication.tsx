@@ -1,60 +1,77 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { DataTable, StatusBadge, useFormat, type DataTableColumn, type PageSize } from '@ferrohealth/ui';
+import { DataTable, StatusBadge, useFormat, useLocale, type DataTableColumn, type PageSize } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
-import { isActiveOrder } from '@/lib/clinical';
+import { orderStatus } from '@/lib/clinical';
 import { compositionHref, recordHref } from '@/lib/ehr';
-import { fill } from '@/lib/format';
+import { counted, fill } from '@/lib/format';
+import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
 import type { Order, Part, PatientRow } from '@/types/view';
 
 /** The page's props (`handlers::record::medication`). */
-type Props = { ehrId: string; record: Part<PatientRow>; orders: Part<Order[]>; cut: boolean; now: string };
+type Props = {
+    ehrId: string;
+    record: Part<PatientRow>;
+    orders: Part<Order[]>;
+    unnamed: number;
+    cut: boolean;
+    now: string;
+};
 
 /**
  * Every medication order of a record, newest first, with its dose and timing, route, period,
- * prescriber and whether it is active. A stopped order keeps its row. Each row opens the
+ * prescriber and where it stands: what the latest step on it says, else its stop and its expiry. A
+ * stopped order keeps its row. Each row opens the
  * composition that holds it.
  */
-export default function RecordMedication({ ehrId, record, cut, orders, now }: Readonly<Props>) {
+export default function RecordMedication({ ehrId, record, cut, orders, unnamed, now }: Readonly<Props>) {
     const t = useViewerMessages().medication;
-    const { date } = useFormat();
+    const { number } = useFormat();
+    const { day: written } = useRecorded();
+    const locale = useLocale();
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
     const rows = orders.state === 'read' ? orders.value : [];
     const period = (order: Order): string => {
-        if (order.start && order.stop) return fill(t.between, { start: date(order.start), stop: date(order.stop) });
-        if (order.start) return fill(t.from, { start: date(order.start) });
-        if (order.stop) return fill(t.until, { stop: date(order.stop) });
+        if (order.start && order.stop)
+            return fill(t.between, { start: written(order.start), stop: written(order.stop) });
+        if (order.start) return fill(t.from, { start: written(order.start) });
+        if (order.stop) return fill(t.until, { stop: written(order.stop) });
         return '';
     };
     const columns: DataTableColumn<Order>[] = [
         {
             id: 'medication',
             header: t.medication,
-            cell: ({ row }) =>
-                row.original.composition ? (
-                    <Link
-                        href={compositionHref(ehrId, row.original.composition)}
-                        className="font-medium hover:underline"
-                    >
-                        {row.original.medication ?? t.unnamed}
-                    </Link>
-                ) : (
-                    <span className="font-medium">{row.original.medication ?? t.unnamed}</span>
-                ),
+            cell: ({ row }) => (
+                <span className="flex flex-col items-start gap-1">
+                    {row.original.composition ? (
+                        <Link
+                            href={compositionHref(ehrId, row.original.composition)}
+                            className="font-medium hover:underline"
+                        >
+                            {row.original.medication ?? t.unnamed}
+                        </Link>
+                    ) : (
+                        <span className="font-medium">{row.original.medication ?? t.unnamed}</span>
+                    )}
+                    <AboutNote about={row.original.about} />
+                </span>
+            ),
         },
         {
             id: 'directions',
             header: t.directions,
             meta: { phone: 'under' },
-            cell: ({ row }) => row.original.directions ?? '',
+            cell: ({ row }) => row.original.directions ?? row.original.narrative ?? t.noDirections,
         },
         {
             id: 'route',
@@ -78,12 +95,19 @@ export default function RecordMedication({ ehrId, record, cut, orders, now }: Re
             id: 'status',
             header: t.status,
             meta: { oneLine: true, phone: 'under' },
-            cell: ({ row }) =>
-                isActiveOrder(row.original, now) ? (
-                    <StatusBadge tone="ok">{t.active}</StatusBadge>
-                ) : (
-                    <StatusBadge tone="neutral">{t.stopped}</StatusBadge>
-                ),
+            cell: ({ row }) => {
+                const status = orderStatus(row.original, now);
+                const { state } = row.original;
+                const step = [state?.step, state?.at ? written(state.at) : null].filter(Boolean).join(' · ');
+                return (
+                    <span className="flex flex-col items-start gap-0.5">
+                        <StatusBadge tone={status === 'active' ? 'ok' : status === 'unknown' ? 'warn' : 'neutral'}>
+                            {t.states[status]}
+                        </StatusBadge>
+                        {step === '' ? null : <span className="text-muted-foreground text-xs">{step}</span>}
+                    </span>
+                );
+            },
         },
     ];
     return (
@@ -96,6 +120,9 @@ export default function RecordMedication({ ehrId, record, cut, orders, now }: Re
                 ) : (
                     <div className="flex flex-col gap-4">
                         <CutNote cut={cut} count={orders.value.length} />
+                        {unnamed > 0 ? (
+                            <p className="text-sm">{counted(locale, unnamed, t.unnamedSteps, number(unnamed))}</p>
+                        ) : null}
                         <DataTable
                             caption={t.caption}
                             columns={columns}

@@ -1,0 +1,1 @@
+- In `openehr-sdt`, `Navigator::instances` gives each stored node to one template node: a node without a name constraint leaves the instances to the named sibling of the same archetype or at-code that claims their name. `Navigator::descend` still gives every node an openEHR path selects. A consumer that passes the path of a template node to `descend` calls `instances`.

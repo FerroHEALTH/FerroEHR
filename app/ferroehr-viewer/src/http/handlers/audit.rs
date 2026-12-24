@@ -21,6 +21,7 @@ use jiff::tz::TimeZone;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::Deserialize;
+use uuid::Uuid;
 
 use crate::cdr::audit::{Action, AuditBundle, AuditQuery, FHIR_JSON};
 use crate::cdr::patients::PatientQuery;
@@ -112,14 +113,7 @@ pub async fn export(
         Err(error) => {
             let failure = error.failure();
             tracing::warn!(read = "audit export", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-            let status = match failure.kind {
-                FailureKind::Forbidden => StatusCode::FORBIDDEN,
-                _ => failure
-                    .status
-                    .and_then(|status| StatusCode::from_u16(status).ok())
-                    .unwrap_or(StatusCode::BAD_GATEWAY),
-            };
-            laravel::abort!(status);
+            laravel::abort!(failure.answered());
         }
     };
     let disposition = format!(
@@ -238,26 +232,33 @@ async fn people(
         };
         (
             subject.expose().to_owned(),
-            person(cdr, credential, &query).await,
+            person(cdr, credential, &query).await.0,
         )
     });
     futures::future::join_all(reads).await.into_iter().collect()
 }
 
-/// The first patient the patient list answers `query` with.
-pub(super) async fn person(cdr: &Cdr, credential: &Credential, query: &PatientQuery) -> Subject {
+/// The first patient the patient list answers `query` with, and the EHR it
+/// holds for the patient.
+pub(super) async fn person(
+    cdr: &Cdr,
+    credential: &Credential,
+    query: &PatientQuery,
+) -> (Subject, Option<Uuid>) {
     match cdr.patients(credential, query).await {
         Ok(list) => list
             .patients
             .into_iter()
             .next()
-            .map_or(Subject::Unlisted, |patient| Subject::Known {
-                person: Person::from(patient),
+            .map_or((Subject::Unlisted, None), |patient| {
+                let ehr_id = patient.ehr_id;
+                let person = Person::from(patient);
+                (Subject::Known { person }, Some(ehr_id))
             }),
         Err(error) => {
             let failure = error.failure();
             tracing::warn!(read = "patient", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-            Subject::Unread
+            (Subject::Unread, None)
         }
     }
 }
