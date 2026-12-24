@@ -23,7 +23,7 @@ use ferroehr::ids::VoId;
 use ferroehr::party_binding::provisioned::UserFilter;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::provision::{NewUser, ProvisionedUser};
-use ferroehr::service::demographic::user_roles::RoleWrite;
+use ferroehr::service::demographic::user_roles::{RoleWrite, UserRole};
 use ferroehr::service::demographic::user_write::{Deactivations, UserUpdate, UserWriteError};
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use serde_json::Value;
@@ -105,14 +105,23 @@ pub(crate) async fn create(
             namespace: map.namespace().to_owned(),
             values,
         };
-        let wanted = wanted_roles(resource)?;
-        admit_roles(&client, &wanted)?;
+        let roles = asked_roles(&client, wanted_roles(resource)?, &[], Asking::ForOther)?;
         let user = users
             .service
             .provision_user(&client.binding_issuer, map.role_template(), user)
             .await
             .map_err(|error| user_map::service_refusal(&error.classified()))?;
-        sync_roles(&users, &client, user, wanted).await
+        match roles {
+            Some(roles) => {
+                let update = UserUpdate {
+                    roles: Some(role_write(&users, roles)),
+                    expected: Some(user.version_uid.clone()),
+                    ..UserUpdate::default()
+                };
+                written(&users, &client.binding_issuer, user.row.party, update).await
+            }
+            None => Ok(user),
+        }
     }
     .await;
     match outcome {
@@ -237,34 +246,23 @@ pub(crate) async fn modify(
     crate::system_log::written::learn_op(op);
     let outcome = Box::pin(async {
         let body = json_body(&body)?;
-        let request = patching.then(|| PatchRequest::parse(&body)).transpose()?;
-        let (user, current) = current(&users, issuer, &id, &headers).await?;
-        let active_of = |resource: &Resource| {
-            resource
-                .get(Container::Core, "active")
-                .and_then(Value::as_bool)
+        let request = Modification {
+            id: &id,
+            patching,
+            headers: &headers,
+            body: &body,
         };
-        let (after, active) = if let Some(request) = request {
-            let patched = request
-                .apply(&current, &users.inner.listing.schema)?
-                .into_resource();
-            let after = active_of(&patched);
-            let active = (after != active_of(&current)).then_some(after).flatten();
-            (patched, active)
-        } else {
-            let keep = [AttrPath::parse("externalId").map_err(|error| {
-                ScimError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
-            })?];
-            let replaced = current
-                .replace(&body, &users.inner.listing.schema, &keep)?
-                .into_resource();
-            let active = active_of(&replaced);
-            (replaced, active)
-        };
-        let wanted = wanted_roles(&after)?;
-        admit_roles(&client, &wanted)?;
-        let user = write(&users, issuer, user, (&current, &after), active).await?;
-        sync_roles(&users, &client, user, wanted).await
+        let mut again = etag::tries(&headers);
+        let mut attempt = Attempt::First;
+        loop {
+            again = again.saturating_sub(1);
+            match modified(&users, &client, &request, attempt).await {
+                Err(error) if again > 0 && error.status() == StatusCode::PRECONDITION_FAILED => {
+                    attempt = Attempt::Again;
+                }
+                answered => return answered,
+            }
+        }
     })
     .await;
     match outcome {
@@ -306,33 +304,134 @@ async fn current(
     Ok((user, current))
 }
 
-/// Commits the User `user` of the client of `issuer`, going from `old` to
-/// `new` with the request's `active`, returning the User after.
-async fn write(
+/// Commits `update` to the User `party` of the client of `issuer`, returning the
+/// User after.
+async fn written(
     users: &Users,
     issuer: &str,
-    user: ProvisionedUser,
-    (old, new): (&Resource, &Resource),
-    active: Option<bool>,
+    party: VoId,
+    update: UserUpdate,
 ) -> Result<ProvisionedUser, ScimError> {
-    let (set, clear) = users
+    let missing = || ScimError::new(StatusCode::NOT_FOUND, "Resource not found.");
+    // Boxed: the write carries its audit and party connections.
+    Box::pin(
+        users
+            .service
+            .update_user(issuer, party, update, users.inner.limit),
+    )
+    .await
+    .map_err(write_refusal)?
+    .ok_or_else(missing)
+}
+
+/// One `PUT` or `PATCH` of a User.
+struct Modification<'a> {
+    id: &'a str,
+    patching: bool,
+    headers: &'a HeaderMap,
+    body: &'a Value,
+}
+
+/// Whether a request is applied for the first time, or again because another
+/// write came between its read and its commit.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Attempt {
+    First,
+    Again,
+}
+
+/// The User as `request` of `client` leaves it: read, changed and committed at
+/// once, its state and its roles in one CONTRIBUTION.
+///
+/// # Errors
+/// The refusals of [`modify`]; a `412` when another write came between, and on
+/// an [`Attempt::Again`] that would give the User what that write took away.
+async fn modified(
+    users: &Users,
+    client: &ScimClient,
+    request: &Modification<'_>,
+    attempt: Attempt,
+) -> Result<ProvisionedUser, ScimError> {
+    let Modification {
+        id,
+        patching,
+        headers,
+        body,
+    } = *request;
+    let issuer = client.binding_issuer.as_str();
+    let request = patching.then(|| PatchRequest::parse(body)).transpose()?;
+    let (user, current) = current(users, issuer, id, headers).await?;
+    let active_of = |resource: &Resource| {
+        resource
+            .get(Container::Core, "active")
+            .and_then(Value::as_bool)
+    };
+    let (after, active) = if let Some(request) = request {
+        let patched = request
+            .apply(&current, &users.inner.listing.schema)?
+            .into_resource();
+        let after = active_of(&patched);
+        let active = (after != active_of(&current)).then_some(after).flatten();
+        (patched, active)
+    } else {
+        let keep = [AttrPath::parse("externalId").map_err(|error| {
+            ScimError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+        })?];
+        let replaced = current
+            .replace(body, &users.inner.listing.schema, &keep)?
+            .into_resource();
+        let active = active_of(&replaced);
+        (replaced, active)
+    };
+    // NOTE: RFC 7644 §3.5.1 clears what a PUT omits, and a client that knows no roles omits
+    // them, so only a request that names roles is told of one it cannot end.
+    let names_roles = patching
+        || body
+            .as_object()
+            .is_some_and(|body| body.keys().any(|name| name.eq_ignore_ascii_case("roles")));
+    let asking = if active == Some(false) {
+        Asking::ToLeave
+    } else if names_roles {
+        Asking::ForRoles
+    } else {
+        Asking::ForOther
+    };
+    let roles = asked_roles(client, wanted_roles(&after)?, &user.roles, asking)?;
+    let given = roles.as_ref().is_some_and(|roles| !roles.add.is_empty());
+    let reactivated = active == Some(true) && active_of(&current) != Some(true);
+    if attempt == Attempt::Again && (given || reactivated) {
+        return Err(ScimError::new(
+            StatusCode::PRECONDITION_FAILED,
+            "Another request changed this User at the same time; read it again before giving it \
+             access.",
+        ));
+    }
+    let (set, clear) = match users
         .inner
         .map
-        .changes(&users.service, &user.body, (old, new), issuer)
-        .await?;
+        .changes(&users.service, &user.body, (&current, &after), issuer)
+        .await
+    {
+        Ok(changes) => changes,
+        Err(refused) if asking == Asking::ToLeave => {
+            tracing::warn!(
+                party = %user.row.party,
+                status = refused.status().as_u16(),
+                "a User is deactivated without the attribute changes of the same request, which \
+                 its template cannot take"
+            );
+            (Vec::new(), Vec::new())
+        }
+        Err(refused) => return Err(refused),
+    };
     let update = UserUpdate {
         set,
         clear,
         active,
+        roles: roles.map(|roles| role_write(users, roles)),
         expected: Some(user.version_uid.clone()),
     };
-    let missing = || ScimError::new(StatusCode::NOT_FOUND, "Resource not found.");
-    users
-        .service
-        .update_user(issuer, user.row.party, update, users.inner.limit)
-        .await
-        .map_err(write_refusal)?
-        .ok_or_else(missing)
+    written(users, issuer, user.row.party, update).await
 }
 
 /// The role codes `resource` asks its User to hold: the `value` of each
@@ -369,74 +468,106 @@ fn wanted_roles(resource: &Resource) -> Result<Vec<String>, ScimError> {
     Ok(wanted)
 }
 
-/// Refuses `wanted` when it names a role the client's `scim_provision`
-/// grants do not admit, or any role when they name no `role_terminology`
-/// (#5625).
-///
-/// # Errors
-/// A `403` naming the first role outside the ceiling.
-fn admit_roles(client: &ScimClient, wanted: &[String]) -> Result<(), ScimError> {
-    if wanted.is_empty() {
-        return Ok(());
-    }
-    if client.roles.terminology.is_none() {
-        return Err(ScimError::new(
-            StatusCode::FORBIDDEN,
-            "the client's scim_provision grant names no role_terminology, so its Users hold \
-             no roles",
-        ));
-    }
-    match wanted
-        .iter()
-        .find(|role| !client.roles.allowed.contains(role))
-    {
-        Some(role) => Err(ScimError::new(
-            StatusCode::FORBIDDEN,
-            format!("the client's scim_provision grant admits no role {role:?}"),
-        )),
-        None => Ok(()),
-    }
+/// What a request is about, as far as the User's roles go.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Asking {
+    /// It ends the User's access, so nothing in it is refused.
+    ToLeave,
+    /// It names the roles the User is to hold.
+    ForRoles,
+    /// It says nothing of roles.
+    ForOther,
 }
 
-/// `user` holding exactly the roles `wanted` in the client's role
-/// terminology, read back after the change: each added role a new `ROLE`
-/// the User's `PERSON` performs and each removed one ended, which decide the
-/// next request (#5625).
-async fn sync_roles(
-    users: &Users,
+/// The roles of its client's terminology a request adds and ends.
+struct AskedRoles {
+    terminology: String,
+    add: Vec<String>,
+    end: Vec<String>,
+}
+
+/// What a write by `client` that asks for `wanted` changes in the roles of a User
+/// holding `held`; `None` when it changes none.
+///
+/// Only a role the request adds is measured against the client's
+/// `scim_provision` grants (#5625): one the User holds is in the request because
+/// the representation showed it, and refusing it would keep the User active.
+/// A role held in another terminology than the client's is not the client's to
+/// give or to end.
+///
+/// # Errors
+/// Unless the request asks [`Asking::ToLeave`], a `403` naming the first added role
+/// outside the ceiling, or any when the grants name no `role_terminology`; and
+/// under [`Asking::ForRoles`], one naming a role left out that the client cannot
+/// end, when the request changes no role it can.
+fn asked_roles(
     client: &ScimClient,
-    user: ProvisionedUser,
     wanted: Vec<String>,
-) -> Result<ProvisionedUser, ScimError> {
-    let Some(terminology) = client.roles.terminology.as_deref() else {
-        return Ok(user);
-    };
-    let mut held: Vec<String> = user
-        .roles
+    held: &[UserRole],
+    asking: Asking,
+) -> Result<Option<AskedRoles>, ScimError> {
+    let forbidden = |detail: String| Err(ScimError::new(StatusCode::FORBIDDEN, detail));
+    let terminology = client.roles.terminology.as_deref();
+    let own = |role: &UserRole| Some(role.terminology.as_str()) == terminology;
+    let left_out = |role: &&UserRole| !wanted.contains(&role.code);
+    let end: Vec<String> = held
         .iter()
-        .filter(|role| role.terminology == terminology)
+        .filter(|role| own(role))
+        .filter(left_out)
         .map(|role| role.code.clone())
         .collect();
-    held.sort_unstable();
-    held.dedup();
-    if held == wanted {
-        return Ok(user);
+    let mut add = Vec::new();
+    if asking != Asking::ToLeave {
+        for role in &wanted {
+            // A role the User holds, in whatever terminology, is not asked for anew.
+            if held.iter().any(|held| held.code == *role) {
+                continue;
+            }
+            if terminology.is_none() {
+                return forbidden(
+                    "the client's scim_provision grant names no role_terminology, so its \
+                     Users hold no roles"
+                        .to_owned(),
+                );
+            }
+            if !client.roles.allowed.contains(role) {
+                return forbidden(format!(
+                    "the client's scim_provision grant admits no role {role:?}"
+                ));
+            }
+            add.push(role.clone());
+        }
     }
-    let party = user.row.party;
+    if asking == Asking::ForRoles
+        && add.is_empty()
+        && end.is_empty()
+        && let Some(kept) = held.iter().filter(|role| !own(role)).find(left_out)
+    {
+        return forbidden(format!(
+            "the client cannot end the role {:?}, which is not of the role_terminology its \
+             scim_provision grant names",
+            kept.code
+        ));
+    }
+    Ok(terminology
+        .filter(|_| !(add.is_empty() && end.is_empty()))
+        .map(|terminology| AskedRoles {
+            terminology: terminology.to_owned(),
+            add,
+            end,
+        }))
+}
+
+/// The service's write of `roles`.
+fn role_write(users: &Users, roles: AskedRoles) -> RoleWrite {
     let map = &users.inner.map;
-    let write = RoleWrite {
-        binding_issuer: &client.binding_issuer,
-        role_template: map.role_template(),
-        namespace: map.namespace(),
-        terminology,
-        person_state: &user.row.lifecycle_state,
-        wanted,
-    };
-    // Boxed: the role write carries its audit and party connections.
-    Box::pin(users.service.set_user_roles(party, &write))
-        .await
-        .map_err(write_refusal)?;
-    find(users, &client.binding_issuer, &party.to_string()).await
+    RoleWrite {
+        role_template: map.role_template().to_owned(),
+        namespace: map.namespace().to_owned(),
+        terminology: roles.terminology,
+        add: roles.add,
+        end: roles.end,
+    }
 }
 
 /// `DELETE /Users/{id}` (RFC 7644 §3.6): the User's `PERSON` and its
@@ -450,33 +581,14 @@ pub(crate) async fn delete(
 ) -> Response {
     let issuer = client.binding_issuer.as_str();
     crate::system_log::written::learn_op("scim_user_delete");
-    let outcome = async {
-        let user = find(&users, issuer, &id).await?;
-        if let Some(tag) = user_map::entity_tag(&user) {
-            etag::if_match(&headers, &tag)?;
+    let mut again = etag::tries(&headers);
+    let outcome = loop {
+        again = again.saturating_sub(1);
+        match deleted(&users, issuer, &id, &headers).await {
+            Err(error) if again > 0 && error.status() == StatusCode::PRECONDITION_FAILED => {}
+            answered => break answered,
         }
-        let party = user.row.party;
-        let deleted = users
-            .service
-            .delete_user(
-                issuer,
-                party,
-                Some(&user.version_uid),
-                users.inner.limit,
-                users.inner.contact_erasure_minutes,
-            )
-            .await
-            .map_err(write_refusal)?;
-        if deleted {
-            Ok(party)
-        } else {
-            Err(ScimError::new(
-                StatusCode::NOT_FOUND,
-                format!("Resource {id} not found."),
-            ))
-        }
-    }
-    .await;
+    };
     match outcome {
         Ok(party) => {
             let mut response = Response::new(axum::body::Body::empty());
@@ -484,6 +596,42 @@ pub(crate) async fn delete(
             audited(response, "scim_user_delete", Some(party), None)
         }
         Err(error) => refused(&users, &error, "scim_user_delete"),
+    }
+}
+
+/// Deletes the User `id` of the client of `issuer`, returning its `PERSON`.
+///
+/// # Errors
+/// The refusals of [`delete`]; a `412` when another write came between.
+async fn deleted(
+    users: &Users,
+    issuer: &str,
+    id: &str,
+    headers: &HeaderMap,
+) -> Result<VoId, ScimError> {
+    let user = find(users, issuer, id).await?;
+    if let Some(tag) = user_map::entity_tag(&user) {
+        etag::if_match(headers, &tag)?;
+    }
+    let party = user.row.party;
+    let deleted = users
+        .service
+        .delete_user(
+            issuer,
+            party,
+            Some(&user.version_uid),
+            users.inner.limit,
+            users.inner.contact_erasure_minutes,
+        )
+        .await
+        .map_err(write_refusal)?;
+    if deleted {
+        Ok(party)
+    } else {
+        Err(ScimError::new(
+            StatusCode::NOT_FOUND,
+            format!("Resource {id} not found."),
+        ))
     }
 }
 

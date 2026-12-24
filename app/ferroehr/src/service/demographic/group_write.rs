@@ -43,7 +43,8 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::VersionConflict`] when the current version is not
-    /// `expected`; a `422` naming `active` for a Group that is not active, and
+    /// `expected`; a `422` naming `active` for a change of a Group that is not active, other
+    /// than the drop of a member, and
     /// naming `members` for an added member that is no User of the client, is
     /// inactive or abandoned, or an add past `max_members`; the `409` of a
     /// `displayName` or `externalId` another Group holds; the commit refusals;
@@ -70,18 +71,6 @@ impl FerroEhrService {
                 .with_path("careTeam"),
             ));
         }
-        if !matches!(
-            group.row.lifecycle_state.as_str(),
-            state::COMPLETE | state::INCOMPLETE
-        ) {
-            return Err(ServiceError::content_invalid(
-                Violation::new(
-                    "the Group is not active: only an administrator writes an inactive or \
-                     abandoned GROUP",
-                )
-                .with_path("active"),
-            ));
-        }
         let members = distinct(&state.members);
         if members.len() > writer.max_members && members.len() > group.members.len() {
             return Err(too_many(writer.max_members));
@@ -99,10 +88,24 @@ impl FerroEhrService {
             .collect();
         self.require_users(writer.client.binding_issuer, &added)
             .await?;
-        let mut changes = Vec::new();
         let body = self
             .group_body(mapping, writer, Some(&group.body), &state)
             .await?;
+        // Dropping a member is never refused for the state the Group is in.
+        let active = matches!(
+            group.row.lifecycle_state.as_str(),
+            state::COMPLETE | state::INCOMPLETE
+        );
+        if !active && (body != group.body || !added.is_empty()) {
+            return Err(ServiceError::content_invalid(
+                Violation::new(
+                    "the Group is not active: only an administrator writes an inactive or \
+                     abandoned GROUP",
+                )
+                .with_path("active"),
+            ));
+        }
+        let mut changes = Vec::new();
         if body != group.body {
             let lifecycle = match self
                 .party_change_fit(
@@ -120,7 +123,7 @@ impl FerroEhrService {
                 id,
                 Kind::Group,
                 body,
-                Some(self.group_tree(id).await?),
+                Some(group.tree),
                 None,
                 WriteEnvelope {
                     lifecycle_state: Some(lifecycle.to_owned()),
@@ -173,11 +176,7 @@ impl FerroEhrService {
             return Ok(false);
         };
         expect_version(&group, expected)?;
-        let mut changes = vec![Change::delete(
-            id,
-            Kind::Group,
-            Some(self.group_tree(id).await?),
-        )];
+        let mut changes = vec![Change::delete(id, Kind::Group, Some(group.tree))];
         let care_team = group.care_team();
         for member in &group.members {
             let change = self
@@ -185,12 +184,7 @@ impl FerroEhrService {
                 .await?;
             changes.extend(change);
         }
-        changes.extend(
-            self.relationships_sourced(id)
-                .await?
-                .into_iter()
-                .map(|relationship| Change::delete(relationship, Kind::PartyRelationship, None)),
-        );
+        changes.extend(self.relationships_ended(id).await?);
         let commit = ScimCommit::new(writer.client.binding_issuer, change_type::DELETED);
         crate::party_binding::protect::retire::retiring(
             vec![id.0],
@@ -199,18 +193,6 @@ impl FerroEhrService {
         .await
         .map_err(service_error)?;
         Ok(true)
-    }
-
-    /// The tree id of the head of the `GROUP` `id`.
-    async fn group_tree(
-        &self,
-        id: VoId,
-    ) -> Result<crate::versioning::object_version_id::TreeId, ServiceError> {
-        Ok(self
-            .party_current(PartyKind::Group, id)
-            .await?
-            .ok_or_else(|| ServiceError::exception(format!("the GROUP {id} has no head")))?
-            .tree)
     }
 }
 

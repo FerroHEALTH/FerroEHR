@@ -465,3 +465,18 @@ pub(super) fn missing(rm_type: &str, vo_id: VoId, addressed: bool) -> ServiceErr
         format!("{rm_type} {vo_id}"),
     )
 }
+
+/// The response of the version `read` of the party `vo_id`, a null body with no
+/// metadata for a deleted one.
+///
+/// # Errors
+/// As [`version_response`].
+pub(super) fn live_response(
+    vo_id: VoId,
+    read: VersionRead,
+) -> Result<ServiceResponse, ServiceError> {
+    if read.deleted() {
+        return Ok(ServiceResponse::plain(serde_json::Value::Null));
+    }
+    Ok(version_response(vo_id, read)?)
+}

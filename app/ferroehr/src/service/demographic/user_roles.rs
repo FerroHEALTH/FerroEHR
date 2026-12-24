@@ -26,8 +26,6 @@
               fragment the seam produced once; stored-content serving"
 )]
 
-use std::collections::BTreeMap;
-
 use openehr_rm::v1_2::data_types::quantity::date_time::dv_date::DvDate;
 use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
 use serde_json::Value;
@@ -36,10 +34,9 @@ use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
 use crate::service::demographic::mapped_write::party_ref;
+use crate::service::demographic::support;
 use crate::service::demographic::types::PartyKind;
-use crate::service::demographic::user_write::{ScimCommit, UserWriteError};
 use crate::versioning::Kind;
-use crate::versioning::audit::change_type;
 use crate::versioning::body::decoded;
 use crate::versioning::change::{Change, WriteEnvelope};
 use openehr_rm::draft::access_control::terminology::{TERMINOLOGY_ID_ACCESS, coded_text};
@@ -54,29 +51,38 @@ pub struct UserRole {
 }
 
 /// What a SCIM client writes of a User's roles: the terminology its grant
-/// codes roles in, and the codes the request asks the User to hold.
+/// codes roles in, the codes the request adds and the codes it ends. Every other
+/// role of the User is left as it is, whatever changed since the request read it.
 #[derive(Debug, Clone)]
-pub struct RoleWrite<'a> {
-    /// The client's `binding_issuer`.
-    pub binding_issuer: &'a str,
+pub struct RoleWrite {
     /// The template of the `ROLE`s, the professional role template.
-    pub role_template: &'a str,
+    pub role_template: String,
     /// The `PARTY_REF.namespace` the `PERSON` and the `ROLE`s name each
     /// other in.
-    pub namespace: &'a str,
+    pub namespace: String,
     /// The terminology the roles are coded in.
-    pub terminology: &'a str,
-    /// The lifecycle state of the User's `PERSON`, which a version listing a
-    /// new `ROLE` keeps.
-    pub person_state: &'a str,
-    /// The codes the User holds after the write.
-    pub wanted: Vec<String>,
+    pub terminology: String,
+    /// The codes the User gains.
+    pub add: Vec<String>,
+    /// The codes the User loses.
+    pub end: Vec<String>,
 }
 
-/// One role `ROLE` of a User in force: its container, its tree and body.
+/// The changes a [`RoleWrite`] makes beside the User's `PERSON`.
+#[derive(Default)]
+pub(super) struct RoleChanges {
+    /// The end of each `ROLE` the User loses.
+    pub(super) ended: Vec<Change>,
+    /// The creation of each `ROLE` the User gains.
+    pub(super) given: Vec<Change>,
+}
+
+/// One role `ROLE` of a User in force: its container, and the tree, the state
+/// and the body of its head.
 pub(super) struct Held {
     pub(super) vo_id: VoId,
     tree: crate::versioning::object_version_id::TreeId,
+    lifecycle_state: String,
     body: Value,
 }
 
@@ -100,25 +106,26 @@ impl FerroEhrService {
         Ok(roles)
     }
 
-    /// Makes the User `person` hold exactly the roles `write` asks for in its
-    /// terminology: a new `ROLE` for each role it gains, listed in the
-    /// `PERSON`'s `roles`, and the end of each it loses, in one demographic
-    /// CONTRIBUTION as the client. Roles of another terminology are left as
+    /// The changes `write` makes to the roles of the User `person` in its
+    /// terminology: a new `ROLE` for each role it gains, listed in the `roles` of
+    /// `body`, and the end of each `ROLE` naming a role it loses, listed there no
+    /// more. A write that is `ending` the User's access gives nothing, and leaves a
+    /// policy `ROLE` to the administrator. `body` is that of the version the commit follows, and
+    /// both belong to its CONTRIBUTION. Roles of another terminology are left as
     /// they are.
     ///
     /// # Errors
-    /// The commit refusals and a storage failure.
-    pub async fn set_user_roles(
+    /// The refusals of a new `ROLE` by its template and a storage failure.
+    pub(super) async fn role_changes(
         &self,
         person: VoId,
-        write: &RoleWrite<'_>,
-    ) -> Result<(), UserWriteError> {
+        body: &mut Value,
+        write: &RoleWrite,
+        ending: bool,
+    ) -> Result<RoleChanges, ServiceError> {
         let today = crate::party_binding::source::today();
-        let read = self
-            .read_party(PartyKind::Person, person, None, None)
-            .await?;
-        let held: BTreeMap<String, Held> = self
-            .role_parties(&read.body, &today)
+        let held: Vec<(String, Held)> = self
+            .role_parties(body, &today)
             .await?
             .into_iter()
             .filter_map(|held| {
@@ -127,117 +134,54 @@ impl FerroEhrService {
                     .map(|role| (role.code, held))
             })
             .collect();
-        let mut changes = Vec::new();
-        let mut listed = read.body.clone();
-        for (code, role) in &held {
-            if !write.wanted.contains(code) {
-                changes.push(self.ended(role, write.role_template, &today).await?);
-                if let Some(roles) = listed.get_mut("roles").and_then(Value::as_array_mut) {
-                    roles.retain(|reference| {
-                        reference
-                            .pointer("/id/value")
-                            .and_then(Value::as_str)
-                            .and_then(|value| VoId::from_uid_head(value).ok())
-                            != Some(role.vo_id)
-                    });
-                }
-            }
+        let mut lost: Vec<&Held> = held
+            .iter()
+            .filter(|(code, _)| write.end.contains(code))
+            .map(|(_, role)| role)
+            .collect();
+        if ending {
+            let ids = lost.iter().map(|role| role.vo_id).collect();
+            let ids = self.without_policy(person, ids).await?;
+            lost.retain(|role| ids.contains(&role.vo_id));
         }
-        for code in &write.wanted {
-            if held.contains_key(code) {
+        let mut changes = RoleChanges::default();
+        for role in lost {
+            changes.ended.push(ended(role, &today)?);
+            unlist(body, role.vo_id);
+        }
+        for code in write.add.iter().filter(|_| !ending) {
+            if held.iter().any(|(held, _)| held == code) {
                 continue;
             }
             let id = self.allocate_party_id();
-            let mut body = self
-                .professional_role_body(write.role_template, person, write.namespace)
+            let mut role = self
+                .professional_role_body(&write.role_template, person, &write.namespace)
                 .await?;
-            if let Some(object) = body.as_object_mut() {
-                object.insert("name".to_owned(), coded(write.terminology, code));
+            if let Some(object) = role.as_object_mut() {
+                object.insert("name".to_owned(), coded(&write.terminology, code));
                 object.insert("time_validity".to_owned(), from(&today));
             }
-            let state = self.first_state(&body, write.role_template).await?;
-            let body = decoded(Kind::Role, body, false)?;
-            let reference = party_ref(write.namespace, "ROLE", id.id());
-            if let Some(roles) = listed.as_object_mut().map(|object| {
-                object
-                    .entry("roles")
-                    .or_insert_with(|| Value::Array(Vec::new()))
-            }) && let Some(roles) = roles.as_array_mut()
+            let envelope = WriteEnvelope {
+                lifecycle_state: Some(self.first_state(&role, &write.role_template).await?),
+                ..WriteEnvelope::default()
+            };
+            let role = decoded(Kind::Role, role, false)?;
+            if let Some(roles) = body
+                .as_object_mut()
+                .map(|object| {
+                    object
+                        .entry("roles")
+                        .or_insert_with(|| Value::Array(Vec::new()))
+                })
+                .and_then(Value::as_array_mut)
             {
-                roles.push(reference);
+                roles.push(party_ref(&write.namespace, "ROLE", id.id()));
             }
-            let envelope = WriteEnvelope {
-                lifecycle_state: Some(state),
-                ..WriteEnvelope::default()
-            };
-            changes.push(Change::create_allocated(id, Kind::Role, body, envelope));
+            changes
+                .given
+                .push(Change::create_allocated(id, Kind::Role, role, envelope));
         }
-        if listed != read.body {
-            let current = self
-                .party_current(PartyKind::Person, person)
-                .await?
-                .ok_or_else(|| {
-                    ServiceError::exception(format!("the PERSON {person} has no head"))
-                })?;
-            let envelope = WriteEnvelope {
-                lifecycle_state: Some(write.person_state.to_owned()),
-                ..WriteEnvelope::default()
-            };
-            let listed = decoded(
-                Kind::Person,
-                listed,
-                write.person_state == crate::versioning::lifecycle::state::INCOMPLETE,
-            )?;
-            changes.push(Change::modify(
-                person,
-                Kind::Person,
-                listed,
-                Some(current.tree),
-                None,
-                envelope,
-            ));
-        }
-        if changes.is_empty() {
-            return Ok(());
-        }
-        let commit = ScimCommit::new(write.binding_issuer, change_type::MODIFICATION);
-        self.commit_scim(commit, changes).await.map(drop)
-    }
-
-    /// The next version of the role `role`, of `template`, ended before
-    /// `today`.
-    async fn ended(
-        &self,
-        role: &Held,
-        template: &str,
-        today: &str,
-    ) -> Result<Change, ServiceError> {
-        let mut body = role.body.clone();
-        let lower = body
-            .pointer("/time_validity/lower/value")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        if let Some(object) = body.as_object_mut() {
-            object.insert("time_validity".to_owned(), until(lower.as_deref(), today));
-        }
-        let state = self.first_state(&body, template).await?;
-        let body = decoded(
-            Kind::Role,
-            body,
-            state == crate::versioning::lifecycle::state::INCOMPLETE,
-        )?;
-        let envelope = WriteEnvelope {
-            lifecycle_state: Some(state),
-            ..WriteEnvelope::default()
-        };
-        Ok(Change::modify(
-            role.vo_id,
-            Kind::Role,
-            body,
-            Some(role.tree),
-            None,
-            envelope,
-        ))
+        Ok(changes)
     }
 
     /// The `ROLE`s of the professional role template the `PERSON` `body`
@@ -271,13 +215,17 @@ impl FerroEhrService {
             else {
                 continue;
             };
-            let Some(current) = self.party_current(PartyKind::Role, role).await? else {
-                continue;
-            };
-            if current.deleted {
+            if self.party_current(PartyKind::Role, role).await?.is_none() {
                 continue;
             }
-            let read = self.read_party(PartyKind::Role, role, None, None).await?;
+            let version = self
+                .load_party_version(PartyKind::Role, role, None, None)
+                .await?;
+            if version.deleted() {
+                continue;
+            }
+            let (tree, lifecycle_state) = (version.tree, version.lifecycle_state.clone());
+            let read = support::live_response(role, version)?;
             let professional = read
                 .body
                 .pointer("/archetype_details/template_id/value")
@@ -286,12 +234,72 @@ impl FerroEhrService {
             if professional {
                 held.push(Held {
                     vo_id: role,
-                    tree: current.tree,
+                    tree,
+                    lifecycle_state,
                     body: read.body,
                 });
             }
         }
         Ok(held)
+    }
+}
+
+/// The end of the `ROLE` `role` before `today`: its next version, in the state its
+/// head is in and with nothing but its `time_validity` changed, so no fault it was
+/// stored with keeps the role in force. A `ROLE` in a state that takes no update
+/// (RM common `master06-change_control_package.adoc` §Version Lifecycle) is
+/// deleted.
+///
+/// # Errors
+/// None of a stored body: it is committed as the value it is.
+fn ended(role: &Held, today: &str) -> Result<Change, ServiceError> {
+    use crate::versioning::lifecycle::state;
+    if !matches!(
+        role.lifecycle_state.as_str(),
+        state::COMPLETE | state::INCOMPLETE
+    ) {
+        return Ok(Change::delete(role.vo_id, Kind::Role, Some(role.tree)));
+    }
+    let mut body = role.body.clone();
+    let lower = body
+        .pointer("/time_validity/lower/value")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    if let Some(object) = body.as_object_mut() {
+        object.insert("time_validity".to_owned(), until(lower.as_deref(), today));
+    }
+    let envelope = WriteEnvelope {
+        lifecycle_state: Some(role.lifecycle_state.clone()),
+        ..WriteEnvelope::default()
+    };
+    Ok(Change::modify(
+        role.vo_id,
+        Kind::Role,
+        decoded(Kind::Role, body, true)?,
+        Some(role.tree),
+        None,
+        envelope,
+    ))
+}
+
+/// Takes the `ROLE` `role` off the `roles` of the `PERSON` `body`, and the
+/// attribute with the last of them.
+fn unlist(body: &mut Value, role: VoId) {
+    let Some(object) = body.as_object_mut() else {
+        return;
+    };
+    let Some(roles) = object.get_mut("roles").and_then(Value::as_array_mut) else {
+        return;
+    };
+    roles.retain(|reference| {
+        reference
+            .pointer("/id/value")
+            .and_then(Value::as_str)
+            .and_then(|value| VoId::from_uid_head(value).ok())
+            != Some(role)
+    });
+    if roles.is_empty() {
+        object.remove("roles");
     }
 }
 

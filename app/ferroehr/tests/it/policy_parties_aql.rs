@@ -95,7 +95,7 @@ async fn every_reading(svc: &FerroEhrService, class: &str) -> BTreeSet<String> {
 
 /// The acts-for relationship of the book's example from `source`, of
 /// `class`, to the provider `provider`.
-fn acts_for(provider: VoId, source: VoId, class: &str) -> Value {
+pub(crate) fn acts_for(provider: VoId, source: VoId, class: &str) -> Value {
     let mut relationship =
         body("agent-acts-for", &[(PROVIDER, provider)])["relationships"][0].clone();
     relationship["source"]["type"] = json!(class);
