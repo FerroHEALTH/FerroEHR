@@ -1,0 +1,1 @@
+- **An EHR Extract export refuses a `subject_id` that more than one EHR names.** `EXTRACT_ENTITY_MANIFEST.subject_id` carries no namespace, so an id two namespaces issued names two patients, and `POST {ext}/message/export` exported one of them. It is now a **400** that asks for the `ehr_id`, once the caller has passed the access check of every EHR the id names.
