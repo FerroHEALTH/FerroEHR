@@ -635,12 +635,14 @@ async fn the_migrations_of_the_grown_store_are_timed() {
          UPDATE commit_audit_facts SET committer = jsonb_build_object( \
              '_type', 'PARTY_IDENTIFIED', 'external_ref', jsonb_build_object( \
                  'id', jsonb_build_object('value', id::text))) \
-          WHERE get_byte(uuid_send(id), 15) % 10 = 0; \
-         VACUUM (ANALYZE) commit_audit_facts;",
+          WHERE get_byte(uuid_send(id), 15) % 10 = 0;",
     )
     .execute(&pool)
     .await
     .expect("the store as the earlier release left it");
+    pool.execute("VACUUM (ANALYZE) commit_audit_facts")
+        .await
+        .expect("take the statistics of the audits");
     timed(
         &pool,
         "clinical/0020",
