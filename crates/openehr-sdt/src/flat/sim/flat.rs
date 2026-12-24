@@ -140,7 +140,7 @@ fn well_formed(key: &str) -> Result<(), FlatError> {
 
 /// Whether the JSON text of a `|raw` datum is present on the simplified wire
 /// ([`is_present`]): no `null`, empty string, empty array or empty object.
-fn raw_present(text: &str) -> bool {
+pub(super) fn raw_present(text: &str) -> bool {
     let mut chars = text.chars().filter(|c| !c.is_ascii_whitespace());
     !matches!(
         (chars.next(), chars.next(), chars.next()),

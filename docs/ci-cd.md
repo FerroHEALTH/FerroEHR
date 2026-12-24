@@ -192,5 +192,4 @@ run after it in a step that writes their figures to the job summary and never
 fails the job. The step names each path that got worse on 18: 18 has figures of its own
 where it runs more statements than 19, each with its cause
 (`app/ferroehr-rest/tests/it/statement_budget/on_18.rs`), and the limits
-measured on 19 hold for everything else. One case is red on every run: the
-audit store's token statement is planned on every call on 18 (#8080).
+measured on 19 hold for everything else.

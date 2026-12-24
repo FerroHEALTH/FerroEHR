@@ -85,12 +85,15 @@ impl User {
 #[must_use]
 pub fn credential(held: &Held) -> Option<Credential> {
     match held {
-        Held::SignedIn(session) => Some(match session.credential() {
-            record::Credential::Bearer(token) => Credential::bearer(token.clone()),
-            record::Credential::Basic { username, password } => {
-                Credential::basic(username.clone(), password.clone())
-            }
-        }),
+        Held::SignedIn(session) => {
+            let credential = match session.credential() {
+                record::Credential::Bearer(token) => Credential::bearer(token.clone()),
+                record::Credential::Basic { username, password } => {
+                    Credential::basic(username.clone(), password.clone())
+                }
+            };
+            Some(credential.in_session(session.signed_in_at()))
+        }
         Held::TokenExpired | Held::Ended | Held::Absent => None,
     }
 }

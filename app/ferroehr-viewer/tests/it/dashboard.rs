@@ -4,8 +4,10 @@
 //! The dashboard over a `wiremock` CDR: the user's own credential goes to the
 //! CDR, each read stands alone, and a failed read is drawn as its failure.
 
+use app::cdr::dashboard::COMMITTED;
+use app::cdr::standing::HELD_DAY;
 use app::http::handlers::dashboard::DAYS;
-use laravel::testing::MakesHttpRequests as _;
+use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -155,4 +157,78 @@ async fn an_unreachable_cdr_fails_the_status_card_in_words() {
     page.assert_inertia()
         .equals("dashboard.server.state", "failed")
         .equals("dashboard.server.failure.kind", "unreachable");
+}
+
+/// How many counts of a day's commits the CDR was asked for.
+async fn days_asked(viewer: &Viewer) -> usize {
+    viewer
+        .cdr
+        .received_requests()
+        .await
+        .expect("the CDR records its requests")
+        .iter()
+        .filter(|request| String::from_utf8_lossy(&request.body).contains(COMMITTED))
+        .count()
+}
+
+/// The dashboard as the holder of `session` opens it.
+async fn open(viewer: &Viewer, session: &str) -> TestResponse {
+    viewer.app.get("/").cookie(SESSION_COOKIE, session).await
+}
+
+#[tokio::test]
+async fn the_days_that_ended_are_counted_once_an_hour_and_today_every_time() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    let noon: jiff::Timestamp = "2026-12-18T12:00:00Z".parse().expect("a moment");
+    let days = usize::try_from(DAYS).expect("a count");
+    viewer.app.travel_to(noon);
+    open(&viewer, &session).await.assert_ok();
+    assert_eq!(days_asked(&viewer).await, days);
+    open(&viewer, &session)
+        .await
+        .assert_inertia()
+        .equals("dashboard.committed.value.0.committed", 2_914);
+    assert_eq!(days_asked(&viewer).await, days + 1, "today alone");
+    viewer.app.travel(HELD_DAY);
+    open(&viewer, &session).await.assert_ok();
+    assert_eq!(days_asked(&viewer).await, 2 * days + 1, "every day again");
+}
+
+#[tokio::test]
+async fn a_new_sign_in_is_shown_no_count_of_an_earlier_session() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (first, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    viewer.app.freeze_time();
+    open(&viewer, &first).await.assert_ok();
+    let before = days_asked(&viewer).await;
+    viewer.clock.advance(1);
+    let (second, _) = viewer.sign_in().await.expect("the user signs in again");
+    open(&viewer, &second).await.assert_ok();
+    let days = usize::try_from(DAYS).expect("a count");
+    assert_eq!(days_asked(&viewer).await - before, days);
+}
+
+#[tokio::test]
+async fn a_day_that_failed_is_not_held_and_not_drawn_as_none() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.app.freeze_time();
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&viewer.cdr)
+        .await;
+    open(&viewer, &session)
+        .await
+        .assert_inertia()
+        .equals("dashboard.committed.state", "failed");
+    viewer.cdr.reset().await;
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    open(&viewer, &session)
+        .await
+        .assert_inertia()
+        .equals("dashboard.committed.state", "read")
+        .equals("dashboard.committed.value.0.committed", 2_914);
 }
