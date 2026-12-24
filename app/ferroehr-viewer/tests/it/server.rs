@@ -5,6 +5,10 @@
 //! and the build come from the CDR's management surface on its origin
 //! (`GET /management/status`, `/health` and `/info`, the CDR's own
 //! extension), each read standing alone.
+#![expect(
+    clippy::disallowed_types,
+    reason = "the lines of a sweep are held to the JSON they are on the wire"
+)]
 
 use laravel::testing::MakesHttpRequests as _;
 use serde_json::{Value, json};
@@ -14,6 +18,7 @@ use wiremock::matchers::{
 };
 use wiremock::{Mock, ResponseTemplate};
 
+use crate::repository::stream;
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// Answers `GET {at}` with the fixture `name` and `status`.
@@ -242,7 +247,7 @@ async fn swept(ehr: &str, answer: ResponseTemplate) -> Vec<Value> {
     let answer = viewer
         .app
         .post("/server/integrity")
-        .json(&json!({ "ehr": ehr }))
+        .json(json!({ "ehr": ehr }))
         .cookie(SESSION_COOKIE, &session)
         .await;
     answer.assert_ok();
@@ -251,12 +256,6 @@ async fn swept(ehr: &str, answer: ResponseTemplate) -> Vec<Value> {
         .lines()
         .map(|line| serde_json::from_str(line).expect("every line is one JSON object"))
         .collect()
-}
-
-/// A stream of the CDR: `lines`, one JSON object each.
-fn stream(lines: &[Value]) -> ResponseTemplate {
-    let body: String = lines.iter().map(|line| format!("{line}\n")).collect();
-    ResponseTemplate::new(200).set_body_raw(body, "application/x-ndjson")
 }
 
 #[tokio::test]
@@ -347,7 +346,7 @@ async fn the_api_page_names_the_interfaces_and_the_smart_configuration() {
         .equals("bases.openehr", "/ferroehr/rest/openehr/v1")
         .equals("bases.management", "/management")
         .equals("bases.openapi", "/ferroehr/rest/api-docs/openapi.json")
-        .equals("bases.openapiUrl", serde_json::Value::Null)
+        .equals("bases.openapiUrl", Value::Null)
         .equals("smart.value.issuer", "https://auth.example.org")
         .equals("smart.value.challengeMethods.0", "S256")
         .has("build.value.spec.itsRest")

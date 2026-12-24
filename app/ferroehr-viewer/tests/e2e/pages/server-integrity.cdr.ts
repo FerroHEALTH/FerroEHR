@@ -68,7 +68,7 @@ function cut({ body }: Asked): Reply {
 }
 
 /** The sweep over the stored versions. */
-export const answers: Answer[] = [
-    post('extensions/v1/admin/integrity/verify', verify),
-    post('/stub/integrity/cut', cut),
-];
+export const answers: Answer[] = [post('extensions/v1/admin/integrity/verify', verify)];
+
+/** What the test asks of the stub itself. */
+export const controls: Answer[] = [post('/stub/integrity/cut', cut)];

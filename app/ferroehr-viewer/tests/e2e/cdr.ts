@@ -31,8 +31,11 @@ const SIGN_IN_CHECK = 'GET openehr/v1/definition/template/adl1.4';
 const filed: Filed[] = [];
 const pages = new URL('./pages/', import.meta.url);
 for (const file of readdirSync(pages).filter((name) => name.endsWith('.cdr.ts'))) {
-    const { answers } = (await import(new URL(file, pages).href)) as { answers: Answer[] };
-    filed.push(...answers.map((answer) => ({ ...answer, file })));
+    const { answers, controls = [] } = (await import(new URL(file, pages).href)) as {
+        answers: Answer[];
+        controls?: Answer[];
+    };
+    filed.push(...[...answers, ...controls].map((answer) => ({ ...answer, file })));
 }
 
 /**

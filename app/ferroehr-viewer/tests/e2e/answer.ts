@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // How a page's `pages/<page>.cdr.ts` says what the stub CDR answers it. A page file exports
-// `answers`, a list of the reads and writes that page alone makes; `cdr.ts` finds the files and asks
-// them before the answers several pages share. No specification governs the stub: our own test design.
+// `answers`, a list of the reads and writes that page alone makes, and may export `controls`, what its
+// test asks of the stub itself below `/stub/`; `cdr.ts` finds the files and asks them before the
+// answers several pages share. No specification governs the stub: our own test design.
 
 import { readFileSync } from 'node:fs';
 

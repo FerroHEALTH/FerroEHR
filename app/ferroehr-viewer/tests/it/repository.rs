@@ -34,8 +34,12 @@ const PERSON: &str = "1f00aa00-0000-4000-8000-000000000003";
 const KEY: &str = "SYN-LOGIN-7731";
 
 /// A stream of the CDR: `lines`, one JSON object each.
-fn stream(lines: &[Value]) -> ResponseTemplate {
-    let body: String = lines.iter().map(|line| format!("{line}\n")).collect();
+pub(crate) fn stream(lines: &[Value]) -> ResponseTemplate {
+    let mut body = String::new();
+    for line in lines {
+        body.push_str(&line.to_string());
+        body.push('\n');
+    }
     ResponseTemplate::new(200).set_body_raw(body, "application/x-ndjson")
 }
 
@@ -242,7 +246,8 @@ async fn paced(pieces: Vec<String>, pause: Duration) -> std::net::SocketAddr {
     tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.expect("the viewer connects");
         let mut asked = [0_u8; 4096];
-        socket.read(&mut asked).await.expect("the request");
+        let read = socket.read(&mut asked).await.expect("the request");
+        assert!(read > 0, "the viewer asks");
         socket
             .write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/x-ndjson\r\ntransfer-encoding: chunked\r\n\r\n")
             .await

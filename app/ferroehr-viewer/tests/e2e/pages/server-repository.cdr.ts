@@ -44,7 +44,6 @@ export const answers: Answer[] = [
     get('extensions/v1/admin/report/contribution/count', fixture('report-contributions.json')),
     get('extensions/v1/admin/report/composition_version/count', fixture('report-composition-versions.json')),
     post('extensions/v1/admin/dump', dump),
-    post('/stub/finish', finish),
     post(
         'extensions/v1/admin/load',
         finished([
@@ -69,3 +68,6 @@ export const answers: Answer[] = [
         ]),
     ),
 ];
+
+/** What the test asks of the stub itself. */
+export const controls: Answer[] = [post('/stub/finish', finish)];
