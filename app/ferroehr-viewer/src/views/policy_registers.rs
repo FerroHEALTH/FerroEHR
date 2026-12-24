@@ -9,7 +9,7 @@ use crate::cdr::policy_registers::RegisterVersion;
 
 /// One version of a register.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Version {
+pub struct CommittedVersion {
     /// Its number; `0` is the default no one committed.
     pub version: u64,
     /// Who committed it, `None` for the default.
@@ -20,7 +20,7 @@ pub struct Version {
     pub document: String,
 }
 
-impl From<RegisterVersion> for Version {
+impl From<RegisterVersion> for CommittedVersion {
     fn from(read: RegisterVersion) -> Self {
         Self {
             version: read.version,

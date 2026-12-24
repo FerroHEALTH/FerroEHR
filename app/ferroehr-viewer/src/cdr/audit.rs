@@ -125,7 +125,7 @@ impl AuditQuery {
             let system = patient.namespace.as_deref().filter(|name| is_system(name));
             pairs.push(format!(
                 "patient.identifier={}%7C{}",
-                system.map(searched).unwrap_or_default(),
+                system.map_or_default(searched),
                 searched(patient.value.expose())
             ));
         }

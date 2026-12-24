@@ -77,7 +77,10 @@ pub async fn index(
     Signed(credential): Signed,
     Query(query): Query<TrailQuery>,
 ) -> laravel::Result<Page> {
-    trail(&cdr, &site, &credential, query, None).await
+    let zone = zone(&site);
+    let filters = filters(query, &zone);
+    let read = page(&cdr, &credential, &filters, None, &zone).await;
+    drawn(filters, None, read)
 }
 
 /// The patient a trail or its export is narrowed to, by the record.
@@ -106,7 +109,41 @@ pub async fn narrowed(
     Query(query): Query<TrailQuery>,
     Valid(input): Valid<PatientInput>,
 ) -> laravel::Result<Page> {
-    trail(&cdr, &site, &credential, query, input.ehr_id).await
+    let zone = zone(&site);
+    let filters = filters(query, &zone);
+    let Some(ehr_id) = input.ehr_id else {
+        let read = page(&cdr, &credential, &filters, None, &zone).await;
+        return drawn(filters, None, read);
+    };
+    let record = PatientQuery {
+        ehr_id: Some(ehr_id),
+        limit: 1,
+        ..PatientQuery::default()
+    };
+    let ((subject, _), found) = futures::join!(
+        person(&cdr, &credential, &record),
+        sought(&cdr, &credential, ehr_id),
+    );
+    let (naming, read) = match found {
+        Ok(Sought::By(patient)) => (
+            Naming::Named,
+            page(&cdr, &credential, &filters, Some(patient), &zone).await,
+        ),
+        Ok(Sought::Not(naming)) => (
+            naming,
+            Ok(Listing {
+                rows: Vec::new(),
+                total: 0,
+            }),
+        ),
+        Err(error) => (Naming::Named, Err(error)),
+    };
+    let patient = Chosen {
+        ehr_id,
+        subject,
+        naming,
+    };
+    drawn(filters, Some(patient), read)
 }
 
 /// The patient a trail is searched by, or why it cannot be.
@@ -150,54 +187,21 @@ async fn sought(cdr: &Cdr, credential: &Credential, ehr_id: Uuid) -> Result<Soug
     }))
 }
 
-/// The page of the trail `query` asks for, of the patient of `chosen` when
-/// one is named.
+/// The time zone the site draws its days in.
+fn zone(site: &Site) -> TimeZone {
+    TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC)
+}
+
+/// The page of the trail `filters` chose, of `patient` alone when one is
+/// named, with what was `read` of it.
 ///
 /// # Errors
-/// A `403`, the no-access page, when the CDR refuses the user the trail.
-async fn trail(
-    cdr: &Cdr,
-    site: &Site,
-    credential: &Credential,
-    query: TrailQuery,
-    chosen: Option<Uuid>,
+/// A `403`, the no-access page, when the CDR refused the user the trail.
+fn drawn(
+    filters: Filters,
+    patient: Option<Chosen>,
+    read: Result<Listing, CdrError>,
 ) -> laravel::Result<Page> {
-    let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
-    let filters = filters(query, &zone);
-    let (patient, read) = match chosen {
-        None => (None, page(cdr, credential, &filters, None, &zone).await),
-        Some(ehr_id) => {
-            let query = PatientQuery {
-                ehr_id: Some(ehr_id),
-                limit: 1,
-                ..PatientQuery::default()
-            };
-            let ((subject, _), found) = futures::join!(
-                person(cdr, credential, &query),
-                sought(cdr, credential, ehr_id),
-            );
-            let (naming, read) = match found {
-                Ok(Sought::By(patient)) => (
-                    Naming::Named,
-                    page(cdr, credential, &filters, Some(patient), &zone).await,
-                ),
-                Ok(Sought::Not(naming)) => (
-                    naming,
-                    Ok(Listing {
-                        rows: Vec::new(),
-                        total: 0,
-                    }),
-                ),
-                Err(error) => (Naming::Named, Err(error)),
-            };
-            let patient = Chosen {
-                ehr_id,
-                subject,
-                naming,
-            };
-            (Some(patient), read)
-        }
-    };
     // NOTE: ITI-81 is the CDR's admin role's; a refusal of it is the no-access page.
     admitted(&read)?;
     let trail = Trail {
@@ -293,7 +297,7 @@ pub async fn export(
     Query(query): Query<TrailQuery>,
     Valid(input): Valid<PatientInput>,
 ) -> laravel::Result<Response> {
-    let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
+    let zone = zone(&site);
     let filters = filters(query, &zone);
     // NOTE: a day the site's zone cannot place is no search to send.
     let patient = match input.ehr_id {

@@ -11,8 +11,16 @@
 
 use laravel::inertia::props;
 use laravel::prelude::*;
+use serde::Serialize;
 
 use crate::cdr::{CdrError, FailureKind, NeededRole};
+
+/// The `error` prop of the framework's own error page.
+#[derive(Serialize)]
+struct Refused {
+    status: u16,
+    message: String,
+}
 
 /// The CDR refused the user a page.
 #[derive(Debug, thiserror::Error)]
@@ -31,7 +39,7 @@ impl NoAccess {
         let page = request.inertia()?.render(
             "Error",
             props! {
-                error => serde_json::json!({ "status": status.as_u16(), "message": self.to_string() }),
+                error => Refused { status: status.as_u16(), message: self.to_string() },
                 needed => needed,
             },
         );

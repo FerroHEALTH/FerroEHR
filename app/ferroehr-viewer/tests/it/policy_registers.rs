@@ -94,7 +94,7 @@ async fn each_register_shows_its_versions_back_to_the_default() {
             .equals("versions.value.0.version", 1)
             .equals("versions.value.0.committer", "Example administrator")
             .equals("versions.value.1.version", 0)
-            .equals("versions.value.1.committed", serde_json::Value::Null);
+            .equals("versions.value.1.committed", None::<String>);
     }
 }
 

@@ -21,7 +21,7 @@ use crate::cdr::policy_registers::PolicyRegister;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::http::no_access::admitted;
 use crate::views::part::Part;
-use crate::views::policy_registers::Version;
+use crate::views::policy_registers::CommittedVersion;
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -50,7 +50,7 @@ pub async fn show(
         props! {
             register => register.name(),
             versions => Part::of("a policy register", read, |versions| {
-                versions.into_iter().map(Version::from).collect::<Vec<_>>()
+                versions.into_iter().map(CommittedVersion::from).collect::<Vec<_>>()
             }),
         },
     ))

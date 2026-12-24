@@ -41,7 +41,7 @@ import type { Part } from '@/types/view';
 /** A register, by the name in its address. */
 type Register = 'audit-categories' | 'access-delay';
 
-/** One version of a register (`views::policy_registers::Version`). */
+/** One version of a register (`views::policy_registers::CommittedVersion`). */
 type Version = { version: number; committer: string | null; committed: string | null; document: string };
 
 /** The access delay's document (`policy_register::access_delay::AccessDelayRegister` of the CDR). */

@@ -604,6 +604,7 @@ async fn the_filter_offers_patients_by_name_and_never_by_identifier() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_trail(&viewer).await;
+    serve_sharing(&viewer, fixture("record.json").expect("a fixture")).await;
     let offered = viewer
         .app
         .post("/audit/patients")

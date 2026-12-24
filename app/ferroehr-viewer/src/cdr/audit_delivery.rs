@@ -44,7 +44,7 @@ pub struct Failed {
 /// One sink.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all(serialize = "camelCase"))]
-pub struct Sink {
+pub struct SinkState {
     /// Its name, `fhir_feed` or `syslog`.
     pub sink: String,
     /// Whether the CDR's configuration names it.
@@ -70,7 +70,7 @@ pub struct Sink {
 /// One parked record, which names no content.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all(serialize = "camelCase"))]
-pub struct Parked {
+pub struct ParkedRecord {
     /// The sink that parked it.
     pub sink: String,
     /// Its log, `system` or `access_log`.
@@ -90,12 +90,12 @@ pub struct Parked {
 #[serde(rename_all(serialize = "camelCase"))]
 pub struct Delivery {
     /// Each sink.
-    pub sinks: Vec<Sink>,
+    pub sinks: Vec<SinkState>,
     /// How long the CDR keeps its own copy, an ISO 8601 duration; `None`
     /// without end.
     pub local_retention: Option<String>,
     /// The parked records, oldest first, at most 1000.
-    pub parked: Vec<Parked>,
+    pub parked: Vec<ParkedRecord>,
 }
 
 /// The body that asks for every parked record.

@@ -34,7 +34,7 @@ import { fill, period } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
 
-/** One sink (`cdr::audit_delivery::Sink`). */
+/** One sink (`cdr::audit_delivery::SinkState`). */
 type Sink = {
     sink: string;
     configured: boolean;
@@ -48,7 +48,7 @@ type Sink = {
     lastError: { class: string; status: number | null; at: string } | null;
 };
 
-/** One parked record (`cdr::audit_delivery::Parked`). */
+/** One parked record (`cdr::audit_delivery::ParkedRecord`). */
 type Parked = { sink: string; chain: string; recordId: number; reason: string; parkedAt: string; retry: boolean };
 
 /** The page's props (`handlers::audit_delivery::index`). */
