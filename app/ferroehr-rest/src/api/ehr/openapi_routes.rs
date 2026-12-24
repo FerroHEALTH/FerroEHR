@@ -3565,7 +3565,7 @@ guarded_handler! {
                                           (`constrained_to`). Two names can mean one \
                                           terminology (BASE base_types, §\"Equivalence\"), \
                                           so the code was accepted.",
-             body = super::composition::Notices,
+             body = super::composition_notices::Notices,
              example = json!({
                  "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1",
                  "notices": [ {
@@ -3591,7 +3591,7 @@ guarded_handler! {
              body = serde_json::Value)
         )
     )]
-    composition_notices => super::composition::notices
+    composition_notices => super::composition_notices::notices
 }
 
 guarded_handler! {

@@ -40,8 +40,7 @@ use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
 use crate::versioning::change::precondition::{ensure_preceding, tip_uid};
-use crate::versioning::change::{Change, Committed, Write, WriteEnvelope};
-use crate::versioning::notice::Notice;
+use crate::versioning::change::{Change, Committed, Write};
 use crate::versioning::object_version_id::{TreeId, VersionIdError, components, parse_tree_id};
 use crate::versioning::read::VersionRead;
 use crate::versioning::wire::{revision_history, versioned_object};
@@ -136,32 +135,6 @@ impl FerroEhrService {
         .await
     }
 
-    /// Accepts the body of a direct COMPOSITION write into `ehr_id`
-    /// ([`Self::accept_body`]) and the episode it is placed in, and puts what
-    /// nobody could check into its `envelope`.
-    ///
-    /// # Errors
-    /// As [`Self::accept_body`], with the refusal of the placement among the
-    /// inner ones.
-    async fn accept_placed(
-        &self,
-        ehr_id: EhrId,
-        composition: &mut Body,
-        envelope: &mut WriteEnvelope,
-        incomplete: bool,
-    ) -> Result<Result<(), ServiceError>, ServiceError> {
-        let accepted = self
-            .accept_body(Kind::Composition, composition, incomplete)
-            .await?;
-        Ok(match accepted {
-            Ok(notices) => {
-                envelope.notices = notices;
-                self.placement_declared(ehr_id, composition).await
-            }
-            Err(refused) => Err(refused),
-        })
-    }
-
     /// The latest COMPOSITION of a versioned object, with the version metadata
     /// the wire's `ETag`/`Last-Modified` need. A deleted latest version yields
     /// a null body and no metadata (→ `204`).
@@ -246,27 +219,6 @@ impl FerroEhrService {
             super::ensure_addressed_version(&a_version_uid, &meta.uid)?;
         }
         Ok(read)
-    }
-
-    /// What the commit of the version `a_version_uid` accepted without anyone
-    /// checking it, with the version's metadata.
-    ///
-    /// The version is read first, as [`Self::composition_at_version`] reads
-    /// it, so one that does not exist here answers as it does there.
-    ///
-    /// # Errors
-    /// As [`Self::composition_at_version`].
-    pub async fn composition_notices(
-        &self,
-        ehr_id: EhrId,
-        a_version_uid: ObjectVersionId,
-    ) -> Result<(Vec<Notice>, Option<ResourceMeta>), ServiceError> {
-        let (vo_id, version) = components(&a_version_uid).map_err(VersionIdError::into_argument)?;
-        let read = self.composition_at_version(ehr_id, a_version_uid).await?;
-        let notices =
-            crate::storage::version_notice::of_version(&self.pool, vo_id, version.columns())
-                .await?;
-        Ok((notices, read.meta))
     }
 
     /// The `VERSIONED_COMPOSITION` container object with the container

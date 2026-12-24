@@ -45,6 +45,7 @@ pub mod access_exclusions;
 mod access_write;
 pub mod care_projection;
 mod composition;
+mod composition_notices;
 pub mod composition_read;
 mod contributions;
 mod create_commit;
