@@ -113,14 +113,7 @@ pub async fn export(
         Err(error) => {
             let failure = error.failure();
             tracing::warn!(read = "audit export", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-            let status = match failure.kind {
-                FailureKind::Forbidden => StatusCode::FORBIDDEN,
-                _ => failure
-                    .status
-                    .and_then(|status| StatusCode::from_u16(status).ok())
-                    .unwrap_or(StatusCode::BAD_GATEWAY),
-            };
-            laravel::abort!(status);
+            laravel::abort!(failure.answered());
         }
     };
     let disposition = format!(

@@ -29,5 +29,17 @@ against its newest signed checkpoint (`POST
 whether the log is intact, does not verify, or has no checkpoint to verify
 against.
 
+**Newest checkpoint** names the CDR's newest signed checkpoint of the log, when
+it was signed and the last record it covers. **Sign a checkpoint** asks the CDR
+to sign the log as it stands (`POST
+/ferroehr/rest/extensions/v1/admin/access-log/checkpoint`). A CDR without a
+signing key refuses with `409`.
+
+**Erase** replaces one entry by a tombstone, for an erasure a law orders before
+the entry's retention ends (`POST
+/ferroehr/rest/extensions/v1/admin/access-log/erase`). It cannot be undone.
+The confirmation asks for the law, the provision and the ground in words, which
+the CDR records in the tombstone. The log then shows the entry as removed.
+
 The CDR logs every search here, each patient a page names, and every entry
 you open.
