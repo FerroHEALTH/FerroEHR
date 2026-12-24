@@ -153,7 +153,7 @@ async fn an_event_is_not_written_twice_and_an_erasure_leaves_none() {
             .expect("the withheld events")
     };
     let ehr = crate::fixtures::create_ehr(&svc).await;
-    assert!(served(&svc, &closed(), 100).await.is_empty());
+    assert_eq!(served(&svc, &closed(), 100).await, Vec::new());
     assert_eq!(withheld().await, 1, "the creation is recorded as left out");
     assert_eq!(served(&svc, &open, 100).await.len(), 1);
     assert_eq!(withheld().await, 0, "a served event is withheld no longer");
