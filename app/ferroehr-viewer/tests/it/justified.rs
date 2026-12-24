@@ -16,7 +16,8 @@ use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{Lines, SESSION_COOKIE, Viewer, carried, fixture, refusal};
+use crate::lines::Lines;
+use crate::support::{SESSION_COOKIE, Viewer, carried, fixture, refusal};
 
 /// The record the user opens.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";

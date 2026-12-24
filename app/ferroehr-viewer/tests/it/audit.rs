@@ -12,7 +12,8 @@ use wiremock::matchers::{
 };
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, Lines, SESSION_COOKIE, Viewer, carried, fixture};
+use crate::lines::Lines;
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, carried, fixture};
 
 /// Where the CDR serves the ITI-81 search.
 const AUDIT_EVENTS: &str = "/ferroehr/rest/fhir/r4/AuditEvent";
