@@ -347,19 +347,62 @@ async fn a_feed_in_error_is_switched_on_only_where_the_registry_goes_on_by_itsel
 }
 
 /// A check that comes long after the one before cannot tell whether the feed
-/// stopped and was switched on in between.
+/// stopped in between, but the Registry can: where it states that it goes on where
+/// it stopped, it kept every message.
 #[tokio::test]
-async fn a_long_time_without_a_check_reads_everybody_back() {
+async fn a_long_time_without_a_check_costs_nothing_where_the_registry_kept_every_message() {
     let fed = fed().await;
-    let _active = held(&fed.registry, "active", false).await;
+    for resumes in [true, false] {
+        let _active = held(&fed.registry, "active", resumes).await;
+        sqlx::query("UPDATE party.pmir_subscription SET checked_at = now() - interval '1 hour'")
+            .execute(&fed.db.pool())
+            .await
+            .expect("an hour passes");
+        check(&fed.svc, &fed.subscription).await;
+        let told = standing(&fed.svc).await;
+        assert_eq!(told.reading_since.is_none(), resumes, "{told:?}");
+        assert_eq!(told.behind_since().is_none(), resumes, "{told:?}");
+    }
+}
+
+/// After an `error` the feed is whole as soon as it is active where the Registry
+/// kept every message; after `off`, during which none is kept, it is not.
+#[tokio::test]
+async fn a_feed_switched_off_is_read_back_whatever_the_registry_states() {
+    let fed = fed().await;
+    Mock::given(method("PUT"))
+        .and(path("/fhir/Subscription/sub-1"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&fed.registry)
+        .await;
+    for (status, read) in [("error", false), ("off", true)] {
+        let stopped = held(&fed.registry, status, true).await;
+        // The Registry sets the feed to active by itself; the switch does not matter.
+        let _outcome = fed.svc.pmir_subscribe(&fed.subscription).await;
+        assert!(standing(&fed.svc).await.stopped_since.is_some(), "{status}");
+        drop(stopped);
+        let _active = held(&fed.registry, "active", true).await;
+        check(&fed.svc, &fed.subscription).await;
+        let told = standing(&fed.svc).await;
+        assert_eq!(told.stopped_since, None, "{status}");
+        assert_eq!(told.reading_since.is_some(), read, "{status}: {told:?}");
+        assert!(told.behind_from.is_some(), "the period stays told");
+    }
+}
+
+/// What no check can see, an operator says.
+#[tokio::test]
+async fn an_operator_has_everybody_read_back() {
+    let fed = fed().await;
+    let _active = held(&fed.registry, "active", true).await;
     check(&fed.svc, &fed.subscription).await;
-    assert_eq!(standing(&fed.svc).await.behind_since(), None);
-    sqlx::query("UPDATE party.pmir_subscription SET checked_at = now() - interval '1 hour'")
-        .execute(&fed.db.pool())
+    fed.svc
+        .pmir_read_back()
         .await
-        .expect("an hour passes");
+        .expect_err("an act names its operator");
+    crate::pmir_operator::read_back(&fed.svc).await;
     check(&fed.svc, &fed.subscription).await;
-    let behind = standing(&fed.svc).await;
-    assert!(behind.reading_since.is_some(), "{behind:?}");
-    assert_eq!(behind.patients_total, 2);
+    let told = standing(&fed.svc).await;
+    assert!(told.reading_since.is_some(), "{told:?}");
+    assert_eq!(told.patients_total, 2);
 }

@@ -6,8 +6,8 @@
 --
 -- A Registry that can deliver no longer sets the subscription to `error`, and
 -- neither PMIR transaction numbers a message, so what was missed cannot be told
--- from the messages. The state at the Registry can: once the feed is active
--- again, each tied patient is read back one by one, and a difference is stored
+-- from the messages. The state at the Registry can: unless the Registry states
+-- that it goes on where it stopped, once the feed is active again each tied patient is read back one by one, and a difference is stored
 -- as a message of its own and applied as every other one.
 --
 -- No specification governs it: our own design (PMIR 1.6.0 §2:3.94.4.1.3).
@@ -22,6 +22,9 @@ CREATE TABLE pmir_feed (
     stopped_since  timestamptz,
     -- Whether the Registry states that it goes on where it stopped.
     resumes        boolean NOT NULL DEFAULT false,
+    -- Whether something may be missing that the feed will not send any more, so
+    -- the tied patients are read back once it is active.
+    read_due       boolean NOT NULL DEFAULT false,
     -- When the reading back began; NULL when none is under way.
     reading_since  timestamptz,
     -- The Registry's Patient.id read last, in id order.

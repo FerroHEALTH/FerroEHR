@@ -8,7 +8,7 @@
 //! this replica's applier of the stored ITI-93 messages (PMIR 1.6.0 §2:3.93,
 //! §2:3.94), with the `pmir_refused_messages` indicator. `ferroehr pmir …`
 //! is the operator's list, retry and settlement of the refused messages
-//! (#5725).
+//! (#5725), and has the tied patients read back.
 //!
 //! An advisory lock keeps the subscription check, and a lease each message, to
 //! one replica at a time. No specification governs the schedule: our own
@@ -49,6 +49,15 @@ pub enum PmirCmd {
     Retry {
         /// The message's `MessageHeader.id`.
         message_id: String,
+        /// The operator the access record names.
+        #[arg(long, value_name = "NAME")]
+        operator: String,
+    },
+    /// Read every patient the feed tied to a `PERSON` back from the Registry, for
+    /// changes the feed cannot tell of: a message passed over at the Registry, or a
+    /// subscription switched off and on again within a minute. A running replica
+    /// begins within a minute; `list` says how far it is.
+    ReadBack {
         /// The operator the access record names.
         #[arg(long, value_name = "NAME")]
         operator: String,
@@ -154,6 +163,7 @@ pub async fn run(cmd: &PmirCmd, config: &ferroehr::config::FerroEhrConfig) -> an
 /// As [`run`].
 pub async fn act(service: &FerroEhrService, cmd: &PmirCmd) -> anyhow::Result<String> {
     let (PmirCmd::List { operator }
+    | PmirCmd::ReadBack { operator }
     | PmirCmd::Retry { operator, .. }
     | PmirCmd::Settle { operator, .. }) = cmd;
     anyhow::ensure!(!operator.trim().is_empty(), "--operator names the operator");
@@ -169,6 +179,10 @@ pub async fn act(service: &FerroEhrService, cmd: &PmirCmd) -> anyhow::Result<Str
                 PmirCmd::Retry { message_id, .. } => {
                     let retried = service.pmir_retry(message_id).await.context("retrying")?;
                     Ok(serde_json::to_string_pretty(&retried)?)
+                }
+                PmirCmd::ReadBack { .. } => {
+                    let standing = service.pmir_read_back().await.context("reading back")?;
+                    Ok(serde_json::to_string_pretty(&standing)?)
                 }
                 PmirCmd::Settle {
                     message_id,

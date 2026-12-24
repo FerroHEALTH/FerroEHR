@@ -2482,10 +2482,12 @@ merged patient's EHR through the survivor's `PERSON`.
 
 No ITI-93 or ITI-94 text numbers a message, so a gap in the feed cannot be seen
 in what arrives (#8342). `pmir_feed`, one row per deployment, holds since when
-the feed may have missed something: from the last check that found the
-subscription active, whenever one finds it in `error` or `off`, finds none, or
-comes more than five minutes after the one before. Once it is active, one replica
-at a time reads each tied patient back (`identity_feed::read_back`, ITI-78),
+the feed may have missed something, from the last check that found the
+subscription active. A Registry that states that it goes on where it stopped kept
+every message, so an `error` or an outage ends once the subscription is active.
+After `off`, after a subscription made again, and without that statement after
+`error` or more than five minutes with no check, one replica at a time reads each
+tied patient back (`identity_feed::read_back`, ITI-78),
 keeping the `Patient.id` reached. A state that differs is stored as a
 `pmir_message` of the origin `read-back` and applied by the same applier; it is
 read twice, and dropped when a message about the patient was received in between.

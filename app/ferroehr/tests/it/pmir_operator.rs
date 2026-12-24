@@ -62,6 +62,13 @@ pub(crate) async fn retry(svc: &FerroEhrService, id: &str) -> Result<(), Service
         .map(|retried| assert_eq!(retried.state, "received", "a retry queues the message"))
 }
 
+/// An operator has every tied patient read back.
+pub(crate) async fn read_back(svc: &FerroEhrService) {
+    with_committer(Some(operator()), svc.pmir_read_back())
+        .await
+        .expect("the reading back is asked for");
+}
+
 async fn settle(
     svc: &FerroEhrService,
     id: &str,

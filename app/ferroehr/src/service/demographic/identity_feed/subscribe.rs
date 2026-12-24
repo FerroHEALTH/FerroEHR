@@ -212,7 +212,8 @@ impl FerroEhrService {
         let mut checked = Checked {
             status: SubscriptionStatus::Requested,
             resumes: false,
-            gap: held.is_none() || recorded.as_ref().is_some_and(|(.., lapsed)| *lapsed),
+            made: held.is_none(),
+            lapsed: recorded.as_ref().is_some_and(|(.., lapsed)| *lapsed),
             before: recorded.map(|(_, _, at, _)| at),
         };
         let mut switch = None;

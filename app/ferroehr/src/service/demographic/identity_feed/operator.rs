@@ -303,6 +303,25 @@ impl FerroEhrService {
         })
     }
 
+    /// Has every tied patient read back from the Registry once the feed is found
+    /// active, for what no check can see: a message an operator of the Registry
+    /// passed over, or a subscription switched off and on between two checks.
+    ///
+    /// # Errors
+    /// [`ServiceError::BadRequest`] outside a request naming its operator, and
+    /// [`ServiceError`] when the store or the audit trail refuses.
+    pub async fn pmir_read_back(&self) -> Result<Option<Standing>, ServiceError> {
+        let operator = operator()?;
+        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
+        let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        super::standing::read_again(&mut tx).await?;
+        let record = self.party_record(EventActionCode::Update, FEED.to_owned(), None);
+        self.commit_act_recorded(tx, vec![record]).await?;
+        tracing::info!(operator, "every tied patient is to be read back");
+        drop(conn);
+        self.pmir_standing().await
+    }
+
     /// Settles the refused message `message_id` by `decision` for `reason`,
     /// without applying it; a message discarded earlier may still have its
     /// splits lifted.
@@ -397,6 +416,8 @@ impl FerroEhrService {
 /// The prefix of the object id an operator's act on a message is recorded
 /// under.
 pub const OBJECT: &str = "pmir-message";
+/// What the access record of a reading back names.
+const FEED: &str = "pmir-feed";
 /// The operation of a list of the refused messages.
 const LIST: &str = "admin_pmir_messages_list";
 /// The operation of a retry.
@@ -411,7 +432,7 @@ fn operator() -> Result<String, ServiceError> {
         .filter(|subject| !subject.trim().is_empty())
         .ok_or_else(|| {
             ServiceError::precondition(
-                "a retry or settlement of an ITI-93 message names its operator: authenticate the \
+                "an act on the patient identity feed names its operator: authenticate the \
                  request, or give the CLI --operator",
             )
         })

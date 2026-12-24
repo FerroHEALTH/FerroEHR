@@ -69,7 +69,7 @@ x-pix-env: &pix-env
   FERROEHR__PIX__ENDPOINT__CREDENTIALS__OAUTH__TOKEN_ENDPOINT: http://localhost:8180/quickstart/token
   FERROEHR__PIX__ENDPOINT__CREDENTIALS__OAUTH__CLIENT_ID: ferroehr
   FERROEHR__PIX__ENDPOINT__CREDENTIALS__OAUTH__CLIENT_SECRET: quickstart
-  FERROEHR__PIX__ENDPOINT__CREDENTIALS__OAUTH__SCOPE: system/Subscription.cruds
+  FERROEHR__PIX__ENDPOINT__CREDENTIALS__OAUTH__SCOPE: "system/Subscription.cruds system/Patient.rs"
 services:
   ferroehr:
     environment: *pix-env

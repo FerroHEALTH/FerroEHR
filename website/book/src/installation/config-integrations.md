@@ -178,6 +178,7 @@ url = "https://pix.example.org/fhir"
 token_endpoint = "https://idp.example.org/realms/pix/protocol/openid-connect/token"
 client_id = "ferroehr"
 client_secret_file = "/run/secrets/pix-client"
+scope = "system/Subscription.cruds system/Patient.rs"
 scope = "system/Patient.rs"
 ```
 
@@ -295,15 +296,21 @@ is whole. Records are served all the while.
   as FerroPIX 0.0.71 and later answers. Otherwise you switch it on, at the
   Registry. FerroEHR never switches on a subscription in `off`, which somebody
   switched off.
-- Once it is active again, FerroEHR reads every patient it has tied to a `PERSON`
-  back from the Registry, one by one (`GET [base]/Patient/{id}`,
-  [ITI-78](https://profiles.ihe.net/ITI/PDQm/ITI-78.html)). A merge, its revert or
-  an identifier it missed is then applied as a message of the feed is, and the
+- With that statement nothing is missing once the subscription is active again:
+  the Registry kept every message and sends them in order. An outage of either
+  side costs no more than the wait.
+- In every other case FerroEHR reads each patient it has tied to a `PERSON` back
+  from the Registry, one by one (`GET [base]/Patient/{id}`,
+  [ITI-78](https://profiles.ihe.net/ITI/PDQm/ITI-78.html)): after `off`, during
+  which a Registry keeps no message; after `error`, or more than five minutes
+  without a check, when the Registry states nothing; when it had to make the
+  subscription again; and at the first start with this release. A merge, its revert
+  or an identifier it missed is then applied as a message of the feed is, and the
   contribution says that it was found by reading back. The indicator says how many
   are read, and a restart goes on where it was.
-- It does the same after more than five minutes without a check, when it creates
-  the subscription again, and at the first start with this release, since it
-  cannot tell what it missed then.
+- Two things no check can see: a message somebody passed over at the Registry, and
+  a subscription switched off and on again between two checks. Run `ferroehr pmir
+  read-back --operator <name>` after either, and FerroEHR reads everybody back.
 
 Give the credential of `[pix.endpoint]` the right to read patients
 (`system/Patient.rs`) beside the one to subscribe, and serve ITI-78 at the same
@@ -469,7 +476,7 @@ new token. Its keys:
 token_endpoint = "https://idp.example.org/realms/ts/protocol/openid-connect/token"
 client_id = "ferroehr-cdr"
 client_secret_file = "/run/secrets/ts-client"
-scope = "system/*.read"
+scope = "system/*.read system/Patient.rs"
 ```
 
 ### How an outbound TLS table verifies a peer
