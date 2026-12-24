@@ -1504,7 +1504,6 @@ async fn load_versions(
             branch_version: v.branch_version,
             preceding_version_uid: v.preceding_version_uid.as_deref(),
             other_input_version_uids: v.other_input_version_uids.as_ref(),
-            committed_at: v.committed_at.as_deref(),
             lifecycle_state: &v.lifecycle_state,
             contribution_id: v.contribution_id,
             commit_audit_id: v.commit_audit_id,

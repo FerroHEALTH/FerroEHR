@@ -333,7 +333,6 @@ struct ImportAct<'a> {
     /// The local act's `change_type` code — `249|creation|` for an import
     /// (master06 §Contributions, "import of item").
     change_type: &'a str,
-    base: jiff::Timestamp,
 }
 
 /// One container being replayed: its identity and the ordered versions.
@@ -496,7 +495,6 @@ async fn import_one_version(
             "import cursor addressed a version past the end of the container".to_owned(),
         ));
     };
-    let committed_at = local_commit_instant(index, act.base);
     let (trunk_version, branch_number, branch_version) = version.tree.columns();
     // The wrapped ORIGINAL_VERSION, reproduced exactly as received: its own
     // contribution reference, commit audit (with the SOURCE `time_committed`)
@@ -582,7 +580,6 @@ async fn import_one_version(
             commit_audit_id: act.contribution_commit_audit_id,
             signature: signature.as_deref(),
             wrapped_original: &wrapped_original,
-            committed_at,
             body: (!served.is_null()).then_some(&served),
         },
     )
@@ -614,22 +611,15 @@ async fn import_one_version(
     }))
 }
 
-/// The synthetic local commit instant of one imported version: a
-/// strictly-increasing 1 µs step off the import base.
-fn local_commit_instant(index: usize, base: jiff::Timestamp) -> jiff::Timestamp {
-    base + jiff::SignedDuration::from_micros(i64::try_from(index).unwrap_or(0))
-}
-
 /// Replays the containers under one local import CONTRIBUTION, returning its
 /// id.
 ///
 /// Each container's lock is taken before its state is read, so a concurrent
 /// writer numbers its versions after these, and a re-import is refused
 /// ([`append_to_existing_clone`]). With `skip_existing`, a container already
-/// held is left alone. The versions take a strictly increasing local
-/// `committed_at` chain from the import time in 1 µs steps, since "the commit
-/// times always reflect the local (more recent) act of committal" (master06
-/// §Copying).
+/// held is left alone. Every version takes the import's own commit time, since
+/// "the commit times always reflect the local (more recent) act of committal"
+/// (master06 §Copying); the later in the tree is in force from it.
 ///
 /// # Errors
 /// [`ServiceError::Conflict`] on a duplicated version identity, a foreign
@@ -669,7 +659,6 @@ async fn commit_import_scoped(
         },
     )
     .await?;
-    let base = import_time;
     let local_commit_audit = import_audit.canonical(&import_time);
     let act = ImportAct {
         ctx,
@@ -679,7 +668,6 @@ async fn commit_import_scoped(
         contribution_commit_audit_id,
         local_commit_audit: &local_commit_audit,
         change_type: &import_audit.change_type,
-        base,
     };
     let mut outbox_versions: Vec<Value> = Vec::new();
 
@@ -709,8 +697,6 @@ async fn commit_import_scoped(
             }
         }
 
-        // Per-lineage commit chains: within a lineage each version supersedes
-        // its predecessor by carrying a later instant, and lineages coexist.
         let cursor = ContainerCursor {
             vo_id: container.vo_id,
             kind: container.kind,
