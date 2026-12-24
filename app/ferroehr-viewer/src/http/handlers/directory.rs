@@ -19,11 +19,12 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_rm::v1_2::common::directory::folder::Folder;
+use openehr_term::codes::AuditChangeType;
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
-use crate::cdr::lifecycle::chosen_or_kept;
+use crate::cdr::lifecycle::{DIRECTORY_VERSION_STATE, Stored, chosen_or_kept};
 use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::http::handlers::composition::version_uid;
@@ -207,7 +208,8 @@ pub async fn update(
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<DirectoryInput>,
 ) -> laravel::Result<Redirect> {
-    let Ok(audit) = audit_details(MODIFICATION, input.reason.trim()) else {
+    let reason = input.reason.trim();
+    let Ok(audit) = audit_details(MODIFICATION, reason) else {
         invalid!(reason => "reasonText");
     };
     let opened = version_uid(&input.version)?;
@@ -223,6 +225,8 @@ pub async fn update(
     let attempt = Attempt {
         by: committer(&held, &provider),
         replaces: &input.version,
+        change: AuditChangeType::Modification,
+        reason: Some(reason),
     };
     let how = Commit {
         chosen: input.lifecycle.as_deref(),
@@ -266,16 +270,18 @@ pub async fn restore(
     // NOTE: RM 1.2.0 common, FOLDER.uid: the root's uid is that of the version that holds it, so
     // the new version takes none from the one it copies.
     directory.uid = None;
-    let audit = older.number().map_or_else(
+    let reason = older.number().map_or_else(
         || String::from("An older version restored"),
         |number| format!("Version {number} restored"),
     );
-    let Ok(audit) = audit_details(MODIFICATION, &audit) else {
+    let Ok(audit) = audit_details(MODIFICATION, &reason) else {
         invalid!(restore => "restore");
     };
     let attempt = Attempt {
         by: committer(&held, &provider),
         replaces: &input.version,
+        change: AuditChangeType::Modification,
+        reason: Some(&reason),
     };
     let how = Commit {
         chosen: None,
@@ -305,12 +311,15 @@ async fn commit(
     how: Commit<'_>,
 ) -> laravel::Result<Redirect> {
     let replaces = version_uid(attempt.replaces)?;
-    let state = match cdr.directory_state(credential, ehr_id).await {
-        Ok(Some((current, state))) if current == replaces.to_string() => Some(state),
-        Ok(_) => invalid!(version => "stale"),
+    let state = match cdr
+        .queried_state(credential, ehr_id, DIRECTORY_VERSION_STATE, &replaces)
+        .await
+    {
+        Ok(Some(state)) => state,
+        Ok(None) => invalid!(version => "stale"),
         Err(error) => return refused(&error),
     };
-    let Some(state) = chosen_or_kept(state, how.chosen) else {
+    let Some(state) = chosen_or_kept(Some(state), how.chosen) else {
         invalid!(lifecycle => "lifecycle");
     };
     if let Err(error) = cdr
@@ -327,12 +336,14 @@ async fn commit(
                 |version| async move {
                     let uid: VersionUid =
                         version.parse().map_err(|_no_version_id| CdrError::Shape)?;
-                    let (held, latest) = futures::try_join!(
+                    let (held, state) = futures::try_join!(
                         cdr.directory_version(credential, ehr_id, &uid),
-                        cdr.directory_state(credential, ehr_id),
+                        cdr.queried_state(credential, ehr_id, DIRECTORY_VERSION_STATE, &uid),
                     )?;
-                    let latest = latest.filter(|(current, _)| *current == version);
-                    InState::held(held, latest.map(|(_, state)| state))
+                    InState::held(Stored {
+                        content: Some(held),
+                        state,
+                    })
                 },
             )
             .await

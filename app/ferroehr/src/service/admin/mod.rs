@@ -66,6 +66,7 @@ pub mod policy_register;
 pub mod types;
 
 use crate::error::ServiceError;
+use crate::stored_time::{at_or_after, at_or_before};
 
 /// Whether a `version.kind` string names a demographic PARTY root (the five
 /// concrete `ACTOR`/`PARTY` leaves — RM demographic) — as opposed to a
@@ -106,8 +107,8 @@ fn parse_range(
         )));
     }
     Ok((
-        lower.map(|ts| ts.to_string()),
-        upper.map(|ts| ts.to_string()),
+        lower.map(|ts| at_or_after(ts).to_string()),
+        upper.map(|ts| at_or_before(ts).to_string()),
     ))
 }
 

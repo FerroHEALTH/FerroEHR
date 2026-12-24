@@ -68,6 +68,14 @@ x-hospital-env: &hospital-env
   FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__ARCHETYPE: openEHR-DEMOGRAPHIC-PERSON.patient.v3
   FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__NODE: id4
   FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__KIND: birth_date
+  # The shipped patient mapping, with the Dutch purpose of a legal name beside
+  # the default ones (#8282); a section that is set replaces its default whole.
+  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__TEMPLATE_ID: openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0
+  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__IDENTIFIER: /details[id2]/items[id3]
+  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__NAME: /identities[id6]/details[id7]/items[id8]
+  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__LEGAL_PURPOSES: legal,legal name,Wettelijke naam
+  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__BIRTH_DATE: /details[id2]/items[id4]
+  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__SEX: /details[id2]/items[id5]
 services:
   # The quickstart issuer signs FerroPIX's PMIR feed token for FerroEHR's
   # \`ferroehr-system\` audience, which the \`quickstart\` issuer accepts above; any other
@@ -865,6 +873,20 @@ hospital_setup() {
       || h_fail_call "the admission of $marked to Psychiatry"
     h_ehr "$marked" "$(hv "person_$marked")" || h_fail_call "the EHR $marked"
   done
+  # Two with a second name (#8282): one whose legal name a Dutch purpose marks,
+  # and one of whose names none is marked.
+  local named legal
+  for named in dutch:"Wettelijke naam" several:Roepnaam; do
+    legal="${named#*:}"
+    named="${named%%:*}"
+    h_party "person_$named" person "$(j_card_patient "Synthetic $named" | jq -c --arg p "$legal" 'del(.details)
+      | .identities[0].name.value = $p
+      | .identities = [(.identities[0] | .name.value = "Meisjesnaam"
+          | .details.items[0].value.value = "Synthetic maiden"), .identities[0]]')" || h_fail_call "the PERSON $named"
+    h_care "care_${named}_psychiatry" 1 admin "$(j_care_of "$(hv "person_$named")" GROUP "$(hv psychiatry)" "$admitted")" \
+      || h_fail_call "the admission of $named to Psychiatry"
+    h_ehr "$named" "$(hv "person_$named")" || h_fail_call "the EHR $named"
+  done
   # Three more for the queries the viewer writes (#8233): one of 30 and one of
   # 80 years for its cohort, and one for its builder.
   local patient years
@@ -1243,6 +1265,7 @@ probes_hospital() {
   hospital_viewer_cohort
   hospital_viewer_build
   hospital_viewer_archived
+  hospital_viewer_sections
   hospital_viewer_extensions
   hospital_viewer_terminology
   hospital_viewer_form
@@ -1709,13 +1732,13 @@ h_viewer_page() {
 h_viewer_prop() { local filter="$1"; jq -r "$filter // empty" <<<"$H_BODY" 2>/dev/null; }
 
 # Asserts whom the head of the record page h_viewer_page read names, for a
-# professional who is no administrator (#8277): `name`, the birth date and the
-# sex j_card_patient gives, or with no `name` a PERSON of another template, whose
-# reference the head then keeps.
+# professional who is no administrator (#8277): `name` with the birth date and
+# the sex j_card_patient gives, or with `bare` the name alone, as a PERSON of no
+# patient template gives it (#8282).
 h_viewer_subject() {
-  local what="$1" name="${2:-}" expected
-  expected="read null null null demographic"
-  [[ -n "$name" ]] && expected="read $name 1975-05-05 Female demographic"
+  local what="$1" name="$2" card="${3:-full}" expected
+  expected="read $name 1975-05-05 Female demographic"
+  [[ "$card" = bare ]] && expected="read $name null null demographic"
   assert_eq "$expected" "$(h_viewer_prop '.props.record | "\(.state) \(.value.name) \(.value.birthDate) \(.value.sex) \(.value.namespace)"')" \
     "$what names its patient"
 }
@@ -1746,7 +1769,7 @@ hospital_ehr_launch() {
     return 0
   fi
   h_viewer_page "/patients/$eva"
-  h_viewer_subject "the record of Eva"
+  h_viewer_subject "the record of Eva" "Eva Visser" bare
   code="$(curl -s -o "$PROBE_TMP/launch-body" -D "$PROBE_TMP/launch-headers" -w '%{http_code}' \
     -c "$HS_JAR" -b "$HS_JAR" -H 'Sec-Fetch-Site: same-origin' -H 'X-Inertia: true' \
     -H 'X-Requested-With: XMLHttpRequest' --data-urlencode "app=$HS_APP" "$viewer/patients/$eva/launch")"
@@ -1892,6 +1915,13 @@ hospital_viewer_records() {
     h_viewer_subject "the compositions page of the record $record" "Synthetic $record"
     echo "      the record $record: $H_CODE, $(h_viewer_prop .props.compositions.listing.value.total) composition"
   done
+  h_viewer_page "/patients/$(hv ehr_dutch)"
+  h_viewer_subject "the record of a legal name with a Dutch purpose" "Synthetic dutch" bare
+  h_viewer_page "/patients/$(hv ehr_several)"
+  assert_eq "read null several demographic" \
+    "$(h_viewer_prop '.props.record | "\(.state) \(.value.name) \(.value.nameUnknown) \(.value.namespace)"')" \
+    "the record of several names and none marked says so"
+  assert_eq no "$([[ "$H_BODY" == *"Synthetic maiden"* ]] && echo yes || echo no)" "the page carries a name it cannot tell"
   for record in "" /compositions /problems /medication /results; do
     h_viewer_page "/patients/$(hv ehr_restricted)$record"
     assert_eq "403 Record/Refused processing-restricted" \
@@ -1944,7 +1974,7 @@ hospital_viewer_records() {
   assert_eq "200 Record/Summary 1" \
     "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop '.props.summary.recent.value | length')" \
     "the record opens and lists its composition"
-  h_viewer_subject "the record opened on a justification"
+  h_viewer_subject "the record opened on a justification" "Piet Jansen" bare
   assert_eq no "$([[ "$H_BODY" == *"$reason"* ]] && echo yes || echo no)" "the page carries the stated reason"
   h_viewer_leave
   # The drain writes each entry after its response.
@@ -2014,6 +2044,60 @@ hospital_viewer_reach() {
     h_viewer_leave
   done
   probe_done
+}
+
+# The problems of the patient summary of the corpus (#8311): one diagnosis under
+# three headings, which read alike but for them. A heading is of the past by its
+# code alone (LOINC 11348-0), a problem is inactive by its own status, and one
+# without either is neither active nor past.
+hospital_viewer_sections() {
+  probe "P-HOSP-VIEWER-SECTIONS" "$PROBE_WORKING" "server" "#8311" \
+    "the viewer names the section a problem stands in, and calls one past or inactive only where the record says so"
+  local ehr summary bare
+  ehr="$(hv ehr_objecting)"
+  h_call 1 admin POST /definition/template/adl1.4 @corpus/templates/ckm/international-patient-summary.opt "" application/xml
+  case "$H_CODE" in 201 | 409) ;; *) h_fail_call "the template of the patient summary" ;; esac
+  summary="$(cat corpus/templates/ckm/international-patient-summary.example.json)"
+  # The problems of the sections alone, named $n, with no end and no status.
+  # shellcheck disable=SC2016 # $n belongs to jq, not this shell
+  bare='.content |= [.[] | .items |= [.[] | select(.archetype_node_id == "openEHR-EHR-EVALUATION.problem_diagnosis.v1")]
+      | select(.items | length > 0)]
+    | (.content[].items[].data.items) |= [.[] | select(.archetype_node_id
+        | IN("at0030", "openEHR-EHR-CLUSTER.problem_qualifier.v1") | not)]
+    | (.content[].items[].data.items[] | select(.archetype_node_id == "at0002") | .value.value) = $n'
+  h_commit_values c_filed_plain "$ehr" "$(jq -c --arg n "Synthetic filed" "$bare" <<<"$summary")"
+  h_commit_values c_filed_coded "$ehr" "$(jq -c --arg n "Synthetic coded" "$bare"'
+    | .content |= [.[] | select(.name.value == "Past History of Illnesses")]
+    | .content[0].name.mappings = [{_type:"TERM_MAPPING",match:"=",target:{_type:"CODE_PHRASE",
+        terminology_id:{_type:"TERMINOLOGY_ID",value:"LOINC"},code_string:"11348-0"}}]' <<<"$summary")"
+  h_commit_values c_filed_inactive "$ehr" "$(jq -c --arg n "Synthetic inactive" '
+    [.. | objects | select(.archetype_node_id? == "openEHR-EHR-CLUSTER.problem_qualifier.v1")][0] as $q | '"$bare"'
+    | .content |= [.[] | select(.name.value == "Problem List")]
+    | .content[0].items[0].data.items += [$q | .items |= [.[] | select(.archetype_node_id == "at0003")
+        | .value.value = "Inactive" | .value.defining_code.code_string = "at0027"]]' <<<"$summary")"
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr/problems"
+  assert_eq "200 Record/Problems" "$H_CODE $(h_viewer_prop .component)" "the problems page"
+  assert_eq "Functional Status: open, Past History of Illnesses: open, Problem List: open" \
+    "$(h_viewer_problem "Synthetic filed")" "one diagnosis under three headings of plain words"
+  assert_eq "Past History of Illnesses: past" "$(h_viewer_problem "Synthetic coded")" "a problem under a heading coded as the past"
+  assert_eq "Problem List: inactive" "$(h_viewer_problem "Synthetic inactive")" "a problem whose status says inactive"
+  h_viewer_page "/patients/$ehr"
+  assert_eq "200 Record/Summary read read read" "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop '.props.summary
+    | "\(.problems.state) \(.medication.state) \(.allergies.state)"')" "the lists of the summary with their sections"
+  h_viewer_leave
+  probe_done
+}
+
+# The problems named `name` on the page h_viewer_page read: the headings of
+# each and where it stands, in the order of the headings.
+h_viewer_problem() {
+  jq -r --arg n "$1" '[.props.problems.value[] | select(.name == $n)
+    | "\(.sections | join(" / ")): \(.standing)"] | sort | join(", ")' <<<"$H_BODY" 2>/dev/null
 }
 
 # The laboratory result `name` of the results page h_viewer_page read: its

@@ -9,7 +9,8 @@
 //! the other way (`crate::service::linkage::cohort`): the `PERSON` whose id
 //! `EHR_STATUS.subject.external_ref` names (RM ehr master04 §EHR Status), and
 //! the `PERSON` that declares the reference as a record subject. Its card is
-//! read at the `[authz.party_binding.patient]` paths
+//! read at the `[authz.party_binding.patient]` paths, or for a `PERSON` of
+//! another template from its identities
 //! ([`crate::party_binding::card`]). An EHR whose subject has no such
 //! `PERSON`, as under an IHE patient identity source, is listed with no
 //! card. A restricted EHR or `PERSON` is not listed.
@@ -83,7 +84,7 @@ pub struct PatientEntry {
     pub ehr: EhrRow,
     /// The subject's `PERSON`, when the party store holds it.
     pub person: Option<VoId>,
-    /// The subject's card; empty without a `PERSON` of the patient template.
+    /// The subject's card; empty without a `PERSON`.
     pub card: PatientCard,
     /// Since when that `PERSON` is archived, when it is.
     pub person_archived_at: Option<jiff::Timestamp>,
@@ -177,17 +178,21 @@ impl FerroEhrService {
         &self,
         request: &PatientListRequest,
     ) -> Result<Vec<EhrId>, ServiceError> {
-        let Some(search) = self.binding.patient_search().filter(|search| {
-            (request.name.is_none() || search.name.is_some())
-                && (request.birth_date.is_none() || search.birth_date.is_some())
-        }) else {
+        let search = self.binding.patient_search();
+        // A name is in the identities of a `PERSON` of any template; a date of birth is where the
+        // mapping says, and a name given with it has to be read from the same `PERSON`.
+        let answerable = request.birth_date.is_none()
+            || search.is_some_and(|search| {
+                search.birth_date.is_some() && (request.name.is_none() || search.name.is_some())
+            });
+        if !answerable {
             return Err(ServiceError::BadRequest(Refusal::new(
                 Malformed::SearchUnmapped,
-                "this deployment does not say where a patient's name or date of birth is, so it \
-                 cannot search by it: `[authz.party_binding.patient]` maps `name` and \
-                 `birth_date`",
+                "this deployment does not say where a patient's date of birth is, or the name \
+                 that goes with it, so it cannot search by it: `[authz.party_binding.patient]` \
+                 maps `birth_date` and `name`",
             )));
-        };
+        }
         let name = request
             .name
             .as_deref()
@@ -281,7 +286,7 @@ impl FerroEhrService {
                 .binding
                 .patient_card(&body)
                 .map_err(|e| ServiceError::internal("read a stored PERSON body", e))?;
-            cards.insert(vo, (card.unwrap_or_default(), archived));
+            cards.insert(vo, (card, archived));
         }
         Ok(candidates
             .into_iter()

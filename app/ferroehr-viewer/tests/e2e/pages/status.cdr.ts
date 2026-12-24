@@ -38,7 +38,7 @@ export const answers: Answer[] = [
     }),
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history/, fixture('ehr-status-history.json')),
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/version\/.+/, () =>
-        versionIn('532', read('ehr-status.json')),
+        versionIn('532', read('ehr-status-detailed.json')),
     ),
     put(EHR_STATUS, done),
 ];

@@ -7,7 +7,9 @@ the overview opens it, as does **Patients** under Records in the sidebar.
 Each row shows:
 
 - **Patient, Born and Sex:** read from the subject's `PERSON` in the CDR's
-  demographic store at the paths of `[authz.party_binding.patient]`. An EHR
+  demographic store at the paths of `[authz.party_binding.patient]`. A person of
+  another template shows a name alone, by the
+  [rules of the patient list](../operations-admin-apis.md#the-patient-list). An EHR
   whose subject has no `PERSON` there, such as one under a pseudonym from an
   identity source, says *No demographics*.
 - **Subject:** the namespace and the subject id with all but its last four
@@ -26,7 +28,7 @@ The search box takes a part of a name, a date of birth (`1980-01-31` or
 search travels in a `POST` body, so no name, date of birth or identifier is
 in an address, a browser history or a proxy log. A search that matches more
 than 1,000 patients asks for more of the name or the date of birth. Where the CDR's
-configuration does not say where a name or a date of birth is, the CDR refuses
+configuration does not say where a date of birth is, the CDR refuses
 the search and the page says so, since "no patient" would not be true.
 
 A record under a restriction of processing (GDPR Art. 18) is in no list and no
@@ -132,7 +134,9 @@ administrator's role
 ([whom the record is about](../using-the-api/resources.md#whom-the-record-is-about)).
 Where the CDR holds no name for the subject, the header says *Name not known
 here* and why, and keeps the namespace and the last characters of the subject
-id. On a record you may not read it names the EHR id and nobody. An
+id. A person with several names of whom the CDR cannot tell the legal one is
+headed *Several names held here*, and one whose name is held in pieces *Name held
+in parts*, each with the reason. On a record you may not read it names the EHR id and nobody. An
 administrator who opens the *Access*, *Access log*, *Care*, *Legal marks* or
 *Status* tab of such a record sees its row of the patient list. Its tabs open the record's views: **Summary**,
 **Compositions**, **Problems**, **Medication**, **Results**, **Directory**,
@@ -321,8 +325,22 @@ conflict and `422` for a composition the template refuses.
 
 The **Problems** tab lists every problem and diagnosis of the record
 (`openEHR-EHR-EVALUATION.problem_diagnosis.v1`), newest first, with its code,
-onset, severity and the composer who recorded it, under **Active**,
-**Resolved** and **All**. A problem with a date of resolution is resolved.
+onset, severity and the composer who recorded it. It says where a problem
+stands as far as the record says it, and nothing more:
+
+- **Open:** no end is recorded. A problem reads *Active* only where its status
+  says that it is active or current
+  (`openEHR-EHR-CLUSTER.problem_qualifier`), and *No end recorded* else.
+- **In the history:** past or inactive, with no end date recorded. Its status
+  says so, or the section it stands in is coded as the history of past illness
+  (LOINC `11348-0`, by the section's name or a mapping of it).
+- **Ended:** resolved, by a date or by its status, or refuted.
+- **All.**
+
+Under its name each problem shows the section its author filed it under, such as
+In "Past History of Illnesses". The words of a heading alone decide nothing:
+"Current & Past Medical History" holds both, so you judge it yourself.
+
 The **Medication** tab lists every medication order
 (`openEHR-EHR-INSTRUCTION.medication_order.v3`) with its dose and timing,
 route, period and prescriber, and where it stands. That is what the latest
@@ -334,10 +352,14 @@ its last part has, so "2026-12" ends with December, and one that cannot be read
 reads "State not known". An action names its order by
 `instruction_details`; where it names a composition with several orders and not
 which, those read "State not known", and actions that name no order at all are
-counted above the list. An order that ended keeps its row. Each name opens the composition that holds it. On the
-summary, the Problems and Medication cards show the active ones,
-and the orders that are halted or whose state is not known as such, a count
-line such as "3 active, 5 resolved" and an **All** link to the tab.
+counted above the list. An order that ended keeps its row. A section never says
+where an order stands, and is shown beside it: a heading "History of medication
+use" is that of the current medication in HL7's patient summary. Each name opens the composition that holds it. On the
+summary, the Problems and Medication cards show the open problems, the active
+orders, and the orders that are halted or whose state is not known as such, a
+count line such as "3 open, 1 in the history, 5 ended" and an **All** link to the
+tab. An allergy that its status calls refuted or resolved says so and stands
+last.
 
 ![A record's active problems](img/record-problems.png)
 
@@ -398,7 +420,10 @@ latest compositions by month. Its line names the template, the category,
 the start time and "Version 2 of 3". **Reading** shows the context (setting,
 facility, location, composer, start and end time, language, territory,
 participations and other context) and each entry with the values it
-records, labelled by the names that lead to them, then the template
+records, labelled by the names that lead to them. An entry stands under the
+section its author filed it in, as nested as it is stored, with the links and
+the source of the section (RM 1.2.0 `SECTION`), and a comparison names the
+sections of each line. Then follow the template
 and archetypes. An entry about another person, or an action that is cancelled,
 planned or otherwise not carried out, says so before its values. Each event has
 its time, and each value of an interval what it sums up. A date or a time inside a value is written as on the other pages, with its seconds
@@ -440,7 +465,7 @@ punctuation, and no double quote. When a newer version was saved since
 the form opened, the form keeps your input and says so; any other refusal
 shows the CDR's status. When the CDR committed your save and only its answer was
 lost, the viewer sends it again, finds your own version in the revision
-history, compares it with what you sent and says that it is saved. The status,
+history, compares its content, change type and reason with what you sent, and says that it is saved. The status,
 the directory, the access settings, a party and a care relationship do the
 same.
 

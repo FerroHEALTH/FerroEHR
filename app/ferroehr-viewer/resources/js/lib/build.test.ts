@@ -7,7 +7,17 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import type { BuildPoint, BuildRoot, Built } from '@/types/view';
 
-import { compose, handedOver, handOver, lacks, taken, unfinished, type Condition, type Spec } from './build';
+import {
+    compose,
+    handedOver,
+    handOver,
+    lacks,
+    operatorsOf,
+    taken,
+    unfinished,
+    type Condition,
+    type Spec,
+} from './build';
 
 /** The AQL of each case by its name; `tests/it/build.rs` holds every one against the CDR's own parser. */
 const written = JSON.parse(readFileSync('tests/fixtures/built-queries.json', 'utf8')) as Record<string, string>;
@@ -47,6 +57,12 @@ const built: Built = {
         point('weight', entry('openEHR-EHR-OBSERVATION.body_weight.v2'), { units: ['kg', '[lb_av]'] }),
         { ...point('rest', entry(`${pulse}, 'Pulse at rest'`), { units: ['/min'] }), id: 'rate' },
         { ...point('exercise', entry(`${pulse}, 'Pulse after exercise'`), { units: ['/min'] }), id: 'rate' },
+        point('regular', entry('openEHR-EHR-OBSERVATION.blood_pressure.v2'), {
+            rmType: 'DV_BOOLEAN',
+            path: `${EVENT}/data[at0003]/items[at1005]/value`,
+            compared: 'value',
+            units: [],
+        }),
         point('admission', entry(pulse, ["SECTION[openEHR-EHR-SECTION.adhoc.v1, 'Admission']"]), { units: [] }),
         point(
             'status',
@@ -127,6 +143,11 @@ const cases: Record<string, Spec> = {
         all: false,
         conditions: [above('systolic', '140'), { key: 'status', op: '=', value: 'final', unit: '' }],
     },
+    'a yes or no': {
+        ...spec,
+        shape: 'count',
+        conditions: [systolic, { key: 'regular', op: '=', value: 'false', unit: '' }],
+    },
     'entries about everyone': { ...spec, everyone: true },
     'one entry the match needs and one it does not': {
         ...spec,
@@ -164,6 +185,17 @@ describe('compose', () => {
         expect(composed.aql).toContain('c/category/value AS category');
         expect(composed.aql).toContain('AND c/category/defining_code/code_string = $v1');
         expect(composed.parameters).toEqual({ template: 'ferroehr_two_observations.v1', v1: '"433"' });
+    });
+
+    it('writes a yes or no as the boolean it is, never as a text in a parameter', () => {
+        const asked = cases['a yes or no'] ?? spec;
+        expect(compose(built, asked).aql).toContain('items[at1005]/value/value = false');
+        expect(compose(built, asked).parameters).toEqual({ template: built.id, v1: '140' });
+        const regular = built.points.find(({ key }) => key === 'regular');
+        expect(operatorsOf(regular)).toEqual(['=', '!=']);
+        const condition = { key: 'regular', op: '=' as const, unit: '' };
+        expect(lacks({ ...condition, value: 'maybe' }, regular)).toBe('value');
+        expect(lacks({ ...condition, value: 'true' }, regular)).toBeNull();
     });
 
     it('sends a text that reads as a number as a text', () => {

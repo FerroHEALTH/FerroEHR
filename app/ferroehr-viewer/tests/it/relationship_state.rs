@@ -6,6 +6,7 @@
 //! replace, and one that is out of use is not written at all.
 
 use laravel::testing::MakesHttpRequests as _;
+use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use openehr_term::codes::VersionLifecycleState::{self, Abandoned, Complete, Inactive, Incomplete};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
@@ -72,31 +73,16 @@ impl Stored {
     }
 }
 
-/// Serves the current version of `stored` in the lifecycle state `state`.
-pub(crate) async fn serve_state_of(viewer: &Viewer, stored: Stored, state: VersionLifecycleState) {
-    let version = fixture("party-version.json")
-        .expect("a fixture")
-        .replace(
-            "1f00aa00-0000-4000-8000-000000000002::example.cdr::3",
-            &stored.version(),
-        )
-        .replace(
-            r#""value": "complete""#,
-            &format!(r#""value": "{}""#, state.rubric()),
-        )
-        .replace(
-            r#""code_string": "532""#,
-            &format!(r#""code_string": "{}""#, state.code()),
-        );
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "{}/version/{}",
-            stored.versioned(),
-            stored.version()
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(version, "application/json"))
-        .mount(&viewer.cdr)
-        .await;
+/// Serves the current version of `stored`, which holds `data`, in the
+/// lifecycle state `state`.
+pub(crate) async fn serve_state_of(
+    viewer: &Viewer,
+    stored: Stored,
+    state: VersionLifecycleState,
+    data: &PartyRelationship,
+) {
+    let at = format!("{}/version/{}", stored.versioned(), stored.version());
+    viewer.serve_version(&at, state, data).await;
 }
 
 /// Serves the document `body` at `at`.
@@ -116,17 +102,25 @@ async fn serve(viewer: &Viewer, at: &str, body: &str) {
 async fn holding(stored: Stored, state: VersionLifecycleState) -> (Viewer, String) {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    match stored {
+    let held = match stored {
         Stored::Care => {
             viewer.serve_record().await.expect("the record's reads");
             let status = format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status");
             serve(&viewer, &status, "ehr-status.json").await;
             let listed = format!("{EXTENSIONS}/care_relationship");
             serve(&viewer, &listed, "care-relationships.json").await;
+            let mut listed: Vec<PartyRelationship> =
+                serde_json::from_str(&fixture("care-relationships.json").expect("a fixture"))
+                    .expect("the relationships");
+            listed.remove(0)
         }
-        Stored::Membership => serve(&viewer, &stored.at_cdr(), "membership.json").await,
-    }
-    serve_state_of(&viewer, stored, state).await;
+        Stored::Membership => {
+            serve(&viewer, &stored.at_cdr(), "membership.json").await;
+            serde_json::from_str(&fixture("membership.json").expect("a fixture"))
+                .expect("a membership")
+        }
+    };
+    serve_state_of(&viewer, stored, state, &held).await;
     (viewer, session)
 }
 

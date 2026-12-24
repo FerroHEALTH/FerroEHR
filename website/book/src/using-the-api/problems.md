@@ -178,11 +178,11 @@ that cannot be read or `{"format": …}` for the declared format.
 search.
 
 [The patient list](../operations-admin-apis.md#the-patient-list) was searched by
-a name or a date of birth, and
+a date of birth, and
 [`[authz.party_binding.patient]`](../installation/config-authz.md#the-party-mapping)
-does not say where a patient's `PERSON` holds it. The server refuses the search,
-since an empty answer would read as "no such patient". Search by the subject id
-or the EHR id, or map the path.
+does not say where a patient's `PERSON` holds it, or the name searched beside it. The server refuses the search,
+since an empty answer would read as "no such patient". Search by the name
+alone, the subject id or the EHR id, or map the path.
 
 ## `trc-patient-mismatch`
 

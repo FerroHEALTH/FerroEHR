@@ -15,6 +15,7 @@
 use jiff::Timestamp;
 
 use crate::db::acquire::acquire;
+use crate::stored_time::{at_or_after, at_or_before};
 use openehr_rm::draft::access_control::terminology::Term;
 use openehr_rm::draft::access_control::terminology::log::{
     AccessorKind, Action, Authorisation, Outcome,
@@ -212,8 +213,8 @@ fn bound<'q>(
     let written_ehr = query.ehr_id.as_deref().filter(|_| column_ehr.is_none());
     sqlx::query(sql)
         .bind(column_ehr)
-        .bind(query.from.map(|from| from.to_string()))
-        .bind(query.to.map(|to| to.to_string()))
+        .bind(query.from.map(|from| at_or_after(from).to_string()))
+        .bind(query.to.map(|to| at_or_before(to).to_string()))
         .bind(query.action.map(Term::terminology))
         .bind(query.action.map(Term::code))
         .bind(query.outcome.map(Term::terminology))

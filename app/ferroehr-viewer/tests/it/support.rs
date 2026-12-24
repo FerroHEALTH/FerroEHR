@@ -9,7 +9,10 @@ use std::error::Error;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
-use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, STEPS, VITALS, Vital};
+use app::cdr::filed::{
+    ALLERGIES, ALLERGY_SECTIONS, MEDICATION, MEDICATION_SECTIONS, PROBLEM_SECTIONS, PROBLEMS,
+};
+use app::cdr::record::{RECENT, RESULTS, STEPS, VITALS, Vital};
 use app::config::{Config, Server, SignInSection, Site};
 use app::launch::{LaunchApp, LaunchSection};
 use app::sign_in::sign_in;
@@ -26,7 +29,9 @@ use serde::Serialize;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
 use url::Url;
-use wiremock::matchers::{body_partial_json, header, method, path, path_regex};
+use wiremock::matchers::{
+    body_partial_json, body_string_contains, header, method, path, path_regex,
+};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::provider::Provider;
@@ -458,6 +463,45 @@ impl Viewer {
             .await;
     }
 
+    /// Mounts the answer to the query for the state of the version `uid`, which
+    /// is in `state` (QUERY AQL 1.1).
+    pub(crate) async fn serve_queried_state(&self, uid: &str, state: VersionLifecycleState) {
+        let set = format!(r#"{{"q":"","rows":[["{uid}","{}"]]}}"#, state.code());
+        Mock::given(method("POST"))
+            .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+            .and(body_string_contains("v/lifecycle_state"))
+            .and(body_string_contains(uid))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(set, "application/json"))
+            .with_priority(1)
+            .mount(&self.cdr)
+            .await;
+    }
+
+    /// Mounts the version at `at` as an `ORIGINAL_VERSION` of `data` in the
+    /// lifecycle state `state`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the version is built from a canonical JSON fixture, whatever class it holds"
+    )]
+    pub(crate) async fn serve_version(
+        &self,
+        at: &str,
+        state: VersionLifecycleState,
+        data: &impl Serialize,
+    ) {
+        let version = fixture("party-version.json").expect("a fixture");
+        let mut version: serde_json::Value = serde_json::from_str(&version).expect("a version");
+        version["uid"]["value"] = at.rsplit('/').next().unwrap_or_default().into();
+        version["lifecycle_state"]["value"] = state.rubric().into();
+        version["lifecycle_state"]["defining_code"]["code_string"] = state.code().into();
+        version["data"] = serde_json::to_value(data).expect("the content as JSON");
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_json(version))
+            .mount(&self.cdr)
+            .await;
+    }
+
     /// Mounts the reads of the record of the invented EHR: its row of the
     /// patient list and each summary query.
     pub(crate) async fn serve_record(&self) -> Result<(), Box<dyn Error>> {
@@ -481,6 +525,9 @@ impl Viewer {
             (PROBLEMS, "record-problems.json"),
             (MEDICATION, "record-medication.json"),
             (ALLERGIES, "record-allergies.json"),
+            (PROBLEM_SECTIONS, "record-problem-sections.json"),
+            (MEDICATION_SECTIONS, "record-no-sections.json"),
+            (ALLERGY_SECTIONS, "record-no-sections.json"),
             (RESULTS, "record-results.json"),
             (STEPS, "record-steps.json"),
         ]

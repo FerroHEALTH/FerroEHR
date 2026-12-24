@@ -12,6 +12,7 @@
 //! ITS-REST operation governs it.
 
 use axum::response::Response;
+use ferroehr::party_binding::card::Untold;
 use ferroehr::service::ehr::subject::RecordSubject;
 use http::StatusCode;
 use openehr_its::rest::runtime::ApiError;
@@ -73,6 +74,9 @@ struct Answer {
     /// The subject's name.
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
+    /// Why the name is absent, when the `PERSON` holds one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name_unknown: Option<Untold>,
     /// The subject's date of birth.
     #[serde(skip_serializing_if = "Option::is_none")]
     birth_date: Option<String>,
@@ -97,8 +101,12 @@ guarded_handler! {
                                           last four characters with its namespace, and the \
                                           `name`, `birth_date` and `sex` of the subject's \
                                           `PERSON` at the `[authz.party_binding.patient]` \
-                                          paths. A subject this server shows no such \
-                                          `PERSON` for carries none of the three. \
+                                          paths, or the `name` alone from the identities of a \
+                                          `PERSON` of another template. `name_unknown` says why \
+                                          a `PERSON` that holds a name shows none: `several` \
+                                          names and no single legal one, or a name in `parts`. \
+                                          A subject this server shows no `PERSON` for carries \
+                                          none of the four. \
                                           `archived_at` says since when the EHR is \
                                           archived, whole or in part, and is absent when \
                                           it is not; AQL answers none of what is archived.",
@@ -142,6 +150,7 @@ fn answer(ehr_id: uuid::Uuid, about: RecordSubject) -> Answer {
         subject_id,
         subject_namespace,
         name: about.card.name,
+        name_unknown: about.card.untold,
         birth_date: about.card.birth_date,
         sex: about.card.sex,
         archived_at: about.archived_at.map(|at| at.to_string()),

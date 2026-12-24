@@ -10,7 +10,8 @@
 //! word (ITS-REST 1.1.0 `docs/query/Request.md`; RM 1.2.0
 //! `EHR_STATUS.is_queryable`).
 
-use app::cdr::record::{ALLERGIES, MOST};
+use app::cdr::filed::ALLERGIES;
+use app::cdr::record::MOST;
 use http::StatusCode;
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;

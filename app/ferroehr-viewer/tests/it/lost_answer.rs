@@ -34,24 +34,27 @@ const LISTED: &str = "1e5f2a96-3b7c-4d8e-9f01-a2b3c4d5e6f7::example.cdr::1";
 const REMOVED: &str = "1e5f2a96-3b7c-4d8e-9f01-a2b3c4d5e6f7::example.cdr::2";
 
 /// The `sub` the test provider signs the user in with.
-const USER: &str = "synthetic-user";
+pub(crate) const USER: &str = "synthetic-user";
 
 /// The fixture `name` as JSON.
-fn document(name: &str) -> Value {
+pub(crate) fn document(name: &str) -> Value {
     serde_json::from_slice(fixture(name).expect("a fixture").as_ref()).expect("JSON")
 }
 
 /// `history` with the version `version` after its newest, a change of type
-/// `change` that the login `subject` of `issuer` committed.
+/// `change` for `reason` that the login `subject` of `issuer` committed.
 fn followed(
     mut history: Value,
     version: &str,
-    change: &str,
+    (change, reason): (&str, Option<&str>),
     (issuer, subject): (&str, &str),
 ) -> Value {
     let mut item = history["items"][0].clone();
     item["version_id"]["value"] = json!(version);
     item["audits"][0]["change_type"]["defining_code"]["code_string"] = json!(change);
+    if let Some(reason) = reason {
+        item["audits"][0]["description"] = json!({"_type": "DV_TEXT", "value": reason});
+    }
     item["audits"][0]["committer"] = json!({
         "_type": "PARTY_IDENTIFIED",
         "name": "Sam Example",
@@ -66,6 +69,21 @@ fn followed(
     history
 }
 
+/// A history of the version `replaced` and the version `next` after it, as
+/// [`followed`] writes that one.
+pub(crate) fn succession(
+    replaced: &str,
+    next: &str,
+    audit: (&str, Option<&str>),
+    login: (&str, &str),
+) -> Value {
+    let mut history = document("ehr-status-history.json");
+    let mut first = history["items"][0].take();
+    first["version_id"]["value"] = json!(replaced);
+    history["items"] = json!([first]);
+    followed(history, next, audit, login)
+}
+
 /// The status [`save`] commits, as its version holds it.
 fn committed() -> Value {
     let mut status: EhrStatus =
@@ -77,7 +95,7 @@ fn committed() -> Value {
 }
 
 /// Mounts `body` as the answer to the `GET` of `at`.
-async fn serve(viewer: &Viewer, at: &str, body: &Value) {
+pub(crate) async fn serve(viewer: &Viewer, at: &str, body: &Value) {
     Mock::given(method("GET"))
         .and(path(at))
         .respond_with(ResponseTemplate::new(200).set_body_json(body))
@@ -87,7 +105,7 @@ async fn serve(viewer: &Viewer, at: &str, body: &Value) {
 
 /// Mounts a write of `at` by `verb` that commits without its answer, a `500`,
 /// and is refused with `status` when it comes again.
-async fn lose_the_answer(viewer: &Viewer, verb: &str, at: &str, status: u16) {
+pub(crate) async fn lose_the_answer(viewer: &Viewer, verb: &str, at: &str, status: u16) {
     Mock::given(method(verb))
         .and(path(at))
         .respond_with(ResponseTemplate::new(500))
@@ -118,26 +136,20 @@ async fn save_over(
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     viewer.serve_record().await.expect("the record's reads");
     let at = format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status");
-    Mock::given(method("GET"))
-        .and(path(&at))
-        .respond_with(ResponseTemplate::new(200).set_body_json(document("ehr-status.json")))
-        .up_to_n_times(1)
-        .with_priority(1)
-        .mount(&viewer.cdr)
-        .await;
     serve(&viewer, &at, held).await;
-    for (version, state) in [
-        (REPLACED, VersionLifecycleState::Complete),
-        (COMMITTED, state),
+    let replaced = document("ehr-status.json");
+    for (version, state, holds) in [
+        (REPLACED, VersionLifecycleState::Complete, &replaced),
+        (COMMITTED, state, held),
     ] {
         let at =
             format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/versioned_ehr_status/version/{version}");
-        viewer.serve_state(&at, state).await;
+        viewer.serve_version(&at, state, holds).await;
     }
     let history = followed(
         document("ehr-status-history.json"),
         COMMITTED,
-        "251",
+        ("251", Some("Closed after the merge")),
         (&viewer.provider.uri(), subject),
     );
     let versions =
@@ -206,36 +218,64 @@ async fn content_of_a_later_version_is_not_this_save() {
         .assert_invalid_messages(&[("version", "stale")]);
 }
 
-/// The answer to a removal of the listed care relationship over a CDR that
-/// loses the first answer, refuses the repeat with `status`, and then shows a
-/// change of type `change` by the user as the newest version.
-async fn remove(status: u16, change: &str) -> TestResponse {
+/// A viewer whose CDR lists `listed` for the record's subject and shows a
+/// change of type `change` by the login `subject` as the newest version of the
+/// care relationship, and the session of a signed-in user.
+async fn caring(listed: &Value, change: &str, subject: &str) -> (Viewer, String) {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     viewer.serve_record().await.expect("the record's reads");
     let extensions = "/ferroehr/rest/extensions/v1";
-    let subject = format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status");
-    serve(&viewer, &subject, &document("ehr-status.json")).await;
-    let care = format!("{extensions}/care_relationship");
-    serve(&viewer, &care, &document("care-relationships.json")).await;
+    let status = format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status");
+    serve(&viewer, &status, &document("ehr-status.json")).await;
+    serve(&viewer, &format!("{extensions}/care_relationship"), listed).await;
     let history = followed(
         document("care-relationship-history.json"),
         REMOVED,
-        change,
-        (&viewer.provider.uri(), USER),
+        (change, None),
+        (&viewer.provider.uri(), subject),
     );
     let versions =
         format!("{extensions}/versioned_care_relationship/{RELATIONSHIP}/revision_history");
     serve(&viewer, &versions, &history).await;
-    lose_the_answer(&viewer, "DELETE", &format!("{care}/{RELATIONSHIP}"), status).await;
+    (viewer, session)
+}
+
+/// Asks for the removal of the care relationship.
+async fn removal(viewer: &Viewer, session: &str) -> TestResponse {
     let page = format!("/patients/{EHR}/care/{RELATIONSHIP}");
     viewer
         .app
         .delete(&page)
         .header("referer", format!("http://localhost{page}"))
         .form([("version", LISTED)])
-        .cookie(SESSION_COOKIE, &session)
+        .cookie(SESSION_COOKIE, session)
         .await
+}
+
+/// The answer to a removal of the listed care relationship over a CDR that
+/// loses the first answer, refuses the repeat with `status`, and then shows a
+/// change of type `change` by the user as the newest version.
+async fn remove(status: u16, change: &str) -> TestResponse {
+    let (viewer, session) = caring(&document("care-relationships.json"), change, USER).await;
+    let at = format!("/ferroehr/rest/extensions/v1/care_relationship/{RELATIONSHIP}");
+    lose_the_answer(&viewer, "DELETE", &at, status).await;
+    removal(&viewer, &session).await
+}
+
+/// The list of the subject no longer holds a relationship that is removed.
+#[tokio::test]
+async fn a_removal_asked_again_after_both_answers_were_lost_is_removed() {
+    let (viewer, session) = caring(&json!([]), "523", USER).await;
+    removal(&viewer, &session)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/care"));
+}
+
+#[tokio::test]
+async fn a_relationship_someone_else_removed_is_not_found() {
+    let (viewer, session) = caring(&json!([]), "523", "another-user").await;
+    removal(&viewer, &session).await.assert_not_found();
 }
 
 #[tokio::test]

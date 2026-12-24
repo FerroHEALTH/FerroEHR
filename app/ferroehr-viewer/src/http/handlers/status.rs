@@ -20,6 +20,7 @@ use openehr_base::v1_3::base_types::identification::generic_id::GenericId;
 use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
 use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
+use openehr_term::codes::AuditChangeType;
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
@@ -220,22 +221,22 @@ pub async fn update(
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<StatusInput>,
 ) -> laravel::Result<Redirect> {
-    let Ok(audit) = audit_details(MODIFICATION, input.reason.trim()) else {
+    let reason = input.reason.trim();
+    let Ok(audit) = audit_details(MODIFICATION, reason) else {
         invalid!(reason => "reasonText");
     };
     let Ok(replaced) = input.version.parse::<VersionUid>() else {
         invalid!(version => "stale");
     };
-    let read = futures::try_join!(
-        cdr.ehr_status(&credential, ehr_id),
-        cdr.ehr_status_state(&credential, ehr_id, &replaced),
-    );
-    let (current, state) = match read {
-        Ok(read) => read,
+    let shown = match cdr.ehr_status_version(&credential, ehr_id, &replaced).await {
+        Ok(shown) => shown,
         Err(error) => return version_refused(&error, SAVE_STATUS),
     };
-    let Some(state) = chosen_or_kept(state, input.lifecycle.as_deref()) else {
+    let Some(state) = chosen_or_kept(shown.state, input.lifecycle.as_deref()) else {
         invalid!(lifecycle => "lifecycle");
+    };
+    let Some(shown) = shown.content else {
+        invalid!(version => "stale");
     };
     let change = StatusChange {
         queryable: input.queryable,
@@ -243,12 +244,14 @@ pub async fn update(
         namespace: input.namespace,
         subject: input.subject,
     };
-    let Ok(status) = changed(current, change) else {
+    let Ok(status) = changed(shown, change) else {
         invalid!(subject => "both");
     };
     let attempt = Attempt {
         by: committer(&held, &provider),
         replaces: &input.version,
+        change: AuditChangeType::Modification,
+        reason: Some(reason),
     };
     if let Err(error) = cdr
         .update_ehr_status(&credential, ehr_id, &input.version, &status, state, &audit)
@@ -268,7 +271,7 @@ pub async fn update(
     Ok(Redirect::to(format!("/patients/{ehr_id}/status")).with(NOTICE, "statusSaved"))
 }
 
-/// The latest `EHR_STATUS` of the record `ehr_id` in the state of `version`.
+/// The `EHR_STATUS` of the record `ehr_id` that `version` holds.
 async fn committed(
     cdr: &Cdr,
     credential: &Credential,
@@ -276,11 +279,7 @@ async fn committed(
     version: String,
 ) -> Result<InState<EhrStatus>, CdrError> {
     let uid: VersionUid = version.parse().map_err(|_no_version_id| CdrError::Shape)?;
-    let (status, state) = futures::try_join!(
-        cdr.ehr_status(credential, ehr_id),
-        cdr.ehr_status_state(credential, ehr_id, &uid),
-    )?;
-    InState::held(status, state)
+    InState::held(cdr.ehr_status_version(credential, ehr_id, &uid).await?)
 }
 
 /// The form error for a new version the CDR refused, `write` naming it in

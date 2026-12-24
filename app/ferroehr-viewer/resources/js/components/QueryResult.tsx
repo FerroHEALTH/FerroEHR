@@ -38,7 +38,7 @@ import type { NamedPatient, Part, StoredRan } from '@/types/view';
 function Cell({ value, patients }: Readonly<{ value: unknown; patients: readonly NamedPatient[] }>) {
     const { day } = useRecorded();
     const locale = useLocale();
-    const t = useViewerMessages().query;
+    const { query: t, nameUnknown } = useViewerMessages();
     if (value === null || value === undefined)
         return <span className="text-muted-foreground text-xs italic">{t.noValue}</span>;
     if (typeof value === 'number') return <span className="tabular-nums">{magnitudeWriter(locale)(value, null)}</span>;
@@ -47,7 +47,9 @@ function Cell({ value, patients }: Readonly<{ value: unknown; patients: readonly
         if (!patient) return <>{value}</>;
         return (
             <span className="flex flex-col">
-                <span className="font-medium">{patient.name ?? t.noCard}</span>
+                <span className="font-medium">
+                    {patient.name ?? (patient.nameUnknown ? nameUnknown[patient.nameUnknown].short : t.noCard)}
+                </span>
                 <span className="text-muted-foreground text-xs">
                     {[patient.birthDate ? day(patient.birthDate) : null, patient.sex].filter(Boolean).join(' · ')}
                 </span>

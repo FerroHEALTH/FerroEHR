@@ -17,10 +17,14 @@ export type CdrState = { state: 'up'; version: string; sandbox: Sandbox | null }
 /** The band a `sandbox` CDR raises: the count of open production safeguards, `null` when the user may not read it (`Sandbox`). */
 export type Sandbox = { open: number | null };
 
+/** Why the CDR names nobody for a person who holds a name (`cdr::patients::NameUnknown`). */
+export type NameUnknown = 'several' | 'parts';
+
 /** Whom a record is about, the head of its pages (`views::patients::Head`). */
 export type PatientRow = {
     ehrId: string;
     name: string | null;
+    nameUnknown: NameUnknown | null;
     birthDate: string | null;
     sex: string | null;
     /** The last characters of the subject id; the server sends nothing more. */
@@ -126,7 +130,16 @@ export type Problem = {
     severity: string | null;
     recorder: string | null;
     resolved: string | null;
+    /** Where the record says it stands; `open` when no end is recorded and nothing says more. */
+    standing: ProblemStanding;
+    sections: Sections;
 };
+
+/** Where a problem stands (`views::record::problem::Standing`). */
+export type ProblemStanding = 'active' | 'open' | 'past' | 'inactive' | 'resolved' | 'refuted';
+
+/** The names of the sections around an entry, or `null` when they are not known. */
+export type Sections = string[] | null;
 
 /** A medication order of a record (`views::record::Order`). */
 export type Order = {
@@ -141,6 +154,7 @@ export type Order = {
     expiry: string | null;
     narrative: string | null;
     state: OrderState | null;
+    sections: Sections;
 };
 
 /** A vital sign of the summary's strip (`cdr::record::Vital`). */
@@ -410,7 +424,13 @@ export type TemplateForm = {
 export type OpenedForm = { form: TemplateForm; filled: Record<string, string> };
 
 /** A patient a result names by EHR id (`views::aql::Named`). */
-export type NamedPatient = { ehrId: string; name: string | null; birthDate: string | null; sex: string | null };
+export type NamedPatient = {
+    ehrId: string;
+    name: string | null;
+    nameUnknown: NameUnknown | null;
+    birthDate: string | null;
+    sex: string | null;
+};
 
 /** Where an AQL text leaves its grammar (`views::aql::Diagnostic`). */
 export type AqlDiagnostic = {

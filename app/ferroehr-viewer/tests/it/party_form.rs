@@ -77,7 +77,7 @@ async fn serve_form_in(
     state: VersionLifecycleState,
 ) -> Result<(), Box<dyn Error>> {
     let version = format!("{DEMOGRAPHIC}/versioned_party/{WARD}/version/{WARD}::example.cdr::3");
-    viewer.serve_state(&version, state).await;
+    viewer.serve_version(&version, state, &party(1)?).await;
     serve_party(viewer, WARD).await?;
     answers(viewer, "LIKE $p0", &[0]).await
 }

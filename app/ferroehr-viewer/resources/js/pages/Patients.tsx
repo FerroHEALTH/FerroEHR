@@ -54,7 +54,7 @@ type Patients = {
  * and sex, and a search by name, date of birth, subject id or EHR id that travels in a POST body.
  */
 export default function PatientsPage({ patients }: Readonly<{ patients: Patients }>) {
-    const t = useViewerMessages().patients;
+    const { patients: t, nameUnknown } = useViewerMessages();
     const { administrator } = useReach();
     const { number, recent } = useFormat();
     const locale = useLocale();
@@ -96,7 +96,11 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
             enableSorting: false,
             cell: ({ row }) => (
                 <Link href={recordHref(row.original.ehrId)} className="font-medium hover:underline">
-                    {row.original.name ?? <span className="text-muted-foreground">{t.noCard}</span>}
+                    {row.original.name ?? (
+                        <span className="text-muted-foreground">
+                            {row.original.nameUnknown ? nameUnknown[row.original.nameUnknown].short : t.noCard}
+                        </span>
+                    )}
                 </Link>
             ),
         },

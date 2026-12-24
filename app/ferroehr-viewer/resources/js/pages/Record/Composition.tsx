@@ -10,7 +10,6 @@ import {
     DefinitionList,
     JsonBlock,
     SegmentedChoice,
-    StatusBadge,
     Tabs,
     TabsContent,
     TabsList,
@@ -20,6 +19,7 @@ import {
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { ContentView, lineItems } from '@/components/ContentView';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -27,7 +27,7 @@ import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import { useReadingWords } from '@/lib/reading';
 import { useRecorded } from '@/lib/use-recorded';
-import { readComposition, type Line, type Reading, type UnitSymbols } from '@/lib/rm';
+import { readComposition, type Reading, type UnitSymbols } from '@/lib/rm';
 import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
@@ -86,45 +86,14 @@ function Nearby({
     );
 }
 
-/** The Reading tab: the context, each entry with its values, and the template and archetypes. */
+/** The Reading tab: the context, each section and entry with its values, and the template and archetypes. */
 function ReadingView({ reading }: Readonly<{ reading: Reading }>) {
     const t = useViewerMessages().composition;
     const { facts } = reading;
-    const items = (lines: readonly Line[], of: string) =>
-        lines.map((line, at) => ({
-            id: `${of}-${at}`,
-            label: line.label,
-            value: (
-                <span className="flex flex-col gap-0.5">
-                    <span className="whitespace-pre-line" title={line.stored}>
-                        {line.value}
-                    </span>
-                    {line.notes.map((note, nth) => (
-                        <span key={`${nth}-${note}`} className="text-muted-foreground text-xs">
-                            {note}
-                        </span>
-                    ))}
-                </span>
-            ),
-        }));
     return (
         <div className="flex flex-col gap-6">
-            {reading.context.length > 0 ? <DefinitionList items={items(reading.context, 'context')} /> : null}
-            {reading.entries.map((entry, index) => (
-                <section key={`${entry.title}-${index}`} className="flex flex-col gap-2">
-                    <h3 className="text-base font-semibold">{entry.title || t.unnamed}</h3>
-                    {entry.warnings?.map((warning) => (
-                        <p key={warning}>
-                            <StatusBadge tone="warn">{warning}</StatusBadge>
-                        </p>
-                    ))}
-                    {entry.lines.length > 0 ? (
-                        <DefinitionList items={items(entry.lines, String(index))} />
-                    ) : (
-                        <p className="text-muted-foreground text-sm">{t.empty}</p>
-                    )}
-                </section>
-            ))}
+            {reading.context.length > 0 ? <DefinitionList items={lineItems(reading.context, 'context')} /> : null}
+            <ContentView content={reading.content} />
             <section className="flex flex-col gap-1">
                 <h3 className="text-sm font-medium">{t.sources}</h3>
                 <p className="text-muted-foreground font-mono text-[13px] break-all">

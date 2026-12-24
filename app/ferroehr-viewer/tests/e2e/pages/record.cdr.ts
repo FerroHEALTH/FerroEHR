@@ -24,7 +24,7 @@ type Problems = { columns: unknown[]; rows: unknown[][] };
 /** The problems of `LONG_EHR`: 201 resolved ones, one more than the viewer reads. */
 function manyProblems(): Problems {
     const list = read<Problems>('record-problems.json');
-    const resolved = list.rows.filter((row) => row.at(-1) !== null);
+    const resolved = list.rows.filter((row) => row[8] !== null);
     const rows = Array.from({ length: 201 }, (_, index) => {
         const uid = `4d5e6f7a-0000-4d5e-9f0a-${String(index).padStart(12, '0')}::example.cdr::1`;
         return [uid, ...(resolved[index % resolved.length] ?? []).slice(1)];
@@ -188,15 +188,27 @@ function listed(reply: (asked: Asked) => Reply): (asked: Asked) => Reply {
     return (asked) => (isArchived(asked.aql?.parameters.ehr_id) ? json({ columns: [], rows: [] }) : reply(asked));
 }
 
+/** Whether `q` asks for the entries of a list, and not for the sections around them. */
+const ofRecord = (q: string) => q.startsWith('SELECT c/uid/value, ') && !q.includes(' CONTAINS SECTION s ');
+
 /** A record: its EHR, its clinical lists and newest compositions, its units, and its deletion. */
 export const answers: Answer[] = [
     get(/openehr\/v1\/ehr\/[0-9a-f-]+/, fixture('ehr.json')),
     remove(/openehr\/v1\/admin\/ehr\/[0-9a-f-]+/, done),
     aql(
         'of the problems',
-        (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-EVALUATION.problem_diagnosis.'),
+        (q) => ofRecord(q) && q.includes('[openEHR-EHR-EVALUATION.problem_diagnosis.'),
         listed(({ aql }) =>
             aql?.parameters.ehr_id === LONG_EHR ? json(manyProblems()) : fixture('record-problems.json'),
+        ),
+    ),
+    aql(
+        'of the sections around the entries of a list',
+        (q) => q.startsWith('SELECT c/uid/value, ') && q.includes(' CONTAINS SECTION s '),
+        listed(({ aql }) =>
+            fixture(
+                aql?.q.includes('.problem_diagnosis.') ? 'record-problem-sections.json' : 'record-no-sections.json',
+            ),
         ),
     ),
     aql(
@@ -206,7 +218,7 @@ export const answers: Answer[] = [
     ),
     aql(
         'of the medication orders',
-        (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-INSTRUCTION.medication_order.'),
+        (q) => ofRecord(q) && q.includes('[openEHR-EHR-INSTRUCTION.medication_order.'),
         listed(() => json(orders())),
     ),
     aql(
@@ -216,7 +228,7 @@ export const answers: Answer[] = [
     ),
     aql(
         'of the allergies',
-        (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-EVALUATION.adverse_reaction_risk.'),
+        (q) => ofRecord(q) && q.includes('[openEHR-EHR-EVALUATION.adverse_reaction_risk.'),
         listed(() => json(allergies())),
     ),
     ...LISTS.map(([archetype, name]) =>

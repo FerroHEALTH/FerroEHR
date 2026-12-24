@@ -7,7 +7,7 @@ import type { WriteMagnitude } from '@/lib/magnitude';
 import { endOf, readRecorded } from '@/lib/recorded';
 import { whoText, type EntryWords } from '@/lib/rm';
 import { useRecorded } from '@/lib/use-recorded';
-import type { About, Order, Problem } from '@/types/view';
+import type { About, Order, Problem, ProblemStanding } from '@/types/view';
 
 /** The onset of a problem after "Since", written as a partial date. */
 export function useOnset(): (value: string) => string {
@@ -21,9 +21,26 @@ export function aboutText(about: About, words: Pick<EntryWords, 'about' | 'anoth
     return fill(words.about, { who: whoText(about.relationship, about.name) || words.another });
 }
 
-/** Whether a problem is an active one of the patient: it is the patient's, and has no date of resolution. */
-export function isActiveProblem(problem: Problem): boolean {
-    return problem.about === null && problem.resolved === null;
+/**
+ * The lists a problem stands in: `open` when no end is recorded, `history` when the record says that it
+ * is past or inactive and names no end, and `ended`. A problem is called active only where the record
+ * says so; the archetype gives a missing date of resolution no meaning.
+ */
+export type ProblemList = 'open' | 'history' | 'ended';
+
+/** The list each standing belongs to. */
+const LISTED: Readonly<Record<ProblemStanding, ProblemList>> = {
+    active: 'open',
+    open: 'open',
+    past: 'history',
+    inactive: 'history',
+    resolved: 'ended',
+    refuted: 'ended',
+};
+
+/** The problems of the patient among `problems` that stand in `list`. */
+export function problemsIn(problems: Problem[], list: ProblemList): Problem[] {
+    return problems.filter((problem) => problem.about === null && LISTED[problem.standing] === list);
 }
 
 /**

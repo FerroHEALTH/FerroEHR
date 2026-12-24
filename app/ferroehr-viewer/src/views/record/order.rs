@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::cdr::record::{Entries, Entry};
 use crate::views::record::about::About;
+use crate::views::record::names;
 
 /// The state a step left an order in (RM 1.2.0 `ISM_TRANSITION`).
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -195,6 +196,8 @@ pub struct Order {
     pub narrative: Option<String>,
     /// The state its latest step left it in, `None` when no step ended or halted it.
     pub state: Option<State>,
+    /// The names of the sections around it, `None` when they are not known.
+    pub sections: Option<Vec<String>>,
 }
 
 impl fmt::Debug for Order {
@@ -219,6 +222,7 @@ impl From<Entry> for Order {
             expiry: cells.next().flatten(),
             narrative: cells.next().flatten(),
             state: None,
+            sections: names(entry.headings),
         }
     }
 }

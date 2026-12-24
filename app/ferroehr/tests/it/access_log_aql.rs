@@ -12,6 +12,7 @@
 use serde_json::{Value, json};
 use sqlx::{Connection, Executor as _};
 
+use ferroehr::access_log::search::LogQuery;
 use ferroehr::access_log::store::AccessLogStore;
 use ferroehr::access_log::view::{LogReader, LogStanding, Restrictions};
 use ferroehr::aql::access_log::sql::{LogScope, statement};
@@ -97,6 +98,43 @@ async fn rows(svc: &FerroEhrService, aql: &str, request: &AqlQueryRequest) -> Ve
     );
     assert!(outcome.log_read.is_some(), "the query read the log");
     rows
+}
+
+/// A time less than a microsecond beside an entry's compares exactly, in AQL
+/// and in the search of the log (#8305).
+#[tokio::test]
+async fn a_time_finer_than_an_entrys_compares_exactly() {
+    let fx = logged().await;
+    let reviewer = request(LogStanding::Reviewer);
+    let before = "2026-11-07T09:02:59.9999996Z";
+    for (op, held) in [
+        ("<=", 2),
+        ("<", 2),
+        (">", 3),
+        (">=", 3),
+        ("=", 0),
+        ("!=", 5),
+    ] {
+        let aql = format!(
+            "SELECT l/uid/value FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value {op} '{before}'"
+        );
+        assert_eq!(rows(&fx.svc, &aql, &reviewer).await.len(), held, "{op}");
+    }
+    let store = AccessLogStore::new(fx.db.pool());
+    let within = async |from: Option<&str>, to: Option<&str>| {
+        let at = |text: &str| text.parse().expect("an instant");
+        store
+            .search(&LogQuery {
+                from: from.map(at),
+                to: to.map(at),
+                ..LogQuery::default()
+            })
+            .await
+            .expect("the log is searched")
+            .len()
+    };
+    assert_eq!(within(None, Some(before)).await, 2);
+    assert_eq!(within(Some("2026-11-07T09:03:00.0000004Z"), None).await, 2);
 }
 
 /// A reviewer reads every EHR's entries in the full view, newest first by

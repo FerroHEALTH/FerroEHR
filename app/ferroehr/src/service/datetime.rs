@@ -81,13 +81,15 @@ fn resolve(raw: &str) -> Option<jiff::Timestamp> {
 }
 
 /// Parse a `version_at_time` query parameter into the instant a time-travel
-/// read addresses.
+/// read addresses, in the whole microseconds a commit time is stored in, so
+/// that no version committed after it is read.
 ///
 /// # Errors
 /// [`ServiceError::BadRequest`] (an argument-validity failure → `400`)
 /// when the value is not an extended-ISO-8601 datetime.
 pub(in crate::service) fn parse_at_time(raw: &str) -> Result<jiff::Timestamp, ServiceError> {
     resolve(raw)
+        .map(crate::stored_time::at_or_before)
         .ok_or_else(|| ServiceError::precondition(format!("invalid version_at_time: {raw}")))
 }
 

@@ -26,23 +26,33 @@ import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
 import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
+import { useFiledUnder } from '@/components/FiledUnder';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RecordedTime } from '@/components/RecordedTime';
 import { VitalSigns } from '@/components/VitalSigns';
 import { useViewerMessages } from '@/lang';
-import { isActiveOrder, isActiveProblem, isOpenOrder, orderStatus, useOnset } from '@/lib/clinical';
+import { isActiveOrder, isOpenOrder, orderStatus, problemsIn, useOnset } from '@/lib/clinical';
 import { withPrintSymbols } from '@/lib/units';
 import { useRecorded } from '@/lib/use-recorded';
 import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { About, Order, Part, Problem, Reading, PatientRow } from '@/types/view';
+import type { About, Order, Part, PatientRow, Problem, Reading, Sections } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = { composition: string | null; name: string | null; composer: string | null; start: string | null };
 
-/** An entry of a summary list (`views::record::Item`). */
+/** An entry a rail card draws: what it names and the details beside it. */
 type Item = { about: About | null; composition: string | null; title: string | null; details: string[] };
+
+/** An allergy or intolerance (`views::record::Item`). */
+type Allergy = Item & { certainty: Certainty | null; sections: Sections };
+
+/** What the status of an allergy says (`views::record::Certainty`). */
+type Certainty = 'suspected' | 'likely' | 'confirmed' | 'resolved' | 'refuted';
+
+/** Whether an allergy is no risk any more, by its own status. */
+const isPast = ({ certainty }: Allergy) => certainty === 'resolved' || certainty === 'refuted';
 
 /** The summary's lists (`views::record::Summary`). */
 type Summary = {
@@ -51,7 +61,7 @@ type Summary = {
     problems: Part<Problem[]>;
     medication: Part<Order[]>;
     unnamedSteps: number;
-    allergies: Part<Item[]>;
+    allergies: Part<Allergy[]>;
     vitals: Part<Reading[]>;
     cut: { problems: boolean; medication: boolean; allergies: boolean };
 };
@@ -88,7 +98,7 @@ function Rail({
         body = (
             <ul className="flex flex-col gap-3">
                 {part.value.map((item, index) => (
-                    <li key={item.composition ?? index} className="flex flex-col">
+                    <li key={index} className="flex flex-col">
                         <span className="text-sm font-medium">{item.title ?? t.unnamed}</span>
                         <AboutNote about={item.about} />
                         {item.details.length > 0 ? (
@@ -155,7 +165,6 @@ export default function RecordSummary({
     const held = summary.total.state === 'read' ? summary.total.value : null;
     const problemRows = summary.problems.state === 'read' ? summary.problems.value : [];
     const orderRows = summary.medication.state === 'read' ? summary.medication.value : [];
-    const activeProblems = problemRows.filter(isActiveProblem).length;
     const activeOrders = orderRows.filter((order) => isActiveOrder(order, now)).length;
     const own = <T extends { about: About | null }>(rows: T[]) => rows.filter((row) => row.about === null);
     const others = (rows: { about: About | null }[]) => {
@@ -170,13 +179,16 @@ export default function RecordSummary({
     const said = (parts: (string | null)[]) => parts.filter((part) => part !== null).join(' · ') || undefined;
     const problemLine = said([
         problemRows.length > 0 && whole(summary.cut.problems)
-            ? fill(t.problemsLine, {
-                  active: number(activeProblems),
-                  resolved: number(own(problemRows).length - activeProblems),
-              })
+            ? (['open', 'history', 'ended'] as const)
+                  .map((list) => ({ list, count: problemsIn(problemRows, list).length }))
+                  .filter(({ list, count }) => list !== 'history' || count > 0)
+                  .map(({ list, count }) => fill(t.problemLists[list], { count: number(count) }))
+                  .join(', ')
             : null,
         others(problemRows),
     ]);
+    const filedUnder = useFiledUnder();
+    const detailed = (...details: (string | null)[]) => details.filter((detail) => detail !== null);
     const { noDirections, states, unnamedSteps } = useViewerMessages().medication;
     const orderLine = said([
         orderRows.length > 0 && whole(summary.cut.medication)
@@ -186,14 +198,13 @@ export default function RecordSummary({
         unnamed > 0 ? counted(locale, unnamed, unnamedSteps, number(unnamed)) : null,
     ]);
     const problems = mapPart(summary.problems, (rows) =>
-        rows
-            .filter(isActiveProblem)
+        problemsIn(rows, 'open')
             .slice(0, RAIL)
             .map((row) => ({
                 about: row.about,
                 composition: row.composition,
                 title: row.name,
-                details: row.onset ? [onset(row.onset)] : [],
+                details: detailed(row.onset ? onset(row.onset) : null, filedUnder(row.sections)),
             })),
     );
     const medication = mapPart(summary.medication, (rows) =>
@@ -204,12 +215,24 @@ export default function RecordSummary({
                 about: row.about,
                 composition: row.composition,
                 title: row.medication,
-                details: [
+                details: detailed(
                     isActiveOrder(row, now) ? null : states[orderStatus(row, now)],
                     row.directions ?? row.narrative ?? noDirections,
                     row.route,
-                ].filter((detail): detail is string => detail !== null),
+                    filedUnder(row.sections),
+                ),
             })),
+    );
+    // A refuted or resolved one stays in the list, behind those that count.
+    const allergies = mapPart(summary.allergies, (rows) =>
+        [...rows.filter((row) => !isPast(row)), ...rows.filter(isPast)].map((row) => ({
+            ...row,
+            details: detailed(
+                row.certainty === null || row.certainty === 'confirmed' ? null : t.certainties[row.certainty],
+                ...row.details,
+                filedUnder(row.sections),
+            ),
+        })),
     );
     return (
         <>
@@ -298,7 +321,7 @@ export default function RecordSummary({
                             title={t.problems}
                             record={record}
                             part={problems}
-                            none={problemRows.length > 0 ? t.noActiveProblems : t.noProblems}
+                            none={problemRows.length > 0 ? t.noOpenProblems : t.noProblems}
                             cut={summary.cut.problems ? summary.problems : null}
                             line={problemLine}
                             all={{
@@ -327,7 +350,7 @@ export default function RecordSummary({
                         <Rail
                             title={t.allergies}
                             record={record}
-                            part={summary.allergies}
+                            part={allergies}
                             none={t.noAllergies}
                             cut={summary.cut.allergies ? summary.allergies : null}
                         />

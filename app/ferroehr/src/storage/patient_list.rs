@@ -18,6 +18,7 @@ use crate::db::acquire::acquire;
 use crate::ids::EhrId;
 use crate::party_binding::card::{JsonPath, PatientSearch};
 use crate::storage::error::StorageError;
+use crate::stored_time::at_or_after;
 
 /// One EHR of a page.
 #[derive(Clone, PartialEq, Eq)]
@@ -95,7 +96,8 @@ impl PatientFilter {
     fn bound(self) -> (bool, Option<jiff_sqlx::Timestamp>, Option<i64>, bool) {
         (
             self.needs_attention,
-            self.committed_since.map(jiff_sqlx::Timestamp::from),
+            self.committed_since
+                .map(|since| jiff_sqlx::Timestamp::from(at_or_after(since))),
             self.compositions_over
                 .map(|over| i64::try_from(over).unwrap_or(i64::MAX)),
             self.not_archived,
@@ -301,13 +303,16 @@ impl fmt::Debug for SearchTerms<'_> {
     }
 }
 
-/// The patient `PERSON`s, up to `cap`, that `terms` match, read on `conn`.
+/// The `PERSON`s, up to `cap`, that `terms` match, read on `conn`.
 ///
-/// Each holds `terms.name` in its name at the mapped path and has the date of
-/// birth `terms.birth_date`; a term that is `None` matches every patient. An
-/// archived `PERSON` is one like any other unless `terms` leave it out.
+/// Each holds `terms.name` in its name and has the date of birth
+/// `terms.birth_date`; a term that is `None` matches every one. An archived `PERSON` is one like any other unless
+/// `terms` leave it out.
 ///
-/// A term the mapping has no path for matches no patient. The body is read
+/// A `PERSON` of the template of `search` matches at the mapped paths. Any
+/// other matches a name in the text of any `ELEMENT` of its identities, and
+/// never a date of birth. A date of birth the mapping has no path for
+/// matches nobody. The body is read
 /// as `jsonb` and each path compiled by the mapping, so a value matches as
 /// the `PERSON` carries it whatever its JSON escaping.
 ///
@@ -315,36 +320,46 @@ impl fmt::Debug for SearchTerms<'_> {
 /// [`StorageError::Database`] when the read fails.
 pub async fn matching_patients(
     conn: &mut PgConnection,
-    search: PatientSearch<'_>,
+    search: Option<PatientSearch<'_>>,
     terms: SearchTerms<'_>,
     cap: i64,
 ) -> Result<Vec<Uuid>, StorageError> {
-    if (terms.name.is_some() && search.name.is_none())
-        || (terms.birth_date.is_some() && search.birth_date.is_none())
-    {
+    let mapped = search.filter(|search| {
+        (terms.name.is_none() || search.name.is_some())
+            && (terms.birth_date.is_none() || search.birth_date.is_some())
+    });
+    let unmapped = terms.name.is_some() && terms.birth_date.is_none();
+    if mapped.is_none() && !unmapped {
         return Ok(Vec::new());
     }
-    let (name_path, name_variables) = bound(terms.name, search.name);
-    let (birth_path, birth_variables) = bound(terms.birth_date, search.birth_date);
+    let (name_path, name_variables) = bound(terms.name, mapped.and_then(|m| m.name));
+    let (birth_path, birth_variables) = bound(terms.birth_date, mapped.and_then(|m| m.birth_date));
     Ok(sqlx::query_scalar(
         "SELECT h.vo_id FROM vo_head h \
          JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
                        AND v.sys_version = h.trunk_head_sys_version \
          CROSS JOIN LATERAL (SELECT v.body::jsonb AS b) j \
+         CROSS JOIN LATERAL (SELECT lower(btrim(j.b -> 'archetype_details' -> 'template_id' \
+                                                    ->> 'value')) AS template) t \
          WHERE h.kind = 'PERSON' AND h.restricted_at IS NULL \
            AND (NOT $9 OR h.tier = 'hot') \
            AND v.body IS NOT NULL \
-           AND lower(btrim(j.b -> 'archetype_details' -> 'template_id' ->> 'value')) = $1 \
-           AND ($2::jsonpath IS NULL OR EXISTS ( \
-               SELECT FROM jsonb_path_query(j.b, $2::jsonpath, $3::jsonb) AS n (x) \
-               WHERE strpos(lower(n.x ->> 'value'), $4) > 0)) \
-           AND ($5::jsonpath IS NULL OR EXISTS ( \
-               SELECT FROM jsonb_path_query(j.b, $5::jsonpath, $6::jsonb) AS d (x) \
-               WHERE d.x ->> 'value' = $7)) \
+           AND CASE WHEN t.template = $1 THEN \
+                 ($2::jsonpath IS NULL OR EXISTS ( \
+                     SELECT FROM jsonb_path_query(j.b, $2::jsonpath, $3::jsonb) AS n (x) \
+                     WHERE strpos(lower(n.x ->> 'value'), $4) > 0)) \
+                 AND ($5::jsonpath IS NULL OR EXISTS ( \
+                     SELECT FROM jsonb_path_query(j.b, $5::jsonpath, $6::jsonb) AS d (x) \
+                     WHERE d.x ->> 'value' = $7)) \
+               ELSE $10 AND EXISTS ( \
+                     SELECT FROM jsonb_path_query(j.b, '$.identities[*].details.** ? \
+                         (@.value._type == \"DV_TEXT\" || @.value._type == \"DV_CODED_TEXT\")') AS e (x) \
+                     WHERE strpos(lower(e.x #>> '{value,value}'), $4) > 0) \
+               END \
          ORDER BY h.vo_id \
          LIMIT $8",
     )
-    .bind(search.template)
+    .bind(mapped.map(|m| m.template))
     .bind(name_path)
     .bind(name_variables)
     .bind(terms.name)
@@ -353,6 +368,7 @@ pub async fn matching_patients(
     .bind(terms.birth_date)
     .bind(cap)
     .bind(terms.not_archived)
+    .bind(unmapped)
     .fetch_all(&mut *conn)
     .await?)
 }
