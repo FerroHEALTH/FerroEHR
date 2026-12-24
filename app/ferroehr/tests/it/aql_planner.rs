@@ -18,8 +18,9 @@ use openehr_query::parser::parse_str;
 
 use ferroehr::aql::error::{AnalysisError, AqlError, AqlFeatureError};
 use ferroehr::aql::ir::{
-    AggFunc, ArchetypeConstraint, Coercion, ContainsTree, EhrField, Expr, LeafPath, Link, Operand,
-    PathTarget, QueryDomain, QueryIr, SelectValue, Source, TypedLit, VersionField, VersionScope,
+    AggFunc, ArchetypeConstraint, Coercion, ContainsTree, EhrField, Expr, LeafPath, Link,
+    NodeConstraint, Operand, PathTarget, QueryDomain, QueryIr, SelectValue, Source, TypedLit,
+    VersionField, VersionScope,
 };
 use ferroehr::aql::ir::{ParamValue, Params};
 use ferroehr::aql::lineage::ArchetypeLineage;
@@ -1247,7 +1248,7 @@ fn an_or_in_a_node_predicate_groups_whole_and_terms() {
     };
     let plain =
         constraint("SELECT o FROM EHR e CONTAINS OBSERVATION o[at0001 AND name/value = 'a']");
-    assert!(plain.any_of.is_empty());
+    assert_eq!(plain.any_of, Vec::<Vec<NodeConstraint>>::new());
     let grouped = constraint(
         "SELECT o FROM EHR e CONTAINS OBSERVATION o[at0001 OR at0002 AND name/value = 'a']",
     );
