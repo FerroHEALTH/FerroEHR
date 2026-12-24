@@ -38,7 +38,7 @@ use super::folder_refs::FolderRefs;
 use super::from::{attribute_child, is_vo_root_type};
 use super::jsonpath::jsonpath_vars;
 use super::{Builder, ValueMode};
-use crate::aql::fragment::{Condition, FragmentPath, PathStep};
+use crate::aql::fragment::{FragmentPath, PathStep};
 use openehr_query::lexer::CompOp;
 
 impl Builder<'_> {
@@ -563,10 +563,7 @@ impl Builder<'_> {
     /// (`$.links[*] ? (@.archetype_node_id == $p0).target.value` — QUERY
     /// master03 §Node predicate / §Standard predicate); every compared value
     /// is a variable, never path text, and member names are lexer-restricted
-    /// identifiers. An archetype constraint on a fragment step is plain
-    /// equality on `archetype_node_id` — fragment objects are not `node` rows,
-    /// so the subsumption columns do not exist there; an HRID compares as the
-    /// written string.
+    /// identifiers ([`Self::node_conditions`]).
     pub(super) fn fragment_program(
         &self,
         leaf: &LeafPath,
@@ -574,46 +571,12 @@ impl Builder<'_> {
         if leaf.fragment.is_empty() {
             return Ok(None);
         }
-        let text = |path: &[&str], op: CompOp, value: String| Condition {
-            path: path.iter().map(|p| (*p).to_owned()).collect(),
-            op,
-            value: value.into(),
-        };
         let mut steps = Vec::with_capacity(leaf.fragment.len());
         for step in &leaf.fragment {
-            let mut filter = Vec::new();
-            if let Some(pred) = &step.predicate {
-                if let Some(a) = &pred.archetype {
-                    let value = match a {
-                        crate::aql::ir::ArchetypeConstraint::NodeCode(c)
-                        | crate::aql::ir::ArchetypeConstraint::Archetype(c) => c.clone(),
-                        crate::aql::ir::ArchetypeConstraint::Param(p) => self.param_str(p)?,
-                    };
-                    filter.push(text(&["archetype_node_id"], CompOp::Eq, value));
-                }
-                match &pred.name {
-                    Some(crate::aql::ir::NameConstraint::Value(s)) => {
-                        filter.push(text(&["name", "value"], CompOp::Eq, s.clone()));
-                    }
-                    Some(crate::aql::ir::NameConstraint::Param(p)) => {
-                        filter.push(text(&["name", "value"], CompOp::Eq, self.param_str(p)?));
-                    }
-                    Some(crate::aql::ir::NameConstraint::TermCode { terminology, code }) => {
-                        filter.push(text(
-                            &["name", "defining_code", "code_string"],
-                            CompOp::Eq,
-                            code.clone(),
-                        ));
-                        filter.push(text(
-                            &["name", "defining_code", "terminology_id", "value"],
-                            CompOp::Eq,
-                            terminology.clone(),
-                        ));
-                    }
-                    None => {}
-                }
-                filter.extend(self.standard_conditions(&pred.standard)?);
-            }
+            let filter = match &step.predicate {
+                Some(pred) => self.node_conditions(pred)?,
+                None => Vec::new(),
+            };
             steps.push(PathStep {
                 member: step.name.clone(),
                 // NOTE: PostgreSQL 18 docs "Strict and Lax Modes": lax mode matches a path

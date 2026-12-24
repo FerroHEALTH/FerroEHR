@@ -552,7 +552,7 @@ pub(crate) fn resolve_node_predicate(
     match pred {
         PathPredicate::Standard(sp) => apply_standard(sp, &node, &mut out)?,
         PathPredicate::Archetype(ap) => {
-            out.archetype = Some(match ap {
+            out.ask_archetype(match ap {
                 ArchetypePredicate::Hrid(h) => ArchetypeConstraint::Archetype(h.clone()),
                 ArchetypePredicate::Parameter(p) => ArchetypeConstraint::Param(param_name(p)),
             });
@@ -578,7 +578,7 @@ fn apply_standard(
     let value = bind_from_operand(&sp.operand)?;
     // `name/value = <text|param>` is the common name shortcut.
     if sp.op == CompOp::Eq && parts == ["name", "value"] {
-        out.name = Some(match value {
+        out.ask_name(match value {
             Bind::Literal(TypedLit::String(s)) => NameConstraint::Value(s),
             Bind::Param(p) => NameConstraint::Param(p),
             other @ Bind::Literal(_) => {
@@ -599,7 +599,7 @@ fn apply_standard(
         && parts == ["archetype_node_id"]
         && let Bind::Literal(TypedLit::String(s)) = &value
     {
-        out.archetype = Some(if openehr_rm::v1_2::paths::is_archetype_root_node_id(s) {
+        out.ask_archetype(if openehr_rm::v1_2::paths::is_archetype_root_node_id(s) {
             ArchetypeConstraint::Archetype(s.clone())
         } else if openehr_rm::v1_2::paths::archetype_node_id_is_term_code(s) {
             ArchetypeConstraint::NodeCode(s.clone())
@@ -619,6 +619,9 @@ fn apply_standard(
     Ok(())
 }
 
+/// Adds what `np` asks to `out`, all of which must hold. The parser binds `AND`
+/// tighter than `OR` (QUERY `AqlParser.g4`, `nodePredicate`), so an `OR` is a
+/// group of whole `AND` terms.
 fn apply_node(
     np: &NodePredicate,
     node: &NodeTyping<'_>,
@@ -626,21 +629,21 @@ fn apply_node(
 ) -> Result<(), AqlError> {
     match np {
         NodePredicate::Code { code, name } => {
-            out.archetype = Some(ArchetypeConstraint::NodeCode(code.clone()));
+            out.ask_archetype(ArchetypeConstraint::NodeCode(code.clone()));
             if let Some(n) = name {
-                out.name = Some(resolve_node_name(n));
+                out.ask_name(resolve_node_name(n));
             }
             Ok(())
         }
         NodePredicate::Archetype { hrid, name } => {
-            out.archetype = Some(ArchetypeConstraint::Archetype(hrid.clone()));
+            out.ask_archetype(ArchetypeConstraint::Archetype(hrid.clone()));
             if let Some(n) = name {
-                out.name = Some(resolve_node_name(n));
+                out.ask_name(resolve_node_name(n));
             }
             Ok(())
         }
         NodePredicate::Parameter(p) => {
-            out.archetype = Some(ArchetypeConstraint::Param(param_name(p)));
+            out.ask_archetype(ArchetypeConstraint::Param(param_name(p)));
             Ok(())
         }
         NodePredicate::Standard(sp) => apply_standard(sp, node, out),
@@ -649,7 +652,16 @@ fn apply_node(
             apply_node(a, node, out)?;
             apply_node(b, node, out)
         }
-        NodePredicate::Or(_, _) => Err(AqlFeatureError::OrNodePredicate.into()),
+        NodePredicate::Or(a, b) => {
+            let mut members = Vec::new();
+            for side in [a, b] {
+                let mut member = NodeConstraint::default();
+                apply_node(side, node, &mut member)?;
+                members.push(member);
+            }
+            out.any_of.push(members);
+            Ok(())
+        }
     }
 }
 

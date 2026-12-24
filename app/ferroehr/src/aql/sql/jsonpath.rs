@@ -16,41 +16,64 @@ use sea_query::Expr;
 
 use crate::aql::error::{AqlError, SqlError};
 use crate::aql::fragment::Condition;
-use crate::aql::ir::{Coercion, StdPredicate};
+use crate::aql::ir::{ArchetypeConstraint, Coercion, NameConstraint, NodeConstraint, StdPredicate};
 
 use super::Builder;
 use super::expr::cast;
 
 impl Builder<'_> {
-    /// The filter conditions of standard predicates relative to the current
-    /// item `@` (`@.is_pending == $p0`), each value added to `vars` (QUERY
-    /// master03 §Standard predicate).
+    /// The filter conditions of a node predicate on a step below a node
+    /// (QUERY master03 §Node predicate). An archetype constraint is plain
+    /// equality on `archetype_node_id`: a fragment object is no `node` row, so
+    /// the subsumption columns do not exist there, and an HRID compares as the
+    /// written string.
     ///
     /// # Errors
     /// [`AqlError`] when a parameter is unbound or a value is no scalar.
-    #[expect(
-        clippy::disallowed_types,
-        reason = "the jsonpath vars object is SQL/JSON wire material (the bound \
-                  third argument of jsonb_path_query*), not an RM value — no \
-                  generated type models it"
-    )]
-    pub(super) fn standard_conds(
+    pub(super) fn node_conditions(
         &self,
-        preds: &[StdPredicate],
-        vars: &mut serde_json::Map<String, serde_json::Value>,
-    ) -> Result<Vec<String>, AqlError> {
-        Ok(self
-            .standard_conditions(preds)?
-            .into_iter()
-            .map(|cond| {
-                let v = jsonpath_var(cond.value, vars);
-                let mut lhs = String::from("@");
-                for part in &cond.path {
-                    let _ = write!(lhs, ".{part}");
-                }
-                format!("{lhs} {} ${v}", jsonpath_op(cond.op))
-            })
-            .collect())
+        pred: &NodeConstraint,
+    ) -> Result<Vec<Condition>, AqlError> {
+        let text = |path: &[&str], value: String| Condition::Compare {
+            path: path.iter().map(|p| (*p).to_owned()).collect(),
+            op: CompOp::Eq,
+            value: value.into(),
+        };
+        let mut conditions = Vec::new();
+        if let Some(archetype) = &pred.archetype {
+            let value = match archetype {
+                ArchetypeConstraint::NodeCode(c) | ArchetypeConstraint::Archetype(c) => c.clone(),
+                ArchetypeConstraint::Param(p) => self.param_str(p)?,
+            };
+            conditions.push(text(&["archetype_node_id"], value));
+        }
+        match &pred.name {
+            Some(NameConstraint::Value(s)) => conditions.push(text(&["name", "value"], s.clone())),
+            Some(NameConstraint::Param(p)) => {
+                conditions.push(text(&["name", "value"], self.param_str(p)?));
+            }
+            Some(NameConstraint::TermCode { terminology, code }) => {
+                conditions.push(text(
+                    &["name", "defining_code", "code_string"],
+                    code.clone(),
+                ));
+                conditions.push(text(
+                    &["name", "defining_code", "terminology_id", "value"],
+                    terminology.clone(),
+                ));
+            }
+            None => {}
+        }
+        conditions.extend(self.standard_conditions(&pred.standard)?);
+        for members in &pred.any_of {
+            conditions.push(Condition::AnyOf(
+                members
+                    .iter()
+                    .map(|member| self.node_conditions(member))
+                    .collect::<Result<_, _>>()?,
+            ));
+        }
+        Ok(conditions)
     }
 
     /// The filter conditions of standard predicates relative to the current
@@ -59,14 +82,11 @@ impl Builder<'_> {
     ///
     /// # Errors
     /// [`AqlError`] when a parameter is unbound or a value is no scalar.
-    pub(super) fn standard_conditions(
-        &self,
-        preds: &[StdPredicate],
-    ) -> Result<Vec<Condition>, AqlError> {
+    fn standard_conditions(&self, preds: &[StdPredicate]) -> Result<Vec<Condition>, AqlError> {
         preds
             .iter()
             .map(|sp| {
-                Ok(Condition {
+                Ok(Condition::Compare {
                     path: sp.path.clone(),
                     op: sp.op,
                     value: jsonpath_scalar(jsonpath_operand(sp, self.bind_value(&sp.value)?)?)?,
@@ -136,23 +156,6 @@ fn unsupported_leaf(sp: &StdPredicate) -> AqlError {
         sp.path.join("/")
     ))
     .into()
-}
-
-/// Adds `value` to `vars` under the next free name (`p0`, `p1`, …) and
-/// returns that name.
-#[expect(
-    clippy::disallowed_types,
-    reason = "the jsonpath vars object is SQL/JSON wire material (the bound \
-              third argument of jsonb_path_query*), not an RM value — no \
-              generated type models it"
-)]
-pub(super) fn jsonpath_var(
-    value: serde_json::Value,
-    vars: &mut serde_json::Map<String, serde_json::Value>,
-) -> String {
-    let name = format!("p{}", vars.len());
-    vars.insert(name.clone(), value);
-    name
 }
 
 /// The bound `vars` jsonb argument of a jsonpath call, `None` when the path

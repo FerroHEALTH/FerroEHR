@@ -19,7 +19,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::sync::{OnceLock, PoisonError, RwLock};
 
-use sea_query::{Alias, BinOper, DynIden, Expr, ExprTrait as _, Func, IntoIden, Value};
+use sea_query::{Alias, BinOper, DynIden, Expr, ExprTrait, Func, IntoIden, Value};
 
 use openehr_query::lexer::CompOp;
 
@@ -411,6 +411,16 @@ pub(super) fn extract_base(data: Expr, jp: Option<&str>, vars: Option<Expr>) -> 
         Some(jp) => jsonb_path(data, jp, vars),
         None => data,
     }
+}
+
+/// Whether every condition of at least one of `members` holds: the `OR` of a
+/// class or node predicate.
+pub(super) fn any_of(members: Vec<Vec<Expr>>) -> Expr {
+    members
+        .into_iter()
+        .filter_map(|conds| conds.into_iter().reduce(ExprTrait::and))
+        .reduce(ExprTrait::or)
+        .unwrap_or_else(|| Expr::val(false))
 }
 
 /// The AQL comparison operators (QUERY master03 §Comparison operators) → the

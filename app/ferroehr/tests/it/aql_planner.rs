@@ -768,8 +768,8 @@ fn ehr_id_predicate_lowers_to_field() {
     let Source::Ehr(ehr) = &ir.sources[0] else {
         panic!("expected EHR source");
     };
-    assert_eq!(ehr.predicates.len(), 1);
-    assert_eq!(ehr.predicates[0].field, EhrField::EhrId);
+    assert_eq!(ehr.constraint.predicates.len(), 1);
+    assert_eq!(ehr.constraint.predicates[0].field, EhrField::EhrId);
 }
 
 // ── rejections (exact variants) ───────────────────────────────────────────────
@@ -815,7 +815,7 @@ fn archetype_node_id_predicate_admits_only_archetype_ids_and_node_codes() {
         ir.sources
             .iter()
             .find_map(|s| match s {
-                Source::Rm(r) => r.archetype.clone(),
+                Source::Rm(r) => r.constraint.archetype.clone(),
                 Source::Ehr(_) | Source::Version(_) => None,
             })
             .unwrap_or_else(|| panic!("no archetype constraint planned for {q:?}"))
@@ -1233,6 +1233,60 @@ fn a_fragment_path_ending_on_a_list_names_its_elements() {
         first_fragment(below),
         (Some("$.links[*].target.value".to_owned()), true),
         "a path below a list projects an array cell over each element's value"
+    );
+}
+
+/// An `OR` in a node predicate is one group of whole `AND` terms, and a
+/// predicate without one plans no group (QUERY `AqlParser.g4`,
+/// `nodePredicate`; #8249).
+#[test]
+fn an_or_in_a_node_predicate_groups_whole_and_terms() {
+    let constraint = |aql: &str| match &plan_ok(aql).sources[1] {
+        Source::Rm(r) => r.constraint.clone(),
+        other => panic!("expected an RM source, got {other:?}"),
+    };
+    let plain =
+        constraint("SELECT o FROM EHR e CONTAINS OBSERVATION o[at0001 AND name/value = 'a']");
+    assert!(plain.any_of.is_empty());
+    let grouped = constraint(
+        "SELECT o FROM EHR e CONTAINS OBSERVATION o[at0001 OR at0002 AND name/value = 'a']",
+    );
+    assert_eq!(grouped.archetype, None);
+    let [members] = grouped.any_of.as_slice() else {
+        panic!("one group: {grouped:?}");
+    };
+    let [first, second] = members.as_slice() else {
+        panic!("two members: {members:?}");
+    };
+    assert_eq!(
+        first.archetype,
+        Some(ArchetypeConstraint::NodeCode("at0001".to_owned()))
+    );
+    assert_eq!(first.name, None);
+    assert_eq!(
+        second.archetype,
+        Some(ArchetypeConstraint::NodeCode("at0002".to_owned()))
+    );
+    assert!(second.name.is_some(), "AND binds tighter than OR");
+}
+
+/// An `OR` on a path step below a node is a group of the step's filter
+/// (#8249).
+#[test]
+fn an_or_on_a_fragment_step_is_a_group_of_its_filter() {
+    assert_eq!(
+        first_fragment(
+            "SELECT c/links[meaning/value = 'a' AND type/value = 'x' OR meaning/value = 'b']\
+             /target/value FROM EHR e CONTAINS COMPOSITION c"
+        ),
+        (
+            Some(
+                "$.links[*] ? (((@.meaning.value == $p0 && @.type.value == $p1) \
+                 || (@.meaning.value == $p2))).target.value"
+                    .to_owned()
+            ),
+            true
+        )
     );
 }
 
