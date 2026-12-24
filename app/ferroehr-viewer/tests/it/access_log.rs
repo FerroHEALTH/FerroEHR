@@ -127,8 +127,8 @@ async fn the_list_reads_the_window_with_the_persons_own_reads() {
 async fn answer_rows(viewer: &Viewer, asked: &[(&'static str, &'static str)], rows: usize) {
     let page = fixture("access-log-page.json").expect("a fixture");
     let mut page: serde_json::Value = serde_json::from_str(&page).expect("JSON");
-    let first = page["entries"][0].clone();
-    page["entries"] = vec![first; rows].into();
+    let first = page.pointer("/entries/0").expect("a record").clone();
+    *page.pointer_mut("/entries").expect("the records") = vec![first; rows].into();
     let mut mock = Mock::given(method("GET")).and(path(LOG));
     for (name, value) in asked {
         mock = mock.and(query_param(*name, *value));

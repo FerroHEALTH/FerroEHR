@@ -6,8 +6,9 @@
 //! `GET /patients/{ehr_id}/access-log/{uid}` draws one.
 //!
 //! The addresses hold the ids the CDR minted, the period and the place in it
-//! and nothing else; the page narrows what it lists in the browser, so no accessor's name reaches an address. The
-//! CDR records each of these reads in the log it reads. No openEHR
+//! and nothing else; the page narrows what it lists in the browser, so no
+//! accessor's name reaches an address. The CDR records each of these reads
+//! in the log it reads. No openEHR
 //! specification governs the page: our own design over the draft access log
 //! package's ITS-REST resources.
 
@@ -113,9 +114,11 @@ impl Period {
     }
 }
 
-/// `GET /patients/{ehr_id}/access-log`: a part of the records of a period,
-/// the last thirty days unless the address says another, the subject's own
-/// reads of their log among them for the page to show on request.
+/// `GET /patients/{ehr_id}/access-log`: a part of the records of a period.
+///
+/// The period is the last thirty days unless the address says another. The
+/// subject's own reads of their log are among the records, for the page to
+/// show on request.
 ///
 /// # Errors
 /// Fails with a `404` when the CDR holds no EHR `ehr_id`.
