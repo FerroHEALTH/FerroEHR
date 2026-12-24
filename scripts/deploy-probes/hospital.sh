@@ -1191,6 +1191,7 @@ probes_hospital() {
   hospital_self_registered
   hospital_ehr_launch
   hospital_viewer_records
+  hospital_viewer_archived
   hospital_viewer_values
   hospital_viewer_extensions
   hospital_log
@@ -1793,6 +1794,55 @@ hospital_viewer_records() {
     "refused \([.[] | select(code == "refused")] | length), granted \([.[] | select(code == "granted")] | length), of which with ETREAT, the emergency and the stated reason \([.[]
       | select(code == "granted" and any(.purposes[]?; .defining_code.code_string == "ETREAT")
         and any(.authorisations[]?; .kind.defining_code.code_string == "emergency" and .reason == $r))] | length)"' <<<"$entries")"
+  probe_done
+}
+
+# Moves the record `ehr` by `way`, archive or restore, in the viewer as the
+# administrator Hans.
+h_viewer_move() {
+  local ehr="$1" way="$2"
+  if ! h_viewer_sign_in hans; then
+    probe_fail "the administrator signed in to the viewer" "the sign-in stopped"
+    return 1
+  fi
+  h_viewer_send "/patients/$ehr/archive" --data-urlencode "way=$way"
+  assert_eq "302 /patients/$ehr" "$H_CODE $H_TO" "the viewer sends the record to $way"
+  h_viewer_leave
+}
+
+# An archived record against this CDR (#8224). AQL reads no archived content,
+# so its lists are empty as an empty record's are, and each page has to say that
+# it is archived. Dr. Smit has no admin role, so the CDR refuses the
+# patient-list row, and the page learns it from the read of the EHR.
+hospital_viewer_archived() {
+  probe "P-HOSP-VIEWER-ARCHIVED" "$PROBE_WORKING" "server" "#8224" \
+    "a clinician learns on every page of an archived record that it is archived, and finds its content again after the restore"
+  local ehr page
+  ehr="$(hv ehr_objecting)"
+  if ! h_viewer_move "$ehr" archive || ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  for page in "" /compositions /problems /medication /results; do
+    h_viewer_page "/patients/$ehr$page"
+    assert_eq "200 failed 403 true" \
+      "$H_CODE $(h_viewer_prop .props.record.state) $(h_viewer_prop .props.record.failure.status) $(h_viewer_prop '.props.record.archivedAt != null')" \
+      "the archived record's page '${page:-/}' says that it is archived"
+    [[ -n "$page" ]] || assert_eq 0 "$(h_viewer_prop '.props.summary.recent.value | length')" \
+      "AQL answers no composition of the archived record"
+  done
+  h_viewer_leave
+  if ! h_viewer_move "$ehr" restore || ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer again" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr"
+  assert_eq "200 true 1" \
+    "$H_CODE $(h_viewer_prop '.props.record.archivedAt == null') $(h_viewer_prop '.props.summary.recent.value | length')" \
+    "the restored record is not marked and lists its composition"
+  h_viewer_leave
   probe_done
 }
 
