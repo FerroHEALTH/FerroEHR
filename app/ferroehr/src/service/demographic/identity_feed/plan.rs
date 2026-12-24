@@ -77,6 +77,25 @@ pub(super) async fn carried(
     patient::carried(conn, &identifier.system, &identifier.value).await
 }
 
+/// Every `PERSON` that declares `pseudonym` as a record subject, split or not,
+/// its id in the case it is written in, in lower and in upper case.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn declarers(
+    conn: &mut PgConnection,
+    pseudonym: &Identifier,
+) -> Result<Vec<Uuid>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT holder_id FROM binding_record_subject \
+         WHERE namespace = $1 AND subject_id IN ($2, lower($2), upper($2))",
+    )
+    .bind(&pseudonym.system)
+    .bind(&pseudonym.value)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// The `PERSON` the identity `known` with `identifiers` is bound to: its
 /// binding, or else the one `PERSON` other than `exclude` that carries one
 /// of `identifiers`.

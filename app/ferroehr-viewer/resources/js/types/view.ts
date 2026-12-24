@@ -392,6 +392,8 @@ export type FormField = {
     goes?: string[];
     /** The stored value and why the form does not write the field. */
     locked?: { reason: 'kind' | 'otherKind' | 'unlisted' | 'part' | 'place' | 'twin'; texts: string[] };
+    /** The stored value the template does not allow, by the input that holds it: the field stays open. */
+    unlisted?: { key: string; value: string; label: string };
     /** The keys of the fields for the other kinds of value its element may hold. */
     otherKinds?: string[];
     /** Whether the stored value cannot be cleared. */

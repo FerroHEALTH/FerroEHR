@@ -114,7 +114,7 @@ impl FerroEhrService {
     /// and each record subject it declares, read on the party pool and given
     /// back before this returns (draft decision procedure, Terms, the
     /// subject's `PERSON`).
-    pub(super) async fn subject_references(
+    pub(in crate::service) async fn subject_references(
         &self,
         persons: &[Uuid],
     ) -> Result<BTreeMap<EhrSubject, Uuid>, ServiceError> {

@@ -16,7 +16,7 @@
 #
 # What you must set
 #
-# This file lists 772 keys. A deployment that holds real data sets the 8 below,
+# This file lists 773 keys. A deployment that holds real data sets the 8 below,
 # the only live lines; every other key is optional and runs on the built-in
 # default its `#?` line shows, or stays unset where its note says so.
 #
@@ -886,6 +886,10 @@ profile = "sandbox"
 # The path of the `ELEMENT` holding the patient's identifiers, each a
 # `DV_IDENTIFIER` in `details` of any type and issuer. Optional.
 #? identifier = "/details[id2]/items[id3]"
+# The path of the `ELEMENT` holding a record subject, the reference by which an
+# EHR names this patient: a `DV_IDENTIFIER` directly in `details`, where the
+# `[pix]` feed writes the pseudonym of a `PERSON` it makes. Optional.
+#? record_subject = "/details[id2]/items[id36]"
 # The path of the patient's name, a `DV_TEXT` in `identities`. Optional.
 #? name = "/identities[id6]/details[id7]/items[id8]"
 # The purposes that mark the legal one of a person's several names, the one a

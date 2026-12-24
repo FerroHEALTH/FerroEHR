@@ -118,6 +118,12 @@ guarded_handler! {
                                  Last-Modified\": the value \"is usually taken from \
                                  e.g. … EHR.ehr_id.value\" and the `W/` weakness \
                                  indicator is required since Release 1.1.0)."),
+                 ("Link" = String,
+                  description = "One `<{base}/ehr/{ehr_id}>; rel=\"related\"` (RFC \
+                                 8288) for each other EHR of the same person that the \
+                                 caller may read, as after a merge at the patient \
+                                 index. Absent when there is none to tell. Our own \
+                                 design: no ITS-REST text governs it."),
              ),
              example = json!(examples::ehr())),
             (status = 400, description = "A required subject query parameter \
@@ -129,7 +135,12 @@ guarded_handler! {
              body = serde_json::Value),
             (status = 404, description = "No EHR exists with the supplied subject \
                                           id and namespace.",
-             body = serde_json::Value),
+             body = serde_json::Value,
+             headers(
+                 ("Link" = String,
+                  description = "As on the `200`: the person has an EHR under another \
+                                 reference."),
+             )),
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the EHR resource has only the canonical \
                                           `application/json` / `application/xml` \

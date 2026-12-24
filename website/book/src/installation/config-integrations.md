@@ -193,8 +193,8 @@ How a subject a cohort names is resolved:
 
 | Step | Under `ihe` | Under `local` |
 |---|---|---|
-| the subject in the clinical domain | its clinical pseudonym, asked of the source; a subject already in the clinical domain names itself | the subject as given |
-| the EHR of that subject | the one EHR whose `EHR_STATUS` names it | the one EHR whose `EHR_STATUS` names it |
+| the subject in the clinical domain | its clinical pseudonym, asked of the source, or each of them for a patient merged there; a subject already in the clinical domain names itself | the subject as given |
+| the EHR of that subject | the one EHR whose `EHR_STATUS` names it, one for each pseudonym | the one EHR whose `EHR_STATUS` names it |
 
 The source is never asked to resolve a pseudonym back to another domain's
 identifier.
@@ -204,8 +204,7 @@ identifier.
 the source then fails, refuses or times out on answers with an error that
 carries what the source said, and nothing is answered from the `EHR_STATUS`
 subject instead.
-An answered pseudonym the `[privacy]` subject rule refuses, or more than one
-identifier in the clinical domain, is refused too.
+An answered pseudonym the `[privacy]` subject rule refuses is refused too.
 
 **FerroEHR does no identity work in either mode.** It matches no patients,
 merges none and links no identifier domains; the identity source does. It asks
@@ -236,11 +235,23 @@ What a message does to the patient `PERSON`s:
 
 | The Registry announces | FerroEHR commits |
 |---|---|
+| a patient with a pseudonym of FerroEHR's domain that no `PERSON` declares | a new `PERSON`, with the pseudonym as its `record_subject` and the identifiers announced |
 | a merge of A into B | A's `record_subject` references move onto B's `PERSON`, and B's identifiers follow B's announcement |
 | the revert of that merge (A `active` again, no `replaced-by` link) | the moved references go back to A's `PERSON`, and each `PERSON` carries its own identifiers again |
 | a link (an identifier added) | the `PERSON` carries it, moved from the `PERSON` that gave it up, or written in its domain's `DV_IDENTIFIER` type: the one `[[pix.identifier_domain]]` names, else the one the patient `PERSON`s carry that domain with |
 | an unlink (an identifier dropped) | the `PERSON` no longer carries it |
 | a delete | the `PERSON` carries none of its patient identifiers |
+
+**A patient with a pseudonym here gets a `PERSON`.** The pseudonym is an
+identifier whose system is the clinical domain, `[pixm] assigning_authority`:
+the reference by which an EHR names its patient. Under
+`record.subject_index = "local"` there is no such domain, and the feed makes no `PERSON`. A patient
+announced without one gets none, so FerroEHR keeps a `PERSON` only for
+somebody registered for it. When a `PERSON` carries an announced
+identifier already, it takes the pseudonym and none is made. The new
+`PERSON` holds the pseudonym and the identifiers: name, date of birth and sex
+stay empty until somebody writes them. A pseudonym that another patient's
+`PERSON` declares is never moved, but by a merge and its revert.
 
 **A split closes at receipt.** FerroEHR stores each message before it
 answers, and in the same transaction the identifiers and record subjects an
@@ -255,7 +266,10 @@ redelivered message changes nothing. The Registry's client needs the
 **A message is refused, never guessed.** A message about a merged identity
 that states neither the merge nor its revert, an identity two `PERSON`s
 carry, an identifier another identity still holds, a linked identifier of a
-domain with no `DV_IDENTIFIER` type (the log names the domain), a record
+domain with no `DV_IDENTIFIER` type (the log names the domain), a pseudonym
+another patient's `PERSON` declares (`pseudonym-held`) or the `[privacy]` rule
+refuses (`not-pseudonymous`), a `PERSON` with no mapped place for one
+(`unmapped`), a record
 subject or an identifier that finds no live `PERSON` to hold it, or a
 contribution the commit checks refuse, is kept unapplied with its split in force and logged as
 an error. An identity is bound to its `PERSON` when the feed first announces
