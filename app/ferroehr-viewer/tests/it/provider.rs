@@ -240,6 +240,7 @@ impl Provider {
                 ResponseTemplate::new(200)
                     .set_body_raw(serde_json::to_string(&grant)?, "application/json"),
             )
+            .up_to_n_times(1)
             .mount(&self.server)
             .await;
         Ok(())
