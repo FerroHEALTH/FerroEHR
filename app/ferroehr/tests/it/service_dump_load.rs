@@ -1931,8 +1931,9 @@ fn store_access_settings(dir: &str, settings: &Value) {
 /// refused with the `422` a CONTRIBUTION writing it gets, naming the party
 /// and the EHR, and nothing of it is written; so is a head gate-keeper
 /// naming one. The same directive and gate-keeper in an earlier version, the
-/// record of what was in force then, load, as does a head naming a party the
-/// archive carries, although the load writes the party after the EHR (#5517).
+/// record of what was in force then, load, and the report names the party
+/// (#8191). A head naming a party the archive carries loads too, although the
+/// load writes the party after the EHR (#5517).
 #[tokio::test]
 async fn an_archive_whose_head_directive_names_an_unknown_party_is_refused() {
     const NOBODY: &str = "0190b3a2-5a3e-7c1d-9e2f-3b4c5d6e7f99";
@@ -2029,7 +2030,11 @@ async fn an_archive_whose_head_directive_names_an_unknown_party_is_refused() {
         .load_ehrs(dir.clone())
         .await
         .expect("an earlier version naming nobody and a head naming an archived party load");
-    assert_clean(&reports, "load");
+    assert!(
+        matches!(&reports[..], [one] if one.dump_status
+            && one.error.as_deref().is_some_and(|said| said.contains(NOBODY))),
+        "the EHR loaded, and its report names the party nobody holds: {reports:?}"
+    );
     assert!(
         ehr_row_exists(&dst_pool, ehr.into()).await,
         "the EHR loaded"

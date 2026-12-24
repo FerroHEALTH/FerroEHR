@@ -415,8 +415,7 @@ pub async fn notices(
 ) -> Result<Vec<NoticeRow>, StorageError> {
     let rows = sqlx::query(
         "SELECT n.vo_id, n.sys_version, n.notices FROM version_notice n \
-         JOIN version v \
-             ON v.tier = n.tier AND v.vo_id = n.vo_id AND v.sys_version = n.sys_version \
+         JOIN version v ON v.vo_id = n.vo_id AND v.sys_version = n.sys_version \
          WHERE v.ehr_id = $1 ORDER BY n.vo_id, n.sys_version",
     )
     .bind(ehr_id)
