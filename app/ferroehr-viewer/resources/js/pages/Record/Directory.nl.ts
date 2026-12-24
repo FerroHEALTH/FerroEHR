@@ -27,7 +27,6 @@ export const directory: typeof en.directory = {
     committer: 'Vastgelegd door',
     actions: 'Acties',
     currentMark: '(huidig)',
-    system: 'Het CDR',
     showOlder: 'Toon oudere versies',
     restore: 'Herstellen…',
     restoreTitle: 'Versie {number} herstellen?',

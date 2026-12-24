@@ -170,8 +170,10 @@ guarded_handler! {
              ], "total": 1 })),
             (status = 400, description = "The body is not the object above, `birth_date` \
                                           is not a date, `ehr_id` is not a UUID, \
-                                          `limit` is outside 1 to 100, or the search \
-                                          matches more than 1,000 patients.",
+                                          `limit` is outside 1 to 100, the search \
+                                          matches more than 1,000 patients, or the \
+                                          deployment maps no path for the `name` or \
+                                          `birth_date` searched (`search-unmapped`).",
              body = serde_json::Value),
             AdminRefusal,
             JsonBodyRequired

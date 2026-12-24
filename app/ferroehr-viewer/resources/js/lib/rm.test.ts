@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 
 import { magnitudeWriter } from './magnitude';
-import { compare, readComposition, valueText } from './rm';
+import { compare, readComposition, readStructure, valueText } from './rm';
 
 /** An invented composition with one observation of two elements, one in a cluster. */
 const document = JSON.stringify({
@@ -132,6 +132,32 @@ describe('compare', () => {
         expect(compare(reading('37.2 °C'), reading('38.2 °C'))).toEqual([
             { label: 'Body temperature › Temperature', before: '37.2 °C', after: '38.2 °C' },
             { label: 'Body temperature › Temperature (2)', before: '37.4 °C', after: '37.4 °C' },
+        ]);
+    });
+});
+
+describe('readStructure', () => {
+    it('reads every element of a tree, one in a cluster by its trail and one without a value by its null flavour', () => {
+        const element = (name: string, rest: object) => ({ _type: 'ELEMENT', name: { value: name }, ...rest });
+        const lines = readStructure(
+            JSON.stringify({
+                _type: 'ITEM_TREE',
+                name: { value: 'Tree' },
+                items: [
+                    element('Practice', { value: { _type: 'DV_TEXT', value: 'Example practice' } }),
+                    {
+                        _type: 'CLUSTER',
+                        name: { value: 'Import' },
+                        items: [element('Batch', { value: { _type: 'DV_COUNT', magnitude: 7 } })],
+                    },
+                    element('Region', { null_flavour: { value: 'unknown' } }),
+                ],
+            }),
+        );
+        expect(lines).toEqual([
+            { label: 'Practice', value: 'Example practice' },
+            { label: 'Import › Batch', value: '7' },
+            { label: 'Region', value: 'unknown' },
         ]);
     });
 });

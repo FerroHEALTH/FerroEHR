@@ -32,8 +32,10 @@ import { StatusFields } from '@/components/StatusFields';
 import { SubjectMask } from '@/components/SubjectMask';
 import { VersionsCard } from '@/components/VersionsCard';
 import { useViewerMessages } from '@/lang';
+import { useCommitter } from '@/lib/committer';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
+import { readStructure } from '@/lib/rm';
 import type { FrameProps } from '@/types/global';
 import type { EhrStatusView, Part, PatientRow, Revision } from '@/types/view';
 
@@ -129,6 +131,7 @@ function EditStatus({
 export default function RecordStatus({ ehrId, record, status, ehr, revisions, now }: Readonly<Props>) {
     const t = useViewerMessages().ehrStatus;
     const { moment } = useFormat();
+    const committerOf = useCommitter();
     const [editing, setEditing] = useState(false);
     const shown = status.state === 'read' ? status.value : null;
     const latest = revisions.state === 'read' ? revisions.value[0] : undefined;
@@ -139,11 +142,16 @@ export default function RecordStatus({ ehrId, record, status, ehr, revisions, no
                 {shown?.namespace ? <span className="font-mono">{shown.namespace} /</span> : null}
                 <SubjectMask record={{ ...patient, subjectLast: patient.subjectLast }} />
             </span>
+        ) : shown?.hasSubject ? (
+            // The masked id comes from the patient list, which the CDR gives an administrator alone.
+            <span>
+                {shown.namespace ? <span className="font-mono">{shown.namespace} / </span> : null}
+                {t.subjectUnread}
+            </span>
         ) : (
             t.none
         );
-    // A version the CDR committed itself names no committer, so the page names the system it ran on.
-    const systemName = ehr.state === 'read' ? ehr.value.system : t.system;
+    const details = shown?.otherDetails ? readStructure(shown.otherDetails) : [];
     const yesNo = (value: boolean) => (value ? t.yes : t.no);
     return (
         <>
@@ -173,7 +181,7 @@ export default function RecordStatus({ ehrId, record, status, ehr, revisions, no
                                     {fill(t.versionLine, {
                                         number: latest.number ?? '',
                                         date: moment(latest.commit.committed),
-                                        committer: latest.commit.committer ?? systemName,
+                                        committer: committerOf(latest.commit),
                                     })}
                                 </CardDescription>
                             ) : null}
@@ -199,14 +207,33 @@ export default function RecordStatus({ ehrId, record, status, ehr, revisions, no
                                               },
                                           ]
                                         : []),
-                                    { id: 'other', label: t.otherDetails, value: status.value.otherDetails ?? t.none },
+                                    {
+                                        id: 'other',
+                                        label: t.otherDetails,
+                                        value:
+                                            details.length === 0 ? (
+                                                t.none
+                                            ) : (
+                                                <ul className="flex flex-col gap-1">
+                                                    {details.map((line, at) => (
+                                                        // The lines are drawn once in their stored order.
+                                                        <li key={at} className="[overflow-wrap:anywhere]">
+                                                            <span className="text-muted-foreground">
+                                                                {line.label}:{' '}
+                                                            </span>
+                                                            {line.value}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            ),
+                                    },
                                 ]}
                             />
                             {ehr.state === 'failed' ? <FailureNote failure={ehr.failure} /> : null}
                         </CardContent>
                     </Card>
                 )}
-                <VersionsCard revisions={revisions} system={systemName} />
+                <VersionsCard revisions={revisions} />
             </div>
             {shown ? (
                 <EditStatus

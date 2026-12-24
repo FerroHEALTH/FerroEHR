@@ -41,10 +41,15 @@ export type CompositionRow = {
     version: number | null;
 };
 
+/** Who a committer is to the record (`views::composition::CommittedBy`). */
+export type CommittedBy = 'person' | 'representative' | 'other';
+
 /** How a version was committed (`views::composition::Commit`). */
 export type Commit = {
     committed: string;
     committer: string | null;
+    /** Who the committer is to the record. */
+    by: CommittedBy;
     change: string;
     description: string | null;
 };
@@ -277,6 +282,7 @@ export type EhrStatusView = {
     modifiable: boolean;
     hasSubject: boolean;
     namespace: string | null;
+    /** `other_details` as canonical JSON. */
     otherDetails: string | null;
 };
 

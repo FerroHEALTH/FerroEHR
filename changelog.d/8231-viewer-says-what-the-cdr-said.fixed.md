@@ -1,0 +1,3 @@
+- The viewer's patient list says that it leaves out records under a restriction of processing, and a search by name or date of birth the CDR has no path for is refused instead of answered as "no patient".
+- The status page tells a subject you may not read from none, shows the values of the other details, and names the patient or a representative as the committer of their own versions, as every page with versions does. These versions were shown as the system's.
+- The chart of a record's contributions begins at the oldest one listed when the page does not list them all. The days before it were drawn as days without a contribution.

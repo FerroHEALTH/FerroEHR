@@ -801,7 +801,9 @@ fn archive_defect(err: &ServiceError) -> &ArchiveDefect {
     match err {
         ServiceError::BadRequest(refusal) => match &refusal.kind {
             Malformed::Archive(defect) => defect,
-            Malformed::Precondition => panic!("an archive refusal, got {err:?}"),
+            Malformed::Precondition | Malformed::SearchUnmapped => {
+                panic!("an archive refusal, got {err:?}")
+            }
         },
         other => panic!("a malformed archive is a 400 refusal, got {other:?}"),
     }

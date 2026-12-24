@@ -183,6 +183,13 @@ export function readComposition(document: string, symbols: UnitSymbols, write?: 
     };
 }
 
+/** The lines of the canonical JSON `document` of an `ITEM_STRUCTURE`, each unit by its code. */
+export function readStructure(document: string): Line[] {
+    const found: Line[] = [];
+    lines(JSON.parse(document), [], (value) => valueText(value, {}), found);
+    return found;
+}
+
 /** One row of a comparison: a label with its value before and after, either absent. */
 export type Change = { label: string; before: string | null; after: string | null };
 

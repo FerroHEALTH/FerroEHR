@@ -15,6 +15,8 @@ use crate::fixtures::{
 use crate::patient_index::PATIENT;
 use crate::policy_fixtures::{create, granting};
 use ferroehr::error::ServiceError;
+use ferroehr::error::refusal::Malformed;
+use ferroehr::party_binding::BindingMapping;
 use ferroehr::party_binding::card::PatientCard;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::patient_list::{PatientListRequest, PatientPage};
@@ -309,4 +311,27 @@ async fn committed_since_keeps_the_ehrs_with_a_commit_at_or_after_the_instant() 
         Some(jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1));
     let none = page(&svc, &filtered).await;
     assert!(none.entries.is_empty() && none.total == 0);
+}
+
+/// A mapping that names no path for a value refuses a search by it: an empty
+/// page would read as "no such patient".
+#[tokio::test]
+async fn a_search_the_mapping_has_no_path_for_is_refused() {
+    let (_db, svc) = service().await;
+    ehr_of(&svc, &patient("Ada Voorbeeld", "1971-03-04", FEMALE)).await;
+    let unmapped = svc.with_binding_mapping(BindingMapping::default());
+    for asked in [
+        request(Some("ada"), None, 25),
+        request(None, Some("1971-03-04"), 25),
+    ] {
+        let refused = unmapped
+            .admin_patient_list(&asked)
+            .await
+            .expect_err("the search has no path");
+        assert!(
+            matches!(&refused, ServiceError::BadRequest(refusal) if refusal.kind == Malformed::SearchUnmapped),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(page(&unmapped, &request(None, None, 25)).await.total, 1);
 }

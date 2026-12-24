@@ -55,6 +55,12 @@ const shell = {
         dashboard: 'Overview',
         help: 'Help',
     },
+    committer: {
+        person: 'The patient',
+        representative: 'A representative of the patient',
+        personOrRepresentative: 'The patient or a representative',
+        other: 'Unnamed',
+    },
     failure: {
         forbidden: 'The CDR refused your account for this read.',
         refused: 'The CDR refused this read.',

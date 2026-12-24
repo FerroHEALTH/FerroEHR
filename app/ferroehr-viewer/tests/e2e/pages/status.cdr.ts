@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { done, fixture, get, problem, put, type Answer } from '../answer.ts';
+import { done, fixture, get, json, problem, put, read, type Answer } from '../answer.ts';
 
 /** An EHR's status, below the root. */
 const EHR_STATUS = /openehr\/v1\/ehr\/([0-9a-f-]+)\/ehr_status/;
@@ -27,6 +27,34 @@ const restricted = problem({
     status: 403,
 });
 
+/** The invented status with details a practice could keep beside it, one of them in a cluster. */
+function detailed() {
+    const text = (value: string) => ({ _type: 'DV_TEXT', value });
+    const element = (id: string, name: string, value: string) => ({
+        _type: 'ELEMENT',
+        archetype_node_id: id,
+        name: text(name),
+        value: text(value),
+    });
+    return {
+        ...read<object>('ehr-status.json'),
+        other_details: {
+            _type: 'ITEM_TREE',
+            archetype_node_id: 'at0001',
+            name: text('Tree'),
+            items: [
+                element('at0002', 'Practice', 'Example practice for general medicine and minor surgery, north'),
+                {
+                    _type: 'CLUSTER',
+                    archetype_node_id: 'at0003',
+                    name: text('Migration'),
+                    items: [element('at0004', 'Batch', '2019-03')],
+                },
+            ],
+        },
+    };
+}
+
 /** A record's status, its versions and a next version. */
 export const answers: Answer[] = [
     // Every page of a record asks for the status first, so a refusal here refuses the record.
@@ -34,7 +62,7 @@ export const answers: Answer[] = [
         if (parts[0] === RESTRICTED_EHR) return restricted;
         // The access policy of the invented CDR admits a treatment with a reason, and no emergency.
         const admitted = purpose === 'TREAT' && reason !== '';
-        return parts[0] === REFUSED_EHR && !admitted ? noCareRelationship : fixture('ehr-status.json');
+        return parts[0] === REFUSED_EHR && !admitted ? noCareRelationship : json(detailed());
     }),
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history/, fixture('ehr-status-history.json')),
     put(EHR_STATUS, done),

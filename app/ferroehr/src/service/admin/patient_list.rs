@@ -97,7 +97,8 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::BadRequest`] when a search matches more than
-    /// [`SEARCH_CAP`] patients, and the store failures.
+    /// [`SEARCH_CAP`] patients or the mapping has no path for its name or
+    /// date of birth, and the store failures.
     pub async fn admin_patient_list(
         &self,
         request: &PatientListRequest,
@@ -148,8 +149,16 @@ impl FerroEhrService {
         &self,
         request: &PatientListRequest,
     ) -> Result<Vec<EhrId>, ServiceError> {
-        let Some(search) = self.binding.patient_search() else {
-            return Ok(Vec::new());
+        let Some(search) = self.binding.patient_search().filter(|search| {
+            (request.name.is_none() || search.name.is_some())
+                && (request.birth_date.is_none() || search.birth_date.is_some())
+        }) else {
+            return Err(ServiceError::BadRequest(Refusal::new(
+                Malformed::SearchUnmapped,
+                "this deployment does not say where a patient's name or date of birth is, so it \
+                 cannot search by it: `[authz.party_binding.patient]` maps `name` and \
+                 `birth_date`",
+            )));
         };
         let name = request
             .name
