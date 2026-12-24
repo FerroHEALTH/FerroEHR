@@ -43,8 +43,3 @@ export type RecordView = keyof typeof registry;
 export const recordTabs: readonly (RecordTab & { key: RecordView })[] = (Object.keys(registry) as RecordView[])
     .map((key) => ({ key, ...registry[key] }))
     .sort((a, b) => a.order - b.order);
-
-/** The tabs a user of `reach` is offered; the one they are on stays. */
-export function tabsFor(reach: Reach, active: RecordView) {
-    return recordTabs.filter((tab) => tab.key === active || (tab.open?.(reach) ?? true));
-}

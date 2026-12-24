@@ -11,7 +11,6 @@ import {
     DefinitionList,
     LoggedNote,
     MaskedIdentifier,
-    PageHeader,
     PageTabs,
     StatusBadge,
     buttonVariants,
@@ -32,13 +31,13 @@ import { PencilIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { PageHeader } from '@/components/PageHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { RekeyPerson } from '@/components/RekeyPerson';
 import { useViewerMessages } from '@/lang';
 import { fill, initials } from '@/lib/format';
 import { useRecorded } from '@/lib/use-recorded';
 import { partyHref, revealIdentifier } from '@/lib/party';
-import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { Part, PartyRow, Revision } from '@/types/view';
 
@@ -298,7 +297,6 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
     const t = useViewerMessages().party;
     const kinds = useViewerMessages().parties.kinds;
     const errors: Partial<Record<string, string>> = usePage().props.errors;
-    const { administrator } = useReach();
     const [moving, setMoving] = useState<'archive' | 'restore' | null>(null);
     const [rekeying, setRekeying] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -356,15 +354,13 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
                     </Link>
                 }
                 more={[
-                    ...(administrator && header.kind === 'PERSON'
+                    ...(header.kind === 'PERSON'
                         ? [{ id: 'rekey', label: t.rekey, onSelect: () => setRekeying(true) }]
                         : []),
-                    ...(administrator && ARCHIVED_KINDS.includes(header.kind)
+                    ...(ARCHIVED_KINDS.includes(header.kind)
                         ? [{ id: 'archive', label: t.archive, onSelect: () => setMoving('archive') }]
                         : []),
-                    ...(administrator
-                        ? [{ id: 'restore', label: t.restore, onSelect: () => setMoving('restore') }]
-                        : []),
+                    { id: 'restore', label: t.restore, onSelect: () => setMoving('restore') },
                 ]}
             >
                 <div className="flex flex-wrap items-center gap-2">

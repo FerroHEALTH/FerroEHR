@@ -20,13 +20,14 @@ import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { IdentifierCell } from '@/components/IdentifierCell';
+import { OpenById } from '@/components/OpenById';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
+import { useReach } from '@/lib/reach';
 import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
 import { copyEhrId, recordHref } from '@/lib/ehr';
 import { revealSubject } from '@/lib/subject';
-import { useReach } from '@/lib/reach';
 import type { Part, PatientRow } from '@/types/view';
 
 /** A page of the list (`views::patients::Listing`). */
@@ -54,6 +55,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
     const [term, setTerm] = useState(patients.search);
     const { listing, search, narrowing } = patients;
     const read = listing.state === 'read' ? listing.value : null;
+    if (!administrator) return <OpenById asked={search} />;
 
     const visit = (q: string, page = 0, size?: PageSize, kept: Narrowing = narrowing) => {
         const narrowed = kept.attention || kept.recent || kept.large;
@@ -165,7 +167,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
             <div className="flex flex-col gap-6">
                 <PageHeader
                     title={t.title}
-                    description={administrator ? t.line : t.closedLine}
+                    description={t.line}
                     primary={
                         <Link href="/patients/new" className={buttonVariants()}>
                             <PlusIcon aria-hidden="true" />
@@ -191,16 +193,14 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                         value: term,
                         onChange: setTerm,
                         onSubmit: (value) => visit(value.trim()),
-                        placeholder: administrator ? t.search : t.byId,
+                        placeholder: t.search,
                     }}
                     filters={
-                        administrator ? (
-                            <>
-                                {facet('attention', t.status, t.needsAttention)}
-                                {facet('recent', t.lastCommit, t.lastTwoDays)}
-                                {facet('large', t.compositions, t.overHundred)}
-                            </>
-                        ) : undefined
+                        <>
+                            {facet('attention', t.status, t.needsAttention)}
+                            {facet('recent', t.lastCommit, t.lastTwoDays)}
+                            {facet('large', t.compositions, t.overHundred)}
+                        </>
                     }
                     optionalColumns={['born', 'sex', 'subject', 'ehr', 'compositions', 'lastCommit']}
                     hiddenColumns={[]}
@@ -213,10 +213,6 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                     empty={
                         listing.state === 'read' ? (
                             <p className="text-muted-foreground text-sm">{search === '' ? t.none : t.noMatch}</p>
-                        ) : !administrator ? (
-                            <p role={search === '' ? undefined : 'alert'} className="text-sm">
-                                {t.closed}
-                            </p>
                         ) : search !== '' && listing.failure.status === 400 ? (
                             <p role="alert" className="text-sm">
                                 {t.tooBroad}

@@ -31,10 +31,13 @@ test('a clinician is offered no page that is an administrator’s', async ({ pag
 test('a clinician opens a record by its EHR id', async ({ page }) => {
     await signIn(page, 'synthetic-clinician');
     await page.goto('/patients');
-    await expect(page.getByText('Enter an EHR id to open that record.')).toBeVisible();
+    await expect(page.getByText('Open a record by its EHR id.')).toBeVisible();
     await capture(page, 'patients-by-id');
-    await page.getByPlaceholder('EHR id').fill(EHR);
-    await page.getByPlaceholder('EHR id').press('Enter');
+    await page.getByLabel('EHR id').fill('Sample');
+    await page.getByRole('button', { name: 'Open record' }).click();
+    await expect(page.getByText('This is no EHR id.')).toBeVisible();
+    await page.getByLabel('EHR id').fill(EHR);
+    await page.getByRole('button', { name: 'Open record' }).click();
     await expect(page).toHaveURL(new RegExp(`/patients/${EHR}$`));
     const tabs = page.getByRole('navigation', { name: 'Views of this record' });
     await expect(tabs.getByRole('link', { name: 'Status' })).toBeVisible();

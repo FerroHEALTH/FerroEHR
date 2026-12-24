@@ -71,3 +71,9 @@ export function offered(nav: NavGroup[], reach: Reach): NavGroup[] {
         return items.length > 0 ? [{ ...group, items }] : [];
     });
 }
+
+/** Whether a tab of a record is offered to a user of `reach`; the one they are on, `active`, stays. */
+export function offeredTo(reach: Reach, active: string) {
+    return (tab: Readonly<{ key: string; open?: (reach: Reach) => boolean }>) =>
+        tab.key === active || (tab.open?.(reach) ?? true);
+}

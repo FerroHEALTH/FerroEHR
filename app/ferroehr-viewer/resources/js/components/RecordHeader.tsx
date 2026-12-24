@@ -1,30 +1,22 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import {
-    Alert,
-    AlertDescription,
-    AlertTitle,
-    ConfirmDialog,
-    LoggedNote,
-    PageHeader,
-    PageTabs,
-    StatusBadge,
-} from '@ferrohealth/ui';
+import { Alert, AlertDescription, AlertTitle, ConfirmDialog, LoggedNote, PageTabs, StatusBadge } from '@ferrohealth/ui';
 import { router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { PageHeader } from '@/components/PageHeader';
 import { ReasonHolds } from '@/components/ReasonHolds';
 import { RefusalAlert, failureOf } from '@/components/RefusalAlert';
 import { SubjectMask } from '@/components/SubjectMask';
 import { useViewerMessages } from '@/lang';
 import { copyEhrId, recordHref, saveExtract } from '@/lib/ehr';
 import { fill, initials } from '@/lib/format';
+import { offeredTo, useReach } from '@/lib/reach';
 import { ageAt } from '@/lib/recorded';
 import { useRecorded } from '@/lib/use-recorded';
-import { useReach } from '@/lib/reach';
-import { tabsFor, type RecordView } from '@/lib/record-tabs';
+import { recordTabs, type RecordView } from '@/lib/record-tabs';
 import type { Failure, Part, PatientRow } from '@/types/view';
 
 /** The facts every page of a record leads with (`views::patients::Row`). */
@@ -140,7 +132,7 @@ export function RecordHeader({
             <ReasonHolds ehrId={ehrId} />
             <PageTabs
                 label={t.views}
-                tabs={tabsFor(reach, active).map((tab) => ({
+                tabs={recordTabs.filter(offeredTo(reach, active)).map((tab) => ({
                     title: tab.title(messages),
                     href: recordHref(ehrId, tab.view),
                     isActive: active === tab.key,
@@ -185,12 +177,8 @@ export function RecordHeader({
                         onSelect: () => router.post(recordHref(ehrId, 'launch'), { app: app.clientId }),
                     })),
                     { id: 'export', label: t.export, onSelect: save },
-                    ...(reach.administrator
-                        ? [
-                              { id: 'restore', label: t.restore, onSelect: () => setRestoring(true) },
-                              { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
-                          ]
-                        : []),
+                    { id: 'restore', label: t.restore, onSelect: () => setRestoring(true) },
+                    { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
                 ]}
             >
                 <div className="flex flex-wrap items-center gap-2">

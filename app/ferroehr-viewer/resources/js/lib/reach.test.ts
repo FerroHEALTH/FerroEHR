@@ -4,8 +4,8 @@
 import type { NavGroup } from '@ferrohealth/ui';
 import { describe, expect, test } from 'vite-plus/test';
 
-import { offered, type Reach } from '@/lib/reach';
-import { tabsFor } from '@/lib/record-tabs';
+import { offered, offeredTo, type Reach } from '@/lib/reach';
+import { recordTabs, type RecordView } from '@/lib/record-tabs';
 
 const administrator: Reach = {
     records: true,
@@ -58,7 +58,8 @@ describe('the pages a user is offered', () => {
 });
 
 describe('the tabs of a record', () => {
-    const keys = (reach: Reach, active: Parameters<typeof tabsFor>[1]) => tabsFor(reach, active).map((tab) => tab.key);
+    const keys = (reach: Reach, active: RecordView) =>
+        recordTabs.filter(offeredTo(reach, active)).map((tab) => tab.key);
 
     test('leave out what the role never reads', () => {
         expect(keys(administrator, 'summary')).toEqual(expect.arrayContaining(['legalMarks', 'accessLog']));

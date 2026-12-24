@@ -144,18 +144,17 @@ impl inertia::Middleware for HandleInertiaRequests {
                     ends: held.ends_at(),
                 })
         });
+        let caller = signed.clone();
         async move {
             // NOTE: no specification governs this: our own design; only a page behind a live
             // session reads the CDR's state, so a page without one makes no call to the CDR.
-            let (state, reach) = match signed {
-                Some(credential) => {
-                    let (state, reach) = futures::join!(
-                        CdrState::of(&cdr, &credential),
-                        cdr.known_reach(&credential),
-                    );
-                    (Some(state), reach)
-                }
-                None => (None, None),
+            let state = match signed {
+                Some(credential) => Some(CdrState::of(&cdr, &credential).await),
+                None => None,
+            };
+            let reach = match &caller {
+                Some(credential) => cdr.known_reach(credential).await,
+                None => None,
             };
             Ok(props! {
                 locale => locale,

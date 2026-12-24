@@ -106,9 +106,11 @@ async fn turned_away(
     }
 }
 
-/// What stands in place of a page an administrator also opens on a record
-/// they may not read, for a user who is none: the page of the refused record
-/// when the read of its status, `status`, was refused. `None` draws the page.
+/// The page of a refused record, for a user who is no administrator.
+///
+/// It stands in place of a page an administrator also opens on a record they
+/// may not read, when the read of its status, `status`, was refused. `None`
+/// draws the page.
 ///
 /// # Errors
 /// Fails with a `404` for a record that reads as absent to such a user.

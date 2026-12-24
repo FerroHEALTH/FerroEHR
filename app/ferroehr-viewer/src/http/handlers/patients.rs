@@ -145,6 +145,24 @@ pub async fn reveal(
     })
 }
 
+/// The page of `read` for `term` and `narrowing` in `window`.
+fn render(
+    term: String,
+    narrowing: Narrowing,
+    window: Window,
+    read: Result<crate::cdr::patients::PatientList, crate::cdr::CdrError>,
+) -> Page {
+    let patients = Patients {
+        search: term,
+        narrowing,
+        listing: Part::of("patients", read, |list| {
+            Listing::of(list, window.index, window.size)
+        }),
+        now: jiff::Timestamp::now().to_string(),
+    };
+    inertia::render("Patients", props! { patients => patients })
+}
+
 /// Whether the CDR keeps the patient list from the user, as it does from
 /// everybody but an administrator; `false` when it does not say.
 async fn closed(cdr: &Cdr, credential: &Credential) -> bool {
@@ -165,24 +183,6 @@ fn unlisted(term: String) -> Page {
                 status: Some(StatusCode::FORBIDDEN.as_u16()),
             },
         },
-        now: jiff::Timestamp::now().to_string(),
-    };
-    inertia::render("Patients", props! { patients => patients })
-}
-
-/// The page of `read` for `term` and `narrowing` in `window`.
-fn render(
-    term: String,
-    narrowing: Narrowing,
-    window: Window,
-    read: Result<crate::cdr::patients::PatientList, crate::cdr::CdrError>,
-) -> Page {
-    let patients = Patients {
-        search: term,
-        narrowing,
-        listing: Part::of("patients", read, |list| {
-            Listing::of(list, window.index, window.size)
-        }),
         now: jiff::Timestamp::now().to_string(),
     };
     inertia::render("Patients", props! { patients => patients })

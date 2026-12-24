@@ -1216,11 +1216,11 @@ probes_hospital() {
   hospital_viewer_records
   hospital_viewer_values
   hospital_viewer_entries
+  hospital_viewer_reach
   hospital_viewer_times
   hospital_viewer_cohort
   hospital_viewer_build
   hospital_viewer_extensions
-  hospital_viewer_reach
   hospital_viewer_terminology
   hospital_log
   hospital_pixm
@@ -1856,6 +1856,45 @@ h_commit_values() {
   hv_set "$name" "$(h_version)"
 }
 
+# What the viewer offers a clinician and a nurse (#8285, #8287, #8288, #8290):
+# a record opens by its EHR id, a template the policy bars is named before the
+# form is filled, and a refused status page names its reason. Each answer rests
+# on the role alone, so it says nothing of a restriction (EHDS Art. 8).
+hospital_viewer_reach() {
+  probe "P-HOSP-VIEWER-REACH" "$PROBE_WORKING" "server" "#8285 #8287 #8288 #8290" \
+    "the viewer offers a clinician and a nurse what they reach, opens a record by its EHR id and names why a page is refused"
+  local eva user barred
+  eva="$(hv ehr_eva)"
+  for user in anna gina hans; do
+    if ! h_viewer_sign_in "$user"; then
+      probe_fail "$user signed in to the viewer" "the sign-in stopped"
+      continue
+    fi
+    h_viewer_page /help
+    barred="$(jq -r '.props.reach.barredTemplates | join(",")' <<<"$H_BODY" 2>/dev/null || echo unread)"
+    case "$user" in
+      hans) assert_eq "true true" "$(jq -r '.props.reach | "\(.administrator) \(.accessLog)"' <<<"$H_BODY" 2>/dev/null)" \
+        "the administrator reaches the administrator's pages" ;;
+      *) assert_eq "true false false" "$(jq -r '.props.reach | "\(.records) \(.administrator) \(.accessLog)"' <<<"$H_BODY" 2>/dev/null)" \
+        "$user reads records and reaches none of the administrator's pages" ;;
+    esac
+    if [[ "$user" = gina ]]; then
+      assert_eq "$H_T_DIAGNOSIS" "$barred" "the nurse is told which template the policy keeps from her"
+    elif [[ "$user" = anna ]]; then
+      assert_eq "" "$barred" "the policy keeps no template from Dr. Jansen"
+      h_viewer_send /patients --data-urlencode "q=$eva"
+      assert_eq "/patients/$eva" "$H_TO" "an EHR id searched for opens its record"
+      h_viewer_page "/patients/$eva/status"
+      assert_eq "200 Record/Status" "$H_CODE $(h_viewer_prop .component)" "the status of a record Dr. Jansen reads"
+      h_viewer_page "/patients/$(hv ehr_piet)/status"
+      assert_eq "403 Record/Refused refused-no-care-relationship" \
+        "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop .props.refusal)" "the status of a record she does not"
+    fi
+    h_viewer_leave
+  done
+  probe_done
+}
+
 # The laboratory result `name` of the results page h_viewer_page read: its
 # bound, its value, its units, its text and the decimals it was stated with. A magnitude is a Real, which the CDR
 # writes as 5.0, so the probe compares the number (RM 1.2.0 DV_QUANTITY).
@@ -2231,45 +2270,6 @@ h_viewer_whole() {
   failed="$(jq -r '[.props | paths(objects | select(.state? == "failed")) as $at
     | "\($at | map(tostring) | join(".")): \(getpath($at).failure | tostring)"] | join(", ")' <<<"$H_BODY" 2>/dev/null || echo "no page to read")"
   assert_eq "" "$failed" "$what: the parts the CDR refused or failed"
-}
-
-# What the viewer offers a clinician and a nurse (#8285, #8287, #8288, #8290):
-# a record opens by its EHR id, a template the policy bars is named before the
-# form is filled, and a refused status page names its reason. Each answer rests
-# on the role alone, so it says nothing of a restriction (EHDS Art. 8).
-hospital_viewer_reach() {
-  probe "P-HOSP-VIEWER-REACH" "$PROBE_WORKING" "server" "#8285 #8287 #8288 #8290" \
-    "the viewer offers a clinician and a nurse what they reach, opens a record by its EHR id and names why a page is refused"
-  local eva user barred
-  eva="$(hv ehr_eva)"
-  for user in anna gina hans; do
-    if ! h_viewer_sign_in "$user"; then
-      probe_fail "$user signed in to the viewer" "the sign-in stopped"
-      continue
-    fi
-    h_viewer_page /help
-    barred="$(jq -r '.props.reach.barredTemplates | join(",")' <<<"$H_BODY" 2>/dev/null || echo unread)"
-    case "$user" in
-      hans) assert_eq "true true" "$(jq -r '.props.reach | "\(.administrator) \(.accessLog)"' <<<"$H_BODY" 2>/dev/null)" \
-        "the administrator reaches the administrator's pages" ;;
-      *) assert_eq "true false false" "$(jq -r '.props.reach | "\(.records) \(.administrator) \(.accessLog)"' <<<"$H_BODY" 2>/dev/null)" \
-        "$user reads records and reaches none of the administrator's pages" ;;
-    esac
-    if [[ "$user" = gina ]]; then
-      assert_eq "$H_T_DIAGNOSIS" "$barred" "the nurse is told which template the policy keeps from her"
-    elif [[ "$user" = anna ]]; then
-      assert_eq "" "$barred" "the policy keeps no template from Dr. Jansen"
-      h_viewer_send /patients --data-urlencode "q=$eva"
-      assert_eq "/patients/$eva" "$H_TO" "an EHR id searched for opens its record"
-      h_viewer_page "/patients/$eva/status"
-      assert_eq "200 Record/Status" "$H_CODE $(h_viewer_prop .component)" "the status of a record Dr. Jansen reads"
-      h_viewer_page "/patients/$(hv ehr_piet)/status"
-      assert_eq "403 Record/Refused refused-no-care-relationship" \
-        "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop .props.refusal)" "the status of a record she does not"
-    fi
-    h_viewer_leave
-  done
-  probe_done
 }
 
 # The viewer's pages over the routes FerroEHR serves beside the openEHR API,
