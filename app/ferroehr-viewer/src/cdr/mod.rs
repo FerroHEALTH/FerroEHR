@@ -227,6 +227,22 @@ pub enum FailureKind {
     Unreadable,
 }
 
+impl Failure {
+    /// The status a request that only passes this failure on is answered
+    /// with: `403` for a refused user, the CDR's own when it gave one, else
+    /// `502`.
+    #[must_use]
+    pub fn answered(self) -> StatusCode {
+        match self.kind {
+            FailureKind::Forbidden => StatusCode::FORBIDDEN,
+            _ => self
+                .status
+                .and_then(|status| StatusCode::from_u16(status).ok())
+                .unwrap_or(StatusCode::BAD_GATEWAY),
+        }
+    }
+}
+
 impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let kind = match self.kind {
