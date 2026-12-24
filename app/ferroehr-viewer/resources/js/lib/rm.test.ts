@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vite-plus/test';
 
 import { durationWriter } from './duration';
@@ -8,7 +10,7 @@ import { magnitudeWriter } from './magnitude';
 import { recordedWriter } from './recorded';
 import { values as words } from '@/pages/Record/Composition.en';
 
-import { compare, readComposition, valueNotes, valueText } from './rm';
+import { compare, readComposition, valueNotes, valueText, type Content } from './rm';
 
 /** The page's words and numbers in English. */
 const by = { magnitude: magnitudeWriter('en'), yes: 'Yes', no: 'No' };
@@ -128,14 +130,16 @@ describe('compare', () => {
     it('lists a repeated value on its own, so a change to the first is seen', () => {
         const reading = (first: string) => ({
             ...readComposition(document, how),
-            entries: [
+            content: [
                 {
-                    title: 'Body temperature',
-                    archetype: null,
-                    lines: [
-                        { label: 'Temperature', value: first, notes: [] },
-                        { label: 'Temperature', value: '37.4 °C', notes: [] },
-                    ],
+                    entry: {
+                        title: 'Body temperature',
+                        archetype: null,
+                        lines: [
+                            { label: 'Temperature', value: first, notes: [] },
+                            { label: 'Temperature', value: '37.4 °C', notes: [] },
+                        ],
+                    },
                 },
             ],
         });
@@ -558,5 +562,88 @@ describe('a dated value in the reading view', () => {
 
     it('stays as it is stored in a file', () => {
         expect(valueText({ _type: 'DV_DATE_TIME', value: '2026-12-18T10+01' }, {})).toBe('2026-12-18T10+01');
+    });
+});
+
+// RM 1.2.0 `ehr`, SECTION: "a heading in a heading structure", whose name is that heading.
+describe('the sections of a composition', () => {
+    const summary = readFileSync('../../corpus/templates/ckm/international-patient-summary.example.json', 'utf8');
+    const reading = readComposition(summary, how);
+
+    it('says under which heading each entry of the patient summary stands', () => {
+        const under = (title: string) =>
+            reading.entries.filter((entry) => entry.title === title).map((entry) => entry.within);
+        expect(under('Problem/Diagnosis')).toEqual([
+            ['Problem List'],
+            ['Past History of Illnesses'],
+            ['Functional Status'],
+        ]);
+        expect(under('Absence of information')).toEqual([
+            ['Medication Summary'],
+            ['Allergies & Intolerances'],
+            ['Problem List'],
+            ['Immunizations'],
+            ['History of Procedures'],
+        ]);
+    });
+
+    it('compares an entry moved to another heading as gone here and new there', () => {
+        const stored = JSON.parse(summary) as { content: { name: { value: string }; items: unknown[] }[] };
+        const at = (name: string) => stored.content.find((section) => section.name.value === name)?.items ?? [];
+        at('Past History of Illnesses').push(...at('Problem List').splice(0, 1));
+        const changed = compare(reading, readComposition(JSON.stringify(stored), how)).filter(
+            (change) => change.before !== change.after,
+        );
+        expect(changed.length).toBeGreaterThan(1);
+        expect(
+            changed
+                .filter((change) => change.after === null)
+                .every((change) => change.label.startsWith('Problem List › Problem/Diagnosis › ')),
+        ).toBe(true);
+        expect(
+            changed
+                .filter((change) => change.before === null)
+                .every((change) => change.label.startsWith('Past History of Illnesses › Problem/Diagnosis › ')),
+        ).toBe(true);
+    });
+
+    const section = (name: string, items: object[], more: object = {}) => ({
+        _type: 'SECTION',
+        name: { value: name },
+        items,
+        ...more,
+    });
+    const read = (...content: object[]) => readComposition(JSON.stringify({ content }), how);
+
+    it('keeps the nesting as it is stored, an empty section too', () => {
+        const entry = { _type: 'EVALUATION', name: { value: 'Asthma' } };
+        const names = (content: readonly Content[]): unknown[] =>
+            content.map((one) => (one.section ? [one.section.title, names(one.section.content)] : one.entry.title));
+        const found = read(section('History', [section('Lungs', [entry]), section('Heart', [])]), entry);
+        expect(names(found.content)).toEqual([
+            [
+                'History',
+                [
+                    ['Lungs', ['Asthma']],
+                    ['Heart', []],
+                ],
+            ],
+            'Asthma',
+        ]);
+        expect(found.entries.map((one) => one.within)).toEqual([['History', 'Lungs'], []]);
+    });
+
+    it('shows the links and the source of a section, on the page and in a comparison', () => {
+        const links = [{ meaning: { value: 'follow up' }, type: { value: 'issue' }, target: { value: 'ehr:/a' } }];
+        const audit = { originating_system_audit: { system_id: 'gp.example' } };
+        const found = read(section('Plan', [], { links, feeder_audit: audit }));
+        expect(found.content[0]?.section?.lines).toEqual([
+            { label: words.entry.linked, value: 'follow up: ehr:/a', notes: ['issue'] },
+            { label: words.entry.source, value: 'gp.example', notes: [] },
+        ]);
+        expect(compare(null, found).map((change) => change.label)).toEqual([
+            `Plan › ${words.entry.linked}`,
+            `Plan › ${words.entry.source}`,
+        ]);
     });
 });

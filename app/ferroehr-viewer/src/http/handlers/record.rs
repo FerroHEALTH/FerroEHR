@@ -20,20 +20,21 @@ use laravel::validation::invalid;
 use uuid::Uuid;
 
 use crate::cdr::compositions::Narrowing;
-use crate::cdr::query::Scope;
-use crate::cdr::record::{
-    ALLERGIES, Entries, MEDICATION, MOST, MOST_RECENT, MOST_RESULTS, MOST_STEPS, PROBLEMS, RECENT,
-    RESULTS, STEPS,
+use crate::cdr::filed::{
+    ALLERGIES, ALLERGY_SECTIONS, MEDICATION, MEDICATION_SECTIONS, PROBLEM_SECTIONS, PROBLEMS,
 };
+use crate::cdr::query::Scope;
+use crate::cdr::record::{Entries, MOST_RECENT, MOST_RESULTS, MOST_STEPS, RECENT, RESULTS, STEPS};
 use crate::cdr::record_subject::RecordSubject;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
 use crate::views::patients::Head;
 use crate::views::record::order::{Order, Steps};
+use crate::views::record::problem::Problem;
 use crate::views::record::reading::Reading;
 use crate::views::record::result::Analyte;
-use crate::views::record::{Cut, Item, Problem, Recent, Summary};
+use crate::views::record::{Cut, Item, Recent, Summary};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -64,9 +65,9 @@ pub async fn summary(
             &count_parameters
         ),
         cdr.entries(&credential, RECENT, ehr_id, MOST_RECENT),
-        cdr.clinical(&credential, PROBLEMS, ehr_id, MOST),
+        cdr.filed(&credential, (PROBLEMS, PROBLEM_SECTIONS), ehr_id),
         orders(&cdr, &credential, ehr_id),
-        cdr.clinical(&credential, ALLERGIES, ehr_id, MOST),
+        cdr.filed(&credential, (ALLERGIES, ALLERGY_SECTIONS), ehr_id),
         cdr.vitals(&credential, ehr_id),
     );
     let record = header(head)?;
@@ -125,7 +126,7 @@ pub async fn problems(
 ) -> laravel::Result<Response> {
     let (head, problems) = futures::join!(
         cdr.record(&credential, ehr_id),
-        cdr.clinical(&credential, PROBLEMS, ehr_id, MOST),
+        cdr.filed(&credential, (PROBLEMS, PROBLEM_SECTIONS), ehr_id),
     );
     let record = header(head)?;
     let more = cut(&problems);
@@ -218,7 +219,7 @@ struct Orders {
 /// since it could be read as a current one.
 async fn orders(cdr: &Cdr, credential: &Credential, ehr_id: Uuid) -> Result<Orders, CdrError> {
     let (list, steps) = futures::try_join!(
-        cdr.clinical(credential, MEDICATION, ehr_id, MOST),
+        cdr.filed(credential, (MEDICATION, MEDICATION_SECTIONS), ehr_id),
         cdr.entries(credential, STEPS, ehr_id, MOST_STEPS),
     )?;
     let mut rows: Vec<Order> = list.rows.into_iter().map(Order::from).collect();

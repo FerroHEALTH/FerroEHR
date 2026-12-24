@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use app::cdr::record::{PROBLEMS, VITALS};
+use app::cdr::filed::{PROBLEM_SECTIONS, PROBLEMS};
+use app::cdr::record::VITALS;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde::Serialize;
 use wiremock::matchers::{body_partial_json, header, method, path, path_regex, query_param};
@@ -90,9 +91,9 @@ async fn the_summary_reads_the_header_and_each_list_of_the_ehr() {
         .equals("summary.problems.value.0.onset", "2026-12-16")
         .equals("summary.problems.value.0.code", "J18.9")
         .equals("summary.problems.value.0.resolved", Option::<String>::None)
-        .equals("summary.problems.value.3.resolved", "2021-08")
+        .equals("summary.problems.value.4.resolved", "2021-08")
         .equals(
-            "summary.problems.value.7.terminology",
+            "summary.problems.value.8.terminology",
             Option::<String>::None,
         )
         .equals("summary.medication.value.0.route", "Oral")
@@ -162,6 +163,33 @@ async fn a_list_the_cdr_refuses_is_drawn_as_its_failure_beside_the_others() {
         .equals("record.state", "read");
 }
 
+/// An entry whose headings did not read could be one of the past, so its list
+/// is not drawn as if it had none.
+#[tokio::test]
+async fn a_list_whose_sections_do_not_read_is_drawn_as_its_failure() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .and(body_partial_json(RecordQuery {
+            q: PROBLEM_SECTIONS,
+            query_parameters: BTreeMap::from([("ehr_id", EHR)]),
+        }))
+        .respond_with(ResponseTemplate::new(503))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer.serve_record().await.expect("the record's reads");
+    viewer
+        .app
+        .get(format!("/patients/{EHR}/problems"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("problems.state", "failed")
+        .equals("problems.failure.status", 503);
+}
+
 #[tokio::test]
 async fn a_delete_removes_the_ehr_through_the_admin_api() {
     let viewer = Viewer::start().await.expect("the viewer starts");
@@ -213,12 +241,22 @@ async fn the_problems_page_lists_every_problem_with_its_code_and_resolution() {
     page.assert_inertia()
         .component("Record/Problems")
         .equals("record.state", "read")
-        .has_count("problems.value", 8)
+        .has_count("problems.value", 9)
+        .equals("problems.value.0.standing", "open")
+        .equals("problems.value.1.standing", "active")
+        .equals("problems.value.2.standing", "open")
+        .equals(
+            "problems.value.2.sections.0",
+            "Current & Past Medical History",
+        )
+        .equals("problems.value.3.standing", "past")
+        .equals("problems.value.4.standing", "resolved")
+        .has_count("problems.value.4.sections", 0)
         .equals("problems.value.1.name", "Type 2 diabetes mellitus")
         .equals("problems.value.1.terminology", "ICD-10")
         .equals("problems.value.1.severity", "Mild")
         .equals("problems.value.1.recorder", "Dr Kim Example")
-        .equals("problems.value.6.resolved", "2004");
+        .equals("problems.value.7.resolved", "2004");
 }
 
 #[tokio::test]

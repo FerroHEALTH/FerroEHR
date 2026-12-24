@@ -1,0 +1,30 @@
+{
+  "columns": [
+    {"name":"#0","path":"c/uid/value"},
+    {"name":"#subject","path":"p/subject"},
+    {"name":"#1","path":"p/data[at0001]/items[at0002]/value/value"},
+    {"name":"#2","path":"p/data[at0001]/items[at0002]/value/defining_code/terminology_id/value"},
+    {"name":"#3","path":"p/data[at0001]/items[at0002]/value/defining_code/code_string"},
+    {"name":"#4","path":"p/data[at0001]/items[at0077]/value/value"},
+    {"name":"#5","path":"p/data[at0001]/items[at0005]/value/value"},
+    {"name":"#6","path":"c/composer/name"},
+    {"name":"#7","path":"p/data[at0001]/items[at0030]/value/value"},
+    {"name":"#8","path":"p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v1]/items[at0060]/value/defining_code/code_string"},
+    {"name":"#9","path":"p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v1]/items[at0003]/value/defining_code/code_string"},
+    {"name":"#10","path":"p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v1]/items[at0083]/value/defining_code/code_string"},
+    {"name":"#11","path":"p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v1]/items[at0004]/value/defining_code/code_string"},
+    {"name":"#12","path":"p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0060]/value/defining_code/code_string"},
+    {"name":"#13","path":"p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0003]/value/defining_code/code_string"},
+    {"name":"#14","path":"p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0083]/value/defining_code/code_string"},
+    {"name":"#15","path":"p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0004]/value/defining_code/code_string"},
+    {"name":"#section","path":"s/name/value"},
+    {"name":"#terminology","path":"s/name/defining_code/terminology_id/value"},
+    {"name":"#code","path":"s/name/defining_code/code_string"},
+    {"name":"#mappings","path":"s/name/mappings"}
+  ],
+  "rows": [
+    ["5e6f7a8b-4c5d-4e6f-8a0b-2c3d4e5f6a7b::example.cdr::1",{"_type":"PARTY_SELF"},"Type 2 diabetes mellitus","ICD-10","E11.9","2019-03","Mild","Dr Kim Example",null,null,"at0026",null,null,null,null,null,null,"Problem List",null,null,null],
+    ["6f7a8b9c-5d6e-4f7a-9b1c-3d4e5f6a7b8c::example.cdr::1",{"_type":"PARTY_SELF"},"Essential hypertension","ICD-10","I10","2015","Mild","GP Lou Sample",null,null,null,null,null,null,null,null,null,"Current & Past Medical History",null,null,null],
+    ["7f8a9b0c-6e7f-4a8b-9c0d-4e5f6a7b8c9d::example.cdr::1",{"_type":"PARTY_SELF"},"Pulmonary tuberculosis","ICD-10","A15.0","1987",null,"GP Lou Sample",null,null,null,null,null,null,null,null,null,"Past History of Illnesses",null,null,[{"_type":"TERM_MAPPING","match":"=","target":{"_type":"CODE_PHRASE","terminology_id":{"_type":"TERMINOLOGY_ID","value":"LOINC"},"code_string":"11348-0"}}]]
+  ]
+}

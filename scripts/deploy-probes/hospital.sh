@@ -1243,6 +1243,7 @@ probes_hospital() {
   hospital_viewer_cohort
   hospital_viewer_build
   hospital_viewer_archived
+  hospital_viewer_sections
   hospital_viewer_extensions
   hospital_viewer_terminology
   hospital_viewer_form
@@ -2014,6 +2015,60 @@ hospital_viewer_reach() {
     h_viewer_leave
   done
   probe_done
+}
+
+# The problems of the patient summary of the corpus (#8311): one diagnosis under
+# three headings, which read alike but for them. A heading is of the past by its
+# code alone (LOINC 11348-0), a problem is inactive by its own status, and one
+# without either is neither active nor past.
+hospital_viewer_sections() {
+  probe "P-HOSP-VIEWER-SECTIONS" "$PROBE_WORKING" "server" "#8311" \
+    "the viewer names the section a problem stands in, and calls one past or inactive only where the record says so"
+  local ehr summary bare
+  ehr="$(hv ehr_objecting)"
+  h_call 1 admin POST /definition/template/adl1.4 @corpus/templates/ckm/international-patient-summary.opt "" application/xml
+  case "$H_CODE" in 201 | 409) ;; *) h_fail_call "the template of the patient summary" ;; esac
+  summary="$(cat corpus/templates/ckm/international-patient-summary.example.json)"
+  # The problems of the sections alone, named $n, with no end and no status.
+  # shellcheck disable=SC2016 # $n belongs to jq, not this shell
+  bare='.content |= [.[] | .items |= [.[] | select(.archetype_node_id == "openEHR-EHR-EVALUATION.problem_diagnosis.v1")]
+      | select(.items | length > 0)]
+    | (.content[].items[].data.items) |= [.[] | select(.archetype_node_id
+        | IN("at0030", "openEHR-EHR-CLUSTER.problem_qualifier.v1") | not)]
+    | (.content[].items[].data.items[] | select(.archetype_node_id == "at0002") | .value.value) = $n'
+  h_commit_values c_filed_plain "$ehr" "$(jq -c --arg n "Synthetic filed" "$bare" <<<"$summary")"
+  h_commit_values c_filed_coded "$ehr" "$(jq -c --arg n "Synthetic coded" "$bare"'
+    | .content |= [.[] | select(.name.value == "Past History of Illnesses")]
+    | .content[0].name.mappings = [{_type:"TERM_MAPPING",match:"=",target:{_type:"CODE_PHRASE",
+        terminology_id:{_type:"TERMINOLOGY_ID",value:"LOINC"},code_string:"11348-0"}}]' <<<"$summary")"
+  h_commit_values c_filed_inactive "$ehr" "$(jq -c --arg n "Synthetic inactive" '
+    [.. | objects | select(.archetype_node_id? == "openEHR-EHR-CLUSTER.problem_qualifier.v1")][0] as $q | '"$bare"'
+    | .content |= [.[] | select(.name.value == "Problem List")]
+    | .content[0].items[0].data.items += [$q | .items |= [.[] | select(.archetype_node_id == "at0003")
+        | .value.value = "Inactive" | .value.defining_code.code_string = "at0027"]]' <<<"$summary")"
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr/problems"
+  assert_eq "200 Record/Problems" "$H_CODE $(h_viewer_prop .component)" "the problems page"
+  assert_eq "Functional Status: open, Past History of Illnesses: open, Problem List: open" \
+    "$(h_viewer_problem "Synthetic filed")" "one diagnosis under three headings of plain words"
+  assert_eq "Past History of Illnesses: past" "$(h_viewer_problem "Synthetic coded")" "a problem under a heading coded as the past"
+  assert_eq "Problem List: inactive" "$(h_viewer_problem "Synthetic inactive")" "a problem whose status says inactive"
+  h_viewer_page "/patients/$ehr"
+  assert_eq "200 Record/Summary read read read" "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop '.props.summary
+    | "\(.problems.state) \(.medication.state) \(.allergies.state)"')" "the lists of the summary with their sections"
+  h_viewer_leave
+  probe_done
+}
+
+# The problems named `name` on the page h_viewer_page read: the headings of
+# each and where it stands, in the order of the headings.
+h_viewer_problem() {
+  jq -r --arg n "$1" '[.props.problems.value[] | select(.name == $n)
+    | "\(.sections | join(" / ")): \(.standing)"] | sort | join(", ")' <<<"$H_BODY" 2>/dev/null
 }
 
 # The laboratory result `name` of the results page h_viewer_page read: its

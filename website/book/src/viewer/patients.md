@@ -321,8 +321,22 @@ conflict and `422` for a composition the template refuses.
 
 The **Problems** tab lists every problem and diagnosis of the record
 (`openEHR-EHR-EVALUATION.problem_diagnosis.v1`), newest first, with its code,
-onset, severity and the composer who recorded it, under **Active**,
-**Resolved** and **All**. A problem with a date of resolution is resolved.
+onset, severity and the composer who recorded it. It says where a problem
+stands as far as the record says it, and nothing more:
+
+- **Open:** no end is recorded. A problem reads *Active* only where its status
+  says that it is active or current
+  (`openEHR-EHR-CLUSTER.problem_qualifier`), and *No end recorded* else.
+- **In the history:** past or inactive, with no end date recorded. Its status
+  says so, or the section it stands in is coded as the history of past illness
+  (LOINC `11348-0`, by the section's name or a mapping of it).
+- **Ended:** resolved, by a date or by its status, or refuted.
+- **All.**
+
+Under its name each problem shows the section its author filed it under, such as
+In "Past History of Illnesses". The words of a heading alone decide nothing:
+"Current & Past Medical History" holds both, so you judge it yourself.
+
 The **Medication** tab lists every medication order
 (`openEHR-EHR-INSTRUCTION.medication_order.v3`) with its dose and timing,
 route, period and prescriber, and where it stands. That is what the latest
@@ -334,10 +348,14 @@ its last part has, so "2026-12" ends with December, and one that cannot be read
 reads "State not known". An action names its order by
 `instruction_details`; where it names a composition with several orders and not
 which, those read "State not known", and actions that name no order at all are
-counted above the list. An order that ended keeps its row. Each name opens the composition that holds it. On the
-summary, the Problems and Medication cards show the active ones,
-and the orders that are halted or whose state is not known as such, a count
-line such as "3 active, 5 resolved" and an **All** link to the tab.
+counted above the list. An order that ended keeps its row. A section never says
+where an order stands, and is shown beside it: a heading "History of medication
+use" is that of the current medication in HL7's patient summary. Each name opens the composition that holds it. On the
+summary, the Problems and Medication cards show the open problems, the active
+orders, and the orders that are halted or whose state is not known as such, a
+count line such as "3 open, 1 in the history, 5 ended" and an **All** link to the
+tab. An allergy that its status calls refuted or resolved says so and stands
+last.
 
 ![A record's active problems](img/record-problems.png)
 
@@ -398,7 +416,10 @@ latest compositions by month. Its line names the template, the category,
 the start time and "Version 2 of 3". **Reading** shows the context (setting,
 facility, location, composer, start and end time, language, territory,
 participations and other context) and each entry with the values it
-records, labelled by the names that lead to them, then the template
+records, labelled by the names that lead to them. An entry stands under the
+section its author filed it in, as nested as it is stored, with the links and
+the source of the section (RM 1.2.0 `SECTION`), and a comparison names the
+sections of each line. Then follow the template
 and archetypes. An entry about another person, or an action that is cancelled,
 planned or otherwise not carried out, says so before its values. Each event has
 its time, and each value of an interval what it sums up. A date or a time inside a value is written as on the other pages, with its seconds

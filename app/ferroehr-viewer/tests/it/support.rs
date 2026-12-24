@@ -9,7 +9,10 @@ use std::error::Error;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
-use app::cdr::record::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, STEPS, VITALS, Vital};
+use app::cdr::filed::{
+    ALLERGIES, ALLERGY_SECTIONS, MEDICATION, MEDICATION_SECTIONS, PROBLEM_SECTIONS, PROBLEMS,
+};
+use app::cdr::record::{RECENT, RESULTS, STEPS, VITALS, Vital};
 use app::config::{Config, Server, SignInSection, Site};
 use app::launch::{LaunchApp, LaunchSection};
 use app::sign_in::sign_in;
@@ -481,6 +484,9 @@ impl Viewer {
             (PROBLEMS, "record-problems.json"),
             (MEDICATION, "record-medication.json"),
             (ALLERGIES, "record-allergies.json"),
+            (PROBLEM_SECTIONS, "record-problem-sections.json"),
+            (MEDICATION_SECTIONS, "record-no-sections.json"),
+            (ALLERGY_SECTIONS, "record-no-sections.json"),
             (RESULTS, "record-results.json"),
             (STEPS, "record-steps.json"),
         ]
