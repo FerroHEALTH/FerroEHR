@@ -39,19 +39,19 @@ import {
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
-import { Codes } from '@/components/Codes';
+import { DirectiveLines, RuleText, Scopes } from '@/components/DirectiveLines';
 import { FailureNote } from '@/components/FailureNote';
 import { FoldedHeader, FoldedRow } from '@/components/FoldedRow';
 import { AddClassification, AddDirective, AddJustification, AddRestriction, CodeSet } from '@/components/PolicyAdd';
 import { PolicyChanges } from '@/components/PolicyChanges';
-import { useWho } from '@/components/PolicyMembers';
+import { UndrawnMembers } from '@/components/PolicyMembers';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
+import { openDirective, useDirectiveWords } from '@/lib/access';
 import { fill, period } from '@/lib/format';
 import {
     formOf,
     POLICY,
-    type Directive,
     type DirectiveRow,
     type Policy,
     type PolicyChange,
@@ -59,7 +59,7 @@ import {
     type PolicyForm,
 } from '@/lib/policy';
 import type { FrameProps } from '@/types/global';
-import type { Part } from '@/types/view';
+import type { AccessDirective, Part } from '@/types/view';
 
 /** The page's props (`handlers::access_policy_edit::form`). */
 type Props = { policy: Part<Policy | null>; review: PolicyChange[] | null; choices: PolicyChoices };
@@ -211,7 +211,8 @@ function EditForm({
 }: Readonly<{ policy: Policy; review: PolicyChange[] | null; choices: PolicyChoices }>) {
     const t = useViewerMessages().policyEdit;
     const p = useViewerMessages().accessPolicy;
-    const who = useWho();
+    const rule = useViewerMessages().access.rule;
+    const said = useDirectiveWords();
     // The rows name stored items by place, so they stay beside the version the form was drawn from.
     const [stored] = useState(policy);
     const [adding, setAdding] = useState<ListKey | null>(null);
@@ -269,22 +270,25 @@ function EditForm({
     const words = (codes: string[], known: Record<string, string>) =>
         codes.map((code) => known[code] ?? code).join(', ');
 
-    const directives = (list: 'rules' | 'catalogue', kept: Directive[], label: string) =>
+    const directives = (list: 'rules' | 'catalogue', kept: AccessDirective[], label: string) =>
         data[list].map((row, at) => {
             const held = row.kept === undefined ? undefined : kept[row.kept];
-            const operations = held ? held.operations.join(', ') : words(row.operations, t.operationWords);
+            const directive = held ?? {
+                ...openDirective,
+                names:
+                    row.caller === '' ? [] : [[{ kind: 'caller_kind', values: [words([row.caller], t.callerWords)] }]],
+                operations: row.operations,
+                covers: row.archetype === '' ? [] : [[{ kind: 'archetypes', values: [row.archetype] }]],
+            };
             return (
                 <FoldedRow
                     key={row.kept === undefined ? `new-${at}` : `kept-${row.kept}`}
                     className={NAMED}
                     name={nameField(list, at, row, label)}
                     values={[
-                        ...(list === 'catalogue'
-                            ? [{ label: p.kind, value: held?.kind ?? words([row.kind], t.kindWords) }]
-                            : []),
-                        { label: p.effect, value: held?.effect ?? words([row.effect], t.effectWords) },
-                        { label: p.who, value: held ? who(held.who) : words([row.caller], t.callerWords) },
-                        { label: p.operations, value: operations === '' ? p.everyOperation : operations },
+                        ...(list === 'catalogue' ? [{ label: p.kind, value: said.kind(held?.kind ?? row.kind) }] : []),
+                        { label: p.effect, value: said.effect(held?.effect ?? row.effect) },
+                        { label: rule, value: <DirectiveLines directive={directive} /> },
                     ]}
                 >
                     <TableCell>
@@ -387,7 +391,7 @@ function EditForm({
                                 values={[
                                     {
                                         label: p.who,
-                                        value: held && !held.who.anyone ? who(held.who) : t.everyProfessional,
+                                        value: <Scopes scopes={held?.names ?? []} every={t.everyProfessional} />,
                                     },
                                     { label: p.purposes, value: purposes },
                                 ]}
@@ -425,7 +429,10 @@ function EditForm({
                                 className={NAMED}
                                 name={nameField('classifications', at, row, p.classification)}
                                 values={[
-                                    { label: p.data, value: <Codes codes={held ? held.data : [row.archetype]} /> },
+                                    {
+                                        label: p.data,
+                                        value: <RuleText text={held ? said.scope(held.data) : row.archetype} />,
+                                    },
                                     {
                                         label: p.labels,
                                         value: held ? held.labels.join(', ') : words([row.level], t.levelWords),
@@ -441,7 +448,7 @@ function EditForm({
                     title={p.rulesTitle}
                     line={p.rulesLine}
                     empty={data.rules.length === 0 ? p.noRules : null}
-                    heads={[p.directive, p.effect, p.who, p.operations]}
+                    heads={[p.directive, p.effect, rule]}
                     stays={[p.emergencyOverride]}
                     error={errors.rules !== undefined}
                     add={t.addRule}
@@ -453,7 +460,7 @@ function EditForm({
                     title={p.catalogueTitle}
                     line={p.catalogueLine}
                     empty={data.catalogue.length === 0 ? p.noCatalogue : null}
-                    heads={[p.directive, p.kind, p.effect, p.who, p.operations]}
+                    heads={[p.directive, p.kind, p.effect, rule]}
                     stays={[p.emergencyOverride]}
                     error={errors.catalogue !== undefined}
                     add={t.addCatalogue}
@@ -590,7 +597,10 @@ export default function PolicyEdit({ policy, review, choices }: Readonly<Props>)
                 ) : policy.value === null ? (
                     <p className="text-muted-foreground text-sm">{p.none}</p>
                 ) : (
-                    <EditForm policy={policy.value} review={review} choices={choices} />
+                    <>
+                        <EditForm policy={policy.value} review={review} choices={choices} />
+                        <UndrawnMembers members={policy.value.undrawn} />
+                    </>
                 )}
             </div>
         </>

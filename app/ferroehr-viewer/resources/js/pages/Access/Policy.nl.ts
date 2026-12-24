@@ -32,7 +32,6 @@ export const accessPolicy: typeof en.accessPolicy = {
     emergency: 'Spoed',
     overrides: 'Gaat voor beperkingen',
     anyone: 'Elke aanvrager',
-    parties: { one: '{count} genoemde partij', other: '{count} genoemde partijen' },
     selfDeclared: 'Een zorgverlener mag een behandelrelatie verklaren voor ten hoogste {period}.',
     noSelfDeclared: 'Een zelf verklaarde behandelrelatie wordt geweigerd.',
     classificationsTitle: 'Classificaties',
@@ -52,8 +51,6 @@ export const accessPolicy: typeof en.accessPolicy = {
     directive: 'Richtlijn',
     kind: 'Soort',
     effect: 'Effect',
-    operations: 'Handelingen',
-    everyOperation: 'Elke handeling',
     emergencyOverride: 'Spoed gaat voor',
     yes: 'Ja',
     no: 'Nee',
@@ -68,6 +65,9 @@ export const accessPolicy: typeof en.accessPolicy = {
     logForever: 'Het toegangslog bewaart elke regel zonder einde.',
     floors: 'De wet eist ten minste {bounds}.',
     ceilings: 'De wet staat ten hoogste {bounds} toe.',
+    inUnion: 'De verwerkingsverantwoordelijke verklaart dat de EHDS-verordening geldt.',
+    undrawnTitle: 'Deze versie bevat meer dan de pagina toont',
+    undrawn: 'De CDR past ook deze toe: {members}. Een wijziging laat ze staan.',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

@@ -30,7 +30,6 @@ export const accessPolicy = {
     emergency: 'Emergency',
     overrides: 'Overrides restrictions',
     anyone: 'Any caller',
-    parties: { one: '{count} named party', other: '{count} named parties' },
     selfDeclared: 'A professional may declare a care relationship for at most {period}.',
     noSelfDeclared: 'A self-declared care relationship is refused.',
     classificationsTitle: 'Classifications',
@@ -50,8 +49,6 @@ export const accessPolicy = {
     directive: 'Directive',
     kind: 'Kind',
     effect: 'Effect',
-    operations: 'Operations',
-    everyOperation: 'Every operation',
     emergencyOverride: 'Emergency overrides',
     yes: 'Yes',
     no: 'No',
@@ -66,6 +63,9 @@ export const accessPolicy = {
     logForever: 'The access log keeps every entry without end.',
     floors: 'The law requires at least {bounds}.',
     ceilings: 'The law allows at most {bounds}.',
+    inUnion: 'The controller declares that the EHDS Regulation binds it.',
+    undrawnTitle: 'This version holds more than the page shows',
+    undrawn: 'The CDR evaluates these too: {members}. An edit keeps them.',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

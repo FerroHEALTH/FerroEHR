@@ -20,6 +20,7 @@ import {
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
 
+import { DirectiveLines, UndrawnSettings } from '@/components/DirectiveLines';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { VersionsCard } from '@/components/VersionsCard';
@@ -93,9 +94,7 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                                     <TableHead>{t.directive}</TableHead>
                                     <TableHead phone="under">{t.kind}</TableHead>
                                     <TableHead>{t.effect}</TableHead>
-                                    <TableHead phone="under">{t.covers}</TableHead>
-                                    <TableHead phone="under">{t.names}</TableHead>
-                                    <TableHead phone="under">{t.period}</TableHead>
+                                    <TableHead phone="under">{t.rule}</TableHead>
                                     <TableHead phone="under">{t.emergency}</TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -106,9 +105,7 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                                             className="font-medium"
                                             under={[
                                                 { label: t.kind, value: words.kind(directive.kind) },
-                                                { label: t.covers, value: words.covers(directive) },
-                                                { label: t.names, value: words.names(directive) },
-                                                { label: t.period, value: words.period(directive) },
+                                                { label: t.rule, value: <DirectiveLines directive={directive} /> },
                                                 { label: t.emergency, value: emergency(directive) },
                                             ]}
                                         >
@@ -122,10 +119,8 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                                                 {words.effect(directive.effect)}
                                             </Badge>
                                         </TableCell>
-                                        <TableCell phone="under">{words.covers(directive)}</TableCell>
-                                        <TableCell phone="under">{words.names(directive)}</TableCell>
-                                        <TableCell phone="under" oneLine>
-                                            {words.period(directive)}
+                                        <TableCell phone="under">
+                                            <DirectiveLines directive={directive} />
                                         </TableCell>
                                         <TableCell phone="under" oneLine>
                                             {emergency(directive)}
@@ -153,6 +148,9 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
                     ) : null}
                 </div>
                 {body()}
+                {settings.state === 'read' && settings.value.kind === 'directives' ? (
+                    <UndrawnSettings members={settings.value.undrawn} />
+                ) : null}
                 <VersionsCard revisions={revisions} system={system} />
             </div>
         </>
