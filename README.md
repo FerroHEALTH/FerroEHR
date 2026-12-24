@@ -198,7 +198,7 @@ official machine-readable models
 
 ## Part of FerroHEALTH
 
-FerroEHR is one of five [FerroHEALTH](https://ferrohealth.eu) servers. Each
+FerroEHR is one of the [FerroHEALTH](https://ferrohealth.eu) servers. Each
 does one job and reaches the others only over published standards:
 FerroEHR stores the record, FerroBRIDGE translates it to FHIR and the OMOP
 research model, FerroFED connects records across organisations and borders,
