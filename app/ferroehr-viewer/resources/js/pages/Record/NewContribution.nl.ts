@@ -25,6 +25,8 @@ export const newContribution: typeof en.newContribution = {
     description: 'Omschrijving',
     changeType: 'Soort wijziging voor de audit',
     commit: { one: '{count} wijziging vastleggen', other: '{count} wijzigingen vastleggen' },
+    unstaged:
+        'Er staat een wijziging open die niet is klaargezet. Zet haar klaar of annuleer haar voor het vastleggen.',
     cancel: 'Annuleren',
     composition: 'Compositie',
     pickComposition: 'Kies een compositie',

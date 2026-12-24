@@ -8,6 +8,6 @@ export const answers: Answer[] = [
     aql(
         'the query builder writes',
         (q) => q.startsWith('SELECT\n') && q.includes('c/archetype_details/template_id/value = $template'),
-        fixture('stored-query-run.json'),
+        fixture('built-query-run.json'),
     ),
 ];

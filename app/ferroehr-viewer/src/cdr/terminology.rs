@@ -8,16 +8,21 @@
 //! parents and children; `…/subsumes` tests one code under another;
 //! `…/value_set` lists the value sets, `…/value_set/{value_set_id}` answers one
 //! set's codes, `…/count` how many it holds and `…/validate` whether it holds a
-//! code. All are the CDR's own extension: the CDR answers the openEHR
-//! terminology itself and asks its terminology server for every other one.
+//! code; `…/term/{code}` answers one term. All are the CDR's own extension: the
+//! CDR answers the openEHR terminology itself and asks its terminology server
+//! for every other one. The viewer keeps no table of codes, so a code without a
+//! term stands on the page as the code it is.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{Request, path_segment};
 use serde::{Deserialize, Serialize};
 
 use crate::cdr::{Cdr, CdrError, Credential, decode};
+
+/// SNOMED CT's code system URI (HL7, "Using SNOMED CT with FHIR").
+pub const SNOMED_CT: &str = "http://snomed.info/sct";
 
 /// The codes of a value set, as the CDR extracts them from its terminology.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -35,6 +40,9 @@ pub struct Term {
     pub code: String,
     /// Its text; the CDR leaves it out for a bare code.
     pub text: Option<String>,
+    /// The attribute values the read named, by name.
+    #[serde(default)]
+    pub attributes: BTreeMap<String, String>,
     /// The code system it is from, when the set is one of the terminology
     /// server.
     pub code_system: Option<String>,
@@ -322,5 +330,60 @@ impl Cdr {
         request.query("candidate_code", code);
         let answer: Validity = self.extension(credential, request).await?;
         Ok(answer.valid)
+    }
+
+    /// The term `code` of the code system `system` with the attribute
+    /// `attribute`, `None` when the extract holds none.
+    async fn term(
+        &self,
+        credential: &Credential,
+        system: &str,
+        code: &str,
+        attribute: Option<&str>,
+    ) -> Result<Option<Term>, CdrError> {
+        let mut request = Request::new(
+            Method::GET,
+            format!("{}/term/{}", terminology_path(system), path_segment(&code)),
+        );
+        if let Some(attribute) = attribute {
+            request.query("attribute", attribute);
+        }
+        let extract: Extract = self.extension(credential, request).await?;
+        Ok(extract.terms.and_then(|mut terms| terms.remove(code)))
+    }
+
+    /// Each term of `codes` in the code system `system` the CDR answers, by
+    /// code, with the attribute `attribute`. A code it answers no term for,
+    /// or whose read fails, is left out, so the page writes the code; a
+    /// failure other than the `404` of an unknown code or a CDR without its
+    /// terminology extension is logged by its kind and status.
+    pub async fn terms(
+        &self,
+        credential: &Credential,
+        system: &str,
+        codes: BTreeSet<String>,
+        attribute: Option<&str>,
+    ) -> BTreeMap<String, Term> {
+        let reads = futures::future::join_all(
+            codes
+                .iter()
+                .map(|code| self.term(credential, system, code, attribute)),
+        )
+        .await;
+        let mut terms = BTreeMap::new();
+        for (code, read) in codes.into_iter().zip(reads) {
+            match read {
+                Ok(Some(term)) => {
+                    terms.insert(code, term);
+                }
+                Ok(None) => {}
+                Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => {}
+                Err(error) => {
+                    let failure = error.failure();
+                    tracing::warn!(read = "term", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+                }
+            }
+        }
+        terms
     }
 }

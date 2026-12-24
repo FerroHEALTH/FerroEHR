@@ -64,11 +64,11 @@ async fn the_page_draws_the_members_of_the_newest_policy() {
         .equals("policy.value.purposeRequired", false)
         .equals("policy.value.grounds.0.purposes.0", "treatment")
         .equals("policy.value.grounds.0.emergency", false)
-        .equals("policy.value.grounds.0.who.anyone", true)
+        .has_count("policy.value.grounds.0.names", 0)
         .equals("policy.value.grounds.1.emergency", true)
         .equals("policy.value.classifications.0.name", "Mental health notes")
         .equals(
-            "policy.value.classifications.0.data.0",
+            "policy.value.classifications.0.data.0.values.0",
             "openEHR-EHR-COMPOSITION.mental_health_note.v1",
         )
         .equals("policy.value.concealed.0", "very restricted")
@@ -76,7 +76,8 @@ async fn the_page_draws_the_members_of_the_newest_policy() {
             "policy.value.logRestrictions.0.withheld.0",
             "accessor_roles",
         )
-        .equals("policy.value.logRetention.period", "P5Y");
+        .equals("policy.value.logRetention.period", "P5Y")
+        .has_count("policy.value.undrawn", 0);
 }
 
 #[tokio::test]
@@ -188,7 +189,26 @@ async fn a_past_version_is_drawn_as_it_was_committed() {
         .equals("number", 1)
         .equals("version.value.row.live", false)
         .equals("version.value.policy.care.grace", "P14D")
-        .equals("version.value.policy.classifications", Vec::<()>::new());
+        .equals("version.value.policy.classifications", Vec::<()>::new())
+        .has_count("version.value.policy.rules.0.names", 2)
+        .has_count("version.value.policy.rules.0.names.0", 2)
+        .equals("version.value.policy.rules.0.names.0.0.kind", "role")
+        .equals(
+            "version.value.policy.rules.0.names.0.1.values.0",
+            "emergency department",
+        )
+        .equals("version.value.policy.rules.0.names.1.0.kind", "care_roles")
+        .equals("version.value.policy.rules.0.operations.0", "export")
+        .equals("version.value.policy.rules.0.covers.0.0.kind", "archetypes")
+        .equals("version.value.policy.rules.0.until", "2027-05-01T00:00:00Z")
+        .equals("version.value.policy.rules.0.exceptions.0.effect", "permit")
+        .equals("version.value.policy.rules.0.undrawn.0", "legal_grounds")
+        .equals("version.value.policy.rules.1.purposes.0", "research")
+        .equals("version.value.policy.rules.1.covers.0.0.kind", "origins")
+        .equals(
+            "version.value.policy.undrawn",
+            ["caseload", "episode_shared", "conflict_rules"],
+        );
 }
 
 #[tokio::test]

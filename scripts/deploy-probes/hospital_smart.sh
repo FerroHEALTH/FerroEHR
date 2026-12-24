@@ -120,7 +120,7 @@ TOML
     for role in CLINICIAN NURSE EMERGENCY ADMIN; do
       platform=""
       if [[ "$role" == ADMIN ]]; then platform=', "user/template-*.cruds", "__ferroehr.platform"'; fi
-      printf '[[ferrosmart.role]]\nname = "%s"\nscopes = ["user/composition-*.cruds", "user/aql-*.cruds", "user/template-*.r", "patient/composition-*.rs"%s]\n\n' "$role" "$platform"
+      printf '[[ferrosmart.role]]\nname = "%s"\nscopes = ["user/composition-*.cruds", "user/aql-*.cruds", "user/template-*.rs", "patient/composition-*.rs"%s]\n\n' "$role" "$platform"
     done
     cat <<TOML
 [[ferrosmart.role]]

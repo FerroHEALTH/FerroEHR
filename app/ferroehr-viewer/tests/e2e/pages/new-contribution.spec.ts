@@ -17,6 +17,8 @@ test('several changes are committed as one contribution', async ({ page }) => {
     await page.getByRole('button', { name: 'Stage this change' }).click();
     await page.getByRole('button', { name: 'Stage a change' }).click();
     await page.getByRole('menuitem', { name: 'EHR status' }).click();
+    await expect(page.getByText('A change is open and not staged.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Commit 1 change' })).toBeDisabled();
     await page.getByRole('switch', { name: 'Queryable' }).click();
     await page.getByRole('button', { name: 'Stage this change' }).click();
     await page.getByRole('button', { name: 'Stage a change' }).click();

@@ -58,8 +58,33 @@ pub const ACTS_FOR: &str = "SELECT r/source/id/value, r/target/id/value FROM PAR
      WHERE r/name/defining_code/terminology_id/value = 'openehr_access' \
      AND r/name/defining_code/code_string = 'acts_for' LIMIT 500";
 
-/// The most parties one list names.
-pub const MOST_NAMED: usize = 100;
+/// Whether something the policy grants holds now, the nearer to holding the
+/// lower.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Standing {
+    /// It holds.
+    InForce,
+    /// Its period has yet to begin.
+    Planned,
+    /// Its period is over.
+    Ended,
+    /// A bound is no date or instant, so it holds at no time.
+    Never,
+}
+
+impl Standing {
+    /// Where a period between `begun` and `over` stands, each `None` for a
+    /// bound that cannot be read.
+    fn of(begun: Option<bool>, over: Option<bool>) -> Self {
+        match (begun, over) {
+            (None, _) | (_, None) => Self::Never,
+            (_, Some(true)) => Self::Ended,
+            (Some(false), Some(false)) => Self::Planned,
+            (Some(true), Some(false)) => Self::InForce,
+        }
+    }
+}
 
 /// A code of the access terminology with its rubric.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -98,20 +123,20 @@ impl Validity {
         })
     }
 
-    /// Whether the interval holds `today`: an open bound holds every date,
+    /// Where the interval stands on `today`: an open bound holds every date,
     /// and a bound that is no date holds none, as the CDR reads it.
     #[must_use]
-    pub fn holds(&self, today: jiff::civil::Date) -> bool {
-        let read = |bound: &str| bound.get(..10).and_then(|day| day.parse().ok());
-        let after = self
+    pub fn standing(&self, today: jiff::civil::Date) -> Standing {
+        let read = |bound: &str| -> Option<jiff::civil::Date> { bound.get(..10)?.parse().ok() };
+        let begun = self
             .lower
             .as_deref()
-            .is_none_or(|lower| read(lower).is_some_and(|lower: jiff::civil::Date| lower <= today));
-        let before = self
+            .map_or(Some(true), |lower| read(lower).map(|lower| lower <= today));
+        let over = self
             .upper
             .as_deref()
-            .is_none_or(|upper| read(upper).is_some_and(|upper: jiff::civil::Date| today <= upper));
-        after && before
+            .map_or(Some(false), |upper| read(upper).map(|upper| upper < today));
+        Standing::of(begun, over)
     }
 }
 
@@ -127,23 +152,27 @@ pub struct Grant {
 }
 
 impl Grant {
-    /// Whether the grant holds at `now`: its capability's validity holds the
-    /// date of `now` in UTC, and `now` is neither before a `not_before` nor
-    /// after a `not_after`; a bound that is no instant holds at no time, as
-    /// the CDR reads it.
+    /// Where the grant stands at `now`: its capability's validity on the date
+    /// of `now` in UTC, with each `not_before` and `not_after`; a bound that is
+    /// no instant holds at no time, as the CDR reads it.
     #[must_use]
-    pub fn holds(&self, now: jiff::Timestamp) -> bool {
+    pub fn standing(&self, now: jiff::Timestamp) -> Standing {
         let instant = |text: &str| text.parse::<jiff::Timestamp>().ok();
         let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
-        self.validity.holds(today)
-            && self
-                .qualifiers
-                .iter()
-                .all(|qualifier| match qualifier.code.as_str() {
-                    "not_before" => instant(&qualifier.text).is_some_and(|start| start <= now),
-                    "not_after" => instant(&qualifier.text).is_some_and(|end| now <= end),
-                    _ => true,
-                })
+        self.qualifiers
+            .iter()
+            .filter_map(|qualifier| match qualifier.code.as_str() {
+                "not_before" => {
+                    let begun = instant(&qualifier.text).map(|start| start <= now);
+                    Some(Standing::of(begun, Some(false)))
+                }
+                "not_after" => {
+                    let over = instant(&qualifier.text).map(|end| end < now);
+                    Some(Standing::of(Some(true), over))
+                }
+                _ => None,
+            })
+            .fold(self.validity.standing(today), Ord::max)
     }
 }
 
@@ -183,12 +212,18 @@ impl std::fmt::Debug for RoleGrant {
 }
 
 impl RoleGrant {
-    /// Whether the role holds a grant at `now`: its own validity holds the
-    /// date of `now` in UTC and so does one of its grants.
+    /// Where the role stands at `now`: its own validity on the date of `now` in
+    /// UTC, and the nearest of its grants.
     #[must_use]
-    pub fn in_force(&self, now: jiff::Timestamp) -> bool {
+    pub fn standing(&self, now: jiff::Timestamp) -> Standing {
         let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
-        self.validity.holds(today) && self.grants.iter().any(|grant| grant.holds(now))
+        let grants = self
+            .grants
+            .iter()
+            .map(|grant| grant.standing(now))
+            .min()
+            .unwrap_or(Standing::Never);
+        self.validity.standing(today).max(grants)
     }
 
     /// The grants the role `party` holds, `None` when it holds none.
@@ -419,7 +454,7 @@ impl Cdr {
 mod tests {
     use openehr_query::parser::parse_str;
 
-    use super::{ACTS_FOR, AGENTS, ROLES, Validity};
+    use super::{ACTS_FOR, AGENTS, Code, Grant, Qualifier, ROLES, Standing, Validity};
 
     #[test]
     fn every_grant_query_parses() {
@@ -430,20 +465,26 @@ mod tests {
 
     #[test]
     fn an_open_validity_holds_every_date() {
-        let open = Validity::default();
-        assert!(open.holds(jiff::civil::date(1900, 1, 1)));
+        assert_eq!(
+            Validity::default().standing(jiff::civil::date(1900, 1, 1)),
+            Standing::InForce
+        );
     }
 
     #[test]
-    fn a_validity_holds_its_bounds_and_nothing_outside() {
+    fn a_validity_holds_its_bounds_and_is_planned_before_and_ended_after_them() {
         let bounded = Validity {
             lower: Some(String::from("2026-01-01")),
             upper: Some(String::from("2026-12-31")),
         };
-        assert!(bounded.holds(jiff::civil::date(2026, 1, 1)));
-        assert!(bounded.holds(jiff::civil::date(2026, 12, 31)));
-        assert!(!bounded.holds(jiff::civil::date(2025, 12, 31)));
-        assert!(!bounded.holds(jiff::civil::date(2027, 1, 1)));
+        for (today, standing) in [
+            (jiff::civil::date(2025, 12, 31), Standing::Planned),
+            (jiff::civil::date(2026, 1, 1), Standing::InForce),
+            (jiff::civil::date(2026, 12, 31), Standing::InForce),
+            (jiff::civil::date(2027, 1, 1), Standing::Ended),
+        ] {
+            assert_eq!(bounded.standing(today), standing, "{today}");
+        }
     }
 
     #[test]
@@ -452,6 +493,42 @@ mod tests {
             lower: Some(String::from("soon")),
             upper: None,
         };
-        assert!(!broken.holds(jiff::civil::date(2026, 6, 1)));
+        assert_eq!(
+            broken.standing(jiff::civil::date(2026, 6, 1)),
+            Standing::Never
+        );
+    }
+
+    #[test]
+    fn a_grant_stands_by_its_validity_and_its_instants_together() {
+        let now: jiff::Timestamp = "2026-06-01T12:00:00Z".parse().expect("an instant");
+        let grant = |code: &str, text: &str| Grant {
+            operation: Code {
+                code: String::from("read"),
+                rubric: String::from("read"),
+            },
+            qualifiers: vec![Qualifier {
+                code: code.to_owned(),
+                text: text.to_owned(),
+            }],
+            validity: Validity::default(),
+        };
+        for (code, text, standing) in [
+            ("scope", "ward4", Standing::InForce),
+            ("not_before", "2026-06-01T12:00:00Z", Standing::InForce),
+            ("not_before", "2026-06-01T12:00:01Z", Standing::Planned),
+            ("not_after", "2026-06-01T11:59:59Z", Standing::Ended),
+            ("not_after", "2026-06-01", Standing::Never),
+        ] {
+            assert_eq!(grant(code, text).standing(now), standing, "{code} {text}");
+        }
+        let over = Grant {
+            validity: Validity {
+                lower: None,
+                upper: Some(String::from("2026-05-31")),
+            },
+            ..grant("not_before", "2027-01-01T00:00:00Z")
+        };
+        assert_eq!(over.standing(now), Standing::Ended);
     }
 }

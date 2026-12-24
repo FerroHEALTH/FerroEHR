@@ -27,11 +27,20 @@ the CDR's admin role you meet the no-access page.
   give, and names the confidentiality levels whose refused records read as
   absent.
 - **Rules** and **Catalogue** list the controller's directives and those a
-  patient can accept by identifier: kind, effect, who, the operations and
-  whether an emergency overrides them.
+  patient can accept by identifier. Each has its kind, its effect, whether an
+  emergency overrides it, and what the rule says: whom it names, the
+  operations, the data, the purposes and the period it covers, and its
+  exceptions. A part that limits nothing says so, as "Whole record" does. A
+  caller or the data have to match everything joined by "and"; of the scopes
+  between semicolons one is enough. What a directive holds and the page does
+  not draw, such as its legal grounds, is named under **Not shown here**.
 - **Access log** lists what the patient's view of their access log
   withholds under national law, and the page ends with how long the log
   keeps each entry and the legal bounds on that period.
+
+A version can hold members the page does not draw, such as rules on a conflict
+of interest or the periods of care relationships. The page then ends with
+their names, since the CDR evaluates them too.
 
 A duration is written in your language, so `P14D` reads as 14 days.
 
@@ -82,11 +91,17 @@ administrator alone, so anyone else gets an empty list.
 - **Roles:** each role with who performs it, the operations it grants, its
   qualifiers, the dates it is valid and whether it is in force today. A role
   is in force when its own dates and one of its grants' dates hold today and
-  no `not_before` or `not_after` bound excludes now. **In force** keeps the
-  roles in force only.
+  no `not_before` or `not_after` bound excludes now. A role whose period has
+  yet to begin says *Not yet*, and one whose period is over says *Ended*. A
+  qualifier that limits one of a role's operations is written after that
+  operation. **In force** keeps the roles in force only.
 - **System agents:** each `AGENT` bound to an OAuth 2.0 client, with its
   client id, the token issuer and the providers it acts for through an
   `acts_for` relationship.
+
+Each list stops at 500 rows and says so, as does the read of the `acts_for`
+relationships. The tab of a list the CDR did not answer says *not read* in
+place of a count.
 
 The filter box narrows either list by any part of a name, an operation or a
 qualifier. The lists are the CDR's AQL over `ROLE`, `AGENT` and
