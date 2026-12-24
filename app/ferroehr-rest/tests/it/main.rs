@@ -61,6 +61,7 @@ mod access_opt_out_http;
 mod access_policy_care_http;
 mod access_policy_http;
 mod access_purposes_http;
+mod access_reach_http;
 mod access_record_served_facts;
 mod access_restriction_http;
 mod access_writes_http;

@@ -14,6 +14,7 @@ use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
+use crate::stored_time::at_or_after;
 
 /// Which stored versions a sweep covers.
 ///
@@ -67,7 +68,11 @@ pub async fn parity_page(
     .bind(after_version)
     .bind(limit)
     .bind(scope.ehr_id)
-    .bind(scope.committed_since.map(jiff_sqlx::Timestamp::from))
+    .bind(
+        scope
+            .committed_since
+            .map(|since| jiff_sqlx::Timestamp::from(at_or_after(since))),
+    )
     .bind(scope.vo_id)
     .bind(scope.sys_version)
     .fetch_all(&mut *acquire(pool).await?)

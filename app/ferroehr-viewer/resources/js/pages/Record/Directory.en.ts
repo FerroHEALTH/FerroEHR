@@ -25,7 +25,6 @@ export const directory = {
     committer: 'Committer',
     actions: 'Actions',
     currentMark: '(current)',
-    system: 'The CDR',
     showOlder: 'Show older versions',
     restore: 'Restore…',
     restoreTitle: 'Restore version {number}?',

@@ -23,14 +23,16 @@ import {
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
+import { AdministratorsOnly } from '@/components/AdministratorsOnly';
 import { FailureNote } from '@/components/FailureNote';
 import { HoldComposition } from '@/components/HoldComposition';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
-import { compositionHref, recordHref } from '@/lib/ehr';
+import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { useRecorded } from '@/lib/use-recorded';
 import { fill } from '@/lib/format';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { MarkChoice, Part, PatientRow } from '@/types/view';
 
@@ -278,7 +280,7 @@ export default function RecordLegalMarks({
     compositions,
     now,
 }: Readonly<Props>) {
-    const t = useViewerMessages().legalMarks;
+    const { legalMarks: t, record: words } = useViewerMessages();
     const { date, number } = useFormat();
     const [open, setOpen] = useState<Open>({ dialog: 'none' });
     const [restrictionPage, setRestrictionPage] = useState<{ index: number; size: PageSize }>({
@@ -292,7 +294,8 @@ export default function RecordLegalMarks({
     const base = recordHref(ehrId, 'legal-marks');
     const { day: startDay } = useRecorded();
     const choice = (item: MarkChoice) => (item.start ? `${item.name} · ${startDay(item.start)}` : item.name);
-    const coverage = (covers: MarkCovers) => (covers.kind === 'whole' ? t.whole : (covers.name ?? t.unnamed));
+    const unnamed = record !== null && archivedSince(record) !== null ? words.archivedName : t.unnamed;
+    const coverage = (covers: MarkCovers) => (covers.kind === 'whole' ? t.whole : (covers.name ?? unnamed));
     const grain = (covers: MarkCovers) => (covers.kind === 'whole' ? '' : covers.voId);
     const restrictionColumns: DataTableColumn<RestrictionRow>[] = [
         {
@@ -365,7 +368,19 @@ export default function RecordLegalMarks({
                 ),
         },
     ];
+    const { administrator } = useReach();
     const absent = (value: string | null) => value ?? t.none;
+    if (!administrator) {
+        return (
+            <>
+                <Head title={t.title} />
+                <div className="flex flex-col gap-6">
+                    <RecordHeader ehrId={ehrId} record={record} active="legalMarks" now={now} />
+                    <AdministratorsOnly />
+                </div>
+            </>
+        );
+    }
     return (
         <>
             <Head title={t.title} />

@@ -12,7 +12,8 @@ use std::fmt;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::cdr::patients::Patient;
+use crate::cdr::patients::NameUnknown;
+use crate::cdr::record_subject::RecordSubject;
 use crate::cdr::template_compositions::Committed;
 use crate::views::compositions::version_of;
 use crate::views::part::Part;
@@ -65,6 +66,8 @@ pub struct Person {
     pub ehr_id: Uuid,
     /// The name.
     pub name: Option<String>,
+    /// Why the CDR names nobody, when its `PERSON` holds a name.
+    pub name_unknown: Option<NameUnknown>,
     /// The date of birth, `YYYY-MM-DD`.
     pub birth_date: Option<String>,
     /// The sex.
@@ -79,11 +82,12 @@ impl fmt::Debug for Person {
     }
 }
 
-impl From<Patient> for Person {
-    fn from(patient: Patient) -> Self {
+impl From<RecordSubject> for Person {
+    fn from(patient: RecordSubject) -> Self {
         Self {
             ehr_id: patient.ehr_id,
             name: patient.name,
+            name_unknown: patient.name_unknown,
             birth_date: patient.birth_date,
             sex: patient.sex,
             subject_last: patient

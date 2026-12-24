@@ -3,8 +3,23 @@
 The Server pages, under **Console** in the sidebar, show the CDR as its
 management surface reports it. That surface is the CDR's own extension, and
 each endpoint answers only when the deployment opts it in and the caller holds
-the ADMIN role. A page part whose endpoint the CDR refuses shows the refusal
-with its status while the rest still show.
+the ADMIN role. The CDR leaves them all off until you open them. Each page then
+says which of its endpoints is off, with the lines of `ferroehr.toml` that open
+it, and shows what it can read without them:
+
+```toml
+[management]
+enabled = true
+
+[management.endpoints]
+status = "admin_only"
+health = "admin_only"
+```
+
+With `health` off, the pages read the public `GET /health/readiness`, which
+names each check and its state without the detail. A page part whose endpoint
+refuses your account shows the refusal with its status while the rest still
+show.
 
 ## Overview
 
@@ -92,7 +107,8 @@ to check.
 
 The API and SMART page at `/server/api` lists the interfaces the CDR serves,
 with the openEHR releases its build names (`GET /management/info`) and the
-base paths the viewer reaches them at, and links the CDR's OpenAPI document.
+paths they are at. With `cdr.public_base_url` set, it links the CDR's OpenAPI
+document at that address.
 Below them it shows the SMART discovery document
 (`GET /.well-known/smart-configuration`, SMART App Launch 2.2.0): the issuer,
 the grant types, the PKCE methods, the scopes and the capabilities.
@@ -105,6 +121,32 @@ management surface now (`GET /management/metrics` and
 slowest routes come from the request duration histogram since the CDR
 started, each route's p50 and p95 read from its buckets. A quantile past the
 last bound of the buckets is written as more than that bound. Every gauge
-follows with its labels and value. The page links the Prometheus endpoint
-(`GET /management/prometheus`), where your metrics stack keeps the series
-over time.
+follows with its labels and value. The page names the path your
+metrics stack scrapes for the series over time (`GET /management/prometheus`).
+It is no link, because the management surface is usually not public.
+
+## Logging
+
+The logging page at `/server/logging` shows the level the CDR logs at per
+module (`GET /management/loggers`), each marked configured or changed against
+the filter the CDR started with. Apply replaces the filter
+(`POST /management/loggers`) while you look into a problem, and Reset to
+configured puts the boot filter back (`DELETE /management/loggers`). The log
+lines themselves go to your log stack.
+
+## Activity
+
+The activity page at `/server/activity` shows what the CDR does now, from the
+gauges it samples (`GET /management/metrics/{name}`): the requests in flight,
+the database connections in use of each pool, the runtime's tasks, queue and
+workers, and the resident memory. A gauge the CDR does not export shows its
+refusal in its place. Sessions and running queries are not listed, because
+the CDR keeps no record of them.
+
+## Settings
+
+The Settings page at `/settings` lists the configuration the CDR runs with,
+redacted, one card per section (`GET /admin/config`), each setting under its
+dotted key. Every value carries the From file badge: it comes from
+`ferroehr.toml` or the CDR's environment, so the page shows it read-only, and
+you change one in the file and restart the CDR.

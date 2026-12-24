@@ -3,7 +3,8 @@
 
 /** How a read of the CDR failed (`cdr::Failure`): a kind and the status, never a body. */
 export type Failure = {
-    kind: 'forbidden' | 'refused' | 'unreachable' | 'unreadable';
+    /** `off` is a management endpoint the CDR has switched off, which `ManagementOff` explains once per page. */
+    kind: 'forbidden' | 'refused' | 'unreachable' | 'unreadable' | 'off';
     status: number | null;
 };
 
@@ -16,19 +17,31 @@ export type CdrState = { state: 'up'; version: string; sandbox: Sandbox | null }
 /** The band a `sandbox` CDR raises: the count of open production safeguards, `null` when the user may not read it (`Sandbox`). */
 export type Sandbox = { open: number | null };
 
-/** One EHR of the patient list, which is also a record's header (`views::patients::Row`). */
+/** Why the CDR names nobody for a person who holds a name (`cdr::patients::NameUnknown`). */
+export type NameUnknown = 'several' | 'parts';
+
+/** Whom a record is about, the head of its pages (`views::patients::Head`). */
 export type PatientRow = {
     ehrId: string;
     name: string | null;
+    nameUnknown: NameUnknown | null;
     birthDate: string | null;
     sex: string | null;
     /** The last characters of the subject id; the server sends nothing more. */
     subjectLast: string | null;
     namespace: string | null;
-    compositions: number;
-    lastCommitted: string | null;
     queryable: boolean;
     modifiable: boolean;
+    /** Since when the record is archived, whole or in part; its lists leave its archived content out. */
+    archivedAt: string | null;
+};
+
+/** One EHR of the patient list (`views::patients::Row`). */
+export type ListedPatient = PatientRow & {
+    compositions: number;
+    lastCommitted: string | null;
+    /** Whether the subject's `PERSON` is archived. */
+    personArchived: boolean;
 };
 
 /** One composition of a record's list (`views::compositions::Row`). */
@@ -41,10 +54,15 @@ export type CompositionRow = {
     version: number | null;
 };
 
+/** Who a committer is to the record (`views::composition::CommittedBy`). */
+export type CommittedBy = 'person' | 'representative' | 'other';
+
 /** How a version was committed (`views::composition::Commit`). */
 export type Commit = {
     committed: string;
     committer: string | null;
+    /** Who the committer is to the record. */
+    by: CommittedBy;
     change: string;
     description: string | null;
 };
@@ -112,7 +130,16 @@ export type Problem = {
     severity: string | null;
     recorder: string | null;
     resolved: string | null;
+    /** Where the record says it stands; `open` when no end is recorded and nothing says more. */
+    standing: ProblemStanding;
+    sections: Sections;
 };
+
+/** Where a problem stands (`views::record::problem::Standing`). */
+export type ProblemStanding = 'active' | 'open' | 'past' | 'inactive' | 'resolved' | 'refuted';
+
+/** The names of the sections around an entry, or `null` when they are not known. */
+export type Sections = string[] | null;
 
 /** A medication order of a record (`views::record::Order`). */
 export type Order = {
@@ -127,6 +154,7 @@ export type Order = {
     expiry: string | null;
     narrative: string | null;
     state: OrderState | null;
+    sections: Sections;
 };
 
 /** A vital sign of the summary's strip (`cdr::record::Vital`). */
@@ -305,11 +333,15 @@ export type EhrStatusView = {
     modifiable: boolean;
     hasSubject: boolean;
     namespace: string | null;
+    /** `other_details` as canonical JSON. */
     otherDetails: string | null;
 };
 
+/** The lifecycle state of a version a form edits and those the next may have, by code (`views::lifecycle::States`). */
+export type LifecycleStates = { lifecycle: string | null; nextStates: string[] };
+
 /** A version of a composition a form edits (`handlers::compose::Edited`). */
-export type EditedVersion = {
+export type EditedVersion = LifecycleStates & {
     uid: string;
     number: number | null;
     name: string | null;
@@ -318,6 +350,9 @@ export type EditedVersion = {
 
 /** The numeric bounds a value keeps to, either end open (`views::form::Bounds`). */
 export type Bounds = { min: number | null; max: number | null };
+
+/** The decimals a template takes of a number, either end open (`views::form::precision::Precision`). */
+export type Precision = { min: number | null; max: number | null };
 
 /** The kind of an input's value (Simplified Formats `master04`, "Web Template Metadata"). */
 export type InputKind =
@@ -339,8 +374,9 @@ export type FormInput = {
     key: string;
     suffix: string | null;
     kind: InputKind;
-    choices: { value: string; label: string; bounds?: Bounds }[];
+    choices: { value: string; label: string; bounds?: Bounds; precision?: Precision }[];
     bounds?: Bounds;
+    precision?: Precision;
 };
 
 /** One field of a form (`views::form::Field`). */
@@ -374,13 +410,25 @@ export type FormGroup = {
 };
 
 /** The form a template builds (`views::form::Form`). */
-export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
+export type TemplateForm = {
+    template: string;
+    language: string;
+    /** The codes of the care settings a composition of the template may name. */
+    settings: string[];
+    groups: FormGroup[];
+};
 
 /** The form of a version and the text each of its inputs holds (`handlers::compose::OpenedForm`). */
 export type OpenedForm = { form: TemplateForm; filled: Record<string, string> };
 
 /** A patient a result names by EHR id (`views::aql::Named`). */
-export type NamedPatient = { ehrId: string; name: string | null; birthDate: string | null; sex: string | null };
+export type NamedPatient = {
+    ehrId: string;
+    name: string | null;
+    nameUnknown: NameUnknown | null;
+    birthDate: string | null;
+    sex: string | null;
+};
 
 /** Where an AQL text leaves its grammar (`views::aql::Diagnostic`). */
 export type AqlDiagnostic = {

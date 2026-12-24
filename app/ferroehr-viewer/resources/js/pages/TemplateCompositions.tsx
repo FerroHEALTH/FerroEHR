@@ -62,7 +62,7 @@ const PERIODS = ['all', '7', '30', '365'];
  * in a POST body, so no name reaches an address.
  */
 export default function TemplateCompositions({ page }: Readonly<Props>) {
-    const t = useViewerMessages().templateCompositions;
+    const { templateCompositions: t, nameUnknown } = useViewerMessages();
     const { number } = useFormat();
     const locale = useLocale();
     const [term, setTerm] = useState(page.search);
@@ -94,9 +94,12 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
                     subject?.birthDate ? born(subject.birthDate) : null,
                     subject?.subjectLast ? `••••\u00a0${subject.subjectLast}` : null,
                 ].filter(Boolean);
+                const unnamed = subject?.nameUnknown ? nameUnknown[subject.nameUnknown].short : t.noCard;
                 return (
                     <Link href={recordHref(row.original.ehrId)} className="flex flex-col leading-tight hover:underline">
-                        <span className="font-medium">{subject?.name ?? t.noCard}</span>
+                        <span className="font-medium">
+                            {subject === undefined ? t.notNamed : (subject.name ?? unnamed)}
+                        </span>
                         <span className="text-muted-foreground text-xs">{facts.join(' · ')}</span>
                     </Link>
                 );

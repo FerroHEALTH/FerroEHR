@@ -358,3 +358,41 @@ async fn a_body_that_is_no_valid_ehr_access_is_refused() {
     assert!(answer.contains(NOBODY), "the party is named: {answer}");
     assert_eq!(versions(&app, &ehr).await, 1);
 }
+
+/// A gate-keeper who hands the settings over may not read them any more, and
+/// the write they asked the representation of is stored: it is answered as one,
+/// with the version it made and without the settings (#8306).
+#[tokio::test]
+async fn a_replacement_its_writer_may_not_read_is_answered_as_stored() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let (ehr, vo) = new_ehr(&app).await;
+    let nurse = common::basic_person(&pool, "nurse").await;
+    let successor = common::basic_person(&pool, "psychiatrist").await;
+    common::commit_access_settings(
+        &svc,
+        ehr.parse().expect("an EHR id"),
+        common::access_settings("open", &[nurse]),
+    )
+    .await;
+    let settings = common::access_settings("open", &[successor]);
+    let (status, headers, answer) = put(
+        &app,
+        &ehr,
+        "nurse",
+        Some(&version(&vo, 2)),
+        "return=representation",
+        ("application/json", ehr_access(&settings).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    assert_eq!(answer, "", "the settings are not theirs to read");
+    let third = version(&vo, 3);
+    let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    assert_eq!(header("etag"), Some(format!("W/\"{third}\"").as_str()));
+    assert!(
+        header("location").is_some_and(|at| at.ends_with(&third)),
+        "the version it made: {headers:?}"
+    );
+    assert_eq!(header("preference-applied"), Some("return=minimal"));
+    assert_eq!(versions(&app, &ehr).await, 3, "the replacement is stored");
+}

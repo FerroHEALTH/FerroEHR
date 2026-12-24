@@ -18,7 +18,7 @@ mod next;
 
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use openehr_rm::draft::access_control::access_control::access_policy::AccessPolicy;
 use openehr_rm::draft::access_control::terminology::log::AccessorKind;
 use openehr_rm::draft::access_control::terminology::{
@@ -27,9 +27,9 @@ use openehr_rm::draft::access_control::terminology::{
 use serde::Serialize;
 
 use crate::cdr::{Cdr, CdrError, Credential};
-use crate::http::handlers::access_policy::admitted;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::http::no_access::admitted;
 use crate::views::access_policy::Policy;
 use crate::views::part::Part;
 use crate::views::policy_changes::{Change, changes};
@@ -66,10 +66,8 @@ pub struct JustificationInput {
     /// the form adds.
     kept: Option<usize>,
     /// Whether an added justification is an emergency.
-    #[serde(default)]
     emergency: bool,
     /// The [`PURPOSES`] codes of an added justification.
-    #[serde(default)]
     purposes: Vec<String>,
 }
 
@@ -98,19 +96,17 @@ pub struct DirectiveInput {
     /// The directive's name.
     name: Option<String>,
     /// `emergency_override`.
-    #[serde(default)]
     emergency: bool,
     /// The kind of an added catalogue directive.
     kind: Option<String>,
     /// The effect of an added directive, `permit` or `deny`.
     effect: Option<String>,
     /// The kind of caller an added directive applies to, empty for every one.
-    caller: Option<String>,
+    caller: Sometimes<Option<String>>,
     /// The operations an added directive covers, empty for every one.
-    #[serde(default)]
     operations: Vec<String>,
     /// The archetype an added directive covers, empty for the whole EHR.
-    archetype: Option<String>,
+    archetype: Sometimes<Option<String>>,
     /// The issuer of an added catalogue directive's identifier.
     issuer: Option<String>,
     /// The id of an added catalogue directive's identifier.
@@ -127,10 +123,8 @@ pub struct RestrictionInput {
     /// The restriction's name.
     name: Option<String>,
     /// The kinds of accessor an added restriction covers.
-    #[serde(default)]
     accessors: Vec<String>,
     /// The attributes an added restriction withholds.
-    #[serde(default)]
     withheld: Vec<String>,
     /// The provision an added restriction rests on, in words.
     ground: Option<String>,
@@ -141,6 +135,10 @@ pub struct RestrictionInput {
 }
 
 /// The next version of the policy as the form posts it.
+///
+/// A member that switches a rule off by being empty has to be posted: one the
+/// request leaves out fails validation, so no request opens the policy by what
+/// it does not say.
 #[laravel::input]
 #[derive(Debug)]
 #[serde(rename_all = "camelCase")]
@@ -150,38 +148,29 @@ pub struct PolicyInput {
     #[validate(required.message("version"))]
     version: String,
     /// `care_relationship_required`.
-    #[serde(default)]
     care_required: bool,
     /// `relationship_grace`, empty for none.
-    grace: Option<String>,
+    grace: Sometimes<Option<String>>,
     /// `self_declared_care`, empty to refuse a self-declared relationship.
-    self_declared: Option<String>,
+    self_declared: Sometimes<Option<String>>,
     /// `purpose_required`.
-    #[serde(default)]
     purpose_required: bool,
     /// The justifications, in their order.
-    #[serde(default)]
     justifications: Vec<JustificationInput>,
     /// The classifications, in their order.
-    #[serde(default)]
     classifications: Vec<ClassificationInput>,
     /// The confidentiality level codes answered as absent.
-    #[serde(default)]
     concealed: Vec<String>,
     /// The controller's rules, in their order.
-    #[serde(default)]
     rules: Vec<DirectiveInput>,
     /// The catalogue's directives, in their order.
-    #[serde(default)]
     catalogue: Vec<DirectiveInput>,
     /// The restrictions of the patient's view of the log, in their order.
-    #[serde(default)]
     restrictions: Vec<RestrictionInput>,
     /// `log_retention.in_union`.
-    #[serde(default)]
     in_union: bool,
     /// `log_retention.period`, empty for no end.
-    log_period: Option<String>,
+    log_period: Sometimes<Option<String>>,
 }
 
 /// The codes the form offers for an added item, each from the group of the
@@ -261,7 +250,8 @@ fn form(
 /// # Errors
 /// A `403`, the no-access page, when the CDR refuses the user the policy.
 pub async fn edit(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Result<Page> {
-    let history = admitted(cdr.access_policy_history(&credential).await)?;
+    let history = cdr.access_policy_history(&credential).await;
+    admitted(&history)?;
     Ok(form(history, None))
 }
 

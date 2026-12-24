@@ -18,6 +18,7 @@ use crate::db::acquire::acquire;
 use crate::ids::EhrId;
 use crate::party_binding::card::{JsonPath, PatientSearch};
 use crate::storage::error::StorageError;
+use crate::stored_time::at_or_after;
 
 /// One EHR of a page.
 #[derive(Clone, PartialEq, Eq)]
@@ -38,6 +39,8 @@ pub struct EhrRow {
     pub compositions: u64,
     /// The last commit to one of them, when there is one.
     pub last_committed: Option<jiff::Timestamp>,
+    /// Since when the EHR is archived, whole or in part, when it is.
+    pub archived_at: Option<jiff::Timestamp>,
 }
 
 impl fmt::Debug for EhrRow {
@@ -73,8 +76,8 @@ impl fmt::Debug for SubjectTerms<'_> {
 /// What a page of the list keeps beyond a search.
 ///
 /// EHRs whose status needs attention, EHRs committed to since an instant,
-/// and EHRs holding more than a number of compositions; each is off when it
-/// is `false` or `None`.
+/// EHRs holding more than a number of compositions, and EHRs that are not
+/// archived; each is off when it is `false` or `None`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PatientFilter {
     /// Only EHRs whose current `EHR_STATUS` is not queryable or not modifiable.
@@ -83,16 +86,21 @@ pub struct PatientFilter {
     pub committed_since: Option<jiff::Timestamp>,
     /// Only EHRs holding more than this many compositions.
     pub compositions_over: Option<u64>,
+    /// Only EHRs that are not archived, and in a search only patients whose
+    /// `PERSON` is not.
+    pub not_archived: bool,
 }
 
 impl PatientFilter {
     /// The filter's values as a statement binds them.
-    fn bound(self) -> (bool, Option<jiff_sqlx::Timestamp>, Option<i64>) {
+    fn bound(self) -> (bool, Option<jiff_sqlx::Timestamp>, Option<i64>, bool) {
         (
             self.needs_attention,
-            self.committed_since.map(jiff_sqlx::Timestamp::from),
+            self.committed_since
+                .map(|since| jiff_sqlx::Timestamp::from(at_or_after(since))),
             self.compositions_over
                 .map(|over| i64::try_from(over).unwrap_or(i64::MAX)),
+            self.not_archived,
         )
     }
 }
@@ -115,10 +123,10 @@ pub async fn ehr_page(
     offset: i64,
     limit: i64,
 ) -> Result<Vec<EhrRow>, StorageError> {
-    let (needs_attention, committed_since, compositions_over) = filter.bound();
+    let (needs_attention, committed_since, compositions_over, not_archived) = filter.bound();
     let rows = sqlx::query(
         "SELECT e.id, e.time_created, e.is_queryable, e.is_modifiable, e.subject_id, \
-                e.subject_namespace, c.compositions, c.last_committed \
+                e.subject_namespace, e.archived_at, c.compositions, c.last_committed \
          FROM ehr e \
          CROSS JOIN LATERAL ( \
              SELECT count(*) AS compositions, max(h.committed_at) AS last_committed \
@@ -132,7 +140,8 @@ pub async fn ehr_page(
            AND (NOT $5 OR NOT (e.is_queryable AND e.is_modifiable)) \
            AND ($6::timestamptz IS NULL OR c.last_committed >= $6) \
            AND ($7::bigint IS NULL OR c.compositions > $7) \
-           AND ($8::text IS NULL OR e.subject_namespace = $8) \
+           AND (NOT $8 OR e.archived_at IS NULL) \
+           AND ($9::text IS NULL OR e.subject_namespace = $9) \
          ORDER BY e.time_created DESC, e.id \
          OFFSET $3 LIMIT $4",
     )
@@ -143,6 +152,7 @@ pub async fn ehr_page(
     .bind(needs_attention)
     .bind(committed_since)
     .bind(compositions_over)
+    .bind(not_archived)
     .bind(subject.and_then(|subject| subject.namespace))
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
@@ -161,6 +171,9 @@ pub async fn ehr_page(
                 last_committed: row
                     .try_get::<Option<jiff_sqlx::Timestamp>, _>("last_committed")?
                     .map(jiff_sqlx::Timestamp::to_jiff),
+                archived_at: row
+                    .try_get::<Option<jiff_sqlx::Timestamp>, _>("archived_at")?
+                    .map(jiff_sqlx::Timestamp::to_jiff),
             })
         })
         .collect()
@@ -178,13 +191,14 @@ pub async fn ehr_count(
     subject: Option<SubjectTerms<'_>>,
     filter: PatientFilter,
 ) -> Result<u64, StorageError> {
-    let (needs_attention, committed_since, compositions_over) = filter.bound();
+    let (needs_attention, committed_since, compositions_over, not_archived) = filter.bound();
     let count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM ehr e \
          WHERE e.restricted_at IS NULL \
            AND ($1::uuid[] IS NULL OR e.id = ANY($1)) \
            AND ($2::text IS NULL OR e.subject_id = $2) \
            AND (NOT $3 OR NOT (e.is_queryable AND e.is_modifiable)) \
+           AND (NOT $6 OR e.archived_at IS NULL) \
            AND ($4::timestamptz IS NULL OR EXISTS ( \
                SELECT FROM vo_head h \
                WHERE h.ehr_id = e.id AND h.kind = 'COMPOSITION' \
@@ -194,13 +208,14 @@ pub async fn ehr_count(
                SELECT count(*) FROM vo_head h \
                WHERE h.ehr_id = e.id AND h.kind = 'COMPOSITION' \
                  AND h.lifecycle_state <> '523' AND h.restricted_at IS NULL) > $5) \
-           AND ($6::text IS NULL OR e.subject_namespace = $6)",
+           AND ($7::text IS NULL OR e.subject_namespace = $7)",
     )
     .bind(within.map(uuids))
     .bind(subject.map(|subject| subject.id))
     .bind(needs_attention)
     .bind(committed_since)
     .bind(compositions_over)
+    .bind(not_archived)
     .bind(subject.and_then(|subject| subject.namespace))
     .fetch_one(&mut *acquire(pool).await?)
     .await?;
@@ -238,19 +253,20 @@ pub async fn record_subject_holders(
 }
 
 /// The current body of each of `vo_ids` that is a `PERSON` that is neither
-/// deleted nor restricted, read on `conn`.
+/// deleted nor restricted, with the instant it was archived when it is, read
+/// on `conn`.
 ///
 /// # Errors
 /// [`StorageError::Database`] when the read fails.
 pub async fn person_bodies(
     conn: &mut PgConnection,
     vo_ids: &[Uuid],
-) -> Result<Vec<(Uuid, String)>, StorageError> {
+) -> Result<Vec<(Uuid, String, Option<jiff::Timestamp>)>, StorageError> {
     if vo_ids.is_empty() {
         return Ok(Vec::new());
     }
-    Ok(sqlx::query_as(
-        "SELECT h.vo_id, v.body FROM vo_head h \
+    let rows: Vec<(Uuid, String, Option<jiff_sqlx::Timestamp>)> = sqlx::query_as(
+        "SELECT h.vo_id, v.body, h.archived_at FROM vo_head h \
          JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
                        AND v.sys_version = h.trunk_head_sys_version \
          WHERE h.vo_id = ANY($1) AND h.kind = 'PERSON' AND h.restricted_at IS NULL \
@@ -258,7 +274,11 @@ pub async fn person_bodies(
     )
     .bind(vo_ids)
     .fetch_all(&mut *conn)
-    .await?)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(vo, body, archived)| (vo, body, archived.map(jiff_sqlx::Timestamp::to_jiff)))
+        .collect())
 }
 
 /// What a search compares, each value as the caller gave it: the name part
@@ -269,6 +289,8 @@ pub struct SearchTerms<'a> {
     pub name: Option<&'a str>,
     /// The date of birth.
     pub birth_date: Option<&'a str>,
+    /// Whether an archived `PERSON` is left out.
+    pub not_archived: bool,
 }
 
 impl fmt::Debug for SearchTerms<'_> {
@@ -276,15 +298,21 @@ impl fmt::Debug for SearchTerms<'_> {
         f.debug_struct("SearchTerms")
             .field("name", &self.name.is_some())
             .field("birth_date", &self.birth_date.is_some())
+            .field("not_archived", &self.not_archived)
             .finish()
     }
 }
 
-/// The patient `PERSON`s, up to `cap`, whose name at the mapped path holds
-/// `terms.name` and whose date of birth is `terms.birth_date`, each term
-/// matching when it is `None`; read on `conn`.
+/// The `PERSON`s, up to `cap`, that `terms` match, read on `conn`.
 ///
-/// A term the mapping has no path for matches no patient. The body is read
+/// Each holds `terms.name` in its name and has the date of birth
+/// `terms.birth_date`; a term that is `None` matches every one. An archived `PERSON` is one like any other unless
+/// `terms` leave it out.
+///
+/// A `PERSON` of the template of `search` matches at the mapped paths. Any
+/// other matches a name in the text of any `ELEMENT` of its identities, and
+/// never a date of birth. A date of birth the mapping has no path for
+/// matches nobody. The body is read
 /// as `jsonb` and each path compiled by the mapping, so a value matches as
 /// the `PERSON` carries it whatever its JSON escaping.
 ///
@@ -292,35 +320,46 @@ impl fmt::Debug for SearchTerms<'_> {
 /// [`StorageError::Database`] when the read fails.
 pub async fn matching_patients(
     conn: &mut PgConnection,
-    search: PatientSearch<'_>,
+    search: Option<PatientSearch<'_>>,
     terms: SearchTerms<'_>,
     cap: i64,
 ) -> Result<Vec<Uuid>, StorageError> {
-    if (terms.name.is_some() && search.name.is_none())
-        || (terms.birth_date.is_some() && search.birth_date.is_none())
-    {
+    let mapped = search.filter(|search| {
+        (terms.name.is_none() || search.name.is_some())
+            && (terms.birth_date.is_none() || search.birth_date.is_some())
+    });
+    let unmapped = terms.name.is_some() && terms.birth_date.is_none();
+    if mapped.is_none() && !unmapped {
         return Ok(Vec::new());
     }
-    let (name_path, name_variables) = bound(terms.name, search.name);
-    let (birth_path, birth_variables) = bound(terms.birth_date, search.birth_date);
+    let (name_path, name_variables) = bound(terms.name, mapped.and_then(|m| m.name));
+    let (birth_path, birth_variables) = bound(terms.birth_date, mapped.and_then(|m| m.birth_date));
     Ok(sqlx::query_scalar(
         "SELECT h.vo_id FROM vo_head h \
          JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
                        AND v.sys_version = h.trunk_head_sys_version \
          CROSS JOIN LATERAL (SELECT v.body::jsonb AS b) j \
-         WHERE h.kind = 'PERSON' AND h.tier = 'hot' AND h.restricted_at IS NULL \
+         CROSS JOIN LATERAL (SELECT lower(btrim(j.b -> 'archetype_details' -> 'template_id' \
+                                                    ->> 'value')) AS template) t \
+         WHERE h.kind = 'PERSON' AND h.restricted_at IS NULL \
+           AND (NOT $9 OR h.tier = 'hot') \
            AND v.body IS NOT NULL \
-           AND lower(btrim(j.b -> 'archetype_details' -> 'template_id' ->> 'value')) = $1 \
-           AND ($2::jsonpath IS NULL OR EXISTS ( \
-               SELECT FROM jsonb_path_query(j.b, $2::jsonpath, $3::jsonb) AS n (x) \
-               WHERE strpos(lower(n.x ->> 'value'), $4) > 0)) \
-           AND ($5::jsonpath IS NULL OR EXISTS ( \
-               SELECT FROM jsonb_path_query(j.b, $5::jsonpath, $6::jsonb) AS d (x) \
-               WHERE d.x ->> 'value' = $7)) \
+           AND CASE WHEN t.template = $1 THEN \
+                 ($2::jsonpath IS NULL OR EXISTS ( \
+                     SELECT FROM jsonb_path_query(j.b, $2::jsonpath, $3::jsonb) AS n (x) \
+                     WHERE strpos(lower(n.x ->> 'value'), $4) > 0)) \
+                 AND ($5::jsonpath IS NULL OR EXISTS ( \
+                     SELECT FROM jsonb_path_query(j.b, $5::jsonpath, $6::jsonb) AS d (x) \
+                     WHERE d.x ->> 'value' = $7)) \
+               ELSE $10 AND EXISTS ( \
+                     SELECT FROM jsonb_path_query(j.b, '$.identities[*].details.** ? \
+                         (@.value._type == \"DV_TEXT\" || @.value._type == \"DV_CODED_TEXT\")') AS e (x) \
+                     WHERE strpos(lower(e.x #>> '{value,value}'), $4) > 0) \
+               END \
          ORDER BY h.vo_id \
          LIMIT $8",
     )
-    .bind(search.template)
+    .bind(mapped.map(|m| m.template))
     .bind(name_path)
     .bind(name_variables)
     .bind(terms.name)
@@ -328,6 +367,8 @@ pub async fn matching_patients(
     .bind(birth_variables)
     .bind(terms.birth_date)
     .bind(cap)
+    .bind(terms.not_archived)
+    .bind(unmapped)
     .fetch_all(&mut *conn)
     .await?)
 }

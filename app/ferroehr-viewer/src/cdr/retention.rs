@@ -133,7 +133,10 @@ impl Cdr {
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
     /// of the call.
     pub async fn retention_register(&self, credential: &Credential) -> Result<Register, CdrError> {
-        let request = Request::new(Method::GET, String::from("/admin/retention/policy"));
+        let request = super::detailed(Request::new(
+            Method::GET,
+            String::from("/admin/retention/policy"),
+        ))?;
         super::decode(
             &self
                 .answer(&self.extensions, request, credential, StatusCode::OK)

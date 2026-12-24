@@ -24,32 +24,47 @@ import type { ReactNode } from 'react';
 
 import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
+import { useFiledUnder } from '@/components/FiledUnder';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RecordedTime } from '@/components/RecordedTime';
 import { VitalSigns } from '@/components/VitalSigns';
 import { useViewerMessages } from '@/lang';
-import { isActiveOrder, isActiveProblem, isOpenOrder, orderStatus, useOnset } from '@/lib/clinical';
+import { isActiveOrder, isOpenOrder, orderStatus, problemsIn, useOnset } from '@/lib/clinical';
 import { withPrintSymbols } from '@/lib/units';
 import { useRecorded } from '@/lib/use-recorded';
-import { compositionHref, recordHref } from '@/lib/ehr';
+import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { About, Order, Part, PatientRow, Problem, Reading } from '@/types/view';
+import type { About, Order, Part, PatientRow, Problem, Reading, Sections } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = { composition: string | null; name: string | null; composer: string | null; start: string | null };
 
-/** An entry of a summary list (`views::record::Item`). */
+/** An entry a rail card draws: what it names and the details beside it. */
 type Item = { about: About | null; composition: string | null; title: string | null; details: string[] };
+
+/** An allergy or intolerance (`views::record::Item`). */
+type Allergy = Item & { certainty: Certainty | null; sections: Sections };
+
+/** What the status of an allergy says (`views::record::Certainty`). */
+type Certainty = 'suspected' | 'likely' | 'confirmed' | 'resolved' | 'refuted';
+
+/** An allergy that is no risk any more, by its own status. */
+type PastAllergy = Allergy & { certainty: 'resolved' | 'refuted' };
+
+/** Whether an allergy is no risk any more, by its own status. */
+const isPast = (row: Allergy): row is PastAllergy => row.certainty === 'resolved' || row.certainty === 'refuted';
 
 /** The summary's lists (`views::record::Summary`). */
 type Summary = {
+    total: Part<number>;
     recent: Part<Recent[]>;
     problems: Part<Problem[]>;
     medication: Part<Order[]>;
     unnamedSteps: number;
-    allergies: Part<Item[]>;
+    allergies: Part<Allergy[]>;
     vitals: Part<Reading[]>;
     cut: { problems: boolean; medication: boolean; allergies: boolean };
 };
@@ -63,28 +78,32 @@ type All = { href: string; text: string; label: string };
 /** One list of the summary's rail as a card: its heading, its count line and its entries, or how its read failed. */
 function Rail({
     title,
+    record,
     part,
     none,
     line,
     all,
+    past,
     cut,
 }: Readonly<{
     title: string;
+    record: Part<PatientRow>;
     part: Part<Item[]>;
     none: string;
     line?: string;
     all?: All;
+    past?: ReactNode;
     cut: Part<unknown[]> | null;
 }>) {
     const t = useViewerMessages().summary;
     let body: ReactNode;
     if (part.state === 'failed') body = <FailureNote failure={part.failure} />;
-    else if (part.value.length === 0) body = <p className="text-muted-foreground text-sm">{none}</p>;
+    else if (part.value.length === 0) body = <EmptyList record={record} none={none} />;
     else
         body = (
             <ul className="flex flex-col gap-3">
                 {part.value.map((item, index) => (
-                    <li key={item.composition ?? index} className="flex flex-col">
+                    <li key={index} className="flex flex-col">
                         <span className="text-sm font-medium">{item.title ?? t.unnamed}</span>
                         <AboutNote about={item.about} />
                         {item.details.length > 0 ? (
@@ -113,9 +132,38 @@ function Rail({
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
                 {body}
+                {past}
                 <CutNote cut={cut?.state === 'read'} count={cut?.state === 'read' ? cut.value.length : 0} />
             </CardContent>
         </Card>
+    );
+}
+
+/**
+ * The allergies that are no risk any more, under those that are: each line opens with what its
+ * status says, so none reads as an allergy.
+ */
+function PastAllergies({ rows }: Readonly<{ rows: PastAllergy[] }>) {
+    const t = useViewerMessages().summary;
+    const filedUnder = useFiledUnder();
+    if (rows.length === 0) return null;
+    return (
+        <ul className="text-muted-foreground flex flex-col gap-2 border-t pt-3 text-sm">
+            {rows.map((row, index) => (
+                <li key={index} className="flex flex-col">
+                    <span>
+                        {[
+                            fill(t.pastAllergy[row.certainty], { substance: row.title ?? t.unnamed }),
+                            ...row.details,
+                            filedUnder(row.sections),
+                        ]
+                            .filter((words) => words !== null)
+                            .join(' · ')}
+                    </span>
+                    <AboutNote about={row.about} />
+                </li>
+            ))}
+        </ul>
     );
 }
 
@@ -150,7 +198,6 @@ export default function RecordSummary({
     const { recent } = summary;
     const problemRows = summary.problems.state === 'read' ? summary.problems.value : [];
     const orderRows = summary.medication.state === 'read' ? summary.medication.value : [];
-    const activeProblems = problemRows.filter(isActiveProblem).length;
     const activeOrders = orderRows.filter((order) => isActiveOrder(order, now)).length;
     const own = <T extends { about: About | null }>(rows: T[]) => rows.filter((row) => row.about === null);
     const others = (rows: { about: About | null }[]) => {
@@ -158,36 +205,40 @@ export default function RecordSummary({
         return count === 0 ? null : counted(locale, count, t.others, number(count));
     };
     const unnamed = summary.unnamedSteps;
-    // A count stands on the link only when the list was read whole.
+    // A count stands only when the list was read whole, which none of an archived record is.
+    const whole = (cut: boolean) => !cut && archivedSince(record) === null;
+    const held = summary.total.state === 'read' && whole(false) ? summary.total.value : null;
     const total = (part: Part<unknown[]>, cut: boolean, words: string) =>
-        part.state === 'read' && !cut ? fill(words, { count: number(part.value.length) }) : null;
+        part.state === 'read' && whole(cut) ? fill(words, { count: number(part.value.length) }) : null;
     const said = (parts: (string | null)[]) => parts.filter((part) => part !== null).join(' · ') || undefined;
     const problemLine = said([
-        problemRows.length > 0 && !summary.cut.problems
-            ? fill(t.problemsLine, {
-                  active: number(activeProblems),
-                  resolved: number(own(problemRows).length - activeProblems),
-              })
+        problemRows.length > 0 && whole(summary.cut.problems)
+            ? (['open', 'history', 'ended'] as const)
+                  .map((list) => ({ list, count: problemsIn(problemRows, list).length }))
+                  .filter(({ list, count }) => list !== 'history' || count > 0)
+                  .map(({ list, count }) => fill(t.problemLists[list], { count: number(count) }))
+                  .join(', ')
             : null,
         others(problemRows),
     ]);
+    const filedUnder = useFiledUnder();
+    const detailed = (...details: (string | null)[]) => details.filter((detail) => detail !== null);
     const { noDirections, states, unnamedSteps } = useViewerMessages().medication;
     const orderLine = said([
-        orderRows.length > 0 && !summary.cut.medication
+        orderRows.length > 0 && whole(summary.cut.medication)
             ? fill(t.medicationLine, { active: number(activeOrders) })
             : null,
         others(orderRows),
         unnamed > 0 ? counted(locale, unnamed, unnamedSteps, number(unnamed)) : null,
     ]);
     const problems = mapPart(summary.problems, (rows) =>
-        rows
-            .filter(isActiveProblem)
+        problemsIn(rows, 'open')
             .slice(0, RAIL)
             .map((row) => ({
                 about: row.about,
                 composition: row.composition,
                 title: row.name,
-                details: row.onset ? [onset(row.onset)] : [],
+                details: detailed(row.onset ? onset(row.onset) : null, filedUnder(row.sections)),
             })),
     );
     const medication = mapPart(summary.medication, (rows) =>
@@ -198,11 +249,25 @@ export default function RecordSummary({
                 about: row.about,
                 composition: row.composition,
                 title: row.medication,
-                details: [
+                details: detailed(
                     isActiveOrder(row, now) ? null : states[orderStatus(row, now)],
                     row.directions ?? row.narrative ?? noDirections,
                     row.route,
-                ].filter((detail): detail is string => detail !== null),
+                    filedUnder(row.sections),
+                ),
+            })),
+    );
+    const pastAllergies = summary.allergies.state === 'read' ? summary.allergies.value.filter(isPast) : [];
+    const allergies = mapPart(summary.allergies, (rows) =>
+        rows
+            .filter((row) => !isPast(row))
+            .map((row) => ({
+                ...row,
+                details: detailed(
+                    row.certainty === 'suspected' || row.certainty === 'likely' ? t.certainties[row.certainty] : null,
+                    ...row.details,
+                    filedUnder(row.sections),
+                ),
             })),
     );
     return (
@@ -214,6 +279,7 @@ export default function RecordSummary({
                     <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
                         <VitalSigns
                             ehrId={ehrId}
+                            record={record}
                             vitals={
                                 summary.vitals.state === 'read'
                                     ? { state: 'read', value: withPrintSymbols(summary.vitals.value, units) }
@@ -223,23 +289,23 @@ export default function RecordSummary({
                         <Card className="min-w-0">
                             <CardHeader>
                                 <CardTitle>{t.recent}</CardTitle>
-                                {record.state === 'read' ? (
-                                    <CardAction>
-                                        <Link
-                                            href={recordHref(ehrId, 'compositions')}
-                                            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
-                                            aria-label={fill(t.allLabel, { count: number(record.value.compositions) })}
-                                        >
-                                            {fill(t.all, { count: number(record.value.compositions) })}
-                                        </Link>
-                                    </CardAction>
-                                ) : null}
+                                <CardAction>
+                                    <Link
+                                        href={recordHref(ehrId, 'compositions')}
+                                        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                                        aria-label={
+                                            held === null ? t.allOpen : fill(t.allLabel, { count: number(held) })
+                                        }
+                                    >
+                                        {held === null ? t.allPlain : fill(t.all, { count: number(held) })}
+                                    </Link>
+                                </CardAction>
                             </CardHeader>
                             <CardContent>
                                 {recent.state === 'failed' ? (
                                     <FailureNote failure={recent.failure} />
                                 ) : recent.value.length === 0 ? (
-                                    <p className="text-muted-foreground text-sm">{t.noCompositions}</p>
+                                    <EmptyList record={record} none={t.noCompositions} />
                                 ) : (
                                     <Table>
                                         <TableCaption className="sr-only">{t.recent}</TableCaption>
@@ -289,8 +355,9 @@ export default function RecordSummary({
                     <aside className="flex min-w-0 flex-col gap-6">
                         <Rail
                             title={t.problems}
+                            record={record}
                             part={problems}
-                            none={problemRows.length > 0 ? t.noActiveProblems : t.noProblems}
+                            none={problemRows.length > 0 ? t.noOpenProblems : t.noProblems}
                             cut={summary.cut.problems ? summary.problems : null}
                             line={problemLine}
                             all={{
@@ -303,6 +370,7 @@ export default function RecordSummary({
                         />
                         <Rail
                             title={t.medication}
+                            record={record}
                             part={medication}
                             none={orderRows.length > 0 ? t.noActiveMedication : t.noMedication}
                             cut={summary.cut.medication ? summary.medication : null}
@@ -317,8 +385,10 @@ export default function RecordSummary({
                         />
                         <Rail
                             title={t.allergies}
-                            part={summary.allergies}
-                            none={t.noAllergies}
+                            record={record}
+                            part={allergies}
+                            none={pastAllergies.length > 0 ? t.noActiveAllergies : t.noAllergies}
+                            past={<PastAllergies rows={pastAllergies} />}
                             cut={summary.cut.allergies ? summary.allergies : null}
                         />
                     </aside>

@@ -375,3 +375,23 @@ async fn a_search_the_cdr_refuses_names_its_status() {
         offers.text()
     );
 }
+
+/// A relationship that does not say when it ends is refused; an empty last day
+/// leaves it open (#8309).
+#[tokio::test]
+async fn a_relationship_that_leaves_the_last_day_out_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let posted: Vec<_> = form("2026-12-18", "")
+        .into_iter()
+        .filter(|(name, _)| *name != "until")
+        .collect();
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/care"))
+        .header("referer", format!("http://localhost/patients/{EHR}/care"))
+        .form(posted)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid(&["until"]);
+}

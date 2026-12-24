@@ -4,6 +4,7 @@
 import type { DateFormat, Density, FamilyProduct } from '@ferrohealth/ui';
 
 import type { NavKey } from '@/lang';
+import type { Reach } from '@/lib/reach';
 import type { CdrState } from '@/types/view';
 
 /** A FerroHEALTH product the site runs, for the product switcher (`config::Sibling`). */
@@ -32,6 +33,8 @@ export type SharedProps = {
     notice: string | null;
     requestId: string | null;
     cdr: CdrState | null;
+    /** What the user's role and scopes reach, `null` when the CDR did not say. */
+    reach: Reach | null;
     /** The SMART apps a record offers to launch (`launch::Offer`). */
     launchApps: { name: string; clientId: string }[];
     /** The reason that holds for the record on the page (`views::justification::Holding`); its end in seconds. */

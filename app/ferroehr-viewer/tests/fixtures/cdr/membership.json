@@ -1,0 +1,111 @@
+{
+  "_type": "PARTY_RELATIONSHIP",
+  "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.member_of.v1",
+  "uid": {
+    "_type": "OBJECT_VERSION_ID",
+    "value": "6f00ff00-0000-4000-8000-000000000001::example.cdr::1"
+  },
+  "name": {
+    "_type": "DV_CODED_TEXT",
+    "value": "member_of",
+    "defining_code": {
+      "_type": "CODE_PHRASE",
+      "terminology_id": {
+        "_type": "TERMINOLOGY_ID",
+        "value": "openehr_access"
+      },
+      "code_string": "member_of"
+    }
+  },
+  "source": {
+    "_type": "PARTY_REF",
+    "namespace": "demographic",
+    "type": "PERSON",
+    "id": {
+      "_type": "HIER_OBJECT_ID",
+      "value": "1f00aa00-0000-4000-8000-000000000003"
+    }
+  },
+  "target": {
+    "_type": "PARTY_REF",
+    "namespace": "demographic",
+    "type": "GROUP",
+    "id": {
+      "_type": "HIER_OBJECT_ID",
+      "value": "1f00aa00-0000-4000-8000-000000000002"
+    }
+  },
+  "time_validity": {
+    "_type": "DV_INTERVAL",
+    "lower": {
+      "_type": "DV_DATE",
+      "value": "2026-11-01"
+    },
+    "lower_unbounded": false,
+    "upper_unbounded": true,
+    "lower_included": true,
+    "upper_included": false
+  },
+  "archetype_details": {
+    "_type": "ARCHETYPED",
+    "rm_version": "1.2.0",
+    "archetype_id": {
+      "_type": "ARCHETYPE_ID",
+      "value": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.member_of.v1"
+    },
+    "template_id": {
+      "_type": "TEMPLATE_ID",
+      "value": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.member_of.v1.0.1"
+    }
+  },
+  "details": {
+    "_type": "ITEM_TREE",
+    "archetype_node_id": "id2",
+    "name": {
+      "_type": "DV_TEXT",
+      "value": "details"
+    },
+    "items": [
+      {
+        "_type": "ELEMENT",
+        "archetype_node_id": "id3",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "Care relationship code"
+        },
+        "value": {
+          "_type": "DV_CODED_TEXT",
+          "value": "member_of",
+          "defining_code": {
+            "_type": "CODE_PHRASE",
+            "terminology_id": {
+              "_type": "TERMINOLOGY_ID",
+              "value": "openehr_access"
+            },
+            "code_string": "member_of"
+          }
+        }
+      },
+      {
+        "_type": "ELEMENT",
+        "archetype_node_id": "id6",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "Role in the team"
+        },
+        "value": {
+          "_type": "DV_CODED_TEXT",
+          "value": "Attending physician",
+          "defining_code": {
+            "_type": "CODE_PHRASE",
+            "terminology_id": {
+              "_type": "TERMINOLOGY_ID",
+              "value": "HL7_ParticipationType"
+            },
+            "code_string": "ATND"
+          }
+        }
+      }
+    ]
+  }
+}

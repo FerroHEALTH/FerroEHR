@@ -22,6 +22,7 @@ use crate::error::refusal::Refusal;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::system_log::AuditError;
+use crate::system_log::content_digest::to_microsecond;
 use crate::system_log::event::{
     AuditEvent, EntryScope, EventActionCode, EventOutcome, EventType, ObjectClass,
 };
@@ -77,7 +78,7 @@ impl FerroEhrService {
         let event = self.erasure_event(uid, ehr_id);
         #[cfg(not(feature = "fhir"))]
         drop(event);
-        let time_removed = dv_date_time(&jiff::Timestamp::now());
+        let time_removed = dv_date_time(&to_microsecond(jiff::Timestamp::now()));
         let removed = || {
             ServiceError::conflict(format!(
                 "the access-log entry {uid} has been removed already"

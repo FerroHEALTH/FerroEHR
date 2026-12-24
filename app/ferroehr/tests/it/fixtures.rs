@@ -874,3 +874,26 @@ pub(crate) fn read_rows(
         })
         .collect()
 }
+
+/// The migration files of `domain`, which are numbered from 1 with no gaps.
+pub(crate) fn migration_files(domain: &str) -> i64 {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("migrations")
+        .join(domain);
+    let mut numbers: Vec<i64> = std::fs::read_dir(&dir)
+        .expect("the domain's migrations")
+        .map(|entry| entry.expect("a migration").file_name())
+        .filter_map(|name| {
+            let name = name.to_str()?.strip_suffix(".sql")?.to_owned();
+            name.split('_').next()?.parse().ok()
+        })
+        .collect();
+    numbers.sort_unstable();
+    let last = numbers.last().copied().expect("a migration");
+    assert_eq!(
+        numbers,
+        (1..=last).collect::<Vec<_>>(),
+        "the {domain} files are numbered with no gaps"
+    );
+    last
+}

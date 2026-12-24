@@ -32,7 +32,7 @@ serde_json.workspace = true
 # routes, and links no part of it (`app/ferroehr`, `app/ferroehr-rest`).
 [dependencies]
 # The viewer app: routing, the web group's cookies and forgery check,
-# Inertia with history encryption, the CSP nonce and the request log.
+# Inertia with history encryption and the CSP nonce.
 laravel-rust.workspace = true
 # Every call to the CDR goes through the ITS-REST client, and its answers
 # are read as the contract's own types.
@@ -61,6 +61,8 @@ ferrohealth-secret.workspace = true
 # The family TLS provider, X25519MLKEM768 first, installed as the process
 # default every client of the viewer is built over.
 ferrohealth-server = { workspace = true, features = ["console"] }
+# The log's section, which `src/log.rs` fills from the LOG_* variables.
+ferrohealth-telemetry.workspace = true
 rustls.workspace = true
 axum.workspace = true
 http.workspace = true
@@ -71,7 +73,7 @@ jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 futures.workspace = true
 reqwest.workspace = true
 serde.workspace = true
-# An exported access log keeps each entry as the CDR wrote it (`raw_value`).
+# Kept as the CDR wrote it (`raw_value`): a register's document and an exported access log.
 serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

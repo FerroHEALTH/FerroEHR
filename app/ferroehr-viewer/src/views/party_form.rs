@@ -16,6 +16,7 @@ use crate::cdr::parties::{PartyKind, id_text, identifier, object_id, parts, text
 use crate::cdr::party_edit::{address_text, fixed, type_text};
 use crate::cdr::party_name::party_name;
 use crate::cdr::party_write::{Field, PART_OF};
+use crate::views::lifecycle::States;
 use crate::views::part::Part;
 use crate::views::parties::last_of;
 
@@ -65,6 +66,8 @@ pub struct PartyForm {
     pub uid: Option<String>,
     /// What it shows of that party.
     pub draft: Option<Part<Draft>>,
+    /// The lifecycle state of the version it edits.
+    pub states: Option<Part<States>>,
 }
 
 impl Draft {

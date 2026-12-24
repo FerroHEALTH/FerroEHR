@@ -3,8 +3,8 @@
 
 //! The reads and the delete of one record.
 //!
-//! Its header is its row of the CDR's patient list, the summary's lists are
-//! read by AQL over the archetypes they name, and the delete removes the
+//! Its head is [`crate::cdr::record_subject`]'s, the summary's lists are read
+//! by AQL over the archetypes they name, and the delete removes the
 //! whole EHR (ITS-REST 1.1.0 Admin API, `DELETE /admin/ehr/{ehr_id}`).
 //!
 //! Each AQL text is a constant here and the EHR id is its one parameter, so
@@ -20,7 +20,7 @@ use openehr_its::rest::generated::query::ResultSet;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use uuid::Uuid;
 
-use crate::cdr::patients::{Patient, PatientQuery};
+use crate::cdr::filed::Heading;
 use crate::cdr::query::Scope;
 use crate::cdr::subject::of_the_patient;
 use crate::cdr::{Cdr, CdrError, Credential};
@@ -44,61 +44,6 @@ pub const RECENT: &str = "SELECT c/uid/value, c/name/value, c/composer/name, \
      FROM EHR e CONTAINS COMPOSITION c \
      WHERE e/ehr_id/value = $ehr_id \
      ORDER BY c/context/start_time/value DESC LIMIT 4";
-
-/// The record's problems and diagnoses, newest first.
-///
-/// Each comes with its code, onset, severity and date of resolution and the
-/// composer who recorded it
-/// (`openEHR-EHR-EVALUATION.problem_diagnosis.v1`: `at0002`, `at0077`,
-/// `at0005` and `at0030`).
-pub const PROBLEMS: &str = "SELECT c/uid/value, \
-     p/subject, \
-     p/data[at0001]/items[at0002]/value/value, \
-     p/data[at0001]/items[at0002]/value/defining_code/terminology_id/value, \
-     p/data[at0001]/items[at0002]/value/defining_code/code_string, \
-     p/data[at0001]/items[at0077]/value/value, \
-     p/data[at0001]/items[at0005]/value/value, \
-     c/composer/name, \
-     p/data[at0001]/items[at0030]/value/value \
-     FROM EHR e CONTAINS COMPOSITION c \
-     CONTAINS EVALUATION p[openEHR-EHR-EVALUATION.problem_diagnosis.v1] \
-     WHERE e/ehr_id/value = $ehr_id \
-     ORDER BY c/context/start_time/value DESC LIMIT 201";
-
-/// The record's medication orders, newest first.
-///
-/// Each comes with its directions, route, start and stop and the composer
-/// who ordered it (`openEHR-EHR-INSTRUCTION.medication_order.v3`: `at0070`, `at0009`,
-/// `at0091`, and `at0012` and `at0013` of the order details `at0113`). Its
-/// name, its `INSTRUCTION.expiry_time` and its `INSTRUCTION.narrative` close
-/// the row (RM 1.2.0 `ehr`, Entry package).
-pub const MEDICATION: &str = "SELECT c/uid/value, \
-     i/subject, \
-     i/activities[at0001]/description[at0002]/items[at0070]/value/value, \
-     i/activities[at0001]/description[at0002]/items[at0009]/value/value, \
-     i/activities[at0001]/description[at0002]/items[at0091]/value/value, \
-     i/activities[at0001]/description[at0002]/items[at0113]/items[at0012]/value/value, \
-     i/activities[at0001]/description[at0002]/items[at0113]/items[at0013]/value/value, \
-     c/composer/name, \
-     i/name/value, \
-     i/expiry_time/value, \
-     i/narrative/value \
-     FROM EHR e CONTAINS COMPOSITION c \
-     CONTAINS INSTRUCTION i[openEHR-EHR-INSTRUCTION.medication_order.v3] \
-     WHERE e/ehr_id/value = $ehr_id \
-     ORDER BY c/context/start_time/value DESC LIMIT 201";
-
-/// The record's allergies and intolerances with the manifestation of a
-/// reaction (`openEHR-EHR-EVALUATION.adverse_reaction_risk.v1`, `at0002` and
-/// `at0011`).
-pub const ALLERGIES: &str = "SELECT c/uid/value, \
-     a/subject, \
-     a/data[at0001]/items[at0002]/value/value, \
-     a/data[at0001]/items[at0009]/items[at0011]/value/value \
-     FROM EHR e CONTAINS COMPOSITION c \
-     CONTAINS EVALUATION a[openEHR-EHR-EVALUATION.adverse_reaction_risk.v1] \
-     WHERE e/ehr_id/value = $ehr_id \
-     ORDER BY c/context/start_time/value DESC LIMIT 201";
 
 /// The record's laboratory results, one row per analyte, newest first.
 ///
@@ -366,6 +311,8 @@ pub struct Entry {
     pub subject: Option<PartyProxy>,
     /// The text of each further cell, `None` where it is empty or no text.
     pub cells: Vec<Option<String>>,
+    /// The sections around the entry, `None` where they were not read.
+    pub headings: Option<Vec<Heading>>,
 }
 
 impl fmt::Debug for Entry {
@@ -411,9 +358,32 @@ impl Entry {
                     composition,
                     subject: None,
                     cells: cells.collect(),
+                    headings: None,
                 })
             })
             .collect()
+    }
+
+    /// The rows of `set`, whose second column is each entry's subject.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] for a row that holds no subject the
+    /// reference model knows, and the errors of [`Entry::of`].
+    pub(super) fn about(mut set: ResultSet) -> Result<Vec<Self>, CdrError> {
+        let mut subjects = Vec::with_capacity(set.rows.len());
+        for row in &mut set.rows {
+            if row.len() < 2 {
+                return Err(CdrError::Shape);
+            }
+            let subject: PartyProxy =
+                serde_json::from_value(row.remove(1)).map_err(|_unread| CdrError::Shape)?;
+            subjects.push(subject);
+        }
+        let mut rows = Self::of(set)?;
+        for (row, subject) in rows.iter_mut().zip(subjects) {
+            row.subject = Some(subject);
+        }
+        Ok(rows)
     }
 }
 
@@ -445,25 +415,6 @@ impl Cdr {
         self.answer(&self.api, request, credential, StatusCode::OK)
             .await
             .map(drop)
-    }
-
-    /// Reads the patient-list row of the EHR `ehr_id`, or `None` when the
-    /// CDR holds no such EHR.
-    ///
-    /// # Errors
-    /// Returns the errors of [`Cdr::patients`].
-    pub async fn record(
-        &self,
-        credential: &Credential,
-        ehr_id: Uuid,
-    ) -> Result<Option<Patient>, CdrError> {
-        let query = PatientQuery {
-            ehr_id: Some(ehr_id),
-            limit: 1,
-            ..PatientQuery::default()
-        };
-        let list = self.patients(credential, &query).await?;
-        Ok(list.patients.into_iter().next())
     }
 
     /// Runs the record query `aql` over the EHR `ehr_id` and reads its first
@@ -505,22 +456,10 @@ impl Cdr {
         most: usize,
     ) -> Result<Entries, CdrError> {
         let none = BTreeMap::<&str, String>::new();
-        let mut set = self
+        let set = self
             .query(credential, Scope::Record(ehr_id), aql, &none)
             .await?;
-        let mut subjects = Vec::with_capacity(set.rows.len());
-        for row in &mut set.rows {
-            if row.len() < 2 {
-                return Err(CdrError::Shape);
-            }
-            let subject: PartyProxy =
-                serde_json::from_value(row.remove(1)).map_err(|_unread| CdrError::Shape)?;
-            subjects.push(subject);
-        }
-        let mut rows = Entry::of(set)?;
-        for (row, subject) in rows.iter_mut().zip(subjects) {
-            row.subject = Some(subject);
-        }
+        let mut rows = Entry::about(set)?;
         let more = rows.len() > most;
         rows.truncate(most);
         Ok(Entries { rows, more })
@@ -563,11 +502,11 @@ impl Cdr {
 mod tests {
     use openehr_query::parser::parse_str;
 
-    use super::{ALLERGIES, MEDICATION, PROBLEMS, RECENT, RESULTS, STEPS, VITALS};
+    use super::{RECENT, RESULTS, STEPS, VITALS};
 
     #[test]
     fn every_record_query_parses() {
-        for aql in [RECENT, PROBLEMS, MEDICATION, ALLERGIES, RESULTS, STEPS]
+        for aql in [RECENT, RESULTS, STEPS]
             .into_iter()
             .chain(VITALS.iter().map(|(_, aql)| aql.as_str()))
         {

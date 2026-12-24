@@ -17,6 +17,7 @@ products = [
 
 [cdr]
 base_url = "http://127.0.0.1:18080/ferroehr/rest/"
+public_base_url = "https://cdr.example.org/ferroehr/rest/"
 
 [sign_in]
 basic = true

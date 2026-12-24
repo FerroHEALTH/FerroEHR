@@ -8,6 +8,11 @@ export function partyHref(uid: string, tab?: 'relationships' | 'edit' | 'archive
     return tab ? `/parties/${uid}/${tab}` : `/parties/${uid}`;
 }
 
+/** The address of the membership `uid`. */
+export function membershipHref(uid: string): string {
+    return `/memberships/${uid}`;
+}
+
 /** The whole identifier of the person `uid`, which the viewer reads from the CDR and the CDR logs. */
 export async function revealIdentifier(uid: string): Promise<string | null> {
     const answer = await fetch(`/parties/${uid}/identifier`, {
@@ -19,3 +24,6 @@ export async function revealIdentifier(uid: string): Promise<string | null> {
     const body = (await answer.json()) as { identifier: string | null };
     return body.identifier;
 }
+
+/** The relationship names the dialog suggests. They are stored as written, so they are data and not words. */
+export const RELATIONSHIPS = ['Part of', 'Employed by', 'Consults', 'Orders from'] as const;

@@ -92,6 +92,7 @@ export const access = {
     caption: 'The directives of this record',
     none: 'This record has no directives.',
     otherScheme: 'The settings follow the {scheme} scheme, which the viewer does not read.',
+    closed: 'The CDR shows the access settings of a record to its administrator, the person it is about and those the settings name. That is so on every record and says nothing of this one.',
     noSettings: 'This record has no access settings.',
     edit: 'Edit settings',
     editTitle: 'Commit new access settings',
@@ -114,6 +115,7 @@ export const access = {
     cancel: 'Cancel',
     stale: 'Newer settings were committed since this page opened. Open it again.',
     schemeError: 'The settings follow a scheme the viewer does not change.',
+    lifecycleError: 'These settings are inactive or abandoned, and this form cannot bring them back into use.',
     directiveErrors: {
         name: 'Give every directive a name.',
         kind: 'Choose a consent, restriction, opt-out or delegation.',

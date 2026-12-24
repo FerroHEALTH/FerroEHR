@@ -17,9 +17,10 @@ pub mod access_settings;
 pub mod archetypes;
 pub mod archive;
 pub mod audit;
+pub mod audit_delivery;
 pub mod audit_record;
+pub mod caller;
 pub mod care;
-pub mod care_change;
 pub mod care_edit;
 pub mod care_write;
 pub mod carried;
@@ -32,27 +33,36 @@ pub mod contributions;
 pub mod dashboard;
 pub mod directory;
 pub mod ehrs;
+pub mod filed;
 pub mod give;
 pub mod grants;
 pub mod identity;
 pub mod integrity;
+pub mod lifecycle;
 pub mod marks;
+pub mod membership;
 pub mod parties;
 pub mod party;
 pub mod party_edit;
 pub mod party_name;
+pub mod party_relate;
 pub mod party_write;
 pub mod patients;
+pub mod policy_registers;
 pub mod purpose;
 pub mod query;
+pub mod reach;
 pub mod record;
+pub mod record_subject;
 pub mod registers;
 pub mod repository;
 pub mod retention;
 pub mod server;
+pub mod settings;
 pub mod standing;
 pub mod status;
 pub mod stored;
+pub mod stored_relationship;
 pub mod subject;
 pub mod tags;
 pub mod template;
@@ -61,9 +71,11 @@ pub mod templates;
 pub mod terminology;
 pub mod units;
 
+use std::net::IpAddr;
+
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::client::PresentedTls;
-use http::{Method, StatusCode};
+use http::{HeaderValue, Method, StatusCode};
 use openehr_its::rest::client::{
     Answer, Client, ClientError, Credentials, ErrorBody, Request, ReqwestTransport,
 };
@@ -87,12 +99,19 @@ enum SignedAs {
     },
 }
 
+/// The header that names the user's own address to the CDR, which believes it
+/// from the viewer when its `[server] trusted_proxies` names the viewer and
+/// `forwarded_header` is `x-forwarded-for`.
+const FORWARDED_FOR: &str = "x-forwarded-for";
+
 /// Who a call to the CDR is made as, and what they declare with it.
 #[derive(Debug, Clone)]
 pub struct Credential {
     signed_as: SignedAs,
     /// When the session that carries it began, in seconds since the Unix epoch.
     since: Option<i64>,
+    /// The address their request to the viewer came from.
+    address: IpAddr,
     /// The purpose of use the user chose for all they do.
     purpose: Option<String>,
     /// Why they open one record the CDR refused them.
@@ -116,23 +135,25 @@ pub struct Stated {
 }
 
 impl Credential {
-    /// The holder of an access token.
+    /// The holder of an access token, at `address`.
     #[must_use]
-    pub const fn bearer(token: Secret) -> Self {
+    pub const fn bearer(token: Secret, address: IpAddr) -> Self {
         Self {
             signed_as: SignedAs::Bearer(token),
             since: None,
+            address,
             purpose: None,
             stated: None,
         }
     }
 
-    /// A CDR account.
+    /// A CDR account, used at `address`.
     #[must_use]
-    pub const fn basic(username: String, password: Secret) -> Self {
+    pub const fn basic(username: String, password: Secret, address: IpAddr) -> Self {
         Self {
             signed_as: SignedAs::Basic { username, password },
             since: None,
+            address,
             purpose: None,
             stated: None,
         }
@@ -165,6 +186,14 @@ impl Credential {
     #[must_use]
     pub fn stating(self, stated: Option<Stated>) -> Self {
         Self { stated, ..self }
+    }
+
+    /// The user's address as the CDR reads it, `None` where the connection
+    /// names no peer.
+    fn forwarded_for(&self) -> Option<HeaderValue> {
+        (!self.address.is_unspecified())
+            .then(|| HeaderValue::try_from(self.address.to_string()).ok())
+            .flatten()
     }
 
     fn credentials(&self) -> Credentials {
@@ -240,6 +269,8 @@ pub enum FailureKind {
     Unreachable,
     /// The CDR answered a body the viewer cannot read.
     Unreadable,
+    /// The CDR has the endpoint switched off, which is a setting and no fault.
+    Off,
 }
 
 impl Failure {
@@ -265,12 +296,24 @@ impl std::fmt::Display for Failure {
             FailureKind::Refused => "refused",
             FailureKind::Unreachable => "unreachable",
             FailureKind::Unreadable => "unreadable",
+            FailureKind::Off => "off",
         };
         match self.status {
             Some(status) => write!(f, "{kind}:{status}"),
             None => f.write_str(kind),
         }
     }
+}
+
+/// The role an operation the CDR refused needs, and the user's own.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NeededRole {
+    /// The role, as the site names it.
+    #[serde(rename(serialize = "role", deserialize = "required_role"))]
+    pub role: String,
+    /// The user's roles, which the CDR holds in upper case.
+    #[serde(rename(serialize = "held", deserialize = "roles"))]
+    pub held: Vec<String>,
 }
 
 /// The most characters of the CDR's own words a refused form carries back,
@@ -295,23 +338,51 @@ impl CdrError {
         struct Refused {
             refusal: String,
         }
-        let body = match self {
-            Self::Status { body, .. }
-            | Self::Call {
-                source: ClientError::Forbidden { body, .. },
-            } => body,
-            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => {
-                return None;
-            }
-        };
+        let body = self.body()?;
         // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without one is
         // a refusal the CDR gave no code for.
         if let Ok(refused) = serde_json::from_slice::<Refused>(body.raw()) {
             return Some(refused.refusal);
         }
+        self.is_problem(RESTRICTED).then(|| RESTRICTED.to_owned())
+    }
+
+    /// Whether the CDR answered a problem of its own type `slug`, the last
+    /// segment of the type's URI.
+    #[must_use]
+    pub fn is_problem(&self, slug: &str) -> bool {
+        let (Self::Status { body, .. }
+        | Self::Call {
+            source: ClientError::Forbidden { body, .. },
+        }) = self
+        else {
+            return false;
+        };
         body.problem()
-            .is_some_and(|problem| problem.problem_type().ends_with(RESTRICTED))
-            .then(|| RESTRICTED.to_owned())
+            .is_some_and(|problem| problem.problem_type().ends_with(slug))
+    }
+
+    /// The role the refused operation needs and the user's own roles, `None`
+    /// when the CDR names neither: a refusal for another cause, or a request
+    /// that did not carry `Prefer: return=representation`.
+    #[must_use]
+    pub fn needed_role(&self) -> Option<NeededRole> {
+        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without both is
+        // a refusal for another cause than a role.
+        serde_json::from_slice(self.body()?.raw()).ok()
+    }
+
+    /// The body of the CDR's refusal, `None` for a failure without one.
+    fn body(&self) -> Option<&ErrorBody> {
+        match self {
+            Self::Status { body, .. }
+            | Self::Call {
+                source: ClientError::Forbidden { body, .. },
+            } => Some(body),
+            Self::Transport { .. } | Self::Call { .. } | Self::Shape | Self::Template { .. } => {
+                None
+            }
+        }
     }
 
     /// Whether the CDR refused the content sent to it for the node at `path`,
@@ -335,6 +406,13 @@ impl CdrError {
         // no node.
         serde_json::from_slice::<Violations>(body.raw())
             .is_ok_and(|found| found.errors.iter().any(|violation| violation.path == path))
+    }
+
+    /// Whether a management endpoint answered that it is off: the CDR mounts
+    /// none its configuration does not open, so a closed one is a `404`.
+    #[must_use]
+    pub fn switched_off(&self) -> bool {
+        self.refused() == Some(StatusCode::NOT_FOUND)
     }
 
     /// The failure a page draws for this error.
@@ -453,6 +531,7 @@ pub struct Cdr {
     archive_transport: ReqwestTransport,
     tls: PresentedTls,
     root: Url,
+    public_root: Option<Url>,
     api: Url,
     extensions: Url,
     fhir: Url,
@@ -493,6 +572,7 @@ impl Cdr {
             archive_transport: within(settings.archive_timeout)?,
             tls: settings.tls.clone(),
             root: settings.root.clone(),
+            public_root: settings.public_root.clone(),
             api,
             extensions,
             fhir,
@@ -569,10 +649,15 @@ impl Cdr {
     async fn exchange(
         &self,
         base: &Url,
-        request: Request,
+        mut request: Request,
         credential: &Credential,
         expected: StatusCode,
     ) -> Result<Answer, CdrError> {
+        // NOTE: RFC 3881 §5.3.2: the network access point is the user's, "which may be distinct
+        // from the server that performed the action", so the CDR's audit record needs it.
+        if let Some(address) = credential.forwarded_for() {
+            request.headers_mut().insert(FORWARDED_FOR, address);
+        }
         self.tls.clear(&self.root).await;
         let client = Client::new(self.transport.clone(), base.clone())
             .map_err(|source| CdrError::Call { source })?
@@ -587,6 +672,17 @@ impl Cdr {
         }
         answer
     }
+}
+
+/// `request`, asking for the details of a refusal: the role an operation
+/// needs and the user's own ([`CdrError::needed_role`]).
+fn detailed(mut request: Request) -> Result<Request, CdrError> {
+    // NOTE: ITS-REST 1.1.0 overview Requests_and_responses.md: a service adds its error details
+    // to the answer of a request with this preference.
+    request
+        .header("Prefer", "return=representation")
+        .map_err(|source: ClientError| CdrError::Call { source })?;
+    Ok(request)
 }
 
 /// `answer` when the CDR answered `expected`, else its status as a refusal.

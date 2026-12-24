@@ -5,12 +5,14 @@
 //! what it changes, and the commit through `PUT
 //! extensions/v1/admin/access_policy` with the version it replaces.
 
+use std::collections::BTreeMap;
 use std::error::Error;
 
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use openehr_rm::draft::access_control::access_control::access_policy::AccessPolicy;
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use serde::Serialize;
+use serde_json::value::RawValue;
 use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -28,33 +30,66 @@ const LONG: &str = "Reports of the multidisciplinary consultation on sexual heal
 /// The restriction of the patient's view the fixture holds.
 const RESTRICTION: &str = "Accessor roles withheld";
 
-/// A row of the form, with the fields of the list it stands in.
-#[derive(Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-struct Row {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    kept: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    name: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    archetype: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    level: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    effect: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    kind: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    identifier: Option<&'static str>,
+/// What one field of a row holds.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Field {
+    Place(usize),
+    Flag(bool),
+    Text(&'static str),
+    List(Vec<&'static str>),
 }
 
-/// A row that keeps the stored item at `place`.
-fn kept(place: usize, name: Option<&'static str>) -> Row {
-    Row {
-        kept: Some(place),
-        name,
-        ..Row::default()
+/// A row of the form, with every field of the list it stands in, as the page
+/// posts it.
+type Row = BTreeMap<&'static str, Field>;
+
+/// The stored justification at `place`.
+fn justification(place: usize) -> Row {
+    Row::from([
+        ("kept", Field::Place(place)),
+        ("emergency", Field::Flag(false)),
+        ("purposes", Field::List(Vec::new())),
+    ])
+}
+
+/// The stored classification at `place`, named `name`.
+fn classification(place: usize, name: &'static str) -> Row {
+    Row::from([
+        ("kept", Field::Place(place)),
+        ("name", Field::Text(name)),
+        ("archetype", Field::Text("")),
+        ("level", Field::Text("")),
+    ])
+}
+
+/// The stored restriction of the log at `place`, named `name`.
+fn restriction(place: usize, name: &'static str) -> Row {
+    let mut row = Row::from([
+        ("kept", Field::Place(place)),
+        ("name", Field::Text(name)),
+        ("accessors", Field::List(Vec::new())),
+        ("withheld", Field::List(Vec::new())),
+    ]);
+    for empty in ["ground", "terminology", "code"] {
+        row.insert(empty, Field::Text(""));
     }
+    row
+}
+
+/// An added directive named `name` of the `effect`, for every caller, over
+/// every operation and the whole EHR.
+fn directive(name: &'static str, effect: &'static str) -> Row {
+    let mut row = Row::from([
+        ("name", Field::Text(name)),
+        ("effect", Field::Text(effect)),
+        ("emergency", Field::Flag(false)),
+        ("operations", Field::List(Vec::new())),
+    ]);
+    for empty in ["kind", "caller", "archetype", "issuer", "identifier"] {
+        row.insert(empty, Field::Text(""));
+    }
+    row
 }
 
 /// The form as the page posts it.
@@ -95,12 +130,15 @@ fn posted() -> Posted {
         grace: "P14D",
         self_declared: "",
         purpose_required: false,
-        justifications: vec![kept(0, None), kept(1, None)],
-        classifications: vec![kept(0, Some("Mental health notes")), kept(1, Some(LONG))],
+        justifications: vec![justification(0), justification(1)],
+        classifications: vec![
+            classification(0, "Mental health notes"),
+            classification(1, LONG),
+        ],
         concealed: vec!["V"],
         rules: Vec::new(),
         catalogue: Vec::new(),
-        restrictions: vec![kept(0, Some(RESTRICTION))],
+        restrictions: vec![restriction(0, RESTRICTION)],
         in_union: true,
         log_period: "P5Y",
     }
@@ -268,7 +306,7 @@ async fn a_period_of_another_form_is_refused() {
 async fn an_item_kept_twice_is_refused() {
     let (viewer, session) = start().await.expect("the viewer starts");
     let mut form = posted();
-    form.justifications = vec![kept(0, None), kept(0, None)];
+    form.justifications = vec![justification(0), justification(0)];
     commit(&viewer, &session, &form)
         .await
         .assert_invalid_messages(&[("justifications", "row")]);
@@ -278,12 +316,11 @@ async fn an_item_kept_twice_is_refused() {
 async fn a_classification_of_no_archetype_is_refused() {
     let (viewer, session) = start().await.expect("the viewer starts");
     let mut form = posted();
-    form.classifications.push(Row {
-        name: Some("Sexual health"),
-        archetype: Some("sexual health"),
-        level: Some("R"),
-        ..Row::default()
-    });
+    form.classifications.push(Row::from([
+        ("name", Field::Text("Sexual health")),
+        ("archetype", Field::Text("sexual health")),
+        ("level", Field::Text("R")),
+    ]));
     commit(&viewer, &session, &form)
         .await
         .assert_invalid_messages(&[("classifications", "row")]);
@@ -293,13 +330,10 @@ async fn a_classification_of_no_archetype_is_refused() {
 async fn a_restriction_that_permits_is_refused() {
     let (viewer, session) = start().await.expect("the viewer starts");
     let mut form = posted();
-    form.catalogue.push(Row {
-        name: Some("No research"),
-        kind: Some("restriction"),
-        effect: Some("permit"),
-        identifier: Some("1.2.3.4"),
-        ..Row::default()
-    });
+    let mut row = directive("No research", "permit");
+    row.insert("kind", Field::Text("restriction"));
+    row.insert("identifier", Field::Text("1.2.3.4"));
+    form.catalogue.push(row);
     commit(&viewer, &session, &form)
         .await
         .assert_invalid_messages(&[("catalogue", "row")]);
@@ -309,11 +343,7 @@ async fn a_restriction_that_permits_is_refused() {
 async fn an_added_rule_is_reviewed_by_its_name() {
     let (viewer, session) = start().await.expect("the viewer starts");
     let mut form = posted();
-    form.rules.push(Row {
-        name: Some("No export"),
-        effect: Some("deny"),
-        ..Row::default()
-    });
+    form.rules.push(directive("No export", "deny"));
     let page = viewer
         .app
         .post("/access-policy/edit")
@@ -325,4 +355,61 @@ async fn an_added_rule_is_reviewed_by_its_name() {
         .equals("review.0.member", "rules")
         .equals("review.0.item", "No export")
         .equals("review.0.was", Vec::<()>::new());
+}
+
+/// A form that leaves a member out says nothing about it, so it is refused by
+/// that member's name and no policy opens by what a request does not say (#8309).
+#[tokio::test]
+async fn a_form_that_leaves_a_member_out_commits_nothing() {
+    let (viewer, session) = start().await.expect("the viewer starts");
+    answer_commits(&viewer, 200, 0).await;
+    for member in [
+        "careRequired",
+        "grace",
+        "selfDeclared",
+        "purposeRequired",
+        "justifications",
+        "classifications",
+        "concealed",
+        "rules",
+        "catalogue",
+        "restrictions",
+        "inUnion",
+        "logPeriod",
+    ] {
+        let whole = serde_json::to_string(&posted()).expect("the form");
+        let mut form: BTreeMap<String, Box<RawValue>> =
+            serde_json::from_str(&whole).expect("the members");
+        form.remove(member).expect("the page posts the member");
+        viewer
+            .app
+            .put("/access-policy")
+            .header("referer", "http://localhost/access-policy/edit")
+            .json(&form)
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_invalid(&[member]);
+    }
+}
+
+/// An added rule that does not say whom, what or which operations it covers
+/// is refused, since an empty one covers every one of them (#8309).
+#[tokio::test]
+async fn an_added_rule_that_does_not_say_what_it_covers_is_refused() {
+    let (viewer, session) = start().await.expect("the viewer starts");
+    answer_commits(&viewer, 200, 0).await;
+    for (field, error) in [
+        ("caller", "rules"),
+        ("archetype", "rules"),
+        ("operations", "rules.0.operations"),
+        ("emergency", "rules.0.emergency"),
+    ] {
+        let mut form = posted();
+        let mut rule = directive("Research", "permit");
+        rule.remove(field).expect("the page posts the field");
+        form.rules.push(rule);
+        commit(&viewer, &session, &form)
+            .await
+            .assert_invalid(&[error]);
+    }
 }

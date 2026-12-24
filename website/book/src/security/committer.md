@@ -136,6 +136,12 @@ one of these:
   correction that keeps the author claims nothing new, so it needs no grant,
   and the committer records the professional who corrected it.
 
+A client that shows the composer, or states it whole, asks the server who the
+caller is: `GET /ferroehr/rest/extensions/v1/access/caller` answers the
+professional's `PARTY_IDENTIFIED` as `party`, and `null` for a caller the
+server knows by their login alone. The viewer's composition form does this, so
+the name in your token may differ from the name of your `PERSON`.
+
 Any other composer, on a create or a modify, is refused with `403` naming
 `COMPOSITION.composer`; the server never rewrites a composer it was sent. A
 patient and a representative keep their own rule (`PARTY_SELF` or

@@ -186,3 +186,37 @@ async fn a_refused_form_goes_back_to_the_page_it_names_and_logs_no_page() {
         assert!(!log.contains(page), "the page reached the log: {log}");
     }
 }
+
+/// Where a refused form lands: sent from `peer` over plain `http` with the
+/// headers of a proxy that ends TLS, to a viewer that trusts `10.0.0.0/8`.
+async fn refused_form_from(peer: [u8; 4]) -> String {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let refused = viewer
+        .app
+        .put("http://viewer.example.org/language")
+        .with_ip(peer)
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-for", "203.0.113.7")
+        .header("referer", "https://viewer.example.org/patients")
+        .form(std::collections::BTreeMap::from([("locale", "xx")]))
+        .await;
+    refused.header("location").expect("a location").to_owned()
+}
+
+#[tokio::test]
+async fn a_refused_form_behind_a_trusted_proxy_goes_back_to_its_page_over_https() {
+    assert_eq!(
+        refused_form_from([10, 0, 0, 5]).await,
+        "https://viewer.example.org/patients"
+    );
+}
+
+// NOTE: RFC 7239 §8.1: a forwarded header anybody can send says nothing about the browser.
+#[tokio::test]
+async fn the_forwarded_headers_of_any_other_sender_are_ignored() {
+    assert_eq!(
+        refused_form_from([192, 0, 2, 9]).await,
+        "http://viewer.example.org/",
+        "the viewer takes the request as it came, over http"
+    );
+}

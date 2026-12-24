@@ -23,6 +23,7 @@ import { Head } from '@inertiajs/react';
 
 import { Fact } from '@/components/Fact';
 import { FailureNote } from '@/components/FailureNote';
+import { ManagementOff } from '@/components/ManagementOff';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import { stateTone, type Readiness, type ServerBuild } from '@/lib/server';
@@ -45,6 +46,8 @@ type ServerStatus = {
 
 /** The page's props (`handlers::server::show`). */
 type Props = {
+    /** The management endpoints the CDR has switched off, by their setting. */
+    off: string[];
     status: Part<ServerStatus>;
     readiness: Part<Readiness>;
     build: Part<ServerBuild>;
@@ -111,6 +114,8 @@ function Status({ status, readiness }: Readonly<Pick<Props, 'status' | 'readines
                                 </StatusBadge>
                                 <span className="text-muted-foreground">{t.phases[readiness.value.phase]}</span>
                             </span>
+                        ) : readiness.failure.kind === 'off' ? (
+                            '–'
                         ) : (
                             <FailureNote failure={readiness.failure} />
                         )}
@@ -189,7 +194,9 @@ function Build({ status, build }: Readonly<Pick<Props, 'status' | 'build'>>) {
                 <CardTitle>{t.build}</CardTitle>
             </CardHeader>
             <CardContent>
-                {build.state === 'failed' ? <FailureNote failure={build.failure} /> : null}
+                {build.state === 'failed' && build.failure.kind !== 'off' ? (
+                    <FailureNote failure={build.failure} />
+                ) : null}
                 <dl>
                     {build.state === 'read' ? (
                         <>
@@ -241,9 +248,9 @@ function Build({ status, build }: Readonly<Pick<Props, 'status' | 'build'>>) {
 /**
  * The Server overview: the production safeguards, the CDR's readiness and profile, each component
  * its readiness probe checks, and the build, licence and support period, from the CDR's management
- * surface. Each read stands alone, so an endpoint the deployment has not opted in shows its refusal.
+ * surface. Each read stands alone. With the readiness endpoint off, the checks come without their detail.
  */
-export default function Overview({ status, readiness, build }: Readonly<Props>) {
+export default function Overview({ off, status, readiness, build }: Readonly<Props>) {
     const t = useViewerMessages().server;
     const { time } = useFormat();
     return (
@@ -256,16 +263,18 @@ export default function Overview({ status, readiness, build }: Readonly<Props>) 
                         status.state === 'read' ? fill(t.line, { time: time(status.value.timestamp) }) : t.lineUnread
                     }
                 />
-                {status.state === 'read' ? (
-                    <Safeguards status={status.value} />
-                ) : (
+                <ManagementOff endpoints={off} />
+                {status.state === 'read' ? <Safeguards status={status.value} /> : null}
+                {status.state === 'failed' && status.failure.kind !== 'off' ? (
                     <FailureNote failure={status.failure} />
-                )}
+                ) : null}
                 <div className="grid gap-6 lg:grid-cols-2">
                     <Status status={status} readiness={readiness} />
-                    <Components readiness={readiness} />
+                    {readiness.state === 'failed' && readiness.failure.kind === 'off' ? null : (
+                        <Components readiness={readiness} />
+                    )}
                 </div>
-                <Build status={status} build={build} />
+                {off.includes('info') && status.state === 'failed' ? null : <Build status={status} build={build} />}
             </div>
         </>
     );

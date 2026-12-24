@@ -1,0 +1,2 @@
+- An AQL condition on `commit_audit/time_committed` reads the version alone. It joined the commit audit, and since the index on the audits' commit time was replaced in this release, a read of the versions up to an instant could read every version of the store.
+- Every version has the commit time of its audit. The versions of one import had times that ran up by a microsecond each, and an archive load stored the time the archive named. The migrations `clinical/0021` and `party/0025` set the versions written before.

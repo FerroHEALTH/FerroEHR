@@ -105,7 +105,7 @@ The spec layer and the application both compile and are clippy-clean; keep every
 ## The console (`app/ferroehr-viewer`)
 
 The viewer is a Laravel for Rust application
-(`laravel-rust`, pinned `=0.4.0` in its `Cargo.toml`) with Inertia v3,
+(`laravel-rust`, pinned `=0.5.0` in its `Cargo.toml`) with Inertia v3,
 React 19, `@ferrohealth/ui` and shadcn on Base UI, Tailwind 4 and Vite
 Plus. It reaches the CDR only over ITS-REST and FerroEHR's extension
 routes. The playbook is `.claude/rules/console-laravel.md` (FerroUI's agent

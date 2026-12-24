@@ -87,6 +87,44 @@ pub async fn thaw(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), StorageE
     Ok(())
 }
 
+/// Locks the `ehr` rows of `ehr_ids`, in id order, for an archive or a
+/// restore of them.
+///
+/// A commit takes the row's lock before it writes too, so the objects read
+/// after this one are all of the EHR's, and the mark [`mark_ehr`] writes is
+/// true when the transaction commits.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn lock_ehrs(tx: &mut PgConnection, ehr_ids: &[EhrId]) -> Result<(), StorageError> {
+    let ids: Vec<uuid::Uuid> = ehr_ids.iter().map(|id| id.0).collect();
+    sqlx::query("SELECT id FROM ehr WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE")
+        .bind(ids)
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
+/// Writes on the `ehr` row of `ehr_id` since when the EHR is archived: the
+/// earliest archive of its cold objects, or none.
+///
+/// The archive, the restore and the load of an EHR write it. A commit that
+/// thaws one object does not, so an EHR archived in part stays marked.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn mark_ehr(tx: &mut PgConnection, ehr_id: EhrId) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE ehr SET archived_at = (SELECT min(h.archived_at) FROM vo_head h \
+                                       WHERE h.ehr_id = $1 AND h.tier = 'cold') \
+         WHERE id = $1",
+    )
+    .bind(ehr_id)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
 /// Whether each of `vo_ids` is currently archived, as a parallel answer set.
 ///
 /// # Errors

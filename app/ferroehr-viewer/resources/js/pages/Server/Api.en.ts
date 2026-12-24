@@ -17,6 +17,8 @@ export const serverApi = {
     management: 'Management',
     ownExtension: 'FerroEHR',
     smart: 'SMART App Launch 2.2.0',
+    smartOff:
+        'This CDR serves no SMART discovery document. discovery = true under [auth.smart] in ferroehr.toml turns it on.',
     issuer: 'Issuer',
     grants: 'Grant types',
     pkce: 'PKCE',

@@ -128,6 +128,7 @@ impl Cdr {
         }
         request.query("offset", query.offset);
         request.query("fetch", query.fetch);
+        let request = super::detailed(request)?;
         super::decode(
             &self
                 .answer(&self.extensions, request, credential, StatusCode::OK)

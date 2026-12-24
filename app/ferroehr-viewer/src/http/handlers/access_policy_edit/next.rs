@@ -11,7 +11,7 @@
 
 use std::collections::BTreeSet;
 
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use openehr_base::containers::{NonEmptyVec, present_nonempty};
 use openehr_base::v1_3::base_types::identification::archetype_id::ArchetypeId;
 use openehr_rm::draft::access_control::access_control::access_actor_scope::AccessActorScope;
@@ -49,12 +49,18 @@ pub(super) fn edited(current: &AccessPolicy, input: &PolicyInput) -> laravel::Re
     let mut policy = current.clone();
     policy.care_relationship_required = input.care_required;
     policy.purpose_required = input.purpose_required;
-    let Ok(grace) = period(input.grace.as_deref(), current.relationship_grace.as_ref()) else {
+    let Sometimes::Present(grace) = &input.grace else {
+        invalid!(grace => "missing");
+    };
+    let Ok(grace) = period(grace.as_deref(), current.relationship_grace.as_ref()) else {
         invalid!(grace => "period");
     };
     policy.relationship_grace = grace;
+    let Sometimes::Present(self_declared) = &input.self_declared else {
+        invalid!(selfDeclared => "missing");
+    };
     let Ok(self_declared) = period(
-        input.self_declared.as_deref(),
+        self_declared.as_deref(),
         current.self_declared_care.as_ref(),
     ) else {
         invalid!(selfDeclared => "period");
@@ -119,7 +125,14 @@ pub(super) fn edited(current: &AccessPolicy, input: &PolicyInput) -> laravel::Re
         invalid!(restrictions => "row");
     };
     policy.log_restrictions = restrictions;
-    let Ok(retention) = retention(current.log_retention.as_ref(), input) else {
+    let Sometimes::Present(log_period) = &input.log_period else {
+        invalid!(logPeriod => "missing");
+    };
+    let Ok(retention) = retention(
+        current.log_retention.as_ref(),
+        log_period.as_deref(),
+        input.in_union,
+    ) else {
         invalid!(logPeriod => "period");
     };
     policy.log_retention = retention;
@@ -358,12 +371,20 @@ fn concealed(
 }
 
 /// The directive `row` adds, of `kind`, at the archetype node `node`.
+///
+/// # Errors
+/// [`Unfit`] for a row the policy cannot hold, and for one that does not say
+/// whom or what it covers, which an empty `caller` or `archetype` does.
 fn directive(
     row: &DirectiveInput,
     node: &str,
     kind: DirectiveKind,
 ) -> Result<AccessDirective, Unfit> {
-    let applies_to = match row.caller.as_deref() {
+    let (Sometimes::Present(caller), Sometimes::Present(archetype)) = (&row.caller, &row.archetype)
+    else {
+        return Err(Unfit);
+    };
+    let applies_to = match caller.as_deref() {
         Some(caller) => Some(NonEmptyVec::of(AccessActorScope {
             party: None,
             role: None,
@@ -375,7 +396,7 @@ fn directive(
         })),
         None => None,
     };
-    let data = match row.archetype.as_deref() {
+    let data = match archetype.as_deref() {
         Some(id) => Some(NonEmptyVec::of(archetype_scope(id)?)),
         None => None,
     };
@@ -450,10 +471,11 @@ fn restriction(row: &RestrictionInput, node: &str) -> Result<AccessLogRestrictio
 /// the legal bounds stay as stored.
 fn retention(
     stored: Option<&AccessLogRetention>,
-    input: &PolicyInput,
+    posted: Option<&str>,
+    in_union: bool,
 ) -> Result<Option<AccessLogRetention>, Unfit> {
     let kept = stored.and_then(|stored| stored.period.as_ref());
-    let period = period(input.log_period.as_deref(), kept)?;
+    let period = period(posted, kept)?;
     // NOTE: our own design, the CDR keeps a log entry for whole years or whole days alone.
     if period
         .as_ref()
@@ -463,11 +485,11 @@ fn retention(
     }
     Ok(match stored {
         Some(stored) => Some(AccessLogRetention {
-            in_union: input.in_union,
+            in_union,
             period,
             ..stored.clone()
         }),
-        None if period.is_none() && !input.in_union => None,
+        None if period.is_none() && !in_union => None,
         None => Some(AccessLogRetention {
             name: text("Access log retention"),
             archetype_node_id: "id18".to_owned(),
@@ -475,7 +497,7 @@ fn retention(
             links: None,
             archetype_details: None,
             feeder_audit: None,
-            in_union: input.in_union,
+            in_union,
             period,
             floors: None,
             ceilings: None,

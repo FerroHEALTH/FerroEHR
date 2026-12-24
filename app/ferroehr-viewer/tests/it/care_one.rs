@@ -9,9 +9,11 @@ use laravel::testing::MakesHttpRequests as _;
 use openehr_rm::v1_2::data_types::quantity::date_time::dv_date::DvDate;
 use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
+use openehr_term::codes::VersionLifecycleState;
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
+use crate::relationship_state::{Stored, serve_state_of};
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// The invented EHR.
@@ -81,6 +83,13 @@ async fn viewer() -> (Viewer, String) {
         .respond_with(ResponseTemplate::new(200).set_body_raw(listed(), "application/json"))
         .mount(&viewer.cdr)
         .await;
+    serve_state_of(
+        &viewer,
+        Stored::Care,
+        VersionLifecycleState::Complete,
+        &stored(),
+    )
+    .await;
     (viewer, session)
 }
 
@@ -449,5 +458,24 @@ async fn a_refused_period_comes_back_at_its_last_day() {
             .cookie(SESSION_COOKIE, &session)
             .await
             .assert_invalid_messages(&[("until", expected)]);
+    }
+}
+
+/// A change that leaves a day of the period out is refused, since an empty one
+/// opens the period (#8309).
+#[tokio::test]
+async fn a_change_that_leaves_a_day_out_is_refused() {
+    let (viewer, session) = viewer().await;
+    for day in ["from", "until"] {
+        let mut form = untouched();
+        form.retain(|(name, _)| *name != day);
+        viewer
+            .app
+            .put(page())
+            .header("referer", format!("http://localhost{}", page()))
+            .form(form)
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_invalid(&[day]);
     }
 }

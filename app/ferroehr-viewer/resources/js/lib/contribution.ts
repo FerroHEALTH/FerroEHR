@@ -5,14 +5,27 @@ import type { CareEvent } from '@/components/EventFields';
 import type { StatusChange } from '@/components/StatusFields';
 
 import { instant } from './minute';
-import { postedValues, type Values } from './form';
-import type { EditedVersion, EhrStatusView, FormInput, TemplateForm } from '@/types/view';
+import { postedValues, statedPrecision, type Values } from './form';
+import type { EditedVersion, EhrStatusView, FormInput, LifecycleStates, Part, TemplateForm } from '@/types/view';
 
 /** A change staged in the browser until its contribution is committed; `id` holds while the list changes. */
 export type StagedChange = { id: string } & (
     | { kind: 'creation'; form: TemplateForm; event: CareEvent; values: Values }
-    | { kind: 'version'; form: TemplateForm; version: EditedVersion; changeType: string; values: Values }
-    | { kind: 'status'; current: EhrStatusView; status: StatusChange }
+    | {
+          kind: 'version';
+          form: TemplateForm;
+          version: EditedVersion;
+          changeType: string;
+          lifecycle: string;
+          values: Values;
+      }
+    | {
+          kind: 'status';
+          current: EhrStatusView;
+          states: Part<LifecycleStates> | null;
+          lifecycle: string;
+          status: StatusChange;
+      }
 );
 
 /** The change as the commit posts it (`handlers::contribute::Staged`). */
@@ -31,10 +44,16 @@ export function postedChange(change: StagedChange) {
                 kind: change.kind,
                 version: change.version.uid,
                 changeType: change.changeType,
+                lifecycle: change.lifecycle,
                 values: postedValues(change.form, change.values),
             };
         case 'status':
-            return { kind: change.kind, version: change.current.version ?? '', ...change.status };
+            return {
+                kind: change.kind,
+                version: change.current.version ?? '',
+                lifecycle: change.lifecycle,
+                ...change.status,
+            };
     }
 }
 
@@ -115,10 +134,14 @@ export function flatLines(form: TemplateForm, values: Values, mark: string): Fla
                 const texts = new Map(given.map(({ input, text }) => [input.suffix, text]));
                 return [{ key: field.key, json: JSON.stringify(durationText(texts)) }];
             }
+            const precision = statedPrecision(field, posted, mark);
             const isCoded = field.rmType === 'DV_ORDINAL' || field.rmType === 'DV_SCALE';
-            return given.map(({ input, text }) => ({
-                key: isCoded && input.suffix === null ? `${field.key}|code` : input.key,
-                json: jsonOf(input, text, mark),
-            }));
+            return [
+                ...given.map(({ input, text }) => ({
+                    key: isCoded && input.suffix === null ? `${field.key}|code` : input.key,
+                    json: jsonOf(input, text, mark),
+                })),
+                ...(precision === null ? [] : [{ key: `${field.key}|precision`, json: String(precision) }]),
+            ];
         });
 }

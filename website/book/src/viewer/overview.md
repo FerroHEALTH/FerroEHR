@@ -1,7 +1,8 @@
 # Overview
 
-The overview, at `/`, is the page the viewer opens on. It shows what the CDR
-holds, never a patient; **Find a patient** opens the
+The overview, at `/`, is the page the viewer opens on. Its EHRs and
+compositions count the records you may read that are queryable, and it shows
+no patient; **Find a patient** opens the
 [patient list](patients.md). Each part is its own read of the CDR with your
 credential, made at the same time as the others, so a part the CDR refuses
 or cannot answer is drawn as its failure while the rest still show.

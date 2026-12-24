@@ -25,7 +25,7 @@ use ferroehr::versioning::committer::{CommitterIdentity, with_committer};
 /// The token issuer of the system clients of these tests.
 pub(crate) const ISSUER: &str = "https://login.example.org/machines";
 /// The administrator role of these tests.
-const ADMIN: &str = "ADMIN";
+pub(crate) const ADMIN: &str = "ADMIN";
 
 /// `svc` holding the policy definitions under an empty party mapping, as the
 /// server installs it, honouring every operation.

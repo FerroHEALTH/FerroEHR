@@ -1373,7 +1373,7 @@ viewer:
   # -- Affinity.
   affinity: {}
   log:
-    # -- How the viewer writes its log lines to stderr (`LOG_FORMAT`): `json`
+    # -- How the viewer writes its log lines to stdout (`LOG_FORMAT`): `json`
     # for a cluster log collector, as the server's `config.telemetry.format`.
     format: json
     # -- The viewer's log level (`LOG_LEVEL`). Empty keeps `info`.

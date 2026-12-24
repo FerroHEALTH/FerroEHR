@@ -36,6 +36,14 @@ pub enum Sought {
     Actor,
     /// An organisation.
     Organisation,
+    /// A person, who a membership makes a member.
+    Person,
+    /// What a person is a member of: a care team, or a unit of an
+    /// organisation.
+    Team,
+    /// Any party, which a relationship joins to another (RM
+    /// `PARTY_RELATIONSHIP`, demographic information model).
+    Party,
 }
 
 impl Sought {
@@ -49,6 +57,15 @@ impl Sought {
                 PartyKind::Agent,
             ],
             Self::Organisation => &[PartyKind::Organisation],
+            Self::Person => &[PartyKind::Person],
+            Self::Team => &[PartyKind::Group, PartyKind::Organisation],
+            Self::Party => &[
+                PartyKind::Person,
+                PartyKind::Organisation,
+                PartyKind::Group,
+                PartyKind::Role,
+                PartyKind::Agent,
+            ],
         }
     }
 }

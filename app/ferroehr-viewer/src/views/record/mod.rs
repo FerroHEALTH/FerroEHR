@@ -7,6 +7,7 @@
 pub mod about;
 pub mod event;
 pub mod order;
+pub mod problem;
 pub mod reading;
 pub mod result;
 
@@ -14,10 +15,12 @@ use std::fmt;
 
 use serde::Serialize;
 
+use crate::cdr::filed::Heading;
 use crate::cdr::record::Entry;
 use crate::views::part::Part;
 use crate::views::record::about::About;
 use crate::views::record::order::Order;
+use crate::views::record::problem::Problem;
 use crate::views::record::reading::Reading;
 
 /// A composition of the summary's recent list.
@@ -52,7 +55,50 @@ impl From<Entry> for Recent {
     }
 }
 
-/// An entry of a summary's list: what it names and the details beside it.
+/// The names of `headings` a page writes beside an entry: a heading without
+/// one says nothing.
+fn names(headings: Option<Vec<Heading>>) -> Option<Vec<String>> {
+    headings.map(|headings| {
+        headings
+            .into_iter()
+            .map(|heading| heading.name)
+            .filter(|name| !name.is_empty())
+            .collect()
+    })
+}
+
+/// What an allergy's status says of it
+/// (`openEHR-EHR-EVALUATION.adverse_reaction_risk.v1`, `at0063`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Certainty {
+    /// A low level of certainty.
+    Suspected,
+    /// A reasonable level of certainty.
+    Likely,
+    /// A high level of certainty.
+    Confirmed,
+    /// It is no longer an active risk.
+    Resolved,
+    /// It was disproved.
+    Refuted,
+}
+
+impl Certainty {
+    /// What the code `code` of the archetype says.
+    fn of(code: &str) -> Option<Self> {
+        Some(match code {
+            "at0127" => Self::Suspected,
+            "at0064" => Self::Likely,
+            "at0065" => Self::Confirmed,
+            "at0067" => Self::Resolved,
+            "at0066" => Self::Refuted,
+            _ => return None,
+        })
+    }
+}
+
+/// An allergy or intolerance: what it names and the details beside it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
@@ -60,10 +106,15 @@ pub struct Item {
     pub about: Option<About>,
     /// The version id of the composition that holds it.
     pub composition: Option<String>,
-    /// What it names: a problem, a medication, a substance.
+    /// The substance.
     pub title: Option<String>,
-    /// The details the archetype records beside it, in the query's order.
+    /// The manifestation of a reaction, and a status that is no code of the
+    /// archetype.
     pub details: Vec<String>,
+    /// What its status says.
+    pub certainty: Option<Certainty>,
+    /// The names of the sections around it, `None` when they are not known.
+    pub sections: Option<Vec<String>>,
 }
 
 impl fmt::Debug for Item {
@@ -75,58 +126,20 @@ impl fmt::Debug for Item {
 impl From<Entry> for Item {
     fn from(entry: Entry) -> Self {
         let mut cells = entry.cells.into_iter();
+        let mut next = || cells.next().flatten();
+        let (title, reaction) = (next(), next());
+        let (code, status) = (next(), next());
+        let certainty = code.as_deref().and_then(Certainty::of);
         Self {
             about: entry.subject.as_ref().and_then(About::other),
             composition: entry.composition,
-            title: cells.next().flatten(),
-            details: cells.flatten().collect(),
-        }
-    }
-}
-
-/// A problem or diagnosis of the record (`PROBLEMS`).
-#[derive(Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Problem {
-    /// Whom it is about, `None` for the patient.
-    pub about: Option<About>,
-    /// The version id of the composition that holds it.
-    pub composition: Option<String>,
-    /// The problem or diagnosis.
-    pub name: Option<String>,
-    /// The terminology of its code, when it is coded.
-    pub terminology: Option<String>,
-    /// Its code in that terminology.
-    pub code: Option<String>,
-    /// When it began.
-    pub onset: Option<String>,
-    /// Its severity.
-    pub severity: Option<String>,
-    /// The composer of the composition that records it.
-    pub recorder: Option<String>,
-    /// When it resolved; a problem without one is active.
-    pub resolved: Option<String>,
-}
-
-impl fmt::Debug for Problem {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Problem").finish_non_exhaustive()
-    }
-}
-
-impl From<Entry> for Problem {
-    fn from(entry: Entry) -> Self {
-        let mut cells = entry.cells.into_iter();
-        Self {
-            about: entry.subject.as_ref().and_then(About::other),
-            composition: entry.composition,
-            name: cells.next().flatten(),
-            terminology: cells.next().flatten(),
-            code: cells.next().flatten(),
-            onset: cells.next().flatten(),
-            severity: cells.next().flatten(),
-            recorder: cells.next().flatten(),
-            resolved: cells.next().flatten(),
+            title,
+            details: [reaction, status.filter(|_text| certainty.is_none())]
+                .into_iter()
+                .flatten()
+                .collect(),
+            certainty,
+            sections: names(entry.headings),
         }
     }
 }
@@ -148,6 +161,8 @@ pub struct Cut {
 pub struct Summary {
     /// Which lists the record holds more of than they show.
     pub cut: Cut,
+    /// How many compositions the user may read.
+    pub total: Part<u64>,
     /// The latest compositions.
     pub recent: Part<Vec<Recent>>,
     /// The problems and diagnoses.
@@ -194,6 +209,7 @@ mod sample {
                 .iter()
                 .map(|cell| Some((*cell).to_owned()).filter(|cell| !cell.is_empty()))
                 .collect(),
+            headings: None,
         }
     }
 }

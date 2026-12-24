@@ -172,6 +172,18 @@ archive again, or repair the entry; `detail` names it.
 With `Prefer: return=representation`: `archive`, `{"entry": …}` for the entry
 that cannot be read or `{"format": …}` for the declared format.
 
+## `search-unmapped`
+
+**Status:** `400 Bad Request`. **Title:** The deployment maps no path for this
+search.
+
+[The patient list](../operations-admin-apis.md#the-patient-list) was searched by
+a date of birth, and
+[`[authz.party_binding.patient]`](../installation/config-authz.md#the-party-mapping)
+does not say where a patient's `PERSON` holds it, or the name searched beside it. The server refuses the search,
+since an empty answer would read as "no such patient". Search by the name
+alone, the subject id or the EHR id, or map the path.
+
 ## `trc-patient-mismatch`
 
 **Status:** `404 Not Found`. **Title:** No data for the patient of the

@@ -12,6 +12,7 @@ use std::error::Error;
 use laravel::testing::MakesHttpRequests as _;
 use openehr_its::rest::generated::query::ResultSet;
 use openehr_rm::v1_2::demographic::party::Party;
+use openehr_term::codes::VersionLifecycleState;
 use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -65,8 +66,18 @@ async fn answers(viewer: &Viewer, marker: &str, rows: &[usize]) -> Result<(), Bo
     Ok(())
 }
 
-/// Serves the ward and the name of its hospital.
+/// Serves the ward, a complete version, and the name of its hospital.
 async fn serve_form(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
+    serve_form_in(viewer, VersionLifecycleState::Complete).await
+}
+
+/// [`serve_form`] with the ward's version in the lifecycle state `state`.
+async fn serve_form_in(
+    viewer: &Viewer,
+    state: VersionLifecycleState,
+) -> Result<(), Box<dyn Error>> {
+    let version = format!("{DEMOGRAPHIC}/versioned_party/{WARD}/version/{WARD}::example.cdr::3");
+    viewer.serve_version(&version, state, &party(1)?).await;
     serve_party(viewer, WARD).await?;
     answers(viewer, "LIKE $p0", &[0]).await
 }
@@ -143,7 +154,9 @@ async fn kinds_asked(sought: &str) -> Result<Vec<&'static str>, Box<dyn Error>> 
 }
 
 /// A role is performed by an actor of any kind and never by a role (RM
-/// `ROLE.performer`), and a party is part of an organisation.
+/// `ROLE.performer`), and a party is part of an organisation, and a
+/// relationship joins any party to another (RM `PARTY_RELATIONSHIP`). A person is a
+/// member of a care team or of a unit of an organisation.
 #[tokio::test]
 async fn a_search_offers_the_kinds_that_fit() {
     assert_eq!(
@@ -153,6 +166,15 @@ async fn a_search_offers_the_kinds_that_fit() {
     assert_eq!(
         kinds_asked("organisation").await.expect("an answer"),
         ["ORGANISATION"]
+    );
+    assert_eq!(
+        kinds_asked("party").await.expect("an answer"),
+        ["PERSON", "ORGANISATION", "GROUP", "AGENT", "ROLE"]
+    );
+    assert_eq!(kinds_asked("person").await.expect("an answer"), ["PERSON"]);
+    assert_eq!(
+        kinds_asked("team").await.expect("an answer"),
+        ["ORGANISATION", "GROUP"]
     );
 }
 
@@ -307,6 +329,67 @@ async fn an_edit_puts_the_next_version_and_keeps_what_the_form_does_not_hold() {
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_redirect_to(format!("/parties/{WARD}"));
+}
+
+/// ITS-REST 1.1.0 overview, "openehr-version and openehr-audit-details": a
+/// save that names no state makes the version complete.
+#[tokio::test]
+async fn an_incomplete_party_stays_incomplete_unless_it_is_completed() {
+    for (chosen, code) in [(None, "553"), (Some("532"), "532")] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve_form_in(&viewer, VersionLifecycleState::Incomplete)
+            .await
+            .expect("the CDR answers");
+        viewer
+            .app
+            .get(format!("/parties/{WARD}/edit"))
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_inertia()
+            .equals("form.states.value.lifecycle", "553");
+        Mock::given(method("PUT"))
+            .and(path(format!("{DEMOGRAPHIC}/group/{WARD}")))
+            .and(header(
+                "openehr-version",
+                format!("lifecycle_state.code_string=\"{code}\"").as_str(),
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(party(1).expect("a party")))
+            .expect(1)
+            .mount(&viewer.cdr)
+            .await;
+        let mut form = edited_ward();
+        if let Some(chosen) = chosen {
+            form.insert("lifecycle", chosen.to_owned());
+        }
+        viewer
+            .app
+            .put(format!("/parties/{WARD}"))
+            .header("referer", format!("http://localhost/parties/{WARD}/edit"))
+            .form(form)
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_redirect_to(format!("/parties/{WARD}"));
+    }
+}
+
+/// An abandoned party is brought back as incomplete (RM 1.2.0 common,
+/// "Version Lifecycle"), which the form asks.
+#[tokio::test]
+async fn an_abandoned_party_asks_for_the_state_of_its_next_version() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form_in(&viewer, VersionLifecycleState::Abandoned)
+        .await
+        .expect("the CDR answers");
+    viewer
+        .app
+        .put(format!("/parties/{WARD}"))
+        .header("referer", format!("http://localhost/parties/{WARD}/edit"))
+        .form(edited_ward())
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("lifecycle", "lifecycle")]);
 }
 
 #[tokio::test]

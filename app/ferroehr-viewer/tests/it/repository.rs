@@ -198,7 +198,7 @@ async fn a_load_has_a_limit_of_its_own() {
     let left_out = Cdr::new(&settings.cdr)
         .expect("a client")
         .transfer(
-            &Credential::bearer(Secret::new(ACCESS)),
+            &Credential::bearer(Secret::new(ACCESS), std::net::Ipv4Addr::LOCALHOST.into()),
             &Transfer::Load {
                 location: String::from("/srv/dump"),
             },

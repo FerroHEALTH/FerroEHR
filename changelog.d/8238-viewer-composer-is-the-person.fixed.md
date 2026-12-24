@@ -1,0 +1,2 @@
+- **Viewer:** a professional can commit a composition when the name in their token differs from the name of their `PERSON`. The composition form and a contribution name the composer as the CDR knows them, with the reference to the `PERSON`; the CDR refused the token's name with a `403`.
+- **FerroSMART quickstart:** the viewer of `docker-compose.ferrosmart.yml` names the country of its site (`NL`), without which it writes no composition.

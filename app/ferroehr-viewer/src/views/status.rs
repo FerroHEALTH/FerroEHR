@@ -10,13 +10,11 @@
 
 use std::fmt;
 
-use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
 use openehr_rm::v1_2::ehr::ehr::Ehr;
 use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
 use serde::Serialize;
 
 use crate::cdr::composition::VersionUid;
-use crate::views::composition::text;
 
 /// The current `EHR_STATUS` as the page draws it (RM 1.2.0 ehr,
 /// `EHR_STATUS`).
@@ -35,7 +33,7 @@ pub struct Status {
     pub has_subject: bool,
     /// The namespace of the subject reference.
     pub namespace: Option<String>,
-    /// The name of `other_details`, `None` when the status has none.
+    /// `other_details` as canonical JSON, `None` when the status has none.
     pub other_details: Option<String>,
 }
 
@@ -59,15 +57,10 @@ impl From<&EhrStatus> for Status {
             .and_then(|uid| uid.parse::<VersionUid>().ok())
             .and_then(|uid| uid.number());
         let reference = status.subject.external_ref.as_deref();
-        let other_details = status.other_details.as_ref().map(|details| {
-            let name = match details {
-                ItemStructure::ItemList(list) => &list.name,
-                ItemStructure::ItemSingle(single) => &single.name,
-                ItemStructure::ItemTable(table) => &table.name,
-                ItemStructure::ItemTree(tree) => &tree.name,
-            };
-            text(name).to_owned()
-        });
+        let other_details = status
+            .other_details
+            .as_ref()
+            .map(openehr_its::json::to_canonical_json);
         Self {
             version,
             number,

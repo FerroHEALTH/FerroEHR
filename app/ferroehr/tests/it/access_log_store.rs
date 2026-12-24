@@ -594,6 +594,53 @@ async fn a_tombstone_replaces_an_entry_and_its_window_stays_intact() {
     );
 }
 
+/// A tombstone whose `time_removed` is finer than a microsecond verifies,
+/// whichever way the database rounds it, and its column moved by one
+/// microsecond is found (#8304).
+#[tokio::test]
+async fn a_tombstone_removed_at_half_a_microsecond_verifies() {
+    let testdb = testkit::db().await.expect("testkit database");
+    let pool = testdb.pool();
+    let store = AccessLogStore::new(pool.clone());
+    let times = [
+        "2031-11-08T00:00:00.0000005Z",
+        "2031-11-08T00:00:00.0000015Z",
+        "2031-11-08T00:00:00.0001255Z",
+        "2031-11-08T00:00:00.0001265Z",
+        "2031-11-08T00:00:00.123456499Z",
+        "2031-11-08T00:00:00.123456501Z",
+        "2031-11-08T00:00:00.9999995Z",
+    ];
+    let written = append(&store, 1..=7).await;
+    for (entry, time) in written.iter().zip(times) {
+        store
+            .tombstone(entry.uid.value(), at(time), expiry())
+            .await
+            .expect("the tombstone is written")
+            .expect("the entry is there");
+    }
+    assert_eq!(
+        findings(&pool).await,
+        Vec::new(),
+        "each tombstone's columns hold the time its content states"
+    );
+
+    tamper(
+        &pool,
+        &["UPDATE audit.access_log_entry \
+           SET time_removed = time_removed + interval '1 microsecond' WHERE id = 2"],
+    )
+    .await;
+    assert_eq!(
+        findings(&pool).await,
+        vec![(
+            Some(2),
+            "record content was modified after it was written".to_owned()
+        )],
+        "a column one microsecond off is still found"
+    );
+}
+
 /// The canonical form of `record` as a SQL string literal.
 fn literal(record: &impl serde::Serialize) -> String {
     format!(

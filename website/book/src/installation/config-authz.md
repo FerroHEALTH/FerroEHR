@@ -193,6 +193,7 @@ archetype_id = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.membership.v1"
 template_id = "openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0"
 identifier = "/details[id2]/items[id3]"
 name = "/identities[id6]/details[id7]/items[id8]"
+legal_purposes = ["legal", "legal name"]
 birth_date = "/details[id2]/items[id4]"
 sex = "/details[id2]/items[id5]"
 ```
@@ -200,8 +201,18 @@ sex = "/details[id2]/items[id5]"
 The template ids are the ADL 2 ids of the stored archetypes, and the
 membership archetype is named in the interface form each membership's
 `archetype_node_id` carries. The patient template is a person template too,
-never the default: a patient's login binds their `PERSON` in it. A
-representation needs no section: FerroEHR recognises it by its coded name, in
+never the default: a patient's login binds their `PERSON` in it. A `PERSON` of
+another template who is a patient is shown by the name its identities hold
+([the patient list](../operations-admin-apis.md#the-patient-list)).
+
+`legal_purposes` marks the legal one of a person's several names, the one a
+patient is shown under. Write each purpose as your `PERSON`s do, such as
+`Wettelijke naam`: the text of the identity's name or, for a coded one, its
+`terminology::code`, such as `local::at24`. Case makes no difference. A person
+with several names of which not exactly one is marked is shown as a person with
+several names, and no name is picked for you.
+
+A representation needs no section: FerroEHR recognises it by its coded name, in
 any archetype (see
 [Representatives](../caller-facts.md#representatives)). The default
 key is of the type `login`, so an `[auth.issuer.<name>.party]` table whose

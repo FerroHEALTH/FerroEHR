@@ -11,12 +11,18 @@
               step per route, consumed by the typed decode"
 )]
 
+use std::borrow::Cow;
+
 use axum::response::Response;
 use http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 
 use super::body::{body, empty, respond};
+use crate::overview::error::RestError;
+
 use super::{APPLICATION_JSON, APPLICATION_XML, CANONICAL, WireFormat, resolve_accept};
 
+/// The `Prefer` request header (RFC 7240 §2).
+const PREFER: HeaderName = HeaderName::from_static("prefer");
 /// The `Preference-Applied` response header (RFC 7240 §3).
 pub(crate) const PREFERENCE_APPLIED: HeaderName = HeaderName::from_static("preference-applied");
 
@@ -49,7 +55,7 @@ impl Preference {
 /// around `=`.
 pub(crate) fn prefers(headers: &HeaderMap, preference: Preference) -> bool {
     headers
-        .get_all(HeaderName::from_static("prefer"))
+        .get_all(PREFER)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(','))
@@ -137,6 +143,31 @@ fn resolve_write_preference<'a>(
     match (prefers(headers, Preference::Identifier), uid) {
         (true, Some(uid)) => AppliedPreference::Identifier(uid),
         _ => AppliedPreference::Minimal,
+    }
+}
+
+/// What a stored write is answered with: the headers to render the answer
+/// under, and its representation when the caller asked for one, which is
+/// `written`.
+///
+/// NOTE: RFC 7240 §2, a server may leave a preference unapplied. The write is stored, so a
+/// representation that cannot be read leaves it answered as `return=minimal` is, never as
+/// refused.
+pub(crate) fn stored<T>(
+    headers: &HeaderMap,
+    written: Option<Result<T, RestError>>,
+) -> (Cow<'_, HeaderMap>, Option<T>) {
+    match written.transpose() {
+        Ok(representation) => (Cow::Borrowed(headers), representation),
+        Err(error) => {
+            tracing::warn!(
+                status = error.status().as_u16(),
+                "a stored write is answered without its representation, which could not be read"
+            );
+            let mut unasked = headers.clone();
+            unasked.remove(PREFER);
+            (Cow::Owned(unasked), None)
+        }
     }
 }
 
@@ -229,6 +260,7 @@ pub(crate) fn write_collection(
 mod tests {
     use super::*;
     use http::HeaderValue;
+    use openehr_its::rest::runtime::ApiError;
 
     fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
         let mut h = HeaderMap::new();
@@ -246,6 +278,33 @@ mod tests {
             .get("preference-applied")
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned)
+    }
+
+    #[test]
+    fn a_representation_that_cannot_be_read_leaves_the_preference_unapplied() {
+        let asked = headers(&[("prefer", "return=representation"), ("accept", "a/b")]);
+        let (under, read) = stored(&asked, Some(Ok("body")));
+        assert_eq!((under.as_ref(), read), (&asked, Some("body")));
+        let unread = RestError::from(ApiError::Internal("unread".to_owned()));
+        let (under, read) = stored::<&str>(&asked, Some(Err(unread)));
+        assert_eq!(read, None);
+        assert!(!prefers(&under, Preference::Representation));
+        assert!(
+            under.contains_key("accept"),
+            "the rest of the request holds"
+        );
+        let answer = write_negotiated(
+            &under,
+            StatusCode::NO_CONTENT,
+            StatusCode::OK,
+            Some("uid"),
+            |_| panic!("there is no representation"),
+        );
+        assert_eq!(answer.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            preference_applied(&answer).as_deref(),
+            Some("return=minimal")
+        );
     }
 
     #[test]

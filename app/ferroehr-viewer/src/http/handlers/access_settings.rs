@@ -25,7 +25,7 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use openehr_base::containers::NonEmptyVec;
 use openehr_base::serde_support::OpenSubtype;
 use openehr_base::v1_3::base_types::identification::terminology_id::TerminologyId;
@@ -36,13 +36,16 @@ use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use openehr_rm::v1_2::data_types::text::dv_text::{DvText, DvTextData};
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
+use openehr_term::codes::AuditChangeType;
 use uuid::Uuid;
 
+use crate::cdr::composition::VersionUid;
+use crate::cdr::lifecycle::chosen_or_kept;
 use crate::cdr::parties::text_of;
 use crate::cdr::status::{MODIFICATION, audit_details};
-use crate::cdr::{Cdr, CdrError};
+use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
-use crate::http::handlers::lost_answer::{Attempt, Writer, committer};
+use crate::http::handlers::lost_answer::{Attempt, InState, Writer, committer};
 use crate::http::handlers::record::header;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
@@ -83,13 +86,10 @@ pub struct DirectiveInput {
     #[serde(default)]
     effect: Option<String>,
     /// The first day an added directive is in force.
-    #[serde(default)]
-    from: Option<Date>,
+    from: Sometimes<Option<Date>>,
     /// The last day an added directive is in force.
-    #[serde(default)]
-    until: Option<Date>,
+    until: Sometimes<Option<Date>>,
     /// `emergency_override`.
-    #[serde(default)]
     emergency: bool,
 }
 
@@ -101,8 +101,8 @@ pub struct AccessInput {
     /// The version the form was drawn from, the one the commit replaces.
     #[validate(required.message("version"))]
     version: String,
-    /// The directives of the next version, in their order.
-    #[serde(default)]
+    /// The directives of the next version, in their order. They are always
+    /// posted, since settings without one restrict nothing.
     directives: Vec<DirectiveInput>,
     /// Why the settings change, the version's audit description.
     // NOTE: ITS-REST 1.1.0 overview, "openehr-audit-details": the reason travels as a quoted
@@ -143,7 +143,7 @@ pub async fn show(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Page> {
     let (head, access, history) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.record_apart(&credential, ehr_id),
         cdr.ehr_access(&credential, ehr_id),
         cdr.ehr_access_history(&credential, ehr_id),
     );
@@ -171,7 +171,7 @@ pub async fn edit(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Page> {
     let (head, access) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.record_apart(&credential, ehr_id),
         cdr.ehr_access(&credential, ehr_id),
     );
     let record = header(head)?;
@@ -198,8 +198,9 @@ fn read(access: Result<EhrAccess, CdrError>) -> Result<Settings, CdrError> {
 /// # Errors
 /// Fails validation with `version` when a newer version was saved since the
 /// form was drawn, with `directives` for a directive the form cannot commit,
-/// with `reason` for a reason no header carries, with `scheme` for settings
-/// of another scheme, and with `cdr` for any other refusal or failure of the
+/// with `lifecycle` for settings whose state no new version keeps, with
+/// `reason` for a reason no header carries, with `scheme` for settings of
+/// another scheme, and with `cdr` for any other refusal or failure of the
 /// CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
@@ -208,28 +209,41 @@ pub async fn update(
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<AccessInput>,
 ) -> laravel::Result<Redirect> {
-    let Ok(audit) = audit_details(MODIFICATION, input.reason.trim()) else {
+    let reason = input.reason.trim();
+    let Ok(audit) = audit_details(MODIFICATION, reason) else {
         invalid!(reason => "reasonText");
     };
-    let current = match cdr.ehr_access(&credential, ehr_id).await {
-        Ok(current) => current,
+    let Ok(replaced) = input.version.parse::<VersionUid>() else {
+        invalid!(version => "stale");
+    };
+    // A row names the directive it keeps by its position in the version the form was drawn from.
+    let shown = match cdr.ehr_access_version(&credential, ehr_id, &replaced).await {
+        Ok(shown) => shown,
         Err(error) => return version_refused(&error, SAVE_ACCESS),
     };
+    let Some(state) = chosen_or_kept(shown.state, None) else {
+        invalid!(lifecycle => "lifecycle");
+    };
+    let Some(shown) = shown.content else {
+        invalid!(version => "stale");
+    };
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
-    let access = edited(current, &input.directives, &zone)?;
+    let access = edited(shown, &input.directives, &zone)?;
     let attempt = Attempt {
         by: committer(&held, &provider),
         replaces: &input.version,
+        change: AuditChangeType::Modification,
+        reason: Some(reason),
     };
     if let Err(error) = cdr
-        .update_ehr_access(&credential, ehr_id, &input.version, &access, &audit)
+        .update_ehr_access(&credential, ehr_id, &input.version, &access, state, &audit)
         .await
         && attempt
             .landed(
                 &error,
-                &access,
+                &InState::sent(&access, state),
                 cdr.ehr_access_history(&credential, ehr_id),
-                |_| cdr.ehr_access(&credential, ehr_id),
+                |version| committed(&cdr, &credential, ehr_id, version),
             )
             .await
             .is_none()
@@ -237,6 +251,17 @@ pub async fn update(
         return version_refused(&error, SAVE_ACCESS);
     }
     Ok(Redirect::to(format!("/patients/{ehr_id}/access")).with(NOTICE, "accessSaved"))
+}
+
+/// The `EHR_ACCESS` of the record `ehr_id` that `version` holds.
+async fn committed(
+    cdr: &Cdr,
+    credential: &Credential,
+    ehr_id: Uuid,
+    version: String,
+) -> Result<InState<EhrAccess>, CdrError> {
+    let uid: VersionUid = version.parse().map_err(|_no_version_id| CdrError::Shape)?;
+    InState::held(cdr.ehr_access_version(credential, ehr_id, &uid).await?)
 }
 
 /// `access` with its directives replaced by `rows`: a kept row carries its
@@ -358,8 +383,12 @@ fn added(
     if matches!(kind, "restriction" | "opt_out") && effect != "deny" {
         invalid!(directives => "effect");
     }
-    let time_validity = if row.from.is_some() || row.until.is_some() {
-        Some(period(row.from, row.until, zone)?)
+    // A period the form does not state is none it left open.
+    let (Sometimes::Present(from), Sometimes::Present(until)) = (row.from, row.until) else {
+        invalid!(directives => "period");
+    };
+    let time_validity = if from.is_some() || until.is_some() {
+        Some(period(from, until, zone)?)
     } else {
         None
     };

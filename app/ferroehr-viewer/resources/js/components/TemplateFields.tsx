@@ -23,7 +23,17 @@ import {
 import { type ReactNode, useState } from 'react';
 
 import { useViewerMessages } from '@/lang';
-import { controlType, isEmpty, isMultiline, quantity, takenBy, type Values } from '@/lib/form';
+import { decimalMark } from '@/lib/contribution';
+import {
+    controlType,
+    isEmpty,
+    isMultiline,
+    quantity,
+    takenBy,
+    takenDecimals,
+    typedDecimals,
+    type Values,
+} from '@/lib/form';
 import { counted, fill } from '@/lib/format';
 import { magnitudeWriter } from '@/lib/magnitude';
 import type { Bounds, FormField, FormInput, TemplateForm } from '@/types/view';
@@ -42,6 +52,17 @@ function useBoundsLine(bounds: Bounds | undefined): string | undefined {
     if (bounds.min !== null) return fill(t.atLeast, { min: number(bounds.min) });
     if (bounds.max !== null) return fill(t.atMost, { max: number(bounds.max) });
     return undefined;
+}
+
+/** What the template asks of the decimals, once a number is typed with fewer. */
+function DecimalsLine({ field, values }: Readonly<{ field: FormField; values: Values }>) {
+    const t = useViewerMessages().composeForm;
+    const locale = useLocale();
+    const { number } = useFormat();
+    const least = takenDecimals(field, values)?.min ?? 0;
+    const typed = typedDecimals(field, values, decimalMark(locale));
+    if (typed === null || typed >= least) return null;
+    return <FieldDescription role="status">{counted(locale, least, t.fewerDecimals, number(least))}</FieldDescription>;
 }
 
 /** A select over `choices`, with "none" first so a value can be taken back. */
@@ -179,10 +200,12 @@ function StatusSelect({
 function GoesLine({
     field,
     values,
+    draft,
     replaced,
 }: Readonly<{
     field: FormField;
     values: Values;
+    draft: boolean;
     /** Whether the element has a value of another kind now. */
     replaced: boolean;
 }>) {
@@ -190,7 +213,9 @@ function GoesLine({
     const named = (attributes: string[]) => attributes.map((name) => t.attributes[name] ?? name).join(', ');
     const clearing = field.clearing;
     const emptied = isEmpty(field, values) && !replaced;
-    if (field.mandatory && emptied) return <FieldDescription role="status">{t.mandatory}</FieldDescription>;
+    // A draft may lack what the template asks, and never an attribute of its object.
+    if (field.mandatory && emptied && !(draft && clearing))
+        return <FieldDescription role="status">{t.mandatory}</FieldDescription>;
     if (clearing && emptied)
         return (
             <FieldDescription role="status">
@@ -198,7 +223,7 @@ function GoesLine({
                     fill(t.cleared, { entry: clearing.stays }),
                     ...(clearing.parts.length > 0 ? [fill(t.clearedParts, { parts: named(clearing.parts) })] : []),
                     ...clearing.clusters.map((cluster) =>
-                        fill(field.required ? t.clearedRequired : t.clearedCluster, { cluster }),
+                        fill(field.required && !draft ? t.clearedRequired : t.clearedCluster, { cluster }),
                     ),
                 ].join(' ')}
             </FieldDescription>
@@ -229,6 +254,7 @@ function TemplateField({
     beside,
     values,
     errors,
+    draft,
     onChange,
 }: Readonly<{
     id: string;
@@ -237,6 +263,7 @@ function TemplateField({
     beside: FormField[];
     values: Values;
     errors: Partial<Record<string, string>>;
+    draft: boolean;
     onChange: (key: string, value: string) => void;
 }>) {
     const t = useViewerMessages().composeForm;
@@ -244,8 +271,13 @@ function TemplateField({
     const unitValue = pair ? (values[pair.unit.key] ?? '') : '';
     const chosenUnit = pair?.unit.choices.find((choice) => choice.value === unitValue);
     const boundsLine = useBoundsLine(pair ? (chosenUnit?.bounds ?? pair.magnitude.bounds) : field.inputs[0]?.bounds);
+    const locale = useLocale();
+    const { number } = useFormat();
+    const most = takenDecimals(field, values)?.max ?? 0;
     const errorOf = (input: FormInput) => {
         const code = errors[`values.${input.key}`];
+        if (code === 'precision')
+            return most === 0 ? t.wholeNumber : counted(locale, most, t.moreDecimals, number(most));
         return code ? (t.valueErrors[code] ?? code) : undefined;
     };
     // One run of text inside the label, whose parts would else wrap as blocks beside each other.
@@ -307,7 +339,8 @@ function TemplateField({
                     )}
                 </div>
                 {boundsLine ? <FieldDescription>{boundsLine}</FieldDescription> : null}
-                <GoesLine field={field} values={values} replaced={replaced} />
+                <DecimalsLine field={field} values={values} />
+                <GoesLine field={field} values={values} draft={draft} replaced={replaced} />
                 {error ? <FieldError>{error}</FieldError> : null}
             </Field>
         );
@@ -342,7 +375,10 @@ function TemplateField({
                         />
                         {index === 0 && boundsLine ? <FieldDescription>{boundsLine}</FieldDescription> : null}
                         {index === field.inputs.length - 1 ? (
-                            <GoesLine field={field} values={values} replaced={replaced} />
+                            <>
+                                <DecimalsLine field={field} values={values} />
+                                <GoesLine field={field} values={values} draft={draft} replaced={replaced} />
+                            </>
                         ) : null}
                         {error ? <FieldError>{error}</FieldError> : null}
                     </Field>
@@ -357,11 +393,14 @@ export function TemplateFields({
     form,
     values,
     errors,
+    draft = false,
     onChange,
 }: Readonly<{
     form: TemplateForm;
     values: Values;
     errors: Partial<Record<string, string>>;
+    /** Whether they are saved as a draft, which may lack what the template asks. */
+    draft?: boolean;
     onChange: (key: string, value: string) => void;
 }>) {
     const t = useViewerMessages().composeForm;
@@ -372,11 +411,13 @@ export function TemplateFields({
             {form.groups.map((group, groupIndex) => (
                 <Card key={`${group.name}-${groupIndex}`}>
                     <CardHeader className="flex flex-row flex-wrap items-baseline gap-2">
-                        <CardTitle level={3} className="mr-auto">
+                        <CardTitle level={3} className="mr-auto min-w-0 wrap-anywhere">
                             {group.name}
                         </CardTitle>
                         {group.archetype ? (
-                            <span className="text-muted-foreground font-mono text-xs">{group.archetype}</span>
+                            <span className="text-muted-foreground min-w-0 font-mono text-xs wrap-anywhere">
+                                {group.archetype}
+                            </span>
                         ) : null}
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
@@ -389,6 +430,7 @@ export function TemplateFields({
                                     beside={group.fields}
                                     values={values}
                                     errors={errors}
+                                    draft={draft}
                                     onChange={onChange}
                                 />
                             ))}

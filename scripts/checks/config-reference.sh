@@ -14,6 +14,9 @@
 # default) or on a class entry that names no key (#5455). No specification
 # governs the reference: our own design.
 #
+# A refusal prints the difference, committed lines as `-` and generated ones as
+# `+`, so the log alone says what to change.
+#
 # Usage: scripts/checks/config-reference.sh
 set -euo pipefail
 
@@ -22,5 +25,11 @@ set -euo pipefail
 
 [[ "$#" -eq 0 ]] || guard_usage ""
 cd "$(dirname "$0")/../.."
-cargo run -q --locked -p config-reference -- --check
+reference="app/ferroehr/assets/ferroehr.default.toml"
+if ! cargo run -q --locked -p config-reference -- --check; then
+  # diff answers 1 for the difference it prints; the refusal stands either way.
+  cargo run -q --locked -p config-reference -- --print \
+    | diff -u --label "$reference (committed)" --label "$reference (generated)" "$reference" - >&2 || true
+  exit 1
+fi
 echo "config-reference: the reference matches the configuration types"

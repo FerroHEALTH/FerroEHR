@@ -36,6 +36,8 @@ mod archive;
 #[cfg(test)]
 mod audit;
 #[cfg(test)]
+mod audit_delivery;
+#[cfg(test)]
 mod audit_record;
 #[cfg(test)]
 mod build;
@@ -45,6 +47,8 @@ mod care;
 mod care_add;
 #[cfg(test)]
 mod care_one;
+#[cfg(test)]
+mod client_address;
 #[cfg(test)]
 mod cohort;
 #[cfg(test)]
@@ -61,6 +65,7 @@ mod contributions;
 mod dashboard;
 #[cfg(test)]
 mod directory;
+#[cfg(test)]
 mod edited;
 #[cfg(test)]
 mod ehrs;
@@ -77,9 +82,17 @@ mod justified;
 #[cfg(test)]
 mod launch;
 #[cfg(test)]
+mod lines;
+#[cfg(test)]
+mod log;
+#[cfg(test)]
 mod lost_answer;
 #[cfg(test)]
+mod lost_answer_pages;
+#[cfg(test)]
 mod marks;
+#[cfg(test)]
+mod membership;
 #[cfg(test)]
 mod parties;
 #[cfg(test)]
@@ -87,7 +100,11 @@ mod party;
 #[cfg(test)]
 mod party_form;
 #[cfg(test)]
+mod party_relationship;
+#[cfg(test)]
 mod patients;
+#[cfg(test)]
+mod policy_registers;
 #[cfg(test)]
 mod preferences;
 #[cfg(test)]
@@ -97,15 +114,21 @@ mod provider;
 #[cfg(test)]
 mod purpose;
 #[cfg(test)]
+mod reach;
+#[cfg(test)]
 mod record;
 #[cfg(test)]
 mod refused_record;
+#[cfg(test)]
+mod relationship_state;
 #[cfg(test)]
 mod repository;
 #[cfg(test)]
 mod retention;
 #[cfg(test)]
 mod sandbox;
+#[cfg(test)]
+mod served;
 #[cfg(test)]
 mod server;
 #[cfg(test)]
