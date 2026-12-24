@@ -149,7 +149,7 @@ fn lowered(aql: &str) -> ferroehr::aql::sql::PreparedQuery {
     clippy::disallowed_methods,
     reason = "a test reads the database on a raw pool connection, outside any request"
 )]
-async fn explain(pool: &PgPool, aql: &str, sequential: bool) -> Value {
+pub(crate) async fn explain(pool: &PgPool, aql: &str, sequential: bool) -> Value {
     let prepared = lowered(aql);
     let mut tx = pool.begin().await.expect("begin the explain transaction");
     if !sequential {
@@ -332,9 +332,14 @@ async fn a_read_at_an_instant_reads_a_shared_tree_once() {
 /// Versions of the grown store, each the one version of its object.
 const GROWN: u32 = 200_000;
 
-/// Copies the rows of `table` that `of` selects [`GROWN`] times, with the
-/// values `with` in place of those columns, `i` counting the copies.
-async fn grow(pool: &PgPool, table: &str, of: &str, with: &[(&str, &str)]) {
+/// Copies the rows of `table` that `of` selects `copies` times, with the values
+/// `with` in place of those columns, `i` counting the copies.
+pub(crate) async fn grow(
+    pool: &PgPool,
+    (table, copies): (&str, u32),
+    of: &str,
+    with: &[(&str, &str)],
+) {
     let columns: Vec<String> = sqlx::query_scalar(
         "SELECT attname::text FROM pg_attribute \
          WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = '' \
@@ -353,7 +358,7 @@ async fn grow(pool: &PgPool, table: &str, of: &str, with: &[(&str, &str)]) {
         })
         .collect();
     let sql = format!(
-        "INSERT INTO {table} ({}) SELECT {} FROM {table} b CROSS JOIN generate_series(1, {GROWN}) i \
+        "INSERT INTO {table} ({}) SELECT {} FROM {table} b CROSS JOIN generate_series(1, {copies}) i \
          WHERE {of} ORDER BY i",
         columns.join(", "),
         values.join(", ")
@@ -402,14 +407,14 @@ async fn grown_store(pool: &PgPool) {
     let audited = format!("b.id = (SELECT commit_audit_id FROM version b WHERE {object})");
     grow(
         pool,
-        "commit_audit_facts",
+        ("commit_audit_facts", GROWN),
         &audited,
         &[("id", audit), ("time_committed", &at)],
     )
     .await;
     grow(
         pool,
-        "version",
+        ("version", GROWN),
         &object,
         &[
             ("vo_id", vo),
@@ -420,14 +425,14 @@ async fn grown_store(pool: &PgPool) {
     .await;
     grow(
         pool,
-        "vo_head",
+        ("vo_head", GROWN),
         &object,
         &[("vo_id", vo), ("committed_at", &at)],
     )
     .await;
     grow(
         pool,
-        "node",
+        ("node", GROWN),
         &format!("{object} AND b.num = 0"),
         &[("vo_id", vo)],
     )
