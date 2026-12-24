@@ -31,6 +31,23 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::meta::{CurrentMeta, current_meta_row};
 
+/// The `SELECT` of `EHR_STATUS` root node fragments of the EHR `$1`, ended by
+/// `$tail`.
+macro_rules! status_roots {
+    ($tail:literal) => {
+        concat!(
+            "SELECT ext.node_fragment(n.data, n.rm_type, n.archetype, n.name, n.name_code, \
+             n.name_terminology, n.value_type, n.value_num, n.value_text, n.value_code, \
+             n.value_terminology, n.rm_version, n.language, n.encoding, n.origin_compact, \
+             n.time_compact, n.party_self, n.uid_derived, \
+             ext.version_uid(v.vo_id, v.creating_system_id, v.trunk_version, v.branch_number, \
+             v.branch_version), v.template_id) FROM version v \
+             JOIN node n ON n.vo_id = v.vo_id AND n.sys_version = v.content_key AND n.num = 0 ",
+            $tail
+        )
+    };
+}
+
 /// The current `EHR_STATUS` root node fragment of an EHR, or `None`, read on
 /// the caller's connection so a transaction sees what it has just written.
 ///
@@ -46,19 +63,30 @@ pub async fn current_status_root(
     tx: &mut PgConnection,
     ehr_id: EhrId,
 ) -> Result<Option<Value>, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT ext.node_fragment(n.data, n.rm_type, n.archetype, n.name, n.name_code, \
-         n.name_terminology, n.value_type, n.value_num, n.value_text, n.value_code, \
-         n.value_terminology, n.rm_version, n.language, n.encoding, n.origin_compact, \
-         n.time_compact, n.party_self, n.uid_derived, \
-         ext.version_uid(v.vo_id, v.creating_system_id, v.trunk_version, v.branch_number, \
-         v.branch_version), v.template_id) FROM version v \
-         JOIN node n ON n.vo_id = v.vo_id AND n.sys_version = v.content_key AND n.num = 0 \
-         JOIN vo_head h ON h.vo_id = v.vo_id AND h.trunk_head_sys_version = v.sys_version \
-         WHERE v.ehr_id = $1 AND v.kind = 'EHR_STATUS'",
-    )
+    Ok(sqlx::query_scalar(status_roots!(
+        "JOIN vo_head h ON h.vo_id = v.vo_id AND h.trunk_head_sys_version = v.sys_version \
+         WHERE v.ehr_id = $1 AND v.kind = 'EHR_STATUS'"
+    ))
     .bind(ehr_id)
     .fetch_optional(&mut *tx)
+    .await?)
+}
+
+/// The `EHR_STATUS` root node fragments of the trunk of an EHR, the newest
+/// first, on the caller's connection.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn status_roots(
+    tx: &mut PgConnection,
+    ehr_id: EhrId,
+) -> Result<Vec<Value>, StorageError> {
+    Ok(sqlx::query_scalar(status_roots!(
+        "WHERE v.ehr_id = $1 AND v.kind = 'EHR_STATUS' AND v.branch_number = 0 \
+         ORDER BY v.trunk_version DESC"
+    ))
+    .bind(ehr_id)
+    .fetch_all(&mut *tx)
     .await?)
 }
 
@@ -130,23 +158,36 @@ pub async fn ehrs_by_subject_ids(
     .await?)
 }
 
-/// Since when the EHR is archived, whole or in part.
-///
-/// `None` for one that is not, or that does not exist. No openEHR spec governs
-/// storage tiering: our own design.
+/// What the row of an EHR says of the EHR itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EhrState {
+    /// The `EHR_STATUS.is_queryable` in force. The current status leaves it
+    /// out when it is a draft that does not state it.
+    pub is_queryable: bool,
+    /// The `EHR_STATUS.is_modifiable` in force, as [`Self::is_queryable`].
+    pub is_modifiable: bool,
+    /// Since when the EHR is archived, whole or in part. No openEHR spec
+    /// governs storage tiering: our own design.
+    pub archived_at: Option<jiff::Timestamp>,
+}
+
+/// The state of the EHR `ehr_id`; `None` for one that does not exist.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
-pub async fn archived_at(
-    pool: &PgPool,
-    ehr_id: EhrId,
-) -> Result<Option<jiff::Timestamp>, StorageError> {
-    let since: Option<Option<jiff_sqlx::Timestamp>> =
-        sqlx::query_scalar("SELECT archived_at FROM ehr WHERE id = $1")
+pub async fn ehr_state(pool: &PgPool, ehr_id: EhrId) -> Result<Option<EhrState>, StorageError> {
+    let row: Option<(bool, bool, Option<jiff_sqlx::Timestamp>)> =
+        sqlx::query_as("SELECT is_queryable, is_modifiable, archived_at FROM ehr WHERE id = $1")
             .bind(ehr_id)
             .fetch_optional(&mut *acquire(pool).await?)
             .await?;
-    Ok(since.flatten().map(jiff_sqlx::Timestamp::to_jiff))
+    Ok(
+        row.map(|(is_queryable, is_modifiable, archived_at)| EhrState {
+            is_queryable,
+            is_modifiable,
+            archived_at: archived_at.map(jiff_sqlx::Timestamp::to_jiff),
+        }),
+    )
 }
 
 /// The promoted subject `(subject_id, subject_namespace)` of an EHR.
@@ -588,10 +629,10 @@ pub struct PromotedColumns<'a> {
     pub subject_id: Option<&'a str>,
     /// The subject's `external_ref.namespace`.
     pub subject_namespace: Option<&'a str>,
-    /// `EHR_STATUS.is_queryable`.
-    pub is_queryable: bool,
-    /// `EHR_STATUS.is_modifiable`.
-    pub is_modifiable: bool,
+    /// `EHR_STATUS.is_queryable`; `None` leaves the EHR's as it stands.
+    pub is_queryable: Option<bool>,
+    /// `EHR_STATUS.is_modifiable`; `None` leaves the EHR's as it stands.
+    pub is_modifiable: Option<bool>,
     /// The SHA-256 digest of the subject reference the care projection is
     /// matched by (`clinical/0009_baseline_access.sql`); `None` without a subject.
     pub subject_digest: Option<&'a [u8]>,
@@ -612,7 +653,8 @@ pub async fn update_promoted_columns(
     // every replica's copy of the EHR's access facts, whose care relationships are its subject's.
     sqlx::query(
         "WITH changed AS (UPDATE ehr SET subject_id = $2, subject_namespace = $3, \
-         is_queryable = $4, is_modifiable = $5, subject_digest = $7 WHERE id = $1 \
+         is_queryable = COALESCE($4, is_queryable), \
+         is_modifiable = COALESCE($5, is_modifiable), subject_digest = $7 WHERE id = $1 \
          RETURNING (OLD.subject_namespace, OLD.subject_id) \
                    IS DISTINCT FROM (NEW.subject_namespace, NEW.subject_id) AS moved) \
          SELECT pg_notify($6, $1::text) FROM changed WHERE moved",

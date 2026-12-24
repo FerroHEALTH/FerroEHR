@@ -479,15 +479,25 @@ fn an_untagged_attestation_text_is_refused() {
     decode(&with_attestation(&attestation(tagged.clone(), tagged))).expect("tagged texts decode");
 }
 
+/// [`classify`] of the change type `code`.
+fn classified(
+    code: &str,
+    has_preceding: bool,
+    has_data: bool,
+) -> Result<(Action, String), ServiceError> {
+    let stated = crate::versioning::audit::openehr_coded_text(code, String::from("a rubric"));
+    classify(&stated, has_preceding, has_data)
+}
+
 fn classify_err(token: &str, has_preceding: bool, has_data: bool) -> Violation {
-    match classify(token, has_preceding, has_data) {
+    match classified(token, has_preceding, has_data) {
         Err(ServiceError::Unprocessable { violation: v, .. }) => v,
         other => panic!("expected Unprocessable, got {other:?}"),
     }
 }
 
 fn classify_bad_request(token: &str, has_preceding: bool, has_data: bool) -> String {
-    match classify(token, has_preceding, has_data) {
+    match classified(token, has_preceding, has_data) {
         Err(ServiceError::BadRequest(e)) => e.message,
         other => panic!("expected BadRequest, got {other:?}"),
     }
@@ -496,16 +506,17 @@ fn classify_bad_request(token: &str, has_preceding: bool, has_data: bool) -> Str
 #[test]
 fn classify_preserves_the_full_change_type_set() {
     for code in ["250", "251", "252", "253", "816", "817"] {
-        let (action, kept) = classify(code, true, true).expect(code);
+        let (action, kept) = classified(code, true, true).expect(code);
         assert_eq!(action, Action::Modify);
         assert_eq!(kept, code);
     }
-    let (action, kept) = classify("amendment", true, true).unwrap();
-    assert_eq!((action, kept.as_str()), (Action::Modify, "250"));
-    let (action, kept) = classify("creation", false, true).unwrap();
+    let (action, kept) = classified("249", false, true).unwrap();
     assert_eq!((action, kept.as_str()), (Action::Create, "249"));
-    let (action, kept) = classify("523", true, false).unwrap();
+    let (action, kept) = classified("523", true, false).unwrap();
     assert_eq!((action, kept.as_str()), (Action::Delete, "523"));
+    // The rubric names no code (`AUDIT_DETAILS.Change_type_valid`).
+    let refused = classify_err("amendment", true, true);
+    assert_eq!(refused.invariant(), Some("AUDIT_DETAILS.Change_type_valid"));
 }
 
 #[test]
@@ -539,9 +550,9 @@ fn classify_rejects_spec_invalid_combinations() {
 
 #[test]
 fn classify_attestation_of_existing_version() {
-    let (action, kept) = classify("666", true, false).unwrap();
+    let (action, kept) = classified("666", true, false).unwrap();
     assert_eq!((action, kept.as_str()), (Action::Attest, "666"));
-    let (action, kept) = classify("attestation", true, false).unwrap();
+    let (action, kept) = classified("attestation", true, false).unwrap();
     assert_eq!((action, kept.as_str()), (Action::Attest, "666"));
     assert!(classify_bad_request("666", false, false).contains("preceding_version_uid"));
     let attest_with_data = classify_err("666", true, true);
@@ -552,21 +563,13 @@ fn classify_attestation_of_existing_version() {
     );
 }
 
-/// A delete member states the `523|deleted|` its change type commits, in
-/// any accepted spelling; every other state of the group contradicts the
-/// deletion procedure and is the 400, and a token outside the group keeps
-/// the shared out-of-group 422.
+/// A delete member states the `523|deleted|` its change type commits; every
+/// other state of the group contradicts the deletion procedure and is the
+/// 400, and a rubric or a token outside the group is the 422 of every
+/// member's state.
 #[test]
-fn a_delete_member_states_the_deleted_lifecycle_or_nothing() {
-    // The accepting twins: the code, its rubric, and the absent state the
-    // required-lifecycle check owns instead.
-    for accepted in ["523", "deleted", "Deleted"] {
-        assert!(
-            reject_contradictory_delete_lifecycle(Some(accepted)).is_ok(),
-            "{accepted} is the deleted state"
-        );
-    }
-    assert!(reject_contradictory_delete_lifecycle(None).is_ok());
+fn a_delete_member_states_the_deleted_lifecycle() {
+    assert!(reject_contradictory_delete_lifecycle(state::DELETED).is_ok());
 
     // Every other member of the group contradicts the change type.
     for contradicting in [
@@ -574,9 +577,8 @@ fn a_delete_member_states_the_deleted_lifecycle_or_nothing() {
         state::INCOMPLETE,
         state::INACTIVE,
         state::ABANDONED,
-        "complete",
     ] {
-        match reject_contradictory_delete_lifecycle(Some(contradicting)) {
+        match reject_contradictory_delete_lifecycle(contradicting) {
             Err(ServiceError::BadRequest(e)) => {
                 assert!(e.message.contains("Logical Deletion"), "{e:?}");
                 assert!(e.message.contains("contradicts change_type"), "{e:?}");
@@ -585,17 +587,18 @@ fn a_delete_member_states_the_deleted_lifecycle_or_nothing() {
         }
     }
 
-    // An out-of-group token is the same 422 every other member's state
-    // gets (ORIGINAL_VERSION.Lifecycle_state_valid).
-    match reject_contradictory_delete_lifecycle(Some("999")) {
-        Err(ServiceError::Unprocessable { violation: v, .. }) => {
-            assert_eq!(v.path(), Some("lifecycle_state"));
-            assert_eq!(
-                v.invariant(),
-                Some("ORIGINAL_VERSION.Lifecycle_state_valid")
-            );
+    // ORIGINAL_VERSION.Lifecycle_state_valid, before the deletion is judged.
+    for token in ["deleted", "Deleted", "complete", "999"] {
+        match LIFECYCLE_STATE.member(token) {
+            Err(ServiceError::Unprocessable { violation: v, .. }) => {
+                assert_eq!(v.path(), Some("lifecycle_state"));
+                assert_eq!(
+                    v.invariant(),
+                    Some("ORIGINAL_VERSION.Lifecycle_state_valid")
+                );
+            }
+            other => panic!("the state {token:?} must be 422, got {other:?}"),
         }
-        other => panic!("an out-of-group delete state must be 422, got {other:?}"),
     }
 }
 

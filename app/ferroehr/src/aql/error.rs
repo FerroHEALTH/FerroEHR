@@ -130,12 +130,6 @@ pub enum AqlFeatureError {
     )]
     RegexNodePredicate,
 
-    /// An `OR` combination inside a node predicate. QUERY §Predicates/Node
-    /// predicate (the common forms are a code with an optional `AND name`
-    /// criterion; a disjunctive node predicate is out of the accepted subset).
-    #[error("OR node predicates are not supported (QUERY §Predicates/Node predicate)")]
-    OrNodePredicate,
-
     /// A FROM source that is not an EHR, a VERSION or an RM class the node
     /// store addresses (e.g. a data value class). QUERY §FROM.
     #[error("FROM source class `{0}` is not in scope (no stored structure; QUERY §FROM)")]

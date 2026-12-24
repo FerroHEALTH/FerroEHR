@@ -18,6 +18,7 @@
 use crate::error::{ServiceError, Violation};
 use crate::ids::VoId;
 use crate::versioning::Kind;
+use crate::versioning::coded::LIFECYCLE_STATE;
 use openehr_term::bundle::openehr;
 
 /// The `version_lifecycle_state` openEHR terminology group id.
@@ -40,11 +41,14 @@ pub(crate) mod state {
     pub(crate) const ABANDONED: &str = "801";
 }
 
-/// Resolve an inbound `lifecycle_state` token — a numeric group code (`"553"`)
-/// or a rubric (`"incomplete"`) — to its canonical numeric
-/// `version_lifecycle_state` code. `None` when the token is not a member of the
-/// group (`ORIGINAL_VERSION.Lifecycle_state_valid`; master06 §Version
-/// Lifecycle: the five values `532/553/523/800/801`).
+/// The `version_lifecycle_state` code an imported version's `lifecycle_state` token
+/// names: the code itself (`"553"`), or the one of a rubric (`"incomplete"`) an
+/// older system wrote in its place.
+///
+/// An import keeps the original as it was written, so its token is read and never
+/// replaced; a caller of this server states a code ([`LIFECYCLE_STATE`]). `None`
+/// when the token names no member of the group
+/// (`ORIGINAL_VERSION.Lifecycle_state_valid`).
 pub(crate) fn lifecycle_state_code(token: &str) -> Option<String> {
     let t = openehr();
     if t.is_valid_code("version_lifecycle_state", token) {
@@ -67,23 +71,18 @@ pub(crate) fn lifecycle_rubric(code: &str) -> String {
         .to_owned()
 }
 
-/// Resolve a client-supplied `version_lifecycle_state` token into its canonical
-/// numeric code, defaulting to `532|complete|` when absent (master06 §Version
-/// Lifecycle). An out-of-group token is a `422`
-/// (`ORIGINAL_VERSION.Lifecycle_state_valid`), naming the terminology group.
-pub(crate) fn resolve_lifecycle(token: Option<String>) -> Result<String, ServiceError> {
-    match token {
-        Some(token) => lifecycle_state_code(&token).ok_or_else(|| {
-            ServiceError::content_invalid(
-                Violation::new(format!(
-                    "{token:?} is not a code in the openEHR version_lifecycle_state group"
-                ))
-                .with_path("lifecycle_state")
-                .with_invariant("ORIGINAL_VERSION.Lifecycle_state_valid"),
-            )
-        }),
-        None => Ok(state::COMPLETE.to_owned()),
-    }
+/// The `version_lifecycle_state` code of a commit: the `stated` one, or
+/// `532|complete|` when none is (master06 §Version Lifecycle).
+///
+/// # Errors
+/// [`ServiceError::Unprocessable`] when `stated` is no code of the group
+/// (`ORIGINAL_VERSION.Lifecycle_state_valid`).
+pub(crate) fn resolve_lifecycle(stated: Option<String>) -> Result<String, ServiceError> {
+    let Some(code) = stated else {
+        return Ok(state::COMPLETE.to_owned());
+    };
+    LIFECYCLE_STATE.member(&code)?;
+    Ok(code)
 }
 
 /// Refuses `523|deleted|` on a commit that carries `data`.
@@ -246,9 +245,11 @@ mod tests {
     fn resolve_defaults_to_complete() {
         assert_eq!(resolve_lifecycle(None).unwrap(), state::COMPLETE);
         assert_eq!(
-            resolve_lifecycle(Some("incomplete".into())).unwrap(),
+            resolve_lifecycle(Some("553".into())).unwrap(),
             state::INCOMPLETE
         );
+        // The attribute carries the code, so its rubric names none.
+        assert!(resolve_lifecycle(Some("incomplete".into())).is_err());
         // The refusal is asserted as DATA: the path and the named invariant,
         // not a substring of the rendered sentence.
         match resolve_lifecycle(Some("nonsense".into())) {

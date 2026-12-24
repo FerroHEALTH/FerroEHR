@@ -94,6 +94,7 @@ mod caller_kinds_http;
 mod care_writer_review_http;
 mod cohort_http;
 mod commit_contention_http;
+mod committal_headers_http;
 mod composition_not_modified;
 mod composition_validation_http;
 mod compressed_request_http;

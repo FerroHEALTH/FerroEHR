@@ -13,7 +13,7 @@
 //! `crate::service::ehr::tags::accepted_tags`, so this family and the EHR
 //! family cannot drift apart.
 
-use openehr_base::prelude::{ObjectId, ObjectRef, ObjectRefData, ObjectVersionId};
+use openehr_base::prelude::ObjectVersionId;
 use openehr_its::rest::generated::common::UpdateItemTag;
 use openehr_rm::prelude::ItemTag;
 
@@ -22,9 +22,10 @@ use crate::error::refusal::Missing;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
 use crate::service::demographic::types::PartyKind;
-use crate::service::ehr::tags::{accepted_tags, tag_target_tail, tagged_version};
+use crate::service::ehr::tags::{
+    accepted_tags, ensure_state, party_owner_ref, tag_target_tail, tagged_version,
+};
 use crate::storage::tag_repo;
-use crate::versioning::object_version_id::{VersionIdError, hier_object_id};
 
 impl FerroEhrService {
     /// All demographic `ITEM_TAG`s (ehr-less), optionally filtered by
@@ -201,7 +202,7 @@ impl FerroEhrService {
 /// anchor has no analogue here.
 ///
 /// # Errors
-/// [`VersionIdError`] when the configured `system_id` or the stored tag target
+/// [`ServiceError`] when the configured `system_id` or the stored tag target
 /// is not a well-formed BASE identifier.
 fn party_item_tag(system_id: &str, row: &tag_repo::TagRow) -> Result<ItemTag, ServiceError> {
     // A stored row that does not construct is storage corruption, not a client
@@ -214,21 +215,4 @@ fn party_item_tag(system_id: &str, row: &tag_repo::TagRow) -> Result<ItemTag, Se
         party_owner_ref(system_id)?,
     )
     .map_err(|e| ServiceError::internal("stored ITEM_TAG row", e))
-}
-
-/// The `ITEM_TAG.owner_id` of a demographic (ehr-less) tag — the `OBJECT_REF`
-/// `{namespace: local, type: SYSTEM}` of every released
-/// `schemas/demographic/ItemTagOf<T>.yaml` example, whose `id` carries the
-/// server's configured system identifier. One function so
-/// the shape a tag is VALIDATED under is the shape it is SERVED under.
-///
-/// # Errors
-/// [`VersionIdError`] when the configured `system_id` is not a well-formed
-/// BASE identifier.
-fn party_owner_ref(system_id: &str) -> Result<ObjectRef, VersionIdError> {
-    Ok(ObjectRef::ObjectRef(ObjectRefData {
-        namespace: "local".to_owned(),
-        r#type: "SYSTEM".to_owned(),
-        id: ObjectId::HierObjectId(hier_object_id(system_id)?),
-    }))
 }

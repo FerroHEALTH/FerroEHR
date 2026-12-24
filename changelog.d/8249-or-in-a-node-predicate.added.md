@@ -1,0 +1,1 @@
+- AQL answers `OR` in a node predicate, in a class expression of `FROM` (an `EHR` one included) and on a path step, alone and beside `AND`, which binds tighter: `ELEMENT el[at0004 OR at0005 AND value/magnitude > 5]`. It was refused.

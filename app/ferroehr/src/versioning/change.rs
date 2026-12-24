@@ -339,6 +339,8 @@ pub(super) struct Preceding {
     pub(super) tree: TreeId,
     pub(super) creating_system_id: String,
     pub(super) committed_at: jiff::Timestamp,
+    /// The tip's lifecycle state.
+    pub(super) lifecycle_state: String,
     /// The tip's `content_digest`; `None` when it carries no content.
     pub(super) content_digest: Option<Vec<u8>>,
     /// The tip's `content_key`: the version whose node rows hold its content.
@@ -501,6 +503,7 @@ async fn next_version(
             tree: tip.tree,
             creating_system_id: tip.creating_system_id,
             committed_at: tip.committed_at,
+            lifecycle_state: tip.lifecycle_state.clone(),
             content_digest: tip.content_digest,
             content_key: tip.content_key,
         }),
@@ -934,15 +937,24 @@ fn folded_shape<'a>(
 }
 
 /// The opt-in answer to an identical re-send (#4415): the existing version
-/// `r` shares its content with, and no commit, when `r` is a modify whose
-/// content equalled the preceding tip's; `None` otherwise. The tip is the
-/// one version the `If-Match` names, so an earlier version's content is
-/// never matched. ITS-REST does not govern skipping an identical commit: our
-/// own design, after what Cadasto answers.
+/// `r` shares its content with, and no commit; `None` for any other write.
+///
+/// A re-send is a modify with the content and lifecycle state of the tip the
+/// `If-Match` names, and with no signature or attestation.
+///
+/// RM common master06 §Version Lifecycle: "any transition requires the commit of a
+/// _new version_, even if the content is otherwise unchanged". No text governs
+/// skipping an identical commit: our own design.
 fn skipped_resend(r: &ResolvedWrite, audit: &AuditInput) -> Option<Committed> {
     let (Some(preceding), Some(_)) = (&r.preceding, r.shared_from) else {
         return None;
     };
+    if r.lifecycle != preceding.lifecycle_state
+        || r.client_signature.is_some()
+        || !r.attestations.is_empty()
+    {
+        return None;
+    }
     Some(Committed {
         vo_id: r.vo_id,
         sys_version: preceding.sys_version,

@@ -33,11 +33,6 @@ fn merged_change_type_honours_legal_client_codes() {
         merged_change_type("253", change_type::MODIFICATION).unwrap(),
         change_type::UNKNOWN
     );
-    // Rubric tokens resolve to their numeric group code.
-    assert_eq!(
-        merged_change_type("amendment", change_type::MODIFICATION).unwrap(),
-        "250"
-    );
     // Creates carry 249 only; deletes carry 523 only.
     assert_eq!(
         merged_change_type(change_type::CREATION, change_type::CREATION).unwrap(),
@@ -98,7 +93,7 @@ fn merged_change_type_rejects_the_contribution_only_codes() {
 
 #[test]
 fn merged_change_type_rejects_out_of_group_as_unprocessable() {
-    for token in ["999", "banana", "creation-x"] {
+    for token in ["999", "banana", "creation-x", "amendment"] {
         match merged_change_type(token, change_type::MODIFICATION) {
             // The refusal is asserted as DATA: the attribute path and the
             // named RM invariant, not a fragment of the sentence.

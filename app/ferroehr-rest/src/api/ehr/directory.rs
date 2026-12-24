@@ -115,27 +115,16 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
     )?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
     let body = negotiate::decode::rm_value::<Folder>(h, &parts.body)?;
-    let uv = crate::overview::committal::write_request(
+    let mut uv = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
         body,
         Some(require_if_match(&p.if_match)?),
     )?;
-    // Tags are judged before the commit and written after it (see
-    // `crate::api::item_tags::pending`).
-    let pending_tags = item_tags::pending(h)?;
+    let tags = item_tags::pending(h)?;
+    uv.tags = tags.clone();
     match state.backend().update_directory(ehr_id, uv).await {
         Ok(meta) => {
-            let stored_tags = item_tags::persist(
-                &state,
-                item_tags::TagTarget::EhrContent {
-                    ehr_id,
-                    target_type: "FOLDER",
-                },
-                &meta.uid,
-                pending_tags,
-            )
-            .await?;
             let written =
                 if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
                     Some(written_directory(&state, ehr_id, &meta).await)
@@ -154,7 +143,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
                 &resp,
                 openehr_its::xml::LOCATABLE_ROOT,
             );
-            stored_tags.echo(&mut resp);
+            item_tags::echo_written(&mut resp, &tags);
             Ok(resp)
         }
         Err(e @ ServiceError::VersionConflict(_)) => {
@@ -207,24 +196,15 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
     )?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
     let body = negotiate::decode::rm_value::<Folder>(h, &parts.body)?;
-    let uv = crate::overview::committal::write_request(
+    let mut uv = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
         body,
         None,
     )?;
-    let pending_tags = item_tags::pending(h)?;
+    let tags = item_tags::pending(h)?;
+    uv.tags = tags.clone();
     let meta = state.backend().create_directory(ehr_id, uv).await?;
-    let stored_tags = item_tags::persist(
-        &state,
-        item_tags::TagTarget::EhrContent {
-            ehr_id,
-            target_type: "FOLDER",
-        },
-        &meta.uid,
-        pending_tags,
-    )
-    .await?;
     let written = if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
         Some(written_directory(&state, ehr_id, &meta).await)
     } else {
@@ -242,7 +222,7 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
         &resp,
         openehr_its::xml::LOCATABLE_ROOT,
     );
-    stored_tags.echo(&mut resp);
+    item_tags::echo_written(&mut resp, &tags);
     Ok(resp)
 }
 

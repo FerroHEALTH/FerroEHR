@@ -174,6 +174,36 @@ async fn the_cohort_condition_keeps_what_the_relationship_calls_self() {
     );
 }
 
+/// The same condition in one predicate, on a class and on a path step, where
+/// each side of the `OR` names the entry: the step the viewer's query builder
+/// writes for one of two entries (#8249).
+#[tokio::test]
+async fn one_predicate_keeps_what_the_relationship_calls_self() {
+    let (_db, svc, ehr) = setup().await;
+    seed(&svc, ehr).await;
+    let own = ["a self", "b self by reference", "e related self"];
+    let predicate = format!(
+        "{ENTRY} and subject_is_self = true or {ENTRY} \
+         and subject/relationship/defining_code/terminology_id/value = 'openehr' \
+         and subject/relationship/defining_code/code_string = '0'"
+    );
+    let in_from = format!(
+        "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[{predicate}]"
+    );
+    assert_eq!(names(&svc, ehr, &in_from).await, own);
+    let step = format!(
+        "SELECT c/name/value, c/content[{predicate}]/name/value \
+         FROM EHR e CONTAINS COMPOSITION c ORDER BY c/name/value"
+    );
+    let filled: Vec<Value> = rows(&svc, ehr, &step)
+        .await
+        .into_iter()
+        .filter(|row| !row[1].is_null())
+        .map(|row| row[0].clone())
+        .collect();
+    assert_eq!(filled, own);
+}
+
 /// A path that reaches no entry answers no value.
 #[tokio::test]
 async fn a_path_that_reaches_no_entry_answers_null() {

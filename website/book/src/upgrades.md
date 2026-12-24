@@ -69,6 +69,12 @@ How to move a running deployment to a new release, and how long a release is sup
   measured, so this page gives no figure. Restore a backup into a copy of the
   database, start the new release against the copy, time it, and choose a
   quiet moment by what you find.
+- **The same start compares every version with its audit.** The clinical
+  migration `0021` and the party migration `0025` read every version once and
+  change only the rows whose time differs, such as those of an import or a
+  hand-made archive. Reads and commits go on; a write to a row they change
+  waits. Their time grows with the number of versions too and has not been
+  measured: the copy tells you.
 - **Pin the image.** Deploy an immutable tag or, better, a `@sha256` digest,
   never `latest`; roll back by re-pinning the prior digest, since the schema's
   backward compatibility makes that safe.

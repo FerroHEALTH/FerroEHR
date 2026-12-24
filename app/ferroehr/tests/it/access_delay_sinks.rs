@@ -21,7 +21,7 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::fixtures::{composition, uv};
-use ferroehr::extensions::outbox::OutboxDomain;
+use ferroehr::extensions::outbox::{After, OutboxDomain};
 use ferroehr::policy_register::Register;
 use ferroehr::service::FerroEhrService;
 use ferroehr::system_log::config::{AuditConfig, FhirFeedConfig, StoreConfig, SyslogConfig};
@@ -219,9 +219,10 @@ async fn the_event_stream_carries_the_commit_of_a_held_composition() {
     let (_ehr, vo) = held(&svc).await;
 
     let events = svc
-        .outbox_events(OutboxDomain::Clinical, "ferrobridge", 100)
+        .outbox_events(OutboxDomain::Clinical, "ferrobridge", After::Cursor, 100)
         .await
-        .expect("read the feed");
+        .expect("read the feed")
+        .expect("no row is pruned");
     let carried = events.iter().any(|event| {
         event.envelope["versions"]
             .as_array()

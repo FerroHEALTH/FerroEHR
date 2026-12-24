@@ -34,11 +34,12 @@
 //!   signer.
 
 use openehr_base::prelude::ObjectVersionId;
-use openehr_its::rest::generated::common::{UpdateAttestation, UpdateAudit};
+use openehr_its::rest::generated::common::{UpdateAttestation, UpdateAudit, UpdateItemTag};
 use openehr_rm::prelude::{DvCodedText, DvText};
 use openehr_rm::v1_2::data_types::text::dv_text::DvTextData;
 
 use crate::versioning::audit::{change_type_rubric, openehr_coded_text};
+use crate::versioning::coded::{CHANGE_TYPE, LIFECYCLE_STATE};
 use crate::versioning::lifecycle;
 
 /// The `UPDATE_VERSION.lifecycle_state` value for a `version_lifecycle_state`
@@ -55,6 +56,20 @@ pub fn lifecycle_state_coded(code: &str) -> DvCodedText {
 #[must_use]
 pub fn change_type_coded(code: &str) -> DvCodedText {
     openehr_coded_text(code, change_type_rubric(code))
+}
+
+/// Why `text` cannot stand beside the `version_lifecycle_state` code `code`:
+/// openEHR gives it to another code of the group, so the two name two states
+/// (RM `data_types`, `DV_CODED_TEXT`).
+#[must_use]
+pub fn lifecycle_state_contradiction(code: &str, text: &str) -> Option<String> {
+    LIFECYCLE_STATE.contradiction(code, text)
+}
+
+/// [`lifecycle_state_contradiction`] for the `audit_change_type` code `code`.
+#[must_use]
+pub fn change_type_contradiction(code: &str, text: &str) -> Option<String> {
+    CHANGE_TYPE.contradiction(code, text)
 }
 
 /// The "the client stated no code" placeholder a **header-derived** envelope
@@ -86,6 +101,28 @@ pub fn plain_text(value: &str) -> DvText {
     })
 }
 
+/// The item tags a direct write brings in its `openehr-item-tag` and
+/// `openehr-version-item-tag` headers.
+///
+/// Each list replaces the collection of its own target (ITS-REST overview
+/// `Requests_and_responses.md` §"openehr-item-tag and openehr-version-item-tag"):
+/// an empty one clears it, and an absent one leaves it as it stands.
+#[derive(Debug, Clone, Default)]
+pub struct HeaderTags {
+    /// The tags of the `VERSIONED_OBJECT`.
+    pub object: Option<Vec<UpdateItemTag>>,
+    /// The tags of the VERSION the write commits.
+    pub version: Option<Vec<UpdateItemTag>>,
+}
+
+impl HeaderTags {
+    /// Whether the request carried neither header, so no collection is written.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.object.is_none() && self.version.is_none()
+    }
+}
+
 /// The caller's side of one direct write: the content and the commit metadata
 /// the service does not generate.
 ///
@@ -115,6 +152,9 @@ pub struct WriteRequest<T = ()> {
     /// `preceding_version_uid` of `UpdateVersion.yaml`), checked once against
     /// the tip the write locks.
     pub preceding: Option<ObjectVersionId>,
+    /// The item tags the request's headers bring, written in the write's own
+    /// transaction.
+    pub tags: HeaderTags,
 }
 
 impl<T> WriteRequest<T> {
@@ -128,6 +168,7 @@ impl<T> WriteRequest<T> {
             signature: None,
             attestations: Vec::new(),
             preceding: None,
+            tags: HeaderTags::default(),
         }
     }
 
@@ -141,6 +182,7 @@ impl<T> WriteRequest<T> {
             signature: self.signature,
             attestations: self.attestations,
             preceding: self.preceding,
+            tags: self.tags,
         }
     }
 }

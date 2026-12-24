@@ -34,6 +34,7 @@ use serde_json::Value;
 
 use crate::error::{ServiceError, Violation};
 use crate::versioning::attestation::AttestationParts;
+use crate::versioning::coded::CHANGE_TYPE;
 
 /// The openEHR internal terminology id (`Terminology_id_openehr`).
 pub(crate) const OPENEHR: &str = "openehr";
@@ -44,7 +45,7 @@ const AUDIT_CHANGE_TYPE: &str = "audit_change_type";
 /// The COMPLETE `audit_change_type` group (TERM 3.1.0
 /// `openehr_terminology.xml` group `audit_change_type`; RM common master06
 /// §Contributions), one named constant per member. Membership checks still go
-/// through [`change_type_code`] (the bundle is the authority); the constants
+/// through [`CHANGE_TYPE`] (the bundle is the authority); the constants
 /// exist so no write path or compatibility rule ever spells a code as a bare
 /// string literal.
 pub(crate) mod change_type {
@@ -72,11 +73,14 @@ pub(crate) mod change_type {
     pub(crate) const FORMAT_CONVERSION: &str = "817";
 }
 
-/// Resolve an inbound audit `change_type` token — either a numeric group code
-/// (`"249"`) or a rubric (`"creation"`) — to its canonical numeric group code.
-/// `None` when the token is not a member of the `audit_change_type` group
-/// (RM common master04 `AUDIT_DETAILS.Change_type_valid` — callers must reject,
-/// never store, an out-of-group change type).
+/// The `audit_change_type` code an imported audit's `change_type` token names: the
+/// code itself (`"249"`), or the one of a rubric (`"creation"`) an older system
+/// wrote in its place.
+///
+/// An import keeps the original as it was written, so its token is read and never
+/// replaced; a caller of this server states a code
+/// ([`crate::versioning::coded::CHANGE_TYPE`]). `None` when the token names no
+/// member of the group (`AUDIT_DETAILS.Change_type_valid`).
 pub(crate) fn change_type_code(token: &str) -> Option<String> {
     let t = openehr();
     if t.is_valid_code("audit_change_type", token) {
@@ -113,17 +117,9 @@ fn merged_change_type(supplied: &str, operation: &str) -> Result<String, Service
     if token.is_empty() || token == operation {
         return Ok(operation.to_owned());
     }
-    let code = change_type_code(token).ok_or_else(|| {
-        ServiceError::content_invalid(
-            Violation::new(format!(
-                "{token:?} is not a code in the openEHR audit_change_type group"
-            ))
-            .with_path("change_type")
-            .with_invariant("AUDIT_DETAILS.Change_type_valid"),
-        )
-    })?;
+    let code = CHANGE_TYPE.member(token)?;
     if matches!(
-        code.as_str(),
+        code,
         change_type::SYNTHESIS
             | change_type::ATTESTATION
             | change_type::RESTORATION
@@ -142,12 +138,12 @@ fn merged_change_type(supplied: &str, operation: &str) -> Result<String, Service
         // names `unknown` neither among the inapplicable codes nor as a
         // contradiction of the method, so an update may state it.
         _ => matches!(
-            code.as_str(),
+            code,
             change_type::AMENDMENT | change_type::MODIFICATION | change_type::UNKNOWN
         ),
     };
     if compatible {
-        Ok(code)
+        Ok(code.to_owned())
     } else {
         Err(ServiceError::precondition(format!(
             "change_type {code} does not match the operation (its change type is \

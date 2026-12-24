@@ -130,7 +130,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
     )?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
     let body = negotiate::decode::rm_value::<EhrStatus>(h, &parts.body)?;
-    let uv = crate::overview::committal::write_request(
+    let mut uv = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
         body,
@@ -139,21 +139,11 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
     // 204 on the default minimal preference, 200_EHR_STATUS_updated on
     // representation; `ETag`, `Last-Modified` and `Location` on both,
     // the instant taken from the commit result so the write path never
-    // re-reads the row it just wrote. Tags are judged before the commit
-    // and written after it.
-    let pending_tags = item_tags::pending(h)?;
+    // re-reads the row it just wrote.
+    let tags = item_tags::pending(h)?;
+    uv.tags = tags.clone();
     match Box::pin(state.backend().replace_ehr_status(ehr_id, uv)).await {
         Ok(meta) => {
-            let stored_tags = item_tags::persist(
-                &state,
-                item_tags::TagTarget::EhrContent {
-                    ehr_id,
-                    target_type: "EHR_STATUS",
-                },
-                &meta.uid,
-                pending_tags,
-            )
-            .await?;
             let written =
                 if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
                     Some(super::written_object(&state, ehr_id, EhrObject::Status, &meta).await)
@@ -172,7 +162,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
                 &resp,
                 openehr_its::xml::LOCATABLE_ROOT,
             );
-            stored_tags.echo(&mut resp);
+            item_tags::echo_written(&mut resp, &tags);
             Ok(resp)
         }
         Err(e @ ServiceError::VersionConflict(_)) => {

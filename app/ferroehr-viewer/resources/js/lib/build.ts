@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import type { BuildPoint, Built } from '@/types/view';
+import type { BuildPoint, BuildRoot, Built } from '@/types/view';
 
 /** What a built query returns. */
 export type Shape = 'points' | 'compositions' | 'count' | 'ehrs';
@@ -126,6 +126,19 @@ function ofThePatient(at: string): string {
     );
 }
 
+/**
+ * The path to `root` whose last step keeps to the entries {@link ofThePatient} takes. A node predicate has no
+ * brackets of its own (AQL 1.1.0 `nodePredicate`), so each side of its `or` names the entry.
+ */
+function stepOfThePatient(root: BuildRoot): string {
+    const relationship = 'subject/relationship/defining_code';
+    return (
+        `${root.path.slice(0, -1)} and subject_is_self = true` +
+        ` or ${root.predicate} and ${relationship}/terminology_id/value = 'openehr'` +
+        ` and ${relationship}/code_string = '0']`
+    );
+}
+
 /** A condition with its data point. */
 type Asked = { condition: Condition; point: BuildPoint };
 
@@ -174,10 +187,10 @@ export function compose(built: Built, spec: Spec): Composed {
     const letters = new Map<string, number>();
     for (const [key, root] of roots) {
         if (!only && !inEvery.has(key)) {
-            // NOTE: RM 1.2.0 ENTRY.subject_is_self in the step's own predicate: an entry about someone else
-            // then empties its cells, where a test in WHERE would take the whole row away.
+            // NOTE: RM 1.2.0 ENTRY.subject in the step's own predicate: an entry about someone else then empties
+            // its cells, where a test in WHERE would take the whole row away.
             const own = spec.shape === 'points' && !spec.everyone;
-            aliases.set(key, `c/${own ? `${root.path.slice(0, -1)} and subject_is_self = true]` : root.path}`);
+            aliases.set(key, `c/${own ? stepOfThePatient(root) : root.path}`);
             continue;
         }
         const letter = LETTERS[root.rmType] ?? 'x';
