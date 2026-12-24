@@ -658,7 +658,7 @@ async fn a_representation_is_the_version_its_etag_names() {
             async move { send(&app, first).await }
         });
         let committed = "SELECT EXISTS (SELECT 1 FROM version \
-             WHERE vo_id = ::uuid AND trunk_version = 2)";
+             WHERE vo_id = $1::uuid AND trunk_version = 2)";
         tokio::time::timeout(std::time::Duration::from_secs(30), async {
             while !sqlx::query_scalar::<_, bool>(committed)
                 .bind(vo_of(&v1))

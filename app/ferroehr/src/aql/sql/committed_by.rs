@@ -8,7 +8,7 @@
 //! strings implies that the version's commit audit is one of those parties'
 //! audits. The entry states that as a FROM item the planner can start from:
 //! the audits whose committer refers to one of them, by
-//! `idx_commit_audit_shared_committer` and `idx_commit_audit_shared_time`
+//! `idx_commit_audit_shared_committer` and `idx_commit_audit_shared`
 //! for a committer the audits share, and by `idx_commit_audit_committer` for
 //! one an audit holds itself. The view the conjunct reads joins the two with
 //! a `COALESCE`, which no index serves.
@@ -25,7 +25,6 @@ use crate::aql::ir::{self, Bind, Operand, PathTarget, QueryDomain, VersionField}
 use crate::db::iden::{CommitAudit, VersionRow};
 
 use super::Builder;
-use super::anchor::{SetElement, in_hidden_set};
 use super::expr::{COMMITTER_REF_ID, col, iden, json_text};
 
 /// `commit_audit_facts` — the facts of every commit audit, which the
@@ -130,14 +129,9 @@ fn audits_of(alias: &str, texts: &[String]) -> SelectStatement {
         format!("{alias}_s"),
         format!("{alias}_o"),
     );
-    let named = |reference: Expr| match texts {
-        [text] => reference.eq(Expr::val(text.as_str())),
-        _ => in_hidden_set(
-            reference,
-            texts.iter().map(String::as_str),
-            SetElement::Text,
-        ),
-    };
+    // One parameter for each party, so the planner sees how many there are,
+    // under a generic plan as well, and weighs that many probes.
+    let named = |reference: Expr| reference.is_in(texts.iter().map(String::as_str));
     let committer = col(&shared, CommitAuditShared::Committer);
     let mut parts = Query::select();
     parts

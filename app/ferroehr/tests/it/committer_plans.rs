@@ -7,7 +7,7 @@
 //!
 //! No openEHR spec governs access paths: our own design.
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use ferroehr::aql::ir::{ParamValue, Params};
 use ferroehr::service::FerroEhrService;
@@ -15,7 +15,7 @@ use ferroehr::service::FerroEhrService;
 use crate::fixtures::create_ehr;
 use crate::service_aql_committer::{commit_as, person};
 use crate::storage_plans::{
-    EXPLAIN, Scan, analyze_as_autovacuum, aql_sql_with, explain_aql, explain_tx, render, scans,
+    EXPLAIN, Scan, analyze_as_autovacuum, aql_sql_with, explain_aql, render, scans,
 };
 
 /// The indexes the scans of `relation` read.
@@ -41,7 +41,8 @@ async fn the_versions_of_a_few_committers_are_reached_through_them() {
     for _ in 0..4 {
         ehrs.push(create_ehr(&svc).await);
     }
-    for index in 0..60_usize {
+    // Enough versions that reading them all costs more than a few probes.
+    for index in 0..300_usize {
         let committer = person(&format!("P{index}"), &format!("other-{index}"));
         commit_as(&svc, ehrs[index % ehrs.len()], committer).await;
     }
@@ -73,7 +74,7 @@ async fn the_versions_of_a_few_committers_are_reached_through_them() {
         );
         for (relation, index) in [
             ("commit_audit_shared", "idx_commit_audit_shared_committer"),
-            ("commit_audit_facts", "idx_commit_audit_shared_time"),
+            ("commit_audit_facts", "idx_commit_audit_shared"),
             ("commit_audit_facts", "idx_commit_audit_committer"),
             ("version_hot", "idx_version_hot_commit_audit"),
         ] {
@@ -87,36 +88,37 @@ async fn the_versions_of_a_few_committers_are_reached_through_them() {
 }
 
 /// A range of commit times over the audits, as the admin statistics read it,
-/// is served by the index that leads with the shared part, by a skip scan
-/// over the parts (`PostgreSQL` 18, "Multicolumn Indexes").
+/// is served by the BRIN index over the append order of a store of some size.
 #[tokio::test]
-async fn a_range_of_commit_times_reads_the_index_of_the_shared_parts() {
+async fn a_range_of_commit_times_reads_the_block_ranges_it_falls_in() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
-    let ehr = create_ehr(&svc).await;
-    for _ in 0..20 {
-        commit_as(
-            &svc,
-            ehr,
-            json!({ "_type": "PARTY_IDENTIFIED", "name": "one" }),
-        )
-        .await;
-    }
-    analyze_as_autovacuum(&pool).await;
+    create_ehr(&svc).await;
+    sqlx::query(
+        "INSERT INTO commit_audit_facts (shared, change_type, time_committed) \
+         SELECT (SELECT min(shared) FROM commit_audit_facts), '249', \
+                now() - (20000 - i) * interval '1 minute' \
+           FROM generate_series(1, 20000) AS i",
+    )
+    .execute(&pool)
+    .await
+    .expect("store the audits of two weeks");
+    sqlx::query("VACUUM (ANALYZE) commit_audit_facts")
+        .execute(&pool)
+        .await
+        .expect("summarise the audits");
 
-    let mut tx = explain_tx(&pool).await;
     let plan: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "{EXPLAIN}SELECT a.id FROM commit_audit_facts a \
-         WHERE a.time_committed >= now() + interval '1 hour'"
+         WHERE a.time_committed >= now() - interval '10 minutes'"
     )))
-    .fetch_one(&mut *tx)
+    .fetch_one(&pool)
     .await
     .expect("explain the range of commit times");
-    tx.rollback().await.expect("roll the explain back");
     let scans = scans(&plan);
     assert!(
-        indexes(&scans, "commit_audit_facts").contains(&"idx_commit_audit_shared_time"),
+        indexes(&scans, "commit_audit_facts").contains(&"idx_commit_audit_time_brin"),
         "the range is read through the index:\n{}",
         render(&scans)
     );

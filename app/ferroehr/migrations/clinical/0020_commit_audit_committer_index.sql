@@ -11,11 +11,15 @@
 --
 -- The index on commit_audit_shared is written when a new part is stored and
 -- by no other commit, and the partial one only by a commit in a patient
--- context. The audits of a shared part are read through the part and their
--- commit time in one index, which takes the place of the index on the commit
--- time alone, so a commit writes as many indexes as before; a skip scan over
--- the parts still reads a range of commit times (PostgreSQL 18, "Multicolumn
--- Indexes").
+-- context. idx_commit_audit_shared is written by every commit and takes the
+-- place of the index on the commit time: its key pads to the same 8 bytes, so
+-- a commit writes as many index bytes as before.
+--
+-- A range of commit times, as the admin statistics ask it, reads the BRIN
+-- index: the audits are appended in commit order, the case BRIN is for
+-- (PostgreSQL 18, "BRIN Indexes"). A commit writes to it only while the
+-- newest range is summarised and not yet full, after a VACUUM; ranges of 16
+-- pages keep that span short.
 --
 -- No openEHR spec governs indexes: our own design.
 --
@@ -23,7 +27,10 @@
 
 DROP INDEX idx_commit_audit_time_committed;
 
-CREATE INDEX idx_commit_audit_shared_time ON commit_audit_facts (shared, time_committed);
+CREATE INDEX idx_commit_audit_shared ON commit_audit_facts (shared);
+
+CREATE INDEX idx_commit_audit_time_brin
+    ON commit_audit_facts USING brin (time_committed) WITH (pages_per_range = 16);
 
 CREATE INDEX idx_commit_audit_shared_committer
     ON commit_audit_shared ((committer #>> '{external_ref,id,value}'))

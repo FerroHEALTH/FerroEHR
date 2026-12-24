@@ -444,7 +444,7 @@ async fn commit_member_set(
     let Some(ehr_id) = ehr_id.filter(|_| {
         !party_only
             && write.attests.is_empty()
-            && crate::service::contribution_set::covers(&write.changes, &cx.effective_system_id())
+            && crate::service::contribution_set::covers(&write.changes, &cx.system_id)
     }) else {
         return Ok(None);
     };
