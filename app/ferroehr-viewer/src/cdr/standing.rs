@@ -6,7 +6,7 @@
 //! The release and the deployment profile change when the CDR restarts, so
 //! a page takes the last answer for that long and sends no call of its own.
 //! A failure is never held, and a call that finds the CDR failing drops what
-//! is held ([`Standing::doubt`]), so the page that shows the failure states
+//! is held (`Standing::doubt`), so the page that shows the failure states
 //! the CDR as it is now. No specification governs this: our own design.
 
 use std::collections::BTreeMap;
