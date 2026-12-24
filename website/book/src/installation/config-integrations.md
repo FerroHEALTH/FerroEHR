@@ -199,11 +199,18 @@ How a subject a cohort names is resolved:
 The source is never asked to resolve a pseudonym back to another domain's
 identifier.
 
-**No fallback.** At start the server reads the source's
-`CapabilityStatement` and refuses to start when it does not answer. A request
-the source then fails, refuses or times out on answers with an error that
-carries what the source said, and nothing is answered from the `EHR_STATUS`
-subject instead.
+**When the source is down.** The server starts and serves every request that
+names no patient of another domain: reading and writing records, AQL, and
+finding an EHR by its clinical pseudonym. It reads the source's
+`CapabilityStatement` at start and every 30 seconds; while there is no answer
+the log says so and the [`patient_index`](../operations.md#health-probes)
+indicator reads `DEGRADED`, which leaves the instance in rotation. A source
+that answers and refuses the client, or whose answer is no FHIR R4
+`CapabilityStatement`, is a wrong setting and refuses the start.
+
+**No fallback.** A request the source fails, refuses or times out on answers
+with an error that says the source failed, and nothing is answered from the
+`EHR_STATUS` subject instead.
 An answered pseudonym the `[privacy]` subject rule refuses, or more than one
 identifier in the clinical domain, is refused too.
 

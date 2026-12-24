@@ -24,6 +24,7 @@ use crate::service::ehr_index::IndexError;
 use crate::service::ehr_index::config::{PixmConfig, SubjectIndex};
 use crate::service::ehr_index::ihe::{IdentitySourceError, IheIdentitySource};
 use crate::service::ehr_index::types::SubjectRef;
+use crate::service::ehr_index::watch::{PatientIndexHealth, SourceWatch};
 
 /// Who holds the subject-to-EHR cross-reference.
 #[derive(Debug, Clone, Default)]
@@ -63,18 +64,31 @@ impl EhrIndexProvider {
         }
     }
 
-    /// The boot check: an identity source answers its capabilities read, so an
-    /// unreachable one refuses the start rather than the first request. The
-    /// local map needs no check.
+    /// The boot check: asks an identity source for its capabilities, keeps
+    /// asking in the background, and gives the health indicator that reports
+    /// the answer. A source that does not answer now is logged and does not
+    /// refuse the start. The local map has nothing to ask.
     ///
     /// # Errors
-    /// [`IdentitySourceError`] when the identity source does not answer as a
-    /// FHIR server.
-    pub async fn ready(&self) -> Result<(), IdentitySourceError> {
-        match self {
-            Self::Ihe(source) => source.probe().await,
-            Self::Local | Self::Unconfigured => Ok(()),
+    /// [`IdentitySourceError`] when what the source answers is wrong for good
+    /// ([`IdentitySourceError::may_pass`]).
+    pub async fn watched(&self) -> Result<Option<PatientIndexHealth>, IdentitySourceError> {
+        let Self::Ihe(source) = self else {
+            return Ok(None);
+        };
+        let (watch, health) = SourceWatch::new(Arc::clone(source));
+        if let Err(error) = watch.look().await {
+            if !error.may_pass() {
+                return Err(error);
+            }
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "the patient identity source does not answer: the server starts, and a request \
+                 that names a patient of another domain is refused until it does"
+            );
         }
+        tokio::spawn(watch.run());
+        Ok(Some(health))
     }
 
     /// A short name for the boot line: `ihe`, `local` or `unconfigured`.
