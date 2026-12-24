@@ -2,11 +2,7 @@
 // SPDX-FileCopyrightText: openEHR Foundation
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-#![expect(
-    clippy::expect_used,
-    clippy::panic,
-    reason = "a test that fails loud"
-)]
+#![expect(clippy::expect_used, clippy::panic, reason = "a test that fails loud")]
 
 //! What a sender's document says beside what its type holds is refused, never
 //! dropped, while a document a store holds already is read as before.
