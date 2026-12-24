@@ -17,13 +17,12 @@
 use sea_query::Expr;
 
 use crate::aql::error::AqlError;
-use crate::aql::ir::{
-    AggFunc, Coercion, EhrField, PathTarget, SelectColumn, SelectValue, VersionField,
-};
+use crate::aql::ir::{Coercion, EhrField, PathTarget, SelectColumn, SelectValue, VersionField};
 use crate::db::iden::Node;
 
 use super::compact::root_columns;
-use super::expr::{cast, col, iden, leaf_path_string, order_coercion};
+use super::expr::{cast, col, iden, leaf_path_string};
+use super::select::aggregate_mode;
 use super::{Builder, CellKind, ColumnRender, ColumnSpec, FragmentCell, NodeGroup, ValueMode};
 
 /// A rendered cell: its kind, its SQL columns and its fallback
@@ -69,10 +68,11 @@ impl Builder<'_> {
                 arg,
                 distinct,
             } => {
-                let temporal = matches!(func, AggFunc::Min | AggFunc::Max)
-                    && arg
-                        .as_ref()
-                        .is_some_and(|t| order_coercion(t) == Coercion::Temporal);
+                // An instant the server recorded, on a VERSION or an EHR, has no
+                // stored text of its own.
+                let temporal = arg.as_ref().is_some_and(|target| {
+                    aggregate_mode(*func, target) == ValueMode::Value(Coercion::Temporal)
+                });
                 let expr = self.aggregate_value(*func, arg.as_ref(), *distinct)?;
                 let render = if temporal {
                     ColumnRender::Timestamp

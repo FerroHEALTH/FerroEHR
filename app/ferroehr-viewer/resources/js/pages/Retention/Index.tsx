@@ -30,12 +30,10 @@ import {
     TableHead,
     TableHeader,
     TableRow,
-    dateWriter,
     useFormat,
     useLocale,
-    utcDay,
 } from '@ferrohealth/ui';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { PlusIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
@@ -43,9 +41,10 @@ import { FailureNote } from '@/components/FailureNote';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
+import { useRecorded } from '@/lib/use-recorded';
 import { recordHref } from '@/lib/ehr';
 import type { FrameProps } from '@/types/global';
-import type { Part } from '@/types/view';
+import type { NamedPatient, Part } from '@/types/view';
 
 /** What a period is counted from (`cdr::retention::Anchor`). */
 type Anchor = 'last_commit' | 'death' | 'majority';
@@ -66,7 +65,7 @@ type Subject =
     | { state: 'none' }
     | {
           state: 'known';
-          person: { name: string | null; birthDate: string | null; sex: string | null; subjectLast: string | null };
+          person: Omit<NamedPatient, 'ehrId'> & { subjectLast: string | null };
       }
     | { state: 'unlisted' }
     | { state: 'unread' };
@@ -169,12 +168,10 @@ function AddRule({ open, onOpenChange }: Readonly<{ open: boolean; onOpenChange:
  * which legal ground, and the EHRs whose period has run with no hold, oldest first.
  */
 export default function RetentionPage({ retention }: Readonly<{ retention: Retention }>) {
-    const t = useViewerMessages().retention;
+    const { retention: t, nameUnknown } = useViewerMessages();
     const { number, date } = useFormat();
     const locale = useLocale();
-    const { preferences } = usePage().props;
-    // A date of birth is a calendar day, so it is written in no time zone of its own.
-    const born = dateWriter(locale, 'UTC', preferences.dateFormat);
+    const { day: born } = useRecorded();
     const { rules, due } = retention;
     const [adding, setAdding] = useState(false);
 
@@ -199,14 +196,14 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                 <span className="text-muted-foreground">{t[subject.state === 'unlisted' ? 'unlisted' : 'unread']}</span>
             );
         }
-        const { name, birthDate, sex, subjectLast } = subject.person;
-        const line = [sex, birthDate ? born.date(utcDay(birthDate)) : null, subjectLast ? `•••• ${subjectLast}` : null]
+        const { name, nameUnknown: reason, birthDate, sex, subjectLast } = subject.person;
+        const line = [sex, birthDate ? born(birthDate) : null, subjectLast ? `•••• ${subjectLast}` : null]
             .filter(Boolean)
             .join(' · ');
         return (
             <span className="flex flex-col">
                 <Link href={recordHref(row.ehrId)} className="font-medium hover:underline">
-                    {name ?? t.noCard}
+                    {name ?? (reason ? nameUnknown[reason].short : t.noCard)}
                 </Link>
                 {line ? <span className="text-muted-foreground text-xs">{line}</span> : null}
             </span>
@@ -279,7 +276,7 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                                     { label: t.ground, value: rule.source },
                                                 ]}
                                             >
-                                                <span className="wrap-anywhere">
+                                                <span className="wrap-break-word">
                                                     <KeyText text={appliesTo(rule)} />
                                                 </span>
                                             </TableCell>

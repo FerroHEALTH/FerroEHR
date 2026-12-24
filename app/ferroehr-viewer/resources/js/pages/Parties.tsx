@@ -22,6 +22,7 @@ import { IdentifierCell } from '@/components/IdentifierCell';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import { partyHref, revealIdentifier } from '@/lib/party';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { Failure, Part, PartyRow } from '@/types/view';
 
@@ -43,6 +44,7 @@ const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
  */
 export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>) {
     const t = useViewerMessages().parties;
+    const reach = useReach();
     const { number } = useFormat();
     const locale = useLocale();
     const [term, setTerm] = useState(parties.search);
@@ -124,10 +126,12 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
                     title={t.title}
                     description={t.line}
                     primary={
-                        <Link href="/parties/new" className={buttonVariants()}>
-                            <PlusIcon aria-hidden="true" />
-                            {t.newParty}
-                        </Link>
+                        reach.parties ? (
+                            <Link href="/parties/new" className={buttonVariants()}>
+                                <PlusIcon aria-hidden="true" />
+                                {t.newParty}
+                            </Link>
+                        ) : undefined
                     }
                 />
                 <DataTable

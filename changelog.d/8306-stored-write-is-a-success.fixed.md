@@ -1,0 +1,1 @@
+- A write that is stored is answered as a success when its representation cannot be read, with the `ETag` and `Location` of the version and `Preference-Applied: return=minimal`. A gate-keeper who handed an `EHR_ACCESS` over with `Prefer: return=representation` got a `404` for a replacement that was stored.

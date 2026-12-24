@@ -17,8 +17,9 @@
 #                        under the helm version pinned in deploy/helm/.tool-versions
 #                        (`helm template` output is NOT byte-stable across helm
 #                        releases, so the goldens are only reproducible on the pin)
-#   5. kubeconform     — schema-validate the manifests IF kubeconform is on PATH
-#                        (optional; skipped with a note when absent/offline)
+#   5. manifest schemas — every document of each render satisfies the Kubernetes
+#                        schema of its kind (gates/manifest-schemas.sh, needs
+#                        kubeconform: a note when absent, a failure in CI)
 #   6. values schema   — assert values.schema.json REFUSES what it claims to
 #                        (typos, wrong types, bad enums, out-of-range ports) and
 #                        still ACCEPTS what must stay open (the server's own
@@ -49,7 +50,7 @@
 #                                     # pins, then validate
 #
 # No cluster is required, and no network beyond fetching the FerroPIX chart
-# dependency Chart.lock pins.
+# dependency Chart.lock pins and the Kubernetes schemas of step 5.
 # The CI gate is the `helm-golden` job in .github/workflows/ci.yml.
 
 set -euo pipefail
@@ -646,6 +647,7 @@ refusal_registry_gate() {
     "_helpers.tpl|sets a key the chart already writes|${CI_DIR}/all-features-values.yaml|--set bridge.config.facade.enabled=true --set-string bridge.config.facade.custodian.name=Probe --set-string bridge.config.facade.custodian.identifier_system=urn:example:provider --set-string bridge.config.facade.custodian.identifier_value=probe --set-string bridge.config.identity_source.endpoint.url=http://pix.example.org/fhir|bridge.config.identity_source.endpoint.url;ferropix.enabled=false"
     "_helpers.tpl|needs FerroBRIDGE's state store and bridge.state names none|${bridge}|--set bridge.state.existingSecret= --set bridge.config.operator.enabled=true|bridge.config.operator.enabled;bridge.state.existingSecret;PostgreSQL 19"
     "_helpers.tpl|bridge.config.state is set while bridge.state names no DSN|${bridge}|--set bridge.state.existingSecret= --set bridge.config.state.max_connections=SENTINEL_PROBE|bridge.config.state;bridge.state.existingSecret"
+    "_helpers.tpl|is a key FerroBRIDGE refuses to start on|${bridge}|--set-string bridge.config.facade.summary.packages[0]=/srv/packages|bridge.config.facade.summary.packages;bridge.config.facade.packages"
     "_helpers.tpl|needs [facade.custodian]|${bridge}|--set bridge.config.facade.enabled=true|bridge.config.facade.custodian.name;bridge.config.facade.custodian.identifier_system;bridge.config.facade.custodian.identifier_value"
     "_helpers.tpl|without an endpoint: set bridge.config.identity_source.endpoint.url|${bridge}|--set bridge.config.facade.enabled=true --set-string bridge.config.facade.custodian.name=Probe --set-string bridge.config.facade.custodian.identifier_system=urn:example:provider --set-string bridge.config.facade.custodian.identifier_value=probe|bridge.config.identity_source.endpoint.url;ferropix.enabled=true"
     "_helpers.tpl|keys every EHR by the patient's ITI-83 pseudonym|${bridge}|--set bridge.config.facade.enabled=true --set-string bridge.config.facade.custodian.name=Probe --set-string bridge.config.facade.custodian.identifier_system=urn:example:provider --set-string bridge.config.facade.custodian.identifier_value=probe --set-string bridge.config.identity_source.endpoint.url=http://pix.example.org/fhir|bridge.config.identity_source.pseudonym_domain;bridge.config.identity_source.source_domains"
@@ -1390,6 +1392,14 @@ viewer_cdr_gate() {
     [[ "$got" == "$admitted" ]] \
       || { red "  viewer${setting:+ with ${setting}}: egress to the CDR is '${got}', not ${admitted}"; wrong=1; }
   done
+  for case in "|" "https://ehr.example.org|https://ehr.example.org/ferroehr/rest/"; do
+    IFS="|" read -r setting want <<<"$case"
+    got="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$viewer" \
+             --set-string "config.server.public_base_url=${setting}" -s templates/viewer.yaml |
+           yq -r 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "FERROEHR_VIEWER__CDR__PUBLIC_BASE_URL") | .value')"
+    [[ "$got" == "$want" ]] \
+      || { red "  viewer with config.server.public_base_url '${setting}': the public CDR URL is '${got}', not '${want}'"; wrong=1; }
+  done
   if [[ "$wrong" -eq 0 ]]; then
     echo "  viewer: the CDR base URL is the product root, the management URL names the listener that serves it, and egress admits their ports alone"
   else
@@ -1497,6 +1507,22 @@ server_issuer_ca_gate() {
 }
 server_issuer_ca_gate
 
+# The schema gate needs kubeconform (pinned in .tool-versions). Locally its
+# absence is a note; in CI it is a FAILURE, because the check once read nothing
+# and answered 0 (#8064).
+SCHEMAS=0
+if command -v kubeconform >/dev/null 2>&1; then
+  SCHEMAS=1
+  SCHEMA_CACHE="$(mktemp -d)"
+  bash "${SCRIPT_DIR}/gates/manifest-schemas.sh" --self-test || FAIL=1
+elif [[ "${CI:-}" == "true" ]]; then
+  red "kubeconform: not installed — CI must install the pinned kubeconform"
+  red "(deploy/helm/.tool-versions)"
+  FAIL=1
+else
+  echo "kubeconform: not installed — skipping the manifest schema gate"
+fi
+
 for case in "${CASES[@]}"; do
   label="${case%%:*}"
   values="${case##*:}"
@@ -1524,11 +1550,12 @@ for case in "${CASES[@]}"; do
     FAIL=1
   fi
 
-  if command -v kubeconform >/dev/null 2>&1; then
-    echo "kubeconform:"
-    kubeconform -strict -summary -ignore-missing-schemas "$rendered" || FAIL=1
-  else
-    echo "kubeconform: not installed — skipping schema validation (optional)"
+  if [[ "$SCHEMAS" -eq 1 ]]; then
+    echo "manifest schemas:"
+    KUBECONFORM_CACHE="$SCHEMA_CACHE" bash "${SCRIPT_DIR}/gates/manifest-schemas.sh" "$rendered" || {
+      red "  the manifest schema gate FAILED for ${label}"
+      FAIL=1
+    }
   fi
 
   golden="${GOLDEN_DIR}/${label}.yaml"

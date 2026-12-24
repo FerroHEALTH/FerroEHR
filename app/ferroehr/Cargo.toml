@@ -21,7 +21,7 @@ publish = false
 # terminology client. FHIR R4 resource mapping is FerroBRIDGE's, outside this
 # workspace.
 default = ["fhir", "multimedia"]
-fhir = ["dep:ferrobridge-term", "dep:fhir-types", "ehds-logging/balp", "ihe-atna/balp", "ihe-atna/feed"]
+fhir = ["dep:ferrobridge-term", "dep:fhir-types", "dep:rustls", "dep:x509-cert", "ehds-logging/balp", "ihe-atna/balp", "ihe-atna/feed"]
 multimedia = ["dep:ferroehr-ext", "ferroehr-ext/multimedia"]
 # The stage spans the hot-path budget times with the thread's CPU clock
 # (#6321): only ferroehr-rest's tests turn it on, so a server build carries
@@ -66,6 +66,10 @@ ferrohealth-smart = { workspace = true, features = ["server-tls"] }
 # behind `fhir`: a slim build refuses a configured server at boot.
 ferrobridge-term = { workspace = true, optional = true }
 url.workspace = true
+# The operator's view of audit delivery (feature `fhir`): the TLS error in a
+# failed request and the client certificate's expiry.
+rustls = { workspace = true, optional = true }
+x509-cert = { workspace = true, optional = true }
 async-trait.workspace = true
 ferrohealth-config.workspace = true
 ferrohealth-telemetry.workspace = true
@@ -200,6 +204,7 @@ assert_fs.workspace = true
 # Hermetic FHIR terminology-server mock for the external-terminology provider
 # tests (B4): canned `$validate-code`/`$expand`/`$subsumes`/`$lookup` responses
 # + fault injection (timeout, 5xx, malformed) — no network in CI.
+stub-server = { path = "../../tools/stub-server" }   # the wiremock server a test lets go of without hanging
 wiremock.workspace = true
 # The PMIR consumer suite builds its ITI-93 messages with the Registry's own
 # notification writer, so each holds to the PMIR profiles as a Supplier sends

@@ -36,6 +36,14 @@ pub enum Error {
         /// The key.
         key: &'static str,
     },
+    /// A limit on one call to the CDR that the limit on a request cuts off.
+    #[error(
+        "`cdr.timeout` must be less than {limit} seconds, after which the viewer ends a request"
+    )]
+    CdrTimeout {
+        /// The limit on a request, in seconds.
+        limit: u64,
+    },
     /// A purpose of use that is empty or holds a character no code has.
     #[error("`cdr.purpose_of_use` is no code: it is empty or holds a space or a control character")]
     Purpose,
@@ -73,6 +81,13 @@ pub enum Error {
     /// The runtime the provider is read on could not start.
     #[error("the start-up runtime could not be built")]
     Runtime(#[source] std::io::Error),
+    /// The framework refused the app or its `APP_*`, `SERVER_*` or `LOG_*`
+    /// variables.
+    #[error("the viewer could not be built")]
+    App(#[source] Box<laravel::foundation::StartupError>),
+    /// The log could not start.
+    #[error("the viewer has no log")]
+    Log(#[source] crate::log::LogError),
 }
 
 impl From<ferrohealth_config::error::ConfigError> for Error {

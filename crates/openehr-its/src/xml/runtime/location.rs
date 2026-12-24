@@ -23,7 +23,7 @@ impl XmlReader<'_> {
         };
         self.location_of(
             &closed.element,
-            closed.xsi_type.as_ref(),
+            closed.xsi_type.as_deref(),
             closed.offset,
             closed.ordinal,
             closed.ancestors,
@@ -39,7 +39,7 @@ impl XmlReader<'_> {
         };
         self.location_of(
             &open.element,
-            open.xsi_type.as_ref(),
+            open.xsi_type.as_deref(),
             open.offset,
             open.ordinal,
             ancestors.len(),
@@ -50,7 +50,7 @@ impl XmlReader<'_> {
     fn location_of(
         &self,
         element: &str,
-        xsi_type: Option<&String>,
+        xsi_type: Option<&str>,
         offset: usize,
         ordinal: u32,
         ancestors: usize,
@@ -75,7 +75,7 @@ impl XmlReader<'_> {
         let (line, column) = line_col(self.src, offset);
         Location {
             element: element.to_owned(),
-            xsi_type: xsi_type.cloned(),
+            xsi_type: xsi_type.map(str::to_owned),
             line,
             column,
             path,

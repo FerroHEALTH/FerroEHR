@@ -1,0 +1,2 @@
+- **Viewer:** a composition whose facility, provider or author is referred to as an organisation or a device opens for an edit, and keeps that reference. The form refused to open it.
+- **Viewer:** the form of a draft lets a required value be left out until the draft is completed.

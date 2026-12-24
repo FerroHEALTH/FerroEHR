@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { buttonVariants, ConfirmDialog, PageHeader, PageTabs, useFormat } from '@ferrohealth/ui';
+import { buttonVariants, ConfirmDialog, PageTabs, useFormat } from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
 import { BlocksIcon, DownloadIcon, FileJsonIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { PageHeader } from '@/components/PageHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';

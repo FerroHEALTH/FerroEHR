@@ -6,10 +6,11 @@ import {
     CardContent,
     CardHeader,
     CardTitle,
+    ConfirmDialog,
+    DataTable,
     DefinitionList,
     LoggedNote,
     MaskedIdentifier,
-    PageHeader,
     PageTabs,
     StatusBadge,
     buttonVariants,
@@ -20,20 +21,25 @@ import {
     TableHead,
     TableHeader,
     TableRow,
-    dateWriter,
     toast,
     useFormat,
-    useLocale,
-    utcDay,
+    type DataTableColumn,
+    type PageSize,
 } from '@ferrohealth/ui';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { PencilIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { PageHeader } from '@/components/PageHeader';
+import { RefusalAlert } from '@/components/RefusalAlert';
+import { RekeyPerson } from '@/components/RekeyPerson';
 import { useViewerMessages } from '@/lang';
+import { useCommitter } from '@/lib/committer';
+import { RelationshipActions } from '@/components/RelationshipActions';
 import { fill, initials } from '@/lib/format';
-import { partyHref, revealIdentifier } from '@/lib/party';
+import { useRecorded } from '@/lib/use-recorded';
+import { membershipHref, partyHref, revealIdentifier } from '@/lib/party';
 import type { FrameProps } from '@/types/global';
 import type { Part, PartyRow, Revision } from '@/types/view';
 
@@ -53,10 +59,17 @@ type Relationship = {
     other: string;
     otherName: string | null;
     name: string;
+    /** The code of its name in the access terminology, whose words the page has. */
+    code: string | null;
     direction: 'outgoing' | 'incoming';
     from: string | null;
     to: string | null;
+    /** The id of a person's membership, which has a page of its own. */
+    membership: string | null;
 };
+
+/** A page of them (`views::party::RelationshipList`). */
+type RelationshipList = { rows: Relationship[]; index: number; size: PageSize; more: boolean };
 
 /** A labelled value (`views::party::Line`). */
 type Line = { label: string; value: string };
@@ -83,7 +96,7 @@ type Details = {
 type PartyProps = {
     tab: 'relationships' | 'details';
     header: Part<Header>;
-    relationships: Part<Relationship[]> | null;
+    relationships: Part<RelationshipList> | null;
     details: Details | null;
 };
 
@@ -134,58 +147,76 @@ function Rows({ caption, head, rows }: Readonly<{ caption: string; head: Column[
 /** The period of a relationship: its first and last days, or "open" while it holds. */
 function usePeriod() {
     const t = useViewerMessages().party;
-    const locale = useLocale();
-    const { preferences } = usePage().props;
-    // A relationship's dates are calendar days, so they are written in no time zone of their own.
-    const day = dateWriter(locale, 'UTC', preferences.dateFormat);
-    const written = (date: string) => (date.length <= 7 ? date : day.date(utcDay(date)));
+    const { day: written } = useRecorded();
     return (from: string | null, to: string | null) =>
         fill(t.periodRange, { from: from ? written(from) : t.unknown, to: to ? written(to) : t.open });
 }
 
-/** The Relationships tab: the party's own relationships and those of others that point to it. */
-function Relationships({ part }: Readonly<{ part: Part<Relationship[]> }>) {
+/** The Relationships tab: a page of the party's own relationships, of those of others that point to it and of those stored on their own. */
+function Relationships({ uid, part }: Readonly<{ uid: string; part: Part<RelationshipList> }>) {
     const t = useViewerMessages().party;
     const period = usePeriod();
     if (part.state === 'failed') return <FailureNote failure={part.failure} />;
-    const rows = part.value;
-    const live = rows.filter((row) => row.to === null).length;
-    return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t.relationships}</CardTitle>
-                <p className="text-muted-foreground text-sm">
-                    {fill(t.relationshipsCount, { count: rows.length, live })}
-                </p>
-            </CardHeader>
-            <CardContent>
-                {rows.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">{t.noRelationships}</p>
+    const { rows, index, size, more } = part.value;
+    const columns: DataTableColumn<Relationship & { at: number }>[] = [
+        {
+            id: 'other',
+            header: t.otherParty,
+            cell: ({ row }) => (
+                <Link
+                    href={partyHref(row.original.other)}
+                    className="decoration-border font-medium underline underline-offset-3 hover:decoration-current"
+                >
+                    {row.original.otherName ?? t.unnamed}
+                </Link>
+            ),
+        },
+        {
+            id: 'relationship',
+            header: t.relationship,
+            cell: ({ row: { original } }) => {
+                const name = (original.code === null ? undefined : t.relationshipCodes[original.code]) ?? original.name;
+                return original.membership === null ? (
+                    name
                 ) : (
-                    <Rows
-                        caption={t.relationships}
-                        head={[
-                            { title: t.otherParty },
-                            { title: t.relationship },
-                            { title: t.direction, oneLine: true, under: true },
-                            { title: t.period, oneLine: true, under: true },
-                        ]}
-                        rows={rows.map((row) => [
-                            <Link
-                                key="other"
-                                href={partyHref(row.other)}
-                                className="decoration-border font-medium underline underline-offset-3 hover:decoration-current"
-                            >
-                                {row.otherName ?? t.unnamed}
-                            </Link>,
-                            row.name,
-                            row.direction === 'outgoing' ? t.outgoing : t.incoming,
-                            period(row.from, row.to),
-                        ])}
-                    />
-                )}
-            </CardContent>
-        </Card>
+                    <Link
+                        href={membershipHref(original.membership)}
+                        className="decoration-border underline underline-offset-3 hover:decoration-current"
+                    >
+                        {name}
+                    </Link>
+                );
+            },
+        },
+        {
+            id: 'direction',
+            header: t.direction,
+            meta: { oneLine: true, phone: 'under' },
+            cell: ({ row }) => (row.original.direction === 'outgoing' ? t.outgoing : t.incoming),
+        },
+        {
+            id: 'period',
+            header: t.period,
+            meta: { oneLine: true, phone: 'under' },
+            cell: ({ row }) => period(row.original.from, row.original.to),
+        },
+    ];
+    return (
+        <DataTable
+            caption={t.relationships}
+            columns={columns}
+            rows={rows.map((row, at) => ({ ...row, at }))}
+            rowId={(row) => `${row.at}`}
+            page={{ index, size, more }}
+            sorting={[]}
+            onSortingChange={() => undefined}
+            onPageChange={(next) => router.get(partyHref(uid, 'relationships'), { page: next.index, size: next.size })}
+            empty={
+                <p className="text-muted-foreground text-sm">
+                    {index === 0 ? t.noRelationships : t.noMoreRelationships}
+                </p>
+            }
+        />
     );
 }
 
@@ -193,6 +224,7 @@ function Relationships({ part }: Readonly<{ part: Part<Relationship[]> }>) {
 function DetailsTab({ details, person }: Readonly<{ details: Details; person: boolean }>) {
     const t = useViewerMessages().party;
     const { moment } = useFormat();
+    const committerOf = useCommitter();
     const lines = [
         ...details.values,
         ...details.contacts,
@@ -261,7 +293,7 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
                                 rows={details.versions.value.map((revision) => [
                                     revision.number === null ? '' : `v${revision.number}`,
                                     revision.commit ? moment(revision.commit.committed) : '',
-                                    revision.commit?.committer ?? '',
+                                    revision.commit ? committerOf(revision.commit) : '',
                                 ])}
                             />
                         )}
@@ -274,9 +306,32 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
 }
 
 /** The header every tab shares: name, kind, identifier with Reveal for a person, and version. */
-function PartyHeader({ header }: Readonly<{ header: Header }>) {
+function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps['tab'] }>) {
     const t = useViewerMessages().party;
     const kinds = useViewerMessages().parties.kinds;
+    // The refusal of a move alone: a dialog of the page draws its own, and the page's errors hold either.
+    const [refused, setRefused] = useState<string>();
+    const [moving, setMoving] = useState<'archive' | 'restore' | null>(null);
+    const [rekeying, setRekeying] = useState(false);
+    const [processing, setProcessing] = useState(false);
+    const move = () => {
+        if (!moving) return;
+        router.post(
+            partyHref(header.uid, 'archive'),
+            { way: moving },
+            {
+                onStart: () => {
+                    setProcessing(true);
+                    setRefused(undefined);
+                },
+                onError: (errors) => setRefused(errors.cdr),
+                onFinish: () => {
+                    setProcessing(false);
+                    setMoving(null);
+                },
+            },
+        );
+    };
     const reveal = async () => {
         const identifier = await revealIdentifier(header.uid);
         if (identifier === null) toast(t.revealRefused);
@@ -304,21 +359,49 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
         </span>
     );
     return (
-        <PageHeader
-            title={header.name ?? t.unnamed}
-            avatar={header.kind === 'PERSON' ? initials(header.name) : undefined}
-            description={description}
-            primary={
-                <Link href={partyHref(header.uid, 'edit')} className={buttonVariants()}>
-                    <PencilIcon aria-hidden="true" />
-                    {t.edit}
-                </Link>
-            }
-        >
-            <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge tone="neutral">{kinds[header.kind] ?? header.kind}</StatusBadge>
-            </div>
-        </PageHeader>
+        <div className="flex flex-col gap-4">
+            <RefusalAlert code={refused} />
+            <PageHeader
+                title={header.name ?? t.unnamed}
+                avatar={header.kind === 'PERSON' ? initials(header.name) : undefined}
+                description={description}
+                primary={
+                    // The Relationships tab has a main action of its own.
+                    <Link
+                        href={partyHref(header.uid, 'edit')}
+                        className={buttonVariants({ variant: tab === 'relationships' ? 'outline' : 'default' })}
+                    >
+                        <PencilIcon aria-hidden="true" />
+                        {t.edit}
+                    </Link>
+                }
+                more={[
+                    ...(header.kind === 'PERSON'
+                        ? [{ id: 'rekey', label: t.rekey, onSelect: () => setRekeying(true) }]
+                        : []),
+                    { id: 'archive', label: t.archive, onSelect: () => setMoving('archive') },
+                    { id: 'restore', label: t.restore, onSelect: () => setMoving('restore') },
+                ]}
+            >
+                <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge tone="neutral">{kinds[header.kind] ?? header.kind}</StatusBadge>
+                </div>
+            </PageHeader>
+            <ConfirmDialog
+                open={moving !== null}
+                onOpenChange={(open) => !open && setMoving(null)}
+                title={moving === 'restore' ? t.restoreTitle : t.archiveTitle}
+                description={moving === 'restore' ? t.restoreLine : t.archiveLine}
+                confirmLabel={moving === 'restore' ? t.restoreConfirm : t.archiveConfirm}
+                onConfirm={move}
+                processing={processing}
+            >
+                <p className="text-muted-foreground text-sm">{t.adminRole}</p>
+            </ConfirmDialog>
+            {header.kind === 'PERSON' ? (
+                <RekeyPerson uid={header.uid} open={rekeying} onOpenChange={setRekeying} />
+            ) : null}
+        </div>
     );
 }
 
@@ -338,23 +421,29 @@ export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
         <>
             <Head title={header.name ?? t.unnamed} />
             <div className="flex flex-col gap-6">
-                <PartyHeader header={header} />
+                <PartyHeader header={header} tab={party.tab} />
                 <PageTabs
                     label={t.views}
                     tabs={[
-                        {
-                            title: t.relationships,
-                            href: partyHref(header.uid),
-                            isActive: party.tab === 'relationships',
-                        },
+                        // A relationship can name a patient, so a party opens on its details.
                         {
                             title: t.details,
-                            href: partyHref(header.uid, 'details'),
+                            href: partyHref(header.uid),
                             isActive: party.tab === 'details',
+                        },
+                        {
+                            title: t.relationships,
+                            href: partyHref(header.uid, 'relationships'),
+                            isActive: party.tab === 'relationships',
                         },
                     ]}
                 />
-                {party.relationships ? <Relationships part={party.relationships} /> : null}
+                {party.relationships ? (
+                    <>
+                        <RelationshipActions header={header} />
+                        <Relationships uid={header.uid} part={party.relationships} />
+                    </>
+                ) : null}
                 {party.details ? <DetailsTab details={party.details} person={header.kind === 'PERSON'} /> : null}
                 <LoggedNote>{t.logged}</LoggedNote>
             </div>

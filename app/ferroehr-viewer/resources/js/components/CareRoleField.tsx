@@ -14,10 +14,14 @@ import {
 } from '@ferrohealth/ui';
 
 import { useViewerMessages } from '@/lang';
+import { fill } from '@/lib/format';
 import type { CareRole, Failure } from '@/types/view';
 
-/** The care roles the CDR lists, or how their read failed; `null` while they are read. */
-export type OfferedRoles = { roles: CareRole[]; failure: Failure | null } | null;
+/** The care roles the CDR lists, the value set they are from and how their read failed. */
+export type CareRoles = { roles: CareRole[]; set: string | null; failure: Failure | null };
+
+/** The care roles a field offers; `null` while they are read. */
+export type OfferedRoles = CareRoles | null;
 
 /**
  * The role of a writer that knows no other: the draft access control package, Terminology, names
@@ -35,12 +39,18 @@ const keyOf = (role: CareRole) => `${role.terminology}::${role.code}`;
 export function CareRoleField({
     offered,
     chosen,
+    label,
+    none,
     line,
     error,
     onChoose,
 }: Readonly<{
     offered: OfferedRoles;
     chosen: CareRole | null;
+    /** What the role is called, a care role unless said. */
+    label?: string;
+    /** The choice of no role, where a role may be left out. */
+    none?: string;
     /** What the field says of a stored role it cannot show. */
     line?: string;
     error: string | undefined;
@@ -48,21 +58,28 @@ export function CareRoleField({
 }>) {
     const t = useViewerMessages().care;
     const listed = offered === null || offered.roles.length > 0 ? (offered?.roles ?? []) : [PARTICIPATION];
+    const unlisted = offered !== null && offered.roles.length === 0;
+    const missing = unlisted && (offered.failure === null || offered.failure.status === 404) ? offered.set : null;
     const known = chosen === null || listed.some((role) => keyOf(role) === keyOf(chosen));
     const roles = known ? listed : [chosen, ...listed];
-    const items = roles.map((role) => ({ value: keyOf(role), label: `${role.text} · ${role.code}` }));
+    const items = [
+        ...(none === undefined ? [] : [{ value: '', label: none }]),
+        ...roles.map((role) => ({ value: keyOf(role), label: `${role.text} · ${role.code}` })),
+    ];
     return (
         <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor="care-role">{t.role}</FieldLabel>
+            <FieldLabel htmlFor="care-role">{label ?? t.role}</FieldLabel>
             <Select
                 items={items}
-                value={chosen ? keyOf(chosen) : null}
+                value={chosen ? keyOf(chosen) : none === undefined ? null : ''}
                 onValueChange={(key: string | null) => onChoose(roles.find((role) => keyOf(role) === key) ?? null)}
             >
                 <SelectTrigger
                     id="care-role"
-                    aria-label={t.role}
-                    className="w-full"
+                    aria-label={label ?? t.role}
+                    // NOTE: FerroHEALTH/FerroUI#1060, WCAG 2.2 SC 1.4.3: the kit's dark hover takes the
+                    // placeholder under 4.5:1, so the background stays as it is at rest.
+                    className="w-full dark:hover:bg-input/30"
                     disabled={offered === null}
                     aria-invalid={error ? true : undefined}
                 >
@@ -77,7 +94,11 @@ export function CareRoleField({
                 </SelectContent>
             </Select>
             {line ? <FieldDescription>{line}</FieldDescription> : null}
-            {offered?.failure ? <FieldDescription>{t.rolesUnread}</FieldDescription> : null}
+            {unlisted ? (
+                <FieldDescription className="break-words">
+                    {missing === null ? t.rolesUnread : fill(t.rolesMissing, { set: missing })}
+                </FieldDescription>
+            ) : null}
             {error ? <FieldError>{error}</FieldError> : null}
         </Field>
     );

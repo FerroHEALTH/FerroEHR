@@ -1,0 +1,1 @@
+- **Viewer:** a long version id or archetype id breaks inside its card on the composition form. The id of the replaced version ran past the edge of its card.

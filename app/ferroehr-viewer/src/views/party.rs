@@ -13,17 +13,22 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
+use openehr_rm::v1_2::data_structures::representation::element::Element;
 use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
 use openehr_rm::v1_2::data_types::quantity::date_time::dv_date::DvDate;
 use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
+use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::Serialize;
 
+use crate::cdr::membership::membership_uid;
 use crate::cdr::parties::{Listed, PartyKind, elements, id_text, object_id, parts, text_of};
+use crate::cdr::party::Rows;
 use crate::views::composition::Revision;
 use crate::views::part::Part;
 use crate::views::parties::last_of;
+use crate::views::patients::Window;
 
 /// What every tab of a party page shows above it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -74,12 +79,17 @@ pub struct Relationship {
     pub other_name: Option<String>,
     /// The relationship's name.
     pub name: String,
+    /// The code of its name in the access terminology, such as `member_of`.
+    pub code: Option<String>,
     /// Which way it points.
     pub direction: Direction,
     /// The first day it holds, an ISO 8601 date.
     pub from: Option<String>,
     /// The last day it holds, `None` while it is open.
     pub to: Option<String>,
+    /// The versioned-object id of a person's membership, which has a page of
+    /// its own.
+    pub membership: Option<String>,
 }
 
 impl fmt::Debug for Relationship {
@@ -162,24 +172,112 @@ pub struct PartyPage {
     /// The header.
     pub header: Part<Header>,
     /// The relationships, on their tab.
-    pub relationships: Option<Part<Vec<Relationship>>>,
+    pub relationships: Option<Part<RelationshipList>>,
     /// The details, on their tab.
     pub details: Option<Details>,
 }
 
-/// The text of `value`, or `None` for a value the page does not write.
-fn value_text(value: &DataValue) -> Option<String> {
-    match value {
-        DataValue::DvText(text) => Some(text_of(text).to_owned()),
-        DataValue::DvDate(date) => Some(date.value.clone()),
-        DataValue::DvDateTime(instant) => Some(instant.value.clone()),
-        DataValue::DvCount(count) => Some(count.magnitude.to_string()),
-        DataValue::DvBoolean(flag) => Some(flag.value.to_string()),
-        DataValue::DvQuantity(quantity) => {
-            Some(format!("{} {}", quantity.magnitude, quantity.units))
-        }
-        _ => None,
+/// `text` behind the bound its value carries (`DV_QUANTIFIED.magnitude_status`,
+/// RM 1.2.0), such as "< 5".
+fn bounded(status: Option<&str>, text: &str) -> String {
+    match status {
+        None | Some("=") => text.to_owned(),
+        Some(status) => format!("{status} {text}"),
     }
+}
+
+/// `value` with the decimals `precision` states (`DV_QUANTITY.precision`, RM
+/// 1.2.0), and with every digit it holds when it states none or fewer.
+fn decimal(value: f64, precision: Option<i32>) -> String {
+    let held = value.to_string();
+    let Some(stated) = precision.and_then(|stated| usize::try_from(stated).ok()) else {
+        return held;
+    };
+    let decimals = held
+        .split_once('.')
+        .map_or(0, |(_, decimals)| decimals.len());
+    if decimals > stated {
+        held
+    } else {
+        format!("{value:.stated$}")
+    }
+}
+
+/// `text` with the accuracy of its value, half a range in the value's own
+/// unit or in percent (`DV_AMOUNT.accuracy`, RM 1.2.0, where -1 is none).
+fn accurate(text: &str, accuracy: Option<f64>, is_percent: Option<bool>) -> String {
+    match accuracy {
+        Some(half) if half >= 0.0 => {
+            let unit = if is_percent == Some(true) { " %" } else { "" };
+            format!("{text} ± {half}{unit}")
+        }
+        _ => text.to_owned(),
+    }
+}
+
+/// Why `element` has no value: its null flavour and the reason it gives.
+fn absence(element: &Element) -> Option<String> {
+    let flavour = &element.null_flavour.as_ref()?.value;
+    Some(match element.null_reason.as_deref() {
+        Some(reason) => format!("({flavour}, {})", text_of(reason)),
+        None => format!("({flavour})"),
+    })
+}
+
+/// The text of `value`; an identifier, which has its own list, has none, and
+/// a value that is no text or number is named by its class.
+pub(crate) fn value_text(value: &DataValue) -> Option<String> {
+    let text = match value {
+        DataValue::DvIdentifier(_) => return None,
+        DataValue::DvText(text) => text_of(text).to_owned(),
+        DataValue::DvBoolean(flag) => flag.value.to_string(),
+        DataValue::DvDate(date) => bounded(date.magnitude_status.as_deref(), &date.value),
+        DataValue::DvDateTime(at) => bounded(at.magnitude_status.as_deref(), &at.value),
+        DataValue::DvTime(time) => bounded(time.magnitude_status.as_deref(), &time.value),
+        DataValue::DvDuration(span) => bounded(span.magnitude_status.as_deref(), &span.value),
+        DataValue::DvCount(count) => bounded(
+            count.magnitude_status.as_deref(),
+            &accurate(
+                &count.magnitude.to_string(),
+                count.accuracy,
+                count.accuracy_is_percent,
+            ),
+        ),
+        DataValue::DvQuantity(quantity) => bounded(
+            quantity.magnitude_status.as_deref(),
+            &accurate(
+                &format!(
+                    "{} {}",
+                    decimal(quantity.magnitude, quantity.precision),
+                    quantity
+                        .units_display_name
+                        .as_ref()
+                        .unwrap_or(&quantity.units)
+                ),
+                quantity.accuracy,
+                quantity.accuracy_is_percent,
+            ),
+        ),
+        DataValue::DvProportion(part) => bounded(
+            part.magnitude_status.as_deref(),
+            &format!(
+                "{}/{}",
+                decimal(part.numerator, part.precision),
+                decimal(part.denominator, part.precision)
+            ),
+        ),
+        DataValue::DvOrdinal(ordinal) => format!("{} {}", ordinal.value, ordinal.symbol.value),
+        DataValue::DvScale(scale) => format!("{} {}", scale.value, scale.symbol.value),
+        DataValue::DvParsable(parsable) => parsable.value.clone(),
+        DataValue::DvInterval(_) => String::from("DV_INTERVAL"),
+        DataValue::DvMultimedia(_) => String::from("DV_MULTIMEDIA"),
+        DataValue::DvParagraph(_) => String::from("DV_PARAGRAPH"),
+        DataValue::DvState(_) => String::from("DV_STATE"),
+        DataValue::DvUri(_) => String::from("DV_URI"),
+        DataValue::DvGeneralTimeSpecification(_) => String::from("DV_GENERAL_TIME_SPECIFICATION"),
+        DataValue::DvPeriodicTimeSpecification(_) => String::from("DV_PERIODIC_TIME_SPECIFICATION"),
+    };
+    Some(text)
 }
 
 /// The labelled values of `structure`, identifiers left out.
@@ -189,7 +287,10 @@ fn lines(structure: &ItemStructure) -> Vec<Line> {
         .filter_map(|element| {
             Some(Line {
                 label: text_of(&element.name).to_owned(),
-                value: value_text(element.value.as_deref()?)?,
+                value: match element.value.as_deref() {
+                    Some(value) => value_text(value)?,
+                    None => absence(element)?,
+                },
             })
         })
         .collect()
@@ -222,6 +323,42 @@ fn period(validity: Option<&DvInterval<DvDate>>) -> (Option<String>, Option<Stri
     })
 }
 
+/// The code of `name` in the terminology of the draft access control package.
+fn access_code(name: &DvText) -> Option<String> {
+    match name {
+        DvText::DvCodedText(name)
+            if name.defining_code.terminology_id.value == "openehr_access" =>
+        {
+            Some(name.defining_code.code_string.clone())
+        }
+        DvText::DvCodedText(_) | DvText::DvText(_) => None,
+    }
+}
+
+/// The versioned-object ids of the parties at the other end of `apart`, the
+/// relationships stored on their own of the party `uid`.
+#[must_use]
+pub fn ends(apart: &[PartyRelationship], uid: &str) -> Vec<String> {
+    apart
+        .iter()
+        .map(|relationship| other_end(relationship, uid).0.to_owned())
+        .collect()
+}
+
+/// The other end of `relationship` from the party `uid`, and which way it
+/// points from there.
+fn other_end<'a>(relationship: &'a PartyRelationship, uid: &str) -> (&'a str, Direction) {
+    let source = object_id(id_text(&relationship.source.id));
+    if source == uid {
+        (
+            object_id(id_text(&relationship.target.id)),
+            Direction::Outgoing,
+        )
+    } else {
+        (source, Direction::Incoming)
+    }
+}
+
 /// The relationship row of `relationship`, its other end `other`.
 fn row(relationship: &PartyRelationship, other: &str, direction: Direction) -> Relationship {
     let (from, to) = period(relationship.time_validity.as_deref());
@@ -229,9 +366,11 @@ fn row(relationship: &PartyRelationship, other: &str, direction: Direction) -> R
         other: object_id(other).to_owned(),
         other_name: None,
         name: text_of(&relationship.name).to_owned(),
+        code: access_code(&relationship.name),
         direction,
         from,
         to,
+        membership: membership_uid(relationship).map(str::to_owned),
     }
 }
 
@@ -258,27 +397,94 @@ impl Header {
     }
 }
 
-/// The ids of the parties `party`'s own relationships point to.
+/// A page of a party's relationships.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelationshipList {
+    /// The relationships: the party's own, then those other parties hold with
+    /// it, then those stored on their own.
+    pub rows: Vec<Relationship>,
+    /// The zero-based page.
+    pub index: u32,
+    /// The page size.
+    pub size: u16,
+    /// Whether another page may follow. The CDR counts no care relationship,
+    /// so the list has no total.
+    pub more: bool,
+}
+
+/// The part of each list a page takes, the three read one after another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Slots {
+    /// Of the relationships the party holds itself.
+    pub own: Rows,
+    /// Of the parties that hold one with it.
+    pub sources: Rows,
+    /// Of the relationships stored on their own, whose number is not known.
+    pub apart: Rows,
+}
+
+impl Slots {
+    /// The slots of the page `window` over `own` relationships, `sources`
+    /// parties and the relationships stored on their own after them.
+    #[must_use]
+    pub fn of(window: Window, own: u64, sources: u64) -> Self {
+        let from = u64::from(window.index).saturating_mul(u64::from(window.size));
+        let to = from.saturating_add(u64::from(window.size));
+        let within = |first: u64, last: u64| {
+            let (start, end) = (from.clamp(first, last), to.clamp(first, last));
+            Rows {
+                offset: start.saturating_sub(first),
+                limit: end.saturating_sub(start),
+            }
+        };
+        let known = own.saturating_add(sources);
+        Self {
+            own: within(0, own),
+            sources: within(own, known),
+            apart: within(known, u64::MAX),
+        }
+    }
+}
+
+/// The relationships of `rows` that `party` holds itself.
 #[must_use]
-pub fn targets(party: &Party) -> Vec<String> {
+pub fn own(party: &Party, rows: Rows) -> Vec<&PartyRelationship> {
+    let count = |rows: u64| usize::try_from(rows).unwrap_or(usize::MAX);
     parts(party)
         .relationships
         .iter()
+        .skip(count(rows.offset))
+        .take(count(rows.limit))
+        .collect()
+}
+
+/// How many relationships `party` holds itself.
+#[must_use]
+pub fn held(party: &Party) -> u64 {
+    u64::try_from(parts(party).relationships.len()).unwrap_or(u64::MAX)
+}
+
+/// The ids of the parties `own` point to.
+#[must_use]
+pub fn targets(own: &[&PartyRelationship]) -> Vec<String> {
+    own.iter()
         .map(|relationship| object_id(id_text(&relationship.target.id)).to_owned())
         .collect()
 }
 
-/// The relationships of `party` (`uid`): its own, outgoing, and those of
-/// `sources` that target it, incoming, named from `names`.
+/// The rows of the party `uid`: its `own`, outgoing, those of `sources` that
+/// target it, incoming, and those stored on their own, `apart`, either way,
+/// named from `names`.
 #[must_use]
 pub fn relationships(
-    party: &Party,
     uid: &str,
+    own: &[&PartyRelationship],
     sources: &[Party],
+    apart: &[PartyRelationship],
     names: &BTreeMap<String, String>,
 ) -> Vec<Relationship> {
-    let mut rows: Vec<Relationship> = parts(party)
-        .relationships
+    let mut rows: Vec<Relationship> = own
         .iter()
         .map(|relationship| {
             row(
@@ -305,6 +511,12 @@ pub fn relationships(
             }
         }
     }
+    rows.extend(apart.iter().map(|relationship| {
+        let (other, direction) = other_end(relationship, uid);
+        let mut row = row(relationship, other, direction);
+        row.other_name = names.get(&row.other).cloned();
+        row
+    }));
     rows
 }
 
@@ -337,6 +549,31 @@ impl Details {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_magnitude_has_the_decimals_it_was_stated_in() {
+        assert_eq!("5.0", super::decimal(5.0, Some(1)));
+        assert_eq!("5", super::decimal(5.0, None));
+        assert_eq!("5", super::decimal(5.0, Some(-1)));
+        assert_eq!("0.04", super::decimal(0.04, Some(1)));
+    }
+
+    #[test]
+    fn an_accuracy_is_written_where_one_was_recorded() {
+        assert_eq!(
+            "82 kg ± 5 %",
+            super::accurate("82 kg", Some(5.0), Some(true))
+        );
+        assert_eq!("82 kg ± 0.5", super::accurate("82 kg", Some(0.5), None));
+        assert_eq!("82 kg", super::accurate("82 kg", Some(-1.0), None));
+    }
+
+    #[test]
+    fn a_bound_is_written_before_its_value() {
+        assert_eq!("< 5 kg", super::bounded(Some("<"), "5 kg"));
+        assert_eq!("5 kg", super::bounded(Some("="), "5 kg"));
+        assert_eq!("5 kg", super::bounded(None, "5 kg"));
+    }
+
     use std::collections::BTreeMap;
 
     use openehr_its::rest::generated::query::ResultSet;
@@ -345,7 +582,22 @@ mod tests {
     use crate::cdr::party::parties;
     use crate::views::part::Part;
 
-    use super::{Details, Direction, Header, relationships, targets};
+    use super::{Details, Direction, Header, Rows, Slots, held, own, relationships, targets};
+    use crate::views::patients::Window;
+
+    #[test]
+    fn a_page_takes_each_relationship_once_and_in_order() {
+        let take = |index, own, sources| {
+            let slots = Slots::of(Window { index, size: 25 }, own, sources);
+            [slots.own, slots.sources, slots.apart].map(|rows| (rows.offset, rows.limit))
+        };
+        assert_eq!(take(0, 4, 3), [(0, 4), (0, 3), (0, 18)]);
+        assert_eq!(take(1, 4, 3), [(4, 0), (3, 0), (18, 25)]);
+        assert_eq!(take(0, 4, 40), [(0, 4), (0, 21), (0, 0)]);
+        assert_eq!(take(1, 4, 40), [(4, 0), (21, 19), (0, 6)]);
+        assert_eq!(take(0, 0, 0), [(0, 0), (0, 0), (0, 25)]);
+        assert_eq!(take(0, 25, 0), [(0, 25), (0, 0), (0, 0)]);
+    }
 
     fn page() -> Vec<openehr_rm::v1_2::demographic::party::Party> {
         let set: ResultSet =
@@ -390,13 +642,20 @@ mod tests {
         let ward = all.get(1).expect("the ward");
         let target = "1f00aa00-0000-4000-8000-000000000001";
         let names = BTreeMap::from([(target.to_owned(), String::from("Acme Hospital"))]);
-        assert_eq!(targets(ward).len(), 4);
-        assert_eq!(targets(ward).first().map(String::as_str), Some(target));
+        let all_rows = Rows {
+            offset: 0,
+            limit: 25,
+        };
+        let own = own(ward, all_rows);
+        assert_eq!(held(ward), 4);
+        assert_eq!(targets(&own).len(), 4);
+        assert_eq!(targets(&own).first().map(String::as_str), Some(target));
         let sources: Vec<_> = all.iter().skip(2).cloned().collect();
         let rows = relationships(
-            ward,
             "1f00aa00-0000-4000-8000-000000000002",
+            &own,
             &sources,
+            &[],
             &names,
         );
         assert_eq!(rows.len(), 7);

@@ -32,6 +32,9 @@ pub struct PatientQuery {
     /// A whole subject id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subject_id: Option<String>,
+    /// The namespace that issued the subject id, whole; it goes with a subject id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject_namespace: Option<String>,
     /// One EHR.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ehr_id: Option<Uuid>,
@@ -44,6 +47,9 @@ pub struct PatientQuery {
     /// Only EHRs holding more than this many compositions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compositions_over: Option<u64>,
+    /// Only EHRs, and in a search only patients, that are not archived.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub not_archived: bool,
     /// The EHRs of the list before the page.
     pub offset: u32,
     /// The most EHRs the page holds.
@@ -56,14 +62,26 @@ impl fmt::Debug for PatientQuery {
             .field("name", &self.name.is_some())
             .field("birth_date", &self.birth_date.is_some())
             .field("subject_id", &self.subject_id.is_some())
+            .field("subject_namespace", &self.subject_namespace)
             .field("ehr_id", &self.ehr_id.is_some())
             .field("needs_attention", &self.needs_attention)
             .field("committed_since", &self.committed_since)
             .field("compositions_over", &self.compositions_over)
+            .field("not_archived", &self.not_archived)
             .field("offset", &self.offset)
             .field("limit", &self.limit)
             .finish()
     }
+}
+
+/// Why the CDR shows no name of a subject whose `PERSON` holds one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NameUnknown {
+    /// It holds several names, and not exactly one is marked as the legal one.
+    Several,
+    /// Its name is in parts, and no text holds the whole.
+    Parts,
 }
 
 /// One EHR of the page, as the CDR answers it.
@@ -83,6 +101,8 @@ pub struct Patient {
     pub subject_namespace: Option<String>,
     /// The subject's name.
     pub name: Option<String>,
+    /// Why the CDR names nobody, when its `PERSON` holds a name.
+    pub name_unknown: Option<NameUnknown>,
     /// The subject's date of birth, `YYYY-MM-DD`.
     pub birth_date: Option<String>,
     /// The subject's sex.
@@ -91,6 +111,10 @@ pub struct Patient {
     pub compositions: u64,
     /// The last commit to one of them.
     pub last_committed: Option<String>,
+    /// Since when the EHR is archived, whole or in part.
+    pub archived_at: Option<String>,
+    /// Since when the subject's `PERSON` is archived.
+    pub person_archived_at: Option<String>,
 }
 
 impl fmt::Debug for Patient {

@@ -1,22 +1,26 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The access log review's reads: a page of the access log across the CDR's
-//! EHRs and the verification of its chain.
+//! The access log review: a page of the access log across the CDR's EHRs, the
+//! verification of its chain, its signed checkpoints and the erasure of an
+//! entry a law orders.
 //!
-//! Both are the CDR's own extension (`GET {extensions}admin/access-log` and
-//! `POST {extensions}admin/access-log/verify`). Each record is the draft
-//! `ACCESS_LOG_RECORD` FerroEHR proposes, read as `openehr-rm`'s own type.
-//! The CDR writes every read of the log to the log itself.
+//! All are the CDR's own extension (`{extensions}admin/access-log` and
+//! `/verify`, `/checkpoint` and `/erase` below it), for its admin role alone.
+//! Each record is the draft `ACCESS_LOG_RECORD` FerroEHR proposes, read as
+//! `openehr-rm`'s own type. The CDR writes every read of the log to the log itself.
 
 use http::{Method, StatusCode};
 use jiff::Timestamp;
-use openehr_its::rest::client::Request;
+use openehr_its::rest::client::{ClientError, Request};
 use openehr_rm::draft::access_control::terminology::Term as _;
 use openehr_rm::draft::access_control::terminology::log::{Authorisation, Outcome};
+use openehr_rm::draft::access_log::access_log::access_log_checkpoint::AccessLogCheckpoint;
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
-use serde::Deserialize;
+use openehr_rm::v1_2::data_types::text::dv_text::DvText;
+use serde::{Deserialize, Serialize};
 
+use crate::cdr::care_write::coded;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::views::access_log::Ground;
 
@@ -74,6 +78,25 @@ pub struct Checkpoint {
     pub time_sealed: String,
 }
 
+/// The provision of a law that orders an erasure, as the administrator names
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Provision {
+    /// The law: its European Legislation Identifier, or another code system.
+    pub law: String,
+    /// The provision's code within the law.
+    pub code: String,
+    /// The provision in words, which the tombstone shows.
+    pub words: String,
+}
+
+/// The body of an erasure: the entry and the grounds its tombstone names.
+#[derive(Serialize)]
+struct Erasure<'a> {
+    uid: &'a str,
+    grounds: [DvText; 1],
+}
+
 impl Cdr {
     /// Reads a page of the access log across every EHR
     /// (`GET {extensions}admin/access-log`).
@@ -105,6 +128,7 @@ impl Cdr {
         }
         request.query("offset", query.offset);
         request.query("fetch", query.fetch);
+        let request = super::detailed(request)?;
         super::decode(
             &self
                 .answer(&self.extensions, request, credential, StatusCode::OK)
@@ -128,5 +152,69 @@ impl Cdr {
                 .answer(&self.extensions, request, credential, StatusCode::OK)
                 .await?,
         )
+    }
+
+    /// Reads the newest signed checkpoint of the access log, `None` when the
+    /// log has none (`GET {extensions}admin/access-log/checkpoint`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200` and `404`, and
+    /// the errors of the call.
+    pub async fn access_log_checkpoint(
+        &self,
+        credential: &Credential,
+    ) -> Result<Option<AccessLogCheckpoint>, CdrError> {
+        let request = Request::new(Method::GET, String::from("/admin/access-log/checkpoint"));
+        match self
+            .answer(&self.extensions, request, credential, StatusCode::OK)
+            .await
+        {
+            Ok(answer) => super::decode(&answer).map(Some),
+            Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Signs a checkpoint of the head of the access log
+    /// (`POST {extensions}admin/access-log/checkpoint`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, among them the
+    /// `404` of an empty log and the `409` of a CDR that holds no signing
+    /// key, and the errors of the call.
+    pub async fn sign_access_log_checkpoint(
+        &self,
+        credential: &Credential,
+    ) -> Result<(), CdrError> {
+        let request = Request::new(Method::POST, String::from("/admin/access-log/checkpoint"));
+        self.answer(&self.extensions, request, credential, StatusCode::OK)
+            .await
+            .map(drop)
+    }
+
+    /// Replaces the entry `uid` of the access log by its tombstone, on the
+    /// ground of `provision` (`POST {extensions}admin/access-log/erase`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, among them the
+    /// `404` of an unknown entry and the `409` of one removed before, and the
+    /// errors of the call.
+    pub async fn erase_access_log_entry(
+        &self,
+        credential: &Credential,
+        uid: &str,
+        provision: &Provision,
+    ) -> Result<(), CdrError> {
+        let erasure = Erasure {
+            uid,
+            grounds: [coded(&provision.words, &provision.code, &provision.law)],
+        };
+        let mut request = Request::new(Method::POST, String::from("/admin/access-log/erase"));
+        request
+            .json_body(&erasure, None)
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        self.answer(&self.extensions, request, credential, StatusCode::OK)
+            .await
+            .map(drop)
     }
 }

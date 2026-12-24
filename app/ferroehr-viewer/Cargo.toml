@@ -32,7 +32,7 @@ serde_json.workspace = true
 # routes, and links no part of it (`app/ferroehr`, `app/ferroehr-rest`).
 [dependencies]
 # The viewer app: routing, the web group's cookies and forgery check,
-# Inertia with history encryption, the CSP nonce and the request log.
+# Inertia with history encryption and the CSP nonce.
 laravel-rust.workspace = true
 # Every call to the CDR goes through the ITS-REST client, and its answers
 # are read as the contract's own types.
@@ -52,7 +52,7 @@ openehr-term = { path = "../../crates/openehr-term" }
 # The sign-in and the session: the code flow with PKCE, the server-side
 # store that keeps every token in this process, and its handlers and layer.
 ferrohealth-session = { workspace = true, features = ["axum"] }
-ferrohealth-smart = { workspace = true, features = ["oidc", "server-tls"] }
+ferrohealth-smart = { workspace = true, features = ["oidc", "openehr-scopes", "server-tls"] }
 # The `[site]`, `[cdr]`, `[sign_in]`, `[oidc]` and `[session]` file the
 # viewer reads, with its `FERROEHR_VIEWER__` overrides and the `_file` rule.
 ferrohealth-config.workspace = true
@@ -61,6 +61,8 @@ ferrohealth-secret.workspace = true
 # The family TLS provider, X25519MLKEM768 first, installed as the process
 # default every client of the viewer is built over.
 ferrohealth-server = { workspace = true, features = ["console"] }
+# The log's section, which `src/log.rs` fills from the LOG_* variables.
+ferrohealth-telemetry.workspace = true
 rustls.workspace = true
 axum.workspace = true
 http.workspace = true
@@ -71,7 +73,8 @@ jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 futures.workspace = true
 reqwest.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# Kept as the CDR wrote it (`raw_value`): a register's document and an exported access log.
+serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 tracing.workspace = true
@@ -81,7 +84,9 @@ uuid.workspace = true
 # A stored query's parameters are read from its AQL with the CDR's own lexer,
 # and every AQL the viewer sends is parsed by its parser in a test.
 openehr-query = { path = "../../crates/openehr-query" }
-# The digest a template page shows beside its source.
+# The mark that tells one user from the next, and the digest a template page
+# shows beside its source.
+hmac.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
@@ -90,12 +95,12 @@ anyhow.workspace = true
 aws-lc-rs.workspace = true
 # A case moves the clock past the end of a stated reason.
 ferrohealth-session = { workspace = true, features = ["test-clock"] }
-jsonwebtoken.workspace = true
 # The SMART launch tests sign their client assertions with a key made for the run.
 rcgen.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
 # A test reads every log line and span a request writes.
 tracing-subscriber.workspace = true
+stub-server = { path = "../../tools/stub-server" }   # the wiremock server a test lets go of without hanging
 wiremock.workspace = true
 
 [lints]

@@ -891,7 +891,8 @@ macro_rules! party_kind_handlers {
                                                   content)\" (ITS-REST \
                                                   `specifications/responses/400.yaml`). Two \
                                                   reachable triggers here: an unparseable \
-                                                  `uid_based_id`/body, and an ABSENT \
+                                                  `uid_based_id`, body or \
+                                                  `If-Match`, and an ABSENT \
                                                   `If-Match` — \"When the service expects \
                                                   `If-Match` for an operation, but the client \
                                                   does not provide it, the service SHOULD \
@@ -1436,9 +1437,9 @@ macro_rules! party_kind_handlers {
                                             their `key` and `target_path` pair \
                                             attributes\"), so two entries may share a \
                                             `key` when their `target_path` differs; a \
-                                            DUPLICATE pair inside one body is resolved \
-                                            last-wins (no released rule and no \
-                                            `uniqueItems` — ours, adjudicated). A \
+                                            DUPLICATE pair inside one body is refused \
+                                            with `422` (no released text states the \
+                                            status: ours). A \
                                             `target_path` of `\"\"` normalizes to ABSENT, \
                                             the same identity as an entry with no \
                                             `target_path` at all: the RM models \

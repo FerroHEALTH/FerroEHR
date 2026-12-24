@@ -7,7 +7,7 @@
 //! names (ITS-REST 1.1.0 EHR API).
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{header, method, path};
+use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
@@ -102,6 +102,39 @@ async fn a_version_is_drawn_with_its_commit_and_its_canonical_json() {
         .equals("revisions.value.0.number", 2)
         .equals("revisions.value.1.commit.committer", "Lee Sample")
         .has_count("nearby.value", 8);
+}
+
+#[tokio::test]
+async fn the_units_of_a_composition_come_with_their_print_symbols() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_beside(&viewer).await;
+    serve_version(&viewer, 1).await;
+    serve_version(&viewer, 2).await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/ferroehr/rest/extensions/v1/terminology/http:%2F%2Funitsofmeasure.org/term/Cel",
+        ))
+        .and(query_param("attribute", "printSymbol"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            r#"{"terms":{"Cel":{"code":"Cel","text":"Cel","attributes":{"printSymbol":"°C"}}}}"#,
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get(format!(
+            "/patients/{EHR}/compositions/{OBJECT}::example.cdr::2/versions"
+        ))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("previous.state", "read")
+        .equals("units.Cel", "°C")
+        .has_count("units", 1);
 }
 
 #[tokio::test]

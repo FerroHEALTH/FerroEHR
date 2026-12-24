@@ -1373,7 +1373,7 @@ viewer:
   # -- Affinity.
   affinity: {}
   log:
-    # -- How the viewer writes its log lines to stderr (`LOG_FORMAT`): `json`
+    # -- How the viewer writes its log lines to stdout (`LOG_FORMAT`): `json`
     # for a cluster log collector, as the server's `config.telemetry.format`.
     format: json
     # -- The viewer's log level (`LOG_LEVEL`). Empty keeps `info`.
@@ -1385,9 +1385,10 @@ viewer:
 # FerroTERM — the FHIR terminology server, beside the CDR (#3305).
 #
 # The Helm equivalent of docker-compose.terminology.yml: one Deployment, one
-# ClusterIP Service, the licence-free shaped seed as a ConfigMap, and the CDR's
-# [terminology.server] wired at the Service. Off by default — a CDR resolves
-# bindings against its built-in terminology without it.
+# ClusterIP Service, the licence-free shaped seed and HL7's value set of the
+# care roles as a ConfigMap, and the CDR's [terminology.server] wired at the
+# Service. Off by default — a CDR resolves bindings against its built-in
+# terminology without it.
 #
 # NO INGRESS is rendered, and no value renders one. The CDR is the only caller,
 # which is what the SNOMED CT Affiliate Licence asks of a public deployment:
@@ -1399,8 +1400,9 @@ viewer:
 # limit of its own.
 #
 # No licensed terminology is distributed with FerroEHR or FerroTERM. The seed is
-# synthetic content under the reserved example.test domain; a real release is
-# built into an index OFF-CLUSTER and mounted through `index` below.
+# synthetic content under the reserved example.test domain, and HL7's files are
+# CC0 1.0; a real release is built into an index OFF-CLUSTER and mounted
+# through `index` below.
 # ─────────────────────────────────────────────────────────────────────────────
 terminology:
   # -- Deploy FerroTERM alongside the CDR.
@@ -1450,7 +1452,7 @@ terminology:
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:86ec54cbc201222ef0e2ec9524049b89a56aac00c67e9f197c272b86d9ed3572
+    digest: sha256:25f7f489e78a98acae5065c7b26b1a0c0b432873f2c0dadc6eae8112e921a6ae
   service:
     # -- Service type. ClusterIP deliberately: the CDR is the only caller.
     type: ClusterIP
@@ -1458,7 +1460,8 @@ terminology:
     port: 8080
   codeSystems:
     # -- Serve code systems from an existing ConfigMap of FHIR JSON instead of
-    # the chart's shaped seed. Empty means the chart renders its own. The pod's
+    # the chart's own (the shaped seed and HL7's value set of the care roles).
+    # Empty means the chart renders its own. The pod's
     # rollout annotation hashes the NAME you give here, not the ConfigMap's
     # contents — the chart cannot read an object it does not own — so editing
     # that ConfigMap propagates into the volume while every running pod keeps
@@ -1612,7 +1615,7 @@ bridge:
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:5381a4b7e8f536a657906139512db33f06581c1688cf731bd0dcde4f22c74392
+    digest: sha256:7ff00e2def99fba5289e894334b313ed6e28a3cdbcf9b23ecdabb0f323ed0e99
   service:
     # -- Service port. The Service is always ClusterIP and the container always
     # listens on 8080.
@@ -1841,10 +1844,10 @@ ferropix:
   image:
     # -- The FerroPIX release the pinned `digest` belongs to. The dependency
     # chart deploys the digest, and the Artifact Hub entry names this tag.
-    tag: "0.0.62"
+    tag: "0.0.68"
     # -- FerroPIX image digest of release `tag`. Pinned here so
     # the image this chart deploys is stated by this chart.
-    digest: "sha256:32fdd4329693a462f28c1c8ab6c77de5507af5b5c9b5708c54a0870dfc1b6716"
+    digest: "sha256:bd72c9ce64af986aa4d0b866f895c88e59c54d9328c60bace96d663b3c0b2b0d"
   config:
     server:
       # -- FerroPIX's `[server] base_path`, read here to build the FHIR base the

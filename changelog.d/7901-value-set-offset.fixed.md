@@ -1,0 +1,1 @@
+- The list of value sets refuses an `offset`, which it ignored. The next page is asked with the `cursor` of the page before.

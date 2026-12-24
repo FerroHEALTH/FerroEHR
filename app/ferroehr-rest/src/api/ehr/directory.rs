@@ -30,7 +30,8 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::{Folder, RevisionHistory};
 
 use ferroehr::error::ServiceError;
-use ferroehr::service::response::{RawServiceResponse, ServiceResponse};
+use ferroehr::ids::EhrId;
+use ferroehr::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -83,7 +84,8 @@ async fn serve_folder(
     let resp = super::expand_read_if_requested(state, parts.query.as_deref(), resp).await?;
     let headers = parts.headers.clone();
     let served = state.precompressed();
-    super::answered(super::expand_requested(parts.query.as_deref()), move || {
+    let expanded = super::expand_requested(parts.query.as_deref())?;
+    super::answered(expanded, move || {
         negotiate::resource::read_raw_rm::<Folder>(
             &headers,
             resp,
@@ -133,19 +135,17 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
                 pending_tags,
             )
             .await?;
-            let repr =
+            let written =
                 if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-                    state
-                        .backend()
-                        .get_directory_at_time(ehr_id, None, None)
-                        .await?
-                        .body
+                    Some(written_directory(&state, ehr_id, &meta).await)
                 } else {
-                    Value::Null
+                    None
                 };
+            let (h, repr) = negotiate::prefer::stored(h, written);
+            let repr = repr.unwrap_or_default();
             let resp = ServiceResponse::new(repr, meta);
             let mut resp = negotiate::resource::write_rm::<Folder>(
-                h,
+                &h,
                 &base,
                 no_content,
                 ok,
@@ -171,6 +171,23 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
         }
         Err(e) => Err(RestError::from(e)),
     }
+}
+
+/// The directory a write answers `return=representation` with: the version it
+/// committed, the one its `ETag` names, whatever was written since.
+///
+/// # Errors
+/// The read failures of the service.
+async fn written_directory(
+    state: &AppState,
+    ehr_id: EhrId,
+    meta: &ResourceMeta,
+) -> Result<Value, RestError> {
+    let read = state
+        .backend()
+        .get_directory_at_version(ehr_id, parse_version_uid(&meta.uid)?, None)
+        .await?;
+    super::composition::stored_body(read.body)
 }
 
 /// `directory_create` — commit the EHR's first directory version.
@@ -207,18 +224,16 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
         pending_tags,
     )
     .await?;
-    let repr = if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-        state
-            .backend()
-            .get_directory_at_time(ehr_id, None, None)
-            .await?
-            .body
+    let written = if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
+        Some(written_directory(&state, ehr_id, &meta).await)
     } else {
-        Value::Null
+        None
     };
+    let (h, repr) = negotiate::prefer::stored(h, written);
+    let repr = repr.unwrap_or_default();
     let resp = ServiceResponse::new(repr, meta);
     let mut resp = negotiate::resource::write_rm::<Folder>(
-        h,
+        &h,
         &base,
         created,
         created,

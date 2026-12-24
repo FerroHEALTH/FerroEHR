@@ -41,16 +41,18 @@ impl MasterIdentifier for Patient {
         self
     }
 }
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::ehr_index_ihe::CLINICAL;
 use crate::fixtures::create_ehr_subject;
-use crate::patient_index::{NATIONAL, identifier, patient, replica, sorted};
+use crate::patient_index::{NATIONAL, identifier, patient, replica, revise, sorted};
 use crate::policy_fixtures::{ISSUER, care_writer, create, granted};
-use ferroehr::ids::EhrId;
+use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::apply::Applied;
 use ferroehr::service::demographic::identity_feed::{FeedSender, Refusal};
+use ferroehr::service::demographic::template::MappedPartyTemplates;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
 use ferroehr::service::ehr_index::types::SubjectRef;
@@ -120,10 +122,21 @@ fn message(id: &str, notices: &[Notice]) -> Vec<u8> {
     serde_json::to_vec(&bundle).expect("the message writes")
 }
 
+/// The patient A with its national identifier, declaring `pseudonym`.
+fn patient_a(pseudonym: &str) -> Value {
+    patient(
+        "A",
+        &[identifier(NATIONAL, "NAT-A", "NI")],
+        &[identifier(CLINICAL, pseudonym, "PI")],
+    )
+}
+
 /// Two patients A and B, each carrying its national identifier and
 /// declaring its pseudonym, with an EHR on it; and the Registry's identities
 /// of them.
 struct Patients {
+    /// Each `PERSON` with the uid of its first version.
+    persons: [(VoId, String); 2],
     pseudonyms: [String; 2],
     ehrs: [EhrId; 2],
     pix: [String; 2],
@@ -132,27 +145,26 @@ struct Patients {
 impl Patients {
     async fn on(svc: &FerroEhrService) -> Self {
         let pseudonyms = [Uuid::now_v7().to_string(), Uuid::now_v7().to_string()];
-        for (name, nat, pseudonym) in [
-            ("A", "NAT-A", &pseudonyms[0]),
-            ("B", "NAT-B", &pseudonyms[1]),
-        ] {
-            create(
-                svc,
-                PartyKind::Person,
-                &patient(
-                    name,
-                    &[identifier(NATIONAL, nat, "NI")],
-                    &[identifier(CLINICAL, pseudonym, "PI")],
-                ),
-            )
-            .await
-            .expect("the patient commits");
-        }
+        let person = async |body: Value| {
+            create(svc, PartyKind::Person, &body)
+                .await
+                .expect("the patient commits")
+        };
+        let persons = [
+            person(patient_a(&pseudonyms[0])).await,
+            person(patient(
+                "B",
+                &[identifier(NATIONAL, "NAT-B", "NI")],
+                &[identifier(CLINICAL, &pseudonyms[1], "PI")],
+            ))
+            .await,
+        ];
         let ehrs = [
             create_ehr_subject(svc, &SubjectRef::person(&pseudonyms[0], CLINICAL)).await,
             create_ehr_subject(svc, &SubjectRef::person(&pseudonyms[1], CLINICAL)).await,
         ];
         Self {
+            persons,
             pseudonyms,
             ehrs,
             pix: [Uuid::now_v7().to_string(), Uuid::now_v7().to_string()],
@@ -320,6 +332,45 @@ async fn a_merge_and_its_revert_apply_on_both_replicas_and_the_split_holds_from_
         index(&two, &patients.subject(1)).await,
         vec![patients.ehrs[1]]
     );
+}
+
+/// A `PERSON` stored with a birth date its template refuses still takes the
+/// Registry's messages, which change its identifiers and nothing else.
+#[tokio::test]
+async fn a_message_applies_to_a_person_stored_with_a_fault() {
+    let db = testkit::db().await.expect("testkit database");
+    let (one, _two) = replicas(&db).await;
+    let patients = Patients::on(&one).await;
+    let mut body = patient_a(&patients.pseudonyms[0]);
+    body["details"]["items"]
+        .as_array_mut()
+        .expect("the details")
+        .push(json!({ "_type": "ELEMENT", "archetype_node_id": "id4",
+            "name": { "_type": "DV_TEXT", "value": "Birth date" },
+            "value": { "_type": "DV_TEXT", "value": "not known" } }));
+    let (person, uid) = &patients.persons[0];
+    let unchecked = one
+        .clone()
+        .with_mapped_party_templates(MappedPartyTemplates::default());
+    revise(&unchecked, *person, uid, &body).await;
+
+    patients.announced(&one).await;
+    let link = message(
+        "link-fault",
+        &[Notice::Updated(Box::new(fhir_patient(
+            &patients.pix[0],
+            &["NAT-A", "NAT-A2"],
+        )))],
+    );
+    one.pmir_receive(&sender(), Some("application/fhir+json"), &link, FEED)
+        .await
+        .expect("the link is stored");
+    let applied = one
+        .pmir_apply_next(Uuid::now_v7())
+        .await
+        .expect("the apply runs");
+    assert!(matches!(applied, Some(Applied::Applied(_))), "{applied:?}");
+    assert_eq!(trc(&one, "NAT-A2").await, vec![patients.ehrs[0]]);
 }
 
 #[tokio::test]

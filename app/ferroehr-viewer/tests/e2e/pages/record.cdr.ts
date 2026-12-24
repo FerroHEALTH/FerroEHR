@@ -1,13 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { aql, done, fixture, get, json, read, remove, type Answer } from '../answer.ts';
+import { aql, done, fixture, get, json, read, remove, type Answer, type Asked, type Reply } from '../answer.ts';
+import { isArchived } from '../archived.ts';
 
 /** The archetype each other clinical list of a record reads, with the fixture that holds its rows. */
 const LISTS: [string, string][] = [
-    ['INSTRUCTION.medication_order.', 'record-medication.json'],
-    ['EVALUATION.adverse_reaction_risk.', 'record-allergies.json'],
-    ['CLUSTER.laboratory_test_analyte.', 'record-results.json'],
     ['OBSERVATION.blood_pressure.v2', 'vital-blood-pressure.json'],
     ['OBSERVATION.pulse.v2', 'vital-pulse.json'],
     ['OBSERVATION.body_temperature.v2', 'vital-temperature.json'],
@@ -21,17 +19,162 @@ const LISTS: [string, string][] = [
 const LONG_EHR = '0be44f2a-6c1d-4f8e-a3b2-7e5d4c9f9034';
 
 /** The rows of a problem list, as the query's columns order them. */
-type Problems = { columns: unknown[]; rows: (string | null)[][] };
+type Problems = { columns: unknown[]; rows: unknown[][] };
 
 /** The problems of `LONG_EHR`: 201 resolved ones, one more than the viewer reads. */
 function manyProblems(): Problems {
     const list = read<Problems>('record-problems.json');
-    const resolved = list.rows.filter((row) => row.at(-1) !== null);
+    const resolved = list.rows.filter((row) => row[8] !== null);
     const rows = Array.from({ length: 201 }, (_, index) => {
         const uid = `4d5e6f7a-0000-4d5e-9f0a-${String(index).padStart(12, '0')}::example.cdr::1`;
         return [uid, ...(resolved[index % resolved.length] ?? []).slice(1)];
     });
     return { ...list, rows };
+}
+
+/** An invented analyte with a name longer than its column. */
+const LONG_ANALYTE =
+    'Extended-spectrum beta-lactamase producing Escherichia coli and Klebsiella pneumoniae by nucleic acid amplification';
+
+/**
+ * The results of a record: the fixture's, and one of each kind a page writes in its own way: below the
+ * limit of detection, a text, a code's name, a small number, a stated precision and a long name.
+ */
+function results(): { columns: unknown[]; rows: unknown[][] } {
+    const list = read<{ columns: unknown[]; rows: unknown[][] }>('record-results.json');
+    const [uid] = list.rows[0] ?? [];
+    const at = ['2026-12-18T09:50:00Z', 'City Lab'];
+    const self = { _type: 'PARTY_SELF' };
+    const troponin = [uid, self, 'Blood tests', 'Troponin T', 5, 'ng/L', null, 0, 14, '< 14 ng/L', ...at, '<'];
+    const influenza = [
+        uid,
+        self,
+        'Swab',
+        'Influenza A RNA',
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        ...at,
+        null,
+        'Not detected',
+    ];
+    const ferritin = (value: number, time: string) => [
+        uid,
+        self,
+        'Blood tests',
+        'Ferritin',
+        value,
+        'ug/L',
+        null,
+        30,
+        300,
+        '30 to 300 ug/L',
+        time,
+        'City Lab',
+    ];
+    // Newest first as the CDR answers them, a partial time by its lowest moment and an unreadable one last.
+    const times = [
+        ferritin(48, '2026-12-18T10'),
+        ferritin(46, '2026-12-17T10:42:00,5+01'),
+        ferritin(45, '2026-12-16T10:42:00+02:00'),
+        ferritin(44, '2026-12-10T08:15:00Z'),
+        ferritin(43, '2026-12-09T08:15:00+00:00'),
+        ferritin(39, '2026-05'),
+        ferritin(35, 'before the summer'),
+    ];
+    // Beyond the laboratory stand the bound, the text, a symbol, a proportion, a null flavour and the precision.
+    const measured = (precision: number) => [null, null, null, null, null, null, null, precision];
+    const bare = [null, null, null, null, null];
+    const potassium = (value: number, time: string, precision: number) => [
+        uid,
+        self,
+        'Blood tests',
+        'Potassium',
+        value,
+        'mmol/L',
+        null,
+        3.5,
+        5.1,
+        '3.5 to 5.1 mmol/L',
+        time,
+        'City Lab',
+        ...measured(precision),
+    ];
+    const extra = [
+        potassium(4, '2026-12-17T22:00:00Z', 1),
+        [uid, self, 'Blood tests', 'Blood group', null, ...bare, ...at, null, 'Example'],
+        [uid, self, 'Blood tests', 'Thyrotropin', 0.0004, 'mIU/L', 'LL', 0.4, 4, '0.4 to 4 mIU/L', ...at],
+        [uid, self, 'Swab', LONG_ANALYTE, null, ...bare, ...at, null, 'Not detected'],
+    ];
+    // The oldest C-reactive protein, three weeks before the others, was below what the test measures.
+    const listed = list.rows.map((row) =>
+        row[3] === 'C-reactive protein' && String(row[10]).startsWith('2026-11-27')
+            ? [...row.slice(0, 4), 5, ...row.slice(5), '<']
+            : row,
+    );
+    // The query answers the newest first; the column at index 10 holds the time.
+    const time = (row: unknown[]) => Date.parse(String(row[10]));
+    const dated = [...listed, troponin, influenza, ...extra].sort((a, b) => time(b) - time(a));
+    return { ...list, rows: [...dated, ...times] };
+}
+
+/** Rows of a record's list, and the answers that hold them. */
+type Rows = { columns: unknown[]; rows: unknown[][] };
+
+/** A relative of the patient, whom an entry of the record can be about (RM 1.2.0 `ENTRY.subject`). */
+const FOETUS = {
+    _type: 'PARTY_RELATED',
+    name: 'Foetus 1',
+    relationship: {
+        _type: 'DV_CODED_TEXT',
+        value: 'foetus',
+        defining_code: {
+            _type: 'CODE_PHRASE',
+            terminology_id: { _type: 'TERMINOLOGY_ID', value: 'openehr' },
+            code_string: '3',
+        },
+    },
+};
+
+/** The composition of the order the stub's step cancelled. */
+const CANCELLED = '3a4b5c6d-2e3f-4a4b-8c8d-0e1f2a3b4c5d::example.cdr::1';
+
+/** The composition of the order the stub's steps suspended and set going again. */
+const RESUMED = '4b5c6d7e-3f4a-4b5c-8d9e-1f2a3b4c5d6e::example.cdr::1';
+
+/** The medication orders: the fixture's, and one a step cancelled and one that was suspended and goes on. */
+function orders(): Rows {
+    const list = read<Rows>('record-medication.json');
+    const at = '2026-12-16T09:00:00Z';
+    const self = { _type: 'PARTY_SELF' };
+    const naproxen = [CANCELLED, self, 'Naproxen 250 mg', '250 mg, twice a day', 'Oral', at, null, 'Dr Kim Example'];
+    const ibuprofen = [RESUMED, self, 'Ibuprofen 400 mg', '400 mg as needed', 'Oral', at, null, 'Dr Kim Example'];
+    return { ...list, rows: [...list.rows, naproxen, ibuprofen] };
+}
+
+/** The steps on the record's orders: the cancelled one, and one that names no order. */
+function steps(): Rows {
+    const list = read<Rows>('record-steps.json');
+    const path = '/content[openEHR-EHR-INSTRUCTION.medication_order.v3]';
+    return {
+        ...list,
+        rows: [
+            [RESUMED, path, '2026-12-18T09:00:00Z', '245', 'active', 'Medication recommenced'],
+            [RESUMED, path, '2026-12-17T12:00:00Z', '530', 'suspended', 'Administrations suspended'],
+            [CANCELLED, path, '2026-12-17T10:00:00Z', '528', 'cancelled', 'Medication course cancelled'],
+            [null, null, '2026-12-16T10:00:00Z', '532', 'completed', 'Medication course completed'],
+        ],
+    };
+}
+
+/** The allergies: the fixture's, and one of a foetus. */
+function allergies(): Rows {
+    const list = read<Rows>('record-allergies.json');
+    const [uid] = list.rows[0] ?? [];
+    return { ...list, rows: [...list.rows, [uid, FOETUS, 'Rhesus D antigen', 'Haemolysis']] };
 }
 
 /**
@@ -40,26 +183,65 @@ function manyProblems(): Problems {
  */
 const PRINT_SYMBOLS: Record<string, string> = { 'mm[Hg]': 'mm\u00a0Hg', Cel: '°C' };
 
+/** `reply` for a record, and no row for an archived one. */
+function listed(reply: (asked: Asked) => Reply): (asked: Asked) => Reply {
+    return (asked) => (isArchived(asked.aql?.parameters.ehr_id) ? json({ columns: [], rows: [] }) : reply(asked));
+}
+
+/** Whether `q` asks for the entries of a list, and not for the sections around them. */
+const ofRecord = (q: string) => q.startsWith('SELECT c/uid/value, ') && !q.includes(' CONTAINS SECTION s ');
+
 /** A record: its EHR, its clinical lists and newest compositions, its units, and its deletion. */
 export const answers: Answer[] = [
     get(/openehr\/v1\/ehr\/[0-9a-f-]+/, fixture('ehr.json')),
     remove(/openehr\/v1\/admin\/ehr\/[0-9a-f-]+/, done),
     aql(
         'of the problems',
-        (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-EVALUATION.problem_diagnosis.'),
-        ({ aql }) => (aql?.parameters.ehr_id === LONG_EHR ? json(manyProblems()) : fixture('record-problems.json')),
+        (q) => ofRecord(q) && q.includes('[openEHR-EHR-EVALUATION.problem_diagnosis.'),
+        listed(({ aql }) =>
+            aql?.parameters.ehr_id === LONG_EHR ? json(manyProblems()) : fixture('record-problems.json'),
+        ),
+    ),
+    aql(
+        'of the sections around the entries of a list',
+        (q) => q.startsWith('SELECT c/uid/value, ') && q.includes(' CONTAINS SECTION s '),
+        listed(({ aql }) =>
+            fixture(
+                aql?.q.includes('.problem_diagnosis.') ? 'record-problem-sections.json' : 'record-no-sections.json',
+            ),
+        ),
+    ),
+    aql(
+        'of the laboratory results',
+        (q) => q.startsWith('SELECT c/uid/value, ') && q.includes('[openEHR-EHR-CLUSTER.laboratory_test_analyte.'),
+        listed(() => json(results())),
+    ),
+    aql(
+        'of the medication orders',
+        (q) => ofRecord(q) && q.includes('[openEHR-EHR-INSTRUCTION.medication_order.'),
+        listed(() => json(orders())),
+    ),
+    aql(
+        'of the steps that ended or halted an order',
+        (q) => q.startsWith('SELECT a/instruction_details/'),
+        listed(() => json(steps())),
+    ),
+    aql(
+        'of the allergies',
+        (q) => ofRecord(q) && q.includes('[openEHR-EHR-EVALUATION.adverse_reaction_risk.'),
+        listed(() => json(allergies())),
     ),
     ...LISTS.map(([archetype, name]) =>
         aql(
             `of ${archetype}`,
             (q) => q.startsWith('SELECT c/uid/value, ') && q.includes(`[openEHR-EHR-${archetype}`),
-            fixture(name),
+            listed(() => fixture(name)),
         ),
     ),
     aql(
         'of the newest compositions of a record',
         (q) => q.startsWith('SELECT c/uid/value, c/name/value, c/composer/name, c/context'),
-        fixture('record-recent.json'),
+        listed(() => fixture('record-recent.json')),
     ),
     get(/extensions\/v1\/terminology\/http:%2F%2Funitsofmeasure\.org\/term\/(.+)/, ({ parts, search }) => {
         const code = parts[0] ?? '';

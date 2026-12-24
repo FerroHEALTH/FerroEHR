@@ -64,8 +64,8 @@ test('the not-found page', async ({ page }) => {
 });
 
 /**
- * Answers `/` with the error page for `status`, drawn in the signed-in frame: no route of the
- * viewer answers 403 or 503 for a whole page, so the page object the server sent is rewritten to
+ * Answers `/` with the error page for `status`, drawn in the signed-in frame: a refusal
+ * without a role and a CDR that is down are not the stub's to give, so the page object the server sent is rewritten to
  * the `Error` component the framework renders for an aborted request.
  */
 async function errorPage(page: Page, status: number) {
@@ -116,6 +116,18 @@ test.describe('another CDR account', () => {
         await capture(page, 'empty');
     });
 
+    test('a page the role does not reach names the role it needs', async ({ page }) => {
+        await signIn(page, 'synthetic-no-role');
+        const answer = await page.goto('/access-log');
+        expect(answer?.status()).toBe(403);
+        await expect(page.getByRole('heading', { name: 'You do not have access to this page' })).toBeVisible();
+        await expect(page.getByText('Role needed')).toBeVisible();
+        await expect(page.getByText('Records administrator')).toBeVisible();
+        await expect(page.getByText('CLINICIAN')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Get help' })).toHaveAttribute('href', '/help');
+        await capture(page, 'no-access');
+    });
+
     test('the overview lists every read the CDR refused', async ({ page }) => {
         await signIn(page, 'synthetic-refused');
         await expect(page.getByText('Needs attention').filter({ visible: true }).first()).toBeVisible();
@@ -147,6 +159,13 @@ test('a visit names the page it leaves', async ({ page }) => {
 test('no response is stored by a cache', async ({ page }) => {
     const answer = await page.goto('/');
     expect(answer?.headers()['cache-control']).toBe('no-store');
+});
+
+test('a built file is kept by the browser, by the hash in its name', async ({ page }) => {
+    const built = /\/build\/assets\/app-[^/]+\.js$/;
+    const script = page.waitForResponse((answer) => built.test(new URL(answer.url()).pathname));
+    await page.goto('/');
+    expect((await script).headers()['cache-control']).toBe('public, max-age=31536000, immutable');
 });
 
 test('every script runs by its nonce', async ({ page }) => {

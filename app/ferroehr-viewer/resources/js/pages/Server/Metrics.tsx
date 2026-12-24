@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
-    buttonVariants,
     Card,
     CardContent,
     CardDescription,
@@ -19,30 +18,39 @@ import {
     useLocale,
 } from '@ferrohealth/ui';
 import { Head } from '@inertiajs/react';
-import { ActivityIcon } from 'lucide-react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { ManagementOff } from '@/components/ManagementOff';
 import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
+
+/** A quantile, and whether the histogram only says that it is longer (`views::metrics::Quantile`). */
+type Quantile = { seconds: number; over: boolean };
 
 /** What the Metrics page shows (`views::metrics::Metrics`). */
 type ServerMetrics = {
     traffic: {
         requests: number;
         errors: number;
-        routes: { method: string; template: string; calls: number; p50: number | null; p95: number | null }[];
+        routes: { method: string; template: string; calls: number; p50: Quantile | null; p95: Quantile | null }[];
     } | null;
     gauges: { name: string; help: string | null; labels: string; value: number }[];
 };
 
 /** The page's props (`handlers::server::metrics`). */
-type Props = { metrics: Part<ServerMetrics>; prometheus: string | null };
+type Props = {
+    /** The management endpoints the CDR has switched off, by their setting. */
+    off: string[];
+    metrics: Part<ServerMetrics>;
+    prometheus: string;
+};
 
-/** A duration in seconds, in milliseconds as the canvas writes it. */
+/** A quantile in milliseconds as the canvas writes it, with `>` before one past the histogram's last bound. */
 function useMillis() {
     const { number } = useFormat();
-    return (seconds: number | null) => (seconds === null ? '–' : `${number(Math.round(seconds * 1000))} ms`);
+    return (quantile: Quantile | null) =>
+        quantile === null ? '–' : `${quantile.over ? '> ' : ''}${number(Math.round(quantile.seconds * 1000))} ms`;
 }
 
 /** One figure with its caption. */
@@ -51,7 +59,7 @@ function Figure({ label, value, caption }: Readonly<{ label: string; value: stri
         <Card>
             <CardHeader>
                 <CardDescription>{label}</CardDescription>
-                <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
+                <p className="text-2xl leading-normal font-medium tabular-nums">{value}</p>
                 <p className="text-muted-foreground text-xs">{caption}</p>
             </CardHeader>
         </Card>
@@ -141,10 +149,10 @@ function Traffic({ traffic }: Readonly<{ traffic: NonNullable<ServerMetrics['tra
 
 /**
  * The Metrics page: the requests, server errors and slowest routes the CDR's request duration histogram
- * counts since it started, and every gauge it exports, with a link to the Prometheus endpoint that a
- * metrics stack scrapes for the series over time.
+ * counts since it started, and every gauge it exports, with the path a metrics
+ * stack scrapes for the series over time.
  */
-export default function Metrics({ metrics, prometheus }: Readonly<Props>) {
+export default function Metrics({ off, metrics, prometheus }: Readonly<Props>) {
     const t = useViewerMessages().serverMetrics;
     const { number } = useFormat();
     return (
@@ -155,21 +163,16 @@ export default function Metrics({ metrics, prometheus }: Readonly<Props>) {
                     title={t.title}
                     description={t.line}
                     secondary={
-                        prometheus ? (
-                            <a
-                                href={prometheus}
-                                target="_blank"
-                                rel="noreferrer"
-                                className={buttonVariants({ variant: 'outline' })}
-                            >
-                                <ActivityIcon aria-hidden="true" />
-                                {t.prometheus}
-                            </a>
-                        ) : undefined
+                        <p className="text-muted-foreground text-sm">
+                            {t.prometheus} <code className="font-mono text-xs">{prometheus}</code>
+                        </p>
                     }
                 />
+                <ManagementOff endpoints={off} />
                 {metrics.state === 'failed' ? (
-                    <FailureNote failure={metrics.failure} />
+                    metrics.failure.kind === 'off' ? null : (
+                        <FailureNote failure={metrics.failure} />
+                    )
                 ) : (
                     <>
                         {metrics.value.traffic ? (

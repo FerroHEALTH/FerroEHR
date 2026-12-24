@@ -126,6 +126,30 @@ async fn an_expired_entry_becomes_a_tombstone() {
     }
 }
 
+/// A retention run states its time to the microsecond the column keeps, and
+/// the log verifies after a run at half a microsecond (#8304).
+#[tokio::test]
+async fn a_retention_run_states_its_time_in_whole_microseconds() {
+    let testdb = testkit::db().await.expect("testkit database");
+    let pool = testdb.pool();
+    let (store, _) = log(&pool).await;
+
+    let at: Timestamp = "2030-06-01T12:00:00.1234565Z".parse().expect("an instant");
+    assert_eq!(
+        expire(&store, Log::Local, at)
+            .await
+            .expect("the retention runs"),
+        1
+    );
+    let Some(AccessLogRecord::AccessLogTombstone(tombstone)) =
+        store.read(&uid(3)).await.expect("read")
+    else {
+        panic!("the expired entry is a tombstone");
+    };
+    assert_eq!(tombstone.time_removed.value, "2030-06-01T12:00:00.123456Z");
+    assert_eq!(findings(&pool).await, Vec::new());
+}
+
 /// The chain verifies after an entry in the middle of the log is replaced,
 /// and again after the entries before it, in an order other than the chain's.
 #[tokio::test]

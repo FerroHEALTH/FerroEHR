@@ -15,15 +15,16 @@ Each row shows:
   (`Accept: application/openehr.wt+json`); for an ADL 2 template, its root
   archetype and the component archetypes of its operational template.
 - **Compositions:** the compositions that use the template, an AQL `COUNT`
-  over `c/archetype_details/template_id/value`, without the EHRs
-  whose status is not queryable.
+  over `c/archetype_details/template_id/value`. The CDR counts the
+  compositions you may read, without the EHRs whose status is not queryable,
+  so a template with a count of 0 can be in use in records you may not read.
 
 A count the CDR does not answer shows *unknown*, never zero. **View**
 chooses which columns the list shows.
 
 The filter box keeps the templates whose id or concept holds the text, in any
 case. **ADL** keeps one release, and **In use** keeps the templates a
-composition uses, or those none uses, read with
+composition you may read uses, or those none uses, read with
 `SELECT DISTINCT c/archetype_details/template_id/value`. A template id is no
 patient data, so the filters are in the address and a filtered list can be
 shared as a link.
@@ -42,8 +43,8 @@ template as XML; an ADL 2 template offers **Download source**.
   generates for the template
   (`GET /definition/template/{release}/{template_id}/example`).
 - **Delete template** asks for the template id and then calls the CDR's own
-  `DELETE /admin/template/{template_id}`, which needs the admin API and the
-  ADMIN role. While a composition uses the template the CDR answers `409`,
+  `DELETE /admin/template/{template_id}` below `extensions/v1`, which
+  needs the admin API and the ADMIN role. While a composition uses the template the CDR answers `409`,
   and the page says so.
 
 The page has four tabs:
@@ -54,7 +55,7 @@ The page has four tabs:
   Template Metadata"), indented by depth with its RM type and occurrences.
   An arrow beside a node opens and closes it. Selecting a node shows its
   AQL path, its FLAT path and the constraint on its value: a quantity's
-  units and range, or a coded value's codes.
+  units, each with its range, or a coded value's codes.
   **Copy path** copies the AQL path, and **Use in Build** opens the query
   builder on the template.
 - **Web template:** the FLAT path of every node a composition fills, with
@@ -63,8 +64,8 @@ The page has four tabs:
   joined by `/` (Simplified Formats, "FLAT format").
 - **Source:** an ADL 1.4 template as its OPT (`Accept: application/xml`) or
   as ADL 2, one converted source per archetype root from the CDR's
-  `GET /definition/template/adl1.4/{template_id}/adl2`. An ADL 2 template
-  shows its source (`Accept: text/plain`). The size and the SHA-256 of the
+  `GET /definition/template/adl1.4/{template_id}/adl2` below `extensions/v1`.
+  An ADL 2 template shows its source (`Accept: text/plain`). The size and the SHA-256 of the
   text stand above it.
 - **Compositions:** the compositions committed against the template, at
   `/templates/{template_id}/compositions`, newest first.
@@ -100,7 +101,7 @@ or ADL 2 and one file: an OPT (`.opt`) or an ADL 2 operational template
 Before anything is sent, the page reads the file in the browser and shows
 the template id and the archetypes it names, each marked *Yes* when the
 CDR stores that archetype (`GET /definition/archetype/adl1.4` and
-`…/adl2`, the CDR's extension).
+`…/adl2`, the CDR's extension below `extensions/v1`).
 
 **Upload the template** posts the file to `POST /definition/template/adl1.4`
 as `application/xml` or to `POST /definition/template/adl2` as

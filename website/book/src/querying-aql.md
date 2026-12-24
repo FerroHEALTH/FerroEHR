@@ -141,7 +141,9 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   one node are not filtered one by one: `COUNT(<links path>)` under a `WHERE`
   on that path counts every link of a row the clause keeps. An aggregate adds
   no rows, so `COUNT(*)` counts the rows the `WHERE` clause keeps whatever
-  other aggregates sit beside it. `COUNT(DISTINCT)` compares numbers by value
+  other aggregates sit beside it. `MIN` and `MAX` over a date or time compare
+  instants and answer the value as it is stored, so `2024-05` stays `2024-05`
+  and an offset stays the one it was written with. `COUNT(DISTINCT)` compares numbers by value
   (`120` and `120.0` are one value), a stored JSON `null` counts as no value,
   and `AVG` returns a decimal mean. `SUM` and `AVG` add numbers and amounts:
   over a whole data value they read the magnitude of a `DV_QUANTITY`,
@@ -181,6 +183,35 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   flooring to the first instant they contain (a partial date assumes the first
   month/day, a partial time assumes zero). A comparison value that is not an
   ISO 8601 date/time at all is refused with a 400.
+
+### Entries about someone else
+
+An EHR also holds entries about a donor, a foetus or a relative. The RM says
+whose an entry is by the class of its `subject`: a `PARTY_SELF` is the patient.
+`subject_is_self`, a function of the RM's `ENTRY`, tells you in a path:
+
+```sql
+SELECT COUNT(DISTINCT e/ehr_id/value)
+FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]
+WHERE o/subject_is_self = true
+```
+
+Without the condition the count includes the donor's results. The function
+reads the class alone, so it is `false` for a `PARTY_RELATED` whose
+relationship is coded `0`, "self". To count those as the patient's too:
+
+```sql
+WHERE o/subject_is_self = true
+   OR (o/subject/relationship/defining_code/terminology_id/value = 'openehr'
+       AND o/subject/relationship/defining_code/code_string = '0')
+```
+
+It works in every clause, and in a predicate:
+`CONTAINS OBSERVATION o[subject_is_self = true]`. The openEHR texts do not
+agree on functions in a path: the BASE Architecture Overview says paths follow
+"attribute and function names" (§Paths within Top-level Structures), while AQL
+speaks of attributes only. FerroEHR follows the first for this one function
+and refuses every other by name, so another server may refuse this path.
 
 ## Running a query over HTTP
 
@@ -305,8 +336,8 @@ denotes, so `uid="123"` binds the text `123`, as `{"uid": "123"}` does in a
 `POST` body (a value that only starts with a quote keeps its text); any other
 value that parses as a JSON scalar binds as that type (`36` as a number, `true`
 as a boolean) while everything else binds as text; and the reserved keys `q`, `offset`, `fetch`, `ehr_id` and `query_parameters` are
-request controls, never parameters. Where the same name appears both as its own
-key and inside `query_parameters`, the named key wins.
+request controls, never parameters. A parameter given twice is a **400**, also as
+`$name` beside `name`, or as its own key and inside `query_parameters`.
 
 ## Narrowing a query to your caseload
 
@@ -783,6 +814,25 @@ date-time; a number, boolean or `NULL` literal there, or a string no ISO 8601
 form reads, is refused with **400**. The `VERSION` variable also exposes commit
 metadata: the audit, the committed time, and the version uid.
 
+A `VERSION` needs no class below it. `EHR e CONTAINS VERSION v` answers the
+versions of every object the EHR holds: its compositions, its `EHR_STATUS`,
+its directory and its `EHR_ACCESS`, as far as you may read each. That
+includes the version that logically deletes an object, whose
+`lifecycle_state/value` is `deleted`; a class named below the `VERSION` leaves
+that version out, since it has no content.
+
+```text
+SELECT v/commit_audit/time_committed/value, v/commit_audit/change_type/value,
+       v/contribution/id/value
+FROM EHR e
+    CONTAINS VERSION v[ALL_VERSIONS]
+ORDER BY v/commit_audit/time_committed/value DESC
+```
+
+A `VERSION` with no class below it stands directly under the EHR or a
+`VERSIONED_OBJECT`. Inside a class, under `OR` and under `NOT CONTAINS` it is
+refused with a typed error.
+
 A `VERSIONED_OBJECT` operand between the EHR and the version names the
 versioned object itself. Its variable answers `uid/value`, the object id every
 version of it shares, and `owner_id/id/value`, the EHR that owns it; any other
@@ -807,6 +857,7 @@ A `VERSION` variable answers these paths:
 | `contribution/id/value` | the CONTRIBUTION the version was committed in |
 | `lifecycle_state/value`, `lifecycle_state/defining_code/code_string`, `lifecycle_state/defining_code/terminology_id/value` | the lifecycle state as rubric, code or terminology |
 | `commit_audit/time_committed`, `commit_audit/time_committed/value`, `commit_audit/system_id`, `commit_audit/committer` | the commit audit |
+| `commit_audit/committer/name`, `commit_audit/committer/external_ref/id/value`, `.../external_ref/namespace`, `.../external_ref/type` | the committer's name and the party it refers to; empty where the committer holds none, as a `PARTY_SELF` has no name |
 | `commit_audit/change_type/value`, `.../defining_code/code_string`, `.../defining_code/terminology_id/value` | the audit change type |
 | `commit_audit/description`, `commit_audit/description/value`, `.../defining_code/code_string`, `.../defining_code/terminology_id/value` | the audit description |
 | `commit_audit/is_pending`, `commit_audit/reason`, `commit_audit/reason/value` | the `ATTESTATION` attributes of a commit audit that is an `ATTESTATION`; empty on a plain `AUDIT_DETAILS` |

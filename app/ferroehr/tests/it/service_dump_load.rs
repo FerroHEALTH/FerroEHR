@@ -761,6 +761,72 @@ async fn non_positive_segment_split_size_is_a_precondition_violation() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An export into a location that holds an archive is refused, whichever
+/// containers the two take, and the archive there still loads.
+#[tokio::test]
+async fn an_export_never_writes_over_an_archive() {
+    let (_src_db, _src_pool, source) = repository().await;
+    let (_dst_db, _dst_pool, target) = repository().await;
+    let (dir, _ehr) = exported(&source).await;
+    let before = manifest_of(&dir);
+
+    for compression in [
+        None,
+        Some(CompressionFormat::Zip),
+        Some(CompressionFormat::SevenZip),
+    ] {
+        let err = source
+            .export_ehrs(
+                dir.clone(),
+                split_spec(Some(ExportFormat::OpenehrCanonicalJson), compression),
+            )
+            .await
+            .expect_err("the location holds an archive");
+        assert!(
+            matches!(&err, ServiceError::Conflict(_)),
+            "{compression:?}: {err:?}"
+        );
+    }
+
+    assert_eq!(manifest_of(&dir), before, "the archive is left as it is");
+    let reports = target.load_ehrs(dir.clone()).await.expect("load");
+    assert_clean(&reports, "load of the archive that was there");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An export that stops part way leaves no archive a load would open, and the
+/// location takes the next export.
+#[tokio::test]
+async fn an_export_that_stops_part_way_leaves_no_archive() {
+    let (_db, _pool, service) = repository().await;
+    let _ehr = seed_full_ehr(&service).await;
+    let dir = archive_dir();
+    let root = std::path::Path::new(&dir);
+    // A directory in the place of the first segment stops the export there.
+    let blocked = root.join("segment-0000.json");
+    std::fs::create_dir_all(&blocked).expect("block the segment");
+
+    let spec = ExportSpec::canonical_json(1024);
+    let err = service
+        .export_ehrs(dir.clone(), spec)
+        .await
+        .expect_err("the segment cannot be written");
+    assert!(matches!(&err, ServiceError::Fault(_)), "{err:?}");
+    let err = service
+        .load_ehrs(dir.clone())
+        .await
+        .expect_err("no archive is there");
+    assert!(matches!(&err, ServiceError::Fault(_)), "{err:?}");
+
+    std::fs::remove_dir(&blocked).expect("clear the segment");
+    let reports = service
+        .export_ehrs(dir.clone(), ExportSpec::canonical_json(1024))
+        .await
+        .expect("the next export");
+    assert_clean(&reports, "export");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `load_ehrs` against a location holding neither container is
 /// `file_not_writable`, never a panic or a silent empty load.
 #[tokio::test]
@@ -801,7 +867,9 @@ fn archive_defect(err: &ServiceError) -> &ArchiveDefect {
     match err {
         ServiceError::BadRequest(refusal) => match &refusal.kind {
             Malformed::Archive(defect) => defect,
-            Malformed::Precondition => panic!("an archive refusal, got {err:?}"),
+            Malformed::Precondition | Malformed::SearchUnmapped => {
+                panic!("an archive refusal, got {err:?}")
+            }
         },
         other => panic!("a malformed archive is a 400 refusal, got {other:?}"),
     }

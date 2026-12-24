@@ -11,26 +11,33 @@ import {
     useTheme,
     type PreferenceValues,
 } from '@ferrohealth/ui';
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { FailureNote } from '@/components/FailureNote';
 import { languages, useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import { everyShortcut } from '@/lib/shortcuts';
 import type { FrameProps } from '@/types/global';
-import type { Purpose } from '@/types/view';
+import type { Part, Purpose } from '@/types/view';
 
 /** The user's choices, kept in this browser; the theme stays with the browser's own storage. */
-export default function Preferences({ purposes }: Readonly<{ purposes: Purpose[] }>) {
+export default function Preferences({ purposes }: Readonly<{ purposes: Part<Purpose[]> }>) {
     const t = useViewerMessages();
     const { locale, site, preferences } = usePage().props;
     const { theme, setTheme } = useTheme();
     const [processing, setProcessing] = useState(false);
     const [purpose, setPurpose] = useState(preferences.purpose ?? '');
     const named = t.refused.purposes;
+    const offered = purposes.state === 'read' ? purposes.value : [];
+    // A chosen purpose travels with every request, so it is shown also when the CDR offers it no more.
+    const known = purpose === '' || offered.some(({ code }) => code === purpose);
     const items = [
         { value: '', label: t.preferences.noPurpose },
-        ...purposes.map(({ code, display }) => ({ value: code, label: named[code] ?? display ?? code })),
+        ...[...offered, ...(known ? [] : [{ code: purpose, display: null }])].map(({ code, display }) => ({
+            value: code,
+            label: named[code] ?? display ?? code,
+        })),
     ];
     const zones = Intl.supportedValuesOf('timeZone');
     const initial: PreferenceValues = {
@@ -75,8 +82,8 @@ export default function Preferences({ purposes }: Readonly<{ purposes: Purpose[]
                 ]}
                 shortcuts={everyShortcut(t.shortcuts)}
                 processing={processing}
-                sections={
-                    purposes.length > 0
+                sections={[
+                    ...(items.length > 1 || purposes.state === 'failed'
                         ? [
                               {
                                   id: 'purpose',
@@ -100,12 +107,27 @@ export default function Preferences({ purposes }: Readonly<{ purposes: Purpose[]
                                               </SelectContent>
                                           </Select>
                                           <p className="text-muted-foreground text-sm">{t.preferences.purposeLine}</p>
+                                          {purposes.state === 'failed' ? (
+                                              <FailureNote failure={purposes.failure} />
+                                          ) : null}
                                       </div>
                                   ),
                               },
                           ]
-                        : undefined
-                }
+                        : []),
+                    {
+                        id: 'access',
+                        legend: t.nav.yourAccess,
+                        content: (
+                            <p className="text-muted-foreground text-sm">
+                                {t.yourAccess.line}{' '}
+                                <Link href="/your-access" className="text-primary underline underline-offset-4">
+                                    {t.yourAccess.see}
+                                </Link>
+                            </p>
+                        ),
+                    },
+                ]}
             />
         </>
     );

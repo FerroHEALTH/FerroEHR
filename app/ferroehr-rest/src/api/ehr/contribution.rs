@@ -20,14 +20,15 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::Contribution;
 
 use crate::api::RequestParts;
+use crate::api::definition::archetype::page;
 use crate::api::ehr::CONTRIBUTION_ROOT_TAG;
+use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::negotiate::prefer::AppliedPreference;
 use crate::overview::error::RestError;
 use crate::overview::negotiate::resource::Tree;
 use crate::overview::version_id::{parse_ehr_id, parse_uuid};
 use crate::state::AppState;
-use crate::{negotiate, params};
 
 /// The representations a CONTRIBUTION endpoint negotiates.
 ///
@@ -188,17 +189,13 @@ pub(crate) async fn list(state: AppState, parts: RequestParts) -> Result<Respons
         ))
     })?;
     let ehr_id = parse_ehr_id(ehr_id_raw)?;
-    // `offset` defaults to 0 (negative → 0); `fetch` defaults to 20 and is
-    // capped at 100 (a non-positive value falls back to the default).
-    let offset = params::query_param(q, "offset")
-        .and_then(|v| v.parse::<i64>().ok())
-        .filter(|o| *o >= 0)
-        .unwrap_or(0);
-    let fetch = params::query_param(q, "fetch")
-        .and_then(|v| v.parse::<i64>().ok())
-        .filter(|f| *f > 0)
-        .unwrap_or(20)
-        .min(100);
+    // `offset` defaults to 0; `fetch` defaults to 20, which `0` asks for too, and
+    // is capped at 100. An offset past `i64::MAX` is past the end of every list.
+    let page = page(q)?;
+    let offset = i64::try_from(page.offset()).unwrap_or(i64::MAX);
+    let fetch = page.limit().map_or(20, |fetch| {
+        i64::try_from(fetch).unwrap_or(i64::MAX).min(100)
+    });
     let body = state
         .backend()
         .ehr_contribution_list_page(ehr_id, offset, fetch)

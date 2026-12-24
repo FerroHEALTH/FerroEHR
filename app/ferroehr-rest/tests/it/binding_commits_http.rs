@@ -21,7 +21,7 @@ use ferrohealth_smart::config::IssuerEntry;
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::common::{self, BASE};
+use crate::common::{self, BASE, EXT};
 use crate::party_binding_http::{
     AUDIENCE, ISSUER, LOGIN, config, mapping, person, professional, router_with, token, vo,
 };
@@ -261,6 +261,53 @@ async fn a_bound_professionals_attestation_stores_the_servers_committer() {
     );
 }
 
+/// `GET {extensions}/access/caller` (#8238) names the composer a professional
+/// may state: the party with their `PERSON`, whatever name their token spells.
+/// Another spelling alone is refused, since it may be another person's name.
+#[tokio::test]
+async fn a_professional_states_the_party_the_caller_route_names() {
+    let (_db, svc, app) = app().await;
+    let (person_uid, _) = professional(&svc, CLINICIAN, "532").await;
+    let credential = token(CLINICIAN, &json!({ "name": "Another Spelling" }));
+    let ehr = ehr(&app, &credential).await;
+    let (_, body) = answered(
+        &app,
+        common::req("GET", format!("{EXT}/access/caller"))
+            .auth(credential.as_str())
+            .accept("application/json"),
+        StatusCode::OK,
+        "who the caller is",
+    )
+    .await;
+    let mut known: Value = serde_json::from_str(&body).expect("a JSON body");
+    let party = known["party"].take();
+    assert_eq!(
+        party["external_ref"]["id"]["value"],
+        vo(&person_uid).0.to_string(),
+        "the party is the caller's PERSON: {party}"
+    );
+    let mut composed = crate::access_evaluator_patient_http::composition();
+    let path = format!("/ehr/{ehr}/composition");
+    composed["composer"] = json!({ "_type": "PARTY_IDENTIFIED", "name": "Another Spelling" });
+    answered(
+        &app,
+        with_body("POST", &path, &credential, &composed),
+        StatusCode::FORBIDDEN,
+        "a composer by the name of the token",
+    )
+    .await;
+    composed["composer"] = party.clone();
+    let (_, body) = answered(
+        &app,
+        with_body("POST", &path, &credential, &composed),
+        StatusCode::CREATED,
+        "a composer as the server knows them",
+    )
+    .await;
+    let stored: Value = serde_json::from_str(&body).expect("a COMPOSITION");
+    assert_eq!(stored["composer"], party);
+}
+
 #[tokio::test]
 async fn an_attestation_from_a_system_caller_is_refused() {
     let (_db, svc, app) = app().await;
@@ -457,4 +504,51 @@ async fn a_patients_demographic_write_is_refused() {
         "a professional's PERSON",
     )
     .await;
+}
+
+/// The refusal of a committer names what a client sends instead, and each
+/// form it names is accepted where it says: in a body the login alone, or
+/// what the server's own committer states, since `UpdateAudit.yaml` requires
+/// one there; in the header none.
+#[tokio::test]
+async fn the_refusal_of_a_committer_names_forms_the_server_accepts() {
+    let (_db, svc, app) = app().await;
+    professional(&svc, CLINICIAN, "532").await;
+    let credential = token(CLINICIAN, &json!({}));
+    let ehr = ehr(&app, &credential).await;
+    let path = format!("/ehr/{ehr}/contribution");
+    let mut composed = crate::access_evaluator_patient_http::composition();
+    composed["composer"] = placeholder(ISSUER, CLINICIAN);
+    let sent = |committer: &Value| {
+        let body = contribution(&composed, committer, false);
+        with_body("POST", &path, &credential, &body)
+    };
+
+    let other = json!({ "_type": "PARTY_IDENTIFIED", "name": "Someone else" });
+    let (_, body) = answered(&app, sent(&other), StatusCode::FORBIDDEN, "another").await;
+    let refusal: Value = serde_json::from_str(&body).expect("a problem body");
+    let detail = refusal["detail"].as_str().unwrap_or_default();
+    for named in [
+        "a PARTY_IDENTIFIED holding one identifier, the issuer and id of your own login",
+        "a committer that states nothing the server's does not",
+        "The openehr-audit-details header needs none",
+    ] {
+        assert!(detail.contains(named), "{named}: {detail}");
+    }
+
+    let login = placeholder(ISSUER, CLINICIAN);
+    let (_, body) = answered(&app, sent(&login), StatusCode::CREATED, "the login").await;
+    let created: Value = serde_json::from_str(&body).expect("a CONTRIBUTION");
+    let mut ours = created["audit"]["committer"].clone();
+    ours.as_object_mut()
+        .expect("the server's committer")
+        .shift_remove("external_ref");
+    answered(&app, sent(&ours), StatusCode::CREATED, "the server's own").await;
+    let direct = with_body(
+        "POST",
+        &format!("/ehr/{ehr}/composition"),
+        &credential,
+        &composed,
+    );
+    answered(&app, direct, StatusCode::CREATED, "no committer").await;
 }

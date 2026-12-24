@@ -1,0 +1,1 @@
+- The patient search by name and date of birth finds a patient whose `PERSON` is archived. The patient list marks an archived EHR and an archived person, and `not_archived` leaves them out.

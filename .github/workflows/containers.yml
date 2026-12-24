@@ -81,6 +81,9 @@ jobs:
     permissions:
       contents: read
     outputs:
+      # The time of the built commit, the SOURCE_DATE_EPOCH of every binary: the
+      # job container that builds them holds no git (#8096).
+      epoch: ${{ steps.commit.outputs.epoch }}
       # A manual dispatch builds everything by declaration (dispatch payloads
       # carry no `before`). A push builds an image when its own files touch the
       # image's filter OR the image at `:main` lacks the tree's inputs, so the
@@ -96,6 +99,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The time of the built commit
+        id: commit
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         if: github.event_name == 'push'
@@ -128,6 +134,7 @@ jobs:
               - 'deploy/hosted/ferropix-seed.sh'
               - 'deploy/hosted/basic-users-jwks.json'
               - 'docker/terminology/seed/**'
+              - 'docker/terminology/hl7/**'
               - 'docker/smoke-test.sh'
               - 'docker-compose.yml'
               - '.github/workflows/containers.yml'
@@ -278,17 +285,11 @@ jobs:
             exit 1
           fi
 
-      # This lane publishes images, so a restored cache is release input — kept
-      # only because no untrusted run can write these keys: the workflow has no
-      # `pull_request` trigger at all, and a cache created on a child branch is
-      # unreadable from the default branch anyway
-      # (docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
-      # — "Workflow runs cannot restore caches created for child branches or
-      # sibling branches"). The tag/publish lanes that lack that property
-      # (release.yml, publish-crates.yml) build cold instead.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: # zizmor: ignore[cache-poisoning]
-          shared-key: containers-${{ matrix.platform }}
+      # A publishing lane restores no cache: SLSA v1.2 asks that no build can put
+      # an entry into a cache another build uses
+      # (https://slsa.dev/spec/v1.2/build-requirements). The compiled crates of
+      # these builds took 4 GB of the 10 GB cache for four to six minutes each
+      # (#7827).
 
       # `cargo auditable` embeds the compressed dependency list in the binary's
       # own `.dep-v0` section, which survives the strip below, so a scan of the
@@ -297,7 +298,7 @@ jobs:
       # docker/Dockerfile and release-build.yml; the action fetches the
       # prebuilt binary and installs curl and jq into the slim container itself.
       - name: Install cargo-auditable
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-auditable@0.7.8
 
@@ -311,6 +312,7 @@ jobs:
         # slim job container (it is not). Empty/absent degrades to `unknown`.
         env:
           REVISION: ${{ github.sha }}
+          SOURCE_DATE_EPOCH: ${{ needs.changes.outputs.epoch }}
         run: cargo auditable build --release --locked -p ferroehr-server
 
       # The image ships the stripped binary; its symbols and line tables go to
@@ -408,19 +410,19 @@ jobs:
             exit 1
           fi
 
-      # Same publishing-lane reasoning as the app binary job above.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: # zizmor: ignore[cache-poisoning]
-          shared-key: containers-viewer-${{ matrix.platform }}
+      # No cache, as in the app binary job above.
 
       # The viewer binary carries its dependency list too (#3675): the same
       # pinned `cargo auditable` as the app binary job above.
       - name: Install cargo-auditable
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-auditable@0.7.8
 
       - name: Build the viewer binary (release, native)
+        # build.rs names the build date from SOURCE_DATE_EPOCH in Help.
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.changes.outputs.epoch }}
         run: cargo auditable build --release --locked -p ferroehr-viewer
 
       - name: Strip

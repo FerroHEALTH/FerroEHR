@@ -26,9 +26,11 @@ import { Head, Link } from '@inertiajs/react';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
+import { useCommitter } from '@/lib/committer';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
-import { compare, readComposition } from '@/lib/rm';
+import { useReadingWords } from '@/lib/reading';
+import { compare, readComposition, type UnitSymbols } from '@/lib/rm';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow, Revision, ShownVersion } from '@/types/view';
 
@@ -40,17 +42,23 @@ type Props = {
     revisions: Part<Revision[]>;
     version: Part<ShownVersion>;
     previous: Part<ShownVersion> | null;
+    units: UnitSymbols;
     now: string;
 };
 
 /** The changes of the version shown against the one before it, line by line. */
-function Changes({ version, previous }: Readonly<{ version: ShownVersion; previous: Part<ShownVersion> | null }>) {
+function Changes({
+    version,
+    previous,
+    units,
+}: Readonly<{ version: ShownVersion; previous: Part<ShownVersion> | null; units: UnitSymbols }>) {
     const t = useViewerMessages().versions;
     const number = version.number ?? 0;
+    const how = useReadingWords(units);
     if (number <= 1 || previous === null) return <p className="text-muted-foreground text-sm">{t.first}</p>;
     if (previous.state === 'failed') return <FailureNote failure={previous.failure} />;
-    const before = previous.value.document ? readComposition(previous.value.document) : null;
-    const after = version.document ? readComposition(version.document) : null;
+    const before = previous.value.document ? readComposition(previous.value.document, how) : null;
+    const after = version.document ? readComposition(version.document, how) : null;
     const changes = after ? compare(before, after) : [];
     const changed = changes.filter((change) => change.before !== change.after);
     const added = changed.filter((change) => change.after !== null).length;
@@ -115,12 +123,23 @@ function Changes({ version, previous }: Readonly<{ version: ShownVersion; previo
  * The versions of a composition: every revision with its commit and signature, the changes of a
  * version against the one before it, and the version's envelope.
  */
-export default function RecordVersions({ ehrId, uid, record, revisions, version, previous, now }: Readonly<Props>) {
+export default function RecordVersions({
+    ehrId,
+    uid,
+    record,
+    revisions,
+    version,
+    previous,
+    units,
+    now,
+}: Readonly<Props>) {
     const t = useViewerMessages().versions;
     const locale = useLocale();
+    const how = useReadingWords(units);
     const { moment, number } = useFormat();
+    const committerOf = useCommitter();
     const shown = version.state === 'read' ? version.value : null;
-    const reading = shown?.document ? readComposition(shown.document) : null;
+    const reading = shown?.document ? readComposition(shown.document, how) : null;
     const list = revisions.state === 'read' ? revisions.value : [];
     const latest = list[0];
     const name = shown?.name ?? '';
@@ -196,7 +215,9 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                                                 <TableCell phone="under" oneLine>
                                                     {revision.commit ? moment(revision.commit.committed) : ''}
                                                 </TableCell>
-                                                <TableCell phone="hide">{revision.commit?.committer ?? ''}</TableCell>
+                                                <TableCell phone="hide">
+                                                    {revision.commit ? committerOf(revision.commit) : ''}
+                                                </TableCell>
                                                 <TableCell phone="hide">{revision.commit?.change ?? ''}</TableCell>
                                                 <TableCell oneLine>
                                                     {n <= 1 ? (
@@ -224,7 +245,7 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                     <FailureNote failure={version.failure} />
                 ) : (
                     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-                        <Changes version={version.value} previous={previous} />
+                        <Changes version={version.value} previous={previous} units={units} />
                         <Card className="self-start">
                             <CardHeader>
                                 <CardTitle>{fill(t.envelope, { number: version.value.number ?? '' })}</CardTitle>
@@ -251,7 +272,7 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                                         {
                                             id: 'committer',
                                             label: t.committer,
-                                            value: version.value.commit.committer ?? '',
+                                            value: committerOf(version.value.commit),
                                         },
                                         ...(version.value.commit.description
                                             ? [

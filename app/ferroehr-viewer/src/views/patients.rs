@@ -13,7 +13,8 @@ use jiff::civil::Date;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::cdr::patients::{Patient, PatientList, PatientQuery};
+use crate::cdr::patients::{NameUnknown, Patient, PatientList, PatientQuery};
+use crate::cdr::record_subject::RecordSubject;
 use crate::views::part::Part;
 
 /// The page sizes the list offers, the first the default.
@@ -23,10 +24,46 @@ pub const PAGE_SIZES: [u16; 3] = [25, 50, 100];
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
+    /// Whom the record is about.
+    #[serde(flatten)]
+    pub head: Head,
+    /// The compositions the EHR holds.
+    pub compositions: u64,
+    /// The last commit to one of them.
+    pub last_committed: Option<String>,
+    /// Whether the subject's `PERSON` is archived.
+    pub person_archived: bool,
+}
+
+impl fmt::Debug for Row {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Row")
+            .field("head", &self.head)
+            .finish_non_exhaustive()
+    }
+}
+
+impl From<Patient> for Row {
+    fn from(patient: Patient) -> Self {
+        Self {
+            compositions: patient.compositions,
+            last_committed: patient.last_committed.clone(),
+            person_archived: patient.person_archived_at.is_some(),
+            head: Head::from(RecordSubject::from(patient)),
+        }
+    }
+}
+
+/// Whom a record is about, as the head of its pages draws it.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Head {
     /// The EHR id.
     pub ehr_id: Uuid,
     /// The subject's name.
     pub name: Option<String>,
+    /// Why the CDR names nobody, when its `PERSON` holds a name.
+    pub name_unknown: Option<NameUnknown>,
     /// The subject's date of birth, `YYYY-MM-DD`.
     pub birth_date: Option<String>,
     /// The subject's sex.
@@ -35,39 +72,38 @@ pub struct Row {
     pub subject_last: Option<String>,
     /// The subject's namespace.
     pub namespace: Option<String>,
-    /// The compositions the EHR holds.
-    pub compositions: u64,
-    /// The last commit to one of them.
-    pub last_committed: Option<String>,
     /// The current `EHR_STATUS.is_queryable`.
     pub queryable: bool,
     /// The current `EHR_STATUS.is_modifiable`.
     pub modifiable: bool,
+    /// Since when the record is archived, whole or in part. The lists of an
+    /// archived record leave its archived content out, whatever they show.
+    pub archived_at: Option<String>,
 }
 
-impl fmt::Debug for Row {
+impl fmt::Debug for Head {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Row")
+        f.debug_struct("Head")
             .field("ehr_id", &self.ehr_id)
             .finish_non_exhaustive()
     }
 }
 
-impl From<Patient> for Row {
-    fn from(patient: Patient) -> Self {
+impl From<RecordSubject> for Head {
+    fn from(about: RecordSubject) -> Self {
         Self {
-            ehr_id: patient.ehr_id,
-            name: patient.name,
-            birth_date: patient.birth_date,
-            sex: patient.sex,
-            subject_last: patient
+            ehr_id: about.ehr_id,
+            name: about.name,
+            name_unknown: about.name_unknown,
+            birth_date: about.birth_date,
+            sex: about.sex,
+            subject_last: about
                 .subject_id
                 .map(|masked| masked.trim_start_matches('*').to_owned()),
-            namespace: patient.subject_namespace,
-            compositions: patient.compositions,
-            last_committed: patient.last_committed,
-            queryable: patient.is_queryable,
-            modifiable: patient.is_modifiable,
+            namespace: about.subject_namespace,
+            queryable: about.is_queryable,
+            modifiable: about.is_modifiable,
+            archived_at: about.archived_at,
         }
     }
 }
@@ -107,6 +143,9 @@ pub struct Patients {
     pub search: String,
     /// The filters the page keeps.
     pub narrowing: Narrowing,
+    /// Whether the CDR refused the search because its deployment does not say
+    /// where a patient's name or date of birth is.
+    pub unsearchable: bool,
     /// The page.
     pub listing: Part<Listing>,
     /// The moment the page was drawn, an RFC 3339 instant, which a last commit
@@ -114,11 +153,17 @@ pub struct Patients {
     pub now: String,
 }
 
-/// The filters of the list the canvas draws (`EHR-FindPatient`): a status that
-/// needs attention, a commit in the last two days and more than 100
-/// compositions. No specification governs them: our own design.
+/// The filters of the list.
+///
+/// The canvas draws three (`EHR-FindPatient`): a status that needs attention, a
+/// commit in the last two days and more than 100 compositions. The fourth
+/// leaves archived records out. No specification governs them: our own design.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a filter of its own, on or off in any combination"
+)]
 pub struct Narrowing {
     /// Only EHRs whose status is not queryable or not modifiable.
     pub attention: bool,
@@ -126,6 +171,8 @@ pub struct Narrowing {
     pub recent: bool,
     /// Only EHRs holding more than 100 compositions.
     pub large: bool,
+    /// Only EHRs, and in a search only patients, that are not archived.
+    pub unarchived: bool,
 }
 
 impl Narrowing {
@@ -137,6 +184,7 @@ impl Narrowing {
             .recent
             .then(|| (now - jiff::SignedDuration::from_hours(48)).to_string());
         query.compositions_over = self.large.then_some(100);
+        query.not_archived = self.unarchived;
         query
     }
 }
@@ -212,6 +260,8 @@ fn birth_date(word: &str) -> Option<Date> {
 pub struct Person {
     /// The subject's name.
     pub name: Option<String>,
+    /// Why the CDR names nobody, when its `PERSON` holds a name.
+    pub name_unknown: Option<NameUnknown>,
     /// The subject's date of birth, `YYYY-MM-DD`.
     pub birth_date: Option<String>,
     /// The subject's sex.
@@ -232,6 +282,7 @@ impl From<Patient> for Person {
     fn from(patient: Patient) -> Self {
         Self {
             name: patient.name,
+            name_unknown: patient.name_unknown,
             birth_date: patient.birth_date,
             sex: patient.sex,
             subject_last: patient
@@ -241,8 +292,24 @@ impl From<Patient> for Person {
     }
 }
 
+/// The characters of a subject id a page shows, as many as the CDR's patient
+/// list leaves unmasked.
+const SHOWN: usize = 4;
+
+/// The last characters of the subject id `id`; `None` for one so short that
+/// they would be the whole of it.
+#[must_use]
+pub fn last_of(id: &str) -> Option<String> {
+    let hidden = id
+        .chars()
+        .count()
+        .checked_sub(SHOWN)
+        .filter(|&hidden| hidden > 0)?;
+    Some(id.chars().skip(hidden).collect())
+}
+
 /// Whom a row of another list names as its patient.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "state")]
 pub enum Subject {
     /// The row names no patient.
@@ -253,14 +320,43 @@ pub enum Subject {
         person: Person,
     },
     /// The patient list holds no EHR of the patient.
-    Unlisted,
+    #[serde(rename_all = "camelCase")]
+    Unlisted {
+        /// The last characters of the subject id the row names, when it does.
+        subject_last: Option<String>,
+    },
+    /// The row names a subject id and not the namespace that issued it.
+    #[serde(rename_all = "camelCase")]
+    Unplaced {
+        /// The last characters of the subject id.
+        subject_last: Option<String>,
+    },
     /// The patient list could not be read for the patient.
     Unread,
+}
+
+impl fmt::Debug for Subject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::None => "None",
+            Self::Known { .. } => "Known",
+            Self::Unlisted { .. } => "Unlisted",
+            Self::Unplaced { .. } => "Unplaced",
+            Self::Unread => "Unread",
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_subject_id_shows_its_end_and_never_the_whole() {
+        assert_eq!(last_of("SYN-000-4821").as_deref(), Some("4821"));
+        assert_eq!(last_of("4821"), None);
+        assert_eq!(last_of(""), None);
+    }
 
     #[test]
     fn each_filter_sets_what_the_cdr_keeps() {
@@ -269,9 +365,11 @@ mod tests {
             attention: true,
             recent: true,
             large: true,
+            unarchived: true,
         }
         .apply(PatientQuery::default(), now);
         assert!(query.needs_attention);
+        assert!(query.not_archived);
         assert_eq!(
             query.committed_since.as_deref(),
             Some("2026-12-16T10:00:00Z")

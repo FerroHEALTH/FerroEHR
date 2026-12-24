@@ -6,7 +6,9 @@ import { Head } from '@inertiajs/react';
 
 import { Fact } from '@/components/Fact';
 import { FailureNote } from '@/components/FailureNote';
+import { RepositoryArchive } from '@/components/RepositoryArchive';
 import { useViewerMessages } from '@/lang';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
 
@@ -44,6 +46,7 @@ export default function Repository(props: Readonly<Props>) {
     const t = messages.server;
     const r = messages.serverRepository;
     const { identity } = props;
+    const { administrator } = useReach();
     return (
         <>
             <Head title={r.title} />
@@ -114,6 +117,7 @@ export default function Repository(props: Readonly<Props>) {
                         </CardContent>
                     </Card>
                 </div>
+                {administrator ? <RepositoryArchive /> : null}
             </div>
         </>
     );

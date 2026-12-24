@@ -103,7 +103,15 @@ starts with the refusal code (`refused-consent-denied`,
 With `Prefer: return=representation`: `refusal`, that code, and for
 `refused-policy-denied` `legal_grounds`, the provisions the refusing
 controller rules name, each as `{ "terminology", "code", "value" }`, when
-they name any. A restriction or an
+they name any.
+
+An operation that itself needs a role, such as an administrative one, is
+refused with two more members under the same preference: `required_role`, the
+role it needs as `authz.rbac.admin_role` names it, and `roles`, the caller's
+own roles in upper case, empty when they hold none. Roles are compared without
+regard to case. A refusal about a patient's record or a party carries neither.
+
+A restriction or an
 opt-out never answers `403`: the data read as absent (`404`), with nothing in
 the body that names them.
 
@@ -163,6 +171,18 @@ archive again, or repair the entry; `detail` names it.
 
 With `Prefer: return=representation`: `archive`, `{"entry": …}` for the entry
 that cannot be read or `{"format": …}` for the declared format.
+
+## `search-unmapped`
+
+**Status:** `400 Bad Request`. **Title:** The deployment maps no path for this
+search.
+
+[The patient list](../operations-admin-apis.md#the-patient-list) was searched by
+a date of birth, and
+[`[authz.party_binding.patient]`](../installation/config-authz.md#the-party-mapping)
+does not say where a patient's `PERSON` holds it, or the name searched beside it. The server refuses the search,
+since an empty answer would read as "no such patient". Search by the name
+alone, the subject id or the EHR id, or map the path.
 
 ## `trc-patient-mismatch`
 

@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The `ferroehr-viewer` binary: it reads the viewer's file, signs in at
-//! the provider it names, and runs the Laravel for Rust app. Two jobs run
-//! before any of that: `healthcheck`, the image's probe, and `config check`,
-//! which checks the file and exits without reaching the provider.
+//! the provider it names, and runs the Laravel for Rust app. Three jobs run
+//! before any of that: `healthcheck`, the image's probe, `config check`,
+//! which checks the file and exits without reaching the provider, and
+//! `--version`, which states this build.
 
 use std::process::ExitCode;
 
@@ -17,6 +18,7 @@ fn main() -> ExitCode {
         .as_slice()
     {
         ["healthcheck"] => app::healthcheck::probe(),
+        ["--version"] => version(),
         ["config", "check"] => {
             app::viewer::install_tls_provider();
             match app::config::Config::load().and_then(|config| config.resolve()) {
@@ -24,11 +26,20 @@ fn main() -> ExitCode {
                 Err(error) => report(&error),
             }
         }
-        _ => match app::viewer::boot() {
-            Ok(builder) => builder.run(),
+        _ => match app::viewer::boot().and_then(app::viewer::run) {
+            Ok(code) => code,
             Err(error) => report(&error),
         },
     }
+}
+
+#[expect(
+    clippy::print_stdout,
+    reason = "the version is what the command answers"
+)]
+fn version() -> ExitCode {
+    println!("{}", app::about::BUILD.version_text());
+    ExitCode::SUCCESS
 }
 
 #[expect(

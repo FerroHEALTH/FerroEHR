@@ -23,7 +23,8 @@
 # §2), so the development issuer owns one network namespace that the CDR and
 # FerroPIX join, the way the quickstart runs them: all three see each other on
 # localhost (CDR 8080, FerroPIX 8090, issuer 8180), and the issuer answers to
-# the name `ferroehr` on the compose network for Caddy and the viewer.
+# the name `ferroehr` on the compose network and `ferroehr-front` for Caddy, whose
+# fixed address the CDR and the viewer trust as their proxy.
 #
 # The SMART on openEHR launcher at launch.ferrohealth.eu (#7452) is its own
 # compose project on the box (/opt/smart-launcher), released by the launcher
@@ -125,6 +126,10 @@ services:
       # namespace joins, and the CDR answers as ferroehr-cdr:8080.
       launcher-cdr:
         aliases: [ferroehr-cdr]
+      # Caddy's hop to the CDR, from the one address the CDR believes.
+      front:
+        aliases: [ferroehr-front]
+        ipv4_address: 10.213.0.4
     deploy:
       resources:
         limits:
@@ -419,7 +424,7 @@ services:
   # below its only callers. Its database is on the DB box; the URL and the
   # sealing key are compose secrets read from `.env`.
   ferropix:
-    image: ${FERROPIX_IMAGE:-ghcr.io/ferrohealth/ferropix:0.0.62@sha256:32fdd4329693a462f28c1c8ab6c77de5507af5b5c9b5708c54a0870dfc1b6716}
+    image: ${FERROPIX_IMAGE:-ghcr.io/ferrohealth/ferropix:0.0.68@sha256:bd72c9ce64af986aa4d0b866f895c88e59c54d9328c60bace96d663b3c0b2b0d}
     container_name: ferroehr-sandbox-ferropix
     restart: unless-stopped
     network_mode: service:identity-issuer
@@ -500,8 +505,9 @@ services:
   # cannot extract a substantial portion and no fee is charged; clause 2.7:
   # measures so the release cannot be downloaded except by authorised users).
   #
-  # Content: the licence-free shaped seed, mounted straight out of the ferroehr
-  # image (the posture directory /opt/sandbox-posture/terminology). A real
+  # Content: the licence-free shaped seed and HL7's value set of the care
+  # roles (CC0 1.0), mounted straight out of the ferroehr image
+  # (the posture directory /opt/sandbox-posture/terminology). A real
   # edition is the operator's: build its index off-box with ferroterm-build,
   # place the directories under ./ferroterm-index, and list them in .env as
   # FERROTERM_INDEXES=/data/index/int,/data/index/loinc (env.example). The
@@ -510,7 +516,7 @@ services:
   # 1536m cap also fits the Netherlands edition (889 MB).
   # The CDR's cap moved from 4096m to 3072m to make room on the 8 GB box.
   ferroterm:
-    image: ${FERROTERM_IMAGE:-ghcr.io/ferrohealth/ferroterm:0.7.8@sha256:86ec54cbc201222ef0e2ec9524049b89a56aac00c67e9f197c272b86d9ed3572}
+    image: ${FERROTERM_IMAGE:-ghcr.io/ferrohealth/ferroterm:0.7.10@sha256:25f7f489e78a98acae5065c7b26b1a0c0b432873f2c0dadc6eae8112e921a6ae}
     container_name: ferroehr-sandbox-ferroterm
     restart: unless-stopped
     # The image is its own health probe (`ferroterm healthcheck`, readiness
@@ -576,6 +582,12 @@ services:
       - ./ferroehr-viewer.sandbox.toml:/etc/ferroehr/viewer.toml:ro
     depends_on:
       - ferroehr
+    # Caddy's network alone, so every request reaches the viewer from the one
+    # address its configuration trusts. The viewer calls the CDR from the fixed
+    # address the CDR trusts to name the visitor's (ferroehr.sandbox.toml).
+    networks:
+      front:
+        ipv4_address: 10.213.0.3
     expose:
       - "3000"
 
@@ -594,10 +606,13 @@ services:
       # deploy loop meets a rate limit.
       - caddy_data:/data
       - caddy_config:/config
-    # The launcher's project joins `shared`, where Caddy reaches it.
     networks:
-      - default
-      - shared
+      # The address the CDR and the viewer name in `trusted_proxies`
+      # (ferroehr.sandbox.toml, ferroehr-viewer.sandbox.toml).
+      front:
+        ipv4_address: 10.213.0.2
+      # The launcher's project joins `shared`, where Caddy reaches it.
+      shared: {}
     deploy:
       resources:
         limits:
@@ -639,6 +654,13 @@ networks:
   launcher-cdr:
     name: ferroehr-launcher-cdr
     internal: true
+  # Caddy, the viewer and the CDR's namespace, each at a fixed address: Docker
+  # could give a container without one the address of another. The box's private
+  # network is 10.0.0.0/24.
+  front:
+    ipam:
+      config:
+        - subnet: 10.213.0.0/29
 
 volumes:
   caddy_data:

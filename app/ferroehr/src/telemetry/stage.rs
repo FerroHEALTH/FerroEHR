@@ -55,6 +55,26 @@ pub enum Stage {
     Decode,
     /// The handler and its store calls, the stages it runs left out.
     Handler,
+    /// Judging a COMPOSITION against the RM's invariants and the openEHR
+    /// terminology.
+    Rules,
+    /// Judging a COMPOSITION against its operational template.
+    Template,
+    /// The facts a commit reads off a body beside its rows: its generation
+    /// set, its origins, its episodes and the parties it names.
+    Facts,
+    /// Writing a body once as canonical JSON, indexed as it is written.
+    Render,
+    /// Digesting a body's content, which shares the rows of an equal tip.
+    Content,
+    /// Writing a version's RFC 8785 form and signing it.
+    Sign,
+    /// Reading the node rows off a body's rendering.
+    Nodes,
+    /// Compressing a body to the gzip member it is stored as.
+    Compress,
+    /// Laying the node rows out as the arrays their statement binds.
+    Arrays,
     /// Encoding the answer.
     Encode,
     /// Building, encoding and digesting the access record and its
@@ -75,7 +95,7 @@ pub enum Stage {
 
 impl Stage {
     /// Every stage, in the order a request meets them.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 30] = [
         Self::Authentication,
         Self::Verify,
         Self::Bind,
@@ -90,6 +110,15 @@ impl Stage {
         Self::Access,
         Self::Decode,
         Self::Handler,
+        Self::Rules,
+        Self::Template,
+        Self::Facts,
+        Self::Render,
+        Self::Content,
+        Self::Sign,
+        Self::Nodes,
+        Self::Compress,
+        Self::Arrays,
         Self::Encode,
         Self::Entry,
         Self::Classify,
@@ -117,6 +146,15 @@ impl Stage {
             Self::Access => "access",
             Self::Decode => "decode",
             Self::Handler => "handler",
+            Self::Rules => "rules",
+            Self::Template => "template",
+            Self::Facts => "facts",
+            Self::Render => "render",
+            Self::Content => "content",
+            Self::Sign => "sign",
+            Self::Nodes => "nodes",
+            Self::Compress => "compress",
+            Self::Arrays => "arrays",
             Self::Encode => "encode",
             Self::Entry => "entry",
             Self::Classify => "classify",
@@ -151,6 +189,15 @@ impl Stage {
             Self::Access => tracing::trace_span!(target: TARGET, "access"),
             Self::Decode => tracing::trace_span!(target: TARGET, "decode"),
             Self::Handler => tracing::trace_span!(target: TARGET, "handler"),
+            Self::Rules => tracing::trace_span!(target: TARGET, "rules"),
+            Self::Template => tracing::trace_span!(target: TARGET, "template"),
+            Self::Facts => tracing::trace_span!(target: TARGET, "facts"),
+            Self::Render => tracing::trace_span!(target: TARGET, "render"),
+            Self::Content => tracing::trace_span!(target: TARGET, "content"),
+            Self::Sign => tracing::trace_span!(target: TARGET, "sign"),
+            Self::Nodes => tracing::trace_span!(target: TARGET, "nodes"),
+            Self::Compress => tracing::trace_span!(target: TARGET, "compress"),
+            Self::Arrays => tracing::trace_span!(target: TARGET, "arrays"),
             Self::Encode => tracing::trace_span!(target: TARGET, "encode"),
             Self::Entry => tracing::trace_span!(target: TARGET, "entry"),
             Self::Classify => tracing::trace_span!(target: TARGET, "classify"),

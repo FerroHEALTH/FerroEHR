@@ -136,8 +136,32 @@ pub(super) fn terminology_matches(constraint: Option<&str>, instance: Option<&st
         None | Some(LOCAL_TERMINOLOGY_ID | "") => {
             matches!(instance, None | Some(LOCAL_TERMINOLOGY_ID | ""))
         }
-        Some(t) => instance == Some(t),
+        Some(t) => instance.is_some_and(|i| same_terminology(t, i)),
     }
+}
+
+/// Whether two terminology ids name one terminology: the same name, whatever its
+/// case and version (BASE `master05-identification_package.adoc` §Terminology
+/// Identifiers).
+fn same_terminology(a: &str, b: &str) -> bool {
+    fn name(id: &str) -> &str {
+        id.split_once('(').map_or(id, |(name, _)| name).trim_end()
+    }
+    name(a).eq_ignore_ascii_case(name(b))
+}
+
+/// Whether `instance` is a terminology none of the `named` can be.
+///
+/// openEHR defines `local` (BASE `openehr_definitions.adoc`) and `openehr`
+/// itself, so neither is ever another terminology. Two external names that
+/// differ may be one terminology in two spellings, so they exclude nothing: no
+/// openEHR spec governs that, our own design.
+fn excluded_terminology(named: &[String], instance: &str) -> bool {
+    let openehrs_own =
+        |id: &str| same_terminology(id, LOCAL_TERMINOLOGY_ID) || same_terminology(id, "openehr");
+    named.iter().all(|name| {
+        !same_terminology(name, instance) && (openehrs_own(name) || openehrs_own(instance))
+    })
 }
 
 // ── coded text / code phrase / ordinal ─────────────────────────────────────────
@@ -158,7 +182,7 @@ fn check_coded_text<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &We
     check_code_membership(
         v,
         &wt.aql_path,
-        wt.coded_terminology_local,
+        wt.coded_terminologies.as_deref(),
         code_input,
         (code, terminology),
     );
@@ -176,7 +200,7 @@ fn check_code_phrase<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &W
     check_code_membership(
         v,
         &wt.aql_path,
-        wt.coded_terminology_local,
+        wt.coded_terminologies.as_deref(),
         code_input,
         (code, terminology),
     );
@@ -281,42 +305,44 @@ fn paired_value_matches<'i, I: Instance<'i>>(
     )
 }
 
-/// Report a coded value outside a closed option list whose terminology matches
-/// the instance code's (AOM 1.4 §`C_CODE_PHRASE`).
+/// Report a code of a terminology the constraint excludes, and one outside the
+/// closed list of its own terminology.
 ///
-/// An explicitly `local` list (`local_only`,
-/// [`WebTemplateNode::coded_terminology_local`]) also refuses a code from any
-/// other terminology (`org.openehr.am.aom14.c_coded_text.adoc` §C_CODED_TEXT);
-/// otherwise a differently scoped code is left to the terminology pass.
+/// AOM 1.4 `c_coded_text.adoc`: `code_list` holds "codes from the terminology. No
+/// list means any code from the terminology is allowed". `named` are the
+/// terminologies the constraint names, `None` when it leaves them open.
 pub(super) fn check_code_membership(
     v: &mut Validator,
     path: &str,
-    local_only: bool,
+    named: Option<&[String]>,
     input: &WebTemplateInput,
     (code, terminology): (Option<&str>, Option<&str>),
 ) {
-    if input.list.is_empty() || input.list_open == Some(true) {
+    if input.list_open == Some(true) {
         return;
     }
     let Some(code) = code else { return };
-    if terminology_matches(input.terminology.as_deref(), terminology) {
-        if !input.list.iter().any(|cv| cv.value == code) {
-            v.push(
-                path,
-                format!("coded value '{code}' is not in the constrained value set"),
-                ValidationKind::CodedValue,
-            );
-        }
-        return;
-    }
-    // Only an explicitly `local` closed list refuses a foreign terminology.
-    if local_only {
+    if let (Some(named), Some(terminology)) = (named, terminology)
+        && excluded_terminology(named, terminology)
+    {
         v.push(
             path,
             format!(
-                "coded value '{code}' (terminology '{}') is not in the constrained local value set",
-                terminology.unwrap_or("")
+                "coded value '{code}' is of terminology '{terminology}', and the template \
+                 constrains it to {}",
+                named.join(" or ")
             ),
+            ValidationKind::CodedValue,
+        );
+        return;
+    }
+    if !input.list.is_empty()
+        && terminology_matches(input.terminology.as_deref(), terminology)
+        && !input.list.iter().any(|cv| cv.value == code)
+    {
+        v.push(
+            path,
+            format!("coded value '{code}' is not in the constrained value set"),
             ValidationKind::CodedValue,
         );
     }
@@ -394,7 +420,7 @@ fn check_quantity<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebT
             .and_then(|val| val.precision.as_ref())
             .or_else(|| unit_scoped_precision(unit_input, unit));
         if let Some(range) = range
-            && !in_range(prec, range)
+            && !takes_precision(prec, range)
         {
             v.push(
                 &wt.aql_path,
@@ -479,7 +505,7 @@ fn check_proportion<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &We
             .inputs
             .iter()
             .find_map(|i| i.validation.as_ref().and_then(|val| val.precision.as_ref()))
-        && !in_range(prec, range)
+        && !takes_precision(prec, range)
     {
         v.push(
             &wt.aql_path,
@@ -1003,6 +1029,17 @@ fn input_with_suffix<'a>(wt: &'a WebTemplateNode, suffix: &str) -> Option<&'a We
 
 fn as_f64(v: &Value) -> Option<f64> {
     v.as_f64()
+}
+
+/// Whether the constraint `range` takes the stated precision `value`; a bound
+/// of -1 is none.
+///
+/// NOTE: openEHR Archetype Profile 1.0.2 §5.4.3, `C_QUANTITY_ITEM.precision`: "A value of -1 means
+/// that precision is unconstrained."
+fn takes_precision(value: f64, range: &WebTemplateRange) -> bool {
+    let bound = |bound: Option<&Value>| bound.and_then(as_f64).filter(|bound| *bound >= 0.0);
+    bound(range.min.as_ref()).is_none_or(|min| value >= min)
+        && bound(range.max.as_ref()).is_none_or(|max| value <= max)
 }
 
 /// Whether `value` satisfies a `WebTemplate` numeric range; missing bounds are

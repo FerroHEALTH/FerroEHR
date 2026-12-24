@@ -22,7 +22,7 @@ const OBJECT: &str = "2b3c4d5e-1f2a-4b3c-9d4e-5f6a7b8c9d0e";
 
 /// The CDR's admin path of `route`.
 fn admin(route: &str) -> String {
-    format!("/ferroehr/rest/openehr/v1/admin/{route}")
+    format!("/ferroehr/rest/extensions/v1/admin/{route}")
 }
 
 /// The query text of an AQL body.
@@ -558,4 +558,80 @@ async fn a_hold_the_cdr_refuses_comes_back_with_its_status() {
     post(&viewer, &session, "hold", &posted)
         .await
         .assert_invalid_messages(&[("cdr", "refused:400")]);
+}
+
+/// Answers the patient list without the record, as the CDR does for one under
+/// a restriction of processing.
+async fn serve_unlisted(viewer: &Viewer) {
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
+        )
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// GDPR Art. 18(3): an administrator lifts a record's restriction on this
+/// page, so it opens although the patient list leaves the record out.
+#[tokio::test]
+async fn a_restricted_record_opens_its_marks_without_its_card() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_marks(&viewer).await;
+    serve_unlisted(&viewer).await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/legal-marks"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Record/LegalMarks")
+        .equals("record", ())
+        .has_count("restrictions.value", 3);
+}
+
+/// An unlisted record is not found for a user the CDR refuses the registers,
+/// with the answer an id no EHR has gets.
+#[tokio::test]
+async fn an_unlisted_record_is_not_found_without_its_registers() {
+    for status in [403, 404] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve_unlisted(&viewer).await;
+        for route in [
+            "restriction",
+            "research-objection",
+            "access-delay",
+            "retention/anchor",
+            "retention/hold",
+        ] {
+            Mock::given(method("GET"))
+                .and(path(admin(route)))
+                .respond_with(ResponseTemplate::new(status))
+                .mount(&viewer.cdr)
+                .await;
+        }
+        viewer
+            .app
+            .get(format!("/patients/{EHR}/legal-marks"))
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_not_found();
+    }
+}
+
+/// A lift that does not say what it covers is refused; an empty one covers the
+/// whole record (#8309).
+#[tokio::test]
+async fn a_lift_that_leaves_what_it_covers_out_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let nothing: [(&str, &str); 0] = [];
+    post(&viewer, &session, "restriction/lift", &nothing)
+        .await
+        .assert_invalid_messages(&[("covers", "covers")]);
 }

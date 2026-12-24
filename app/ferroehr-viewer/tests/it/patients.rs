@@ -126,7 +126,34 @@ async fn a_search_the_cdr_finds_too_broad_is_drawn_as_its_refusal() {
         .await;
     page.assert_ok();
     page.assert_inertia()
+        .equals("patients.unsearchable", false)
         .equals("patients.listing.state", "failed")
+        .equals("patients.listing.failure.status", 400);
+}
+
+/// A CDR whose configuration does not say where a name is refuses the search
+/// under a problem type of its own, which is no search that matched nobody.
+#[tokio::test]
+async fn a_search_the_cdr_has_no_path_for_is_told_apart() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(LIST))
+        .respond_with(ResponseTemplate::new(400).set_body_raw(
+            r#"{"type":"https://example.org/problems/search-unmapped","title":"The deployment maps no path for this search","status":400}"#,
+            "application/problem+json",
+        ))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .post("/patients")
+        .form(BTreeMap::from([("q", "jordan")]))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("patients.unsearchable", true)
         .equals("patients.listing.failure.status", 400);
 }
 
@@ -187,6 +214,7 @@ async fn the_filters_travel_in_the_body_to_the_cdr() {
         .and(body_partial_json(Kept {
             needs_attention: true,
             compositions_over: 100,
+            not_archived: true,
             limit: 25,
         }))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
@@ -204,6 +232,7 @@ async fn the_filters_travel_in_the_body_to_the_cdr() {
             attention: true,
             recent: true,
             large: true,
+            unarchived: true,
         })
         .cookie(SESSION_COOKIE, &session)
         .await;
@@ -211,6 +240,7 @@ async fn the_filters_travel_in_the_body_to_the_cdr() {
     page.assert_inertia()
         .equals("patients.narrowing.attention", true)
         .equals("patients.narrowing.recent", true)
+        .equals("patients.narrowing.unarchived", true)
         .equals("patients.listing.state", "read");
     let received = viewer.cdr.received_requests().await.unwrap_or_default();
     let sent: Since = received
@@ -226,11 +256,16 @@ async fn the_filters_travel_in_the_body_to_the_cdr() {
 
 /// The filters a search posts.
 #[derive(serde::Serialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a filter of the page, on or off"
+)]
 struct Filtered<'a> {
     q: &'a str,
     attention: bool,
     recent: bool,
     large: bool,
+    unarchived: bool,
 }
 
 /// The members of the CDR's body a filtered page holds beside the instant.
@@ -238,6 +273,7 @@ struct Filtered<'a> {
 struct Kept {
     needs_attention: bool,
     compositions_over: u64,
+    not_archived: bool,
     limit: u16,
 }
 

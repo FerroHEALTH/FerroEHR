@@ -146,7 +146,9 @@ guarded_handler! {
              body = serde_json::Value),
             (status = 400, description = "The body is not a well-formed \
                                           `EXTRACT_SPEC`, an entity names neither \
-                                          `ehr_id` nor `subject_id`, an \
+                                          `ehr_id` nor `subject_id`, a \
+                                          `subject_id` more than one EHR names, \
+                                          each in a namespace of its own, an \
                                           `extract_type` outside the \
                                           extract-content-type codes RM ehr_extract \
                                           `master04-common_package.adoc` names \
@@ -501,7 +503,7 @@ fn read_extract(parts: &RequestParts) -> Result<Extract, RestError> {
 
 /// The OPTIONAL `ehr_id` query parameter of `import_ehr`.
 fn query_ehr_id(parts: &RequestParts) -> Result<Option<EhrId>, RestError> {
-    let Some(raw) = params::query_param(parts.query.as_deref(), "ehr_id") else {
+    let Some(raw) = params::query_param(parts.query.as_deref(), "ehr_id")? else {
         return Ok(None);
     };
     raw.parse::<EhrId>().map(Some).map_err(|e| {

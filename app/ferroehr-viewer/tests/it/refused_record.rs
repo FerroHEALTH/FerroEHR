@@ -10,7 +10,8 @@
 //! word (ITS-REST 1.1.0 `docs/query/Request.md`; RM 1.2.0
 //! `EHR_STATUS.is_queryable`).
 
-use app::cdr::record::{ALLERGIES, MOST};
+use app::cdr::filed::ALLERGIES;
+use app::cdr::record::MOST;
 use http::StatusCode;
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
@@ -267,7 +268,14 @@ async fn every_query_over_a_record_names_it_and_no_other_query_names_one() {
 struct Allergies {
     q: &'static str,
     columns: Vec<()>,
-    rows: Vec<[String; 3]>,
+    rows: Vec<(String, Patient, String, String)>,
+}
+
+/// The subject of an entry that is about the patient (RM `PARTY_SELF`).
+#[derive(Serialize)]
+struct Patient {
+    #[serde(rename = "_type")]
+    class: &'static str,
 }
 
 /// The part of an ad hoc query's body a mock matches: its AQL.
@@ -283,11 +291,14 @@ async fn a_list_the_limit_cuts_off_says_so_and_a_whole_one_does_not() {
         let (session, _) = viewer.sign_in().await.expect("the user signs in");
         let rows = (0..held)
             .map(|index| {
-                [
+                (
                     String::from(VERSION),
+                    Patient {
+                        class: "PARTY_SELF",
+                    },
                     format!("Example substance {index}"),
                     String::from("Rash"),
-                ]
+                )
             })
             .collect();
         Mock::given(method("POST"))

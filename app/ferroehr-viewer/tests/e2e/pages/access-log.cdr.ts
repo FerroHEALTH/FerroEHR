@@ -45,7 +45,7 @@ const ACCESSED: [number, string, string, string, string, string, string, string]
 ];
 
 /** The log page of the invented accesses, dated back from now so the window always holds them. */
-export function accessLogPage() {
+export function accessLogPage(offset = 0, rows?: number) {
     const base = read<Record<string, unknown>>('access-log-entry.json');
     const now = Date.now();
     const entries = ACCESSED.map(([hours, who, kind, role, action, reached, outcome, ground], index) => {
@@ -80,11 +80,36 @@ export function accessLogPage() {
                 : undefined,
         };
     });
-    return { offset: 0, fetch: 1000, entries };
+    // A long period: the invented accesses over and over, each with an id of its own.
+    const many = rows ?? entries.length;
+    const listed = Array.from({ length: Math.ceil(many / entries.length) }, () => entries)
+        .flat()
+        .slice(0, many)
+        .map((entry, index) => ({
+            ...entry,
+            // Each round lies before the one it repeats, so the whole stays newest first.
+            time_recorded: {
+                _type: 'DV_DATE_TIME',
+                value: new Date(
+                    Date.parse(entry.time_recorded.value) -
+                        Math.floor((offset + index) / entries.length) * 72 * 3_600_000,
+                ).toISOString(),
+            },
+            uid: {
+                _type: 'HIER_OBJECT_ID',
+                value: `0193f1a2-7c1e-7b4a-9f00-${String(offset + index).padStart(12, '0')}`,
+            },
+        }));
+    return { offset, fetch: 1000, entries: listed };
 }
 
 /** A record's access log and one of its entries: the draft access log package's resource. */
 export const answers: Answer[] = [
-    get(/openehr\/v1\/ehr\/[0-9a-f-]+\/access_log/, () => json(accessLogPage())),
-    get(/openehr\/v1\/ehr\/[0-9a-f-]+\/access_log\/.+/, fixture('access-log-entry.json')),
+    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/access_log/, ({ search }) => {
+        // Everything the CDR holds is 1,012 accesses, one full part and a rest.
+        const offset = Number(search.get('offset') ?? '0');
+        if (search.has('from')) return json(accessLogPage());
+        return json(accessLogPage(offset, offset === 0 ? 1000 : 12));
+    }),
+    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/access_log\/.+/, fixture('access-log-entry.json')),
 ];

@@ -25,7 +25,6 @@ export const directory = {
     committer: 'Committer',
     actions: 'Actions',
     currentMark: '(current)',
-    system: 'The CDR',
     showOlder: 'Show older versions',
     restore: 'Restore…',
     restoreTitle: 'Restore version {number}?',
@@ -49,7 +48,7 @@ export const directory = {
     save: 'Save version {number}',
     saveNew: 'Save a new version',
     cancel: 'Cancel',
-    stale: 'Someone saved a newer version meanwhile. Open the directory again.',
+    stale: 'A newer version was saved meanwhile. Open the directory again.',
     unfit: 'These folders do not fit the version you opened. Open the directory again.',
     nameError: 'Name this folder.',
     reasonErrors: {

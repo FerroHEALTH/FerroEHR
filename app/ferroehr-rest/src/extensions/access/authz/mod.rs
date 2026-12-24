@@ -17,7 +17,9 @@ pub mod roles;
 
 use crate::api::operation::{Operation, operation};
 use crate::extensions::access::authz::classify::OperationClass;
-use crate::extensions::access::authz::roles::{RbacDecision, authorize, authorize_readonly};
+use crate::extensions::access::authz::roles::{
+    RbacDecision, admits, authorize, authorize_readonly,
+};
 use ferroehr::config::authz::{AuthzConfig, EhrAccessDefault, RbacConfig};
 
 use std::collections::HashMap;
@@ -106,21 +108,25 @@ pub(crate) struct RbacGate {
 ///
 /// Matched by method and path suffix, so the base path is irrelevant:
 ///
+/// - `POST /ehr/{ehr_id}/ehr_access/coverage`: a count of what data scopes cover.
 /// - `POST /message/export`: a query by an `EXTRACT_SPEC` (RM `ehr_extract`).
 /// - `POST /message/import-check`: the dry run of an import, which commits nothing.
 /// - `POST /admin/integrity/verify`: the storage-parity sweep.
 /// - `POST /admin/access-log/verify`: the access log against its checkpoint.
 /// - `POST /query/cohort`: AQL over a population the demographic domain selects.
 /// - `POST /admin/patient-list`: the patient list and its search.
+/// - `POST /fhir/r4/AuditEvent/_search`: the audit search, its parameters in the body.
 ///
 /// No openEHR spec governs role semantics: our own design.
 const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
+    ("POST", "/ehr_access/coverage"),
     ("POST", "/message/export"),
     ("POST", "/message/import-check"),
     ("POST", "/admin/integrity/verify"),
     ("POST", "/admin/access-log/verify"),
     ("POST", "/query/cohort"),
     ("POST", "/admin/patient-list"),
+    ("POST", "/fhir/r4/AuditEvent/_search"),
 ];
 
 /// Extension routes that are [`OperationClass::Authenticated`]: any caller the
@@ -128,9 +134,14 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
 /// principal included, because they disclose no personal data.
 ///
 /// The accepted purposes of use are what a caller must declare to reach any
-/// record (#6105). Our own design: no openEHR spec governs role semantics.
+/// record (#6105), and the categories of data in force are what a person names
+/// to restrict their own (#8158); the reach is the caller's own (#8287). Our own design: no openEHR spec governs role semantics.
 /// Matched by method + path SUFFIX so the configured base path is irrelevant.
-const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] = &[("GET", "/access/purposes")];
+const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] = &[
+    ("GET", "/access/categories"),
+    ("GET", "/access/purposes"),
+    ("GET", "/access/reach"),
+];
 
 /// Extension routes that are [`OperationClass::Admin`] despite not sitting under
 /// `/admin/` — the destructive half of the shared-definition surface.
@@ -150,6 +161,13 @@ const EXTENSION_ADMIN_ROUTES: &[(&str, &str)] = &[
     ("DELETE", "/definition/archetype/adl1.4/{archetype_id}"),
     ("DELETE", "/definition/artefact/adl2/{artefact_id}"),
 ];
+
+/// Extension routes that tell a caller about themself alone.
+///
+/// They are [`OperationClass::Authenticated`] too, though what they answer is
+/// personal data, since it is the caller's own: which party they are (#8238).
+/// Our own design, matched by method and path suffix.
+const EXTENSION_OWN_ROUTES: &[(&str, &str)] = &[("GET", "/access/caller")];
 
 /// Whether an EXTENSION route (one outside the generated ITS-REST tables) is a
 /// write for the read-only gate: the mutating verbs are, except for the pinned
@@ -212,6 +230,7 @@ impl RbacGate {
                             .any(|(verb, suffix)| method.as_str() == *verb && mp.ends_with(suffix));
                     let authenticated = EXTENSION_AUTHENTICATED_ROUTES
                         .iter()
+                        .chain(EXTENSION_OWN_ROUTES)
                         .any(|(verb, suffix)| method.as_str() == *verb && mp.ends_with(suffix));
                     if admin {
                         OperationClass::Admin
@@ -240,6 +259,11 @@ impl RbacGate {
         }
     }
 
+    /// Whether the caller's roles admit an operation of `class`.
+    pub(crate) fn admits(&self, class: OperationClass, principal_roles: &[String]) -> bool {
+        admits(class, principal_roles, &self.rules)
+    }
+
     /// Apply the RBAC decision for a class + the caller's roles.
     pub(crate) fn decide(&self, class: OperationClass, principal_roles: &[String]) -> RbacDecision {
         authorize(class, principal_roles, &self.rules)
@@ -259,6 +283,7 @@ impl RbacGate {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::extensions::access::authz::roles::Denial;
 
     const BASE: &str = "/ferroehr/rest/openehr/v1";
 
@@ -345,11 +370,23 @@ mod tests {
     }
 
     #[test]
+    fn who_they_are_is_read_by_any_authenticated_caller() {
+        let g = gate();
+        let caller = "/ferroehr/rest/extensions/v1/access/caller";
+        let class = g.class_for(&Method::GET, Some(caller));
+        assert_eq!(class, OperationClass::Authenticated);
+        assert_eq!(g.decide(class, &[]), RbacDecision::Allow);
+    }
+
+    #[test]
     fn decide_delegates_to_rbac() {
         let g = gate();
         assert_eq!(
             g.decide(OperationClass::Admin, &["USER".to_owned()]),
-            RbacDecision::Deny("operation requires the 'ADMIN' role".to_owned())
+            RbacDecision::Deny(Denial {
+                reason: "operation requires the 'ADMIN' role".to_owned(),
+                required_role: Some("ADMIN".to_owned()),
+            })
         );
         assert_eq!(
             g.decide(OperationClass::Clinical, &["USER".to_owned()]),

@@ -6,6 +6,18 @@ import type { Messages, ShellWords } from './en';
 
 /** The words of the shell and the shared components in Dutch. */
 const shell: ShellWords = {
+    recordedTime: {
+        hour: '{date}, {hour} uur',
+        hourAlone: '{hour} uur',
+        unreadable: '{text} (geen leesbare datum)',
+    },
+    chartPeriod: {
+        names: { 7: '7 dagen', 30: '30 dagen', 90: '90 dagen', 365: '1 jaar', all: 'Alles' },
+        older: {
+            one: '{count} oudere waarde valt buiten deze periode en staat in de tabel.',
+            other: '{count} oudere waarden vallen buiten deze periode en staan in de tabel.',
+        },
+    },
     product: 'FerroEHR Viewer',
     provider: 'FerroSMART',
     signInHint: 'Het klinische dossiersysteem van uw organisatie. Toegang wordt vastgelegd.',
@@ -37,6 +49,12 @@ const shell: ShellWords = {
         line: 'FerroEHR Viewer {version}, gemaakt door {manufacturer}',
         about: 'Over',
     },
+    managementOff: {
+        title: 'Dit deel van het CDR staat uit',
+        line: 'Het CDR houdt zijn beheeradressen dicht tot de configuratie ze opent. Zet deze regels in ferroehr.toml en herstart het CDR om te zien wat hier ontbreekt:',
+        elsewhere:
+            'Biedt het CDR ze op een eigen adres aan? Zet dat adres dan in de configuratie van de viewer, als management_base_url onder [cdr].',
+    },
     sandbox: {
         title: 'Sandbox:',
         open: { one: '{count} productiewaarborg staat open.', other: '{count} productiewaarborgen staan open.' },
@@ -44,9 +62,23 @@ const shell: ShellWords = {
         review: 'Bekijken',
     },
     notices: {
+        bindingKeyChanged: 'De koppelsleutel is gewijzigd.',
         ehrDeleted: 'Het CDR heeft het EHR verwijderd.',
+        ehrArchived: 'Het CDR heeft het EHR gearchiveerd.',
+        ehrRestored: 'Het CDR heeft het EHR uit het archief teruggezet.',
+        partyArchived: 'Het CDR heeft de partij gearchiveerd.',
+        partyRestored: 'Het CDR heeft de partij uit zijn archief gehaald.',
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
     } as Record<string, string>,
+    reach: {
+        administrators: 'Dit leest de beheerder',
+        administratorsLine:
+            'Het CDR toont deze pagina alleen aan zijn beheerder. Dat is bij elk dossier zo en zegt niets over dit dossier.',
+        barred: 'Het toegangsbeleid laat uw rol dit niet schrijven: {templates}.',
+        noRecords: 'Dit account leest geen dossiers',
+        noRecordsLine:
+            'U bent aangemeld, maar uw rol geeft u hier niets te lezen. De viewer is voor wie met dossiers werkt. Vraag de beheerder van het CDR, of meld u af via het menu met uw naam.',
+    },
     shortcuts: {
         general: 'Algemeen',
         search: 'Zoeken',
@@ -56,6 +88,12 @@ const shell: ShellWords = {
         dashboard: 'Overzicht',
         help: 'Help',
     },
+    committer: {
+        person: 'De patiënt',
+        representative: 'Een vertegenwoordiger van de patiënt',
+        personOrRepresentative: 'De patiënt of een vertegenwoordiger',
+        other: 'Zonder naam',
+    },
     failure: {
         forbidden: 'Het CDR weigerde uw account voor deze lezing.',
         refused: 'Het CDR weigerde deze lezing.',
@@ -64,8 +102,8 @@ const shell: ShellWords = {
         status: 'Status {status}',
         forbiddenWrite: 'Het CDR weigerde uw account voor deze wijziging.',
         refusedWrite: 'Het CDR weigerde deze wijziging.',
-        unreachableWrite: 'Het CDR was niet bereikbaar, dus er is niets gewijzigd.',
-        unreadableWrite: 'Het CDR gaf een antwoord dat de viewer niet kan lezen.',
+        unconfirmedWrite:
+            'Het CDR heeft deze wijziging niet bevestigd. Ze is misschien opgeslagen: kijk voordat u ze opnieuw verstuurt.',
     } as Record<string, string>,
     upload: {
         limit: 'hoogstens {size} MB',
@@ -78,9 +116,29 @@ const shell: ShellWords = {
             403: 'Uw rol mag geen templates of archetypes opslaan. Vraag het aan de beheerder van het CDR.',
         } as Record<string, string>,
     },
+    nameUnknown: {
+        several: {
+            short: 'Meerdere namen',
+            title: 'Meerdere namen vastgelegd',
+            line: 'Dit CDR bevat meerdere namen van deze persoon en kan niet zien welke de wettelijke naam is. Controleer het persoonsnummer.',
+        },
+        parts: {
+            short: 'Naam in delen',
+            title: 'Naam in delen vastgelegd',
+            line: 'Dit CDR bevat delen van de naam van deze persoon en niet de volledige naam. Controleer het persoonsnummer.',
+        },
+    },
     record: {
+        section: 'In “{section}”',
+        sectionUnread: 'De sectie kon niet worden gelezen',
         views: 'Weergaven van dit dossier',
-        noCard: 'Geen persoonsgegevens',
+        nameless: 'Naam hier niet bekend',
+        noPerson:
+            'Dit CDR toont geen persoonsgegevens van de persoon die het dossier noemt. Controleer het persoonsnummer.',
+        noSubject: 'De status van dit dossier noemt geen persoon.',
+        refusedLine: 'U mag EHR {ehr} niet lezen, dus de patiënt wordt niet genoemd.',
+        unlisted: 'Dossier niet in de patiëntenlijst',
+        unlistedLine: 'De patiëntenlijst toont geen dossier waarvan de verwerking is beperkt (AVG art. 18).',
         born: 'geboren {date}',
         bornAged: 'geboren {date} ({age})',
         subject: 'Persoon',
@@ -105,9 +163,26 @@ const shell: ShellWords = {
         launchUnknown: 'Deze app wordt hier niet aangeboden.',
         deleteTitle: 'Dit EHR verwijderen?',
         deleteLine: 'Dit verwijdert het EHR en alle {count} composities, hun versies en de directory, voorgoed.',
+        deleteLineAll: 'Dit verwijdert het EHR en al zijn composities, hun versies en de directory, voorgoed.',
         deleteConfirm: 'EHR verwijderen',
         deleteType: 'Typ de eerste 8 tekens van het EHR-id:',
         deleteRole: 'Vraagt de admin-API en de ADMIN-rol van het CDR. De verwijdering staat in het auditspoor.',
+        export: 'Exporteren als EHR Extract',
+        archive: 'Archiveren…',
+        restore: 'Terugzetten uit archief…',
+        archiveTitle: 'Dit EHR archiveren?',
+        archiveLine:
+            'Het CDR verplaatst het EHR naar zijn archiefopslag. Het dossier gaat nog open en meldt dat het gearchiveerd is. De lijsten en elke zoekvraag laten de inhoud weg tot u het terugzet.',
+        archiveConfirm: 'EHR archiveren',
+        archived: 'Dit dossier is gearchiveerd sinds {since}',
+        archivedLine: 'De gearchiveerde inhoud staat in geen enkele lijst, dus een lijst kan leeg of onvolledig zijn.',
+        archivedAsk: 'Een beheerder van het CDR kan het terugzetten.',
+        archivedEmpty: 'Dit dossier is gearchiveerd. De inhoud wordt niet getoond.',
+        archivedName: 'Geen naam, want dit dossier is gearchiveerd',
+        restoreTitle: 'Dit EHR terugzetten?',
+        restoreLine: 'Het CDR haalt het EHR terug uit zijn archiefopslag, zodat zoekvragen het weer vinden.',
+        restoreConfirm: 'EHR terugzetten',
+        moveRole: 'Vraagt de ADMIN-rol van het CDR. De verplaatsing staat in het auditspoor.',
     },
     hold: {
         title: 'Een compositie achterhouden voor de persoon',
@@ -120,6 +195,11 @@ const shell: ShellWords = {
         until: 'Tot en met',
         untilLine: 'De laatste dag van de termijn. Leeg houdt haar achter zo lang als het CDR toestaat.',
         untilError: 'Deze dag heeft geen begin in de tijdzone van de site.',
+    },
+    codeSystem: {
+        label: 'Codesysteem',
+        other: 'Een ander',
+        url: 'URL van het codesysteem',
     },
     partyPicker: {
         unnamed: 'Geen naam',
@@ -146,6 +226,15 @@ const shell: ShellWords = {
             '>=': '≥ ten minste',
             '~': '~ ongeveer',
         } as Record<string, string>,
+        fewerDecimals: {
+            one: 'Het template verwacht {count} decimaal. Dit wordt opgeslagen zoals je het typt, zonder precisie.',
+            other: 'Het template verwacht {count} decimalen. Dit wordt opgeslagen zoals je het typt, zonder precisie.',
+        },
+        moreDecimals: {
+            one: 'Het template staat hoogstens {count} decimaal toe.',
+            other: 'Het template staat hoogstens {count} decimalen toe.',
+        },
+        wholeNumber: 'Het template vraagt een geheel getal.',
         goes: 'Een nieuwe waarde verwijdert: {parts}.',
         cleared: 'Wordt opgeslagen zonder deze waarde. {entry} zelf blijft.',
         clearedParts: 'Verdwijnt ook: {parts}.',

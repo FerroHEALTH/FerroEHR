@@ -32,23 +32,28 @@ build your own EHR on the CDR.
 - **[Archetypes](archetypes.md)**, at `/archetypes`: the ADL 1.4 and ADL 2
   archetypes, one archetype with its nodes and what each constrains, and the
   templates that use it.
+- **[Terminology](terminology.md)**, at `/terminology/value-sets/{id}`: the
+  codes of a value set, and whether it holds a code.
 - **[Queries](queries.md)**, at `/queries/build`, `/queries/aql`,
   `/queries/cohort` and `/queries/stored`: a query builder over a
   template's data points, an AQL editor the CDR's parser checks as you
   write, a cohort count by criteria, and the CDR's stored queries, each
   with its AQL, its runs and its versions.
-- **[Access policy](access.md)**, at `/access-policy/grants` and
-  `/access-policy/registers`: the roles and system agents that hold grants,
-  one role with its grants and versions, and the registers the policy reads.
+- **[Access policy](access.md)**, at `/access-policy`, `/access-policy/grants`
+  and `/access-policy/registers`: the policy in force with its versions and
+  its edit, the roles and system agents that hold grants, one role with its
+  grants and versions, and the registers the policy reads.
 - **[Retention](retention.md)**, at `/retention`: the retention register and
   the EHRs due for disposal.
-- **[Server](server.md)**, at `/server`, `/server/health` and
-  `/server/api`, `/server/metrics`, `/server/repository`, `/server/identity`
-  and `/server/integrity`: the CDR's production safeguards, readiness,
-  components, build and licence, each check of its readiness probe, its
-  interfaces and SMART configuration, its traffic and gauges, the repository's identity and
-  contents, the refused patient identity messages with Retry and Settle, and
-  the storage integrity sweep.
+- **[Server](server.md)**, at `/server` and its pages: the CDR's production
+  safeguards, readiness, components, build and licence (`/server`), each
+  check of its readiness probe (`/server/health`), its interfaces and SMART
+  configuration (`/server/api`), its traffic and gauges (`/server/metrics`),
+  what it does now (`/server/activity`), its log filter with Apply and Reset
+  (`/server/logging`), the repository's identity and contents
+  (`/server/repository`), the refused patient identity messages with Retry
+  and Settle (`/server/identity`), the storage integrity sweep
+  (`/server/integrity`) and the configuration it runs with (`/settings`).
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they
@@ -83,6 +88,11 @@ the command menu (`Ctrl K`) are on every signed-in page.
 
 [The same page in the dark theme](img/not-found-dark.png)
 
+A page the CDR refuses your account says so, with the request id and the time to
+give an administrator. The retention register and the access log need the CDR's
+admin role, so there it also names that role, as your site calls it, and the
+roles you hold.
+
 ![The page for a page the CDR does not grant you](img/forbidden.png)
 
 [The same page in the dark theme](img/forbidden-dark.png)
@@ -90,6 +100,21 @@ the command menu (`Ctrl K`) are on every signed-in page.
 ![The page for a CDR that does not answer](img/unavailable.png)
 
 [The same page in the dark theme](img/unavailable-dark.png)
+
+## What you are offered
+
+The viewer asks the CDR what your role and scopes reach
+(`GET /ferroehr/rest/extensions/v1/access/reach`) and leaves out the pages, tabs
+and actions that would always refuse you, such as the audit trail, a record's
+**Legal marks** or **Delete** for a user who is no administrator. That
+answer rests on your role, your scopes and the access policy alone, never on a
+record, so what is missing tells you nothing of the record on the page (EHDS
+Art. 8). The CDR still decides every request. A page you open by its address
+says that the administrator reads it. When the CDR does not answer the
+question, the viewer offers everything and draws each refusal.
+
+An account whose role and scopes read no record at all is told so on the
+overview.
 
 ## The sandbox band
 
@@ -104,6 +129,7 @@ them.
 A management surface that is off, or that refuses your account, leaves the
 count out. A CDR of the `production` profile raises no band. The hosted
 sandbox and the quickstart run as `sandbox`.
+The viewer uses an answer for one minute before it asks again.
 
 ## Running it
 
@@ -166,7 +192,8 @@ client's redirection endpoint at the provider. The
 lists the rest.
 
 The viewer keeps its sessions in its own process, so a restart signs everyone
-out, and more than one replica needs sticky sessions at the ingress.
+out, and more than one replica needs sticky sessions at the ingress. Give every
+replica the same `APP_KEY`.
 
 ## Signing in
 
@@ -222,6 +249,13 @@ Connect sign-in), `/auth/callback` and `/logout`.
 
 [The same page in the dark theme](img/session-expired-dark.png)
 
+When you sign in again within 15 minutes of the end of a session, in the same
+browser tab, you return to the page it ended on. The viewer keeps that page in the
+tab alone, never in an address, and gives it to nobody else: another user, and
+anyone after you signed out, starts on the overview. It tells users apart by a
+mark made with `APP_KEY`, which names nobody. A change you sent after the
+session ended is not sent again.
+
 ![The page shown when a sign-in was stopped](img/sign-in-stopped.png)
 
 [The same page in the dark theme](img/sign-in-stopped-dark.png)
@@ -236,14 +270,17 @@ secret from that file.
 
 | Key | Default | Meaning |
 |---|---|---|
+| `server.trusted_proxies` | empty | The proxies in front of the viewer, each an address or a CIDR block, whose `X-Forwarded-*` headers are believed. Empty, the headers of every request are ignored, and the viewer takes a request a proxy sent for plain `http` ([Serve the viewer over HTTPS](../installation/https-proxy.md)). |
 | `site.organisation` | empty | The organisation, under the product name in the sidebar. |
 | `site.profile_url` | none | The user's profile page, the user menu's **Profile**. |
 | `site.time_zone` | `UTC` | The IANA time zone dates are shown in for a user who chose none. A zone the time zone database does not hold is a startup error. |
 | `site.territory` | none | The country the site cares in, an ISO 3166-1 alpha-2 code (`NL`), which every composition the viewer writes records as its territory. Without it the viewer writes no composition. A code ISO 3166-1 does not hold is a startup error. |
 | `site.products` | empty | The other FerroHEALTH products the site runs, `{ id, url }` each, for the product switcher. |
 | `cdr.base_url` | `http://127.0.0.1:8080/ferroehr/rest/` | The CDR's product root. The viewer reads ITS-REST under `openehr/v1/` and the status under `status`. A URL with user information is a startup error. |
+| `cdr.public_base_url` | none | The CDR's product root as a browser reaches it. The [Server](server.md) pages link to the CDR below this address alone; without it they show paths and no link. The Helm chart sets it from `config.server.public_base_url`. A URL with user information is a startup error. |
 | `cdr.management_base_url` | `/management/` on the origin of `cdr.base_url` | The CDR's management surface, its base path included. Set it when the CDR serves that surface on its own listener (`management.listen`) or under another path (`management.base_path`). The [Server](server.md) pages read it. A URL with user information is a startup error. |
-| `cdr.timeout` | `30s` | How long one call to the CDR may take. Zero is a startup error. |
+| `cdr.timeout` | `20s` | How long one call to the CDR may take. Zero is a startup error, and so is 30 seconds or more: the viewer ends a whole request after 30 seconds. |
+| `cdr.archive_timeout` | `12h` | How long a dump or a load of the repository may take, in place of `cdr.timeout`. The CDR ends either at its own [`server.request_timeout`](../installation/config-server.md), so raise that one as well. Zero is a startup error. |
 | `cdr.purpose_of_use` | none | The purpose of use every request a user makes declares, a code the CDR accepts (`TREAT`; [`[audit] purpose_codes`](../installation/config-audit.md)). The viewer sends it in the header the CDR names. Without it the viewer declares none, and an access policy that requires a purpose refuses every record. |
 | `cdr.tls` | the platform's roots | `trust_roots_file`, `trust_roots_without_revocation_file`, `client_identity_file` and `min_version` of the connection to the CDR, as every FerroHEALTH client's TLS section. |
 | `sign_in.basic` | `false` | Offer the CDR account form. |
@@ -258,13 +295,14 @@ Laravel for Rust reads its own variables beside these:
 | `APP_KEY` | `base64:` and 32 random bytes, the key the cookies are sealed with. Required. |
 | `APP_URL` | The address a browser reaches the viewer at. The viewer answers 400 to a request for any host but this one and its subdomains. |
 | `SERVER_HOST`, `SERVER_PORT` | The listener; the image listens on `0.0.0.0:3000`. |
-| `LOG_FORMAT`, `LOG_LEVEL` | `text` or `json`, and the level of the lines on stderr. |
+| `LOG_FORMAT`, `LOG_LEVEL` | `text`, or `json` as the image sets it, and the level of the lines on stdout. One line per request names the method, the route's template, the status, the duration and the request id, never the address. |
 
 ### Commands
 
 - `ferroehr-viewer` serves.
 - `ferroehr-viewer config check` reads and checks the configuration, and
   exits `0`, or `1` with the reason on stderr.
+- `ferroehr-viewer --version` prints the release, the commit and the build date.
 - `ferroehr-viewer healthcheck` asks the running viewer's `/up`; it is the
   image's `HEALTHCHECK`.
 
@@ -276,7 +314,10 @@ the request's nonce and what that script loads (`script-src 'nonce-…'
 the viewer's origin and `data:`, connections to the viewer's origin alone,
 forms that post to the viewer and the OpenID Provider (`form-action`), and
 no framing (`frame-ancestors 'none'`). Every response is
-`Cache-Control: no-store` and `Referrer-Policy: no-referrer`, and the pages
+`Cache-Control: no-store` and `Referrer-Policy: no-referrer`. The one
+exception to `no-store` is a file under `/build/assets/` with the hash of
+its content in its name: it holds nothing of a user or a patient, so the
+browser keeps it for a year. The pages
 encrypt what they keep in the browser's history. A request that changes
 state is refused `403` unless the browser's `Sec-Fetch-Site` says it came
 from the viewer's own pages or it carries the session's CSRF token.

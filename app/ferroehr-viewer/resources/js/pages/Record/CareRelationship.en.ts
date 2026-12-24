@@ -6,7 +6,6 @@ export const careRelationship = {
     title: 'Care relationship',
     back: 'All care relationships',
     none: 'None',
-    system: 'The CDR',
     created: 'Added',
     thisCarer: 'This carer',
     change: 'Change…',
@@ -25,8 +24,9 @@ export const careRelationship = {
     removeConfirmLine:
         'Only for one written by mistake. {carer} loses the access it gives at once. The CDR keeps the earlier versions.',
     removeConfirm: 'Remove relationship',
-    stale: 'Someone saved a newer version since this page opened. Open the relationship again.',
+    stale: 'A newer version was saved since this page opened. Open the relationship again.',
     notBegun: 'This relationship has not begun, so it cannot be ended. Change its period or remove it.',
+    outOfUse: 'This relationship is stored as inactive or abandoned, so it is not changed here.',
     endRefused:
         'The access policy did not accept this end, so the carer still has access. Remove the relationship to stop the access now.',
     errors: {

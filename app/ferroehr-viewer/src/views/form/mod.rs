@@ -12,9 +12,12 @@
 //! design, as the canvas draws one card per archetype.
 
 mod duration;
+mod event;
 pub(crate) mod kinds;
 mod moment;
 pub(crate) mod number;
+pub mod precision;
+pub mod refusal;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,6 +32,8 @@ use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::preferences::Locale;
 use crate::views::form::duration::{duration_components, duration_text};
 use crate::views::form::kinds::{Shared, taken};
+use crate::views::form::precision::Precision;
+use crate::views::form::refusal::{Refusal, Unwritten};
 
 /// The numeric bounds a value keeps to, either end open.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -67,6 +72,9 @@ pub struct Choice {
     /// The bounds of a magnitude in this unit, for a unit list.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bounds: Option<Bounds>,
+    /// The decimals the template takes in this unit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub precision: Option<Precision>,
 }
 
 /// One input of a field: what it writes and under which key.
@@ -85,6 +93,9 @@ pub struct Input {
     /// The bounds of a number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bounds: Option<Bounds>,
+    /// The decimals the template takes of a number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub precision: Option<Precision>,
 }
 
 /// The FLAT suffix the value of a Web Template input is written under.
@@ -118,8 +129,20 @@ impl Input {
                             .as_ref()
                             .and_then(|validation| validation.range.as_ref()),
                     ),
+                    precision: Precision::of(
+                        choice
+                            .validation
+                            .as_ref()
+                            .and_then(|validation| validation.precision.as_ref()),
+                    ),
                 })
                 .collect(),
+            precision: Precision::of(
+                input
+                    .validation
+                    .as_ref()
+                    .and_then(|validation| validation.precision.as_ref()),
+            ),
             bounds: Bounds::of(
                 input
                     .validation
@@ -295,98 +318,25 @@ pub struct Group {
 pub struct Form {
     /// The template's id.
     pub template: String,
+    /// The first segment of its FLAT keys.
+    #[serde(skip)]
+    pub root: String,
     /// The template's language, which the composition is written in.
     pub language: String,
+    /// The codes of the care settings a composition of the template may name.
+    pub settings: Vec<&'static str>,
     /// The groups of fields, in the template's order.
     pub groups: Vec<Group>,
 }
 
-/// Why a posted value is no value of its input.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A value outside the input's coded list.
-    #[error("not a value of the list")]
-    Choice,
-    /// A boolean input's value other than `true` or `false`.
-    #[error("not a boolean")]
-    Boolean,
-    /// A whole-number input's value that is no whole number.
-    #[error("not a whole number")]
-    Integer,
-    /// A decimal input's value that is no finite number.
-    #[error("not a number")]
-    Decimal,
-    /// A text that is no ISO 8601 date.
-    #[error("not a date")]
-    Date,
-    /// A text that is no ISO 8601 time of a day.
-    #[error("not a time")]
-    Time,
-    /// A text that is no ISO 8601 date with its time.
-    #[error("not a date and time")]
-    DateTime,
-    /// A value for an element that holds one of another kind.
-    #[error("the element holds a value of another kind")]
-    Taken,
-    /// No value for a field the template or the reference model asks one of.
-    #[error("a value is required")]
-    Required,
-    /// A value the form has no way to write, or one for a field whose stored
-    /// value it cannot carry.
-    #[error("the form does not write this value")]
-    Locked,
-}
-
-impl Refusal {
-    /// The code the form names the refusal by.
-    #[must_use]
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Choice => "choice",
-            Self::Boolean => "boolean",
-            Self::Integer => "integer",
-            Self::Decimal => "decimal",
-            Self::Date => "date",
-            Self::Time => "time",
-            Self::DateTime => "dateTime",
-            Self::Locked => "locked",
-            Self::Required => "required",
-            Self::Taken => "taken",
-        }
-    }
-}
-
-/// What a posted form holds that gives no FLAT document.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Unwritten {
-    /// A key that is no input of the form.
-    Unknown,
-    /// The value of the input `key` is refused.
-    Value {
-        /// The input's FLAT key.
-        key: String,
-        /// Why.
-        refusal: Refusal,
-    },
-}
-
-impl Unwritten {
-    /// The refusal of `field` whole, drawn at its first input.
-    pub(crate) fn whole(field: &Field, refusal: Refusal) -> Self {
-        Self::Value {
-            key: field.first_key().to_owned(),
-            refusal,
-        }
-    }
-}
-
-/// The text the form shows of a FLAT value.
+/// The text the form shows of a FLAT value, empty for canonical JSON.
 pub(crate) fn text_of(value: &FlatValue) -> String {
     match value {
         FlatValue::Boolean(value) => value.to_string(),
         FlatValue::Integer(value) => value.to_string(),
         FlatValue::Decimal(value) => value.to_string(),
         FlatValue::Text(value) => value.clone(),
+        FlatValue::Raw(_) => String::new(),
     }
 }
 
@@ -440,6 +390,7 @@ fn proportion_type(field: &FormField<'_>) -> Option<Input> {
             value: code.to_string(),
             label: kind.to_owned(),
             bounds: None,
+            precision: None,
         })
         .collect();
     (field.node.rm_type == "DV_PROPORTION").then(|| Input {
@@ -448,6 +399,7 @@ fn proportion_type(field: &FormField<'_>) -> Option<Input> {
         kind: WebTemplateInputType::Integer,
         choices,
         bounds: None,
+        precision: None,
     })
 }
 
@@ -514,7 +466,7 @@ impl Field {
     /// that has mappings under `|value`.
     pub(crate) fn held(&self, input: &Input, document: &FlatDocument) -> Option<String> {
         if let Some(value) = document.get(&input.key) {
-            return Some(text_of(value));
+            return Some(self.stated_text(input, value, document));
         }
         match (self.rm_type.as_str(), input.suffix.as_deref()) {
             ("DV_ORDINAL" | "DV_SCALE", None) => {
@@ -566,7 +518,8 @@ impl Field {
     /// its `|code`, where the Web Template's input has no suffix.
     ///
     /// # Errors
-    /// Returns [`Unwritten::Value`] for a value its input refuses.
+    /// Returns [`Unwritten::Value`] for a value its input refuses, and for a
+    /// number of more decimals than the template takes.
     pub(crate) fn write(
         &self,
         values: &BTreeMap<String, Option<String>>,
@@ -609,6 +562,9 @@ impl Field {
                 self.key.clone(),
                 FlatValue::Text(duration_text(&components)),
             );
+        }
+        if let Some(precision) = self.stated(values)? {
+            document.insert(self.precision_key(), FlatValue::Integer(precision));
         }
         if let Some(status) = self.status.as_ref().filter(|_| written)
             && let Some(text) = given(values.get(&status.key))
@@ -665,13 +621,18 @@ impl Form {
         }
         let mut form = Self {
             template: wt.template_id.clone(),
+            root: root.id.clone(),
             language: wt.default_language.clone(),
+            settings: event::settings(wt),
             groups,
         };
         let shared = Shared::of(wt);
         let keys: Vec<String> = form.fields().map(|field| field.key.clone()).collect();
         for field in form.groups.iter_mut().flat_map(|group| &mut group.fields) {
             shared.describe(field, &keys);
+        }
+        for group in &mut form.groups {
+            kinds::from_before_to(&mut group.fields);
         }
         form
     }
@@ -729,8 +690,9 @@ impl Form {
 mod tests {
     use openehr_sdt::flat::webtemplate::model::{WebTemplateInput, WebTemplateInputType};
 
-    use super::{Input, Refusal};
+    use super::Input;
     use crate::cdr::compose::FlatValue;
+    use crate::views::form::refusal::Refusal;
 
     fn input(kind: WebTemplateInputType) -> Input {
         Input::of("t/x", &WebTemplateInput::new(kind, Some("magnitude")))

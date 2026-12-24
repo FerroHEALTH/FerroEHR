@@ -12,7 +12,7 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{body_json, body_partial_json, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture};
+use crate::support::{SESSION_COOKIE, Viewer, fixture, role_refusal};
 
 /// The register.
 const REGISTER: &str = "/ferroehr/rest/extensions/v1/admin/retention/policy";
@@ -137,7 +137,8 @@ async fn a_register_the_cdr_refuses_is_the_no_access_page() {
     page.assert_forbidden();
     page.assert_inertia()
         .component("Error")
-        .equals("error.status", 403);
+        .equals("error.status", 403)
+        .missing("needed");
 }
 
 #[tokio::test]
@@ -268,4 +269,27 @@ async fn a_rule_the_cdr_refuses_comes_back_with_its_status() {
         .cookie(SESSION_COOKIE, &session)
         .await;
     answer.assert_invalid_messages(&[("cdr", "refused:400")]);
+}
+
+#[tokio::test]
+async fn a_register_that_needs_a_role_names_it_to_a_user_without_one() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    Mock::given(method("GET"))
+        .and(path(REGISTER))
+        .respond_with(role_refusal("ADMIN", "[]"))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get("/retention")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_forbidden();
+    page.assert_inertia()
+        .component("Error")
+        .equals("needed.role", "ADMIN")
+        .has_count("needed.held", 0);
 }

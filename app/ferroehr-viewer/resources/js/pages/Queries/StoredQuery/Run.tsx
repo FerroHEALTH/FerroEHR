@@ -30,6 +30,7 @@ import { StoredQueryHeader, storedCrumbs } from '@/components/StoredQueryHeader'
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import { storedHref } from '@/lib/stored';
+import { useRan } from '@/lib/use-ran';
 import type { FrameProps } from '@/types/global';
 import type { Part, StoredDetail, StoredRan, StoredRevision } from '@/types/view';
 
@@ -62,15 +63,25 @@ export default function StoredQueryRun({ query, run, picked }: Readonly<Props>) 
         page: 0,
     });
     const errors: Partial<Record<string, string>> = form.errors;
-    const shown = reached(versions, form.data.mode, form.data.version) ?? versions[0];
-    const send = (page: number) => {
-        form.transform((data) => ({ ...data, page }));
-        form.post(storedHref(qualified, 'run'), { preserveState: true, preserveScroll: true });
+    const { mode, version, parameters } = form.data;
+    const shown = reached(versions, mode, version);
+    const typed = mode === 'latest' || version.trim() !== '';
+    const now = { mode, version, parameters };
+    const ran = useRan(now);
+    const send = (asked: typeof now, page: number) => {
+        form.transform(() => ({ ...asked, page }));
+        form.post(storedHref(qualified, 'run'), {
+            preserveState: true,
+            preserveScroll: true,
+            onSuccess: () => ran.keep(asked),
+        });
     };
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        send(0);
+        if (shown) send(now, 0);
     };
+    const asked = ran.of;
+    const refused = errors.version ?? (typed && !shown ? 'none' : undefined);
     const modes: { value: Mode; label: string; line: string }[] = [
         { value: 'latest', label: t.latest, line: t.latestLine },
         { value: 'prefix', label: t.prefix, line: t.prefixLine },
@@ -84,7 +95,7 @@ export default function StoredQueryRun({ query, run, picked }: Readonly<Props>) 
                     query={query}
                     active="run"
                     primary={
-                        <Button type="submit" form="run" disabled={form.processing || query.state !== 'read'}>
+                        <Button type="submit" form="run" disabled={form.processing || !shown}>
                             <PlayIcon aria-hidden="true" />
                             {t.run}
                         </Button>
@@ -120,7 +131,7 @@ export default function StoredQueryRun({ query, run, picked }: Readonly<Props>) 
                                             </RadioGroup>
                                         </FieldSet>
                                         {form.data.mode === 'latest' ? null : (
-                                            <Field data-invalid={errors.version ? true : undefined}>
+                                            <Field data-invalid={refused ? true : undefined}>
                                                 <FieldLabel htmlFor="version">{t.version}</FieldLabel>
                                                 <Input
                                                     id="version"
@@ -129,47 +140,47 @@ export default function StoredQueryRun({ query, run, picked }: Readonly<Props>) 
                                                     placeholder={
                                                         form.data.mode === 'exact' ? t.exactHint : t.prefixHint
                                                     }
-                                                    aria-invalid={errors.version ? true : undefined}
+                                                    aria-invalid={refused ? true : undefined}
                                                     value={form.data.version}
                                                     onChange={(event) => form.setData('version', event.target.value)}
                                                 />
-                                                {errors.version ? (
-                                                    <FieldError>{t.errors[errors.version]}</FieldError>
-                                                ) : null}
+                                                {refused ? <FieldError>{t.errors[refused]}</FieldError> : null}
                                             </Field>
                                         )}
-                                        <FieldSet>
-                                            <FieldLegend variant="label">{t.parameters}</FieldLegend>
-                                            {(shown?.parameters ?? []).length === 0 ? (
-                                                <FieldDescription>{t.noParameters}</FieldDescription>
-                                            ) : (
-                                                <div className="grid gap-4 sm:grid-cols-2">
-                                                    {(shown?.parameters ?? []).map((name) => (
-                                                        <Field key={name}>
-                                                            <FieldLabel
-                                                                htmlFor={`parameter-${name}`}
-                                                                className="font-mono"
-                                                            >
-                                                                ${name}
-                                                            </FieldLabel>
-                                                            <Input
-                                                                id={`parameter-${name}`}
-                                                                className="font-mono"
-                                                                autoComplete="off"
-                                                                aria-label={fill(t.parameter, { name })}
-                                                                value={form.data.parameters[name] ?? ''}
-                                                                onChange={(event) =>
-                                                                    form.setData('parameters', {
-                                                                        ...form.data.parameters,
-                                                                        [name]: event.target.value,
-                                                                    })
-                                                                }
-                                                            />
-                                                        </Field>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </FieldSet>
+                                        {shown ? (
+                                            <FieldSet>
+                                                <FieldLegend variant="label">{t.parameters}</FieldLegend>
+                                                {shown.parameters.length === 0 ? (
+                                                    <FieldDescription>{t.noParameters}</FieldDescription>
+                                                ) : (
+                                                    <div className="grid gap-4 sm:grid-cols-2">
+                                                        {shown.parameters.map((name) => (
+                                                            <Field key={name}>
+                                                                <FieldLabel
+                                                                    htmlFor={`parameter-${name}`}
+                                                                    className="font-mono"
+                                                                >
+                                                                    ${name}
+                                                                </FieldLabel>
+                                                                <Input
+                                                                    id={`parameter-${name}`}
+                                                                    className="font-mono"
+                                                                    autoComplete="off"
+                                                                    aria-label={fill(t.parameter, { name })}
+                                                                    value={form.data.parameters[name] ?? ''}
+                                                                    onChange={(event) =>
+                                                                        form.setData('parameters', {
+                                                                            ...form.data.parameters,
+                                                                            [name]: event.target.value,
+                                                                        })
+                                                                    }
+                                                                />
+                                                            </Field>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </FieldSet>
+                                        ) : null}
                                         <LoggedNote>{t.logged}</LoggedNote>
                                     </FieldGroup>
                                 </form>
@@ -180,14 +191,25 @@ export default function StoredQueryRun({ query, run, picked }: Readonly<Props>) 
                                 <CardTitle>{shown ? fill(t.aqlOf, { version: shown.version }) : t.aql}</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <AqlText label={shown ? fill(t.aqlOf, { version: shown.version }) : t.aql}>
-                                    {shown?.aql ?? ''}
-                                </AqlText>
+                                {shown ? (
+                                    <AqlText label={fill(t.aqlOf, { version: shown.version })}>{shown.aql}</AqlText>
+                                ) : (
+                                    <p className="text-muted-foreground text-sm">
+                                        {typed ? t.errors.none : t.whichFirst}
+                                    </p>
+                                )}
                             </CardContent>
                         </Card>
                     </div>
                 ) : null}
-                <QueryResult run={run} notRun={t.notRun} busy={form.processing} onPage={send} />
+                <QueryResult
+                    run={run}
+                    notRun={t.notRun}
+                    changed={ran.changed}
+                    busy={form.processing}
+                    exported={asked && { action: storedHref(qualified, 'export'), run: asked }}
+                    onPage={asked && ((page) => send(asked, page))}
+                />
             </div>
         </>
     );

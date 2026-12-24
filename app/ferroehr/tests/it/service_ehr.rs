@@ -1435,8 +1435,24 @@ async fn item_tag_identity_is_the_key_and_target_path_pair() {
         .version_uid();
     let vo_id = comp.split("::").next().unwrap().to_owned();
 
-    // Two same-key tags on DIFFERENT paths coexist; a same-pair repeat is
-    // last-wins.
+    // Two same-key tags on DIFFERENT paths coexist; a list with one pair twice
+    // is refused.
+    let repeated = svc
+        .target_tags_replace(
+            ehr_uuid,
+            crate::fixtures::at(vo_id.clone()),
+            "COMPOSITION",
+            vec![
+                ehr_tag("flag", Some("b"), Some("/content[0]/name/value")),
+                ehr_tag("flag", Some("b2"), Some("/content[0]/name/value")),
+            ],
+            None,
+        )
+        .await;
+    assert!(
+        matches!(repeated, Err(ServiceError::Unprocessable { .. })),
+        "one (key, path) pair twice: {repeated:?}"
+    );
     let stored = svc
         .target_tags_replace(
             ehr_uuid,
@@ -1445,7 +1461,6 @@ async fn item_tag_identity_is_the_key_and_target_path_pair() {
             vec![
                 ehr_tag("flag", Some("a"), Some("/context/start_time/value")),
                 ehr_tag("flag", Some("b"), Some("/content[0]/name/value")),
-                ehr_tag("flag", Some("b2"), Some("/content[0]/name/value")),
             ],
             None,
         )
@@ -1460,11 +1475,7 @@ async fn item_tag_identity_is_the_key_and_target_path_pair() {
             .clone()
     };
     assert_eq!(by_path("/context/start_time/value").value(), Some("a"));
-    assert_eq!(
-        by_path("/content[0]/name/value").value(),
-        Some("b2"),
-        "same (key, path) pair: last wins"
-    );
+    assert_eq!(by_path("/content[0]/name/value").value(), Some("b"));
 
     // The Release-1.1.0 wire deletes by key alone → the whole key SET goes.
     svc.target_tag_delete(

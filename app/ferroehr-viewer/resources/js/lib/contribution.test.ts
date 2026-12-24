@@ -27,6 +27,8 @@ const status: StagedChange = {
         namespace: 'example.mrn',
         otherDetails: null,
     },
+    states: { state: 'read', value: { lifecycle: '532', nextStates: ['532', '553', '800'] } },
+    lifecycle: '532',
     status: { queryable: false, modifiable: true, namespace: 'example.mrn', subject: '' },
 };
 
@@ -34,9 +36,17 @@ const status: StagedChange = {
 const amendment: StagedChange = {
     id: 'change-2',
     kind: 'version',
-    form: { template: 'example.note.v1', language: 'en', groups: [] },
-    version: { uid: '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1', number: 1, name: 'Note', template: null },
+    form: { template: 'example.note.v1', language: 'en', settings: [], groups: [] },
+    version: {
+        uid: '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1',
+        number: 1,
+        name: 'Note',
+        template: null,
+        lifecycle: '553',
+        nextStates: ['553', '532', '801'],
+    },
     changeType: '250',
+    lifecycle: '553',
     values: { 'note/unknown': 'x' },
 };
 
@@ -58,14 +68,14 @@ describe('the FLAT lines of a composition', () => {
     ]);
     const lines = (fields: FormField[], values: Record<string, string>, locale: string) =>
         flatLines(
-            { template: 't', language: 'en', groups: [{ name: 'T', archetype: null, fields }] },
+            { template: 't', language: 'en', settings: [], groups: [{ name: 'T', archetype: null, fields }] },
             values,
             decimalMark(locale),
         ).map(({ key, json }) => `${key}: ${json}`);
 
     it('hold a number as it is sent, in every language', () => {
         const kilos = (text: string) => ({ 't/weight|magnitude': text, 't/weight|units': 'kg' });
-        const sent = ['t/weight|magnitude: 71.5', 't/weight|units: "kg"'];
+        const sent = ['t/weight|magnitude: 71.5', 't/weight|units: "kg"', 't/weight|precision: 1'];
         expect(lines([weight], kilos('71,5'), 'nl')).toEqual(sent);
         expect(lines([weight], kilos('71.5'), 'en')).toEqual(sent);
     });
@@ -95,6 +105,7 @@ describe('a staged change', () => {
         expect(postedChange(status)).toEqual({
             kind: 'status',
             version: status.kind === 'status' ? status.current.version : null,
+            lifecycle: '532',
             queryable: false,
             modifiable: true,
             namespace: 'example.mrn',
@@ -104,6 +115,7 @@ describe('a staged change', () => {
             kind: 'version',
             version: replacedVersion(amendment),
             changeType: '250',
+            lifecycle: '553',
             values: {},
         });
     });

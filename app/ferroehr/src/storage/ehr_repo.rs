@@ -130,6 +130,25 @@ pub async fn ehrs_by_subject_ids(
     .await?)
 }
 
+/// Since when the EHR is archived, whole or in part.
+///
+/// `None` for one that is not, or that does not exist. No openEHR spec governs
+/// storage tiering: our own design.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn archived_at(
+    pool: &PgPool,
+    ehr_id: EhrId,
+) -> Result<Option<jiff::Timestamp>, StorageError> {
+    let since: Option<Option<jiff_sqlx::Timestamp>> =
+        sqlx::query_scalar("SELECT archived_at FROM ehr WHERE id = $1")
+            .bind(ehr_id)
+            .fetch_optional(&mut *acquire(pool).await?)
+            .await?;
+    Ok(since.flatten().map(jiff_sqlx::Timestamp::to_jiff))
+}
+
 /// The promoted subject `(subject_id, subject_namespace)` of an EHR.
 ///
 /// The columns of its current `EHR_STATUS` (RM ehr master04 §EHR Status), or
@@ -558,19 +577,19 @@ pub async fn require_processable_ehr<'e>(
     }
 }
 
-/// The EHR whose promoted subject id is `subject_id`, in any namespace, or
-/// `None`.
+/// The EHRs whose promoted subject id is `subject_id`, one for each namespace
+/// that issued it (`uq_ehr_subject`), by EHR id.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
-pub async fn ehr_id_by_subject_id(
+pub async fn ehr_ids_by_subject_id(
     pool: &PgPool,
     subject_id: &str,
-) -> Result<Option<EhrId>, StorageError> {
+) -> Result<Vec<EhrId>, StorageError> {
     Ok(
-        sqlx::query_scalar("SELECT id FROM ehr WHERE subject_id = $1")
+        sqlx::query_scalar("SELECT id FROM ehr WHERE subject_id = $1 ORDER BY id")
             .bind(subject_id)
-            .fetch_optional(&mut *acquire(pool).await?)
+            .fetch_all(&mut *acquire(pool).await?)
             .await?,
     )
 }

@@ -682,45 +682,65 @@ pub(crate) struct FieldDefault {
 /// Serde defaults the vendored BMM does not state, for fields the canonical
 /// wire may omit; [`vendored_default`] covers the rest.
 ///
-/// `Interval`'s flags: no openEHR spec governs an omitted flag, our own
-/// design. An omitted flag follows its bound (absent: unbounded, not
-/// included; present: bounded, included), over the locals
-/// [`crate::render::bound_presence`] binds.
+/// `Interval.lower_included` and `upper_included`: the published artefacts
+/// contradict each other on whether they may be left out
+/// ([`INCLUDED_FLAG_CITATION`]), so FerroEHR reads the wire that leaves one out,
+/// a limit that is there as included and one that is not as not included. That
+/// is our own design, over the locals [`crate::render::bound_presence`] binds.
+/// `lower_unbounded` and `upper_unbounded` are demanded by every artefact, so
+/// they carry [`SENDER_STATES`].
 pub(crate) const FIELD_DEFAULTS: &[FieldDefault] = &[
     FieldDefault {
         owner: "Interval",
         field: "lower_included",
         default: "__present_lower",
-        citation: INTERVAL_FLAG_CITATION,
+        citation: INCLUDED_FLAG_CITATION,
         reason: "An omitted lower_included is true exactly when the lower bound is present.",
     },
     FieldDefault {
         owner: "Interval",
         field: "upper_included",
         default: "__present_upper",
-        citation: INTERVAL_FLAG_CITATION,
+        citation: INCLUDED_FLAG_CITATION,
         reason: "An omitted upper_included is true exactly when the upper bound is present.",
     },
     FieldDefault {
         owner: "Interval",
         field: "lower_unbounded",
-        default: "!__present_lower",
-        citation: INTERVAL_FLAG_CITATION,
-        reason: "An omitted lower_unbounded is true exactly when the lower bound is absent.",
+        default: "@sender !__present_lower",
+        citation: UNBOUNDED_FLAG_CITATION,
+        reason: "A sender states it; a stored document without it has no lower bound to state.",
     },
     FieldDefault {
         owner: "Interval",
         field: "upper_unbounded",
-        default: "!__present_upper",
-        citation: INTERVAL_FLAG_CITATION,
-        reason: "An omitted upper_unbounded is true exactly when the upper bound is absent.",
+        default: "@sender !__present_upper",
+        citation: UNBOUNDED_FLAG_CITATION,
+        reason: "A sender states it; a stored document without it has no upper bound to state.",
     },
 ];
 
-/// The ground every `Interval` flag default cites.
-const INTERVAL_FLAG_CITATION: &str = "BASE docs/UML/classes/org.openehr.base.foundation_types.\
-interval.adoc (bounds 0..1, flags 1..1, no invariant tying a flag to its bound) and ITS-JSON \
-INTERVAL (all four flags required). No openEHR spec governs the omission: our own design";
+/// Marks a default that holds for a stored document alone: a sender states the
+/// member itself (`openehr_base::omission`).
+const SENDER_STATES: &str = "@sender ";
+
+/// What the omission of a member a sender has to state implies, when `default`
+/// says so.
+pub(crate) fn sender_states(default: &str) -> Option<&str> {
+    default.strip_prefix(SENDER_STATES)
+}
+
+/// The artefacts that all demand the two flags.
+const UNBOUNDED_FLAG_CITATION: &str = "BASE docs/UML/classes/org.openehr.base.foundation_types.\
+interval.adoc (1..1), ITS-JSON DV_INTERVAL.json (required) and ITS-XML BaseTypes.xsd (mandatory). \
+No openEHR spec governs a stored document that leaves one out: our own design";
+
+/// Both sides of the contradiction the two defaults settle.
+const INCLUDED_FLAG_CITATION: &str = "BASE docs/UML/classes/org.openehr.base.foundation_types.\
+interval.adoc (1..1) and ITS-JSON DV_INTERVAL.json (required) against ITS-XML BaseTypes.xsd \
+(minOccurs=0, no default stated) and the CNF valid data all_types.contribution-no-multimedia.json, \
+which leaves them out. The defaults the texts state are true: BASE point_interval.adoc and \
+ITS-REST simplified_formats/master05-rm_mapping.adoc §DV_INTERVAL";
 
 /// Renders a property's vendored `default` facet as a Rust expression of the
 /// field's type, or `None` when the facet cannot be one.

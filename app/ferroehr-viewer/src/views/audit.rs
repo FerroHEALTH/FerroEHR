@@ -10,6 +10,7 @@
 //! list by it, and the page draws what the list answers.
 
 use serde::Serialize;
+use uuid::Uuid;
 
 use crate::cdr::audit::{Action, AuditEvent, Outcome};
 use crate::views::part::Part;
@@ -19,6 +20,8 @@ use crate::views::patients::Subject;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
+    /// `AuditEvent.id`, which the record's page is read by.
+    pub id: Option<String>,
     /// `AuditEvent.recorded`, an instant.
     pub recorded: String,
     /// Who asked for the access.
@@ -38,6 +41,7 @@ impl Row {
     #[must_use]
     pub fn of(event: &AuditEvent, subject: Subject) -> Self {
         Self {
+            id: event.id.clone(),
             recorded: event.recorded.clone(),
             principal: event.principal().map(str::to_owned),
             operation: event.operation().map(str::to_owned),
@@ -78,12 +82,40 @@ pub struct Filters {
     pub size: u16,
 }
 
+/// The patient a trail is narrowed to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chosen {
+    /// The patient's record, which the page names the choice by.
+    pub ehr_id: Uuid,
+    /// The patient, as the patient list answers it.
+    pub subject: Subject,
+    /// How the record names them, which decides whether a trail of theirs
+    /// alone can be read.
+    pub naming: Naming,
+}
+
+/// How a record names its patient to a search of the audit trail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Naming {
+    /// By an identifier that finds this patient alone.
+    Named,
+    /// By no identifier.
+    Nobody,
+    /// By an identifier another patient has too, in namespaces the search
+    /// cannot tell apart.
+    Shared,
+}
+
 /// The audit trail page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Trail {
     /// What the page shows.
     pub filters: Filters,
+    /// The patient it is narrowed to, if any.
+    pub patient: Option<Chosen>,
     /// The page, or how its read failed.
     pub listing: Part<Listing>,
 }

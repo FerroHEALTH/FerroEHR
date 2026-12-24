@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { pick } from '../pick';
 
 test('the party list', async ({ page }) => {
     await page.goto('/parties');
@@ -28,10 +29,7 @@ test('a party search', async ({ page }) => {
 
 test('the party list narrowed to one kind', async ({ page }) => {
     await page.goto('/parties');
-    await page.getByRole('button', { name: 'Kind' }).click();
-    await page.getByRole('option', { name: 'Group' }).click();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await pick(page, 'Kind', 'Group');
     await expect(page.getByText('Ward 4')).toBeVisible();
     await expect(page.locator('#main').getByText('Acme Hospital')).toHaveCount(0);
 });
@@ -50,15 +48,21 @@ test("a party's relationships", async ({ page }) => {
     await page.goto('/parties');
     await page.getByRole('link', { name: 'Ward 4' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Ward 4' })).toBeVisible();
-    await expect(page.getByText('7, of which 6 live')).toBeVisible();
+    // A party opens on its details, so no patient is read before the tab that names one.
+    await expect(page.getByText('Building B, floor 4')).toBeVisible();
+    await page.getByRole('link', { name: 'Relationships' }).click();
+    await expect(page).toHaveURL(/\/relationships$/);
+    // Four the ward holds, three others hold with it and three stored on their own.
+    await expect(page.getByRole('table').getByRole('row')).toHaveCount(11);
+    // A coded membership, which the CDR stores on its own, stands beside those the parties hold.
+    await expect(page.getByText('Member of', { exact: true }).filter({ visible: true })).toHaveCount(3);
     await expect(page.getByRole('cell', { name: /\d{4} to open/ }).first()).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Dr Pat Example' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Dr Pat Example' }).first()).toBeVisible();
     await capture(page, 'party');
 });
 
 test("a party's details", async ({ page }) => {
     await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002');
-    await page.getByRole('link', { name: 'Details' }).click();
     await expect(page.getByText('Building B, floor 4')).toBeVisible();
     await expect(page.getByText('v3')).toBeVisible();
     await capture(page, 'party-details');
@@ -68,7 +72,9 @@ test('a person', async ({ page }) => {
     await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003');
     await expect(page.getByRole('heading', { level: 1, name: 'Dr Pat Example' })).toBeVisible();
     await expect(page.getByText('SYN-BIG-2210')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Ward 4' })).toBeVisible();
+    await page.getByRole('link', { name: 'Relationships' }).click();
+    await expect(page.getByRole('link', { name: 'Ward 4' }).first()).toBeVisible();
+    await expect(page.getByText('Member of', { exact: true }).filter({ visible: true })).toHaveCount(1);
     await capture(page, 'person');
 });
 
@@ -79,6 +85,7 @@ test('a name in several parts is locked on the edit form', async ({ page }) => {
     await expect(
         page.getByText('This party holds it in a form this page cannot change, so it stays as it is.'),
     ).toBeVisible();
+    await expect(page.getByText('The version you edit is: Incomplete (draft).')).toBeVisible();
     await capture(page, 'party-edit-locked');
 });
 
@@ -110,5 +117,17 @@ test('editing a party', async ({ page }) => {
     await expect(page.getByRole('list', { name: 'Part of' }).getByRole('button').first()).toBeVisible();
     await capture(page, 'party-edit');
     await page.getByRole('button', { name: 'Save version 4' }).click();
-    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002\/details$/);
+    await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000002$/);
+});
+
+test('a binding key another person holds is refused in the dialog', async ({ page }) => {
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000003');
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Change binding key…' }).click();
+    await expect(page.getByRole('alertdialog', { name: 'Change the binding key?' })).toBeVisible();
+    await page.getByLabel('Issuer', { exact: true }).fill('https://login.example/tenant');
+    await page.getByLabel('Id at the issuer').fill('SYN-LOGIN-7731');
+    await page.getByRole('button', { name: 'Change key', exact: true }).click();
+    await expect(page.getByText(/the new key belongs to someone else/)).toBeVisible();
+    await capture(page, 'party-binding-key', { fullPage: false });
 });

@@ -7,7 +7,8 @@
 //! `GET {root}fhir/r4/AuditEvent`, a FHIR R4 search answered with a
 //! `searchset` Bundle of IHE `BALP` `AuditEvent`s.
 //!
-//! The documents are typed over the elements the trail reads. The patient
+//! The documents are typed over the elements the trail and one record's
+//! page read. The patient
 //! entity names the subject by its identifier, which can be a national one,
 //! so its value is held as a [`Secret`] and leaves this module only as the
 //! body of a patient list search.
@@ -15,7 +16,7 @@
 use std::fmt;
 
 use ferrohealth_secret::secret::Secret;
-use http::{Method, StatusCode};
+use http::{HeaderValue, Method, StatusCode};
 use jiff::Timestamp;
 use openehr_its::rest::client::{Answer, ClientError, Request};
 use serde::Deserialize;
@@ -90,6 +91,8 @@ pub struct AuditQuery {
     pub action: Option<Action>,
     /// Only the records of this authenticated principal.
     pub principal: Option<String>,
+    /// Only the records about this patient.
+    pub patient: Option<PatientId>,
     /// The records of the day before the page.
     pub offset: u32,
     /// The most records the page holds.
@@ -114,25 +117,36 @@ impl AuditQuery {
             pairs.push(format!("action={}", action.code()));
         }
         if let Some(principal) = &self.principal {
-            // NOTE: FHIR R4 search, Escaping Search Parameters: a backslash escapes `$`, `,`, `|` and itself in a value.
-            let escaped = principal
-                .chars()
-                .fold(String::new(), |mut text, character| {
-                    if matches!(character, '\\' | ',' | '$' | '|') {
-                        text.push('\\');
-                    }
-                    text.push(character);
-                    text
-                });
-            let encoded: String =
-                url::form_urlencoded::byte_serialize(escaped.as_bytes()).collect();
-            pairs.push(format!("agent={encoded}"));
+            pairs.push(format!("agent={}", searched(principal)));
+        }
+        if let Some(patient) = &self.patient {
+            // NOTE: FHIR R4 search §3.1.1.4.10: `[system]|[code]`, and `|[code]` for an identifier
+            // that has no system.
+            let system = patient.namespace.as_deref().filter(|name| is_system(name));
+            pairs.push(format!(
+                "patient.identifier={}%7C{}",
+                system.map_or_default(searched),
+                searched(patient.value.expose())
+            ));
         }
         pairs.push(format!("_count={}", self.count));
         pairs.push(format!("_offset={}", self.offset));
         pairs.push(String::from("_total=accurate"));
         pairs.join("&")
     }
+}
+
+/// `value` as one value of a search parameter, percent-encoded.
+fn searched(value: &str) -> String {
+    // NOTE: FHIR R4 search, Escaping Search Parameters: a backslash escapes `$`, `,`, `|` and itself in a value.
+    let escaped = value.chars().fold(String::new(), |mut text, character| {
+        if matches!(character, '\\' | ',' | '$' | '|') {
+            text.push('\\');
+        }
+        text.push(character);
+        text
+    });
+    url::form_urlencoded::byte_serialize(escaped.as_bytes()).collect()
 }
 
 /// A FHIR R4 `searchset` Bundle of audit records, typed over what the trail
@@ -171,19 +185,47 @@ pub struct AuditEvent {
     pub action: Option<Action>,
     /// `AuditEvent.outcome`.
     pub outcome: Option<Outcome>,
+    /// `AuditEvent.outcomeDesc`.
+    pub outcome_desc: Option<String>,
     /// `AuditEvent.agent`.
     #[serde(default)]
     pub agent: Vec<Agent>,
+    /// `AuditEvent.source`.
+    pub source: Option<Source>,
     /// `AuditEvent.entity`.
     #[serde(default)]
     pub entity: Vec<Entity>,
 }
 
-/// A FHIR `Coding`, its code alone.
+/// An `AuditEvent.source`, its observer alone.
 #[derive(Debug, Deserialize)]
+pub struct Source {
+    /// The system that recorded the event.
+    pub observer: Option<Who>,
+}
+
+/// A FHIR `Coding`.
+#[derive(Debug, Clone, Deserialize)]
 pub struct Coding {
     /// `Coding.code`.
     pub code: Option<String>,
+    /// `Coding.display`.
+    pub display: Option<String>,
+}
+
+/// A FHIR `CodeableConcept`, its codings alone.
+#[derive(Debug, Deserialize)]
+pub struct Concept {
+    /// `CodeableConcept.coding`.
+    #[serde(default)]
+    pub coding: Vec<Coding>,
+}
+
+/// An agent's `network`, its address alone.
+#[derive(Debug, Deserialize)]
+pub struct Network {
+    /// `network.address`, a machine name or an IP address.
+    pub address: Option<String>,
 }
 
 /// An `AuditEvent.agent`.
@@ -192,15 +234,42 @@ pub struct Agent {
     /// Whether the agent asked for the access.
     #[serde(default)]
     pub requestor: bool,
+    /// `agent.type`, how the agent took part.
+    #[serde(rename = "type")]
+    pub kind: Option<Concept>,
     /// Who the agent is.
     pub who: Option<Who>,
+    /// `agent.network`.
+    pub network: Option<Network>,
 }
 
-/// An agent's `who` reference, its display alone.
+/// An agent's `who` or a source's `observer`: a reference by a display, an
+/// identifier or both.
 #[derive(Debug, Deserialize)]
 pub struct Who {
     /// `Reference.display`.
     pub display: Option<String>,
+    /// `Reference.identifier`.
+    pub identifier: Option<Named>,
+}
+
+impl Who {
+    /// The name the record gives: the display, else the identifier's value.
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        self.display.as_deref().or_else(|| {
+            self.identifier
+                .as_ref()
+                .and_then(|identifier| identifier.value.as_deref())
+        })
+    }
+}
+
+/// The identifier of a user, a client or a system, its value alone.
+#[derive(Debug, Deserialize)]
+pub struct Named {
+    /// `Identifier.value`.
+    pub value: Option<String>,
 }
 
 /// An `AuditEvent.entity`.
@@ -213,6 +282,30 @@ pub struct Entity {
     pub role: Option<Coding>,
     /// `entity.what`.
     pub what: Option<What>,
+    /// `entity.name`.
+    pub name: Option<String>,
+    /// `entity.detail`.
+    #[serde(default)]
+    pub detail: Vec<Detail>,
+}
+
+/// An entity's `detail`, a named text.
+#[derive(Deserialize)]
+pub struct Detail {
+    /// `detail.type`.
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+    /// `detail.valueString`; `None` for a detail of another type.
+    #[serde(rename = "valueString")]
+    pub text: Option<String>,
+}
+
+impl fmt::Debug for Detail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Detail")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
 }
 
 /// An entity's `what` reference, its identifier alone.
@@ -225,6 +318,8 @@ pub struct What {
 /// An `Identifier`, its value held as a secret.
 #[derive(Deserialize)]
 pub struct Identifier {
+    /// `Identifier.system`, a URI.
+    pub system: Option<String>,
     /// `Identifier.value`.
     pub value: Option<Secret>,
 }
@@ -241,29 +336,86 @@ const PERSON: &str = "1";
 /// The `object-role` code of a patient (FHIR R4 `AuditEvent.entity.role`).
 const PATIENT: &str = "1";
 
-impl AuditEvent {
-    /// The identifier of the patient entity (IHE BALP: type `1`, role `1`),
-    /// when the record names one.
+/// The `detail` of the patient entity that holds the namespace of the
+/// subject id when the namespace is no URI (`ihe-atna`, `PATIENT_NAMESPACE`).
+const NAMESPACE: &str = "namespace";
+
+/// Whether an audit record holds `namespace` as the `Identifier.system` of
+/// its patient, which is a URI; it keeps any other in a [`Detail`].
+#[must_use]
+pub fn is_system(namespace: &str) -> bool {
+    url::Url::parse(namespace).is_ok()
+}
+
+/// The patient a record names: a subject id and the namespace that issued it,
+/// which only together name one patient.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PatientId {
+    /// The subject id.
+    pub value: Secret,
+    /// The namespace, `None` when the record says none.
+    pub namespace: Option<String>,
+}
+
+impl fmt::Debug for PatientId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PatientId")
+            .field("namespace", &self.namespace)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The code IHE BALP types the entity with that holds the request id
+/// (`BasicAuditEntityType`).
+const REQUEST_ID: &str = "XrequestId";
+
+impl Entity {
+    /// Whether the entity is the patient (IHE BALP: type `1`, role `1`).
     #[must_use]
-    pub fn patient(&self) -> Option<&Secret> {
-        self.entity
-            .iter()
-            .find(|entity| {
-                entity.kind.as_ref().and_then(|kind| kind.code.as_deref()) == Some(PERSON)
-                    && entity.role.as_ref().and_then(|role| role.code.as_deref()) == Some(PATIENT)
-            })
-            .and_then(|entity| entity.what.as_ref())
-            .and_then(|what| what.identifier.as_ref())
-            .and_then(|identifier| identifier.value.as_ref())
+    pub fn is_patient(&self) -> bool {
+        self.kind.as_ref().and_then(|kind| kind.code.as_deref()) == Some(PERSON)
+            && self.role.as_ref().and_then(|role| role.code.as_deref()) == Some(PATIENT)
     }
 
-    /// The requestor's display (IHE BALP: the agent with `requestor` true).
+    /// Whether the entity holds the request id.
+    #[must_use]
+    pub fn is_request(&self) -> bool {
+        self.kind.as_ref().and_then(|kind| kind.code.as_deref()) == Some(REQUEST_ID)
+    }
+
+    /// The value of the identifier the entity is named by.
+    #[must_use]
+    pub fn value(&self) -> Option<&Secret> {
+        self.what.as_ref()?.identifier.as_ref()?.value.as_ref()
+    }
+}
+
+impl AuditEvent {
+    /// The patient the record names (IHE BALP: the patient entity).
+    #[must_use]
+    pub fn patient(&self) -> Option<PatientId> {
+        let entity = self.entity.iter().find(|entity| entity.is_patient())?;
+        let identifier = entity.what.as_ref()?.identifier.as_ref()?;
+        let detail = || {
+            entity
+                .detail
+                .iter()
+                .find(|detail| detail.kind.as_deref() == Some(NAMESPACE))
+                .and_then(|detail| detail.text.clone())
+        };
+        Some(PatientId {
+            value: identifier.value.clone()?,
+            namespace: identifier.system.clone().or_else(detail),
+        })
+    }
+
+    /// The requestor's name (IHE BALP: the agent with `requestor` true).
     #[must_use]
     pub fn principal(&self) -> Option<&str> {
         self.agent
             .iter()
             .filter(|agent| agent.requestor)
-            .find_map(|agent| agent.who.as_ref().and_then(|who| who.display.as_deref()))
+            .find_map(|agent| agent.who.as_ref().and_then(Who::name))
     }
 
     /// The operation the record names: the last subtype's code, the ITS-REST
@@ -306,14 +458,30 @@ impl Cdr {
         Ok(self.audit_search(credential, query).await?.body().to_vec())
     }
 
-    /// The ITI-81 search `query` asks for (`GET {root}fhir/r4/AuditEvent`).
+    /// The ITI-81 search `query` asks for (`GET {root}fhir/r4/AuditEvent`),
+    /// or FHIR R4's search by `POST` for one patient
+    /// (`POST {root}fhir/r4/AuditEvent/_search`).
     async fn audit_search(
         &self,
         credential: &Credential,
         query: &AuditQuery,
     ) -> Result<Answer, CdrError> {
-        let mut request = Request::new(Method::GET, String::from("/AuditEvent"));
-        request.raw_query(&query.query_string());
+        let mut request = if query.patient.is_some() {
+            // NOTE: FHIR R4 http.html, search: the parameters of a `POST` are its form body, so the
+            // patient's identifier stands in no request line a proxy or a log keeps.
+            let mut request = Request::new(Method::POST, String::from("/AuditEvent/_search"));
+            request.raw_body(
+                query.query_string(),
+                Some(HeaderValue::from_static(
+                    "application/x-www-form-urlencoded",
+                )),
+            );
+            request
+        } else {
+            let mut request = Request::new(Method::GET, String::from("/AuditEvent"));
+            request.raw_query(&query.query_string());
+            request
+        };
         request
             .header("Accept", FHIR_JSON)
             .map_err(|source: ClientError| CdrError::Call { source })?;
@@ -324,9 +492,10 @@ impl Cdr {
 
 #[cfg(test)]
 mod tests {
+    use ferrohealth_secret::secret::Secret;
     use jiff::Timestamp;
 
-    use super::{Action, AuditQuery};
+    use super::{Action, AuditQuery, PatientId};
 
     fn at(instant: &str) -> Timestamp {
         instant.parse().expect("an instant")
@@ -340,6 +509,7 @@ mod tests {
             failures: false,
             action: None,
             principal: None,
+            patient: None,
             offset: 20,
             count: 10,
         };
@@ -350,6 +520,35 @@ mod tests {
     }
 
     #[test]
+    fn a_patient_is_searched_by_id_and_namespace_and_never_in_a_debug_text() {
+        let of = |namespace: &str| AuditQuery {
+            from: at("2026-12-18T00:00:00Z"),
+            to: at("2026-12-19T00:00:00Z"),
+            failures: false,
+            action: None,
+            principal: None,
+            patient: Some(PatientId {
+                value: Secret::new("SYN 1,2"),
+                namespace: Some(namespace.to_owned()),
+            }),
+            offset: 0,
+            count: 25,
+        };
+        for (namespace, token) in [
+            ("urn:oid:2.999.7.1", "urn%3Aoid%3A2.999.7.1%7CSYN+1%5C%2C2"),
+            ("example.mrn", "%7CSYN+1%5C%2C2"),
+        ] {
+            let query = of(namespace);
+            let sent = query.query_string();
+            assert!(
+                sent.contains(&format!("&patient.identifier={token}&")),
+                "{namespace}: {sent}"
+            );
+            assert!(!format!("{query:?}").contains("SYN"));
+        }
+    }
+
+    #[test]
     fn the_filters_ask_for_every_outcome_but_success_and_one_action() {
         let query = AuditQuery {
             from: at("2026-12-31T00:00:00Z"),
@@ -357,6 +556,7 @@ mod tests {
             failures: true,
             action: Some(Action::Read),
             principal: None,
+            patient: None,
             offset: 0,
             count: 10,
         };
@@ -374,6 +574,7 @@ mod tests {
             failures: false,
             action: None,
             principal: Some(String::from("lab, interface")),
+            patient: None,
             offset: 0,
             count: 10,
         };

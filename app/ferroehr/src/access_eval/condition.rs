@@ -52,6 +52,7 @@ task_local! {
     static REQUEST_ACCESS: Arc<RequestAccess>;
 }
 
+pub mod barred;
 pub mod care;
 mod decisions;
 pub mod noted;
@@ -322,15 +323,8 @@ impl RequestAccess {
         settings: Option<&EhrAccessSettings>,
         care: &Cared,
     ) -> Verdict {
-        let labels = match settings {
-            Some(EhrAccessSettings::Directives(settings)) => {
-                settings.labels.as_deref().unwrap_or_default()
-            }
-            _ => &[],
-        };
-        let scopes = Scopes::new(self.categories.clone(), labels, self.classifications())
-            .marked(settings.map_or(Confidentiality::Normal, EhrAccessSettings::marking));
-        self.decide(settings, care, held, &scopes)
+        let scopes = Scopes::of_settings(self.categories.clone(), settings, self.classifications());
+        self.decide_for(self.operation, settings, care, held, &scopes)
     }
 
     /// Whether `ehr_id` is one of the confined caller's own EHRs.
@@ -360,7 +354,13 @@ impl RequestAccess {
                 .map_or(Confidentiality::Normal, EhrAccessSettings::marking),
         );
         let held = records::Held::of_class(self.confined());
-        self.decide((*class.settings).as_ref(), care, &held, &scopes)
+        self.decide_for(
+            self.operation,
+            (*class.settings).as_ref(),
+            care,
+            &held,
+            &scopes,
+        )
     }
 
     /// The controller's classifications.
@@ -371,9 +371,10 @@ impl RequestAccess {
             .unwrap_or_default()
     }
 
-    /// The verdict for an EHR with `settings` read through `scopes`.
-    fn decide(
+    /// The verdict for `operation` on an EHR with `settings` read through `scopes`.
+    fn decide_for(
         &self,
+        operation: OperationClass,
         settings: Option<&EhrAccessSettings>,
         care: &Cared,
         held: &records::Held,
@@ -382,7 +383,7 @@ impl RequestAccess {
         decide(&Judged {
             caller: &self.caller,
             asked: Asked {
-                operation: self.operation,
+                operation,
                 purpose: self.purpose.as_deref(),
                 reasoned: self.reason.is_some(),
                 opt_out_override: self.opt_out_override,

@@ -17,9 +17,9 @@ use std::collections::BTreeMap;
 use axum::extract::{Path, Query};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use laravel::inertia::{self, Page, props};
+use laravel::inertia::{self, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,7 @@ use crate::config::Site;
 use crate::http::handlers::care_one::cdr_day;
 use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::http::middleware::readable_record::turned_from;
 use crate::views::care::Row;
 use crate::views::part::Part;
 use crate::views::user::Signed;
@@ -108,11 +109,14 @@ pub async fn index(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
     Query(query): Query<CareQuery>,
-) -> laravel::Result<Page> {
+) -> laravel::Result<Response> {
     let (head, status) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.record_apart(&credential, ehr_id),
         cdr.ehr_status(&credential, ehr_id),
     );
+    if let Some(page) = turned_from(&cdr, &credential, ehr_id, &status).await? {
+        return Ok(page);
+    }
     let record = header(head)?;
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
     let today = laravel::now().timestamp().to_zoned_datetime(zone).date();
@@ -146,33 +150,48 @@ pub async fn index(
             all => query.all,
             now => jiff::Timestamp::now().to_string(),
         },
-    ))
+    )
+    .into_response())
 }
 
 /// The care roles the sheet offers, or how their read failed.
 #[derive(Debug, Serialize)]
-pub struct Roles {
+pub struct Offered {
     /// The roles, by their text.
     roles: Vec<CareRole>,
+    /// The URL of the value set they are from; `None` when the read of the
+    /// access policy failed.
+    set: Option<String>,
     /// How the read failed, when it did.
     failure: Option<Failure>,
 }
 
+impl Offered {
+    /// No roles, for the failed read of `set`.
+    fn unread(set: Option<String>, error: &CdrError) -> Self {
+        let failure = error.failure();
+        tracing::warn!(read = "care roles", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+        Self {
+            roles: Vec::new(),
+            set,
+            failure: Some(failure),
+        }
+    }
+}
+
 /// `GET /care-roles`: the care roles a relationship may take.
-pub async fn roles(cdr: Inject<Cdr>, Signed(credential): Signed) -> Json<Roles> {
-    Json(match cdr.care_roles(&credential).await {
-        Ok(roles) => Roles {
+pub async fn roles(cdr: Inject<Cdr>, Signed(credential): Signed) -> Json<Offered> {
+    let set = match cdr.care_role_set(&credential).await {
+        Ok(set) => set,
+        Err(error) => return Json(Offered::unread(None, &error)),
+    };
+    Json(match cdr.care_roles(&credential, &set).await {
+        Ok(roles) => Offered {
             roles,
+            set: Some(set),
             failure: None,
         },
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(read = "care roles", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-            Roles {
-                roles: Vec::new(),
-                failure: Some(failure),
-            }
-        }
+        Err(error) => Offered::unread(Some(set), &error),
     })
 }
 
@@ -225,7 +244,7 @@ pub struct CareInput {
     #[validate(required.message("from"))]
     from: Date,
     /// The last day, open when empty.
-    until: Option<Date>,
+    until: Sometimes<Option<Date>>,
 }
 
 impl std::fmt::Debug for CareInput {
@@ -252,7 +271,10 @@ pub async fn store(
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<CareInput>,
 ) -> laravel::Result<Redirect> {
-    if input.until.is_some_and(|until| until < input.from) {
+    let Sometimes::Present(until) = input.until else {
+        invalid!(until => "missing");
+    };
+    if until.is_some_and(|until| until < input.from) {
         invalid!(until => "until");
     }
     let subject = match cdr.ehr_status(&credential, ehr_id).await {
@@ -275,7 +297,7 @@ pub async fn store(
         },
         provider: input.provider,
         from: input.from,
-        until: input.until,
+        until,
     };
     match cdr
         .add_care_relationship(&credential, &subject, &care)
@@ -283,7 +305,7 @@ pub async fn store(
     {
         Ok(()) => Ok(Redirect::to(format!("/patients/{ehr_id}/care")).with(NOTICE, "careAdded")),
         Err(error) => {
-            period_accepted(&error, input.until)?;
+            period_accepted(&error, until)?;
             refused(&error)
         }
     }

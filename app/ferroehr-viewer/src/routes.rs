@@ -36,13 +36,18 @@ pub fn web(route: &mut Router) {
         // Each page module declares its own routes; one line per module, in name order.
         handlers::access::routes(route);
         handlers::access_log::routes(route);
+        handlers::access_policy::routes(route);
+        handlers::access_policy_edit::routes(route);
         handlers::access_review::routes(route);
         handlers::access_settings::routes(route);
         handlers::aql::routes(route);
         handlers::archetype::routes(route);
         handlers::archetype_upload::routes(route);
         handlers::archetypes::routes(route);
+        handlers::archive::routes(route);
         handlers::audit::routes(route);
+        handlers::audit_delivery::routes(route);
+        handlers::audit_record::routes(route);
         handlers::build::routes(route);
         handlers::care::routes(route);
         handlers::care_offers::routes(route);
@@ -56,6 +61,7 @@ pub fn web(route: &mut Router) {
         handlers::dashboard::routes(route);
         handlers::directory::routes(route);
         handlers::ehrs::routes(route);
+        handlers::export::routes(route);
         handlers::give::routes(route);
         handlers::party_offers::routes(route);
         handlers::help::routes(route);
@@ -63,15 +69,21 @@ pub fn web(route: &mut Router) {
         handlers::integrity::routes(route);
         handlers::justification::routes(route);
         handlers::launch::routes(route);
+        handlers::logging::routes(route);
         handlers::marks::routes(route);
+        handlers::membership::routes(route);
         handlers::parties::routes(route);
         handlers::party::routes(route);
         handlers::party_form::routes(route);
+        handlers::party_relationship::routes(route);
         handlers::patients::routes(route);
+        handlers::policy_registers::routes(route);
         handlers::preferences::routes(route);
         handlers::record::routes(route);
+        handlers::repository::routes(route);
         handlers::retention::routes(route);
         handlers::server::routes(route);
+        handlers::settings::routes(route);
         handlers::status::routes(route);
         handlers::stored::routes(route);
         handlers::tags::routes(route);
@@ -79,6 +91,9 @@ pub fn web(route: &mut Router) {
         handlers::template_compositions::routes(route);
         handlers::template_upload::routes(route);
         handlers::templates::routes(route);
+        handlers::terminology::routes(route);
+        handlers::value_set::routes(route);
+        handlers::your_access::routes(route);
     });
     route.fallback(handlers::errors::not_found);
 }

@@ -18,9 +18,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::Value;
+use stub_server::MockServer;
 use uuid::Uuid;
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use ferroehr::error::ServiceError;
 use ferroehr::privacy::PrivacyPolicy;

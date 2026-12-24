@@ -45,6 +45,7 @@ async fn every_answer_is_no_store() {
     answers.push(viewer.app.get("/sign-in").await);
     answers.push(viewer.app.get("/").await);
     answers.push(viewer.app.get("/no-such-page").await);
+    answers.push(viewer.app.get("/build/assets/app-AAAAAAAA.js").await);
     answers.push(
         viewer
             .app
@@ -72,6 +73,7 @@ async fn every_answer_sends_no_referrer_and_refuses_framing_and_sniffing() {
     );
     for answer in &answers {
         answer.assert_header("referrer-policy", "no-referrer");
+        answer.assert_header("cross-origin-opener-policy", "same-origin");
         answer.assert_header("x-content-type-options", "nosniff");
         answer.assert_header("x-frame-options", "SAMEORIGIN");
     }
@@ -183,4 +185,38 @@ async fn a_refused_form_goes_back_to_the_page_it_names_and_logs_no_page() {
     for page in ["7d2f9a1c", "elsewhere.example.org"] {
         assert!(!log.contains(page), "the page reached the log: {log}");
     }
+}
+
+/// Where a refused form lands: sent from `peer` over plain `http` with the
+/// headers of a proxy that ends TLS, to a viewer that trusts `10.0.0.0/8`.
+async fn refused_form_from(peer: [u8; 4]) -> String {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let refused = viewer
+        .app
+        .put("http://viewer.example.org/language")
+        .with_ip(peer)
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-for", "203.0.113.7")
+        .header("referer", "https://viewer.example.org/patients")
+        .form(std::collections::BTreeMap::from([("locale", "xx")]))
+        .await;
+    refused.header("location").expect("a location").to_owned()
+}
+
+#[tokio::test]
+async fn a_refused_form_behind_a_trusted_proxy_goes_back_to_its_page_over_https() {
+    assert_eq!(
+        refused_form_from([10, 0, 0, 5]).await,
+        "https://viewer.example.org/patients"
+    );
+}
+
+// NOTE: RFC 7239 §8.1: a forwarded header anybody can send says nothing about the browser.
+#[tokio::test]
+async fn the_forwarded_headers_of_any_other_sender_are_ignored() {
+    assert_eq!(
+        refused_form_from([192, 0, 2, 9]).await,
+        "http://viewer.example.org/",
+        "the viewer takes the request as it came, over http"
+    );
 }

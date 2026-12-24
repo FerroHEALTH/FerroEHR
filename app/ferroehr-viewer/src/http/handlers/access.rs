@@ -22,12 +22,12 @@ use laravel::prelude::*;
 use uuid::Uuid;
 
 use crate::cdr::grants::{
-    ACTS_FOR, AGENTS, MOST, MOST_NAMED, ROLES, RoleGrant, acts_for_of, agents_of, roles_of,
+    ACTS_FOR, AGENTS, MOST, ROLES, RoleGrant, acts_for_of, agents_of, roles_of,
 };
-use crate::cdr::party;
 use crate::cdr::query::Scope;
 use crate::cdr::registers::Register;
 use crate::cdr::{Cdr, CdrError, Failure, FailureKind};
+use crate::http::no_access::admitted;
 use crate::views::access::{AgentRow, History, Listing, RegisterRow, RoleDetail, RoleRow};
 use crate::views::part::Part;
 use crate::views::user::Signed;
@@ -96,9 +96,9 @@ pub async fn grants(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Re
         cdr.query(&credential, Scope::Population, AGENTS, &none),
         cdr.query(&credential, Scope::Population, ACTS_FOR, &none),
     );
-    if roles.as_ref().is_err_and(forbidden) {
-        laravel::abort!(403);
-    }
+    admitted(&roles)?;
+    // The links a page reads at most, so an agent may act for more providers than it lists.
+    let links_capped = links.as_ref().is_ok_and(|set| set.rows.len() >= MOST);
     let roles = roles.and_then(|set| Ok((roles_of(&set)?, set.rows.len() >= MOST)));
     let agents = agents.and_then(|set| {
         let links = acts_for_of(&links?)?;
@@ -112,30 +112,8 @@ pub async fn grants(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Re
         .iter()
         .flat_map(|(_, links, _)| links.values().flatten().cloned())
         .collect();
-    let ids: Vec<String> = performers
-        .iter()
-        .chain(&providers)
-        .cloned()
-        .collect::<BTreeSet<String>>()
-        .into_iter()
-        .take(MOST_NAMED)
-        .collect();
-    let reads = ids
-        .chunks(party::MOST_NAMED)
-        .map(|chunk| chunk.iter().cloned().collect::<BTreeSet<String>>())
-        .collect::<Vec<_>>();
-    let names = join_all(
-        reads
-            .iter()
-            .map(|chunk| cdr.party_names(&credential, chunk)),
-    )
-    .await
-    .into_iter()
-    .try_fold(BTreeMap::new(), |mut all, read| {
-        all.extend(read?);
-        Ok::<_, CdrError>(all)
-    });
-    let (known, unnamed) = named(names);
+    let ids: BTreeSet<String> = performers.into_iter().chain(providers).collect();
+    let (known, unnamed) = named(cdr.party_names(&credential, &ids).await);
     let now = jiff::Timestamp::now();
     let roles = Part::of("grant roles", roles, |(roles, capped)| Listing {
         rows: roles
@@ -153,7 +131,12 @@ pub async fn grants(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Re
     });
     Ok(inertia::render(
         "Access/Grants",
-        props! { roles => roles, agents => agents, unnamed => unnamed },
+        props! {
+            roles => roles,
+            agents => agents,
+            linksCapped => links_capped,
+            unnamed => unnamed,
+        },
     ))
 }
 

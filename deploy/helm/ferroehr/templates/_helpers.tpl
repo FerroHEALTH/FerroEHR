@@ -751,7 +751,7 @@ FerroTERM is this line plus `terminology.image.digest` in values.yaml; the
 annotation is then checked against both rather than maintained a third time.
 */}}
 {{- define "ferroehr.terminologyPinnedVersion" -}}
-0.7.8
+0.7.10
 {{- end }}
 
 {{/*
@@ -859,7 +859,7 @@ entry in Chart.yaml to it. Bumping FerroBRIDGE is this line plus
 `bridge.image.digest` in values.yaml.
 */}}
 {{- define "ferroehr.bridgePinnedVersion" -}}
-0.0.36
+0.0.43
 {{- end }}
 
 {{/*
@@ -1012,6 +1012,18 @@ adds for ITS-REST beside the CDR's `status` route.
 {{- end }}
 
 {{/*
+The same product root as a browser reaches it, as the viewer's `[cdr]
+public_base_url` names it: on config.server.public_base_url, and empty without
+one.
+*/}}
+{{- define "ferroehr.viewerCdrPublicUrl" -}}
+{{- with dig "server" "public_base_url" "" (.Values.config | default dict) }}
+{{- $basePath := dig "api" "base_path" "/ferroehr/rest/openehr/v1" $.Values.config | trimSuffix "/" }}
+{{- printf "%s%s/" (trimSuffix "/" .) (trimSuffix "/openehr/v1" $basePath) }}
+{{- end }}
+{{- end }}
+
+{{/*
 The in-cluster root of the release's own CDR management surface, its base path
 included, as the viewer's `[cdr] management_base_url` names it. On the API port
 it is on the CDR origin; on its own port (config.management.listen) the Service
@@ -1154,6 +1166,11 @@ config.auth.issuer names, or one of kind `federation`.
 {{- range $key := list "enabled" "deployment" -}}
 {{- if hasKey (dig "usage_report" (dict) $config) $key -}}{{- $owned = append $owned (printf "bridge.config.usage_report.%s (the chart writes it from bridge.usageReport.enabled, or usageReport.enabled when that is empty, and the deployment helm)" $key) -}}{{- end -}}
 {{- end -}}
+{{- end -}}
+{{- /* FerroBRIDGE 0.0.37 reads the FHIR packages from [facade] and refuses to
+       start on the key they had under [facade.summary]. */ -}}
+{{- if hasKey (dig "summary" (dict) $facade) "packages" -}}
+{{- fail "bridge.config.facade.summary.packages is a key FerroBRIDGE refuses to start on: the FHIR packages the facade validates over are named at bridge.config.facade.packages. Move the value there." -}}
 {{- end -}}
 {{- if $owned -}}
 {{- fail (printf "bridge.config sets a key the chart already writes into FerroBRIDGE's config.toml, and an injection that overwrites cannot be told apart from one that agrees: %s. Drop the key." (join "; " $owned)) -}}

@@ -16,9 +16,10 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use stub_server::MockServer;
 use uuid::Uuid;
+use wiremock::Mock;
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer};
 
 use crate::ehr_index_ihe::{CLINICAL, OPERATION, RED, answer, red_to_blue};
 use crate::fixtures::{create_ehr_subject, if_match, object};
@@ -105,7 +106,7 @@ async fn pixm_replica(db: &testkit::TestDb, pix: &MockServer) -> FerroEhrService
 
 /// Commits `body` as the next version of the `PERSON` `vo` after `uid`, as an
 /// administrator.
-async fn revise(svc: &FerroEhrService, vo: VoId, uid: &str, body: &Value) {
+pub(crate) async fn revise(svc: &FerroEhrService, vo: VoId, uid: &str, body: &Value) {
     let mut write = WriteRequest::new(crate::typed_body::typed(body));
     write.lifecycle_state = Some("532".to_owned());
     write.preceding = Some(uid.parse().expect("an OBJECT_VERSION_ID"));

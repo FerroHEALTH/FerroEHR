@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FerroEHR: openEHR ITS-REST + extensions",
-    "description": "The complete surface this server serves, generated natively from its handlers: the standardised ITS-REST API groups (EHR / COMPOSITION / CONTRIBUTION / DIRECTORY / DEMOGRAPHIC / DEFINITION / QUERY / ADMIN), the own-design extensions (terminology, PARTY_RELATIONSHIP, event-subscription, the ITI-81 audit retrieval), and the operational endpoints (health, status, management, SMART discovery, the OpenAPI endpoints). `info.version` is this product's own SemVer; the implemented openEHR ITS-REST contract version is the document-level `x-openehr-its-rest` extension. Everything outside the standardised ITS-REST groups is OUR OWN EXTENSION — no openEHR spec governs it — and every such operation says so in its own description.\n\n**Canonical-XML lineage selection (our own extension).** openEHR publishes canonical XML in two wire lineages that differ only by the document's root namespace: `http://schemas.openehr.org/v1` (ITS-XML Release-1.0.2, the STABLE bundle) and `http://schemas.openehr.org/v2` (ITS-XML Release-2.0.0, TRIAL upstream). Every operation whose media type is `application/xml` accepts a `version` media-type parameter selecting one — `Accept: application/xml; version=1` for the response, `Content-Type: application/xml; version=1` to declare a request payload. Omitting it (or sending `version=2`) means the v2 default — the only published lineage whose schemas model the RM 1.2.0 this server serves; a non-default v1 response is labelled `Content-Type: application/xml; version=1`. No openEHR specification governs the parameter — the ITS-REST text predates the dual bundles — but its refusal branches are the released ones: an unrecognized `version` on `Accept` is `406 Not Acceptable` and on `Content-Type` is `415 Unsupported Media Type` (`Resources.md` §\"XML Format\"). Operational templates (`.../definition/template/adl1.4/...`) are always served in the v1 lineage and ignore the parameter.",
+    "description": "The complete surface this server serves, generated natively from its handlers: the standardised ITS-REST API groups (EHR / COMPOSITION / CONTRIBUTION / DIRECTORY / DEMOGRAPHIC / DEFINITION / QUERY / ADMIN), the own-design extensions (terminology, PARTY_RELATIONSHIP, event-subscription, the ITI-81 audit retrieval), and the operational endpoints (health, status, management, SMART discovery, the OpenAPI endpoints). `info.version` is this product's own SemVer; the implemented openEHR ITS-REST contract version is the document-level `x-openehr-its-rest` extension. Everything outside the standardised ITS-REST groups is OUR OWN EXTENSION — no openEHR spec governs it — and every such operation says so in its own description.\n\n**Requests that name two things at once.** A query parameter that takes one value is given once: a second pair of the same name is a `400`, also when both values agree. `If-Match` is given once and names one `version_uid`, as `W/\"…\"` or `\"…\"`: a lower-case `w/` (RFC 9110 §8.8.3 is case-sensitive) and a version number without the rest of the `version_uid` are a `400`.\n\n**Canonical-XML lineage selection (our own extension).** openEHR publishes canonical XML in two wire lineages that differ only by the document's root namespace: `http://schemas.openehr.org/v1` (ITS-XML Release-1.0.2, the STABLE bundle) and `http://schemas.openehr.org/v2` (ITS-XML Release-2.0.0, TRIAL upstream). Every operation whose media type is `application/xml` accepts a `version` media-type parameter selecting one — `Accept: application/xml; version=1` for the response, `Content-Type: application/xml; version=1` to declare a request payload. Omitting it (or sending `version=2`) means the v2 default — the only published lineage whose schemas model the RM 1.2.0 this server serves; a non-default v1 response is labelled `Content-Type: application/xml; version=1`. No openEHR specification governs the parameter — the ITS-REST text predates the dual bundles — but its refusal branches are the released ones: an unrecognized `version` on `Accept` is `406 Not Acceptable` and on `Content-Type` is `415 Unsupported Media Type` (`Resources.md` §\"XML Format\"). Operational templates (`.../definition/template/adl1.4/...`) are always served in the v1 lineage and ignore the parameter.",
     "license": {
       "name": "BUSL-1.1",
       "identifier": "BUSL-1.1"
@@ -83,6 +83,68 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/access/caller": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Who the caller is to this server (`GET /access/caller`).",
+        "description": "**Our own extension, no ITS-REST operation governs this** (module docs).",
+        "operationId": "access_caller",
+        "responses": {
+          "200": {
+            "description": "`party`: the PARTY_PROXY the server writes for the caller as the committer of a change, null for a caller it knows by their login alone.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/access/categories": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "The categories of data in force (`GET /access/categories`).",
+        "description": "**Our own extension, no ITS-REST operation governs this** (module docs).",
+        "operationId": "access_categories",
+        "responses": {
+          "200": {
+            "description": "The category map in force: each category with the templates and root archetypes that hold its data and the stored templates it covers, and the stored templates no entry names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoriesInForce"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/access/purposes": {
       "get": {
         "tags": [
@@ -112,6 +174,36 @@
           },
           "404": {
             "description": "Access logging is off, so no purpose is recorded.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/access/reach": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "What the caller's role and scopes reach (`GET /access/reach`).",
+        "description": "**Our own extension, no ITS-REST operation governs this** (module docs).",
+        "operationId": "access_reach",
+        "responses": {
+          "200": {
+            "description": "`records`: whether the caller's role and scopes read clinical data at all. `administrator`: whether they reach the ADMIN API. `access_log`: whether they read an access log. `parties`: whether they reach the DEMOGRAPHIC API. `definitions`: whether they store templates and archetypes. `barred_templates`: the stored templates the access policy keeps them from writing on every record. None depends on a record, and each request is still judged.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1736,7 +1828,7 @@
         "operationId": "admin_audit_delivery",
         "responses": {
           "200": {
-            "description": "`cursors`: each sink's cursor of each log (`system`, `access_log`) with its `through_id`, how many records it is `behind`, and whether the configuration names the sink (`configured`); `parked`: the records a sink parked, oldest first, at most 1000, each with its `reason` (`unrenderable`, `refused`, `reaped`, `tombstoned`), `parked_at` and whether a `retry` is asked.",
+            "description": "`sinks`: each sink (`fhir_feed`, `syslog`) with its `format` (`fhir_r4`, `dicom_syslog`), its `destination` (`host`, `port` and `client_certificate_expires_at`), how many records it `delivered_today` (since midnight UTC), its `last_delivered_at`, how many it is `behind` and when the oldest of them was recorded (`oldest_waiting_at`), how many it `parked`, and its `last_error` while it cannot deliver: a `class` (`connection`, `tls_handshake`, `timeout`, `write`, `not_sent`, `credentials`, or `status` with the HTTP `status`) and `at`. `local_retention`: how long the local copy of a record is kept, an ISO 8601 duration, `null` without end. `cursors`: each sink's cursor of each log (`system`, `access_log`) with its `through_id`, how many records it is `behind`, and whether the configuration names the sink (`configured`); `parked`: the records a sink parked, oldest first, at most 1000, each with its `reason` (`unrenderable`, `refused`, `reaped`, `tombstoned`), `parked_at` and whether a `retry` is asked.",
             "content": {
               "application/json": {
                 "schema": {}
@@ -1960,10 +2052,10 @@
         "tags": [
           "admin-audit-delivery"
         ],
-        "summary": "Ask a sink to deliver a parked record again\n(`POST /admin/audit-delivery/retry`). **Our own extension.**",
+        "summary": "Ask a sink to deliver a parked record again, or every sink to deliver\nevery parked record again (`POST /admin/audit-delivery/retry`). **Our\nown extension.**",
         "operationId": "admin_retry_parked_audit_record",
         "requestBody": {
-          "description": "`{ \"sink\": …, \"chain\": …, \"record_id\": … }`: the sink (`fhir_feed`, `syslog`), the log (`system`, `access_log`) and the record's id in it.",
+          "description": "`{ \"sink\": …, \"chain\": …, \"record_id\": … }`: the sink (`fhir_feed`, `syslog`), the log (`system`, `access_log`) and the record's id in it. Or `{ \"all\": true }`: every parked record of every sink.",
           "content": {
             "application/json": {
               "schema": {},
@@ -1977,6 +2069,14 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "`all` was asked: `retried`, how many records are offered again. A record retention removed first (`reaped`, `tombstoned`) has nothing left to deliver and stays parked.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
           "204": {
             "description": "The sink offers the record before the next record past its cursor; delivered, it leaves the parked set, refused again, it stays parked."
           },
@@ -2154,7 +2254,7 @@
         },
         "responses": {
           "200": {
-            "description": "The archive was written. The body is the list of fail reports the operation returns — EMPTY when every EHR was dumped successfully.",
+            "description": "The archive was written. The body is the list of fail reports the operation returns — EMPTY when every EHR was dumped successfully. The archive gets the name a load looks for only when it is complete, so a dump that was cut off leaves none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2197,6 +2297,16 @@
           },
           "405": {
             "description": "The admin API is disabled on this server (`AppConfig::api.admin`, default false), answered with an empty `Allow` per RFC 9110 §10.2.1.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The location holds an archive already. It is left as it is; name another location.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3380,7 +3490,7 @@
         "description": "**Our own extension — no ITS-REST operation governs this** (module docs).",
         "operationId": "admin_patient_list",
         "requestBody": {
-          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \"compositions_over\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, an EHR id, `true` for only the EHRs whose `EHR_STATUS` is not queryable or not modifiable, an RFC 3339 instant for only the EHRs with a composition committed since, a count for only the EHRs holding more compositions, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first four the page lists every EHR that is not restricted.",
+          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"subject_namespace\": …, \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \"compositions_over\": …, \"not_archived\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, the whole namespace that issued it, without which the id matches in every namespace, an EHR id, `true` for only the EHRs whose `EHR_STATUS` is not queryable or not modifiable, an RFC 3339 instant for only the EHRs with a composition committed since, a count for only the EHRs holding more compositions, `true` to leave out archived EHRs and, in a search, patients whose `PERSON` is archived, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first five the page lists every EHR that is not restricted.",
           "content": {
             "application/json": {
               "schema": {},
@@ -3395,7 +3505,7 @@
         },
         "responses": {
           "200": {
-            "description": "`{ \"patients\": [...], \"total\": … }`: the EHRs newest first, each with its `ehr_id`, `time_created`, `is_queryable` and `is_modifiable`, the subject id masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, and the count of its `compositions` with the `last_committed` instant. An EHR whose subject has no such `PERSON` carries none of the three. `total` counts the EHRs of the whole list.",
+            "description": "`{ \"patients\": [...], \"total\": … }`: the EHRs newest first, each with its `ehr_id`, `time_created`, `is_queryable` and `is_modifiable`, the subject id masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, or the `name` alone from the identities of a `PERSON` of another template, and the count of its `compositions` with the `last_committed` instant. An archived EHR carries `archived_at`, and keeps it when a write brought part of it back: AQL answers none of what is archived. `person_archived_at` says the same of the subject's `PERSON`. An EHR whose subject has no `PERSON` carries none of the three; `name_unknown` says why a `PERSON` that holds a name shows none: `several` names and no single legal one, or a name in `parts`. `total` counts the EHRs of the whole list.",
             "content": {
               "application/json": {
                 "schema": {},
@@ -3421,7 +3531,7 @@
             }
           },
           "400": {
-            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `limit` is outside 1 to 100, or the search matches more than 1,000 patients.",
+            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `subject_namespace` comes without a `subject_id`, `limit` is outside 1 to 100, the search matches more than 1,000 patients, or the deployment maps no path for the `birth_date` searched, or for the `name` beside it (`search-unmapped`).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5867,6 +5977,18 @@
             "name": "Prefer",
             "in": "header",
             "description": "`return=representation`, `return=identifier` or `return=minimal` (the default).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "openehr-version",
+            "in": "header",
+            "description": "Committal metadata of the VERSION.",
             "required": false,
             "schema": {
               "type": [
@@ -9009,7 +9131,7 @@
           {
             "name": "offset",
             "in": "query",
-            "description": "OUR EXTENSION (no openEHR spec governs it) — row offset into the newest-first list; default 0. A negative or unparseable value is CLAMPED to the default rather than rejected, so this parameter never produces a `400`.",
+            "description": "OUR EXTENSION (no openEHR spec governs it) — row offset into the newest-first list; default 0. A value that is no non-negative integer is a `400`.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -9020,7 +9142,7 @@
           {
             "name": "fetch",
             "in": "query",
-            "description": "OUR EXTENSION (no openEHR spec governs it) — maximum rows to return; default 20, hard-capped at 100. A non-positive or unparseable value falls back to the default and a larger one is capped, so this parameter never produces a `400`.",
+            "description": "OUR EXTENSION (no openEHR spec governs it) — maximum rows to return; default 20, which `0` asks for too, and a larger value than 100 is capped at 100. A value that is no non-negative integer is a `400`.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -9052,7 +9174,7 @@
             }
           },
           "400": {
-            "description": "`ehr_id` is not a UUID (`Requests_and_responses.md` §\"HTTP status codes\", the `400` row: \"malformed request syntax, syntactically invalid content\"). `offset`/`fetch` never reach this branch — they are clamped, not rejected.",
+            "description": "`ehr_id` is not a UUID, or `offset` or `fetch` is no non-negative integer (`Requests_and_responses.md` §\"HTTP status codes\", the `400` row: \"malformed request syntax, syntactically invalid content\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9264,6 +9386,14 @@
         "responses": {
           "200": {
             "description": "Replaced, with the identifier or the EHR_ACCESS the `Prefer` header asked for. `ETag`, `Last-Modified` and `Location` name the new version.",
+            "headers": {
+              "covers-nothing": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The directives that name a category of data and cover no composition of the record now, as `directives[0], directives[2]`; absent when there is none."
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {}
@@ -9271,7 +9401,15 @@
             }
           },
           "204": {
-            "description": "Replaced. `ETag`, `Last-Modified` and `Location` name the new version."
+            "description": "Replaced. `ETag`, `Last-Modified` and `Location` name the new version.",
+            "headers": {
+              "covers-nothing": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The directives that name a category of data and cover no composition of the record now, as `directives[0], directives[2]`; absent when there is none."
+              }
+            }
           },
           "400": {
             "description": "`ehr_id` is not a UUID, `If-Match` is absent or not a version uid, or the body is not an EHR_ACCESS.",
@@ -9355,6 +9493,133 @@
           },
           "422": {
             "description": "The body parses and breaks the reference model or the access settings' rules.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/coverage": {
+      "post": {
+        "tags": [
+          "EHR_ACCESS"
+        ],
+        "summary": "Count the compositions of an EHR some data scopes cover\n(`POST /ehr/{ehr_id}/ehr_access/coverage`). **Our own extension**\n(module docs).",
+        "description": "A read: it stores nothing. It says what a directive with these scopes\ncovers now, before the directive is written, so a restriction on a\ncategory that covers nothing is known at once. A composition committed\nlater is covered as well.",
+        "operationId": "ehr_access_get_coverage",
+        "parameters": [
+          {
+            "name": "ehr_id",
+            "in": "path",
+            "description": "The EHR, by `EHR.ehr_id.value`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "`{ \"scopes\": [...] }`: the ACCESS_DATA_SCOPEs, each as a directive's `data` states it, held to the rules of the settings write.",
+          "content": {
+            "application/json": {
+              "schema": {},
+              "example": {
+                "scopes": [
+                  {
+                    "categories": [
+                      {
+                        "_type": "DV_CODED_TEXT",
+                        "value": "Laboratory reports",
+                        "defining_code": {
+                          "_type": "CODE_PHRASE",
+                          "terminology_id": {
+                            "_type": "TERMINOLOGY_ID",
+                            "value": "http://hl7.eu/fhir/health-data-api/CodeSystem/eehrxf-document-priority-category-cs"
+                          },
+                          "code_string": "Laboratory-Reports"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`compositions`: how many compositions the counts are out of; `each`: how many each scope covers alone, in the order asked; `together`: how many they cover as one directive's `data`, every one when no scope is asked. A composition a professional has not released to the person yet is not counted for the person, and one a rule outside the settings refuses a gate-keeper is not counted for them.",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": {
+                  "compositions": 12,
+                  "each": [
+                    3
+                  ],
+                  "together": 3
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`ehr_id` is not a UUID, or the body is no list of ACCESS_DATA_SCOPEs.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The access evaluator refuses the caller this EHR, naming its `refused-*` code, or the role, scope or ABAC layer refuses the read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such EHR, an EHR an EHDS restriction or opt-out hides from the caller, or one whose settings the caller may not read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not `application/json`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A scope parses and breaks the access settings' rules, such as one that names nothing.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9462,6 +9727,87 @@
           },
           "409": {
             "description": "OUR OWN EXTENSION — no openEHR spec governs runtime specification-generation selection. The stored version body uses openEHR specification surface this deployment's active `spec_profile` does not define, so it is refused rather than served under a generation set that cannot express it — and never down-converted. Reachable only where `spec_profile = \"stable\"` is configured; the body names switching back to `development` as the remedy.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject": {
+      "get": {
+        "tags": [
+          "EHR_STATUS"
+        ],
+        "summary": "Read whom an EHR is about (`GET /ehr/{ehr_id}/subject`).",
+        "description": "**Our own extension, no ITS-REST operation governs this** (module docs).",
+        "operationId": "ehr_subject_get",
+        "parameters": [
+          {
+            "name": "ehr_id",
+            "in": "path",
+            "description": "The EHR, by `EHR.ehr_id.value`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`is_queryable` and `is_modifiable` of the current EHR_STATUS, the id of its subject masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, or the `name` alone from the identities of a `PERSON` of another template. `name_unknown` says why a `PERSON` that holds a name shows none: `several` names and no single legal one, or a name in `parts`. A subject this server shows no `PERSON` for carries none of the four. `archived_at` says since when the EHR is archived, whole or in part, and is absent when it is not; AQL answers none of what is archived.",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": {
+                  "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
+                  "is_queryable": true,
+                  "is_modifiable": true,
+                  "subject_id": "****1398",
+                  "subject_namespace": "demographic",
+                  "name": "Ada Example",
+                  "birth_date": "1971-03-04",
+                  "sex": "Female"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`ehr_id` is not a UUID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The access evaluator refuses the caller this EHR, naming its `refused-*` code, or the role, scope or ABAC layer refuses the read, as on `EHR_STATUS`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such EHR, or an EHR an EHDS restriction or opt-out hides from the caller.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10079,7 +10425,7 @@
             }
           },
           "400": {
-            "description": "The body is not a well-formed `EXTRACT_SPEC`, an entity names neither `ehr_id` nor `subject_id`, an `extract_type` outside the extract-content-type codes RM ehr_extract `master04-common_package.adoc` names (`openehr-ehr`, `openehr-demographic`, `openehr-synchronisation`, `openehr-generic`, `generic-emr`, plus the catch-all `other`), or a selection this service does not support (`criteria`, an unsupported `commit_time_interval`).",
+            "description": "The body is not a well-formed `EXTRACT_SPEC`, an entity names neither `ehr_id` nor `subject_id`, a `subject_id` more than one EHR names, each in a namespace of its own, an `extract_type` outside the extract-content-type codes RM ehr_extract `master04-common_package.adoc` names (`openehr-ehr`, `openehr-demographic`, `openehr-synchronisation`, `openehr-generic`, `generic-emr`, plus the catch-all `other`), or a selection this service does not support (`criteria`, an unsupported `commit_time_interval`).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10683,6 +11029,138 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/terminology/{terminology_id}/concept": {
+      "get": {
+        "tags": [
+          "terminology"
+        ],
+        "summary": "The concepts of a terminology whose text matches\n(`GET /terminology/{terminology_id}/concept`).",
+        "description": "The openEHR terminology matches a code as a whole and a text by any part\nof it; every other one is searched by the terminology server\n(`ValueSet/$expand` with `filter`), which decides what matches. An\nunknown terminology maps to `404`.\n\nOUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST\ncontract defines a terminology API. The URL layout, the JSON envelopes, and\nthe existence-by-`404` convention are ours.",
+        "operationId": "terminology_concepts",
+        "parameters": [
+          {
+            "name": "terminology_id",
+            "in": "path",
+            "description": "The terminology id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "description": "The text sought. Required.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many matches to skip; `0` when absent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "fetch",
+            "in": "query",
+            "description": "How many concepts the page holds, from `1` to `100`; `25` when absent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the matching concepts: `terminology_id`, `total` when the server states it, `offset`, and `concepts`, each with its `code`, its `text` and whether it is `inactive`, the last two when the terminology says so.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "`filter` is missing or blank, or `offset` or `fetch` is no number in its range.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown terminology, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/terminology/{terminology_id}/concept/{code}": {
+      "get": {
+        "tags": [
+          "terminology"
+        ],
+        "summary": "One concept with its other names, its parents and its children\n(`GET /terminology/{terminology_id}/concept/{code}`).",
+        "description": "The terminology server answers it (`CodeSystem/$lookup` with the\n`designation`, `parent` and `child` properties). The openEHR terminology\nis flat, so its concepts have neither parents nor children. An unknown\nterminology or code maps to `404`.\n\nOUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST\ncontract defines a terminology API. The URL layout, the JSON envelopes, and\nthe existence-by-`404` convention are ours.",
+        "operationId": "terminology_concept",
+        "parameters": [
+          {
+            "name": "terminology_id",
+            "in": "path",
+            "description": "The terminology id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The concept's code.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The concept: `terminology_id`, `code`, `text`, `designations` (each a `text` with its `language` and `use` when stated), `parents` and `children` (each a `code` with its `text` when the server sends one).",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown terminology or code, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/terminology/{terminology_id}/subsumes": {
       "get": {
         "tags": [
@@ -10833,6 +11311,86 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/terminology/{terminology_id}/value_set": {
+      "get": {
+        "tags": [
+          "terminology"
+        ],
+        "summary": "The value sets, a page at a time\n(`GET /terminology/{terminology_id}/value_set`).",
+        "description": "For the openEHR terminology these are its groups and code sets. For any\nother terminology id they are all the value sets of the terminology\nserver, which keeps no list per code system (a `ValueSet` search by\n`title`). The server pages its own list, so a page names the next one\nwith an opaque `cursor`.\n\nOUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST\ncontract defines a terminology API. The URL layout, the JSON envelopes, and\nthe existence-by-`404` convention are ours.",
+        "operationId": "terminology_value_sets",
+        "parameters": [
+          {
+            "name": "terminology_id",
+            "in": "path",
+            "description": "The terminology id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "description": "The text a title starts with, in any case; absent lists every value set.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fetch",
+            "in": "query",
+            "description": "The most value sets a page holds, from `1` to `100`; `25` when absent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `cursor` of the page before; absent asks for the first page. It carries the `title` and the page size of that first page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of value sets: `total` when the server states it, `value_sets`, each with its `value_set_id` and, when it has them, its `title`, `version` and `status`, and the `cursor` of the next page, absent on the last.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "`fetch` is no number in its range, `offset` is given, which this list does not take, or `cursor` is not one a page of this list gave, or no longer valid at the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown terminology, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/terminology/{terminology_id}/value_set/{value_set_id}": {
       "get": {
         "tags": [
@@ -10864,6 +11422,56 @@
         "responses": {
           "200": {
             "description": "The value set extract.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown terminology or value set, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/terminology/{terminology_id}/value_set/{value_set_id}/count": {
+      "get": {
+        "tags": [
+          "terminology"
+        ],
+        "summary": "How many codes a value set holds\n(`GET /terminology/{terminology_id}/value_set/{value_set_id}/count`).",
+        "description": "Body: `{\"count\": n}`, or `{\"count\": null}` when the terminology server\ndoes not state the size of the expansion (`ValueSet/$expand` with\n`count=0`).\n\nOUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST\ncontract defines a terminology API. The URL layout, the JSON envelopes, and\nthe existence-by-`404` convention are ours.",
+        "operationId": "terminology_value_set_count",
+        "parameters": [
+          {
+            "name": "terminology_id",
+            "in": "path",
+            "description": "The terminology id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "value_set_id",
+            "in": "path",
+            "description": "The value set id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The number of codes, `null` when unknown.",
             "content": {
               "application/json": {
                 "schema": {}
@@ -11270,6 +11878,60 @@
           },
           "404": {
             "description": "The local audit record repository is disabled (OperationOutcome). With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/fhir/r4/AuditEvent/_search": {
+      "post": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "The audit search by `POST` (`POST /fhir/r4/AuditEvent/_search`): the\nsearch of `GET /fhir/r4/AuditEvent`, with its parameters in the body, so\nthat a patient does not stand in the request line. A parameter in the\naddress has the same meaning as one in the body, and one in both is\nrepeated. The access rules, the answer, the refusals and the access\nrecord are those of the `GET`.",
+        "description": "The `self` and `next` links of the Bundle express the search as an\naddress, so they carry its parameters. Page a search by `POST` with\n`_offset` in the body, and the patient stays out of the request line.\n\nOUR OWN EXTENSION as far as openEHR is concerned: no openEHR spec governs\nthis. IHE ITI-81 names the `GET` alone (`RESTful` ATNA §3.81.4.1.2); the\n`POST` is FHIR R4's, whose servers that support search \"SHALL also\nsupport a POST based search\" (`http.html#search`).",
+        "operationId": "audit_event_search_form",
+        "requestBody": {
+          "description": "The search parameters of `GET /fhir/r4/AuditEvent`, form-encoded. At least one `date` is required, here or in the address.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "string"
+              },
+              "example": "date=ge2026-07-01&patient=patient-42"
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A FHIR searchset Bundle of AuditEvent resources.",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "400": {
+            "description": "No `date`, a malformed search parameter or body (`invalid`), or a parameter the local store cannot apply (`not-supported`), as an OperationOutcome.",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "403": {
+            "description": "Caller lacks the admin role, or holds only a `read_subject_audit` grant and named no `patient` (OperationOutcome).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "404": {
+            "description": "The local audit record repository is disabled (OperationOutcome). With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "415": {
+            "description": "The body is not `application/x-www-form-urlencoded` (OperationOutcome).",
             "content": {
               "application/fhir+json": {}
             }
@@ -12017,7 +12679,7 @@
           {
             "name": "offset",
             "in": "query",
-            "description": "\"The row number in result-set to start result-set from (`0`-based), default is `0`\" (ITS-REST `specifications/parameters/query/offset.yaml`). An offset past the end of the match set yields an empty list, not an error — the released text fixes no other handling. A negative value is ignored (read as absent).",
+            "description": "\"The row number in result-set to start result-set from (`0`-based), default is `0`\" (ITS-REST `specifications/parameters/query/offset.yaml`). An offset past the end of the match set yields an empty list, not an error — the released text fixes no other handling. A negative value is a `400`.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -12028,7 +12690,7 @@
           {
             "name": "fetch",
             "in": "query",
-            "description": "\"Number of rows to fetch (the default depends on the implementation)\" (ITS-REST `specifications/parameters/query/fetch.yaml`); absent or `0` returns every match.",
+            "description": "\"Number of rows to fetch (the default depends on the implementation)\" (ITS-REST `specifications/parameters/query/fetch.yaml`); absent or `0` returns every match, and a negative value is a `400`.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -12055,7 +12717,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Here the only reachable trigger is a syntactically invalid parameter: `offset` or `fetch` that is not an integer. The released list operation does not enumerate `400`; the trigger is the cross-cutting one.",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Here the only reachable trigger is a syntactically invalid parameter: `offset` or `fetch` that is no non-negative integer. The released list operation does not enumerate `400`; the trigger is the cross-cutting one.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12444,7 +13106,7 @@
           {
             "name": "offset",
             "in": "query",
-            "description": "\"The row number in result-set to start result-set from (`0`-based), default is `0`\" (ITS-REST `specifications/parameters/query/offset.yaml`). An offset past the end of the match set yields an empty list, not an error. A negative value is ignored (read as absent).",
+            "description": "\"The row number in result-set to start result-set from (`0`-based), default is `0`\" (ITS-REST `specifications/parameters/query/offset.yaml`). An offset past the end of the match set yields an empty list, not an error. A negative value is a `400`.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -12455,7 +13117,7 @@
           {
             "name": "fetch",
             "in": "query",
-            "description": "\"Number of rows to fetch (the default depends on the implementation)\" (ITS-REST `specifications/parameters/query/fetch.yaml`); absent or `0` returns every match.",
+            "description": "\"Number of rows to fetch (the default depends on the implementation)\" (ITS-REST `specifications/parameters/query/fetch.yaml`); absent or `0` returns every match, and a negative value is a `400`.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -12488,7 +13150,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Here the only reachable trigger is a syntactically invalid parameter: `offset` or `fetch` that is not an integer. The released list operation does not enumerate `400`; the trigger is the cross-cutting one.",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Here the only reachable trigger is a syntactically invalid parameter: `offset` or `fetch` that is no non-negative integer. The released list operation does not enumerate `400`; the trigger is the cross-cutting one.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13764,7 +14426,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`/body, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`, body or `If-Match`, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14171,7 +14833,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`agent_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`agent_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -15649,7 +16311,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`/body, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`, body or `If-Match`, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16056,7 +16718,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`group_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`group_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -17097,7 +17759,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`/body, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`, body or `If-Match`, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -17504,7 +18166,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`organisation_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`organisation_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -18545,7 +19207,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`/body, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`, body or `If-Match`, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18952,7 +19614,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`person_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`person_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -19993,7 +20655,7 @@
             }
           },
           "400": {
-            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`/body, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
+            "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the request could not be parsed or is invalid (e.g. malformed request URL syntax, missing required header or parameter, or syntactically invalid header, parameter or content)\" (ITS-REST `specifications/responses/400.yaml`). Two reachable triggers here: an unparseable `uid_based_id`, body or `If-Match`, and an ABSENT `If-Match` — \"When the service expects `If-Match` for an operation, but the client does not provide it, the service SHOULD respond with `400 Bad Request`\" (`Requests_and_responses.md` §\"If-Match and accidental overwrites\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -20400,7 +21062,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`role_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the ADDRESSED collection (`required: true`; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED (\"Tag key (identifier)\"), `value` (\"Tag value\") and `target_path` (\"An AQL path withing the `target` used to tag a fine-grained element\") are optional, and `additionalProperties: false` defines no other member. `target` and `owner_id` are NOT client input — the server assigns them from the route — which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member, because `additionalProperties: false` is a released constraint and the ITS-REST docs text is silent on the write body's member set, so the OAS grounds it under the documented oracle order. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. This is a FULL COLLECTION REPLACE: tags omitted from the body are removed, and \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`role_tags_update.yaml`), so `[]` is the clear-all form and never an error. Identity inside the list is the (`key`, `target_path`) PAIR (\"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while all five released `ItemTagOf*` examples carry `target_path: \"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -23420,7 +24082,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the addressed target (required; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED, `value` and `target_path` are optional, and no other member is defined. `target` and `owner_id` are NOT client input — the server assigns them from the route (`target` = the addressed `uid_based_id`, `owner_id` = the addressed EHR), which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member. The schema declares `additionalProperties: false`, and the ITS-REST docs text says nothing about the write body's member set, so the released OAS grounds the expectation under the documented oracle order; the refusal is the released constraint, not our own strictness. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. `[]` is the clear-all form, never an error: \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`composition_tags_update.yaml`). Identity inside the list is the (`key`, `target_path`) PAIR (`Requests_and_responses.md` §item-tag headers: \"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, so it is the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while the released EHR_STATUS example uses `\"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the addressed target (required; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED, `value` and `target_path` are optional, and no other member is defined. `target` and `owner_id` are NOT client input — the server assigns them from the route (`target` = the addressed `uid_based_id`, `owner_id` = the addressed EHR), which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member. The schema declares `additionalProperties: false`, and the ITS-REST docs text says nothing about the write body's member set, so the released OAS grounds the expectation under the documented oracle order; the refusal is the released constraint, not our own strictness. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. `[]` is the clear-all form, never an error: \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`composition_tags_update.yaml`). Identity inside the list is the (`key`, `target_path`) PAIR (`Requests_and_responses.md` §item-tag headers: \"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, so it is the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while the released EHR_STATUS example uses `\"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -24329,7 +24991,7 @@
           {
             "name": "path",
             "in": "query",
-            "description": "A path to a sub-folder. The released definition is one sentence — the path \"consists of slash-separated values of the name attribute of FOLDERs in the directory\" (ITS-REST `specifications/parameters/query/path.yaml`) — and only the addressed sub-FOLDER is returned. The resolution grammar beyond that sentence is OUR OWN DESIGN, adjudicated: the path is rooted at the directory root, which is implicit and is never named by a segment; a leading slash is tolerated and empty segments are skipped, so `a/b`, `/a/b` and `a//b` address the same node; each segment matches a child `FOLDER.name.value` under `folders` — the `items` OBJECT_REFs are never traversed, since they are references to other objects, not folders (RM common master05 §Overview); and where sibling names repeat, the first match wins. An empty `path` (or a bare `/`) addresses the root itself. A path that does not resolve is `404`.",
+            "description": "A path to a sub-folder. The released definition is one sentence — the path \"consists of slash-separated values of the name attribute of FOLDERs in the directory\" (ITS-REST `specifications/parameters/query/path.yaml`) — and only the addressed sub-FOLDER is returned. The resolution grammar beyond that sentence is OUR OWN DESIGN, adjudicated: the path is rooted at the directory root, which is implicit and is never named by a segment; one leading slash is accepted, so `a/b` and `/a/b` address the same node, and an empty segment (`a//b`, `a/`) is `400`; each segment matches a child `FOLDER.name.value` under `folders` — the `items` OBJECT_REFs are never traversed, since they are references to other objects, not folders (RM common master05 §Overview). An empty `path` (or a bare `/`) addresses the root itself. A path that does not resolve is `404`, and one that names more than one FOLDER, because sibling names repeat, is `400`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -24423,7 +25085,7 @@
             "description": "The addressed directory version is logically deleted, so there is no FOLDER to serve: a logical delete commits a new version whose `data` is removed and whose `lifecycle_state` is `523|deleted|` (RM common master06 §\"Logical Deletion\"). This server answers `204` for BOTH addressing forms of this route — the version extant at `version_at_time` and the implicit latest. Only the first is covered by released text (ITS-REST `specifications/responses/204_deleted_at_time.yaml`: \"`204 No Content` is returned when the resource identified by the request parameters (at specified `version_at_time`) time has been deleted\"); the implicit-latest branch has no released assignment at all, so extending the same outcome to it is OUR OWN reading, adjudicated."
           },
           "400": {
-            "description": "`ehr_id` is not a UUID, or `version_at_time` is not an extended ISO 8601 datetime (`Requests_and_responses.md` §\"HTTP status codes\", the `400` row: \"malformed request syntax, syntactically invalid content\"). A syntactically valid but unknown id is `404`, not `400`.",
+            "description": "`ehr_id` is not a UUID, `path` has an empty segment or names more than one FOLDER, or `version_at_time` is not an extended ISO 8601 datetime (`Requests_and_responses.md` §\"HTTP status codes\", the `400` row: \"malformed request syntax, syntactically invalid content\"). A syntactically valid but unknown id is `404`, not `400`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -25377,7 +26039,7 @@
           {
             "name": "path",
             "in": "query",
-            "description": "A path to a sub-folder. The released definition is one sentence — the path \"consists of slash-separated values of the name attribute of FOLDERs in the directory\" (ITS-REST `specifications/parameters/query/path.yaml`) — and only the addressed sub-FOLDER is returned (the operation adds: \"If `path` is supplied, retrieves from the directory only the sub-FOLDER that is associated with that path\"). The resolution grammar beyond that sentence is OUR OWN DESIGN, adjudicated: the path is rooted at the directory root, which is implicit and is never named by a segment; a leading slash is tolerated and empty segments are skipped, so `a/b`, `/a/b` and `a//b` address the same node; each segment matches a child `FOLDER.name.value` under `folders` — the `items` OBJECT_REFs are never traversed (RM common master05 §Overview); and where sibling names repeat, the first match wins. An empty `path` (or a bare `/`) addresses the root itself. A path that does not resolve is `404`.",
+            "description": "A path to a sub-folder. The released definition is one sentence — the path \"consists of slash-separated values of the name attribute of FOLDERs in the directory\" (ITS-REST `specifications/parameters/query/path.yaml`) — and only the addressed sub-FOLDER is returned (the operation adds: \"If `path` is supplied, retrieves from the directory only the sub-FOLDER that is associated with that path\"). The resolution grammar beyond that sentence is OUR OWN DESIGN, adjudicated: the path is rooted at the directory root, which is implicit and is never named by a segment; one leading slash is accepted, so `a/b` and `/a/b` address the same node, and an empty segment (`a//b`, `a/`) is `400`; each segment matches a child `FOLDER.name.value` under `folders` — the `items` OBJECT_REFs are never traversed (RM common master05 §Overview). An empty `path` (or a bare `/`) addresses the root itself. A path that does not resolve is `404`, and one that names more than one FOLDER, because sibling names repeat, is `400`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -25471,7 +26133,7 @@
             "description": "The addressed version is logically deleted, so there is no FOLDER to serve: the deleting commit removes `data` and sets `lifecycle_state` to `523|deleted|` (RM common master06 §\"Logical Deletion\"). The released text assigns no branch to an explicitly addressed deleted version — its one deleted branch (`204_deleted_at_time`) is textually scoped to \"at specified `version_at_time`\" — so answering the same `204` here is OUR OWN reading, adjudicated."
           },
           "400": {
-            "description": "`ehr_id` is not a UUID, or `version_uid` is not a well-formed OBJECT_VERSION_ID — a bare container id included, since this route defines no implicit-latest form (`Requests_and_responses.md` §\"HTTP status codes\", the `400` row: \"malformed request syntax, syntactically invalid content\"). A syntactically valid but unknown id is `404`, not `400`.",
+            "description": "`ehr_id` is not a UUID, or `version_uid` is not a well-formed OBJECT_VERSION_ID — a bare container id included, since this route defines no implicit-latest form — or `path` has an empty segment or names more than one FOLDER (`Requests_and_responses.md` §\"HTTP status codes\", the `400` row: \"malformed request syntax, syntactically invalid content\"). A syntactically valid but unknown id is `404`, not `400`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26147,7 +26809,7 @@
           }
         ],
         "requestBody": {
-          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the addressed target (required; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED, `value` and `target_path` are optional, and no other member is defined. `target` and `owner_id` are NOT client input — the server assigns them from the route (`target` = the addressed `uid_based_id`, `owner_id` = the addressed EHR), which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member. The schema declares `additionalProperties: false`, and the ITS-REST docs text says nothing about the write body's member set, so the released OAS grounds the expectation under the documented oracle order; the refusal is the released constraint, not our own strictness. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. `[]` is the clear-all form, never an error: \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`ehr_status_tags_update.yaml`). Identity inside the list is the (`key`, `target_path`) PAIR (`Requests_and_responses.md` §item-tag headers: \"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is resolved last-wins (no released rule and no `uniqueItems` — ours, adjudicated). A `target_path` of `\"\"` normalizes to ABSENT, so it is the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while the released EHR_STATUS example uses `\"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
+          "description": "A BARE JSON ARRAY of UPDATE_ITEM_TAG objects — the complete tag list to associate with the addressed target (required; there is no envelope object). Per the released `schemas/common/UpdateItemTag.yaml`: `key` is REQUIRED, `value` and `target_path` are optional, and no other member is defined. `target` and `owner_id` are NOT client input — the server assigns them from the route (`target` = the addressed `uid_based_id`, `owner_id` = the addressed EHR), which is why the write schema omits them; a body that nonetheless carries them — or any other undeclared member — is REFUSED `400` naming the member. The schema declares `additionalProperties: false`, and the ITS-REST docs text says nothing about the write body's member set, so the released OAS grounds the expectation under the documented oracle order; the refusal is the released constraint, not our own strictness. A member of the wrong JSON type (a numeric `value`, say) is the same `400` — never a silently-absent attribute. `[]` is the clear-all form, never an error: \"Providing an empty list will effectively remove all ITEM_TAG associated with the given target\" (`ehr_status_tags_update.yaml`). Identity inside the list is the (`key`, `target_path`) PAIR (`Requests_and_responses.md` §item-tag headers: \"More than one ITEM_TAG may be associated with a single target, in which case they are uniquely identified by their `key` and `target_path` pair attributes\"), so two entries may share a `key` when their `target_path` differs; a DUPLICATE pair inside one body is refused with `422` (no released text states the status: ours). A `target_path` of `\"\"` normalizes to ABSENT, so it is the same identity as an entry with no `target_path` at all: the RM models `target_path` 0..1 with no non-empty invariant while the released EHR_STATUS example uses `\"\"` — reconciling the two on one identity is ours, adjudicated. Canonical JSON only: an XML (or Simplified-Format) `Content-Type` is `415`.",
           "content": {
             "application/json": {
               "schema": {},
@@ -28250,7 +28912,7 @@
           {
             "name": "query_parameters",
             "in": "query",
-            "description": "AQL `$name` binds. The released form is one query-string entry PER PARAMETER under its own name: they are \"generically named `query_parameters` in this specification, but in the real request they will have specific names (e.g. `uid`, `systolic_bp`, etc.) according to their names in the query definition\", and \"provided query parameters SHOULD NOT be prefixed with `$` sign. Instead, the server will (whenever necessary) add the prefix or format queries as valid AQL queries\" (`Request.md` §Query parameters; worked example `?temperature_from=36&temperature_unit=Cel`). This server binds every un-prefixed query-string key that is not a request control, tolerates and strips a `$` prefix, and reads values as JSON first (`36` → number, `true` → boolean) falling back to text. The literal `query_parameters=<JSON object>` entry declared here is an accepted SUPERSET; on a name collision the named form wins. The released text never says which names are reserved — and its own `QueryParameters` example binds `ehr_id`, which collides with the request control of that name — so this server reserves `q`, `ehr_id`, `offset`, `fetch` and `query_parameters` from binding: OUR OWN handling of that silence.",
+            "description": "AQL `$name` binds. The released form is one query-string entry PER PARAMETER under its own name: they are \"generically named `query_parameters` in this specification, but in the real request they will have specific names (e.g. `uid`, `systolic_bp`, etc.) according to their names in the query definition\", and \"provided query parameters SHOULD NOT be prefixed with `$` sign. Instead, the server will (whenever necessary) add the prefix or format queries as valid AQL queries\" (`Request.md` §Query parameters; worked example `?temperature_from=36&temperature_unit=Cel`). This server binds every un-prefixed query-string key that is not a request control, tolerates and strips a `$` prefix, and reads values as JSON first (`36` → number, `true` → boolean) falling back to text. The literal `query_parameters=<JSON object>` entry declared here is an accepted SUPERSET. A name bound twice (as `x` and `$x`, or in both forms) is a `400`. The released text never says which names are reserved — and its own `QueryParameters` example binds `ehr_id`, which collides with the request control of that name — so this server reserves `q`, `ehr_id`, `offset`, `fetch` and `query_parameters` from binding: OUR OWN handling of that silence.",
             "required": false,
             "schema": {
               "type": "string"
@@ -28639,7 +29301,7 @@
           {
             "name": "query_parameters",
             "in": "query",
-            "description": "AQL `$name` binds for the stored definition — one query-string entry per parameter, under the name the query definition uses: they \"will have specific names (e.g. `uid`, `systolic_bp`, etc.) according to their names in the query definition\", and \"provided query parameters SHOULD NOT be prefixed with `$` sign. Instead, the server will (whenever necessary) add the prefix or format queries as valid AQL queries\" (`Request.md` §Query parameters — whose worked examples are exactly this stored form, `GET …/query/myQuery?uid=…` and `…/query/com.vendor::compositions?temperature_from=36&temperature_unit=Cel`). A `$` prefix is tolerated and stripped; values are read as JSON first and fall back to text. The literal `query_parameters=<JSON object>` entry declared here is an accepted SUPERSET, the named form winning a collision. The request controls `q`, `ehr_id`, `offset`, `fetch` and `query_parameters` never bind (OUR OWN reservation — the released text names no reserved set, and its own `QueryParameters` example binds `ehr_id`).",
+            "description": "AQL `$name` binds for the stored definition — one query-string entry per parameter, under the name the query definition uses: they \"will have specific names (e.g. `uid`, `systolic_bp`, etc.) according to their names in the query definition\", and \"provided query parameters SHOULD NOT be prefixed with `$` sign. Instead, the server will (whenever necessary) add the prefix or format queries as valid AQL queries\" (`Request.md` §Query parameters — whose worked examples are exactly this stored form, `GET …/query/myQuery?uid=…` and `…/query/com.vendor::compositions?temperature_from=36&temperature_unit=Cel`). A `$` prefix is tolerated and stripped; values are read as JSON first and fall back to text. The literal `query_parameters=<JSON object>` entry declared here is an accepted SUPERSET. A name bound twice (as `x` and `$x`, or in both forms) is a `400`. The request controls `q`, `ehr_id`, `offset`, `fetch` and `query_parameters` never bind (OUR OWN reservation — the released text names no reserved set, and its own `QueryParameters` example binds `ehr_id`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -29029,7 +29691,7 @@
           {
             "name": "query_parameters",
             "in": "query",
-            "description": "AQL `$name` binds for the stored definition — one query-string entry per parameter, under the name the query definition uses (`Request.md` §Query parameters: they \"will have specific names (e.g. `uid`, `systolic_bp`, etc.) according to their names in the query definition\", and \"provided query parameters SHOULD NOT be prefixed with `$` sign. Instead, the server will (whenever necessary) add the prefix or format queries as valid AQL queries\"). A `$` prefix is tolerated and stripped; values are read as JSON first and fall back to text. The literal `query_parameters=<JSON object>` entry declared here is an accepted SUPERSET, the named form winning a collision. The request controls `q`, `ehr_id`, `offset`, `fetch` and `query_parameters` never bind (OUR OWN reservation).",
+            "description": "AQL `$name` binds for the stored definition — one query-string entry per parameter, under the name the query definition uses (`Request.md` §Query parameters: they \"will have specific names (e.g. `uid`, `systolic_bp`, etc.) according to their names in the query definition\", and \"provided query parameters SHOULD NOT be prefixed with `$` sign. Instead, the server will (whenever necessary) add the prefix or format queries as valid AQL queries\"). A `$` prefix is tolerated and stripped; values are read as JSON first and fall back to text. The literal `query_parameters=<JSON object>` entry declared here is an accepted SUPERSET. A name bound twice (as `x` and `$x`, or in both forms) is a `400`. The request controls `q`, `ehr_id`, `offset`, `fetch` and `query_parameters` never bind (OUR OWN reservation).",
             "required": false,
             "schema": {
               "type": "string"
@@ -30061,6 +30723,50 @@
   },
   "components": {
     "schemas": {
+      "CategoriesInForce": {
+        "type": "object",
+        "description": "The category map in force, beside the templates this store holds.",
+        "required": [
+          "version",
+          "source",
+          "categories",
+          "unmapped_templates"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MappedCategory"
+            },
+            "description": "Every priority category of EHDS Art. 14(1) and every national one the\ndeployment declares, one that holds nothing included."
+          },
+          "source": {
+            "$ref": "#/components/schemas/CategorySource",
+            "description": "Whose entries apply."
+          },
+          "unmapped_templates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stored templates no entry names, by their id or by their root\narchetype: no category covers their compositions."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version of the `audit-categories` register; `0` is the default."
+          }
+        }
+      },
+      "CategorySource": {
+        "type": "string",
+        "description": "Whose entries the category map in force holds: the deployment's own\n(`declared`), the ones FerroEHR ships (`shipped`), or none (`none`).",
+        "enum": [
+          "declared",
+          "shipped",
+          "none"
+        ]
+      },
       "Conversion": {
         "type": "object",
         "description": "The answer of a conversion: one ADL 2 source per archetype root, each with\nits log, and the slot fills that joined the roots.",
@@ -30148,6 +30854,48 @@
             "propertyNames": {
               "type": "string"
             }
+          }
+        }
+      },
+      "MappedCategory": {
+        "type": "object",
+        "description": "One category of data, with what holds its data.",
+        "required": [
+          "system",
+          "code",
+          "templates",
+          "archetypes",
+          "stored_templates"
+        ],
+        "properties": {
+          "archetypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The root archetypes the map puts in the category, in lower case, read\nfor a composition whose template the map does not name."
+          },
+          "code": {
+            "type": "string",
+            "description": "The code of the category."
+          },
+          "stored_templates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stored templates whose compositions are of the category."
+          },
+          "system": {
+            "type": "string",
+            "description": "The code system of the category."
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The templates the map puts in the category, in lower case."
           }
         }
       },
@@ -30287,6 +31035,23 @@
                 "type": "null"
               }
             ]
+          },
+          "required_role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`forbidden` for want of a role, with `Prefer: return=representation`:\nthe role the operation needs, as the site names it."
+          },
+          "roles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`forbidden` for want of a role, with `Prefer: return=representation`:\nthe caller's own roles in upper case, empty when they hold none. Compare\nthem with `required_role` without regard to case."
           },
           "status": {
             "type": "integer",

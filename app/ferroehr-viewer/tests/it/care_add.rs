@@ -267,6 +267,13 @@ async fn the_care_roles_are_hl7s_when_no_policy_can_be_read() {
             roles.text()
         );
         assert!(roles.text().contains(r#""failure":null"#));
+        assert!(
+            roles
+                .text()
+                .contains(r#""set":"http://terminology.hl7.org/ValueSet/v3-ParticipationType""#),
+            "{}",
+            roles.text()
+        );
     }
 }
 
@@ -286,7 +293,32 @@ async fn a_policy_read_that_fails_offers_no_roles_and_names_the_failure() {
         .await;
     roles.assert_ok();
     assert!(roles.text().contains(r#""roles":[]"#), "{}", roles.text());
+    assert!(roles.text().contains(r#""set":null"#), "{}", roles.text());
     assert!(roles.text().contains(r#""status":500"#), "{}", roles.text());
+}
+
+#[tokio::test]
+async fn a_value_set_the_cdr_cannot_find_is_named_with_the_failure() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path(POLICY))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&viewer.cdr)
+        .await;
+    let roles = viewer
+        .app
+        .get("/care-roles")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    roles.assert_ok();
+    let text = roles.text();
+    assert!(text.contains(r#""roles":[]"#), "{text}");
+    assert!(
+        text.contains(r#""set":"http://terminology.hl7.org/ValueSet/v3-ParticipationType""#),
+        "{text}"
+    );
+    assert!(text.contains(r#""status":404"#), "{text}");
 }
 
 #[tokio::test]
@@ -342,4 +374,24 @@ async fn a_search_the_cdr_refuses_names_its_status() {
         "{}",
         offers.text()
     );
+}
+
+/// A relationship that does not say when it ends is refused; an empty last day
+/// leaves it open (#8309).
+#[tokio::test]
+async fn a_relationship_that_leaves_the_last_day_out_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let posted: Vec<_> = form("2026-12-18", "")
+        .into_iter()
+        .filter(|(name, _)| *name != "until")
+        .collect();
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/care"))
+        .header("referer", format!("http://localhost/patients/{EHR}/care"))
+        .form(posted)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid(&["until"]);
 }

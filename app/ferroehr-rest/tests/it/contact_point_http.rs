@@ -585,7 +585,7 @@ fn patient_person(id: &str) -> Value {
 /// `PERSON` that carries its TRC patient, and makes no ITI-83 call (#5648).
 #[tokio::test]
 async fn under_pixm_a_contact_points_request_makes_no_pix_call() {
-    let pix = wiremock::MockServer::start().await;
+    let pix = stub_server::MockServer::start().await;
     wiremock::Mock::given(wiremock::matchers::any())
         .respond_with(wiremock::ResponseTemplate::new(503))
         .mount(&pix)

@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 
 use axum::response::Response;
 use ferroehr::ids::EhrId;
+use ferroehr::party_binding::card::Untold;
 use ferroehr::service::admin::patient_list::{PatientListRequest, PatientPage};
 use ferroehr::storage::patient_list::PatientFilter;
 use http::StatusCode;
@@ -65,6 +66,8 @@ struct Body {
     birth_date: Option<String>,
     /// A subject id, whole.
     subject_id: Option<String>,
+    /// The namespace that issued the subject id, whole.
+    subject_namespace: Option<String>,
     /// An EHR id.
     ehr_id: Option<String>,
     /// Only EHRs whose status is not queryable or not modifiable.
@@ -73,6 +76,9 @@ struct Body {
     committed_since: Option<String>,
     /// Only EHRs holding more than this many compositions.
     compositions_over: Option<u64>,
+    /// Only EHRs that are not archived, and in a search only patients whose
+    /// `PERSON` is not.
+    not_archived: Option<bool>,
     /// How many EHRs of the list come before the page.
     offset: Option<u32>,
     /// The most EHRs the page holds.
@@ -108,6 +114,9 @@ struct Entry {
     /// The subject's name.
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
+    /// Why the name is absent, when the `PERSON` holds one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name_unknown: Option<Untold>,
     /// The subject's date of birth.
     #[serde(skip_serializing_if = "Option::is_none")]
     birth_date: Option<String>,
@@ -119,6 +128,12 @@ struct Entry {
     /// The last commit to one of them.
     #[serde(skip_serializing_if = "Option::is_none")]
     last_committed: Option<String>,
+    /// Since when the EHR is archived, whole or in part.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    archived_at: Option<String>,
+    /// Since when the subject's `PERSON` is archived.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    person_archived_at: Option<String>,
 }
 
 guarded_handler! {
@@ -130,19 +145,25 @@ guarded_handler! {
         post, path = "/admin/patient-list", tag = "admin-patients",
         request_body(content = serde_json::Value,
                      description = "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \
-                                    \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \
-                                    \"compositions_over\": …, \"offset\": …, \"limit\": … }`, \
+                                    \"subject_namespace\": …, \"ehr_id\": …, \
+                                    \"needs_attention\": …, \"committed_since\": …, \
+                                    \"compositions_over\": …, \"not_archived\": …, \
+                                    \"offset\": …, \"limit\": … }`, \
                                     every member optional: \
                                     a part of the name in any case, the date of birth as \
-                                    `YYYY-MM-DD`, a whole subject id, an EHR id, \
+                                    `YYYY-MM-DD`, a whole subject id, the whole \
+                                    namespace that issued it, without which the id \
+                                    matches in every namespace, an EHR id, \
                                     `true` for only the EHRs whose `EHR_STATUS` is not \
                                     queryable or not modifiable, an RFC 3339 instant for \
                                     only the EHRs with a composition committed since, a \
                                     count for only the EHRs holding more compositions, \
+                                    `true` to leave out archived EHRs and, in a \
+                                    search, patients whose `PERSON` is archived, \
                                     how many EHRs of the list come before the page, 0 \
                                     when absent, and the most EHRs the page holds, 1 \
                                     to 100, 25 when absent. With \
-                                    none of the first four the page lists every \
+                                    none of the first five the page lists every \
                                     EHR that is not restricted.",
                      example = json!({ "name": "voorb", "birth_date": "1971-03-04", "limit": 25 })),
         responses(
@@ -153,11 +174,20 @@ guarded_handler! {
                                           last four characters with its namespace, and \
                                           the `name`, `birth_date` and `sex` of the \
                                           subject's `PERSON` at the \
-                                          `[authz.party_binding.patient]` paths, and \
+                                          `[authz.party_binding.patient]` paths, or the \
+                                          `name` alone from the identities of a `PERSON` \
+                                          of another template, and \
                                           the count of its `compositions` with the \
-                                          `last_committed` instant. An EHR \
-                                          whose subject has no such `PERSON` carries \
-                                          none of the three. `total` counts the EHRs \
+                                          `last_committed` instant. An archived EHR \
+                                          carries `archived_at`, and keeps it when a \
+                                          write brought part of it back: AQL answers \
+                                          none of what is archived. `person_archived_at` \
+                                          says the same of the subject's `PERSON`. An EHR \
+                                          whose subject has no `PERSON` carries \
+                                          none of the three; `name_unknown` says why a \
+                                          `PERSON` that holds a name shows none: \
+                                          `several` names and no single legal one, or a \
+                                          name in `parts`. `total` counts the EHRs \
                                           of the whole list.",
              body = serde_json::Value,
              example = json!({ "patients": [
@@ -170,8 +200,13 @@ guarded_handler! {
              ], "total": 1 })),
             (status = 400, description = "The body is not the object above, `birth_date` \
                                           is not a date, `ehr_id` is not a UUID, \
-                                          `limit` is outside 1 to 100, or the search \
-                                          matches more than 1,000 patients.",
+                                          `subject_namespace` comes without a \
+                                          `subject_id`, \
+                                          `limit` is outside 1 to 100, the search \
+                                          matches more than 1,000 patients, or the \
+                                          deployment maps no path for the `birth_date` \
+                                          searched, or for the `name` beside it \
+                                          (`search-unmapped`).",
              body = serde_json::Value),
             AdminRefusal,
             JsonBodyRequired
@@ -237,15 +272,22 @@ fn request(body: Body) -> Result<PatientListRequest, RestError> {
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty())
     };
+    let subject_id = given(body.subject_id);
+    let subject_namespace = given(body.subject_namespace);
+    if subject_namespace.is_some() && subject_id.is_none() {
+        return Err(bad("`subject_namespace` needs a `subject_id`"));
+    }
     Ok(PatientListRequest {
         name: given(body.name),
         birth_date,
-        subject_id: given(body.subject_id),
+        subject_id,
+        subject_namespace,
         ehr_id,
         filter: PatientFilter {
             needs_attention: body.needs_attention.unwrap_or(false),
             committed_since,
             compositions_over: body.compositions_over,
+            not_archived: body.not_archived.unwrap_or(false),
         },
         offset: body.offset.unwrap_or(0),
         limit,
@@ -266,10 +308,13 @@ fn answer(page: PatientPage) -> Answer {
                 subject_id: entry.ehr.subject_id.as_deref().map(masked),
                 subject_namespace: entry.ehr.subject_namespace,
                 name: entry.card.name,
+                name_unknown: entry.card.untold,
                 birth_date: entry.card.birth_date,
                 sex: entry.card.sex,
                 compositions: entry.ehr.compositions,
                 last_committed: entry.ehr.last_committed.map(|at| at.to_string()),
+                archived_at: entry.ehr.archived_at.map(|at| at.to_string()),
+                person_archived_at: entry.person_archived_at.map(|at| at.to_string()),
             })
             .collect(),
         total: page.total,
@@ -278,7 +323,7 @@ fn answer(page: PatientPage) -> Answer {
 
 /// `id` with every character but its last [`SHOWN`] replaced by `*`, and
 /// wholly masked when it has no more than that.
-fn masked(id: &str) -> String {
+pub(crate) fn masked(id: &str) -> String {
     let count = id.chars().count();
     if count <= SHOWN {
         return "*".repeat(SHOWN);
@@ -318,7 +363,7 @@ mod tests {
     #[test]
     fn the_filters_reach_the_request() {
         let request = request(body(
-            r#"{ "needs_attention": true, "committed_since": "2026-12-18T00:00:00Z", "compositions_over": 100 }"#,
+            r#"{ "needs_attention": true, "committed_since": "2026-12-18T00:00:00Z", "compositions_over": 100, "not_archived": true }"#,
         ))
         .expect("a request");
         assert!(request.filter.needs_attention);
@@ -327,6 +372,7 @@ mod tests {
             Some("2026-12-18T00:00:00Z".parse().expect("an instant"))
         );
         assert_eq!(request.filter.compositions_over, Some(100));
+        assert!(request.filter.not_archived);
         assert_eq!(
             super::request(body("{}")).expect("a request").filter,
             PatientFilter::default()
@@ -347,6 +393,7 @@ mod tests {
             r#"{ "birth_date": "04-03-1971" }"#,
             r#"{ "ehr_id": "not-an-id" }"#,
             r#"{ "committed_since": "yesterday" }"#,
+            r#"{ "subject_namespace": "urn:example:a" }"#,
         ] {
             let refusal = request(body(json)).expect_err("a refusal");
             let shown = format!("{refusal:?}");

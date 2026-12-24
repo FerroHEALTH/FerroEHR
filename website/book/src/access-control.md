@@ -486,6 +486,32 @@ openEHR specification governs this; it is our own design.
   `GET /ferroehr/rest/extensions/v1/admin/ehr-access` reads every version, so a
   lifted restriction stays in the history, and an EHR Extract carries the
   versions. A whole-EHR restriction covers data recorded after it too.
+- **Restricting a category of data.** "My laboratory reports" is a `data`
+  scope with that category in its `categories`, which the
+  [category map](installation/config-audit.md#the-audit-category-register)
+  turns into templates and root archetypes. A category the map puts none of
+  your templates in hides nothing, so check it before you write the directive:
+  - `GET /ferroehr/rest/extensions/v1/access/categories` answers the map in
+    force: each category with its templates and archetypes, whether the entries
+    are your own (`declared`) or FerroEHR's (`shipped`), the stored templates
+    each category covers, and the stored templates no entry names
+    (`unmapped_templates`). It names no record, so every authenticated caller
+    reads it.
+  - `POST /ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/coverage` with
+    `{ "scopes": [...] }` counts how many compositions of the record each
+    `ACCESS_DATA_SCOPE` covers now, and how many they cover together. It stores
+    nothing, and it counts as the access decision does.
+  - `PUT /ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access` answers a
+    `covers-nothing` header that lists each directive naming a category that
+    covers no composition now, as `directives[0]`. The write stands: the
+    directive also covers what is recorded later.
+
+  Only a reader of the record's settings gets a count: the administrator, the
+  record's person and a gate-keeper. Every other caller gets the **404** of a
+  record that does not exist. The count leaves out what its reader is not told
+  of elsewhere: for the person, a result a professional has not released yet
+  ([Delayed access](#delayed-access-by-the-person-ehds-art-33)), and for a
+  gate-keeper, a composition a rule outside the settings refuses them.
 - **What the server reads of it.** The access evaluator reads every
   attribute of the directive for each caller ([Access directives](#access-directives)):
   its `data` scope, `applies_to`, `operations`, `purposes`, `time_validity`
@@ -620,8 +646,8 @@ the marker is the RM's own.
   and refuses one the request states that differs, in the
   `openehr-audit-details` header or in a CONTRIBUTION body. Every read of the version carries it, an AQL query reads it with
   `v/commit_audit/committer`, the contribution list extension flags the change
-  set with `inserted_by_person`, and the viewer names the committer "The person
-  or their representative". The marker is part of the stored version, so a
+  set with `inserted_by_person`, and the viewer names the committer "The patient"
+  or "A representative of the patient". The marker is part of the stored version, so a
   dump and its restore keep it.
 - **The composer.** A COMPOSITION the person or the representative commits
   names the person (`PARTY_SELF`) or their representative (`PARTY_RELATED`)

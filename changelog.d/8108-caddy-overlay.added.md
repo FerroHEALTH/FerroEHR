@@ -1,0 +1,1 @@
+- A Caddy overlay of the quickstart, `docker-compose.caddy.yml` with its `Caddyfile`, serves the viewer and the API over HTTPS on one host name. Caddy is then the only service with a published port. Both files are attached to a release.

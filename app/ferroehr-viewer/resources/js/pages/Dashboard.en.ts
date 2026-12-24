@@ -4,7 +4,7 @@
 /** The words of `pages/Dashboard.tsx` in English. */
 export const dashboard = {
     title: 'Overview',
-    line: 'What the CDR holds right now.',
+    line: 'EHRs and compositions count the records you may read that are queryable.',
     ehrs: 'EHRs',
     ehrsLine: '+{count} this week, each one a patient record',
     compositions: 'Compositions',
@@ -16,7 +16,7 @@ export const dashboard = {
     namespacesLine: { one: '{count} namespace', other: '{count} namespaces' },
     unread: 'Not read',
     committed: 'Compositions committed per day',
-    committedLine: 'All EHRs, by commit time',
+    committedLine: 'In the records you may read, by commit time',
     committedSeries: 'Committed',
     committedSummary: '{total} composition versions committed in the last {days} days.',
     committedUnread: 'The commit history could not be read.',

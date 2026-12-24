@@ -27,6 +27,7 @@ pub mod grants;
 pub mod key_space;
 pub mod live;
 pub mod lookup;
+pub(crate) mod name;
 pub mod policy;
 pub mod policy_mark;
 pub mod protect;
@@ -416,6 +417,8 @@ pub struct BindingMapping {
     policy: bool,
     /// The patient's `PERSON` template with the path of its identifiers.
     patient: Option<PatientSelector>,
+    /// The purposes that mark the legal one of a person's several names.
+    legal: name::LegalPurposes,
 }
 
 /// The patient's `PERSON` template, the path of the `ELEMENT` holding its
@@ -549,6 +552,14 @@ impl BindingMapping {
         Ok(self)
     }
 
+    /// Returns this mapping taking an identity of one of `purposes` for a
+    /// person's legal name, each a purpose's text or its `terminology::code`.
+    #[must_use]
+    pub fn with_legal_purposes(mut self, purposes: &[String]) -> Self {
+        self.legal = name::LegalPurposes::new(purposes);
+        self
+    }
+
     /// What a search of the patients by name and date of birth matches
     /// against, when a patient template is mapped.
     #[must_use]
@@ -558,16 +569,21 @@ impl BindingMapping {
             .map(|patient| patient.card.search(&patient.template))
     }
 
-    /// The card of `body`, the stored text of a `PERSON`, when the `PERSON`
-    /// is of the mapped patient template; `None` otherwise.
+    /// The card of `body`, the stored text of a `PERSON`.
+    ///
+    /// A `PERSON` of the mapped patient template is read at the mapped paths.
+    /// Any other gives the name its identities hold, when it can be told, and
+    /// neither a date of birth nor a sex, which the reference model gives no
+    /// place.
     ///
     /// # Errors
     /// The parse error when `body` is not JSON.
-    pub fn patient_card(&self, body: &str) -> Result<Option<card::PatientCard>, serde_json::Error> {
-        match &self.patient {
-            Some(patient) => patient.card.read_stored(&patient.template, body),
-            None => Ok(None),
-        }
+    pub fn patient_card(&self, body: &str) -> Result<card::PatientCard, serde_json::Error> {
+        let mapped = self
+            .patient
+            .as_ref()
+            .map(|patient| (patient.template.as_str(), patient.card.as_ref()));
+        card::read_stored(mapped, &self.legal, body)
     }
 
     /// The patient template's canonical id and the path of the `ELEMENT`s

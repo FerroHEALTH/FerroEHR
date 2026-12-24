@@ -28,6 +28,7 @@ pub mod ehr_access;
 pub mod ehr_resource;
 pub mod ehr_status;
 pub mod openapi_routes;
+pub(crate) mod subject;
 pub mod versioned_composition;
 pub mod versioned_ehr_status;
 
@@ -45,12 +46,14 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_its::xml::runtime::ToXml;
 use openehr_rm::prelude::{EhrAccess, EhrStatus, VersionedEhrAccess, VersionedEhrStatus};
 
+use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::ehr::object::EhrObject;
-use ferroehr::service::response::{RawServiceResponse, ReadBody};
+use ferroehr::service::response::{RawServiceResponse, ReadBody, ResourceMeta};
 
 use crate::overview::error::RestError;
 use crate::overview::negotiate::{CANONICAL, WireFormat, resolve_accept};
 use crate::overview::params::query_param;
+use crate::overview::version_id::parse_version_uid;
 use crate::state::AppState;
 
 /// The canonical-XML root tag for a served VERSION envelope: the document
@@ -140,13 +143,14 @@ pub(super) fn refuse_unmapped_xml<T: EhrObjectType>(headers: &HeaderMap) -> Resu
 ///
 /// # Errors
 /// Propagates the service's failure when a referenced blob cannot be fetched or
-/// fails its integrity check — never a silent fall back to the stored form.
+/// fails its integrity check — never a silent fall back to the stored form —
+/// and the `400` of [`expand_requested`].
 pub(super) async fn expand_multimedia_if_requested(
     state: &AppState,
     query: Option<&str>,
     body: Value,
 ) -> Result<Value, RestError> {
-    if query_param(query, "expand_multimedia").as_deref() == Some("true") {
+    if expand_requested(query)? {
         return Ok(state.backend().expand_multimedia(body).await?);
     }
     Ok(body)
@@ -180,7 +184,7 @@ pub(super) async fn expand_read_if_requested(
     query: Option<&str>,
     resp: RawServiceResponse,
 ) -> Result<RawServiceResponse, RestError> {
-    if query_param(query, "expand_multimedia").as_deref() != Some("true") {
+    if !expand_requested(query)? {
         return Ok(resp);
     }
     let RawServiceResponse { body, meta, .. } = resp;
@@ -198,8 +202,11 @@ pub(super) async fn expand_read_if_requested(
 }
 
 /// Whether the read asked for its externalized media re-inlined.
-pub(super) fn expand_requested(query: Option<&str>) -> bool {
-    query_param(query, "expand_multimedia").as_deref() == Some("true")
+///
+/// # Errors
+/// A `400` when `expand_multimedia` is given more than once.
+pub(super) fn expand_requested(query: Option<&str>) -> Result<bool, ApiError> {
+    Ok(query_param(query, "expand_multimedia")?.as_deref() == Some("true"))
 }
 
 /// Builds the answer of a read on the bounded CPU pool when the read was
@@ -317,6 +324,25 @@ pub(super) fn ensure_served_read_version(
         ),
         _ => Ok(()),
     }
+}
+
+/// The object a write answers `return=representation` with: the version it
+/// committed, the one its `ETag` names, whatever was written since.
+///
+/// # Errors
+/// The read failures of the service.
+async fn written_object(
+    state: &AppState,
+    ehr_id: EhrId,
+    object: EhrObject,
+    meta: &ResourceMeta,
+) -> Result<Value, RestError> {
+    let (vo_id, version) = version_components(&parse_version_uid(&meta.uid)?)?;
+    let read = state
+        .backend()
+        .ehr_object_at_version(ehr_id, object, VoId(vo_id), &version)
+        .await?;
+    Ok(read.body)
 }
 
 pub(super) fn version_components(ovid: &ObjectVersionId) -> Result<(Uuid, String), ApiError> {

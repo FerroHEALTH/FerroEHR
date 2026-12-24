@@ -22,14 +22,14 @@ use sea_query::{Expr, ExprTrait as _, Order, Query, WindowStatement};
 
 use crate::aql::error::{AnalysisError, AqlError, SqlError};
 use crate::aql::ir::{
-    Coercion, EhrField, LeafPath, OrderKey, PathTarget, QueryIr, Source, StructureStep,
-    VersionField,
+    Coercion, EhrField, LeafPath, OrderKey, PathTarget, QueryIr, SUBJECT_IS_SELF, Source,
+    StructureStep, VersionField,
 };
 use crate::db::iden::{Ehr, Node, VersionRow};
 use crate::storage::promoted::{PROMOTED_LEAVES, PromotedKind};
 
 use super::coerce::{coerce_value, raw_order_modes, target_types};
-use super::compact::compact_read;
+use super::compact::{compact_read, subject_is_self};
 use super::expr::{
     call, cast, col, derived_col, extract_base, fragment_source, iden, order_coercion, to_jsonb,
     version_field_expr,
@@ -173,7 +173,7 @@ impl Builder<'_> {
     /// a history row and the walk binds its node row: the writer fills the
     /// column with `ext.openehr_timestamp` of that same text, so the column
     /// is the coerced value itself and no JSON is read for it (#7553).
-    fn event_time_of(&self, leaf: &LeafPath, mode: ValueMode) -> Option<Node> {
+    pub(super) fn event_time_of(&self, leaf: &LeafPath, mode: ValueMode) -> Option<Node> {
         let ValueMode::Value(Coercion::Temporal) = mode else {
             return None;
         };
@@ -198,7 +198,7 @@ impl Builder<'_> {
     ///
     /// # Errors
     /// [`AqlError`] from a step predicate's lowering.
-    fn anchored_walk(
+    pub(super) fn anchored_walk(
         &mut self,
         start: &str,
         steps: &[StructureStep],
@@ -807,6 +807,9 @@ fn fragment_read(
         return to_jsonb(col(alias, Node::Num));
     }
     let names: Vec<&str> = leaf.fragment.iter().map(|s| s.name.as_str()).collect();
+    if names == [SUBJECT_IS_SELF] {
+        return subject_is_self(alias);
+    }
     let first = names.first().copied().unwrap_or_default();
     let plain = leaf.fragment.iter().all(|step| step.predicate.is_none());
     if let (Some(path), true, Some(read)) = (jp, plain, compact_read(alias, &names, root)) {

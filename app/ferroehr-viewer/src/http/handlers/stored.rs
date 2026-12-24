@@ -22,8 +22,9 @@ use openehr_its::rest::stored_query::{QualifiedQueryName, QueryVersion, VersionP
 
 use crate::cdr::Cdr;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::views::aql::check;
 use crate::views::part::Part;
-use crate::views::result::Ran;
+use crate::views::result::{Paging, Ran};
 use crate::views::stored::{Detail, listed};
 use crate::views::user::Signed;
 
@@ -36,9 +37,6 @@ pub fn routes(route: &mut Router) {
     route.get("/queries/stored/{name}/versions", versions);
     route.delete("/queries/stored/{name}/versions/{version}", delete);
 }
-
-/// The rows a page of a run holds.
-const PAGE_ROWS: u16 = 25;
 
 /// Which version a run asks for, as the form posts it.
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize, Enum)]
@@ -81,10 +79,33 @@ impl std::fmt::Debug for RunInput {
 
 /// The stored query `name` names, or the not-found page for a name outside
 /// the grammar.
-fn named(name: &str) -> laravel::Result<QualifiedQueryName> {
+pub(crate) fn named(name: &str) -> laravel::Result<QualifiedQueryName> {
     match name.parse() {
         Ok(name) => Ok(name),
         Err(_) => laravel::abort!(404),
+    }
+}
+
+/// The version pattern a run in `mode` with the posted `version` sends; none
+/// for the latest.
+///
+/// # Errors
+/// Fails validation with `version` for one outside the grammar `mode` takes.
+pub(crate) fn pattern(
+    mode: Mode,
+    version: Option<&str>,
+) -> laravel::Result<Option<VersionPattern>> {
+    // NOTE: ITS-REST 1.1.0, Query API, version: text that is no version pattern is refused below, in the words of its mode.
+    let posted = version.and_then(|version| version.trim().parse::<VersionPattern>().ok());
+    match (mode, posted) {
+        (Mode::Latest, _) => Ok(None),
+        (
+            Mode::Prefix,
+            Some(posted @ (VersionPattern::Major(_) | VersionPattern::MajorMinor(..))),
+        )
+        | (Mode::Exact, Some(posted @ VersionPattern::Exact(_))) => Ok(Some(posted)),
+        (Mode::Prefix, _) => invalid!(version => "prefix"),
+        (Mode::Exact, _) => invalid!(version => "exact"),
     }
 }
 
@@ -199,7 +220,7 @@ pub async fn run_form(
 /// # Errors
 /// Fails with a `404` for a name outside the grammar or a query the CDR
 /// does not hold, and validation with `version` for a version or prefix
-/// outside the grammar its mode takes.
+/// outside the grammar its mode takes or that no version matches.
 pub async fn run(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
@@ -207,34 +228,27 @@ pub async fn run(
     Valid(input): Valid<RunInput>,
 ) -> laravel::Result<Page> {
     let name = named(&name)?;
-    let version = match input.mode {
-        Mode::Latest => None,
-        Mode::Prefix => match input.version.as_deref().map(str::trim).map(str::parse) {
-            Some(Ok(VersionPattern::Major(major))) => Some(VersionPattern::Major(major)),
-            Some(Ok(VersionPattern::MajorMinor(major, minor))) => {
-                Some(VersionPattern::MajorMinor(major, minor))
-            }
-            _ => invalid!(version => "prefix"),
-        },
-        Mode::Exact => {
-            let Some(Ok(version)) = input
-                .version
-                .as_deref()
-                .map(str::trim)
-                .map(str::parse::<QueryVersion>)
-            else {
-                invalid!(version => "exact");
-            };
-            Some(VersionPattern::Exact(version))
-        }
+    let version = pattern(input.mode, input.version.as_deref())?;
+    let query = query(&cdr, &credential, &name).await?;
+    let checked = if let Part::Read { value } = &query {
+        let Some(revision) = value.reached(version) else {
+            invalid!(version => "none");
+        };
+        Some(check(&revision.aql))
+    } else {
+        None
+    };
+    // NOTE: ITS-REST 1.1.0 query/Request.md: `fetch` "cannot be combined with AQL-top"; the text is
+    // silent on `LIMIT`, whose rows the CDR pages.
+    let paging = if checked.as_ref().is_some_and(|checked| checked.topped) {
+        Paging::whole()
+    } else {
+        Paging::page(input.page)
     };
     let parameters = crate::cdr::query::parameters(&input.parameters);
-    let size = i64::from(PAGE_ROWS);
-    let offset = i64::from(input.page).saturating_mul(size);
-    let (query, ran) = futures::join!(
-        query(&cdr, &credential, &name),
-        cdr.run_stored(&credential, &name, version, parameters, offset, size + 1),
-    );
+    let ran = cdr
+        .run_stored(&credential, &name, version, parameters, paging.window)
+        .await;
     let request = match version {
         Some(version) => format!(
             "POST /query/{}/{}",
@@ -244,11 +258,11 @@ pub async fn run(
         None => format!("POST /query/{}", path_segment(&name)),
     };
     let run = Part::of("stored query run", ran, |set| {
-        Ran::of(set, input.page, PAGE_ROWS, request)
+        Ran::of(set, paging, request, checked.as_ref())
     });
     Ok(inertia::render(
         "Queries/StoredQuery/Run",
-        props! { query => query?, run => Some(run), picked => Option::<String>::None },
+        props! { query => query, run => Some(run), picked => Option::<String>::None },
     ))
 }
 

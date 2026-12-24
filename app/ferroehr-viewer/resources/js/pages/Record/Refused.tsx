@@ -26,6 +26,7 @@ import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { Purpose } from '@/types/view';
 
@@ -41,6 +42,7 @@ type Props = { ehrId: string; refusal: string | null; offer: Offer };
 /** The form that states a purpose and a reason, which hold for this record alone. */
 function StateReason({ ehrId, purposes, tried }: Readonly<{ ehrId: string; purposes: Purpose[]; tried: boolean }>) {
     const t = useViewerMessages().refused;
+    const { accessLog } = useReach();
     const { number } = useFormat();
     // No purpose is chosen beforehand: an emergency is one of them, and is declared on purpose or not at all.
     const form = useForm({ purpose: '', reason: '' });
@@ -114,12 +116,14 @@ function StateReason({ ehrId, purposes, tried }: Readonly<{ ehrId: string; purpo
                             <Button type="submit" disabled={form.processing}>
                                 {t.open}
                             </Button>
-                            <Link
-                                href={recordHref(ehrId, 'access-log')}
-                                className={buttonVariants({ variant: 'outline' })}
-                            >
-                                {t.accessLog}
-                            </Link>
+                            {accessLog ? (
+                                <Link
+                                    href={recordHref(ehrId, 'access-log')}
+                                    className={buttonVariants({ variant: 'outline' })}
+                                >
+                                    {t.accessLog}
+                                </Link>
+                            ) : null}
                             <Link href="/patients" className={buttonVariants({ variant: 'ghost' })}>
                                 {t.cancel}
                             </Link>

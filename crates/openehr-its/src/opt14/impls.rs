@@ -121,7 +121,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Annotation {
         let mut __items = indexmap::IndexMap::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "items" => {
                         let __k = __c
                             .attr("id")
@@ -135,7 +135,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Annotation {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ANNOTATION".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -234,7 +234,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Archetype {
         let mut __ontology = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "original_language" => {
                         __original_language =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -282,7 +282,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Archetype {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ARCHETYPE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -513,7 +513,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeInternalRef 
         let mut __target_path = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -530,7 +530,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeInternalRef 
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ARCHETYPE_INTERNAL_REF".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -606,7 +606,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeOntology {
         let mut __constraint_bindings = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "term_definitions" => {
                         __term_definitions
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -625,7 +625,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeOntology {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ARCHETYPE_ONTOLOGY".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -692,7 +692,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeSlot {
         let mut __excludes = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -712,7 +712,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeSlot {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ARCHETYPE_SLOT".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -777,7 +777,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeTerm {
         let mut __items = indexmap::IndexMap::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "items" => {
                         let __k = __c
                             .attr("id")
@@ -791,7 +791,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ArchetypeTerm {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ARCHETYPE_TERM".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -859,7 +859,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Assertion {
         let mut __variables = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "tag" => {
                         __tag = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -876,7 +876,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Assertion {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ASSERTION".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -933,7 +933,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::AssertionVariable {
         let mut __definition = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "name" => {
                         __name = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -943,7 +943,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::AssertionVariable {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ASSERTION_VARIABLE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -1038,7 +1038,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Cardinality {
         let mut __interval = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "is_ordered" => {
                         __is_ordered = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -1051,7 +1051,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Cardinality {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "CARDINALITY".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -1105,14 +1105,14 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ConstraintBindingItem
         let mut __value = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "value" => {
                         __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "CONSTRAINT_BINDING_ITEM".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -1175,7 +1175,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ConstraintRef {
         let mut __reference = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -1192,7 +1192,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ConstraintRef {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "CONSTRAINT_REF".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -1278,7 +1278,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CArchetypeRoot {
         let mut __term_bindings = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -1309,7 +1309,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CArchetypeRoot {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_ARCHETYPE_ROOT".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -1425,7 +1425,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CBoolean {
         let mut __assumed_value = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "true_valid" => {
                         __true_valid = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -1439,7 +1439,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CBoolean {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_BOOLEAN".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -1509,7 +1509,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CCodePhrase {
         let mut __code_list = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -1534,7 +1534,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CCodePhrase {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_CODE_PHRASE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -1617,7 +1617,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CCodeReference {
         let mut __reference_set_uri = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -1646,7 +1646,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CCodeReference {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_CODE_REFERENCE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -1720,7 +1720,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CComplexObject {
         let mut __attributes = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -1737,7 +1737,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CComplexObject {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_COMPLEX_OBJECT".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -1812,7 +1812,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDate {
         let mut __assumed_value = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "pattern" => {
                         __pattern = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -1830,7 +1830,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDate {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_DATE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -1898,7 +1898,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDateTime {
         let mut __assumed_value = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "pattern" => {
                         __pattern = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -1916,7 +1916,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDateTime {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_DATE_TIME".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -1975,7 +1975,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDefinedObject {
         let mut __node_id = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -1989,7 +1989,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDefinedObject {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_DEFINED_OBJECT".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -2121,7 +2121,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDuration {
         let mut __assumed_value = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "pattern" => {
                         __pattern = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -2135,7 +2135,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDuration {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_DURATION".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -2201,7 +2201,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvOrdinal {
         let mut __list = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -2222,7 +2222,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvOrdinal {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_DV_ORDINAL".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -2301,7 +2301,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvQuantity {
         let mut __list = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -2325,7 +2325,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvQuantity {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_DV_QUANTITY".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -2401,7 +2401,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvScale {
         let mut __list = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -2422,7 +2422,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvScale {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_DV_SCALE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -2495,7 +2495,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvState {
         let mut __value = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -2516,7 +2516,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CDvState {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_DV_STATE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -2588,7 +2588,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CInteger {
         let mut __assumed_value = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "list" => {
                         __list.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -2602,7 +2602,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CInteger {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_INTEGER".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -2666,7 +2666,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CMultipleAttribute {
         let mut __cardinality = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_attribute_name" => {
                         __rm_attribute_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -2689,7 +2689,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CMultipleAttribute {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_MULTIPLE_ATTRIBUTE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -2937,7 +2937,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CPrimitiveObject {
         let mut __item = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -2954,7 +2954,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CPrimitiveObject {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_PRIMITIVE_OBJECT".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -3031,7 +3031,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CQuantityItem {
         let mut __units_display_name = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "magnitude" => {
                         __magnitude = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -3052,7 +3052,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CQuantityItem {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_QUANTITY_ITEM".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -3117,7 +3117,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CReal {
         let mut __assumed_value = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "list" => {
                         __list.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -3131,7 +3131,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CReal {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_REAL".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -3192,7 +3192,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CSingleAttribute {
         let mut __children = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_attribute_name" => {
                         __rm_attribute_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -3212,7 +3212,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CSingleAttribute {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_SINGLE_ATTRIBUTE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -3287,7 +3287,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CString {
         let mut __assumed_value = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "pattern" => {
                         __pattern = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -3304,7 +3304,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CString {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_STRING".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -3372,7 +3372,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CTime {
         let mut __assumed_value = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "pattern" => {
                         __pattern = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -3390,7 +3390,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::CTime {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "C_TIME".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -3447,14 +3447,14 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Codedefinitionset {
         let mut __items = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "items" => {
                         __items.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "CodeDefinitionSet".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -3516,14 +3516,14 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Constraintbindingset 
         let mut __items = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "items" => {
                         __items.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ConstraintBindingSet".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -3589,7 +3589,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ExprBinaryOperator {
         let mut __right_operand = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "type" => {
                         __type = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -3611,7 +3611,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ExprBinaryOperator {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "EXPR_BINARY_OPERATOR".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -3721,7 +3721,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ExprLeaf {
         let mut __reference_type = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "type" => {
                         __type = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -3735,7 +3735,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ExprLeaf {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "EXPR_LEAF".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -3846,7 +3846,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ExprUnaryOperator {
         let mut __operand = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "type" => {
                         __type = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -3863,7 +3863,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ExprUnaryOperator {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "EXPR_UNARY_OPERATOR".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -3938,7 +3938,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::FlatArchetypeOntology
         let mut __constraint_bindings = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "term_definitions" => {
                         __term_definitions
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -3957,7 +3957,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::FlatArchetypeOntology
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "FLAT_ARCHETYPE_ONTOLOGY".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -4035,7 +4035,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofdate {
         let mut __upper = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "lower_included" => {
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -4061,7 +4061,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofdate {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "IntervalOfDate".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -4137,7 +4137,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofdatetime {
         let mut __upper = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "lower_included" => {
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -4163,7 +4163,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofdatetime {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "IntervalOfDateTime".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -4239,7 +4239,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofduration {
         let mut __upper = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "lower_included" => {
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -4265,7 +4265,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofduration {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "IntervalOfDuration".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -4341,7 +4341,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofinteger {
         let mut __upper = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "lower_included" => {
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -4367,7 +4367,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofinteger {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "IntervalOfInteger".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -4443,7 +4443,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofreal {
         let mut __upper = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "lower_included" => {
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -4469,7 +4469,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervalofreal {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "IntervalOfReal".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -4545,7 +4545,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervaloftime {
         let mut __upper = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "lower_included" => {
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -4571,7 +4571,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Intervaloftime {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "IntervalOfTime".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -4647,7 +4647,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Multiplicityinterval 
         let mut __upper = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "lower_included" => {
                         __lower_included =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -4673,7 +4673,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Multiplicityinterval 
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "MultiplicityInterval".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -4733,7 +4733,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::NonTerminalState {
         let mut __transitions = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "name" => {
                         __name = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -4743,7 +4743,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::NonTerminalState {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "NON_TERMINAL_STATE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -4840,7 +4840,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::OperationalTemplate {
         let mut __view = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "language" => {
                         __language = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -4886,7 +4886,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::OperationalTemplate {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "OPERATIONAL_TEMPLATE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -4967,7 +4967,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Ordinal {
         let mut __symbol = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "normal_range" => {
                         __normal_range =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -4989,7 +4989,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Ordinal {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ORDINAL".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -5099,7 +5099,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::OrdinalSymbolCodedTex
         let mut __defining_code = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "value" => {
                         __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -5125,7 +5125,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::OrdinalSymbolCodedTex
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ORDINAL_SYMBOL_CODED_TEXT".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -5211,7 +5211,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescription {
         let mut __parent_resource = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "original_author" => {
                         let __k = __c
                             .attr("id")
@@ -5254,7 +5254,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescription {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "RESOURCE_DESCRIPTION".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -5347,7 +5347,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescriptionIt
         let mut __other_details = indexmap::IndexMap::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "language" => {
                         __language = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -5389,7 +5389,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::ResourceDescriptionIt
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "RESOURCE_DESCRIPTION_ITEM".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -5470,7 +5470,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Scale {
         let mut __symbol = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "normal_range" => {
                         __normal_range =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -5492,7 +5492,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Scale {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "SCALE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -5591,14 +5591,14 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::StateMachine {
         let mut __states = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "states" => {
                         __states.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "STATE_MACHINE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -5647,14 +5647,14 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TerminalState {
         let mut __name = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "name" => {
                         __name = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "TERMINAL_STATE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -5706,14 +5706,14 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TermBindingItem {
         let mut __value = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "value" => {
                         __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "TERM_BINDING_ITEM".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -5780,7 +5780,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Transition {
         let mut __next_state = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "event" => {
                         __event = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -5796,7 +5796,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Transition {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "TRANSITION".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -5865,7 +5865,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TranslationDetails {
         let mut __other_details = indexmap::IndexMap::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "language" => {
                         __language = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -5896,7 +5896,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TranslationDetails {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "TRANSLATION_DETAILS".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -5963,7 +5963,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TAttribute {
         let mut __differential_path = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_attribute_name" => {
                         __rm_attribute_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -5978,7 +5978,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TAttribute {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "T_ATTRIBUTE".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -6046,7 +6046,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TComplexObject {
         let mut __default_value = None;
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "rm_type_name" => {
                         __rm_type_name =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
@@ -6067,7 +6067,7 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TComplexObject {
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "T_COMPLEX_OBJECT".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -6131,14 +6131,14 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::TConstraint {
         let mut __attributes = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "attributes" => {
                         __attributes.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "T_CONSTRAINT".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },
@@ -6196,14 +6196,14 @@ impl crate::xml::runtime::FromXml for crate::opt14::types::Termbindingset {
         let mut __items = Vec::new();
         loop {
             match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {
+                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
                     "items" => {
                         __items.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "TermBindingSet".to_owned(),
-                            child: __c.name.clone(),
+                            child: __c.name.clone().into_owned(),
                         });
                     }
                 },

@@ -15,6 +15,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
+use openehr_query::lexer::CompOp;
 use sea_query::Value;
 use sea_query_sqlx::SqlxValues;
 
@@ -25,6 +26,7 @@ use crate::aql::error::AqlError;
 use crate::aql::ir::{ParamValue, Params};
 use crate::aql::sql::expr::aql_like_to_sql;
 use crate::ids::EhrId;
+use crate::stored_time::comparison;
 
 /// The most shapes whose statements are kept; a run of another shape builds
 /// its statement.
@@ -126,6 +128,9 @@ fn shape_key(aql: &str, scope: &LogScope<'_>, values: &[ParamValue]) -> ShapeKey
 
 /// The kind of `value` a shape depends on: its type, and for a string
 /// whether it reads as an instant or as a canonical EHR id.
+///
+/// NOTE: our own design (#8305), an instant finer than a stored one compares by an operator of its
+/// own ([`comparison`]), so it is a kind apart.
 fn kind_of(value: &ParamValue) -> char {
     match value {
         ParamValue::Int(_) => 'i',
@@ -133,7 +138,13 @@ fn kind_of(value: &ParamValue) -> char {
         ParamValue::Bool(_) => 'b',
         ParamValue::Null => 'n',
         ParamValue::Str(text) if column_uuid(text).is_some() => 'u',
-        ParamValue::Str(text) if text.parse::<jiff::Timestamp>().is_ok() => 't',
+        ParamValue::Str(text) if text.parse::<jiff::Timestamp>().is_ok() => {
+            if comparison(CompOp::Eq, text).is_some() {
+                'f'
+            } else {
+                't'
+            }
+        }
         ParamValue::Str(_) => 's',
     }
 }
@@ -245,9 +256,10 @@ fn sentinel(round: u64, at: usize, value: &ParamValue) -> ParamValue {
                 .hyphenated()
                 .to_string(),
         ),
-        't' => ParamValue::Str(format!(
-            "2001-01-01T00:00:00.{:09}Z",
-            round * 1000 + place + 1
+        kind @ ('t' | 'f') => ParamValue::Str(format!(
+            "2001-01-01T00:00:00.{:06}{}Z",
+            round * 1000 + place + 1,
+            if kind == 'f' { "1" } else { "" }
         )),
         _ => ParamValue::Str(format!("\u{1}sentinel*{round}*{place}")),
     }
@@ -315,6 +327,11 @@ mod tests {
                 [text("2026-11-01T00:00:00Z"), text("2026-11-02T08:30:00.5Z")],
             ),
             (
+                "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value = $at",
+                "at",
+                [text("2026-11-01T00:00:00Z"), text("2026-11-02T08:30:00.5Z")],
+            ),
+            (
                 "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/accessor/party/external_ref/id/value \
                  LIKE $who AND l/action/defining_code/code_string = 'read'",
                 "who",
@@ -366,6 +383,44 @@ mod tests {
                     .any(|((_, text), template)| text == aql && template.is_some()),
                 "{aql} keeps its statement"
             );
+        }
+    }
+
+    /// A time finer than a stored one and one that is not compare by another
+    /// operator, so neither runs the statement kept for the other (#8305).
+    #[test]
+    fn a_finer_time_runs_no_statement_of_a_whole_one() {
+        let ehrs = [EhrId(uuid::Uuid::from_u128(7))];
+        let scope = LogScope {
+            reader: LogReader::Reviewer,
+            restrictions: &Restrictions::default(),
+            ehrs: &ehrs,
+            limit: None,
+            offset: None,
+        };
+        for aql in [
+            "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value = $time",
+            "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value != $time",
+            "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value < $time",
+            "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value <= $time",
+            "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value > $time",
+            "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value >= $time",
+        ] {
+            let plan = plan(&parse_str(aql).expect("parses"))
+                .expect("plans")
+                .expect("a log query");
+            for time in [
+                "2026-11-01T00:00:00.1234567Z",
+                "2026-11-01T00:00:00.123456Z",
+                "2026-11-02T00:00:00.7654321Z",
+                "2026-11-02T00:00:00Z",
+            ] {
+                let params = Params::default().with("time", ParamValue::Str(time.to_owned()));
+                let built = statement(&plan, &params, &scope).expect("builds");
+                let shaped = shaped_statement(aql, &plan, &params, &scope).expect("builds");
+                assert_eq!(shaped.0, built.0, "{aql} at {time}");
+                assert_eq!(shaped.1.0, built.1.0, "{aql} at {time}");
+            }
         }
     }
 }

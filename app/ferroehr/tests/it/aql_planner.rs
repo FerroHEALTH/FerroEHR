@@ -407,9 +407,9 @@ fn version_time_committed_standard_predicate_keeps_its_operator() {
 
 /// Each comparison operator QUERY master03 §Standard predicate admits
 /// (`>, >=, =, <, <=, !=`, the `COMPARISON_OPERATOR` of `AqlLexer.g4`) is
-/// applied to the commit time itself: the statement compares the commit
-/// audit's `time_committed` with that operator and carries no "version in
-/// force at the instant" sub-select.
+/// applied to the commit time itself: the statement compares the version's own
+/// copy of its audit's `time_committed` with that operator, joins no audit and
+/// carries no "version in force at the instant" sub-select.
 #[test]
 fn version_time_committed_predicate_applies_each_comparison_operator() {
     for (op, sql_op) in [
@@ -425,11 +425,15 @@ fn version_time_committed_predicate_applies_each_comparison_operator() {
              VERSION v[commit_audit/time_committed/value {op} '2021-01-01T00:00:00Z'] \
              CONTAINS COMPOSITION c"
         ));
-        let compare = format!(r#"."time_committed"{sql_op}"#);
+        let compare = format!(r#"."committed_at"{sql_op}"#);
         assert!(sql.contains(&compare), "{op}: no `{compare}` in {sql}");
         assert!(
             !sql.contains(r#"_at"."committed_at""#),
             "{op}: an at-instant sub-select in {sql}"
+        );
+        assert!(
+            !sql.contains(r#""commit_audit""#),
+            "{op}: a join of the audit in {sql}"
         );
     }
 }
@@ -471,6 +475,28 @@ fn version_time_committed_predicate_refuses_an_unknown_suffix() {
     );
 }
 
+/// A `VERSION` with no class below it reads the version rows themselves, under
+/// the head row every other version is read under, and no node row.
+///
+/// QUERY master03 §Containment leaves the containment optional.
+#[test]
+fn a_version_without_a_class_reads_the_version_rows() {
+    let sql = build_sql("SELECT v/uid/value FROM EHR e CONTAINS VERSION v");
+    assert!(sql.contains(r#""version" AS "v1""#), "{sql}");
+    assert!(
+        sql.contains(r#""v1_head"."trunk_head_sys_version""#),
+        "{sql}"
+    );
+    assert!(sql.contains(r#""v1"."ehr_id" = "e0"."id""#), "{sql}");
+    assert!(!sql.contains(r#""node""#), "{sql}");
+    let every = build_sql("SELECT v/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]");
+    assert!(
+        !every.contains(r#""v1_head"."trunk_head_sys_version""#),
+        "{every}"
+    );
+    assert!(every.contains(r#""v1_head"."restricted_at""#), "{every}");
+}
+
 #[test]
 fn version_field_in_select() {
     let ir = plan_ok(
@@ -484,6 +510,80 @@ fn version_field_in_select() {
             ..
         })
     ));
+}
+
+/// A path below `commit_audit/committer` resolves to the attribute it names
+/// (RM common master04 §Audit Details, `PARTY_PROXY` and `PARTY_IDENTIFIED`),
+/// and one that is not answered is refused, never read as the whole object.
+#[test]
+fn a_version_path_reads_the_attribute_it_names_or_is_refused() {
+    let query = |path: &str| {
+        format!("SELECT v/{path} FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c")
+    };
+    for (path, expected) in [
+        ("uid/value", VersionField::Uid),
+        ("contribution/id/value", VersionField::ContributionId),
+        ("commit_audit/system_id", VersionField::SystemId),
+        ("commit_audit/committer", VersionField::Committer),
+        ("commit_audit/committer/name", VersionField::CommitterName),
+        (
+            "commit_audit/committer/external_ref/id/value",
+            VersionField::CommitterRefId,
+        ),
+        (
+            "commit_audit/committer/external_ref/namespace",
+            VersionField::CommitterRefNamespace,
+        ),
+        (
+            "commit_audit/committer/external_ref/type",
+            VersionField::CommitterRefType,
+        ),
+    ] {
+        let ir = plan_ok(&query(path));
+        assert!(
+            matches!(
+                &ir.select[0].value,
+                SelectValue::Path(PathTarget::Version { field, .. }) if *field == expected
+            ),
+            "{path}: {:?}",
+            ir.select[0].value
+        );
+    }
+    for path in [
+        "uid/value/zz",
+        "uid/zz",
+        "contribution",
+        "contribution/type",
+        "commit_audit/system_id/value",
+        "commit_audit/committer/zz",
+        "commit_audit/committer/name/value",
+        "commit_audit/committer/identifiers",
+        "commit_audit/committer/external_ref",
+        "commit_audit/committer/external_ref/id",
+    ] {
+        let err = plan_err(&query(path));
+        assert!(
+            matches!(
+                err,
+                AqlError::Feature(AqlFeatureError::UnsupportedVersionPredicate(_))
+            ),
+            "{path}: {err:?}"
+        );
+    }
+}
+
+/// The compositions a set of parties committed, over every EHR, newest first:
+/// the reference's id is read as text off the commit audit's committer.
+#[test]
+fn the_versions_of_a_set_of_committers_read_the_reference_as_text() {
+    let sql = build_sql(
+        "SELECT v/commit_audit/time_committed/value, v/commit_audit/committer/name, \
+                v/commit_audit/change_type/value, v/contribution/id/value \
+         FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
+         WHERE v/commit_audit/committer/external_ref/id/value matches {'a', 'b'} \
+         ORDER BY v/commit_audit/time_committed/value DESC",
+    );
+    assert!(sql.contains("#>> '{external_ref,id,value}'"), "{sql}");
 }
 
 // ── SELECT / DISTINCT / aggregates / TOP / LIMIT ──────────────────────────────
@@ -3135,4 +3235,22 @@ fn an_ehr_lookup_by_subject_reads_the_ehr_columns() {
         other.contains(r#""version" AS "esv"#),
         "any other EHR_STATUS leaf still reads the root's fragment"
     );
+}
+
+/// `MIN` and `MAX` of the promoted start time aggregate the column and the
+/// row's key, and read the stored text of the one row they find.
+#[test]
+fn an_extreme_of_the_context_start_aggregates_its_column() {
+    for func in ["MIN", "MAX"] {
+        let sql = build_sql(&format!(
+            "SELECT {func}(c/context/start_time/value) FROM EHR e CONTAINS COMPOSITION c"
+        ));
+        assert!(
+            sql.contains(&format!("{func}((CASE WHEN"))
+                || sql.contains(&format!("{func}(CASE WHEN")),
+            "the aggregate reads a keyed instant: {sql}"
+        );
+        assert!(sql.contains(r#""context_start""#), "of the column: {sql}");
+        assert!(sql.contains(r#"AS "held"#), "and one row's text: {sql}");
+    }
 }

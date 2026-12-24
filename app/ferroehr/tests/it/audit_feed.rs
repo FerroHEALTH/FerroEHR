@@ -18,8 +18,9 @@ const DELIVERED: &str = "SELECT count(*) FROM audit.audit_event e \
                                WHERE c.sink = 'fhir_feed' AND c.chain = 'system'), 0) \
        AND NOT EXISTS (SELECT 1 FROM audit.delivery_parked p WHERE p.record_id = e.seq)";
 
+use stub_server::MockServer;
 use wiremock::matchers::{header, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use ferroehr::system_log::config::{AuditConfig, FhirFeedConfig, StoreConfig};
 use ferroehr::system_log::event::{
@@ -259,6 +260,59 @@ async fn arr_outage_leaves_rows_pending_then_delivers_on_recovery() {
 
     drop(sender);
     handle.shutdown(Duration::from_secs(2)).await;
+}
+
+/// The class of the feed's last error for a repository at `url`, read from
+/// the operator's view.
+async fn last_error_class(url: &str) -> Option<String> {
+    let db = testkit::db().await.expect("testkit database");
+    let (sender, handle) = sender::start(config(url), None, db.pool())
+        .await
+        .expect("start");
+    sender
+        .record(vec![event()], None)
+        .await
+        .expect("the record is written");
+    let class = || async {
+        let view = sender.store().delivery_view().await.expect("the view");
+        view.sinks
+            .into_iter()
+            .find_map(|sink| sink.last_error)
+            .map(|error| error.class)
+    };
+    eventually(
+        || async { class().await.is_some() },
+        Duration::from_secs(15),
+    )
+    .await;
+    let class = class().await;
+    drop(sender);
+    handle.shutdown(Duration::from_secs(2)).await;
+    class
+}
+
+/// The operator reads why the feed cannot deliver: a repository that is
+/// down is another class than one whose certificate is not trusted.
+#[tokio::test]
+async fn an_unreachable_repository_is_told_from_an_untrusted_certificate() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = listener.local_addr().expect("an address").port();
+    drop(listener);
+    assert_eq!(
+        last_error_class(&format!("https://localhost:{port}/fhir"))
+            .await
+            .as_deref(),
+        Some("connection")
+    );
+    let pki = testkit::ml_dsa::MlDsaPki::mint().expect("the material is minted");
+    let peer = pki.peer(false).expect("the peer starts");
+    assert_eq!(
+        last_error_class(&format!("https://localhost:{}/fhir", peer.address().port()))
+            .await
+            .as_deref(),
+        Some("tls_handshake"),
+        "no root of this server signed the repository's certificate"
+    );
 }
 
 /// Under `[audit.fhir_feed.oauth]` the feed fetches a token with the client

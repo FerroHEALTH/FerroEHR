@@ -1,4 +1,7 @@
 {
-  "api": { "system_id": "cdr.example.org" },
-  "deployment": { "profile": "sandbox" }
+  "api": { "system_id": "cdr.example.org", "basic_issuer": null },
+  "audit": { "enabled": true, "arr": { "url": "tls://arr.example.org:6514" }, "keep_days": 30 },
+  "db": { "url": "postgres://***@db:5432/ferroehr", "max_connections": 20 },
+  "deployment": { "profile": "sandbox", "accepted": [] },
+  "server": { "bind": "0.0.0.0:8080", "base_path": "/ferroehr/rest", "cors_origins": ["https://viewer.example.org", "https://viewer.acceptance.region-north.example.org", "https://research-portal.region-north.example.org:8443"] }
 }

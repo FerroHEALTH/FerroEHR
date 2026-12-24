@@ -53,7 +53,7 @@ const ARCHETYPE: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2
 const TEMPLATE: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2.0.0";
 
 /// The terminology of the codes that name a relationship and its elements.
-const ACCESS: &str = "openehr_access";
+pub(crate) const ACCESS: &str = "openehr_access";
 
 /// The namespace of the CDR's own parties.
 const DEMOGRAPHIC: &str = "demographic";
@@ -124,6 +124,20 @@ pub(crate) fn coded(text: &str, code: &str, terminology: &str) -> DvText {
     })
 }
 
+/// What says that a relationship is of `archetype`, valid against its version
+/// `template`.
+pub(crate) fn archetyped(archetype: &str, template: &str) -> Archetyped {
+    Archetyped {
+        archetype_id: ArchetypeId {
+            value: archetype.to_owned(),
+        },
+        template_id: Some(TemplateId {
+            value: template.to_owned(),
+        }),
+        rm_version: String::from("1.2.0"),
+    }
+}
+
 /// The element at `node` named by the access terminology's `code`.
 fn element(node: &str, code: &str, value: DataValue) -> Item {
     Item::Element(Box::new(Element {
@@ -167,15 +181,7 @@ impl NewCare {
             class: "PARTY_RELATIONSHIP",
             name: coded("under_care_of", "under_care_of", ACCESS),
             archetype_node_id: ARCHETYPE,
-            archetype_details: Archetyped {
-                archetype_id: ArchetypeId {
-                    value: ARCHETYPE.to_owned(),
-                },
-                template_id: Some(TemplateId {
-                    value: TEMPLATE.to_owned(),
-                }),
-                rm_version: String::from("1.2.0"),
-            },
+            archetype_details: archetyped(ARCHETYPE, TEMPLATE),
             details: ItemStructure::ItemTree(Box::new(ItemTree {
                 name: DvText::DvText(DvTextData {
                     value: String::from("details"),
@@ -245,15 +251,23 @@ struct Term {
     code: String,
     text: Option<String>,
     code_system: Option<String>,
+    #[serde(default)]
+    attributes: BTreeMap<String, String>,
 }
 
 impl Extract {
-    /// The members as care roles, by their text.
+    /// The members a user can select as care roles, by their text: FHIR R4
+    /// `ValueSet.expansion.contains.abstract` keeps the others for navigation.
     fn roles(self) -> Vec<CareRole> {
         let mut roles: Vec<CareRole> = self
             .terms
             .unwrap_or_default()
             .into_values()
+            .filter(|term| {
+                term.attributes
+                    .get("abstract")
+                    .is_none_or(|is| is != "true")
+            })
             .map(|term| CareRole {
                 text: term.text.unwrap_or_else(|| term.code.clone()),
                 code: term.code,
@@ -294,7 +308,11 @@ impl Cdr {
     /// policy binds (`GET {extensions}admin/access_policy`), else HL7's of
     /// [`PARTICIPATION`]. A user who may not read the policy is offered HL7's
     /// too, since the CDR checks the role against the bound one at the write.
-    async fn care_role_set(&self, credential: &Credential) -> Result<String, CdrError> {
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any other refusal, and the errors of the
+    /// call.
+    pub async fn care_role_set(&self, credential: &Credential) -> Result<String, CdrError> {
         let request = Request::new(Method::GET, String::from("/admin/access_policy"));
         let policy: Policy = match self
             .answer(&self.extensions, request, credential, StatusCode::OK)
@@ -321,15 +339,19 @@ impl Cdr {
             ))
     }
 
-    /// Reads the care roles a relationship may take
+    /// Reads the care roles of the value set at `set`, those a relationship may
+    /// take
     /// (`GET {extensions}terminology/{terminology_id}/value_set/{value_set_id}`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of a
     /// CDR with no terminology extension among them, and the errors of the
     /// calls.
-    pub async fn care_roles(&self, credential: &Credential) -> Result<Vec<CareRole>, CdrError> {
-        let set = self.care_role_set(credential).await?;
+    pub async fn care_roles(
+        &self,
+        credential: &Credential,
+        set: &str,
+    ) -> Result<Vec<CareRole>, CdrError> {
         let request = Request::new(
             Method::GET,
             format!(
@@ -406,7 +428,8 @@ mod tests {
             r#"{"terms": {
                 "RESP": {"code": "RESP", "text": "responsible party", "code_system": "HL7_ParticipationType"},
                 "A1": {"code": "A1", "text": "Attending", "code_system": "http://example.org/cs"},
-                "Z": {"code": "Z"}
+                "Z": {"code": "Z"},
+                "_G": {"code": "_G", "text": "A group", "attributes": {"abstract": "true"}}
             }}"#,
         )
         .expect("an extract");

@@ -16,7 +16,7 @@
 use axum::extract::Path;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use uuid::Uuid;
 
 use crate::cdr::marks::{
@@ -25,7 +25,7 @@ use crate::cdr::marks::{
 };
 use crate::cdr::{Cdr, CdrError};
 use crate::config::Site;
-use crate::http::handlers::record::header;
+use crate::http::handlers::record::header_beside;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::marks::{Choice, Names, ObjectionView, delays, restrictions, retention};
 use crate::views::part::Part;
@@ -64,7 +64,7 @@ pub async fn show(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Page> {
     let (head, named, restricted, objection, delayed, anchor, holds) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.record_apart(&credential, ehr_id),
         cdr.named_compositions(&credential, ehr_id),
         cdr.legal_register::<Restrictions>(&credential, Register::Restriction, ehr_id),
         cdr.legal_register::<Objection>(&credential, Register::Objection, ehr_id),
@@ -72,7 +72,7 @@ pub async fn show(
         cdr.legal_register::<Anchored>(&credential, Register::Anchor, ehr_id),
         cdr.legal_register::<DisposalHolds>(&credential, Register::DisposalHolds, ehr_id),
     );
-    let record = header(head)?;
+    let record = header_beside(head, restricted.is_ok())?;
     // NOTE: a failed list only leaves each mark's object unnamed and the dialogs without a
     // composition to choose; every register still draws, and the failure is logged.
     let named = match named {
@@ -187,13 +187,16 @@ pub async fn restrict(
 pub struct GrainInput {
     /// The composition, empty for the whole record.
     #[validate(uuid.message("covers"))]
-    covers: Option<Uuid>,
+    covers: Sometimes<Option<Uuid>>,
 }
 
 impl std::fmt::Debug for GrainInput {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GrainInput")
-            .field("covers", &self.covers.is_some())
+            .field(
+                "covers",
+                &self.covers.present().is_some_and(Option::is_some),
+            )
             .finish()
     }
 }
@@ -202,17 +205,18 @@ impl std::fmt::Debug for GrainInput {
 /// restriction in force at the grain; the register keeps each request.
 ///
 /// # Errors
-/// Fails validation with `cdr` when the CDR refuses or fails the lift.
+/// Fails validation with `covers` for a request that does not say what the
+/// lift covers, and with `cdr` when the CDR refuses or fails the lift.
 pub async fn lift(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<GrainInput>,
 ) -> laravel::Result<Redirect> {
-    let grain = Grain {
-        ehr_id,
-        vo_id: input.covers,
+    let Sometimes::Present(vo_id) = input.covers else {
+        invalid!(covers => "covers");
     };
+    let grain = Grain { ehr_id, vo_id };
     match cdr.mark(&credential, Write::Lift, &grain).await {
         Ok(()) => Ok(done(ehr_id, "restrictionLifted")),
         Err(error) => refused("lift a restriction", &error),
@@ -321,7 +325,7 @@ pub async fn release(
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<GrainInput>,
 ) -> laravel::Result<Redirect> {
-    let Some(vo_id) = input.covers else {
+    let Sometimes::Present(Some(vo_id)) = input.covers else {
         invalid!(covers => "covers");
     };
     let grain = Grain {

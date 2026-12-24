@@ -101,7 +101,9 @@
 # To reach the stack from another machine, name the interface explicitly:
 #   FERROEHR_BIND_HOST=0.0.0.0 docker compose up      # every interface
 #   FERROEHR_BIND_HOST=10.0.0.5 docker compose up     # one address
-# Prefer a reverse proxy on the host over publishing the database at all.
+# Prefer a reverse proxy on the host over publishing the database at all. For
+# the viewer and the API, docker-compose.caddy.yml is one: Caddy ends TLS and is
+# then the only service with a published port.
 #
 # Port already in use? Every published port is a variable (#2869) — no edit:
 #   FERROEHR_PORT=8081 docker compose up
@@ -475,7 +477,7 @@ services:
   # below names the client `ferroehr`). Pinned by tag and by the digest of its
   # image index.
   ferropix:
-    image: ghcr.io/ferrohealth/ferropix:0.0.62@sha256:32fdd4329693a462f28c1c8ab6c77de5507af5b5c9b5708c54a0870dfc1b6716
+    image: ghcr.io/ferrohealth/ferropix:0.0.68@sha256:bd72c9ce64af986aa4d0b866f895c88e59c54d9328c60bace96d663b3c0b2b0d
     network_mode: service:identity-issuer
     depends_on:
       identity-issuer:
@@ -812,6 +814,7 @@ services:
       APP_KEY: base64:${FERROEHR_VIEWER_APP_KEY:-}
       APP_URL: http://localhost:${FERROEHR_VIEWER_PORT:-3000}
       FERROEHR_VIEWER__CDR__BASE_URL: http://ferroehr:8080/ferroehr/rest/
+      FERROEHR_VIEWER__CDR__PUBLIC_BASE_URL: http://localhost:${FERROEHR_PORT:-8080}/ferroehr/rest/
       FERROEHR_VIEWER__SIGN_IN__BASIC: "true"
       # The quickstart serves plain HTTP on localhost, so the secure-by-default
       # session cookie flag opts out here; a TLS-fronted deployment (the hosted

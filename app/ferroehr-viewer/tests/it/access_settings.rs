@@ -9,7 +9,9 @@ use laravel::testing::MakesHttpRequests as _;
 use openehr_rm::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
+use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
+use serde_json::value::RawValue;
 use wiremock::matchers::{header, headers, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -23,9 +25,29 @@ fn access_path() -> String {
     format!("/ferroehr/rest/extensions/v1/ehr/{EHR}/ehr_access")
 }
 
-/// Mounts the record's reads and the revision history of its settings.
+/// The settings the fixture holds.
+fn held() -> EhrAccess {
+    openehr_its::json::from_canonical_json(&fixture("ehr-access.json").expect("a fixture"))
+        .expect("the fixture is an EHR_ACCESS")
+}
+
+/// Mounts the record's reads and the revision history of its settings, whose
+/// version is [`held`].
 async fn serve_access(viewer: &Viewer) {
+    serve_access_of(viewer, &held()).await;
+}
+
+/// [`serve_access`] with a version that holds `access`.
+async fn serve_access_of(viewer: &Viewer, access: &EhrAccess) {
     viewer.serve_record().await.expect("the record's reads");
+    Mock::given(method("GET"))
+        .and(path(format!("{}/{VERSION}", access_path())))
+        .respond_with(ResponseTemplate::new(200).set_body_json(access))
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .serve_queried_state(VERSION, VersionLifecycleState::Complete)
+        .await;
     Mock::given(method("GET"))
         .and(path(format!(
             "/ferroehr/rest/extensions/v1/ehr/{EHR}/versioned_ehr_access/revision_history"
@@ -96,6 +118,8 @@ async fn the_access_page_draws_each_directive_and_the_versions() {
         .equals("settings.value.directives.1.purposes.0", "research")
         .has_count("settings.value.directives.1.covers", 0)
         .equals("settings.value.directives.2.names.0.0.kind", "party")
+        .equals("settings.value.marking", Option::<String>::None)
+        .has_count("settings.value.exclusions", 0)
         .has_count("revisions.value", 2)
         .equals("revisions.value.0.number", 2);
 }
@@ -145,6 +169,70 @@ async fn settings_of_another_scheme_are_named_and_not_read() {
 }
 
 #[tokio::test]
+async fn a_directive_says_its_operations_and_its_exceptions_and_the_settings_what_they_hold_beside()
+{
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_access(&viewer).await;
+    let term = |rubric: &str, code: &str| {
+        format!(
+            r#"{{"_type":"DV_CODED_TEXT","value":"{rubric}","defining_code":{{"_type":"CODE_PHRASE","terminology_id":{{"_type":"TERMINOLOGY_ID","value":"example"}},"code_string":"{code}"}}}}"#
+        )
+    };
+    let directive = |name: &str, effect: &str, set: &str| {
+        format!(
+            r#"{{"_type":"ACCESS_DIRECTIVE","name":{{"_type":"DV_TEXT","value":"{name}"}},"archetype_node_id":"at0001","kind":{},"effect":{},"emergency_override":false{set}}}"#,
+            term("restriction", "restriction"),
+            term(effect, effect)
+        )
+    };
+    let except = directive(
+        "Except the GP",
+        "permit",
+        &format!(
+            r#","applies_to":[{{"_type":"ACCESS_ACTOR_SCOPE","role":{}}}]"#,
+            term("general practitioner", "gp")
+        ),
+    );
+    let deny = directive(
+        "No export",
+        "deny",
+        &format!(
+            r#","operations":[{}],"legal_grounds":[{}],"exceptions":[{except}]"#,
+            term("export", "export"),
+            term("Example Act", "s12")
+        ),
+    );
+    let access = access_with(&format!(
+        r#"{{"_type":"ACCESS_DIRECTIVE_SETTINGS","default_access":{},"marking":{{"_type":"CONFIDENTIALITY_MARKING","confidentiality":{},"set_by":{{"_type":"PARTY_IDENTIFIED","name":"Example Hospital"}},"set_at":{{"_type":"DV_DATE_TIME","value":"2026-12-01T00:00:00Z"}}}},"exclusions":[{deny}],"gate_keepers":[{{"_type":"PARTY_IDENTIFIED","name":"Dr Pat Example"}}],"directives":[{deny}]}}"#,
+        term("open", "open"),
+        term("restricted", "R")
+    ));
+    Mock::given(method("GET"))
+        .and(path(access_path()))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(access, "application/json"))
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/access"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("settings.value.directives.0.operations", ["export"])
+        .equals("settings.value.directives.0.undrawn", ["legal_grounds"])
+        .equals(
+            "settings.value.directives.0.exceptions.0.names.0.0.values.0",
+            "general practitioner",
+        )
+        .equals("settings.value.marking.level", "R")
+        .equals("settings.value.marking.by", "Example Hospital")
+        .equals("settings.value.exclusions.0.operations", ["export"])
+        .equals("settings.value.undrawn", ["gate_keepers"]);
+}
+
+#[tokio::test]
 async fn directive_settings_that_do_not_read_are_drawn_as_unreadable() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
@@ -189,9 +277,7 @@ struct Row {
     kind: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     effect: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     from: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     until: Option<&'static str>,
     emergency: bool,
 }
@@ -283,6 +369,10 @@ async fn a_save_keeps_renames_removes_and_adds_directives() {
         .and(path(access_path()))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
         .and(header("if-match", format!("\"{VERSION}\"").as_str()))
+        .and(header(
+            "openehr-version",
+            "lifecycle_state.code_string=\"532\"",
+        ))
         // NOTE: wiremock splits a header value at its commas, so the two pairs are matched apart.
         .and(headers(
             "openehr-audit-details",
@@ -356,7 +446,6 @@ async fn a_save_keeps_renames_removes_and_adds_directives() {
 async fn a_kept_directive_keeps_the_code_of_its_name() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    serve_access(&viewer).await;
     let stored = fixture("ehr-access.json").expect("a fixture");
     let plain = r#"{ "_type": "DV_TEXT", "value": "No research use" }"#;
     assert!(stored.contains(plain), "the fixture holds the plain name");
@@ -364,11 +453,8 @@ async fn a_kept_directive_keeps_the_code_of_its_name() {
         plain,
         r#"{ "_type": "DV_CODED_TEXT", "value": "No research use", "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "local" }, "code_string": "at0009" } }"#,
     );
-    Mock::given(method("GET"))
-        .and(path(access_path()))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(coded, "application/json"))
-        .mount(&viewer.cdr)
-        .await;
+    let coded = openehr_its::json::from_canonical_json(&coded).expect("an EHR_ACCESS");
+    serve_access_of(&viewer, &coded).await;
     Mock::given(method("PUT"))
         .and(path(access_path()))
         .respond_with(ResponseTemplate::new(204))
@@ -476,15 +562,9 @@ async fn a_refused_save_of_the_settings_carries_its_status() {
 async fn settings_of_another_scheme_are_not_edited() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    serve_access(&viewer).await;
-    Mock::given(method("GET"))
-        .and(path(access_path()))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            access_with(r#"{ "_type": "EXAMPLE_SCHEME", "rules": [] }"#),
-            "application/json",
-        ))
-        .mount(&viewer.cdr)
-        .await;
+    let other = access_with(r#"{ "_type": "EXAMPLE_SCHEME", "rules": [] }"#);
+    let other = openehr_its::json::from_canonical_json(&other).expect("an EHR_ACCESS");
+    serve_access_of(&viewer, &other).await;
     let edit = Edit {
         version: VERSION,
         directives: Vec::new(),
@@ -493,4 +573,38 @@ async fn settings_of_another_scheme_are_not_edited() {
     put(&viewer, &session, &edit)
         .await
         .assert_invalid_messages(&[("scheme", "other")]);
+}
+
+/// Settings that name no directive restrict nothing, so a save that leaves the
+/// directives out, or the period of one it adds, is refused (#8309).
+#[tokio::test]
+async fn a_save_that_leaves_the_directives_or_a_period_out_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    Mock::given(method("PUT"))
+        .and(path(access_path()))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    let without = format!(r#"{{"version":"{VERSION}","reason":"Example"}}"#);
+    let open_ended = format!(
+        r#"{{"version":"{VERSION}","reason":"Example","directives":[{{"name":"Added",
+            "kind":"consent","effect":"permit","from":null,"emergency":false}}]}}"#
+    );
+    for form in [without, open_ended] {
+        let form: Box<RawValue> = RawValue::from_string(form).expect("JSON");
+        viewer
+            .app
+            .put(format!("/patients/{EHR}/access"))
+            .header(
+                "referer",
+                format!("http://localhost/patients/{EHR}/access/edit"),
+            )
+            .json(&form)
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_invalid(&["directives"]);
+    }
 }

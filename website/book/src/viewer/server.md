@@ -3,8 +3,23 @@
 The Server pages, under **Console** in the sidebar, show the CDR as its
 management surface reports it. That surface is the CDR's own extension, and
 each endpoint answers only when the deployment opts it in and the caller holds
-the ADMIN role. A page part whose endpoint the CDR refuses shows the refusal
-with its status while the rest still show.
+the ADMIN role. The CDR leaves them all off until you open them. Each page then
+says which of its endpoints is off, with the lines of `ferroehr.toml` that open
+it, and shows what it can read without them:
+
+```toml
+[management]
+enabled = true
+
+[management.endpoints]
+status = "admin_only"
+health = "admin_only"
+```
+
+With `health` off, the pages read the public `GET /health/readiness`, which
+names each check and its state without the detail. A page part whose endpoint
+refuses your account shows the refusal with its status while the rest still
+show.
 
 ## Overview
 
@@ -51,6 +66,23 @@ and the templates and stored queries the CDR lists. The counts of EHRs and
 compositions leave out every EHR whose `EHR_STATUS.is_queryable` is false; the
 admin reports do not.
 
+**Dump…** writes every EHR and every party to an archive on the CDR's own file system
+(`POST /admin/dump`), as canonical JSON or XML, in loose files, a ZIP or a 7z
+file. The archive holds patient data, so protect the location as you protect
+the database. **Load…** reads such an archive back (`POST /admin/load`) and
+leaves out an EHR or a party whose id the repository already holds. Both ask for a
+confirmation and need the CDR's admin API and its admin role. The page then
+names each one the CDR left out, with the CDR's reason, or shows the status
+of a refusal.
+
+The CDR answers when the work is done and ends it at its own
+[`server.request_timeout`](../installation/config-server.md), 30 seconds unless
+you set it. Raise that limit before you dump or load a large repository, and
+keep the page open until it shows the outcome. The viewer waits up to
+`cdr.archive_timeout`, 12 hours unless you set it. A dump that was cut off
+leaves no archive that **Load…** would open. A load that was cut off keeps the
+EHRs it had finished; run it again for the rest.
+
 ## Identity feed
 
 The identity feed at `/server/identity` lists the patient identity messages
@@ -67,13 +99,16 @@ The integrity page at `/server/integrity` runs the CDR's storage sweep
 (`POST /admin/integrity/verify`) when you choose Verify now, over every stored
 version or one EHR's. The sweep compares each version's stored body with the
 rows the query engine reads, and the page shows the result, the counts, the
-time it took and each version whose two copies disagree.
+time it took and each version whose two copies disagree. A sweep that read no
+version, as for an EHR id the CDR does not hold, says that there was nothing
+to check.
 
 ## API and SMART
 
 The API and SMART page at `/server/api` lists the interfaces the CDR serves,
 with the openEHR releases its build names (`GET /management/info`) and the
-base paths the viewer reaches them at, and links the CDR's OpenAPI document.
+paths they are at. With `cdr.public_base_url` set, it links the CDR's OpenAPI
+document at that address.
 Below them it shows the SMART discovery document
 (`GET /.well-known/smart-configuration`, SMART App Launch 2.2.0): the issuer,
 the grant types, the PKCE methods, the scopes and the capabilities.
@@ -84,7 +119,34 @@ The metrics page at `/server/metrics` shows the values the CDR exports on its
 management surface now (`GET /management/metrics` and
 `/management/metrics/{name}`). The requests, the server errors and the
 slowest routes come from the request duration histogram since the CDR
-started, each route's p50 and p95 read from its buckets. Every gauge follows
-with its labels and value. The page links the Prometheus endpoint
-(`GET /management/prometheus`), where your metrics stack keeps the series
-over time.
+started, each route's p50 and p95 read from its buckets. A quantile past the
+last bound of the buckets is written as more than that bound. Every gauge
+follows with its labels and value. The page names the path your
+metrics stack scrapes for the series over time (`GET /management/prometheus`).
+It is no link, because the management surface is usually not public.
+
+## Logging
+
+The logging page at `/server/logging` shows the level the CDR logs at per
+module (`GET /management/loggers`), each marked configured or changed against
+the filter the CDR started with. Apply replaces the filter
+(`POST /management/loggers`) while you look into a problem, and Reset to
+configured puts the boot filter back (`DELETE /management/loggers`). The log
+lines themselves go to your log stack.
+
+## Activity
+
+The activity page at `/server/activity` shows what the CDR does now, from the
+gauges it samples (`GET /management/metrics/{name}`): the requests in flight,
+the database connections in use of each pool, the runtime's tasks, queue and
+workers, and the resident memory. A gauge the CDR does not export shows its
+refusal in its place. Sessions and running queries are not listed, because
+the CDR keeps no record of them.
+
+## Settings
+
+The Settings page at `/settings` lists the configuration the CDR runs with,
+redacted, one card per section (`GET /admin/config`), each setting under its
+dotted key. Every value carries the From file badge: it comes from
+`ferroehr.toml` or the CDR's environment, so the page shows it read-only, and
+you change one in the file and restart the CDR.

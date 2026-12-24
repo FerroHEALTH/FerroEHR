@@ -11,8 +11,9 @@
 //! client reads; which of several issuers is described is our own design.
 
 use ferrohealth_smart::config::{AuthSection, IssuerEntry};
+use stub_server::MockServer;
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use super::*;
 

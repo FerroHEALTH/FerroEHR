@@ -8,16 +8,17 @@
 //! The form is built on the server from the template's operational
 //! template, and the post is checked against the same form, so the browser
 //! names no FLAT key the template does not have. The composer, the facility,
-//! the language and the territory come from the signed-in user, the site and
-//! the template, never from the post. A refusal from the CDR comes back to
+//! the language and the territory come from the person the CDR knows the
+//! signed-in user as, the site and the template, never from the post. A refusal from the CDR comes back to
 //! the form as the `cdr` error with its status, and the form keeps its
 //! input. No value of the form reaches a log line.
 //!
 //! `GET /patients/{ehr_id}/compositions/{uid}/edit` draws the form of the
 //! composition's template filled from the version `uid`, and `PUT
 //! /patients/{ehr_id}/compositions/{uid}` saves it as the next version with
-//! the chosen change type and the reason as its audit details. A `412`, a
-//! newer version saved meanwhile, comes back as the `version` error.
+//! the chosen lifecycle state, and the change type and the reason as its audit
+//! details. A `412`, a newer version saved meanwhile, comes back as the
+//! `version` error.
 
 use std::collections::BTreeMap;
 
@@ -29,25 +30,31 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
+use openehr_rm::v1_2::common::generic::party_identified::PartyIdentifiedData;
 use openehr_rm::v1_2::composition::composition::Composition;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
-use openehr_term::codes::{AuditChangeType, Setting};
+use openehr_term::codes::{AuditChangeType, Setting, VersionLifecycleState};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::cdr::caller::{composer, composer_keys};
 use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::cdr::composition::VersionUid;
 use crate::cdr::dashboard::Adl;
+use crate::cdr::lifecycle::{Stored, next_state, state_of};
 use crate::cdr::status::audit_details;
-use crate::cdr::{Cdr, CdrError};
+use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::http::handlers::composition::version_uid;
+use crate::http::handlers::lost_answer::{Attempt, InState, Writer, committer};
 use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::preferences::Locale;
 use crate::views::composition::text;
 use crate::views::edited::{EditedComposition, Unsaved};
-use crate::views::form::{Form, Unwritten};
+use crate::views::form::Form;
+use crate::views::form::refusal::Unwritten;
+use crate::views::lifecycle::States;
 use crate::views::part::Part;
 use crate::views::user::{Signed, User};
 
@@ -64,27 +71,6 @@ pub fn routes(route: &mut Router) {
 pub struct TemplateQuery {
     /// The template id; absent until the user picks one.
     template: Option<String>,
-}
-
-/// The care settings the form offers, each by its code in the openEHR
-/// terminology's `setting` group.
-#[derive(Debug, Serialize)]
-pub(super) struct Settings {
-    /// The code the form starts on: `238` other care, the setting master06
-    /// writes when a client names none.
-    chosen: &'static str,
-    /// Every code of the group.
-    codes: Vec<&'static str>,
-}
-
-impl Settings {
-    /// Every setting of the group.
-    pub(super) fn all() -> Self {
-        Self {
-            chosen: Setting::OtherCare.code(),
-            codes: Setting::ALL.iter().map(|setting| setting.code()).collect(),
-        }
-    }
 }
 
 /// A new composition as its form posts it.
@@ -122,6 +108,7 @@ impl std::fmt::Debug for NewCompositionInput {
 pub async fn new(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
+    Extension(held): Extension<Held>,
     Path(ehr_id): Path<Uuid>,
     Query(query): Query<TemplateQuery>,
 ) -> laravel::Result<Page> {
@@ -129,8 +116,9 @@ pub async fn new(
         .template
         .map(|template| template.trim().to_owned())
         .filter(|template| !template.is_empty());
-    let (head, templates, form) = futures::join!(
+    let (found, caller, templates, form) = futures::join!(
         cdr.record(&credential, ehr_id),
+        cdr.caller(&credential),
         cdr.templates(&credential, Adl::Adl14),
         async {
             match &template {
@@ -139,7 +127,7 @@ pub async fn new(
             }
         },
     );
-    let record = header(head)?;
+    let record = header(found)?;
     Ok(inertia::render(
         "Record/NewComposition",
         props! {
@@ -149,8 +137,10 @@ pub async fn new(
                 list.into_iter().map(|template| template.template_id).collect::<Vec<_>>()
             }),
             template => template,
-            form => form.map(|form| Part::of("template", form, |wt| Form::of(&wt))),
-            settings => Settings::all(),
+            composer => Part::of("caller", caller, |known| {
+                composer(known, User::of(&held).as_ref()).and_then(|composer| composer.name)
+            }),
+            form => form.map(|form| Part::of("template", form, |wt| Form::blank(&wt))),
             now => jiff::Timestamp::now().to_string(),
         },
     ))
@@ -193,28 +183,26 @@ pub(super) struct Event<'a> {
     pub(super) setting: &'a str,
 }
 
-/// The `ctx/` keys of a composition the user writes now (Simplified
-/// Formats `master06`, "Context Information").
+/// The `ctx/` keys of a composition the user writes now in `form`
+/// (Simplified Formats `master06`, "Context Information").
 ///
 /// # Errors
-/// Refuses `territory` when the site names none, `composer` when the user
-/// has no name, `setting` for a code of no setting, and `start` for a start
-/// that is no instant.
+/// Refuses `territory` when the site names none, `composer` for none, `setting` for none or for one the form does not offer, and
+/// `start` for a start that is no instant.
 pub(super) fn context(
     site: &Site,
-    user: Option<&User>,
-    language: &str,
+    composer: Option<&PartyIdentifiedData>,
+    form: &Form,
     event: Event<'_>,
 ) -> Result<FlatDocument, Refused> {
     let territory = site
         .territory
         .clone()
         .ok_or_else(|| Refused::new("territory", "none"))?;
-    let composer = user
-        .and_then(|user| user.name.clone())
-        .ok_or_else(|| Refused::new("composer", "none"))?;
+    let composer = composer.ok_or_else(|| Refused::new("composer", "none"))?;
     let setting =
-        Setting::from_code(event.setting).ok_or_else(|| Refused::new("setting", "setting"))?;
+        Setting::from_code(event.setting).filter(|setting| form.settings.contains(&setting.code()));
+    let setting = setting.ok_or_else(|| Refused::new("setting", "setting"))?;
     let start = event
         .start
         .trim()
@@ -223,16 +211,16 @@ pub(super) fn context(
     let mut context = FlatDocument::from([
         (
             String::from("ctx/language"),
-            FlatValue::Text(language.to_owned()),
+            FlatValue::Text(form.language.clone()),
         ),
         (String::from("ctx/territory"), FlatValue::Text(territory)),
-        (String::from("ctx/composer_name"), FlatValue::Text(composer)),
         (
             String::from("ctx/setting"),
             FlatValue::Text(setting.code().to_owned()),
         ),
         (String::from("ctx/time"), FlatValue::Text(start.to_string())),
     ]);
+    context.extend(composer_keys(&form.root, composer));
     if !site.organisation.is_empty() {
         context.insert(
             String::from("ctx/health_care_facility|name"),
@@ -270,15 +258,19 @@ pub async fn create(
 ) -> laravel::Result<Redirect> {
     const CREATE: &str = "commit a composition";
     let template = input.template.trim();
-    let form = match cdr.web_template(&credential, template).await {
-        Ok(wt) => Form::of(&wt),
+    let read = futures::try_join!(
+        cdr.web_template(&credential, template),
+        cdr.caller(&credential),
+    );
+    let (form, composer) = match read {
+        Ok((wt, known)) => (Form::blank(&wt), composer(known, User::of(&held).as_ref())),
         Err(error) => return refused(CREATE, &error),
     };
     let event = Event {
         start: &input.start,
         setting: &input.setting,
     };
-    let document = context(&site, User::of(&held).as_ref(), &form.language, event)
+    let document = context(&site, composer.as_ref(), &form, event)
         .and_then(|context| Ok(form.document(&input.values, context, locale)?))
         .or_else(Refused::raise)?;
     match cdr
@@ -320,6 +312,9 @@ pub(super) struct Edited {
     /// The template the composition is an instance of, `None` when it
     /// names none or the version is deleted.
     template: Option<String>,
+    /// Its lifecycle state, and those the next version may have.
+    #[serde(flatten)]
+    states: States,
 }
 
 impl Edited {
@@ -333,6 +328,7 @@ impl Edited {
                 .as_ref()
                 .map(|composition| text(&composition.name).to_owned()),
             template: template_of(version),
+            states: States::from(state_of(version)),
         }
     }
 }
@@ -469,6 +465,10 @@ pub struct NewVersionInput {
     /// The change type, a code of the openEHR "audit change type" group.
     #[validate(required.message("changeType"))]
     change_type: String,
+    /// The lifecycle state of the new version, a code of the openEHR
+    /// "version lifecycle state" group.
+    #[validate(required.message("lifecycle"))]
+    lifecycle: String,
     /// Why the composition changes, the version's audit description.
     // NOTE: ITS-REST 1.1.0 overview, "openehr-audit-details": the reason travels as a quoted
     // header value, which ends at a double quote and carries visible ASCII as text.
@@ -497,14 +497,15 @@ impl std::fmt::Debug for NewVersionInput {
 ///
 /// # Errors
 /// Fails with a `404` when `uid` is no version id. Fails validation with
-/// `changeType` for a change type the form does not offer, `reason` for a
-/// reason no header carries, `template` for a version of no template,
+/// `changeType` for a change type the form does not offer, `lifecycle` for a
+/// state the version after `uid` cannot have, `reason` for a reason no header
+/// carries, `template` for a version of no template,
 /// `values` or `values.{key}` for a form that gives no document, `version`
 /// when a newer version was saved since the form was drawn, and `cdr` for
 /// any other refusal or failure of the CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
-    Signed(credential): Signed,
+    (Signed(credential), Extension(held), provider): Writer,
     locale: Locale,
     Path((ehr_id, uid)): Path<(Uuid, String)>,
     Valid(input): Valid<NewVersionInput>,
@@ -517,13 +518,17 @@ pub async fn update(
     else {
         invalid!(changeType => "changeType");
     };
-    let Ok(audit) = audit_details(change.code(), input.reason.trim()) else {
+    let reason = input.reason.trim();
+    let Ok(audit) = audit_details(change.code(), reason) else {
         invalid!(reason => "reasonText");
     };
     let version = cdr
         .composition_version(&credential, ehr_id, &uid)
         .await
         .or_else(|error| refused(WRITE, &error))?;
+    let Some(state) = next_state(state_of(&version), &input.lifecycle) else {
+        invalid!(lifecycle => "lifecycle");
+    };
     let Some(template) = template_of(&version) else {
         invalid!(template => "none");
     };
@@ -539,13 +544,51 @@ pub async fn update(
         invalid!(values => "unopened");
     };
     let next = edited
+        .with_draft(state == VersionLifecycleState::Incomplete)
         .next(&input.values, &wt)
         .or_else(|error| Refused::from(error).raise())?;
-    match cdr
-        .update_composition(&credential, ehr_id, &uid, &next, &audit)
-        .await
-    {
-        Ok(saved) => Ok(Redirect::to(page(ehr_id, &saved)).with(NOTICE, "compositionSaved")),
-        Err(error) => refused(WRITE, &error),
-    }
+    let sent = cdr
+        .update_composition(&credential, ehr_id, &uid, &next, state, &audit)
+        .await;
+    let saved = match sent {
+        Ok(saved) => saved,
+        Err(error) => {
+            let attempt = Attempt {
+                by: committer(&held, &provider),
+                replaces: &uid.to_string(),
+                change,
+                reason: Some(reason),
+            };
+            let landed = attempt
+                .landed(
+                    &error,
+                    &InState::sent(&next, state),
+                    cdr.revision_history(&credential, ehr_id, uid.object()),
+                    |version| committed(&cdr, &credential, ehr_id, version),
+                )
+                .await;
+            match landed.and_then(|version| version.parse().ok()) {
+                Some(saved) => saved,
+                None => return refused(WRITE, &error),
+            }
+        }
+    };
+    Ok(Redirect::to(page(ehr_id, &saved)).with(NOTICE, "compositionSaved"))
+}
+
+/// The composition the version `version` of the record `ehr_id` holds, in
+/// its state.
+async fn committed(
+    cdr: &Cdr,
+    credential: &Credential,
+    ehr_id: Uuid,
+    version: String,
+) -> Result<InState<Composition>, CdrError> {
+    let uid: VersionUid = version.parse().map_err(|_no_version_id| CdrError::Shape)?;
+    let version = cdr.composition_version(credential, ehr_id, &uid).await?;
+    let state = state_of(&version);
+    InState::held(Stored {
+        content: version.data,
+        state,
+    })
 }

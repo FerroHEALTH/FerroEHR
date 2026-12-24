@@ -1,11 +1,15 @@
 {
   "columns": [
-    { "name": "#0", "path": "c/uid/value" },
-    { "name": "#1", "path": "a/data[at0001]/items[at0002]/value/value" },
-    { "name": "#2", "path": "a/data[at0001]/items[at0009]/items[at0011]/value/value" }
+    {"name":"#0","path":"c/uid/value"},
+    {"name":"#subject","path":"a/subject"},
+    {"name":"#1","path":"a/data[at0001]/items[at0002]/value/value"},
+    {"name":"#2","path":"a/data[at0001]/items[at0009]/items[at0011]/value/value"},
+    {"name":"#3","path":"a/data[at0001]/items[at0063]/value/defining_code/code_string"},
+    {"name":"#4","path":"a/data[at0001]/items[at0063]/value/value"}
   ],
   "rows": [
-    ["0d1e2f3a-9b0c-4d1e-9f5a-7b8c9d0e1f2a::example.cdr::1", "Penicillin G (benzylpenicillin)", "Rash"],
-    ["1e2f3a4b-0c1d-4e2f-8a6b-8c9d0e1f2a3b::example.cdr::1", "Latex", "Contact dermatitis"]
+    ["0d1e2f3a-9b0c-4d1e-9f5a-7b8c9d0e1f2a::example.cdr::1",{"_type":"PARTY_SELF"},"Penicillin G (benzylpenicillin)","Rash","at0065","Confirmed"],
+    ["2f3a4b5c-1d2e-4f3a-8b7c-9d0e1f2a3b4c::example.cdr::1",{"_type":"PARTY_SELF"},"Amoxicillin",null,"at0066","Refuted"],
+    ["1e2f3a4b-0c1d-4e2f-8a6b-8c9d0e1f2a3b::example.cdr::1",{"_type":"PARTY_SELF"},"Latex","Contact dermatitis",null,null]
   ]
 }

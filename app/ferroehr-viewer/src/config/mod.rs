@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The viewer's own file: `[site]`, what the frame names, `[cdr]`, the
-//! FerroEHR CDR it is a client of, `[sign_in]`, the ways a user signs in,
-//! and `ferrohealth-session`'s `[oidc]` and `[session]`.
+//! The viewer's own configuration file.
+//!
+//! It holds `[server]`, the proxies in front of the viewer, `[site]`, what
+//! the frame names, `[cdr]`, the FerroEHR CDR it is a client of, `[sign_in]`,
+//! the ways a user signs in, and `ferrohealth-session`'s `[oidc]` and
+//! `[session]`.
 //!
 //! The file is the one `FERROEHR_VIEWER_CONFIG` names, with
 //! `FERROEHR_VIEWER__<SECTION>__<KEY>` overrides and the `_file` rule for
@@ -13,6 +16,9 @@
 //! our own design.
 //!
 //! ```toml
+//! [server]
+//! trusted_proxies = ["10.0.0.5"]
+//!
 //! [site]
 //! organisation = "Acme Hospital"
 //! profile_url = "https://smart.example.org/profile"
@@ -22,7 +28,7 @@
 //!
 //! [cdr]
 //! base_url = "https://cdr.example.org/ferroehr/rest/"
-//! timeout = "30s"
+//! timeout = "20s"
 //!
 //! [cdr.tls]
 //! trust_roots_file = "/etc/ferroehr-cdr-ca/ca.crt"
@@ -57,6 +63,7 @@ use std::time::Duration;
 
 use ferrohealth_config::loader::Loader;
 use ferrohealth_config::tls::TlsClientSection;
+use ferrohealth_server::client_address::TrustedProxy;
 use ferrohealth_session::config::client::OidcSettings;
 use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::{SessionSection, SessionSettings};
@@ -75,6 +82,8 @@ pub const PREFIX: &str = "FERROEHR_VIEWER";
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    /// `[server]`: the proxies in front of the viewer.
+    pub server: Server,
     /// `[site]`: the organisation, the user's profile, the site's time zone
     /// and the products the site runs beside FerroEHR.
     pub site: Site,
@@ -91,6 +100,16 @@ pub struct Config {
     /// `[launch]`: the SMART apps a patient's record launches through
     /// FerroSMART, under the `[oidc]` client.
     pub launch: crate::launch::LaunchSection,
+}
+
+/// `[server]`, what the viewer knows of the proxy that ends its TLS.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Server {
+    /// The proxies whose `X-Forwarded-*` headers are believed, each an
+    /// address or a CIDR block. Empty, the headers of every request are
+    /// ignored.
+    pub trusted_proxies: Vec<TrustedProxy>,
 }
 
 /// `[site]`, which every page's frame shows. It holds no secret and no
@@ -162,6 +181,10 @@ pub struct Cdr {
     /// `openehr/v1/`, its extensions at `extensions/v1/` and its public
     /// status at `status`.
     pub base_url: String,
+    /// The product root as a browser reaches it. The viewer links to the CDR
+    /// only below this address, and to nothing of the CDR when it is unset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public_base_url: Option<String>,
     /// The CDR's management surface, its base path included; `/management/`
     /// on the origin of `base_url` when unset.
     ///
@@ -171,8 +194,11 @@ pub struct Cdr {
     /// management surface: our own design.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub management_base_url: Option<String>,
-    /// How long one call to the CDR may take.
+    /// How long one call to the CDR may take, less than [`REQUEST_LIMIT`].
     pub timeout: ferrohealth_config::units::Duration,
+    /// How long a dump or a load of the repository may take, in place of
+    /// `timeout`. The CDR ends either at its own `server.request_timeout`.
+    pub archive_timeout: ferrohealth_config::units::Duration,
     /// The purpose of use every request a user makes declares, a code the CDR
     /// lists at `GET {extensions}access/purposes`; without it the viewer
     /// declares none, and a policy that requires a purpose refuses each access.
@@ -187,8 +213,10 @@ impl Default for Cdr {
     fn default() -> Self {
         Self {
             base_url: String::from("http://127.0.0.1:8080/ferroehr/rest/"),
+            public_base_url: None,
             management_base_url: None,
-            timeout: ferrohealth_config::units::Duration::from_secs(30),
+            timeout: ferrohealth_config::units::Duration::from_secs(20),
+            archive_timeout: ferrohealth_config::units::Duration::from_secs(12 * 60 * 60),
             purpose_of_use: None,
             tls: TlsClientSection::default(),
         }
@@ -243,6 +271,8 @@ pub struct DemoLink {
 /// The checked settings the viewer runs on.
 #[derive(Debug, Clone)]
 pub struct Settings {
+    /// The proxies in front of the viewer.
+    pub server: Server,
     /// What the frame names.
     pub site: Site,
     /// The CDR.
@@ -257,15 +287,27 @@ pub struct Settings {
     pub launch: Option<crate::launch::Launcher>,
 }
 
+/// How long the viewer works on one request before it ends it with its error
+/// page (`503`).
+///
+/// A call to the CDR ends sooner, so that a page says which part did not read.
+// NOTE: laravel-rust 0.5 middleware.md, "Timeouts": the framework's own limit is as long, and it
+// offers no value to read it from.
+pub const REQUEST_LIMIT: Duration = Duration::from_secs(30);
+
 /// `[cdr]` checked.
 #[derive(Debug, Clone)]
 pub struct CdrSettings {
     /// The CDR's product root, ending in `/`.
     pub root: Url,
+    /// The product root as a browser reaches it, ending in `/`.
+    pub public_root: Option<Url>,
     /// The CDR's management surface, ending in `/`.
     pub management: Url,
     /// How long one call may take.
     pub timeout: Duration,
+    /// How long a dump or a load of the repository may take.
+    pub archive_timeout: Duration,
     /// The purpose of use each request declares, when one is configured.
     pub purpose_of_use: Option<String>,
     /// The TLS configuration `[cdr.tls]` builds, which keeps the CDR's
@@ -304,6 +346,7 @@ impl Config {
     /// # Errors
     /// Returns [`Error::Url`] or [`Error::UrlShape`] for an address that is
     /// not an http or https root, [`Error::Zero`] for a zero timeout,
+    /// [`Error::CdrTimeout`] for one that is not below [`REQUEST_LIMIT`],
     /// [`Error::Purpose`] for a purpose of use that is no code,
     /// [`Error::TimeZone`] for a zone the IANA database does not hold,
     /// [`Error::Territory`] for a territory of no ISO 3166-1 code,
@@ -314,6 +357,12 @@ impl Config {
     /// [`Error::Launch`] for a refused `[launch]`.
     pub fn resolve(&self) -> Result<Settings, Error> {
         let root = base_url("cdr.base_url", &self.cdr.base_url)?;
+        let public_root = self
+            .cdr
+            .public_base_url
+            .as_ref()
+            .map(|url| base_url("cdr.public_base_url", url))
+            .transpose()?;
         let management = match &self.cdr.management_base_url {
             Some(url) => base_url("cdr.management_base_url", url)?,
             None => root.join("/management/").map_err(|source| Error::Url {
@@ -325,6 +374,19 @@ impl Config {
             0 => return Err(Error::Zero { key: "cdr.timeout" }),
             millis => Duration::from_millis(millis),
         };
+        let archive_timeout = match self.cdr.archive_timeout.as_millis() {
+            0 => {
+                return Err(Error::Zero {
+                    key: "cdr.archive_timeout",
+                });
+            }
+            millis => Duration::from_millis(millis),
+        };
+        if timeout >= REQUEST_LIMIT {
+            return Err(Error::CdrTimeout {
+                limit: REQUEST_LIMIT.as_secs(),
+            });
+        }
         if let Some(code) = &self.cdr.purpose_of_use
             && (code.is_empty() || !code.bytes().all(|byte| byte.is_ascii_graphic()))
         {
@@ -364,11 +426,14 @@ impl Config {
             .transpose()?;
         let launch = crate::launch::Launcher::from_sections(&self.launch, self.oidc.as_ref())?;
         Ok(Settings {
+            server: self.server.clone(),
             site: self.site.clone(),
             cdr: CdrSettings {
                 root,
+                public_root,
                 management,
                 timeout,
+                archive_timeout,
                 purpose_of_use: self.cdr.purpose_of_use.clone(),
                 tls,
             },
@@ -502,10 +567,45 @@ mod tests {
     }
 
     #[test]
+    fn a_cdr_timeout_stays_below_the_limit_of_a_request() {
+        for refused in ["30s", "2min"] {
+            let error = resolved(&format!("[cdr]\ntimeout = \"{refused}\"\n"))
+                .expect_err("a timeout that cannot take effect");
+            assert_eq!(
+                error.to_string(),
+                "`cdr.timeout` must be less than 30 seconds, after which the viewer ends a request",
+                "{refused}"
+            );
+        }
+        for held in ["29s", "20s"] {
+            assert!(
+                resolved(&format!("[cdr]\ntimeout = \"{held}\"\n")).is_ok(),
+                "{held}"
+            );
+        }
+        let default: Duration = Duration::from_millis(Cdr::default().timeout.as_millis());
+        assert!(default < REQUEST_LIMIT, "the default takes effect");
+    }
+
+    #[test]
     fn a_zero_timeout_is_refused() {
         let refused = resolved("[cdr]\ntimeout = \"0s\"\n");
         assert!(
             matches!(refused, Err(Error::Zero { key: "cdr.timeout" })),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_zero_archive_timeout_is_refused() {
+        let refused = resolved("[cdr]\narchive_timeout = \"0s\"\n");
+        assert!(
+            matches!(
+                refused,
+                Err(Error::Zero {
+                    key: "cdr.archive_timeout"
+                })
+            ),
             "{refused:?}"
         );
     }

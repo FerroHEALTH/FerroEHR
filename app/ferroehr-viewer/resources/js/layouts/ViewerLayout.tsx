@@ -18,11 +18,14 @@ import {
     CodeIcon,
     ContactIcon,
     FileClockIcon,
+    LanguagesIcon,
     LayersIcon,
+    KeyRoundIcon,
     LayoutGridIcon,
     LifeBuoyIcon,
     LockIcon,
     ServerIcon,
+    SettingsIcon,
     ShieldCheckIcon,
     SlidersHorizontalIcon,
     UsersIcon,
@@ -35,8 +38,10 @@ import { SandboxBand } from '@/components/SandboxBand';
 import { languages, useViewerMessages } from '@/lang';
 import { product, siblings } from '@/lib/brand';
 import { fill } from '@/lib/format';
+import { keepPage, pageFor, see } from '@/lib/return';
 import { changeLanguage, isSignedIn, signOut } from '@/lib/session';
 import { generalShortcuts, goToKeys } from '@/lib/shortcuts';
+import { closed, offered, useReach } from '@/lib/reach';
 import type { FrameCrumb } from '@/types/global';
 
 /** An Inertia visit for every link the shell draws. Prefetch stays off. */
@@ -97,6 +102,28 @@ function useNav(url: string): NavGroup[] {
                     icon: <WorkflowIcon aria-hidden="true" />,
                     isActive: within(url, '/archetypes'),
                 },
+                {
+                    title: t.terminology,
+                    icon: <LanguagesIcon aria-hidden="true" />,
+                    isActive: within(url, '/terminology'),
+                    items: [
+                        {
+                            title: t.lookUp,
+                            href: '/terminology',
+                            isActive: (url.split('?')[0] ?? url) === '/terminology',
+                        },
+                        {
+                            title: t.valueSets,
+                            href: '/terminology/value-sets',
+                            isActive: within(url, '/terminology/value-sets'),
+                        },
+                        {
+                            title: t.hierarchy,
+                            href: '/terminology/hierarchy',
+                            isActive: within(url, '/terminology/hierarchy'),
+                        },
+                    ],
+                },
             ],
         },
         {
@@ -140,7 +167,13 @@ function useNav(url: string): NavGroup[] {
                         { title: t.serverOverview, href: '/server', isActive: url.split('?')[0] === '/server' },
                         { title: t.serverHealth, href: '/server/health', isActive: within(url, '/server/health') },
                         { title: t.serverMetrics, href: '/server/metrics', isActive: within(url, '/server/metrics') },
+                        { title: t.serverLogging, href: '/server/logging', isActive: within(url, '/server/logging') },
                         { title: t.serverApi, href: '/server/api', isActive: within(url, '/server/api') },
+                        {
+                            title: t.serverActivity,
+                            href: '/server/activity',
+                            isActive: within(url, '/server/activity'),
+                        },
                         {
                             title: t.serverIntegrity,
                             href: '/server/integrity',
@@ -160,9 +193,21 @@ function useNav(url: string): NavGroup[] {
                 },
                 {
                     title: t.audit,
-                    href: '/audit',
                     icon: <ShieldCheckIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
+                    defaultOpen: within(url, '/audit'),
+                    items: [
+                        {
+                            title: t.auditRecords,
+                            href: '/audit',
+                            isActive: within(url, '/audit') && !within(url, '/audit/delivery'),
+                        },
+                        {
+                            title: t.auditDelivery,
+                            href: '/audit/delivery',
+                            isActive: within(url, '/audit/delivery'),
+                        },
+                    ],
                 },
                 {
                     title: t.accessLog,
@@ -177,6 +222,11 @@ function useNav(url: string): NavGroup[] {
                     defaultOpen: within(url, '/access-policy'),
                     items: [
                         {
+                            title: t.policy,
+                            href: '/access-policy',
+                            isActive: url.split('?')[0] === '/access-policy',
+                        },
+                        {
                             title: t.grants,
                             href: '/access-policy/grants',
                             isActive: within(url, '/access-policy/grants'),
@@ -185,6 +235,16 @@ function useNav(url: string): NavGroup[] {
                             title: t.registers,
                             href: '/access-policy/registers',
                             isActive: within(url, '/access-policy/registers'),
+                        },
+                        {
+                            title: t.auditCategories,
+                            href: '/access-policy/audit-categories',
+                            isActive: within(url, '/access-policy/audit-categories'),
+                        },
+                        {
+                            title: t.accessDelay,
+                            href: '/access-policy/access-delay',
+                            isActive: within(url, '/access-policy/access-delay'),
                         },
                     ],
                 },
@@ -199,8 +259,9 @@ function useNav(url: string): NavGroup[] {
     ];
 }
 
-/** The ⌘K menu's pages: every sidebar page, Preferences and Help, by its title. */
+/** The ⌘K menu's pages: every sidebar page, Settings, Preferences and Help, by its title. */
 function useCommands(nav: readonly NavGroup[]): CommandSection[] {
+    const reach = useReach();
     const t = useViewerMessages().nav;
     const pages = nav.map((group) => ({
         heading: group.label ?? '',
@@ -227,11 +288,27 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
         {
             heading: t.help,
             entries: [
+                ...(closed('/settings', reach)
+                    ? []
+                    : [
+                          {
+                              id: '/settings',
+                              title: t.settings,
+                              href: '/settings',
+                              icon: <SettingsIcon aria-hidden="true" />,
+                          },
+                      ]),
                 {
                     id: '/preferences',
                     title: t.preferences,
                     href: '/preferences',
                     icon: <SlidersHorizontalIcon aria-hidden="true" />,
+                },
+                {
+                    id: '/your-access',
+                    title: t.yourAccess,
+                    href: '/your-access',
+                    icon: <KeyRoundIcon aria-hidden="true" />,
                 },
                 {
                     id: '/help',
@@ -244,20 +321,37 @@ function useCommands(nav: readonly NavGroup[]): CommandSection[] {
     ];
 }
 
+/** The sidebar's foot link the page at `url` belongs to. */
+function footLink(url: string): 'settings' | 'help' | undefined {
+    if (within(url, '/settings')) return 'settings';
+    return within(url, '/help') ? 'help' : undefined;
+}
+
 /** The viewer frame around every page of a signed-in user. */
 export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: FrameCrumb[]; children: ReactNode }>) {
     const page = usePage();
     const { user, session, locale, site, preferences, notice, cdr, product: build } = page.props;
     const t = useViewerMessages();
-    const nav = useNav(page.url);
+    const reach = useReach();
+    const nav = offered(useNav(page.url), reach);
     useEffect(() => {
         const words = notice ? t.notices[notice] : undefined;
         if (words) toast(words);
     }, [notice, t.notices]);
+    const key = user?.key ?? null;
+    useEffect(() => {
+        // The entry is taken on whatever page the user lands, so it never outlives one sign-in.
+        const back = key === null ? null : pageFor(key);
+        see(page.url, key);
+        if (back !== null && page.url === '/') router.visit(back, { replace: true });
+    }, [page.url, key]);
     useSessionWatch({
         session: session ?? null,
         isSignedIn,
-        onEnded: () => window.location.assign('/session-expired'),
+        onEnded: () => {
+            keepPage();
+            window.location.assign('/session-expired');
+        },
     });
     return (
         <LinkProvider link={InertiaLink}>
@@ -267,8 +361,9 @@ export function ViewerLayout({ crumbs = [], children }: Readonly<{ crumbs?: Fram
                 organisation={site?.organisation ?? ''}
                 nav={nav}
                 links={{
+                    settingsHref: closed('/settings', reach) ? undefined : '/settings',
                     helpHref: '/help',
-                    active: within(page.url, '/help') ? 'help' : undefined,
+                    active: footLink(page.url),
                 }}
                 account={{
                     viewer: user

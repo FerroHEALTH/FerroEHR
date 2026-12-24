@@ -1,0 +1,1 @@
+- **REST:** `GET /ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject` answers whom a record is about: the name, date of birth and sex of its subject with the masked subject id, to exactly the caller who may read the record's `EHR_STATUS`. Our own extension.

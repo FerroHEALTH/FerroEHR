@@ -1,0 +1,1 @@
+- The viewer's audit trail has its Patient filter: the records about one patient, with the other filters, across the pages and in the export. No address names the patient.

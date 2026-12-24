@@ -100,7 +100,8 @@ authorization server, in the overlays `docker-compose.ferrosmart.yml` and
 `docker-compose.ferrosmart-keycloak.yml` or `docker-compose.ferrosmart-zitadel.yml`
 (#5844, #5832), with Keycloak or ZITADEL upstream for login only. The
 hospital scenario's CI job runs once per upstream (`deploy-probe-hospital`,
-#5833). Every image is pinned by the digest of its release's multi-platform
+#5833), and behind Keycloak alone for a change of the viewer that leaves its
+sign-in as it is. Every image is pinned by the digest of its release's multi-platform
 index. The `zitadel` job of `.github/workflows/base-image-watcher.yml` reads
 the two ZITADEL rows each week against the release zitadel/zitadel marks
 Latest. The ZITADEL documentation and sources the overlay cites are vendored
@@ -114,11 +115,19 @@ issue per image behind.
 
 | Image | Pin | Licence |
 |---|---|---|
-| `ferrosmart` | `ghcr.io/ferrohealth/ferrosmart:0.22.0@sha256:a870519a86b2f05cb22c306de72bbc3ad9771a54ee671c501b5adb1e60f9682a` | BUSL-1.1 (FerroHEALTH) |
-| `ferrosmart-console` | `ghcr.io/ferrohealth/ferrosmart-console:0.22.0@sha256:809861ad01d88ffcd9a1b6aa1e0c03fd22396fa5a4df2fc173316f38077678c7` | BUSL-1.1 (FerroHEALTH), the pages FerroSMART sends the browser to; moves with the `ferrosmart` row |
+| `ferrosmart` | `ghcr.io/ferrohealth/ferrosmart:0.24.0@sha256:dc30c0d7ab87f4c30e57f2385b7af64f64711c7cdc69223d4ea67747a22bdd10` | BUSL-1.1 (FerroHEALTH) |
+| `ferrosmart-console` | `ghcr.io/ferrohealth/ferrosmart-console:0.24.0@sha256:28866568f158de2c739107a8e4b1c6af50d662ac0d001535938b166d0448560a` | BUSL-1.1 (FerroHEALTH), the pages FerroSMART sends the browser to; moves with the `ferrosmart` row |
 | `keycloak` | `quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222` | Apache-2.0, the pin of `docker-compose.keycloak.yml` |
 | `zitadel` | `ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323` | AGPL-3.0-only, run unmodified |
 | `zitadel-login` | `ghcr.io/zitadel/zitadel-login:v4.23.2@sha256:a1fb209813750e6ca03b04d204c90c854d9b41ad3faa9951895ad9dc493873bf` | MIT (`apps/login/`) |
+
+The Caddy overlay (`docker-compose.caddy.yml`) ends TLS in front of the viewer
+and the CDR. The `caddy` job of `.github/workflows/base-image-watcher.yml`
+reads its row each week against the release caddyserver/caddy marks Latest.
+
+| Image | Pin | Licence |
+|---|---|---|
+| `caddy` | `caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0` | Apache-2.0, the official image |
 
 The ZITADEL and FerroSMART digests were resolved from `ghcr.io`, and the
 Keycloak digest from `quay.io`, on 2026-12-23. FerroSMART's and ZITADEL's PostgreSQL is the `postgres:19.0`
@@ -362,9 +371,9 @@ level.
 
 The viewer's component library, `@ferrohealth/ui` (FerroUI), is pinned exactly
 in `app/ferroehr-viewer/package.json` (`0.34.5`), and the agent kit's rules,
-skills and hooks are copied verbatim from the tag `v0.31.0`; the
+skills and hooks are copied verbatim from FerroUI's commit `b51441724`; the
 viewer moves to a new FerroUI release in a change of its own. Its framework,
-`laravel-rust`, is pinned `=0.4.0` in the viewer's `Cargo.toml`.
+`laravel-rust`, is pinned `=0.5.0` in the viewer's `Cargo.toml`.
 
 ## CI tools
 

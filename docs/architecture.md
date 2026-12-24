@@ -838,8 +838,12 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `atna_audit_parked_total`, the `audit_delivery` indicator `DEGRADED` while
   any is parked, logged at `ERROR` by its id) and the cursor moves past it
   only because it is parked; it stays until an operator retries it (offered
-  before the cursor's next record) or dismisses it (`{ext}/admin/audit-delivery`,
-  each act a system record naming the operator). Retention removes or
+  before the cursor's next record), alone or with every other, or dismisses
+  it (`{ext}/admin/audit-delivery`, each act a system record naming the
+  operator). The cursor's row also holds what the sink delivered on the UTC
+  day, when it last did, and the class of its last failed attempt, which
+  `ihe-atna`'s forwarder reports (`Outbox::failed`), so every replica shows an
+  operator the same. Retention removes or
   replaces a record a configured sink has not delivered only a day after its
   end (`DELIVERY_GRACE_DAYS`), and parks it then ('reaped', 'tombstoned');
   a tombstone has no projection to deliver. Our own design.
@@ -2510,8 +2514,9 @@ the `PERSON` whose identity gave it up or writing one no `PERSON` carries
 under its domain's `DV_IDENTIFIER` type, which `[[pix.identifier_domain]]`
 names or the patient `PERSON`s already carry that domain with. A message about a merged identity
 that states neither the merge nor its revert, a linked identifier of a domain
-with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier or a
-refused commit refuses the message: it keeps its splits and is logged, and
+with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
+record subject or identifier with no live `PERSON` to hold it or a refused
+commit refuses the message: it keeps its splits and is logged, and
 the next message applies. An operator then acts on it (#5725,
 `identity_feed::operator`, `GET /admin/pmir/messages`, `POST
 …/{message_id}/retry` and `…/settle`, `ferroehr pmir`): a retry puts it back

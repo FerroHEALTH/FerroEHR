@@ -1,0 +1,1 @@
+- The viewer says on every page of an archived record that it is archived, in place of an empty list that reads as an empty record.

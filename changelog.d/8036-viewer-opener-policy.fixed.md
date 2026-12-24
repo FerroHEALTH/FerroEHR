@@ -1,0 +1,1 @@
+- Every response of the viewer carries `Cross-Origin-Opener-Policy: same-origin` again, so a page that opened the viewer keeps no handle on its window.

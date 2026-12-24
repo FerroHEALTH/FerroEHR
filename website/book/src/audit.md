@@ -163,7 +163,7 @@ lives in the record:
 | Whether it succeeded | `outcome`, the DICOM outcome indicator (0 success, 4 minor, 8 serious, 12 major) |
 | Under which role or authority | `roles`: the roles the caller held at access time (the RFC 9068 §2.2.3.1 claim carriers for a bearer, the user definition for Basic), rendered as FHIR `agent.role` on the requestor and as a `RoleIDCode` per role on the DICOM requesting participant |
 | On whose authority, and why | `purpose` and `legal_basis`, and `permit`, the identifier of the data permit a secondary-use caller declares it acts under ([Secondary use](compliance/secondary-use.md#the-access-record)) |
-| Which system, and from where | `AuditSourceID` and the source participant's network address (`client_ip`): the connection's peer, or the client a peer in `[server] trusted_proxies` names in its `forwarded_header` ([Server](installation/config-server.md)) |
+| Which system, and from where | `AuditSourceID` and the source participant's network address (`client_ip`): the connection's peer, or the client a peer in `[server] trusted_proxies` names in its `forwarded_header` ([Server](installation/config-server.md)). A forwarded address is what that trusted proxy or application stated; the CDR did not see it itself |
 | Who the person is in the demographic store, and for whom they act | `binding` and the fields beside it ([the binding outcome](ehds-logging.md#the-binding-outcome)): `party` (the bound `PERSON`), `party_groups`, `provider`, `representation` for a representative, and `acting_mode` (`person`, `delegated`, `external` or `system`); for a verified external accessor `external_fields` and `agreement` stand in for the party, and an `organisation` record names the organisation. The FHIR `AuditEvent`, the DICOM message and the syslog feed carry each in the `ehds-accessor` and `ehds-relayed` entities ([the binding fields in the renderings](ehds-logging.md#the-binding-fields-in-the-renderings)) |
 
 Two of these are the deployment's to supply. `purpose` is only as meaningful as
@@ -232,8 +232,20 @@ after a crash it repeats at most the record it had in flight (a FHIR
   The cursor moves past it only because it is parked; it is never skipped.
   `GET {ext}/admin/audit-delivery` lists the parked records and every
   cursor; `POST {ext}/admin/audit-delivery/retry` offers a parked record
-  again before the next one, and `POST {ext}/admin/audit-delivery/dismiss`
-  removes it for good. Each act is recorded naming its operator.
+  again before the next one, or every parked record with `{ "all": true }`,
+  and `POST {ext}/admin/audit-delivery/dismiss` removes it for good. Each act
+  is recorded naming its operator. A record retention removed first has
+  nothing left to deliver, so a retry of all leaves it parked.
+- **How a feed is doing.** The same view names, per feed (`sinks`), the
+  destination's host and port, the format, when the client certificate
+  expires, how many records it delivered since midnight UTC and when it last
+  delivered one, how many wait and when the oldest was recorded, how many it
+  parked, and why its last attempt failed. `last_error` is a class, with no
+  record content: `connection`, `tls_handshake`, `timeout`, `write`,
+  `not_sent`, `credentials`, or `status` with the HTTP status. It goes once
+  the repository accepts or refuses a record. `local_retention` is how long
+  the local copy of a record is kept, `null` without end. Every replica
+  answers the same counts, and a restart keeps them.
 - **Retention waits a day.** A record a configured feed has not delivered
   is removed, or replaced by its tombstone, only one day after its end; it
   is then parked for that feed (`reaped`, `tombstoned`), so an outage of a

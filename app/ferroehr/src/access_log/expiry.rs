@@ -23,6 +23,7 @@
 
 use crate::access_log::gap::Folded;
 use crate::access_log::store::{AccessLogError, AccessLogStore};
+use crate::system_log::content_digest::to_microsecond;
 use crate::versioning::audit::dv_date_time;
 
 /// The most entries one transaction replaces.
@@ -45,8 +46,8 @@ pub enum Log {
 }
 
 /// Replace every entry of `log` whose retention ended before the UTC date of
-/// `now` by its tombstone, removed at `now`, and return how many were
-/// replaced.
+/// `now` by its tombstone, removed at `now` to the microsecond, and return
+/// how many were replaced.
 ///
 /// # Errors
 /// The errors of [`AccessLogStore::tombstone_expired`] or
@@ -58,7 +59,7 @@ pub async fn expire(
     now: jiff::Timestamp,
 ) -> Result<u64, AccessLogError> {
     let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
-    let removed = dv_date_time(&now);
+    let removed = dv_date_time(&to_microsecond(now));
     let mut replaced = 0_u64;
     loop {
         let count = match log {

@@ -8,7 +8,8 @@ Each row shows the archetype's id, the text of its concept code in its
 original language, its release, how many templates use it, its lifecycle state
 (`RESOURCE_DESCRIPTION.lifecycle_state`) and when the CDR stored it. The CDR
 answers them all at `GET /definition/archetype/adl1.4/summaries` and
-`GET /definition/archetype/adl2/summaries`, its own extension: the released
+`GET /definition/archetype/adl2/summaries`, its own extension below
+`extensions/v1`: the released
 Definition API puts no archetype on the wire.
 
 The filter box keeps the archetypes whose id or concept holds the text, in
@@ -29,7 +30,7 @@ extension):
   slot another archetype fills. A bound outside the range is written as
   `< 1000`, a bound within it as `≤ 1000`.
 - **Used by templates:** each template that names the archetype, with the
-  compositions that use the template. A count the CDR does not answer shows
+  compositions you may read that use the template. A count the CDR does not answer shows
   *unknown*, never zero.
 - **Description:** its purpose, author, languages and licence.
 

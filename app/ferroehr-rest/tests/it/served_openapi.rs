@@ -1369,7 +1369,9 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         label: "the terminology extension wire",
         prefixes: &["/ferroehr/rest/extensions/v1/terminology"],
         flag: "no openehr spec governs this",
-        operations: 6,
+        // 6 + the concept search, a concept with its parents and children, the value
+        // set list and a value set's count (#7901).
+        operations: 10,
     },
     NonSpecFamily {
         label: "the outbox feed extension",
@@ -1390,12 +1392,18 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 1,
     },
     NonSpecFamily {
+        label: "the subject of one EHR",
+        prefixes: &["/ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject"],
+        flag: "no its-rest operation governs this",
+        operations: 1,
+    },
+    NonSpecFamily {
         // IHE ITI-81 is its own (non-openEHR) basis; the flag still has to say
         // that no openEHR spec governs the endpoint.
         label: "the ITI-81 ATNA audit retrieval",
         prefixes: &["/ferroehr/rest/fhir/r4/AuditEvent"],
         flag: "no openehr spec governs this",
-        operations: 2,
+        operations: 3,
     },
     NonSpecFamily {
         label: "the PARTY_RELATIONSHIP demographic extension",

@@ -25,6 +25,8 @@ export const newContribution: typeof en.newContribution = {
     description: 'Omschrijving',
     changeType: 'Soort wijziging voor de audit',
     commit: { one: '{count} wijziging vastleggen', other: '{count} wijzigingen vastleggen' },
+    unstaged:
+        'Er staat een wijziging open die niet is klaargezet. Zet haar klaar of annuleer haar voor het vastleggen.',
     cancel: 'Annuleren',
     composition: 'Compositie',
     pickComposition: 'Kies een compositie',
@@ -40,7 +42,7 @@ export const newContribution: typeof en.newContribution = {
     modifiableTo: 'Wijzigbaar: {value}',
     namespaceTo: 'Naamruimte van de patiënt: {value}',
     subjectNew: 'Een nieuw persoonsnummer',
-    stale: 'Iemand heeft intussen een nieuwere versie van een van deze opgeslagen. Er is niets vastgelegd en je wijzigingen blijven staan: haal die wijziging weg en zet haar opnieuw klaar.',
+    stale: 'Er is intussen een nieuwere versie van een van deze opgeslagen. Er is niets vastgelegd en je wijzigingen blijven staan: haal die wijziging weg en zet haar opnieuw klaar.',
     errors: {
         description: 'Vermeld waarom het dossier wijzigt.',
         descriptionLength: 'Houd de omschrijving onder 500 tekens.',
@@ -55,7 +57,7 @@ export const newContribution: typeof en.newContribution = {
     } as Record<string, string>,
     refusals: {
         '400': 'Het CDR kon de bijdrage niet lezen. Er is niets vastgelegd.',
-        '403': 'Je account mag niet in dit dossier schrijven. Er is niets vastgelegd.',
+        '403': 'Het toegangsbeleid liet u een van de wijzigingen niet schrijven. Het kan een soort document voor een rol dichthouden, of een dossier. Er is niets vastgelegd.',
         '409': 'Het CDR bevat iets dat botst met een van de wijzigingen. Er is niets vastgelegd.',
         '422': 'Een template weigert een van de wijzigingen. Er is niets vastgelegd.',
     } as Record<string, string>,

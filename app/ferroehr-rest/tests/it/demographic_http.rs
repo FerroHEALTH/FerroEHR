@@ -414,7 +414,15 @@ async fn malformed_if_match_is_400() {
     let ovid = create(&app, "person", &person_body()).await;
     let vo = vo_of(&ovid).to_owned();
 
-    for bad in ["W/\"not-a-version-id\"", "\"\"", "\"a::b::c::3\""] {
+    let lower_case_weak = format!("w/\"{ovid}\"");
+    for bad in [
+        "W/\"not-a-version-id\"",
+        "\"\"",
+        "\"a::b::c::3\"",
+        "1",
+        "\"1\"",
+        lower_case_weak.as_str(),
+    ] {
         let req = common::req("PUT", format!("{BASE}/demographic/person/{vo}"))
             .if_match(bad)
             .json(person_body().to_string())
@@ -426,6 +434,28 @@ async fn malformed_if_match_is_400() {
             "If-Match {bad:?} is malformed and must be rejected, not skipped: {body}"
         );
     }
+}
+
+/// A received `If-Match` that nobody can judge never reads as an absent one
+/// (ITS-REST overview §"If-Match and accidental overwrites"): on the delete,
+/// where the header is optional, a value that is not text and a header sent
+/// twice are `400`, and the party is still there.
+#[tokio::test]
+async fn an_unreadable_if_match_never_deletes() {
+    let (_pg, app) = common::app(common::api_config(false)).await;
+    let ovid = create(&app, "person", &person_body()).await;
+    let uri = format!("{BASE}/demographic/person/{ovid}");
+    let opaque = common::req("DELETE", uri.clone())
+        .if_match(http::HeaderValue::from_bytes(b"\"\xff\"").expect("obs-text"));
+    let twice = common::req("DELETE", uri.clone())
+        .if_match(format!("\"{ovid}\""))
+        .if_match(format!("\"{ovid}\""));
+    for request in [opaque, twice] {
+        let (status, _h, body) = send(&app, request.build()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+    let (status, _h, body) = send(&app, common::get(&uri)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
 
 /// A `DELETE` addressed by its `version_uid` accepts the weak `If-Match` form

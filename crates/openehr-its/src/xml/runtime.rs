@@ -19,14 +19,18 @@
               model, so this runtime must implement the codec traits for it (#1694)"
 )]
 
+use std::borrow::Cow;
+
 use quick_xml::Reader;
 use quick_xml::Writer;
 use quick_xml::events::{BytesEnd, BytesStart, Event};
 
 pub(crate) mod chars;
 mod location;
+mod start;
 
 use self::chars::{checked_text, xml_chars};
+use self::start::{after, local, names_the_type};
 
 /// The `xsi` namespace, declared on every serialized root element.
 pub const XSI_NS: &str = "http://www.w3.org/2001/XMLSchema-instance";
@@ -537,7 +541,7 @@ impl XmlAny {
         self.attrs
             .iter()
             .find(|(k, _)| k == key)
-            .map(|(_, v)| v.as_str())
+            .map(|(_, v)| v.as_ref())
     }
 
     /// The `xsi:type` discriminator, if present, with any namespace prefix on
@@ -546,8 +550,8 @@ impl XmlAny {
     pub fn xsi_type(&self) -> Option<&str> {
         self.attrs
             .iter()
-            .find(|(k, _)| k == "xsi:type" || (k.ends_with(":type") && k.contains("xsi")))
-            .map(|(_, v)| v.rsplit(':').next().unwrap_or(v))
+            .find(|(key, _)| names_the_type(key))
+            .map(|(_, value)| local(value))
     }
 
     /// The element's content nodes, in document order.
@@ -625,7 +629,7 @@ impl FromXml for openehr_base::serde_support::OpenSubtype {
         let type_name = start
             .attrs
             .iter()
-            .find(|(k, _)| k == "xsi:type" || (k.ends_with(":type") && k.contains("xsi")))
+            .find(|(key, _)| names_the_type(key))
             .map_or("ACCESS_CONTROL_SETTINGS", |(_, v)| {
                 v.rsplit(':').next().unwrap_or(v)
             })
@@ -675,24 +679,26 @@ impl ToXml for XmlAny {
 
 // ── deserialization (FromXml) ─────────────────────────────────────────────────
 
-/// An owned start tag (element name + attributes), decoupled from the borrowed
-/// reader so it can cross recursive `from_xml` calls.
+/// A start tag, its element name and attributes borrowed from the document.
+///
+/// It crosses recursive `from_xml` calls with no copy. A part the document
+/// writes with a reference in it is held as what it stands for.
 #[derive(Debug, Clone)]
-pub struct StartTag {
+pub struct StartTag<'a> {
     /// The element name exactly as it appeared, prefix included.
-    pub name: String,
+    pub name: Cow<'a, str>,
     /// The element's attributes as `(name, value)` pairs, in document order.
-    pub attrs: Vec<(String, String)>,
+    pub attrs: Vec<(Cow<'a, str>, Cow<'a, str>)>,
 }
 
-impl StartTag {
+impl StartTag<'_> {
     /// The value of attribute `key`, if present.
     #[must_use]
     pub fn attr(&self, key: &str) -> Option<&str> {
         self.attrs
             .iter()
             .find(|(k, _)| k == key)
-            .map(|(_, v)| v.as_str())
+            .map(|(_, v)| v.as_ref())
     }
 
     /// The `xsi:type` discriminator, if present, with any namespace prefix on
@@ -702,20 +708,20 @@ impl StartTag {
     pub fn xsi_type(&self) -> Option<&str> {
         self.attrs
             .iter()
-            .find(|(k, _)| k == "xsi:type" || (k.ends_with(":type") && k.contains("xsi")))
-            .map(|(_, v)| v.rsplit(':').next().unwrap_or(v))
+            .find(|(key, _)| names_the_type(key))
+            .map(|(_, value)| local(value))
     }
 }
 
-/// One decoded XML event (owned).
+/// One decoded XML event, borrowed from the document where it holds the text.
 #[derive(Debug)]
-pub enum XmlEvent {
+pub enum XmlEvent<'a> {
     /// An element start tag (empty elements are expanded to `Start` + `End`).
-    Start(StartTag),
+    Start(StartTag<'a>),
     /// An element end tag.
     End,
     /// Character data.
-    Text(String),
+    Text(Cow<'a, str>),
     /// End of input.
     Eof,
 }
@@ -753,21 +759,22 @@ impl std::fmt::Display for Location {
 /// the per-name count of the children seen so far, which gives each child its
 /// sibling ordinal. An element has few distinct child names, so the counts are
 /// a short list searched in order.
-struct Frame {
-    element: String,
-    xsi_type: Option<String>,
+struct Frame<'a> {
+    /// The local name, borrowed from the document.
+    element: Cow<'a, str>,
+    xsi_type: Option<Cow<'a, str>>,
     offset: usize,
     ordinal: u32,
-    children_seen: Vec<(String, u32)>,
+    children_seen: Vec<(Cow<'a, str>, u32)>,
     /// The `xmlns:prefix` declarations on this element, as `(prefix, uri)`.
-    namespaces: Vec<(String, String)>,
+    namespaces: Vec<(Cow<'a, str>, Cow<'a, str>)>,
 }
 
 /// The element the reader closed most recently, kept as the facts a
 /// [`Location`] is derived from rather than as the `Location` itself.
-struct ClosedElement {
-    element: String,
-    xsi_type: Option<String>,
+struct ClosedElement<'a> {
+    element: Cow<'a, str>,
+    xsi_type: Option<Cow<'a, str>>,
     offset: usize,
     ordinal: u32,
     /// How many frames were still open when this element closed, so
@@ -776,13 +783,13 @@ struct ClosedElement {
     ancestors: usize,
 }
 
-/// Reads canonical openEHR XML, yielding owned [`XmlEvent`]s. Empty elements are
+/// Reads canonical openEHR XML, yielding [`XmlEvent`]s that borrow the document. Empty elements are
 /// expanded to Start+End so callers only handle those four cases.
 pub struct XmlReader<'a> {
     r: Reader<&'a [u8]>,
     src: &'a str,
-    frames: Vec<Frame>,
-    last_closed: Option<ClosedElement>,
+    frames: Vec<Frame<'a>>,
+    last_closed: Option<ClosedElement<'a>>,
     /// Current element nesting depth, so a document cannot recurse the reader's
     /// consumers off the stack. See [`MAX_DEPTH`].
     depth: u32,
@@ -815,12 +822,15 @@ impl<'a> XmlReader<'a> {
     }
 
     /// Push the frame of the element opened by `start` at byte `offset`.
-    fn open(&mut self, start: &StartTag, offset: usize) {
+    fn open(&mut self, start: &StartTag<'a>, offset: usize) {
         let ordinal = match self.frames.last_mut() {
-            // NOTE: our own design (#6909), a repeated name is counted in place, so only a new name allocates its key.
+            // NOTE: our own design (#6909), a repeated name is counted in place, and a new one borrows its key.
             Some(parent) => {
-                let name = start.name.as_str();
-                if let Some((_, seen)) = parent.children_seen.iter_mut().find(|(n, _)| n == name) {
+                if let Some((_, seen)) = parent
+                    .children_seen
+                    .iter_mut()
+                    .find(|(name, _)| *name == start.name)
+                {
                     *seen = seen.saturating_add(1);
                     *seen
                 } else {
@@ -832,27 +842,17 @@ impl<'a> XmlReader<'a> {
         };
         self.frames.push(Frame {
             element: start.name.clone(),
-            xsi_type: start.xsi_type().map(str::to_owned),
+            xsi_type: start.type_name(),
             offset,
             ordinal,
             children_seen: Vec::new(),
             namespaces: start
                 .attrs
                 .iter()
-                .filter_map(|(k, v)| Some((k.strip_prefix("xmlns:")?.to_owned(), v.clone())))
+                .filter(|(key, _)| key.starts_with("xmlns:"))
+                .map(|(key, uri)| (after(key, "xmlns:".len()), uri.clone()))
                 .collect(),
         });
-    }
-
-    /// Returns the namespace URI bound to `prefix` at the current element: the
-    /// innermost `xmlns:prefix` declaration in scope.
-    fn namespace_uri(&self, prefix: &str) -> Option<&str> {
-        self.frames
-            .iter()
-            .rev()
-            .flat_map(|frame| frame.namespaces.iter())
-            .find(|(p, _)| p == prefix)
-            .map(|(_, uri)| uri.as_str())
     }
 
     /// Pop the frame of the element just closed, remembering it as the element
@@ -916,7 +916,7 @@ impl<'a> XmlReader<'a> {
     ///
     /// # Errors
     /// Propagates parse errors.
-    pub fn read(&mut self) -> Result<XmlEvent, XmlError> {
+    pub fn read(&mut self) -> Result<XmlEvent<'a>, XmlError> {
         loop {
             let at = usize::try_from(self.r.buffer_position()).unwrap_or(usize::MAX);
             let ev = self
@@ -931,7 +931,7 @@ impl<'a> XmlReader<'a> {
                             "element nesting exceeds the {MAX_DEPTH}-level limit"
                         )));
                     }
-                    let start = to_start_tag(&e)?;
+                    let start = self.start_tag(&e, at)?;
                     self.open(&start, at);
                     return Ok(XmlEvent::Start(start));
                 }
@@ -944,9 +944,12 @@ impl<'a> XmlReader<'a> {
                     // quick-xml 0.42 constructs events as validated UTF-8
                     // `&str` (a non-UTF-8 document fails at `read_event`), so
                     // only the entity unescape remains on this side.
-                    let s = quick_xml::escape::unescape(t.as_ref())
+                    let text = quick_xml::escape::unescape(t.as_ref())
                         .map_err(|e| XmlError::parse_source("unescaping element text", e))?;
-                    return Ok(XmlEvent::Text(s.into_owned()));
+                    return Ok(XmlEvent::Text(match self.in_document(at, &text) {
+                        Some(written) => Cow::Borrowed(written),
+                        None => Cow::Owned(text.into_owned()),
+                    }));
                 }
                 Event::Eof => return Ok(XmlEvent::Eof),
                 // An entity reference in text (`&apos;`, `&#39;`) arrives as a
@@ -957,7 +960,7 @@ impl<'a> XmlReader<'a> {
                         .resolve_char_ref()
                         .map_err(|e| XmlError::parse_source("resolving a character reference", e))?
                     {
-                        return Ok(XmlEvent::Text(c.to_string()));
+                        return Ok(XmlEvent::Text(Cow::Owned(c.to_string())));
                     }
                     let name: &str = e.as_ref();
                     let resolved = match name {
@@ -970,7 +973,7 @@ impl<'a> XmlReader<'a> {
                             return Err(XmlError::Parse(format!("unknown entity &{other};")));
                         }
                     };
-                    return Ok(XmlEvent::Text(resolved.to_string()));
+                    return Ok(XmlEvent::Text(Cow::Borrowed(resolved)));
                 }
                 // A DOCTYPE is refused: quick-xml parsing no DTDs is a
                 // dependency's behaviour, and canonical openEHR XML needs none.
@@ -979,7 +982,9 @@ impl<'a> XmlReader<'a> {
                         "a DOCTYPE declaration is not accepted".into(),
                     ));
                 }
-                // Decl / Comment / PI / CData: skip.
+                // NOTE: XML 1.0 §2.7, a CDATA section holds character data, taken as written.
+                Event::CData(c) => return Ok(XmlEvent::Text(Cow::Owned(c.as_ref().to_owned()))),
+                // A declaration, comment or processing instruction carries no content.
                 _ => {}
             }
         }
@@ -1022,24 +1027,6 @@ impl<'a> XmlReader<'a> {
     }
 }
 
-fn to_start_tag(e: &BytesStart<'_>) -> Result<StartTag, XmlError> {
-    // Element names drop their namespace prefix so child dispatch ignores a
-    // document's prefix convention; attribute keys keep theirs for `xsi:type`.
-    let qname = e.name();
-    let raw = qname.as_ref();
-    let name = raw.rsplit(':').next().unwrap_or(raw).to_string();
-    let mut attrs = Vec::new();
-    for a in e.attributes() {
-        let a = a.map_err(|e| XmlError::parse_source("reading a start-tag attribute", e))?;
-        let k = a.key.as_ref().to_owned();
-        let v = quick_xml::escape::unescape(a.value.as_ref())
-            .map_err(|e| XmlError::parse_source("unescaping an attribute value", e))?
-            .into_owned();
-        attrs.push((k, v));
-    }
-    Ok(StartTag { name, attrs })
-}
-
 /// Deserialize a value from an openEHR canonical-XML document.
 ///
 /// The reader dispatches on local element names and `xsi:type`, never on the
@@ -1058,7 +1045,7 @@ pub fn from_xml<T: FromXml>(xml: &str) -> Result<T, XmlError> {
 
 /// The start tag of a document's root element, the events before it read
 /// past.
-fn root_start(reader: &mut XmlReader<'_>) -> Result<StartTag, XmlError> {
+fn root_start<'a>(reader: &mut XmlReader<'a>) -> Result<StartTag<'a>, XmlError> {
     loop {
         match reader.read()? {
             XmlEvent::Start(s) => return Ok(s),
@@ -1080,7 +1067,7 @@ pub fn from_xml_rooted<T: FromXml>(xml: &str, root: &str) -> Result<T, XmlError>
     if start.name != root {
         return Err(XmlError::UnexpectedRoot {
             expected: root.to_owned(),
-            found: start.name,
+            found: start.name.into_owned(),
         });
     }
     T::from_xml(&mut reader, &start)
@@ -1114,7 +1101,7 @@ pub fn read_value_wrapped(reader: &mut XmlReader, start: &StartTag) -> Result<St
             XmlEvent::Start(child) => {
                 return Err(XmlError::UndeclaredChild {
                     owner: format!("<{}>", start.name),
-                    child: child.name,
+                    child: child.name.into_owned(),
                 });
             }
             XmlEvent::End => break,
@@ -1143,7 +1130,7 @@ pub fn read_fixed_boolean(
     }
     Err(XmlError::FixedValue {
         owner: owner.to_owned(),
-        element: start.name.clone(),
+        element: start.name.clone().into_owned(),
         value,
         fixed,
     })
@@ -1185,7 +1172,7 @@ impl FromXml for String {
                 XmlEvent::Start(child) => {
                     return Err(XmlError::UndeclaredChild {
                         owner: format!("<{}>", start.name),
-                        child: child.name,
+                        child: child.name.into_owned(),
                     });
                 }
                 XmlEvent::Eof => return Err(XmlError::Parse("EOF in text element".into())),
@@ -1237,12 +1224,16 @@ impl FromXml for serde_json::Value {
 
 impl FromXml for XmlAny {
     fn from_xml(reader: &mut XmlReader, start: &StartTag) -> Result<Self, XmlError> {
-        let mut attrs = start.attrs.clone();
+        let mut attrs: Vec<(String, String)> = start
+            .attrs
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect();
         // NOTE: XML Schema Part 1 §2.6.1: an `xsi:type` value is a QName, so the subtree,
         // written back on its own, carries the binding of that value's prefix with it.
         let type_prefix = attrs
             .iter()
-            .find(|(k, _)| k == "xsi:type" || (k.ends_with(":type") && k.contains("xsi")))
+            .find(|(key, _)| names_the_type(key))
             .and_then(|(_, v)| v.split_once(':'))
             .map(|(prefix, _)| format!("xmlns:{prefix}"));
         if let Some(key) = type_prefix
@@ -1263,11 +1254,12 @@ impl FromXml for XmlAny {
                     // quick-xml splits text at an entity reference, so adjacent
                     // runs are joined to keep one node per character-data run.
                     Some(XmlAnyNode::Text(prev)) => prev.push_str(&t),
-                    _ => any.content.push(XmlAnyNode::Text(t)),
+                    _ => any.content.push(XmlAnyNode::Text(t.into_owned())),
                 },
                 XmlEvent::Start(child) => {
                     let sub = XmlAny::from_xml(reader, &child)?;
-                    any.content.push(XmlAnyNode::Element(child.name, sub));
+                    any.content
+                        .push(XmlAnyNode::Element(child.name.into_owned(), sub));
                 }
                 XmlEvent::End => break,
                 XmlEvent::Eof => {
@@ -1285,42 +1277,7 @@ impl FromXml for XmlAny {
 mod real_lexical_tests;
 
 #[cfg(test)]
-mod sibling_ordinal_tests {
-    use super::{XmlEvent, XmlReader};
-
-    /// The path of each element as the reader opens it.
-    fn opened_paths(xml: &str) -> Vec<String> {
-        let mut reader = XmlReader::new(xml);
-        let mut paths = Vec::new();
-        loop {
-            match reader.read().expect("well-formed") {
-                XmlEvent::Start(_) => paths.push(reader.located_open().path),
-                XmlEvent::Eof => return paths,
-                _ => {}
-            }
-        }
-    }
-
-    /// Each child is numbered among the earlier siblings of its own name, a
-    /// repeated name continuing its count and a new name starting at 1.
-    #[test]
-    fn siblings_are_numbered_per_name_in_document_order() {
-        let paths = opened_paths("<a><b/><c/><b><d/><d/></b><c/><b/></a>");
-        assert_eq!(
-            paths,
-            [
-                "/a",
-                "/a/b[1]",
-                "/a/c[1]",
-                "/a/b[2]",
-                "/a/b[2]/d[1]",
-                "/a/b[2]/d[2]",
-                "/a/c[2]",
-                "/a/b[3]",
-            ]
-        );
-    }
-}
+mod reader_tests;
 
 #[cfg(test)]
 mod xml_any_namespace_tests {

@@ -16,7 +16,7 @@
 # scopes, written into the ID Token's `roles`; and the demo user
 # clinician/clinician. FerroSMART's side is the environment below, the
 # setup FerroSMART documents for Keycloak:
-# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.22.0/docs/architecture.md#1316-upstream-providers-keycloak
+# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.24.0/docs/architecture.md#1316-upstream-providers-keycloak
 #
 # Keycloak runs in development mode (`start-dev`) with its data in the
 # container, on plain http at http://localhost:8380 in the issuer's network
@@ -75,6 +75,13 @@ services:
       FERROSMART__FERROSMART__UPSTREAM__0__OIDC__PRIVATE_KEY_JWT__KEYS__PRIVATE_KEY_FILE: /run/secrets/ferrosmart_upstream_assertion_key
     secrets:
       - ferrosmart_upstream_assertion_key
+
+  # The demo person's FerroSMART subject: base64url of the SHA-256 of the
+  # provider's issuer, a zero octet and the user's `id` in realm.json
+  # (FerroSMART docs/architecture.md §13.6 item 9).
+  ferroehr-provision-demo:
+    environment:
+      DEMO_LOGIN: uNLfhRaAdfFxVLaszkbF97Csl3LVLGFPucXQ94OTlbo
 
 secrets:
   ferrosmart_upstream_assertion_key:

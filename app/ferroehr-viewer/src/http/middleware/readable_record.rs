@@ -17,7 +17,7 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use uuid::Uuid;
 
-use crate::cdr::{Cdr, Credential};
+use crate::cdr::{Cdr, CdrError, Credential};
 use crate::views::justification::Offer;
 
 /// The pages of a record the CDR decides by rules of their own, and answers
@@ -75,11 +75,26 @@ pub async fn readable_record(
     };
     let failure = error.failure();
     tracing::warn!(kind = ?failure.kind, status = ?failure.status, "the CDR did not let the user read a record");
+    turned_away(&cdr, &credential, ehr_id, &error).await
+}
+
+/// The page in place of the record `ehr_id`, whose read ended in `error`: why
+/// the CDR refused it and what the user may answer.
+///
+/// # Errors
+/// Fails with a `404` for a record that reads as absent, and with a `503` for
+/// a read that failed otherwise.
+async fn turned_away(
+    cdr: &Cdr,
+    credential: &Credential,
+    ehr_id: Uuid,
+    error: &CdrError,
+) -> laravel::Result<Response> {
     match error.refused() {
         Some(StatusCode::NOT_FOUND) => laravel::abort!(404),
         Some(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => {
             let refusal = error.refusal();
-            let offer = Offer::of(&cdr, &credential, refusal.as_deref()).await;
+            let offer = Offer::of(cdr, credential, refusal.as_deref()).await;
             Ok(inertia::render(
                 "Record/Refused",
                 props! { ehrId => ehr_id, refusal => refusal, offer => offer },
@@ -88,6 +103,43 @@ pub async fn readable_record(
             .into_response())
         }
         _ => laravel::abort!(503),
+    }
+}
+
+/// The page of a refused record, for a user who is no administrator.
+///
+/// It stands in place of a page an administrator also opens on a record they
+/// may not read, when the read of its status, `status`, was refused. `None`
+/// draws the page.
+///
+/// # Errors
+/// Fails with a `404` for a record that reads as absent to such a user.
+pub async fn turned_from<T: Sync>(
+    cdr: &Cdr,
+    credential: &Credential,
+    ehr_id: Uuid,
+    status: &Result<T, CdrError>,
+) -> laravel::Result<Option<Response>> {
+    let refused = status.as_ref().err().and_then(CdrError::refused);
+    if !matches!(
+        refused,
+        Some(StatusCode::NOT_FOUND | StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
+    ) {
+        return Ok(None);
+    }
+    // An administrator reads the marks and the care of such a record, and so does a user whose
+    // reach the CDR did not tell: the parts of the page then say what was refused.
+    if cdr
+        .known_reach(credential)
+        .await
+        .is_none_or(|reach| reach.administrator)
+    {
+        return Ok(None);
+    }
+    // The first read asked for no code, so the record is asked again with one.
+    match cdr.readable(credential, ehr_id).await {
+        Ok(()) => Ok(None),
+        Err(error) => turned_away(cdr, credential, ehr_id, &error).await.map(Some),
     }
 }
 

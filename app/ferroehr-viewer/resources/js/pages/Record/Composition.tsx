@@ -15,18 +15,20 @@ import {
     TabsList,
     TabsTrigger,
     buttonVariants,
-    useFormat,
-    useLocale,
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { ContentView, lineItems } from '@/components/ContentView';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
-import { readComposition, type Reading } from '@/lib/rm';
+import { useReadingWords } from '@/lib/reading';
+import { useRecorded } from '@/lib/use-recorded';
+import { readComposition, type Reading, type UnitSymbols } from '@/lib/rm';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
 
@@ -46,16 +48,11 @@ function Nearby({
     nearby,
 }: Readonly<{ ehrId: string; current: string; nearby: Part<CompositionRow[]> }>) {
     const t = useViewerMessages().composition;
-    const { moment } = useFormat();
-    const locale = useLocale();
+    const { written, month: monthOf } = useRecorded();
     if (nearby.state === 'failed') return <FailureNote failure={nearby.failure} />;
     const months = new Map<string, CompositionRow[]>();
     for (const row of nearby.value) {
-        const month = row.start
-            ? new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
-                  new Date(row.start),
-              )
-            : '';
+        const month = row.start ? monthOf(row.start) : '';
         months.set(month, [...(months.get(month) ?? []), row]);
     }
     return (
@@ -78,7 +75,7 @@ function Nearby({
                             >
                                 <span>{row.name ?? t.unnamed}</span>
                                 <span className="text-muted-foreground text-xs">
-                                    {[row.start ? moment(row.start) : null, row.composer].filter(Boolean).join(' · ')}
+                                    {[row.start ? written(row.start) : null, row.composer].filter(Boolean).join(' · ')}
                                 </span>
                             </Link>
                         ) : null,
@@ -89,37 +86,14 @@ function Nearby({
     );
 }
 
-/** The Reading tab: the context, each entry with its values, and the template and archetypes. */
+/** The Reading tab: the context, each section and entry with its values, and the template and archetypes. */
 function ReadingView({ reading }: Readonly<{ reading: Reading }>) {
     const t = useViewerMessages().composition;
-    const { moment } = useFormat();
     const { facts } = reading;
-    const context = [
-        { id: 'setting', label: t.setting, value: facts.setting },
-        { id: 'facility', label: t.facility, value: facts.facility },
-        { id: 'composer', label: t.composer, value: facts.composer },
-        { id: 'start', label: t.start, value: facts.start ? moment(facts.start) : null },
-        { id: 'language', label: t.language, value: facts.language },
-    ].filter((item): item is { id: string; label: string; value: string } => item.value !== null);
     return (
         <div className="flex flex-col gap-6">
-            {context.length > 0 ? <DefinitionList items={context} /> : null}
-            {reading.entries.map((entry, index) => (
-                <section key={`${entry.title}-${index}`} className="flex flex-col gap-2">
-                    <h3 className="text-base font-semibold">{entry.title || t.unnamed}</h3>
-                    {entry.lines.length > 0 ? (
-                        <DefinitionList
-                            items={entry.lines.map((line, at) => ({
-                                id: `${index}-${at}`,
-                                label: line.label,
-                                value: line.value,
-                            }))}
-                        />
-                    ) : (
-                        <p className="text-muted-foreground text-sm">{t.empty}</p>
-                    )}
-                </section>
-            ))}
+            {reading.context.length > 0 ? <DefinitionList items={lineItems(reading.context, 'context')} /> : null}
+            <ContentView content={reading.content} />
             <section className="flex flex-col gap-1">
                 <h3 className="text-sm font-medium">{t.sources}</h3>
                 <p className="text-muted-foreground font-mono text-[13px] break-all">
@@ -181,6 +155,7 @@ export default function RecordComposition({
     composition,
     revisions,
     nearby,
+    units,
     now,
 }: Readonly<{
     ehrId: string;
@@ -188,17 +163,20 @@ export default function RecordComposition({
     composition: Part<ShownVersion>;
     revisions: Part<Revision[]>;
     nearby: Part<CompositionRow[]>;
+    units: UnitSymbols;
     now: string;
 }>) {
     const t = useViewerMessages().composition;
-    const { moment } = useFormat();
+    const { barredTemplates } = useReach();
+    const { written } = useRecorded();
+    const how = useReadingWords(units);
     const shown = composition.state === 'read' ? composition.value : null;
-    const reading = shown?.document ? readComposition(shown.document) : null;
+    const reading = shown?.document ? readComposition(shown.document, how) : null;
     const latest = revisions.state === 'read' ? revisions.value[0]?.number : undefined;
     const line = [
         reading?.facts.template ? fill(t.templateLine, { template: reading.facts.template }) : null,
         reading?.facts.category,
-        reading?.facts.start ? moment(reading.facts.start) : null,
+        reading?.facts.start ? written(reading.facts.start) : null,
         shown?.number && latest ? fill(t.versionOf, { number: shown.number, latest }) : null,
     ].filter(Boolean);
     return (
@@ -230,6 +208,7 @@ export default function RecordComposition({
                                             {t.versions}
                                         </Link>
                                         {composition.value.document &&
+                                        !barredTemplates.includes(reading?.facts.template ?? '') &&
                                         (latest === undefined || shown?.number === latest) ? (
                                             <Link
                                                 href={`${compositionHref(ehrId, composition.value.uid)}/edit`}

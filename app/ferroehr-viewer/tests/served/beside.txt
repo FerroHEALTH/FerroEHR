@@ -1,0 +1,3 @@
+# The routes the CDR serves beside its OpenAPI document, one to a line: the method, the path and why
+# the document leaves it out. The test CDRs answer nothing else.
+GET /ferroehr/rest/.well-known/smart-configuration SMART App Launch discovery, under a base the configuration sets
