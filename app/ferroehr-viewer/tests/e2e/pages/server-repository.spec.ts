@@ -35,7 +35,7 @@ test('a dump says how far it is until the CDR is done', async ({ page, request }
         data: location,
     });
     expect(finished.status()).toBe(204);
-    await expect(page.getByText(`The CDR dumped every EHR to ${location}.`)).toBeVisible();
+    await expect(page.getByText(`The CDR dumped every EHR and party to ${location}.`)).toBeVisible();
 });
 
 test('a load names each EHR the CDR left out', async ({ page }) => {

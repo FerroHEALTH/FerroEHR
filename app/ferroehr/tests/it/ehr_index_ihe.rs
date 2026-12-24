@@ -31,8 +31,11 @@ use ferroehr::service::ehr_index::config::PixmConfig;
 use ferroehr::service::ehr_index::ihe::{IdentitySourceError, IheIdentitySource};
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
 use ferroehr::service::ehr_index::types::SubjectRef;
+use ferroehr::service::ehr_index::watch::SourceWatch;
 use ferroehr::service::linkage::cohort::CohortQueryRequest;
 use ferroehr::service::linkage::cohort::config::CohortConfig;
+use ferrohealth_health::document::State;
+use ferrohealth_health::registry::HealthIndicator;
 use ihe_iti::pixm::capabilities::CapabilitiesError;
 
 /// The IG's clinical ("blue") domain, the one the stub answers for.
@@ -371,6 +374,103 @@ async fn the_probe_reads_the_capability_statement() {
             IdentitySourceError::Capabilities(CapabilitiesError::NotAFhirServer(_))
         ),
         "{error:?}"
+    );
+}
+
+/// A source that is down closes no record (#8336): the server's boot check
+/// passes and reports it, a record is written and read, only the request that
+/// names a patient of another domain is refused, and that one is answered once
+/// the source is back.
+#[tokio::test]
+async fn a_source_that_is_down_closes_no_record() {
+    let pix = MockServer::start().await;
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&pix)
+        .await;
+    let down = Arc::new(IheIdentitySource::new(&config(&pix.uri())).expect("builds"));
+    let reported = EhrIndexProvider::Ihe(Arc::clone(&down))
+        .watched()
+        .await
+        .expect("a source that is down does not refuse the start")
+        .expect("an identity source has an indicator");
+    assert_eq!(reported.check().await.state(), State::Degraded);
+
+    let db = testkit::db().await.expect("testkit database");
+    let svc = service(&db, &pix.uri()).with_cohort(subject_cohorts());
+    let pseudonym = Uuid::now_v7().to_string();
+    let ehr =
+        crate::fixtures::create_ehr_subject(&svc, &SubjectRef::person(&pseudonym, CLINICAL)).await;
+    svc.ehr_object(ehr, EhrObject::Status, None)
+        .await
+        .expect("the record reads while the source is down");
+    let refused = resolved(&svc, red_subject())
+        .await
+        .expect_err("the source is down");
+    assert!(
+        refused.message().contains("patient identity source failed"),
+        "{refused}"
+    );
+
+    pix.reset().await;
+    Mock::given(method("GET"))
+        .and(path("/metadata"))
+        .respond_with(answer(
+            200,
+            &ig("CapabilityStatement-IHE.PIXm.Manager.json"),
+        ))
+        .mount(&pix)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(OPERATION))
+        .respond_with(answer(200, &red_to_blue(&pseudonym)))
+        .mount(&pix)
+        .await;
+    let (watch, health) = SourceWatch::new(down);
+    assert_eq!(
+        health.check().await.state(),
+        State::Degraded,
+        "a source nobody asked yet is not said to answer"
+    );
+    watch.look().await.expect("the source is back");
+    assert_eq!(health.check().await.state(), State::Up);
+    assert_eq!(
+        resolved(&svc, red_subject())
+            .await
+            .expect("the cohort runs"),
+        vec![ehr.to_string()]
+    );
+}
+
+/// What waiting does not mend refuses the start: a refused client and a base
+/// URL that is no FHIR server. An address nobody listens on is an outage.
+#[tokio::test]
+async fn a_wrong_source_refuses_the_start() {
+    for wrong in [
+        ResponseTemplate::new(401),
+        ResponseTemplate::new(404),
+        answer(200, &red_to_blue("x")),
+    ] {
+        let pix = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(wrong)
+            .mount(&pix)
+            .await;
+        let source = IheIdentitySource::new(&config(&pix.uri())).expect("builds");
+        let refused = EhrIndexProvider::Ihe(Arc::new(source))
+            .watched()
+            .await
+            .expect_err("a wrong source refuses the start");
+        assert!(!refused.may_pass(), "{refused:?}");
+    }
+
+    let unheard = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("a free port");
+    let source = IheIdentitySource::new(&config(&format!("http://{unheard}"))).expect("builds");
+    assert!(
+        source.probe().await.expect_err("nobody listens").may_pass(),
+        "a connection that fails is an outage"
     );
 }
 

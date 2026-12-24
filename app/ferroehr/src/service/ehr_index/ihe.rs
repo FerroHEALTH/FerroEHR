@@ -17,8 +17,11 @@
 
 use std::time::Duration;
 
-use ferrohealth_smart::client::outbound::{OutboundClient, OutboundError};
+use ferrohealth_smart::client::outbound::{OutboundClient, OutboundError, SendError};
+use ferrohealth_smart::client::{CallError, TokenError};
 use ferrohealth_smart::config::ServerTls;
+use ferrohealth_smart::metadata::DiscoveryError;
+use http::StatusCode;
 use ihe_atna::user::OnBehalfOf;
 use ihe_iti::pixm::capabilities::CapabilitiesError;
 use ihe_iti::pixm::error::{InvalidInput, PixmError};
@@ -47,6 +50,44 @@ pub enum IdentitySourceError {
     /// `CapabilityStatement`.
     #[error("the identity source did not answer its capabilities read")]
     Capabilities(#[from] CapabilitiesError),
+}
+
+impl IdentitySourceError {
+    /// Whether the capabilities read may succeed later under the same
+    /// configuration: the source or its token issuer gave no answer, or one a
+    /// server gives while it cannot serve (`429`, `5xx`).
+    ///
+    /// A refused client, an answer that is no `CapabilityStatement` and an
+    /// unusable endpoint stay as they are until somebody changes them. A
+    /// certificate the client does not trust counts as no answer, because the
+    /// transport does not tell it from a connection that failed.
+    #[must_use]
+    pub fn may_pass(&self) -> bool {
+        let Self::Capabilities(error) = self else {
+            return false;
+        };
+        match error {
+            CapabilitiesError::Timeout
+            | CapabilitiesError::Transport(_)
+            | CapabilitiesError::Unauthenticated(SendError::Transport(_)) => true,
+            CapabilitiesError::Refused { status, .. } => unavailable(*status),
+            CapabilitiesError::Unauthenticated(SendError::Token(CallError::Token { source })) => {
+                match source.as_ref() {
+                    TokenError::Discovery(DiscoveryError::Transport { .. }) => true,
+                    TokenError::Discovery(DiscoveryError::Status { status, .. })
+                    | TokenError::Refused { status, .. } => unavailable(*status),
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Whether `status` says the server cannot serve now (RFC 9110 §15.6, RFC 6585
+/// §4), and not that the request is wrong.
+fn unavailable(status: StatusCode) -> bool {
+    status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS
 }
 
 /// The PIX Manager of the configured clinical domain.
@@ -95,8 +136,8 @@ impl IheIdentitySource {
 
     /// Reads the PIX Manager's `CapabilityStatement` (FHIR R4 http.html
     /// §capabilities) through the ITI-83 client, with its transport and its
-    /// authorizer: the boot check that the configured source is a FHIR server
-    /// that answers.
+    /// authorizer: the check that the configured source is a FHIR server that
+    /// answers ([`super::watch::SourceWatch`]).
     ///
     /// # Errors
     /// [`IdentitySourceError::Capabilities`] carrying the client's refusal.
