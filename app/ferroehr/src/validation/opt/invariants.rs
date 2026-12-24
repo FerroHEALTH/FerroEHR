@@ -101,12 +101,12 @@ pub(super) fn check_archetype_id(id: &str, rm_type_name: &str) -> Result<(), Rul
 /// The archetype-identifier shape of an uploaded artefact,
 /// `rm_originator-rm_name-rm_entity.domain_concept.v<version>` (BASE
 /// `base_types` master05 §Syntaxes), wider than the BASE parser's grammar on
-/// two axes that published templates use:
+/// two axes that tracked templates use, which is our own design:
 ///
 /// - a multi-part numeric version (`v1.0.0`), as in the vendored
 ///   `Request_for_Pancreas_Special_Urgency_Listing` template;
-/// - concept segments with `(`, `)` or a leading digit, as Ocean and LANIT
-///   tooling emit (`t_neurologist_examination(1-17)_lanit`).
+/// - concept segments with `(`, `)` or a leading digit
+///   (`t_neurologist_examination(1-17)_lanit`).
 fn is_archetype_id_shaped(id: &str) -> bool {
     fn alphanum_str(s: &str) -> bool {
         let mut chars = s.chars();
@@ -247,12 +247,10 @@ pub(super) fn check_internal_ref(r: &ArchetypeInternalRef) -> Result<(), RuleVio
 /// defined in the `constraint_definitions` part of the ontology (ADL1.4
 /// master08 line 566).
 ///
-/// NOTE (flattened-OPT tolerance): deployed OPT 1.4 exports routinely
-/// carry `CONSTRAINT_REF` nodes with NO `constraint_definitions` sets at all
-/// (Ocean Template Designer drops the constraint vocabulary on flatten — the
-/// vendored RIPPLE/Better corpus templates). VACDF is therefore enforced only
-/// when the artefact declares a constraint vocabulary; an artefact with none
-/// is tolerated.
+/// The rule speaks of an archetype and its ontology, and nothing says that a
+/// flattened template repeats it: templates the CKM publishes have constraint
+/// references and no `constraint_definitions` (#8190). So a template without them is
+/// accepted, and one that has them is held to them.
 pub(super) fn check_constraint_ref(r: &ConstraintRef, ctx: &Ctx) -> Result<(), RuleViolation> {
     if ctx.has_constraint_defs && !ctx.defined_ac.contains(&r.reference) {
         return Err(RuleViolation::new(
@@ -276,9 +274,8 @@ pub(super) fn check_code_list(code_list: &[String], node_id: &str) -> Vec<RuleVi
     let mut reported = HashSet::new();
     let mut violations = Vec::new();
     for code in code_list {
-        // Empty entries are tooling noise, not codes (Ocean exports emit
-        // repeated empty <code_list/> elements — the vendored UK AoMRC corpus
-        // template); only real codes participate in the duplicate check.
+        // ITS-XML `OpenehrProfile.xsd` types an entry as `xs:string`, which may be empty.
+        // An empty one names no code, so it duplicates none: our own design.
         if code.is_empty() {
             continue;
         }
@@ -330,8 +327,8 @@ mod tests {
         assert_eq!(check_code_list(&list, "at0002").len(), 1);
     }
 
-    /// Empty entries are tooling noise, not codes, so repeating them is not a
-    /// duplicate (Ocean exports emit repeated empty `code_list` elements).
+    /// Empty entries name no codes, so repeating them is no
+    /// duplicate.
     #[test]
     fn repeated_empty_entries_are_not_duplicates() {
         let list: Vec<String> = ["", "", "a", ""].iter().map(|s| (*s).to_owned()).collect();

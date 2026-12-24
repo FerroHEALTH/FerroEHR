@@ -8,14 +8,14 @@
 //! `AOM2/master08-validation.adoc`):
 //! - **VATID** — every at-code used as a `node_id` in the definition is
 //!   defined in terminology (master08 line 56).
-//! - **VTTBK** — every term-binding key is a defined archetype term or a path
-//!   (master07 line 77).
+//! - **VTTBK** — every term-binding key is a defined archetype term, or a path
+//!   that names a node of the template (master07 line 77).
 //! - **VTCBK** — every constraint-binding key is a defined ac-code
 //!   (master07 line 80).
 //! - **VTLC** — all term/constraint codes exist in all languages
 //!   (master07 line 74).
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use openehr_its::opt14::types::{
     CArchetypeRoot, CAttribute, CObject, Codedefinitionset, FlatArchetypeOntology,
@@ -23,7 +23,7 @@ use openehr_its::opt14::types::{
 };
 use openehr_rm::v1_2::paths::archetype_node_id_is_term_code;
 
-use super::{NodeView, RuleViolation, attribute_children};
+use super::{NodeView, RuleViolation, attribute_children, flat_path};
 
 // ─── VATID (node-id codes defined in terminology) ───────────────────────────────
 
@@ -74,58 +74,56 @@ pub(super) fn check_node_id(
 
 /// VTTBK: "terminology term binding key valid. Every term binding must be to
 /// either a defined archetype term ('at-code') or to a path that is valid in the
-/// flat archetype." (`AOM2/master07-terminology_package.adoc` line 77.) A `/`
-/// path key is accepted without full path resolution (conservative — never
-/// mis-reject a real flat path).
+/// flat archetype." (`AOM2/master07-terminology_package.adoc` line 77.) Each key is
+/// reported once per terminology, with the binding it stands in.
+///
+/// An `ac` code as a key is not judged here: it is neither of the two, and
+/// constraint bindings have a rule of their own ([`check_constraint_bindings`]).
 pub(super) fn check_term_bindings(
     opt: &OperationalTemplate,
     defined_at: &HashSet<String>,
-) -> Result<(), RuleViolation> {
-    for set in &opt.definition.term_bindings {
-        for item in &set.items {
-            check_term_binding_key(&item.code, defined_at)?;
-        }
-    }
-    for onto in flat_ontologies(opt) {
-        for set in &onto.term_bindings {
-            for item in &set.items {
-                check_term_binding_key(&item.code, defined_at)?;
+) -> Vec<RuleViolation> {
+    let nested = nested_roots(opt);
+    let sets = opt
+        .definition
+        .term_bindings
+        .iter()
+        .chain(
+            flat_ontologies(opt)
+                .into_iter()
+                .flat_map(|onto| &onto.term_bindings),
+        )
+        .chain(nested.iter().flat_map(|root| &root.term_bindings));
+    let unknown: BTreeSet<(&str, &str)> = sets
+        .flat_map(|set| {
+            set.items
+                .iter()
+                .map(|item| (set.terminology.as_str(), item.code.as_str()))
+        })
+        .filter(|(_, key)| {
+            if key.starts_with('/') {
+                let mut roots = vec![&opt.definition];
+                roots.extend(&nested);
+                !flat_path::names_a_node(key, &roots)
+            } else {
+                archetype_node_id_is_term_code(key) && !defined_at.contains(*key)
             }
-        }
-    }
-    // Nested C_ARCHETYPE_ROOTs carry their own term_bindings.
-    for root in nested_roots(opt) {
-        for set in &root.term_bindings {
-            for item in &set.items {
-                check_term_binding_key(&item.code, defined_at)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// One VTTBK key: a path, or a defined archetype term.
-///
-/// NOTE (flattened-OPT tolerance): a *specialised* code (`at0.23`, AOM2
-/// §specialisation depth) names a code DEFINED IN THE PARENT archetype, which
-/// the released AM text never requires to be repeated locally. (The shape is
-/// observed in the vendored blood-pressure corpus OPTs — evidence that it
-/// occurs, never the authority for accepting it.)
-fn check_term_binding_key(code: &str, defined_at: &HashSet<String>) -> Result<(), RuleViolation> {
-    let specialised = code.contains('.');
-    if code.starts_with('/')
-        || !archetype_node_id_is_term_code(code)
-        || specialised
-        || defined_at.contains(code)
-    {
-        return Ok(());
-    }
-    Err(RuleViolation::new(
-        "VTTBK",
-        format!(
-            "term binding key '{code}' is neither a defined archetype term (at-code) nor a path"
-        ),
-    ))
+        })
+        .collect();
+    unknown
+        .into_iter()
+        .map(|(terminology, key)| {
+            let what = if key.starts_with('/') {
+                "names no node of the template"
+            } else {
+                "is not defined in its terminology"
+            };
+            RuleViolation::new(
+                "VTTBK",
+                format!("the key '{key}' of a term binding to '{terminology}' {what}"),
+            )
+        })
+        .collect()
 }
 
 /// VTCBK: "terminology constraint binding key valid. Every constraint binding
