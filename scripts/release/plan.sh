@@ -472,15 +472,14 @@ check_citation() {
 # (https://help.zenodo.org/docs/github/describe-software/zenodo-json/).
 check_zenodo() { bash scripts/render/zenodo-json.sh --check; }
 
-# The tree pins :main, and the copy the release attaches pins this release
-# (scripts/release/quickstart-compose.sh, #5003).
+# The tree pins :main, and the files the release attaches pin this release
+# (scripts/release/quickstart-files.sh, #5003).
 check_compose_tags() {
   bash scripts/checks/compose-image-tags.sh || return 1
-  local copy rc=0
-  copy="$(mktemp)"
-  cp docker-compose.yml "$copy"
-  bash scripts/release/quickstart-compose.sh "$VERSION" "$copy" || rc=1
-  rm -f "$copy"
+  local dir rc=0
+  dir="$(mktemp -d)"
+  bash scripts/release/quickstart-files.sh stage "$dir" "$VERSION" || rc=1
+  rm -rf "$dir"
   return "$rc"
 }
 

@@ -23,12 +23,19 @@ You need Docker with the Compose plugin (2.23.1 or newer). Download
 [release](https://github.com/FerroHEALTH/FerroEHR/releases/latest), and
 pulling that release's images) into an empty directory and start it. The copy
 in the repository pulls the `:main` images built from `main` and carries
-`main`'s configuration, for running `main`:
+`main`'s configuration, for running `main`. The second file is a folder with the
+template and the document the steps below store:
 
+<!-- smoke:start -->
 ```shell
 curl -fsSLO https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/docker-compose.yml
+curl -fsSLO https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/quickstart-examples.tar.gz
+tar -xzf quickstart-examples.tar.gz
 docker compose up --wait
 ```
+
+`latest` is the newest full release. For a release candidate, write its tag in
+the address: `releases/download/v6.0.0-rc17/docker-compose.yml`.
 
 This pulls and starts two services: the server (`ferroehr`) on port **8080**,
 and a preconfigured **PostgreSQL 19** database. The server runs its schema
@@ -51,6 +58,7 @@ for all of them.
 
 The status endpoint is public and confirms the server is up:
 
+<!-- smoke:status -->
 ```shell
 curl http://localhost:8080/ferroehr/rest/status
 ```
@@ -162,17 +170,20 @@ dependency it checked. See [Operations → Health probes](operations.md#health-p
 ## 3. Create an EHR
 
 An **EHR** is the container for one subject's records. Create one with a `POST`
-(no body needed):
+(no body needed) and keep its identifier:
 
+<!-- smoke:ehr -->
 ```shell
-curl -u ferroehr:ferroehr -X POST -i \
-  http://localhost:8080/ferroehr/rest/openehr/v1/ehr
+EHR_ID=$(curl --fail-with-body -sS -u ferroehr:ferroehr -X POST \
+  -o /dev/null -w '%header{etag}' \
+  http://localhost:8080/ferroehr/rest/openehr/v1/ehr | cut -d '"' -f 2)
+echo "$EHR_ID"
 ```
 
-The `-i` flag shows the response headers. On success you get `201 Created`; the
-new EHR's identifier is in the `ETag` header (as the weak form
-`W/"<ehr_id>"`), and `Location` points at the created resource. Copy the UUID;
-the examples below refer to it as `EHR_ID`.
+The server answers `201 Created`. The new EHR's identifier is in the `ETag`
+header (as the weak form `W/"<ehr_id>"`), and `Location` points at the created
+resource; add `-i` to see both. The examples below use the identifier as
+`EHR_ID`.
 
 By default the response body is empty. Add `-H 'Prefer: return=representation'`
 to have the server return the full `EHR` object instead, or
@@ -183,32 +194,33 @@ to have the server return the full `EHR` object instead, or
 
 Before you can store a composition, the server needs the **Operational Template
 (OPT 1.4)** that the composition conforms to. Templates are XML documents;
-upload one with `Content-Type: application/xml`:
+upload one with `Content-Type: application/xml`. This is the "Vital signs" template of the
+openEHR Clinical Knowledge Manager:
 
+<!-- smoke:template -->
 ```shell
-curl -u ferroehr:ferroehr \
+curl --fail-with-body -u ferroehr:ferroehr \
   -H 'Content-Type: application/xml' \
-  --data-binary @my-template.opt \
+  --data-binary @quickstart-examples/vital-signs.opt \
   http://localhost:8080/ferroehr/rest/openehr/v1/definition/template/adl1.4
 ```
 
-A successful upload returns `201 Created`. If you do not have a template to
-hand, the openEHR community publishes example OPTs (for instance the
-`Vital Signs` templates used in the openEHR training material), and the
-international [Clinical Knowledge Manager](https://ckm.openehr.org/) is the
-source for the archetypes they are built from. List what is loaded, and inspect
+A successful upload returns `201 Created`. More templates, and the archetypes
+they are built from, are in the international
+[Clinical Knowledge Manager](https://ckm.openehr.org/). List what is loaded, and inspect
 a template's derived WebTemplate (a JSON description convenient for building
 forms), with:
 
+<!-- smoke:template-read -->
 ```shell
 # List templates
-curl -u ferroehr:ferroehr \
+curl --fail-with-body -u ferroehr:ferroehr \
   http://localhost:8080/ferroehr/rest/openehr/v1/definition/template/adl1.4
 
 # Fetch the WebTemplate for one template
-curl -u ferroehr:ferroehr \
+curl --fail-with-body -u ferroehr:ferroehr \
   -H 'Accept: application/openehr.wt+json' \
-  http://localhost:8080/ferroehr/rest/openehr/v1/definition/template/adl1.4/my_template_id
+  http://localhost:8080/ferroehr/rest/openehr/v1/definition/template/adl1.4/Vital%20signs
 ```
 
 See [Templates & validation](templates-validation.md) for the full template
@@ -220,12 +232,13 @@ A **composition** is one clinical document, stored inside an EHR and validated
 against its template. Post the composition JSON (its `archetype_details` name
 the template it belongs to):
 
+<!-- smoke:composition -->
 ```shell
-curl -u ferroehr:ferroehr \
+curl --fail-with-body -u ferroehr:ferroehr \
   -H 'Content-Type: application/json' \
   -H 'Prefer: return=representation' \
-  --data-binary @my-composition.json \
-  http://localhost:8080/ferroehr/rest/openehr/v1/ehr/$EHR_ID/composition
+  --data-binary @quickstart-examples/vital-signs.json \
+  http://localhost:8080/ferroehr/rest/openehr/v1/ehr/"$EHR_ID"/composition
 ```
 
 On success you get `201 Created` and (because of `Prefer: return=representation`)
@@ -241,27 +254,30 @@ which use the `If-Match` header for optimistic concurrency.
 Now query across the data with the Archetype Query Language. The simplest query
 lists the EHR ids the server holds:
 
+<!-- smoke:aql -->
 ```shell
-curl -u ferroehr:ferroehr \
+curl --fail-with-body -u ferroehr:ferroehr \
   -H 'Content-Type: application/json' \
   -d '{"q":"SELECT e/ehr_id/value FROM EHR e"}' \
   http://localhost:8080/ferroehr/rest/openehr/v1/query/aql
 ```
 
 The response is a `RESULT_SET`: a `columns` array describing each selected value
-and a `rows` array of result tuples. To pull values out of the compositions you
-committed, select by their archetype path, for example every systolic blood
-pressure above 140:
+and a `rows` array of result tuples. To pull values out of the composition you
+committed, select by archetype path. This asks for every systolic blood pressure
+above 140, and finds the 142 of the document:
 
+<!-- smoke:aql-value -->
 ```shell
-curl -u ferroehr:ferroehr -H 'Content-Type: application/json' -d '{
+curl --fail-with-body -u ferroehr:ferroehr -H 'Content-Type: application/json' -d '{
   "q": "SELECT o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude > 140"
 }' http://localhost:8080/ferroehr/rest/openehr/v1/query/aql
 ```
 
 [Querying with AQL](querying-aql.md) is the full language guide: parameters,
 stored queries, version scope, terminology, pagination, and the supported
-feature set.
+feature set. To have the codes in a document checked against a value set, add
+[FerroTERM](installation/compose-overlays.md#the-terminology-overlay-ferroterm).
 
 ## 7. Explore the API interactively
 

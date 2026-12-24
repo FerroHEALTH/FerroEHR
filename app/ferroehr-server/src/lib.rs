@@ -635,6 +635,17 @@ fn warn_boot_postures(config: &ferroehr::config::FerroEhrConfig, unchecked_roots
             "record.subject_index is \"local\": the [pixm] keys are set and not used"
         );
     }
+    if ferroehr::service::ehr_index::config::merges_not_followed(
+        config.record.subject_index,
+        config.pix.as_ref(),
+    ) {
+        tracing::warn!(
+            "record.subject_index is \"pixm\" and there is no [pix] table: this server asks \
+             the patient identity source who a patient is and does not hear of its merges and \
+             splits. After a merge a lookup finds the survivor's EHR alone. Add [pix] to \
+             follow them."
+        );
+    }
 }
 
 /// Wires the opt-in FHIR terminology server (`[terminology]`), the
