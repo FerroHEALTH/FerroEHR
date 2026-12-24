@@ -2129,7 +2129,7 @@ async fn an_archive_whose_access_settings_break_an_invariant_is_refused() {
 async fn a_commit_between_two_reads_of_a_record_is_in_none_of_them() {
     use ferroehr::storage::dump_repo::{Scope, read};
     let (_db, pool, svc) = repository().await;
-    let ehr = seed_full_ehr(&svc).await;
+    let ehr = crate::fixtures::create_ehr(&svc).await;
     let commit = |name: &'static str| {
         let svc = &svc;
         async move {
@@ -2139,6 +2139,7 @@ async fn a_commit_between_two_reads_of_a_record_is_in_none_of_them() {
         }
     };
 
+    commit("committed before the reads").await;
     let mut conn = pool.acquire().await.expect("a connection");
     let mut tx = read::snapshot(&mut conn).await.expect("the snapshot");
     let before = read::versions(&mut tx, Scope::Ehr(ehr))

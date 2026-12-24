@@ -30,7 +30,6 @@
 //! not exist, so the violation carries a clause saying its subtree went
 //! unchecked. See [`Findings`].
 
-mod flat_path;
 mod interval;
 mod invariants;
 mod primitive;
