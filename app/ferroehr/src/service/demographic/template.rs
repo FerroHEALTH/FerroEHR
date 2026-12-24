@@ -352,7 +352,7 @@ impl FerroEhrService {
 
     /// The definition a mapped node is validated against, `None` for a node
     /// the mapping does not name.
-    async fn mapped_definition<'a, T: Tree<'a>>(
+    pub(super) async fn mapped_definition<'a, T: Tree<'a>>(
         &self,
         rm_type: &str,
         body: T,
@@ -425,7 +425,7 @@ pub(in crate::service) fn fit(
     })
 }
 
-fn violations(messages: Vec<ValidationMessage>) -> Vec<InvariantViolation> {
+pub(super) fn violations(messages: Vec<ValidationMessage>) -> Vec<InvariantViolation> {
     messages
         .into_iter()
         .map(|m| InvariantViolation::at(m.path, m.message))

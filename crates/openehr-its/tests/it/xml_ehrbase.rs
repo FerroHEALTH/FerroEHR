@@ -35,7 +35,7 @@ fn read_and_round_trip<T: FromXml + ToXml>(file: &str, tag: &str) -> Result<usiz
 #[test]
 fn ferroehr_xml_fixtures_read_and_round_trip() {
     // Canonical ITS-XML fixtures: a full composition (~1120 lines, xsi:type
-    // polymorphism, namespace prefixes, archie-omitted Interval flags) and an
+    // polymorphism, namespace prefixes, intervals without their optional `*_included`) and an
     // ITEM_TREE whose `xsi:type` values carry a `v1:` prefix.
     let results = [
         read_and_round_trip::<Composition>("RIPPLE-ConformanceTest.xml", "composition"),

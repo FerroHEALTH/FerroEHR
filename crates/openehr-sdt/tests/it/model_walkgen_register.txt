@@ -10,27 +10,17 @@
 # SHRINK-only: a new entry needs an adjudicated, spec-cited reason written
 # above it.
 #
-# What remains is NOT a reach gap: the `Interval` inclusivity/boundedness
-# flags are mandatory in the BMM, but the codec fills them from a literal
-# default on read. A defaulted field cannot fail to decode: the omission IS the
-# documented wire form, so refusing it would contradict the codec's own
-# contract. (They are also exempted from the mandatory-container check by
-# shape: they are scalars, not containers.)
+# What remains is NOT a reach gap. `lower_included` and `upper_included` are
+# mandatory in the BMM and in ITS-JSON, optional in ITS-XML `BaseTypes.xsd`
+# (`minOccurs="0"`), and left out by the CNF valid data
+# `all_types.contribution-no-multimedia.json`. The codec reads a wire without
+# them, our own design (`plan::overrides::FIELD_DEFAULTS`). `lower_unbounded` and
+# `upper_unbounded` are demanded by every artefact: a sender's omission is refused
+# and a stored document without them is read (`openehr_base::omission`), which is
+# what this register measures.
 #
-# The default itself is VENDORED, not invented: the BASE 1.3.0 schema states
-# `default = <False>` on `lower_unbounded`/`upper_unbounded` and
-# `default = <True>` on `lower_included`/`upper_included` — on `Point_interval`,
-# the one Interval descendant that redeclares the four properties. The emitter
-# reads the facet there and propagates the identical values to the inherited
-# sites through `plan::overrides::FIELD_DEFAULTS` ("a bounded interval limit is
-# included by default", "an unstated interval limit is bounded by default"; the
-# WIRE omission itself is governed by no openEHR spec — it is the
-# archie/EHRbase interop convention, our own design).
-#
-# The four `Point_interval` rows are the schema's OWN statement of the default
-# and joined this register when the loader stopped dropping the `default` facet:
-# they were the one place the vendored input states the rule and the only place
-# the reader was not applying it.
+# The four `Point_interval` rows are the BASE schema's own `default` facets
+# (`point_interval.adoc`: `{default = false}`, `{default = true}`).
 DV_INTERVAL.lower_included
 DV_INTERVAL.lower_unbounded
 DV_INTERVAL.upper_included
