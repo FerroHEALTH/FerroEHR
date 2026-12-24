@@ -22,10 +22,6 @@ use crate::cdr::patients::{Patient, PatientQuery};
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 
-/// The response header of `GET /ehr/{ehr_id}` that says since when the EHR is
-/// archived, FerroEHR's own.
-const ARCHIVED_SINCE: &str = "ferroehr-archived-since";
-
 /// What every page of a record leads with.
 #[derive(Debug)]
 pub struct Head {
@@ -359,24 +355,6 @@ impl Cdr {
             Err(_) => None,
         };
         Head { row, archived_at }
-    }
-
-    /// Since when the EHR `ehr_id` is archived, as the read of the EHR says.
-    async fn archived_since(&self, credential: &Credential, ehr_id: Uuid) -> Option<String> {
-        let request = Request::new(Method::GET, format!("/ehr/{ehr_id}"));
-        match self
-            .answer(&self.api, request, credential, StatusCode::OK)
-            .await
-        {
-            Ok(answer) => answer.header(ARCHIVED_SINCE),
-            // NOTE: our own design (#8224), the page draws the refusal of the row already, and
-            // this read adds nothing to it when it fails too.
-            Err(error) => {
-                let failure = error.failure();
-                tracing::warn!(read = "EHR", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-                None
-            }
-        }
     }
 
     /// Reads the patient-list row of the EHR `ehr_id`, or `None` when the

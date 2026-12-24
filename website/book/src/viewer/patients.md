@@ -670,7 +670,9 @@ says that archived content is not shown. A write to an archived record brings
 part of it back. The notice then stays until the record is restored, because
 its lists look complete and are not. A user without the admin role sees the
 notice too: the viewer reads it from the header `ferroehr-archived-since` of
-`GET /ehr/{ehr_id}` when the CDR refuses the patient list.
+`GET /ehr/{ehr_id}` when the CDR refuses the patient list. It holds that answer
+for 5 minutes for the user, the session and the record. An archive or a restore
+made in the viewer shows at once, and one made elsewhere up to 5 minutes later.
 
 ## Access log
 

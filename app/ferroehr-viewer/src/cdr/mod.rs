@@ -16,6 +16,7 @@ pub mod access_review;
 pub mod access_settings;
 pub mod archetypes;
 pub mod archive;
+pub mod archived;
 pub mod audit;
 pub mod audit_record;
 pub mod care;
@@ -426,6 +427,7 @@ pub struct Cdr {
     fhir: Url,
     management: Url,
     purposes: purpose::Purposes,
+    archived: archived::Archived,
 }
 
 impl Cdr {
@@ -465,6 +467,7 @@ impl Cdr {
             fhir,
             management: settings.management.clone(),
             purposes: purpose::Purposes::new(settings.purpose_of_use.clone()),
+            archived: archived::Archived::default(),
         })
     }
 

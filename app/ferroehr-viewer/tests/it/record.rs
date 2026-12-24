@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use app::cdr::archived::HELD;
 use app::cdr::patients::PatientQuery;
 use app::cdr::record::{PROBLEMS, VITALS};
 use laravel::testing::MakesHttpRequests as _;
@@ -486,35 +487,80 @@ async fn an_archived_record_says_so_on_every_page_with_a_list() {
     }
 }
 
-/// The CDR answers the patient list to administrators alone, and a clinician
-/// must not take an archived record for an empty one either.
-#[tokio::test]
-async fn an_archived_record_says_so_to_a_user_the_patient_list_refuses() {
+/// A viewer whose CDR refuses the patient list and says that the record is
+/// archived, `reads` times, with the session of its user.
+async fn refused_and_archived(reads: u64) -> (Viewer, String) {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.app.freeze_time();
     serve_archived(
         &viewer,
         ResponseTemplate::new(403),
         ResponseTemplate::new(200)
             .insert_header("ferroehr-archived-since", ARCHIVED)
             .set_body_raw("{}", "application/json"),
-        u64::try_from(LISTS.len()).expect("a count"),
+        reads,
     )
     .await;
+    (viewer, session)
+}
+
+/// Opens the record's page `list`, which says since when it is archived.
+async fn says_archived(viewer: &Viewer, session: &str, list: &str) {
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}{list}"))
+        .cookie(SESSION_COOKIE, session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("record.state", "failed")
+        .equals("record.failure.status", 403)
+        .equals("record.archivedAt", ARCHIVED);
+}
+
+/// The CDR answers the patient list to administrators alone, and a clinician
+/// must not take an archived record for an empty one either. The pages share
+/// one read, which the CDR writes to the record's access log.
+#[tokio::test]
+async fn an_archived_record_says_so_to_a_user_the_patient_list_refuses() {
+    let (viewer, session) = refused_and_archived(1).await;
     for list in LISTS {
-        let page = viewer
-            .app
-            .get(format!("/patients/{EHR}{list}"))
-            .cookie(SESSION_COOKIE, &session)
-            .await;
-        page.assert_ok();
-        page.assert_inertia()
-            .equals("record.state", "failed")
-            .equals("record.failure.status", 403)
-            .equals("record.archivedAt", ARCHIVED);
+        says_archived(&viewer, &session, list).await;
     }
 }
 
+#[tokio::test]
+async fn the_mark_of_a_record_is_read_again_once_it_stops_standing() {
+    let (viewer, session) = refused_and_archived(2).await;
+    says_archived(&viewer, &session, "").await;
+    viewer.app.travel(HELD);
+    says_archived(&viewer, &session, "").await;
+}
+
+#[tokio::test]
+async fn the_mark_of_a_record_is_read_again_after_a_move_of_it() {
+    let (viewer, session) = refused_and_archived(2).await;
+    Mock::given(method("POST"))
+        .and(path(
+            "/ferroehr/rest/extensions/v1/admin/archive/ehrs/restore",
+        ))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    says_archived(&viewer, &session, "").await;
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/archive"))
+        .form([("way", "restore")])
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}"));
+    says_archived(&viewer, &session, "").await;
+}
+
+/// A failed read says nothing of the record, so the next page asks again.
 #[tokio::test]
 async fn a_record_whose_reads_are_both_refused_draws_the_refusal() {
     let viewer = Viewer::start().await.expect("the viewer starts");
@@ -523,17 +569,19 @@ async fn a_record_whose_reads_are_both_refused_draws_the_refusal() {
         &viewer,
         ResponseTemplate::new(403),
         ResponseTemplate::new(403),
-        1,
+        2,
     )
     .await;
-    let page = viewer
-        .app
-        .get(format!("/patients/{EHR}"))
-        .cookie(SESSION_COOKIE, &session)
-        .await;
-    page.assert_ok();
-    page.assert_inertia()
-        .equals("record.state", "failed")
-        .equals("record.failure.status", 403)
-        .equals("record.archivedAt", Option::<String>::None);
+    for _ in 0..2 {
+        let page = viewer
+            .app
+            .get(format!("/patients/{EHR}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_ok();
+        page.assert_inertia()
+            .equals("record.state", "failed")
+            .equals("record.failure.status", 403)
+            .equals("record.archivedAt", Option::<String>::None);
+    }
 }
