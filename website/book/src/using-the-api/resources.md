@@ -218,7 +218,9 @@ audit, contribution and id, and stores the content once (the new version
 reads its predecessor's rows); a deployment that prefers Cadasto's answer to
 a repeated send turns on `[record.versioning] record.versioning.idempotent_resend`
 ([Authentication & access](../installation/config-auth.md#recordversioning)), and
-the server then answers with the existing version's id and commits nothing. `DELETE` is a *logical*
+the server then answers with the existing version's id and commits nothing. A
+`PUT` that changes the lifecycle state, such as a draft completed as it stands,
+is a new version either way. `DELETE` is a *logical*
 delete (the history is retained), returning **204** with the new deleted
 version's `ETag`; deleting something already deleted returns **400**, and a
 version id that is not the latest returns **409**.

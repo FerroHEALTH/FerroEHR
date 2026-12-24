@@ -649,3 +649,54 @@ async fn the_opt_in_rule_answers_a_resend_with_the_existing_version() {
         "still the one resend record"
     );
 }
+
+/// A draft completed as it stands is no re-send: "any transition requires the
+/// commit of a _new version_, even if the content is otherwise unchanged" (RM
+/// common master06 §Version Lifecycle). The same completion sent again is one.
+#[tokio::test]
+async fn a_draft_completed_as_it_stands_commits_under_the_opt_in_rule() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
+        .with_skip_identical_resend(true);
+    let ehr_id = create_ehr(&svc).await;
+    let body = observation_composition("draft", 120.0);
+    let mut draft = uv(&body, "249", None);
+    draft.lifecycle_state = Some("553".to_owned());
+    let v1 = svc
+        .create_composition(ehr_id, draft)
+        .await
+        .expect("the draft commits")
+        .version_uid();
+    let vo_id: VoId = v1
+        .split("::")
+        .next()
+        .expect("object id")
+        .parse()
+        .expect("uuid");
+
+    let completed = svc
+        .update_composition(ehr_id, vo_id, uv(&body, "251", Some(&v1)))
+        .await
+        .expect("the completion commits");
+    assert!(!completed.skipped, "553 to 532 is a transition");
+    assert_eq!(completed.sys_version, 2);
+    let states: Vec<String> = sqlx::query_scalar(
+        "SELECT lifecycle_state FROM version WHERE vo_id = $1 ORDER BY sys_version",
+    )
+    .bind(vo_id)
+    .fetch_all(&pool)
+    .await
+    .expect("the stored states");
+    assert_eq!(states, ["553", "532"]);
+
+    let again = svc
+        .update_composition(
+            ehr_id,
+            vo_id,
+            uv(&body, "251", Some(&completed.version_uid())),
+        )
+        .await
+        .expect("the re-send is answered");
+    assert!(again.skipped, "the same content in the same state");
+}
