@@ -1189,6 +1189,10 @@ async fn erasure_leaves_no_row_in_any_domain_and_tombstones_the_outbox() {
             "blob_ref",
             "SELECT count(*) FROM blob_ref WHERE vo_id = ANY($1)",
         ),
+        (
+            "version_notice",
+            "SELECT count(*) FROM version_notice WHERE vo_id = ANY($1)",
+        ),
     ] {
         let remaining: i64 = sqlx::query_scalar(AssertSqlSafe(sql))
             .bind(&vo_ids)
@@ -1290,4 +1294,59 @@ async fn a_blob_reference_follows_its_version_across_the_tier_move() {
         .await
         .expect("count the references");
     assert_eq!(left, 0, "the reference died with the version");
+}
+
+/// The notices of a version follow it into the cold tier and into an archive,
+/// and are gone with the EHR (#8189).
+#[tokio::test]
+async fn the_notices_of_a_version_follow_it() {
+    let (_db, pool, svc) = repository().await;
+    let ehr = seed_full_ehr(&svc).await;
+    let (vo_id, sys_version): (Uuid, i32) = sqlx::query_as(
+        "SELECT vo_id, sys_version FROM version WHERE ehr_id = $1 ORDER BY committed_at LIMIT 1",
+    )
+    .bind(ehr.0)
+    .fetch_one(&pool)
+    .await
+    .expect("a committed version");
+    let notices = json!([{
+        "kind": "not-checked", "counted": true, "path": "/content",
+        "terminology": "SNOMED_CT", "code": "1", "constrained_to": ["SNOMED-CT"],
+        "reason": "other-terminology-name",
+    }]);
+    sqlx::query("INSERT INTO version_notice (vo_id, sys_version, notices) VALUES ($1, $2, $3)")
+        .bind(vo_id)
+        .bind(sys_version)
+        .bind(&notices)
+        .execute(&pool)
+        .await
+        .expect("record the notices");
+    svc.archive_ehrs(&[ehr]).await.expect("archive the EHR");
+
+    let dir = std::env::temp_dir().join(format!("ferroehr-notices-{}", Uuid::new_v4()));
+    svc.export_ehrs(
+        dir.clone(),
+        ferroehr::service::admin::types::ExportSpec::canonical_json(1),
+    )
+    .await
+    .expect("export");
+    let (_other_db, loaded, target) = repository().await;
+    target.load_ehrs(dir.clone()).await.expect("load");
+    std::fs::remove_dir_all(&dir).expect("remove the archive");
+    for (store, pool) in [("source", &pool), ("target", &loaded)] {
+        let held: (String, Value) =
+            sqlx::query_as("SELECT tier, notices FROM version_notice WHERE vo_id = $1")
+                .bind(vo_id)
+                .fetch_one(pool)
+                .await
+                .expect("the notices are held");
+        assert_eq!(held, ("cold".to_owned(), notices.clone()), "{store}");
+    }
+
+    svc.admin_ehr_delete(ehr).await.expect("admin delete");
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM version_notice")
+        .fetch_one(&pool)
+        .await
+        .expect("count the notices");
+    assert_eq!(left, 0, "the notices died with the version");
 }
