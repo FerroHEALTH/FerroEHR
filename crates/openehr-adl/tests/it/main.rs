@@ -51,6 +51,7 @@ mod opt_archetype_scope;
 mod opt_ckm_parent;
 mod opt_prohibited_attributes;
 mod opt_spec;
+mod opt_specialisation_statement;
 mod opt_term_constraint;
 mod repository_versions;
 mod rules_parse;

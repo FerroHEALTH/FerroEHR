@@ -2489,6 +2489,7 @@ dependencies = [
  "jsonwebtoken",
  "nix 0.32.0",
  "openehr-adl",
+ "openehr-am",
  "openehr-base 0.20.0",
  "openehr-its",
  "openehr-lang",

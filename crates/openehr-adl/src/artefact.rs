@@ -391,6 +391,17 @@ impl ArchetypeView<'_> {
         self.parent_archetype_id.is_some()
     }
 
+    /// Whether the text states its own flat form, so the flat-form rules judge
+    /// it without a parent: a top-level archetype, and an operational template,
+    /// whether or not it names the archetype it came from.
+    ///
+    /// OPT2 `master03-opt_raw.adoc` §Artefact Structure makes an operational
+    /// template "a 'top-level' standalone artefact", its structure "fully
+    /// flattened".
+    pub(crate) fn is_own_flat_form(&self) -> bool {
+        self.kind == ArtefactKind::OperationalTemplate || !self.is_specialised()
+    }
+
     /// The archetype's specialisation level = the specialisation depth of its
     /// root node id (`master07` §Specialisation Depth; VARCN).
     pub(crate) fn specialisation_level(&self) -> usize {
