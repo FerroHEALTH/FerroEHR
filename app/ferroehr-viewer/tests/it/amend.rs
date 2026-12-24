@@ -33,6 +33,7 @@ use wiremock::matchers::{body_json, header, headers, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::compose::{TEMPERATURE, UNIT, vital_signs};
+use crate::lost_answer::{USER, lose_the_answer, serve, succession};
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
 /// The invented EHR.
@@ -414,6 +415,53 @@ async fn an_amendment_puts_the_changed_document_with_if_match_and_opens_the_new_
     save(&viewer, &session, &posted())
         .await
         .assert_redirect_to(format!("/patients/{EHR}/compositions/{SAVED}"));
+}
+
+/// The answer to the amendment over a CDR that holds [`corrected`] as the
+/// version `SAVED`, which the user committed with the audit `audit`: it loses
+/// the first answer when `lost`, and refuses the write otherwise.
+async fn save_again(audit: (&str, Option<&str>), lost: bool) -> laravel::testing::TestResponse {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_version(&viewer).await;
+    let mut held = corrected();
+    held["uid"] = json!({"_type": "OBJECT_VERSION_ID", "value": SAVED});
+    let ehr = format!("/ferroehr/rest/openehr/v1/ehr/{EHR}");
+    let versions = format!("{ehr}/versioned_composition/{OBJECT}");
+    let saved = format!("{versions}/version/{SAVED}");
+    viewer
+        .serve_version(&saved, VersionLifecycleState::Complete, &held)
+        .await;
+    let history = succession(VERSION, SAVED, audit, (&viewer.provider.uri(), USER));
+    serve(&viewer, &format!("{versions}/revision_history"), &history).await;
+    if lost {
+        lose_the_answer(&viewer, "PUT", &format!("{ehr}/composition/{OBJECT}"), 412).await;
+    } else {
+        refuse_saves(&viewer, 412).await;
+    }
+    save(&viewer, &session, &posted()).await
+}
+
+#[tokio::test]
+async fn an_amendment_whose_answers_were_lost_is_saved() {
+    for lost in [true, false] {
+        save_again(("250", Some("Corrected the reading")), lost)
+            .await
+            .assert_redirect_to(format!("/patients/{EHR}/compositions/{SAVED}"));
+    }
+}
+
+#[tokio::test]
+async fn the_same_document_with_another_reason_or_change_type_is_a_newer_version() {
+    for audit in [
+        ("250", Some("Another reason")),
+        ("250", None),
+        ("251", Some("Corrected the reading")),
+    ] {
+        save_again(audit, false)
+            .await
+            .assert_invalid_messages(&[("version", "stale")]);
+    }
 }
 
 #[tokio::test]

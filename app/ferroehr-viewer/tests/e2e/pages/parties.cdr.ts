@@ -74,9 +74,12 @@ function demographicParty(kind: string, uid: string): unknown {
     return carer.uid.value.startsWith(`${uid}::`) ? carer : undefined;
 }
 
+/** The party `uid`, whatever its kind but a role. */
+const storedParty = (uid: string) => demographicParty('person', uid) ?? demographicParty('group', uid);
+
 /** The latest version of the party `uid`, as its `VERSIONED_PARTY` answers it, or null. */
 function latestVersion(uid: string): unknown {
-    const party = demographicParty('person', uid) ?? demographicParty('group', uid);
+    const party = storedParty(uid);
     return party
         ? { ...read<Record<string, unknown>>('party-version.json'), uid: (party as Party).uid, data: party }
         : null;
@@ -127,7 +130,7 @@ export const answers: Answer[] = [
     ),
     // The person whose name has several parts is not complete, so the form asks for the state.
     get(/openehr\/v1\/demographic\/versioned_party\/(?!3c00cc00-)([0-9a-f-]+)\/version\/.+/, ({ parts }) =>
-        versionIn(parts[0] === '1f00aa00-0000-4000-8000-000000000003' ? '553' : '532', undefined),
+        versionIn(parts[0] === '1f00aa00-0000-4000-8000-000000000003' ? '553' : '532', storedParty(parts[0] ?? '')),
     ),
     post(/openehr\/v1\/demographic\/(?:person|organisation|group|agent)/, () => json(ward(), 201)),
     put(/openehr\/v1\/demographic\/(?:person|organisation|group|agent|role)\/[0-9a-f-]+/, () => json(ward())),

@@ -48,7 +48,14 @@ async fn holding(name: &str) -> (Viewer, String) {
         .respond_with(answer(name))
         .mount(&viewer.cdr)
         .await;
-    serve_state_of(&viewer, Stored::Membership, VersionLifecycleState::Complete).await;
+    serve_state_of(
+        &viewer,
+        Stored::Membership,
+        VersionLifecycleState::Complete,
+        &serde_json::from_str(&fixture("membership.json").expect("a fixture"))
+            .expect("the membership"),
+    )
+    .await;
     (viewer, session)
 }
 

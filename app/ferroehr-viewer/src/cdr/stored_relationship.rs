@@ -13,14 +13,14 @@
 
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{ClientError, Request, path_segment};
-use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use openehr_term::codes::VersionLifecycleState;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
-use crate::cdr::lifecycle::{VERSION, chosen_or_kept, state_of, version_header};
+use crate::cdr::lifecycle::{Stored, VERSION, chosen_or_kept, version_header};
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// The resource a relationship is read and written at.
@@ -73,30 +73,24 @@ impl Cdr {
         )
     }
 
-    /// Reads the lifecycle state of the version `uid` of a relationship of
-    /// `resource`, `None` for a code of no lifecycle state.
+    /// Reads the version `uid` of a relationship of `resource`.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
     /// of the call.
-    pub async fn relationship_state(
+    pub async fn relationship_version<T: DeserializeOwned>(
         &self,
         credential: &Credential,
         resource: Resource,
         uid: &VersionUid,
-    ) -> Result<Option<VersionLifecycleState>, CdrError> {
+    ) -> Result<Stored<T>, CdrError> {
         let path = format!(
             "{}/version/{}",
             resource.versioned(uid.object()),
             path_segment(uid)
         );
-        let request = Request::new(Method::GET, path);
-        let version: OriginalVersion<PartyRelationship> = decode(
-            &self
-                .answer(&self.extensions, request, credential, StatusCode::OK)
-                .await?,
-        )?;
-        Ok(state_of(&version))
+        self.stored_version(credential, &self.extensions, path)
+            .await
     }
 
     /// The state the version after `uid` keeps, `None` for a version that is
@@ -106,15 +100,16 @@ impl Cdr {
     /// other, so one that is out of use never comes back by a change.
     ///
     /// # Errors
-    /// Returns the errors of [`Self::relationship_state`].
+    /// Returns the errors of [`Self::relationship_version`].
     pub async fn kept_state(
         &self,
         credential: &Credential,
         resource: Resource,
         uid: &VersionUid,
     ) -> Result<Option<VersionLifecycleState>, CdrError> {
-        let state = self.relationship_state(credential, resource, uid).await?;
-        Ok(chosen_or_kept(state, None))
+        let version: Stored<IgnoredAny> =
+            self.relationship_version(credential, resource, uid).await?;
+        Ok(chosen_or_kept(version.state, None))
     }
 
     /// Commits `relationship` as the version after `replaces` of a

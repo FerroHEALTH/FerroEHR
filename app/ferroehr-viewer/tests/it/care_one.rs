@@ -83,7 +83,13 @@ async fn viewer() -> (Viewer, String) {
         .respond_with(ResponseTemplate::new(200).set_body_raw(listed(), "application/json"))
         .mount(&viewer.cdr)
         .await;
-    serve_state_of(&viewer, Stored::Care, VersionLifecycleState::Complete).await;
+    serve_state_of(
+        &viewer,
+        Stored::Care,
+        VersionLifecycleState::Complete,
+        &stored(),
+    )
+    .await;
     (viewer, session)
 }
 

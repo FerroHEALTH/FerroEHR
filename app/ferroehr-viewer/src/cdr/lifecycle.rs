@@ -15,8 +15,12 @@ use http::{Method, StatusCode};
 use openehr_its::rest::client::{Request, path_segment};
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
+use openehr_rm::v1_2::demographic::party::Party;
+use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
+use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
 use openehr_term::codes::VersionLifecycleState;
 use serde::Deserialize;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use url::Url;
 use uuid::Uuid;
 
@@ -88,11 +92,59 @@ pub fn chosen_or_kept(
     }
 }
 
-/// An `ORIGINAL_VERSION`, as far as its lifecycle state.
+/// What one version holds.
+pub struct Stored<T> {
+    /// Its content, `None` for a deleted version.
+    pub content: Option<T>,
+    /// Its state, `None` for a code of no lifecycle state.
+    pub state: Option<VersionLifecycleState>,
+}
+
+/// A `VERSION`, as far as its content and its lifecycle state.
+// NOTE: RM 1.2.0 common, IMPORTED_VERSION: its data and lifecycle state are those of the
+// ORIGINAL_VERSION in its item.
 #[derive(Deserialize)]
-struct Enveloped {
-    /// Its state.
-    lifecycle_state: DvCodedText,
+struct Enveloped<T> {
+    /// The state of an `ORIGINAL_VERSION`.
+    lifecycle_state: Option<DvCodedText>,
+    /// The content of an `ORIGINAL_VERSION`.
+    data: Option<T>,
+    /// The version an `IMPORTED_VERSION` wraps.
+    item: Option<Box<Enveloped<T>>>,
+}
+
+impl<T> Enveloped<T> {
+    /// What the version holds.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] for one that is neither class of version.
+    fn stored(self) -> Result<Stored<T>, CdrError> {
+        match (self.lifecycle_state, self.item) {
+            (Some(state), None) => Ok(Stored {
+                content: self.data,
+                state: named(&state),
+            }),
+            (None, Some(original)) => original.stored(),
+            _ => Err(CdrError::Shape),
+        }
+    }
+}
+
+/// The path of the version `uid` of a party.
+fn party_version(uid: &VersionUid) -> String {
+    format!(
+        "/demographic/versioned_party/{}/version/{}",
+        uid.object(),
+        path_segment(uid)
+    )
+}
+
+/// The path of the version `uid` of the `EHR_STATUS` of the EHR `ehr_id`.
+fn ehr_status_version(ehr_id: Uuid, uid: &VersionUid) -> String {
+    format!(
+        "/ehr/{ehr_id}/versioned_ehr_status/version/{}",
+        path_segment(uid)
+    )
 }
 
 /// The state of the current version of a record's directory: each of
@@ -103,22 +155,63 @@ struct Enveloped {
 pub const DIRECTORY_STATE: &str = "SELECT v/uid/value, v/lifecycle_state/defining_code/code_string \
      FROM EHR e CONTAINS VERSION v CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr_id LIMIT 1";
 
+/// [`DIRECTORY_STATE`] of the version `$version` of the directory, the
+/// latest or an earlier one.
+pub const DIRECTORY_VERSION_STATE: &str = "SELECT v/uid/value, v/lifecycle_state/defining_code/code_string \
+     FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS FOLDER f \
+     WHERE e/ehr_id/value = $ehr_id AND v/uid/value = $version LIMIT 1";
+
 impl Cdr {
-    /// Reads the state of the version at `path` below `base`, an
-    /// `ORIGINAL_VERSION`.
-    async fn version_state(
+    /// Reads what the version at `path` below `base` holds.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`,
+    /// [`CdrError::Shape`] for one that is no version, and the errors of the
+    /// call.
+    pub(super) async fn stored_version<T: DeserializeOwned>(
         &self,
         credential: &Credential,
         base: &Url,
         path: String,
-    ) -> Result<Option<VersionLifecycleState>, CdrError> {
+    ) -> Result<Stored<T>, CdrError> {
         let request = Request::new(Method::GET, path);
-        let version: Enveloped = decode(
+        let version: Enveloped<T> = decode(
             &self
                 .answer(base, request, credential, StatusCode::OK)
                 .await?,
         )?;
-        Ok(named(&version.lifecycle_state))
+        version.stored()
+    }
+
+    /// Reads the version `uid` of a party (`GET {api}
+    /// demographic/versioned_party/{object}/version/{uid}`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the call.
+    pub async fn party_version(
+        &self,
+        credential: &Credential,
+        uid: &VersionUid,
+    ) -> Result<Stored<Party>, CdrError> {
+        self.stored_version(credential, &self.api, party_version(uid))
+            .await
+    }
+
+    /// Reads the version `uid` of the `EHR_STATUS` of the EHR `ehr_id`
+    /// (`GET {api}ehr/{ehr_id}/versioned_ehr_status/version/{uid}`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the call.
+    pub async fn ehr_status_version(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        uid: &VersionUid,
+    ) -> Result<Stored<EhrStatus>, CdrError> {
+        self.stored_version(credential, &self.api, ehr_status_version(ehr_id, uid))
+            .await
     }
 
     /// Reads the state of the version `uid` of a party (`GET {api}
@@ -133,12 +226,10 @@ impl Cdr {
         credential: &Credential,
         uid: &VersionUid,
     ) -> Result<Option<VersionLifecycleState>, CdrError> {
-        let path = format!(
-            "/demographic/versioned_party/{}/version/{}",
-            uid.object(),
-            path_segment(uid)
-        );
-        self.version_state(credential, &self.api, path).await
+        let version: Stored<IgnoredAny> = self
+            .stored_version(credential, &self.api, party_version(uid))
+            .await?;
+        Ok(version.state)
     }
 
     /// Reads the state of the version `uid` of the `EHR_STATUS` of the EHR
@@ -154,31 +245,30 @@ impl Cdr {
         ehr_id: Uuid,
         uid: &VersionUid,
     ) -> Result<Option<VersionLifecycleState>, CdrError> {
-        let path = format!(
-            "/ehr/{ehr_id}/versioned_ehr_status/version/{}",
-            path_segment(uid)
-        );
-        self.version_state(credential, &self.api, path).await
+        let version: Stored<IgnoredAny> = self
+            .stored_version(credential, &self.api, ehr_status_version(ehr_id, uid))
+            .await?;
+        Ok(version.state)
     }
 
-    /// Reads the state of the version `uid` of the `EHR_ACCESS` of the EHR
-    /// `ehr_id` (`GET {extensions}ehr/{ehr_id}/versioned_ehr_access/version/
-    /// {uid}`), `None` for a code of no lifecycle state.
+    /// Reads the version `uid` of the `EHR_ACCESS` of the EHR `ehr_id`
+    /// (`GET {extensions}ehr/{ehr_id}/versioned_ehr_access/version/{uid}`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
     /// of the call.
-    pub async fn ehr_access_state(
+    pub async fn ehr_access_version(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
         uid: &VersionUid,
-    ) -> Result<Option<VersionLifecycleState>, CdrError> {
+    ) -> Result<Stored<EhrAccess>, CdrError> {
         let path = format!(
             "/ehr/{ehr_id}/versioned_ehr_access/version/{}",
             path_segment(uid)
         );
-        self.version_state(credential, &self.extensions, path).await
+        self.stored_version(credential, &self.extensions, path)
+            .await
     }
 
     /// Reads the version id and the state of the current version of the
@@ -194,13 +284,41 @@ impl Cdr {
         credential: &Credential,
         ehr_id: Uuid,
     ) -> Result<Option<(String, VersionLifecycleState)>, CdrError> {
+        self.directory_row(credential, ehr_id, DIRECTORY_STATE, &BTreeMap::new())
+            .await
+    }
+
+    /// Reads the state of the version `uid` of the directory of the EHR
+    /// `ehr_id` with [`DIRECTORY_VERSION_STATE`], `None` when the directory
+    /// has no such version.
+    ///
+    /// # Errors
+    /// Returns the errors of [`Self::directory_state`].
+    pub async fn directory_version_state(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        uid: &VersionUid,
+    ) -> Result<Option<VersionLifecycleState>, CdrError> {
+        let uid = uid.to_string();
+        let parameters = BTreeMap::from([("version", uid.clone())]);
+        let row = self
+            .directory_row(credential, ehr_id, DIRECTORY_VERSION_STATE, &parameters)
+            .await?;
+        Ok(row.filter(|(held, _)| *held == uid).map(|(_, state)| state))
+    }
+
+    /// The version id and the state in the one row `aql` answers, `None` for
+    /// no row.
+    async fn directory_row(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        aql: &str,
+        parameters: &BTreeMap<&str, String>,
+    ) -> Result<Option<(String, VersionLifecycleState)>, CdrError> {
         let set = self
-            .query(
-                credential,
-                Scope::Record(ehr_id),
-                DIRECTORY_STATE,
-                &BTreeMap::<&str, String>::new(),
-            )
+            .query(credential, Scope::Record(ehr_id), aql, parameters)
             .await?;
         let Some(row) = set.rows.first() else {
             return Ok(None);
@@ -222,7 +340,41 @@ mod tests {
         self, Abandoned, Complete, Deleted, Inactive, Incomplete,
     };
 
-    use super::{chosen_or_kept, states_after, version_header};
+    use openehr_query::parser::parse_str;
+
+    use super::{
+        DIRECTORY_STATE, DIRECTORY_VERSION_STATE, Enveloped, chosen_or_kept, states_after,
+        version_header,
+    };
+
+    #[test]
+    fn every_directory_query_parses() {
+        for aql in [DIRECTORY_STATE, DIRECTORY_VERSION_STATE] {
+            assert!(parse_str(aql).is_ok(), "{aql}");
+        }
+    }
+
+    /// RM 1.2.0 common, `IMPORTED_VERSION`: the content and the state are
+    /// those of the version it wraps.
+    #[test]
+    fn an_imported_version_holds_what_its_original_holds() {
+        let original = r#"{"_type": "ORIGINAL_VERSION", "data": 7, "lifecycle_state": {
+            "_type": "DV_CODED_TEXT", "value": "incomplete", "defining_code": {
+                "_type": "CODE_PHRASE", "code_string": "553",
+                "terminology_id": {"_type": "TERMINOLOGY_ID", "value": "openehr"}}}}"#;
+        let imported = format!(r#"{{"_type": "IMPORTED_VERSION", "item": {original}}}"#);
+        for version in [original, imported.as_str()] {
+            let version: Enveloped<u8> = serde_json::from_str(version).expect("a version");
+            let stored = version.stored().expect("what it holds");
+            assert_eq!((stored.content, stored.state), (Some(7), Some(Incomplete)));
+        }
+    }
+
+    #[test]
+    fn what_is_no_version_holds_nothing() {
+        let version: Enveloped<u8> = serde_json::from_str(r#"{"data": 7}"#).expect("an object");
+        assert!(version.stored().is_err(), "it names no state");
+    }
 
     #[test]
     fn a_draft_and_a_finished_version_may_stay_what_they_are() {

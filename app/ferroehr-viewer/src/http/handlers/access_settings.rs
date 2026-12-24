@@ -211,28 +211,31 @@ pub async fn update(
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<AccessInput>,
 ) -> laravel::Result<Redirect> {
-    let Ok(audit) = audit_details(MODIFICATION, input.reason.trim()) else {
+    let reason = input.reason.trim();
+    let Ok(audit) = audit_details(MODIFICATION, reason) else {
         invalid!(reason => "reasonText");
     };
     let Ok(replaced) = input.version.parse::<VersionUid>() else {
         invalid!(version => "stale");
     };
-    let read = futures::try_join!(
-        cdr.ehr_access(&credential, ehr_id),
-        cdr.ehr_access_state(&credential, ehr_id, &replaced),
-    );
-    let (current, state) = match read {
-        Ok(read) => read,
+    // A row names the directive it keeps by its position in the version the form was drawn from.
+    let shown = match cdr.ehr_access_version(&credential, ehr_id, &replaced).await {
+        Ok(shown) => shown,
         Err(error) => return version_refused(&error, SAVE_ACCESS),
     };
-    let Some(state) = chosen_or_kept(state, None) else {
+    let Some(state) = chosen_or_kept(shown.state, None) else {
         invalid!(lifecycle => "lifecycle");
     };
+    let Some(shown) = shown.content else {
+        invalid!(version => "stale");
+    };
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
-    let access = edited(current, &input.directives, &zone)?;
+    let access = edited(shown, &input.directives, &zone)?;
     let attempt = Attempt {
         by: committer(&held, &provider),
         replaces: &input.version,
+        change: AuditChangeType::Modification,
+        reason: Some(reason),
     };
     if let Err(error) = cdr
         .update_ehr_access(&credential, ehr_id, &input.version, &access, state, &audit)
@@ -252,7 +255,7 @@ pub async fn update(
     Ok(Redirect::to(format!("/patients/{ehr_id}/access")).with(NOTICE, "accessSaved"))
 }
 
-/// The latest `EHR_ACCESS` of the record `ehr_id` in the state of `version`.
+/// The `EHR_ACCESS` of the record `ehr_id` that `version` holds.
 async fn committed(
     cdr: &Cdr,
     credential: &Credential,
@@ -260,11 +263,7 @@ async fn committed(
     version: String,
 ) -> Result<InState<EhrAccess>, CdrError> {
     let uid: VersionUid = version.parse().map_err(|_no_version_id| CdrError::Shape)?;
-    let (access, state) = futures::try_join!(
-        cdr.ehr_access(credential, ehr_id),
-        cdr.ehr_access_state(credential, ehr_id, &uid),
-    )?;
-    InState::held(access, state)
+    InState::held(cdr.ehr_access_version(credential, ehr_id, &uid).await?)
 }
 
 /// `access` with its directives replaced by `rows`: a kept row carries its

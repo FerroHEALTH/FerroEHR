@@ -457,6 +457,31 @@ impl Viewer {
             .await;
     }
 
+    /// Mounts the version at `at` as an `ORIGINAL_VERSION` of `data` in the
+    /// lifecycle state `state`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the version is built from a canonical JSON fixture, whatever class it holds"
+    )]
+    pub(crate) async fn serve_version(
+        &self,
+        at: &str,
+        state: VersionLifecycleState,
+        data: &impl Serialize,
+    ) {
+        let version = fixture("party-version.json").expect("a fixture");
+        let mut version: serde_json::Value = serde_json::from_str(&version).expect("a version");
+        version["uid"]["value"] = at.rsplit('/').next().unwrap_or_default().into();
+        version["lifecycle_state"]["value"] = state.rubric().into();
+        version["lifecycle_state"]["defining_code"]["code_string"] = state.code().into();
+        version["data"] = serde_json::to_value(data).expect("the content as JSON");
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_json(version))
+            .mount(&self.cdr)
+            .await;
+    }
+
     /// Mounts the reads of the record of the invented EHR: its row of the
     /// patient list and each summary query.
     pub(crate) async fn serve_record(&self) -> Result<(), Box<dyn Error>> {

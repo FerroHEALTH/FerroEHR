@@ -24,13 +24,25 @@ fn access_path() -> String {
     format!("/ferroehr/rest/extensions/v1/ehr/{EHR}/ehr_access")
 }
 
-/// Mounts the record's reads and the revision history of its settings.
+/// The settings the fixture holds.
+fn held() -> EhrAccess {
+    openehr_its::json::from_canonical_json(&fixture("ehr-access.json").expect("a fixture"))
+        .expect("the fixture is an EHR_ACCESS")
+}
+
+/// Mounts the record's reads and the revision history of its settings, whose
+/// version is [`held`].
 async fn serve_access(viewer: &Viewer) {
+    serve_access_of(viewer, &held()).await;
+}
+
+/// [`serve_access`] with a version that holds `access`.
+async fn serve_access_of(viewer: &Viewer, access: &EhrAccess) {
     viewer.serve_record().await.expect("the record's reads");
     let version =
         format!("/ferroehr/rest/extensions/v1/ehr/{EHR}/versioned_ehr_access/version/{VERSION}");
     viewer
-        .serve_state(&version, VersionLifecycleState::Complete)
+        .serve_version(&version, VersionLifecycleState::Complete, access)
         .await;
     Mock::given(method("GET"))
         .and(path(format!(
@@ -432,7 +444,6 @@ async fn a_save_keeps_renames_removes_and_adds_directives() {
 async fn a_kept_directive_keeps_the_code_of_its_name() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    serve_access(&viewer).await;
     let stored = fixture("ehr-access.json").expect("a fixture");
     let plain = r#"{ "_type": "DV_TEXT", "value": "No research use" }"#;
     assert!(stored.contains(plain), "the fixture holds the plain name");
@@ -440,11 +451,8 @@ async fn a_kept_directive_keeps_the_code_of_its_name() {
         plain,
         r#"{ "_type": "DV_CODED_TEXT", "value": "No research use", "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "local" }, "code_string": "at0009" } }"#,
     );
-    Mock::given(method("GET"))
-        .and(path(access_path()))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(coded, "application/json"))
-        .mount(&viewer.cdr)
-        .await;
+    let coded = openehr_its::json::from_canonical_json(&coded).expect("an EHR_ACCESS");
+    serve_access_of(&viewer, &coded).await;
     Mock::given(method("PUT"))
         .and(path(access_path()))
         .respond_with(ResponseTemplate::new(204))
@@ -552,15 +560,9 @@ async fn a_refused_save_of_the_settings_carries_its_status() {
 async fn settings_of_another_scheme_are_not_edited() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    serve_access(&viewer).await;
-    Mock::given(method("GET"))
-        .and(path(access_path()))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            access_with(r#"{ "_type": "EXAMPLE_SCHEME", "rules": [] }"#),
-            "application/json",
-        ))
-        .mount(&viewer.cdr)
-        .await;
+    let other = access_with(r#"{ "_type": "EXAMPLE_SCHEME", "rules": [] }"#);
+    let other = openehr_its::json::from_canonical_json(&other).expect("an EHR_ACCESS");
+    serve_access_of(&viewer, &other).await;
     let edit = Edit {
         version: VERSION,
         directives: Vec::new(),

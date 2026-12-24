@@ -19,7 +19,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_rm::v1_2::demographic::party::Party;
-use openehr_term::codes::VersionLifecycleState;
+use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
@@ -224,6 +224,8 @@ pub async fn create(
         let attempt = Attempt {
             by: committer(&held, &provider),
             replaces: &version.to_string(),
+            change: AuditChangeType::Modification,
+            reason: None,
         };
         let sent = InState::sent(&related, VersionLifecycleState::Complete);
         if let Err(error) = replace(&cdr, &credential, (kind, &version), &attempt, &sent).await {
@@ -252,30 +254,31 @@ pub async fn update(
     let Some(version) = version.filter(|version| version.object() == uid) else {
         invalid!(version => "version");
     };
-    let state = match cdr.party_state(&credential, &version).await {
-        Ok(state) => state,
+    let shown = match cdr.party_version(&credential, &version).await {
+        Ok(shown) => shown,
         Err(error) => return refused(&error, "save a party"),
     };
-    let Some(state) = chosen_or_kept(state, input.lifecycle.as_deref()) else {
+    let Some(state) = chosen_or_kept(shown.state, input.lifecycle.as_deref()) else {
         invalid!(lifecycle => "lifecycle");
     };
-    let current = match read(&cdr, &credential, uid).await {
-        Ok((party, _)) => party,
-        Err(failure) => invalid!(cdr => failure.to_string()),
+    let Some(shown) = shown.content else {
+        invalid!(version => "stale");
     };
-    let written = input.written(Draft::of(&current).part_of.as_deref())?;
-    let kind = parts(&current).class;
+    let written = input.written(Draft::of(&shown).part_of.as_deref())?;
+    let kind = parts(&shown).class;
     let source = Referred {
         uid: HierObjectId::from(uid),
         kind,
     };
-    let party = match edited(current, &source, &written) {
+    let party = match edited(shown, &source, &written) {
         Ok(party) => party,
         Err(error) => return unwritable(error),
     };
     let attempt = Attempt {
         by: committer(&held, &provider),
         replaces: &version.to_string(),
+        change: AuditChangeType::Modification,
+        reason: None,
     };
     let sent = InState::sent(&party, state);
     match replace(&cdr, &credential, (kind, &version), &attempt, &sent).await {
@@ -310,11 +313,7 @@ async fn replace(
                 |version| async move {
                     let version: VersionUid =
                         version.parse().map_err(|_no_version_id| CdrError::Shape)?;
-                    let (held, state) = futures::try_join!(
-                        cdr.party_of_any_kind(credential, uid),
-                        cdr.party_state(credential, &version),
-                    )?;
-                    InState::held(held.ok_or(CdrError::Shape)?, state)
+                    InState::held(cdr.party_version(credential, &version).await?)
                 },
             )
             .await

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { done, fixture, get, json, put, read, type Answer } from '../answer.ts';
+import { done, fixture, get, json, put, read, versionIn, type Answer } from '../answer.ts';
 
 /** An EHR's access settings, below the root. */
 const EHR_ACCESS = /extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access/;
@@ -58,6 +58,6 @@ const controllers = {
 export const answers: Answer[] = [
     get(EHR_ACCESS, json(controllers)),
     get(/extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/revision_history/, fixture('ehr-access-history.json')),
-    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/version\/.+/, fixture('ehr-access-version.json')),
+    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/version\/.+/, () => versionIn('532', controllers)),
     put(EHR_ACCESS, done),
 ];
