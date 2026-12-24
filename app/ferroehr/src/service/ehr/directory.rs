@@ -74,13 +74,11 @@ impl FerroEhrService {
         at: Option<jiff::Timestamp>,
         path: Option<&str>,
     ) -> Result<RawServiceResponse, ServiceError> {
-        // The current read folds the `ehr_folder` slot resolution into the
-        // version statement; the as-of read keeps the two-step so the slot is
-        // still chosen by CURRENT state.
-        let at = match at {
-            Some(at) => VersionAt::Instant(self.directory_vo(ehr_id).await?, at),
-            None => VersionAt::Directory(ehr_id),
-        };
+        // NOTE: ITS-REST 1.1.0 `directory_get_at_time`, "retrieves the version extant at
+        // specified time": the hierarchy that was the directory then, not the one it is now.
+        let at = at.map_or(VersionAt::Directory(ehr_id), |at| {
+            VersionAt::DirectoryAt(ehr_id, at)
+        });
         let raw = crate::versioning::read::read_raw(&self.pool, self.spec_profile, at)
             .await?
             .filter(|r| r.read.ehr_id == Some(ehr_id) && r.read.kind == Kind::Folder)

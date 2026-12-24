@@ -32,7 +32,7 @@ const OPERATOR: &str = "steward";
 /// The operating-system account the CLI ran the acts under.
 const ACCOUNT: &str = "os:steward/1001";
 
-fn operator() -> CommitterIdentity {
+pub(crate) fn operator() -> CommitterIdentity {
     CommitterIdentity {
         subject: OPERATOR.to_owned(),
         id_type: "operator",
