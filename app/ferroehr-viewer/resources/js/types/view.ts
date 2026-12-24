@@ -16,8 +16,8 @@ export type CdrState = { state: 'up'; version: string; sandbox: Sandbox | null }
 /** The band a `sandbox` CDR raises: the count of open production safeguards, `null` when the user may not read it (`Sandbox`). */
 export type Sandbox = { open: number | null };
 
-/** One EHR of the patient list, which is also a record's header (`views::patients::Row`). */
-export type PatientRow = {
+/** Whom a record is about, the head of its pages (`views::patients::Head`). */
+export type RecordHead = {
     ehrId: string;
     name: string | null;
     birthDate: string | null;
@@ -25,11 +25,12 @@ export type PatientRow = {
     /** The last characters of the subject id; the server sends nothing more. */
     subjectLast: string | null;
     namespace: string | null;
-    compositions: number;
-    lastCommitted: string | null;
     queryable: boolean;
     modifiable: boolean;
 };
+
+/** One EHR of the patient list (`views::patients::Row`). */
+export type PatientRow = RecordHead & { compositions: number; lastCommitted: string | null };
 
 /** One composition of a record's list (`views::compositions::Row`). */
 export type CompositionRow = {

@@ -3,6 +3,7 @@
 
 //! The patient list: `GET /patients` pages the whole list, `POST /patients`
 //! searches it, and `POST /patients/{ehr_id}/subject` reveals one subject id.
+//! `POST /patients/{ehr_id}/size` counts what a delete would remove.
 //!
 //! A search term travels only in a `POST` body, and the CDR writes every
 //! page, search and reveal to its access log under the user's own
@@ -25,6 +26,7 @@ pub fn routes(route: &mut Router) {
     route.get("/patients", index);
     route.post("/patients", search);
     route.post("/patients/{ehr_id}/subject", reveal);
+    route.post("/patients/{ehr_id}/size", size);
 }
 
 /// The page a `GET` asks for: numbers only, never a search.
@@ -128,6 +130,32 @@ pub async fn reveal(
             }
         }
     })
+}
+
+/// How many compositions an EHR holds, `None` when the CDR does not say.
+#[derive(Debug, Serialize)]
+pub struct Size {
+    /// The compositions.
+    compositions: Option<u64>,
+}
+
+/// `POST /patients/{ehr_id}/size`: how many compositions a delete of the EHR
+/// removes, from its row of the patient list, which the CDR answers an
+/// administrator alone, as it does the delete.
+pub async fn size(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path(ehr_id): Path<Uuid>,
+) -> Json<Size> {
+    let compositions = match cdr.listed(&credential, ehr_id).await {
+        Ok(row) => row.map(|row| row.compositions),
+        Err(error) => {
+            let failure = error.failure();
+            tracing::warn!(read = "size of an EHR", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+            None
+        }
+    };
+    Json(Size { compositions })
 }
 
 /// The page of `read` for `term` and `narrowing` in `window`.

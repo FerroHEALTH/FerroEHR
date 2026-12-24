@@ -21,8 +21,8 @@ use openehr_its::rest::generated::query::ResultSet;
 use openehr_its::rest::stored_query::{QualifiedQueryName, QueryVersion};
 use uuid::Uuid;
 
-use crate::cdr::patients::Patient;
 use crate::cdr::query::parameters;
+use crate::cdr::record_subject::RecordSubject;
 use crate::cdr::{Cdr, Credential};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::aql::{Checked, Named, check};
@@ -221,9 +221,9 @@ fn ehr_ids(set: &ResultSet) -> Vec<Uuid> {
     ids
 }
 
-/// The patients `ids` name, each read from the CDR's patient list; the
+/// The patients `ids` name, each read as the head of their record is; the
 /// first read that fails fails the whole part.
-pub(crate) async fn named<P: From<Patient>>(
+pub(crate) async fn named<P: From<RecordSubject>>(
     cdr: &Cdr,
     credential: &Credential,
     ids: Vec<Uuid>,

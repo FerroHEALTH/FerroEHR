@@ -3,6 +3,7 @@
 
 import { toast } from '@ferrohealth/ui';
 
+import { csrfToken } from '@/lib/session';
 import type { Failure } from '@/types/view';
 
 /** The address of a record's page `view` (the summary when absent); the path holds the EHR id alone. */
@@ -37,5 +38,20 @@ export async function saveExtract(ehrId: string): Promise<Failure | null> {
         return null;
     } catch {
         return { kind: 'unreadable', status: null };
+    }
+}
+
+/** How many compositions the record `ehrId` holds, null when the CDR does not say. */
+export async function ehrSize(ehrId: string): Promise<number | null> {
+    try {
+        const answer = await fetch(recordHref(ehrId, 'size'), {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        });
+        if (!answer.ok) return null;
+        return ((await answer.json()) as { compositions: number | null }).compositions;
+    } catch {
+        return null;
     }
 }

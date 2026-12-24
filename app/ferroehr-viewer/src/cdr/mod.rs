@@ -46,6 +46,7 @@ pub mod patients;
 pub mod purpose;
 pub mod query;
 pub mod record;
+pub mod record_subject;
 pub mod registers;
 pub mod repository;
 pub mod retention;

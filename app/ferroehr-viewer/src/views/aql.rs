@@ -9,7 +9,7 @@ use openehr_query::lexer::{Token, lex_spanned};
 use openehr_query::parser::{ParseError, SyntaxFault, parse_spanned};
 use serde::Serialize;
 
-use crate::cdr::patients::Patient;
+use crate::cdr::record_subject::RecordSubject;
 
 /// What a diagnostic found wrong.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -176,8 +176,8 @@ impl std::fmt::Debug for Named {
     }
 }
 
-impl From<Patient> for Named {
-    fn from(patient: Patient) -> Self {
+impl From<RecordSubject> for Named {
+    fn from(patient: RecordSubject) -> Self {
         Self {
             ehr_id: patient.ehr_id.to_string(),
             name: patient.name,

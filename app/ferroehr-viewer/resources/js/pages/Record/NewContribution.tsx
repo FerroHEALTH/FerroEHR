@@ -62,7 +62,7 @@ import type {
     Failure,
     OpenedForm,
     Part,
-    PatientRow,
+    RecordHead,
     TemplateForm,
 } from '@/types/view';
 
@@ -75,7 +75,7 @@ type Draft =
 /** The page's props (`handlers::contribute::new`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: Part<RecordHead>;
     templates: Part<string[]>;
     compositions: Part<CompositionRow[]>;
     draft: Draft | null;

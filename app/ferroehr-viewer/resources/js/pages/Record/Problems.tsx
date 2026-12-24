@@ -23,13 +23,13 @@ import { isActiveProblem } from '@/lib/clinical';
 import { useRecorded } from '@/lib/use-recorded';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow, Problem } from '@/types/view';
+import type { Part, RecordHead, Problem } from '@/types/view';
 
 /** The problems a tab shows. */
 type Shown = 'active' | 'resolved' | 'all';
 
 /** The page's props (`handlers::record::problems`). */
-type Props = { ehrId: string; record: Part<PatientRow>; problems: Part<Problem[]>; cut: boolean; now: string };
+type Props = { ehrId: string; record: Part<RecordHead>; problems: Part<Problem[]>; cut: boolean; now: string };
 
 /**
  * Every problem and diagnosis of a record, newest first, with its code, onset, severity, the

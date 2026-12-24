@@ -34,7 +34,7 @@ import { magnitudeWriter, type WriteMagnitude } from '@/lib/magnitude';
 import { placeOf } from '@/lib/recorded';
 import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
-import type { About, Part, PatientRow, Summarised } from '@/types/view';
+import type { About, Part, RecordHead, Summarised } from '@/types/view';
 
 /** A laboratory result for one analyte (`views::record::Analyte`). */
 type Analyte = {
@@ -67,7 +67,7 @@ type Analyte = {
 /** The page's props (`handlers::record::results`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: Part<RecordHead>;
     results: Part<Analyte[]>;
     cut: boolean;
     units: Record<string, string>;
