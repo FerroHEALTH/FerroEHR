@@ -384,6 +384,7 @@ pub(crate) fn decode_member(
     if incomplete {
         return Ok(None);
     }
+    let _sender = openehr_base::omission::from_sender();
     read_member(kind, data)
         .map(Some)
         .map_err(|e| ServiceError::canonical_decode(data, e))
@@ -393,6 +394,7 @@ pub(crate) fn decode_member(
 /// between: its typed RM, or `None` for a text the strict reader refuses,
 /// which its caller then reads through [`decode_member`] for the refusal.
 pub(crate) fn decode_member_text(kind: Kind, text: &str) -> Option<Body> {
+    let _sender = openehr_base::omission::from_sender();
     read_member(kind, text).ok()
 }
 
@@ -441,13 +443,16 @@ fn read_member<S: Canonical + ?Sized>(kind: Kind, data: &S) -> Result<Body, Json
 }
 
 /// The body a server-built write of `kind` commits from its canonical value
-/// `data`: its typed RM, read through [`decode_member`], or the value itself
+/// `data`, which it takes from what is stored: its typed RM, or the value itself
 /// for a `553|incomplete|` one.
 ///
 /// # Errors
 /// [`ServiceError::BadRequest`] when the strict reader refuses `data`.
 pub(crate) fn decoded(kind: Kind, data: Value, incomplete: bool) -> Result<Body, ServiceError> {
-    Ok(decode_member(kind, &data, incomplete)?.unwrap_or(Body::Canonical(data)))
+    if incomplete {
+        return Ok(Body::Canonical(data));
+    }
+    read_member(kind, &data).map_err(|e| ServiceError::canonical_decode(&data, e))
 }
 
 #[cfg(test)]

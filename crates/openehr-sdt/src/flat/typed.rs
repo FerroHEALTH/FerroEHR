@@ -304,6 +304,7 @@ pub(crate) fn raw_object(raw: &RawDatum, path: &str) -> Result<Obj, FlatError> {
         RawDatum::Json(value) => {
             use openehr_its::json::from_canonical_value;
             let class = read.ok_or_else(invalid)?;
+            let _sender = openehr_base::omission::from_sender();
             read_raw!(class, from_canonical_value, value)
                 .ok_or_else(invalid)?
                 .map_err(decode_err)
