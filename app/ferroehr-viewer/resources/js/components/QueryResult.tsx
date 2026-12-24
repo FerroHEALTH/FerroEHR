@@ -5,7 +5,6 @@ import {
     Button,
     Card,
     CardContent,
-    ChartCard,
     SegmentedChoice,
     Table,
     TableBody,
@@ -19,12 +18,12 @@ import {
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { MeasuredChart } from '@/components/MeasuredChart';
 import { ExportResult } from '@/components/ExportResult';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import type { Exported } from '@/lib/export';
 import { counted, fill } from '@/lib/format';
-import { useChartPeriod } from '@/lib/use-chart-period';
 import { useRecorded } from '@/lib/use-recorded';
 import { magnitudeWriter } from '@/lib/magnitude';
 import { chartOf } from '@/lib/result';
@@ -84,36 +83,28 @@ export function QueryResult({
     const t = useViewerMessages().query;
     const locale = useLocale();
     const { number } = useFormat();
-    const { day, dayMonth, written } = useRecorded();
     const [view, setView] = useState('table');
     const ran = run?.state === 'read' ? run.value : null;
     const named = patients?.state === 'read' ? patients.value : [];
     const chart = ran ? chartOf(ran) : null;
-    const period = useChartPeriod(chart?.points ?? [], chart?.x ?? '');
     let body: ReactNode;
     if (run === null) body = <p className="text-muted-foreground text-sm">{notRun}</p>;
     else if (run.state === 'failed') body = <FailureNote failure={run.failure} />;
     else if (run.value.rows.length === 0) body = <p className="text-muted-foreground text-sm">{t.noRows}</p>;
     else if (chart && view === 'chart')
         body = (
-            <ChartCard
+            <MeasuredChart
                 title={t.results}
-                kind="line"
-                data={period.points}
+                data={chart.points}
                 xKey={chart.x}
                 series={chart.series.map((key) => ({ key, label: key }))}
                 summary={[
-                    fill(t.chartSummary, { rows: number(period.points.length), x: chart.x }),
-                    period.older,
+                    fill(t.chartSummary, { rows: number(chart.points.length), x: chart.x }),
                     chart.unplaced > 0 ? counted(locale, chart.unplaced, t.chartUnplaced, number(chart.unplaced)) : '',
                 ]
                     .filter(Boolean)
                     .join(' ')}
-                timeAxis={{
-                    tick: (at) => (period.overYears ? day : dayMonth)(chart.recorded.get(at) ?? at),
-                    point: (at) => written(chart.recorded.get(at) ?? at),
-                }}
-                {...period.choice}
+                recorded={chart.recorded}
             />
         );
     else
