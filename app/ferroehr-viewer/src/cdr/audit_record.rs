@@ -12,7 +12,6 @@
 use std::fmt;
 use std::str::FromStr;
 
-use ferrohealth_secret::secret::Secret;
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{ClientError, Request};
 use serde::Deserialize as _;
@@ -22,7 +21,7 @@ use serde::Deserialize as _;
 )]
 use serde_json::Value;
 
-use crate::cdr::audit::{AuditEvent, FHIR_JSON};
+use crate::cdr::audit::{AuditEvent, FHIR_JSON, PatientId};
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// What a masked value reads as.
@@ -67,8 +66,8 @@ impl fmt::Display for AuditId {
 
 /// One record as the CDR stores it.
 pub struct Record {
-    /// The patient's identifier, which the patient list is read by.
-    pub subject: Option<Secret>,
+    /// The patient the record names, whom the patient list is read by.
+    pub subject: Option<PatientId>,
     /// The record typed over what the page reads, from the masked document.
     pub event: AuditEvent,
     /// Its document as indented JSON, the patient's identifier and every
@@ -93,8 +92,11 @@ impl Record {
     )]
     fn of(mut document: Value) -> Result<Self, CdrError> {
         let stored = AuditEvent::deserialize(&document).map_err(|_unread| CdrError::Shape)?;
-        let subject = stored.patient().cloned();
-        mask(&mut document, subject.as_ref().map(Secret::expose));
+        let subject = stored.patient();
+        mask(
+            &mut document,
+            subject.as_ref().map(|subject| subject.value.expose()),
+        );
         let mut event = AuditEvent::deserialize(&document).map_err(|_unread| CdrError::Shape)?;
         event.recorded = stored.recorded;
         let document =
@@ -186,7 +188,6 @@ impl Cdr {
 
 #[cfg(test)]
 mod tests {
-    use ferrohealth_secret::secret::Secret;
     #[expect(
         clippy::disallowed_types,
         reason = "the stored AuditEvent is an external FHIR resource (#1694), masked and shown whole"
@@ -222,7 +223,7 @@ mod tests {
         assert!(read.document.contains("read of ****"), "inside a text");
         assert!(read.document.contains("8fa1::example.cdr::1"), "the object");
         assert_eq!(
-            read.subject.as_ref().map(Secret::expose),
+            read.subject.as_ref().map(|subject| subject.value.expose()),
             Some("SYN-000-4821"),
             "the patient list is read by it"
         );
