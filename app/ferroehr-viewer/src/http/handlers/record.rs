@@ -19,15 +19,17 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use uuid::Uuid;
 
-use crate::cdr::patients::Patient;
+use crate::cdr::compositions::Narrowing;
+use crate::cdr::query::Scope;
 use crate::cdr::record::{
     ALLERGIES, Entries, MEDICATION, MOST, MOST_RECENT, MOST_RESULTS, MOST_STEPS, PROBLEMS, RECENT,
     RESULTS, STEPS,
 };
+use crate::cdr::record_subject::RecordSubject;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
-use crate::views::patients::Row;
+use crate::views::patients::Head;
 use crate::views::record::order::{Order, Steps};
 use crate::views::record::reading::Reading;
 use crate::views::record::result::Analyte;
@@ -52,8 +54,15 @@ pub async fn summary(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
-    let (head, recent, problems, medication, allergies, vitals) = futures::join!(
+    let (count, count_parameters) = Narrowing::default().count();
+    let (head, total, recent, problems, medication, allergies, vitals) = futures::join!(
         cdr.record(&credential, ehr_id),
+        cdr.count(
+            &credential,
+            Scope::Record(ehr_id),
+            &count,
+            &count_parameters
+        ),
         cdr.entries(&credential, RECENT, ehr_id, MOST_RECENT),
         cdr.clinical(&credential, PROBLEMS, ehr_id, MOST),
         orders(&cdr, &credential, ehr_id),
@@ -70,6 +79,7 @@ pub async fn summary(
             medication: medication_cut,
             allergies: cut(&allergies),
         },
+        total: Part::of("count of the compositions", total, std::convert::identity),
         recent: Part::of("recent compositions", recent, |list| {
             list.rows.into_iter().map(Recent::from).collect()
         }),
@@ -236,17 +246,17 @@ fn cut(read: &Result<Entries, CdrError>) -> bool {
     read.as_ref().is_ok_and(|entries| entries.more)
 }
 
-/// The header of a record from the read of its patient-list row.
+/// The header of a record from the read of whom it is about.
 ///
 /// # Errors
 /// Fails with a `404` when the CDR holds no such EHR.
-pub fn header(read: Result<Option<Patient>, CdrError>) -> laravel::Result<Part<Row>> {
+pub fn header(read: Result<Option<RecordSubject>, CdrError>) -> laravel::Result<Part<Head>> {
     let read = match read {
         Ok(None) => laravel::abort!(404),
         Ok(Some(patient)) => Ok(patient),
         Err(error) => Err(error),
     };
-    Ok(Part::of("record", read, Row::from))
+    Ok(Part::of("record", read, Head::from))
 }
 
 /// The header of a record a page of its administration shows, `None` for one
@@ -259,9 +269,9 @@ pub fn header(read: Result<Option<Patient>, CdrError>) -> laravel::Result<Part<R
 /// # Errors
 /// Fails with a `404` when the CDR holds no such EHR.
 pub fn header_beside(
-    read: Result<Option<Patient>, CdrError>,
+    read: Result<Option<RecordSubject>, CdrError>,
     held: bool,
-) -> laravel::Result<Option<Part<Row>>> {
+) -> laravel::Result<Option<Part<Head>>> {
     match read {
         Ok(None) if held => Ok(None),
         read => header(read).map(Some),

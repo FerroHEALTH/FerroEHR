@@ -11,10 +11,10 @@ use std::collections::BTreeMap;
 use app::cdr::compositions::{COMPOSERS, Narrowing, TEMPLATES};
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
-use wiremock::matchers::{body_partial_json, method, path};
+use wiremock::matchers::{body_partial_json, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture};
+use crate::support::{SESSION_COOKIE, SUBJECT, Viewer, fixture};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -191,12 +191,10 @@ async fn a_page_the_cdr_refuses_is_drawn_as_its_failure() {
 async fn the_list_of_a_record_the_cdr_does_not_hold_is_not_found() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
-        )
+    Mock::given(method("GET"))
+        .and(path_regex(SUBJECT))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
         .mount(&viewer.cdr)
         .await;
     Mock::given(method("POST"))

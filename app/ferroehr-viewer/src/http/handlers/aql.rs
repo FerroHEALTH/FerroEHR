@@ -21,9 +21,9 @@ use openehr_its::rest::generated::query::ResultSet;
 use openehr_its::rest::stored_query::{QualifiedQueryName, QueryVersion};
 use uuid::Uuid;
 
-use crate::cdr::patients::Patient;
 use crate::cdr::query::parameters;
-use crate::cdr::{Cdr, Credential};
+use crate::cdr::record_subject::RecordSubject;
+use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::aql::{Checked, Named, check};
 use crate::views::part::Part;
@@ -218,23 +218,54 @@ fn ehr_ids(set: &ResultSet) -> Vec<Uuid> {
     ids
 }
 
-/// The patients `ids` name, each read from the CDR's patient list; the
-/// first read that fails fails the whole part.
-pub(crate) async fn named<P: From<Patient>>(
+/// The patients `ids` name, as far as the CDR names them to the user.
+///
+/// An administrator reads them from the patient list, and a user the list is
+/// refused to reads each as the head of its record is. A record that refuses
+/// the user leaves its own patient out and no other; any other failure fails
+/// the whole part.
+pub(crate) async fn named<P: From<RecordSubject>>(
     cdr: &Cdr,
     credential: &Credential,
     ids: Vec<Uuid>,
 ) -> Part<Vec<P>> {
-    let reads: Vec<_> = stream::iter(ids)
-        .map(|id| async move { cdr.record(credential, id).await })
+    let mut ids = ids.into_iter();
+    let Some(first) = ids.next() else {
+        return Part::Read { value: Vec::new() };
+    };
+    let listed = |id| async move {
+        let row = cdr.listed(credential, id).await?;
+        Ok::<_, CdrError>(row.map(RecordSubject::from))
+    };
+    // The first patient tells whether the list is the user's to read, so a page asks it in vain once.
+    let answer = listed(first).await;
+    let apart = answer
+        .as_ref()
+        .is_err_and(|error| error.refused() == Some(StatusCode::FORBIDDEN));
+    let first = if apart {
+        cdr.record(credential, first).await
+    } else {
+        answer
+    };
+    let rest: Vec<_> = stream::iter(ids)
+        .map(|id| async move {
+            if apart {
+                cdr.record(credential, id).await
+            } else {
+                listed(id).await
+            }
+        })
         .buffered(AT_ONCE)
         .collect()
         .await;
     let mut people = Vec::new();
-    for read in reads {
+    for read in std::iter::once(first).chain(rest) {
         match read {
             Ok(Some(patient)) => people.push(P::from(patient)),
             Ok(None) => {}
+            Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => {
+                tracing::warn!(read = "a patient a result names", status = ?error.refused(), "the CDR refused a read");
+            }
             Err(error) => {
                 return Part::of(
                     "patients a result names",

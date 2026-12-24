@@ -10,6 +10,7 @@ export const summary: typeof en.summary = {
     all: 'Alle {count}',
     allPlain: 'Alle',
     allLabel: 'Alle {count} composities van dit dossier',
+    allOpen: 'Alle composities van dit dossier',
     composition: 'Compositie',
     composer: 'Auteur',
     time: 'Tijd',

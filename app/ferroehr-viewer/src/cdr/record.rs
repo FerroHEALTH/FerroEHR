@@ -3,8 +3,8 @@
 
 //! The reads and the delete of one record.
 //!
-//! Its header is its row of the CDR's patient list, the summary's lists are
-//! read by AQL over the archetypes they name, and the delete removes the
+//! Its head is [`crate::cdr::record_subject`]'s, the summary's lists are read
+//! by AQL over the archetypes they name, and the delete removes the
 //! whole EHR (ITS-REST 1.1.0 Admin API, `DELETE /admin/ehr/{ehr_id}`).
 //!
 //! Each AQL text is a constant here and the EHR id is its one parameter, so
@@ -20,7 +20,6 @@ use openehr_its::rest::generated::query::ResultSet;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use uuid::Uuid;
 
-use crate::cdr::patients::{Patient, PatientQuery};
 use crate::cdr::query::Scope;
 use crate::cdr::subject::of_the_patient;
 use crate::cdr::{Cdr, CdrError, Credential};
@@ -445,25 +444,6 @@ impl Cdr {
         self.answer(&self.api, request, credential, StatusCode::OK)
             .await
             .map(drop)
-    }
-
-    /// Reads the patient-list row of the EHR `ehr_id`, or `None` when the
-    /// CDR holds no such EHR.
-    ///
-    /// # Errors
-    /// Returns the errors of [`Cdr::patients`].
-    pub async fn record(
-        &self,
-        credential: &Credential,
-        ehr_id: Uuid,
-    ) -> Result<Option<Patient>, CdrError> {
-        let query = PatientQuery {
-            ehr_id: Some(ehr_id),
-            limit: 1,
-            ..PatientQuery::default()
-        };
-        let list = self.patients(credential, &query).await?;
-        Ok(list.patients.into_iter().next())
     }
 
     /// Runs the record query `aql` over the EHR `ehr_id` and reads its first

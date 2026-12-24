@@ -19,17 +19,18 @@ import { ReasonHolds } from '@/components/ReasonHolds';
 import { RefusalAlert, failureOf } from '@/components/RefusalAlert';
 import { SubjectMask } from '@/components/SubjectMask';
 import { useViewerMessages } from '@/lang';
-import { copyEhrId, recordHref, saveExtract } from '@/lib/ehr';
+import { copyEhrId, ehrSize, recordHref, saveExtract } from '@/lib/ehr';
 import { fill, initials } from '@/lib/format';
 import { ageAt } from '@/lib/recorded';
 import { useRecorded } from '@/lib/use-recorded';
 import { recordTabs, type RecordView } from '@/lib/record-tabs';
 import type { Failure, Part, PatientRow } from '@/types/view';
 
-/** The facts every page of a record leads with (`views::patients::Row`). */
+/** The facts every page of a record leads with (`views::patients::Head`). A phone leaves the namespace out beside a name. */
 function Facts({ record, now }: Readonly<{ record: PatientRow; now: string }>) {
     const t = useViewerMessages().record;
     const { day } = useRecorded();
+    const beside = record.name === null ? '' : 'hidden sm:inline';
     const age = record.birthDate ? ageAt(record.birthDate, now) : null;
     const facts = [
         record.sex,
@@ -44,8 +45,8 @@ function Facts({ record, now }: Readonly<{ record: PatientRow; now: string }>) {
             ))}
             {record.subjectLast !== null ? (
                 <span className="inline-flex flex-wrap items-center gap-1">
-                    <span className="hidden sm:inline">{t.subject}</span>
-                    {record.namespace ? <span className="hidden sm:inline">{record.namespace} /</span> : null}
+                    <span className={beside}>{t.subject}</span>
+                    {record.namespace ? <span className={beside}>{record.namespace} /</span> : null}
                     <SubjectMask record={{ ...record, subjectLast: record.subjectLast }} />
                     <span className="hidden sm:inline">·</span>
                 </span>
@@ -92,7 +93,7 @@ export function RecordHeader({
     primary,
 }: Readonly<{
     ehrId: string;
-    /** The patient list's row of the record, `null` for a record the list leaves out. */
+    /** Whom the record is about, `null` for a record the patient list leaves out. */
     record: Part<PatientRow> | null;
     active: RecordView;
     now: string;
@@ -106,6 +107,7 @@ export function RecordHeader({
         launchApps?: { name: string; clientId: string }[];
     };
     const [deleting, setDeleting] = useState(false);
+    const [size, setSize] = useState<number | null>(null);
     const [processing, setProcessing] = useState(false);
     const [exportFailure, setExportFailure] = useState<Failure | null>(null);
     const [restoring, setRestoring] = useState(false);
@@ -124,6 +126,10 @@ export function RecordHeader({
     const save = () => {
         setExportFailure(null);
         void saveExtract(ehrId).then(setExportFailure);
+    };
+    const askDelete = () => {
+        setDeleting(true);
+        void ehrSize(ehrId).then(setSize);
     };
     const remove = () =>
         router.delete(recordHref(ehrId), {
@@ -159,7 +165,7 @@ export function RecordHeader({
     if (record.state === 'failed') {
         return (
             <div className="flex flex-col gap-4">
-                <FailureNote failure={record.failure} />
+                <FailureNote failure={record.failure} explain={{ 403: fill(t.refusedLine, { ehr: ehrId }) }} />
                 {tabs}
             </div>
         );
@@ -171,7 +177,7 @@ export function RecordHeader({
             <LaunchAlert code={errors?.launch} />
             {exportFailure ? <FailureNote failure={exportFailure} /> : null}
             <PageHeader
-                title={patient.name ?? t.noCard}
+                title={patient.name ?? t.nameless}
                 avatar={initials(patient.name)}
                 description={<Facts record={patient} now={now} />}
                 primary={primary}
@@ -184,9 +190,14 @@ export function RecordHeader({
                     })),
                     { id: 'export', label: t.export, onSelect: save },
                     { id: 'restore', label: t.restore, onSelect: () => setRestoring(true) },
-                    { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
+                    { id: 'delete', label: t.delete, destructive: true, onSelect: askDelete },
                 ]}
             >
+                {patient.name === null ? (
+                    <p className="text-muted-foreground text-sm">
+                        {patient.subjectLast === null ? t.noSubject : t.noPerson}
+                    </p>
+                ) : null}
                 <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge tone={patient.queryable ? 'ok' : 'warn'}>
                         {patient.queryable ? t.queryable : t.notQueryable}
@@ -202,7 +213,7 @@ export function RecordHeader({
                 open={deleting}
                 onOpenChange={setDeleting}
                 title={t.deleteTitle}
-                description={fill(t.deleteLine, { count: patient.compositions })}
+                description={size === null ? t.deleteLineAll : fill(t.deleteLine, { count: size })}
                 confirmLabel={t.deleteConfirm}
                 onConfirm={remove}
                 destructive

@@ -31,4 +31,5 @@ pub(crate) mod metrics;
 mod own_record;
 pub(crate) mod replicas;
 mod served_parties;
+mod subject;
 pub(crate) mod world;

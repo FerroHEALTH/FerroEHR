@@ -493,6 +493,20 @@ impl Viewer {
                 .mount(&self.cdr)
                 .await;
         }
+        self.serve_subject().await
+    }
+
+    /// Mounts whom a record is about, the invented patient for each EHR.
+    pub(crate) async fn serve_subject(&self) -> Result<(), Box<dyn Error>> {
+        Mock::given(method("GET"))
+            .and(path_regex(SUBJECT))
+            .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_raw(fixture("record-subject.json")?, "application/json"),
+            )
+            .mount(&self.cdr)
+            .await;
         Ok(())
     }
 
@@ -593,3 +607,6 @@ pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dy
         .await;
     Ok(())
 }
+
+/// Where the CDR answers whom one EHR is about.
+pub(crate) const SUBJECT: &str = "^/ferroehr/rest/extensions/v1/ehr/[0-9a-f-]+/subject$";

@@ -26,10 +26,10 @@ import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
 import { copyEhrId, recordHref } from '@/lib/ehr';
 import { revealSubject } from '@/lib/subject';
-import type { Part, PatientRow } from '@/types/view';
+import type { Part, ListedPatient } from '@/types/view';
 
 /** A page of the list (`views::patients::Listing`). */
-type Listing = { rows: PatientRow[]; total: number; index: number; size: PageSize };
+type Listing = { rows: ListedPatient[]; total: number; index: number; size: PageSize };
 
 /** The page a failed read draws its table at. */
 const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
@@ -73,7 +73,7 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
         return subject;
     };
 
-    const columns: DataTableColumn<PatientRow>[] = [
+    const columns: DataTableColumn<ListedPatient>[] = [
         {
             id: 'patient',
             header: t.patient,
