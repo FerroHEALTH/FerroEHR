@@ -138,7 +138,16 @@ impl FerroEhrService {
         )
         .await?;
         let total = patient_list::ehr_count(&self.pool, within, subject, request.filter).await?;
-        let mut persons = self.subject_persons(&rows).await?;
+        let subjects: Vec<(EhrId, EhrSubject)> = rows
+            .iter()
+            .filter_map(|row| {
+                Some((
+                    row.id,
+                    EhrSubject::new(row.subject_namespace.clone()?, row.subject_id.clone()?),
+                ))
+            })
+            .collect();
+        let mut persons = self.subject_persons(&subjects).await?;
         let entries = rows
             .into_iter()
             .map(|ehr| {
@@ -203,21 +212,12 @@ impl FerroEhrService {
         Ok(ehrs.into_iter().collect())
     }
 
-    /// The `PERSON` and card of the subject of each of `rows` the party store
-    /// holds, by EHR.
-    async fn subject_persons(
+    /// The `PERSON` and card of each of `subjects`, an EHR with the subject its
+    /// status names, the party store holds, by EHR.
+    pub(in crate::service) async fn subject_persons(
         &self,
-        rows: &[EhrRow],
+        subjects: &[(EhrId, EhrSubject)],
     ) -> Result<BTreeMap<EhrId, (Option<VoId>, PatientCard)>, ServiceError> {
-        let subjects: Vec<(EhrId, EhrSubject)> = rows
-            .iter()
-            .filter_map(|row| {
-                Some((
-                    row.id,
-                    EhrSubject::new(row.subject_namespace.clone()?, row.subject_id.clone()?),
-                ))
-            })
-            .collect();
         if subjects.is_empty() {
             return Ok(BTreeMap::new());
         }

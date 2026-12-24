@@ -28,7 +28,7 @@ fn text(value: &str) -> Value {
 
 /// A patient `PERSON` of the shipped template with its full name, date of
 /// birth and sex (`at10` male, `at11` female).
-fn patient(name: &str, birth_date: &str, sex: (&str, &str)) -> Value {
+pub(crate) fn patient(name: &str, birth_date: &str, sex: (&str, &str)) -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-PERSON.patient.v3";
     json!({
         "_type": "PERSON", "archetype_node_id": archetype,
@@ -53,11 +53,11 @@ fn patient(name: &str, birth_date: &str, sex: (&str, &str)) -> Value {
     })
 }
 
-const FEMALE: (&str, &str) = ("at11", "Female");
+pub(crate) const FEMALE: (&str, &str) = ("at11", "Female");
 const MALE: (&str, &str) = ("at10", "Male");
 
 /// A service with the default mapping over a fresh database.
-async fn service() -> (testkit::TestDb, FerroEhrService) {
+pub(crate) async fn service() -> (testkit::TestDb, FerroEhrService) {
     let db = testkit::db().await.expect("testkit database");
     let svc = granting(FerroEhrService::new(
         &ferroehr::db::domain::DomainPools::from_shared(&db.pool()),
@@ -67,7 +67,7 @@ async fn service() -> (testkit::TestDb, FerroEhrService) {
 }
 
 /// An EHR whose subject is a new patient `PERSON` `body`.
-async fn ehr_of(svc: &FerroEhrService, body: &Value) -> ferroehr::ids::EhrId {
+pub(crate) async fn ehr_of(svc: &FerroEhrService, body: &Value) -> ferroehr::ids::EhrId {
     let (person, _) = create(svc, PartyKind::Person, body)
         .await
         .expect("the patient is created");

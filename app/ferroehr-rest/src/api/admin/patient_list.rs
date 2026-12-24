@@ -291,7 +291,7 @@ fn answer(page: PatientPage) -> Answer {
 
 /// `id` with every character but its last [`SHOWN`] replaced by `*`, and
 /// wholly masked when it has no more than that.
-fn masked(id: &str) -> String {
+pub(crate) fn masked(id: &str) -> String {
     let count = id.chars().count();
     if count <= SHOWN {
         return "*".repeat(SHOWN);

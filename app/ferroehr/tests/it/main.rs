@@ -210,6 +210,7 @@ mod privacy_policy;
 mod privacy_rules;
 mod privacy_verbatim_replay;
 mod pseudonymisation_boundary;
+mod record_subject;
 mod registered_templates;
 mod relationship_commit_contention;
 mod relationship_commit_parity;
