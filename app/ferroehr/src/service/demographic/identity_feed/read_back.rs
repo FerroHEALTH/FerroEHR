@@ -276,7 +276,7 @@ impl FerroEhrService {
         let mut events = Vec::new();
         let mut after: BTreeSet<String> = own.replaced_by.iter().cloned().collect();
         if own.kind != ChangeKind::Merge {
-            if let Some(survivor) = known.merged_into
+            if let Some(survivor) = known.merged_into.clone()
                 && !self.follow(registry, survivor, &mut events).await?
             {
                 return Ok(Stated::Unanswered);
