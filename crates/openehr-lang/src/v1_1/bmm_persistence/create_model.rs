@@ -481,10 +481,6 @@ impl<'a> Builder<'a> {
     /// (`org.openehr.lang.bmm3.bmm_unitary_property.adoc` §Attributes), whose
     /// members are the parameter/signature/status/tuple meta-types — not
     /// `BMM_SIMPLE_TYPE` — so a class-typed property is not a unitary property.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm per P_BMM_PROPERTY subtype; splitting the dispatch would hide the five-way persisted-property → BMM_PROPERTY mapping"
-    )]
     fn build_property(
         &self,
         owner: &PBmmClass,
