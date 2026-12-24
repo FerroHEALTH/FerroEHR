@@ -615,3 +615,95 @@ async fn a_flat_population_read_stops_at_its_limit() {
         );
     }
 }
+
+/// The migrations of 6.0.0-rc16 over a store of some size: how long each holds
+/// its locks is printed, and none is bounded (#8292).
+///
+/// `clinical/0020` runs as on a store that has the index it replaces, with a
+/// tenth of the audits holding a committer of their own. The two that give a
+/// version the time of its audit run over a hundredth that differs, as imports
+/// left them, and leave none.
+#[tokio::test]
+async fn the_migrations_of_the_grown_store_are_timed() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    grown_store(&pool).await;
+    sqlx::raw_sql(
+        "DROP INDEX idx_commit_audit_shared, idx_commit_audit_time_brin, \
+                    idx_commit_audit_shared_committer, idx_commit_audit_committer; \
+         CREATE INDEX idx_commit_audit_time_committed ON commit_audit_facts (time_committed); \
+         UPDATE commit_audit_facts SET committer = jsonb_build_object( \
+             '_type', 'PARTY_IDENTIFIED', 'external_ref', jsonb_build_object( \
+                 'id', jsonb_build_object('value', id::text))) \
+          WHERE get_byte(uuid_send(id), 15) % 10 = 0;",
+    )
+    .execute(&pool)
+    .await
+    .expect("the store as the earlier release left it");
+    pool.execute("VACUUM (ANALYZE) commit_audit_facts")
+        .await
+        .expect("take the statistics of the audits");
+    timed(
+        &pool,
+        "clinical/0020",
+        include_str!("../../migrations/clinical/0020_commit_audit_committer_index.sql"),
+    )
+    .await;
+
+    for (name, script) in [
+        (
+            "clinical/0021",
+            include_str!("../../migrations/clinical/0021_version_time_of_its_audit.sql"),
+        ),
+        (
+            "party/0025, over the same rows",
+            include_str!("../../migrations/party/0025_version_time_of_its_audit.sql"),
+        ),
+    ] {
+        sqlx::raw_sql(
+            "UPDATE version SET committed_at = committed_at + interval '1 microsecond' \
+              WHERE get_byte(uuid_send(vo_id), 15) % 100 = 0; \
+             UPDATE vo_head SET committed_at = committed_at + interval '1 microsecond' \
+              WHERE get_byte(uuid_send(vo_id), 15) % 100 = 0;",
+        )
+        .execute(&pool)
+        .await
+        .expect("versions as an import left them");
+        assert!(off_their_audit(&pool).await > 0, "{name}: some differ");
+        timed(&pool, name, script).await;
+        assert_eq!(off_their_audit(&pool).await, 0, "{name}: none differs");
+    }
+}
+
+/// Runs `script`, the migration `name`, in one transaction, as the server
+/// does, and prints how long it took.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test reads the database on a raw pool connection, outside any request"
+)]
+async fn timed(pool: &PgPool, name: &str, script: &'static str) {
+    let mut tx = pool.begin().await.expect("begin the migration");
+    let started = std::time::Instant::now();
+    sqlx::raw_sql(script)
+        .execute(&mut *tx)
+        .await
+        .expect("the migration runs");
+    tx.commit().await.expect("the migration commits");
+    println!("{name}: {:?} over {GROWN} versions", started.elapsed());
+}
+
+/// How many versions and head rows have another time than the audit of the
+/// version.
+async fn off_their_audit(pool: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM version v \
+                   JOIN commit_audit_facts a ON a.id = v.commit_audit_id \
+                  WHERE v.committed_at <> a.time_committed) \
+              + (SELECT count(*) FROM vo_head h \
+                   JOIN version v ON v.vo_id = h.vo_id AND v.sys_version = h.trunk_head_sys_version \
+                  WHERE v.committed_at <> h.committed_at)",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("compare the times")
+}
