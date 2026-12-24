@@ -6,7 +6,7 @@ import type { StatusChange } from '@/components/StatusFields';
 
 import { instant } from './minute';
 import { postedValues, type Values } from './form';
-import type { EditedVersion, EhrStatusView, FormInput, TemplateForm } from '@/types/view';
+import type { EditedVersion, EhrStatusView, FormInput, LifecycleStates, Part, TemplateForm } from '@/types/view';
 
 /** A change staged in the browser until its contribution is committed; `id` holds while the list changes. */
 export type StagedChange = { id: string } & (
@@ -19,7 +19,13 @@ export type StagedChange = { id: string } & (
           lifecycle: string;
           values: Values;
       }
-    | { kind: 'status'; current: EhrStatusView; status: StatusChange }
+    | {
+          kind: 'status';
+          current: EhrStatusView;
+          states: Part<LifecycleStates> | null;
+          lifecycle: string;
+          status: StatusChange;
+      }
 );
 
 /** The change as the commit posts it (`handlers::contribute::Staged`). */
@@ -42,7 +48,12 @@ export function postedChange(change: StagedChange) {
                 values: postedValues(change.form, change.values),
             };
         case 'status':
-            return { kind: change.kind, version: change.current.version ?? '', ...change.status };
+            return {
+                kind: change.kind,
+                version: change.current.version ?? '',
+                lifecycle: change.lifecycle,
+                ...change.status,
+            };
     }
 }
 

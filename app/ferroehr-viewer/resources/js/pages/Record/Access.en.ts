@@ -80,6 +80,7 @@ export const access = {
     cancel: 'Cancel',
     stale: 'Someone committed newer settings since this page opened. Open it again.',
     schemeError: 'The settings follow a scheme the viewer does not change.',
+    lifecycleError: 'These settings are inactive or abandoned, and this form cannot bring them back into use.',
     directiveErrors: {
         name: 'Give every directive a name.',
         kind: 'Choose a consent, restriction, opt-out or delegation.',

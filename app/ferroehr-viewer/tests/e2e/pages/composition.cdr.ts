@@ -1,21 +1,13 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { done, fixture, get, json, post, put, read, type Answer } from '../answer.ts';
+import { done, fixture, get, json, lifecycleState, post, put, read, type Answer } from '../answer.ts';
 
 /** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`. */
 const REFUSED_MAGNITUDE = 999;
 
 /** The version id the stub gives a new composition: the invented base version. */
 const CREATED = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1';
-
-/** The lifecycle states a version may have, by code, as the openEHR terminology names them. */
-const STATES: Record<string, string> = {
-    '532': 'complete',
-    '553': 'incomplete',
-    '800': 'inactive',
-    '801': 'abandoned',
-};
 
 /** The invented compositions that are not complete, each by its object id with the state of its version 2. */
 const UNFINISHED: Record<string, string> = {
@@ -24,19 +16,14 @@ const UNFINISHED: Record<string, string> = {
 };
 
 /** A version as its `ORIGINAL_VERSION` in the invented files, as far as the stub changes it. */
-type Version = {
-    lifecycle_state: { value: string; defining_code: { code_string: string } };
-    data: { name: { value: string } };
-};
+type Version = { lifecycle_state: unknown; data: { name: { value: string } } };
 
 /** Each saved version of a composition by its id, so a page that opens it again reads what was sent. */
 const savedVersions = new Map<string, { data: Version['data']; state: string }>();
 
 /** `version` in the lifecycle state `code`. */
 function inState(version: Version, code: string): Version {
-    const { lifecycle_state: state } = version;
-    const defining_code = { ...state.defining_code, code_string: code };
-    return { ...version, lifecycle_state: { ...state, value: STATES[code] ?? code, defining_code } };
+    return { ...version, lifecycle_state: lifecycleState(code) };
 }
 
 /** The version 2 of an unfinished composition in the state `code`, under a long name. */

@@ -1194,6 +1194,7 @@ probes_hospital() {
   hospital_viewer_records
   hospital_viewer_values
   hospital_viewer_form
+  hospital_viewer_states
   hospital_viewer_extensions
   hospital_log
   hospital_pixm
@@ -1971,6 +1972,46 @@ hospital_viewer_form() {
   assert_eq "200 228 Dr. Carla Smit $(hv person_carla)" "$H_CODE $(jq -r '"\(.context.setting.defining_code.code_string) \(.composer.name) \(.composer.external_ref.id.value)"' <<<"$H_BODY" 2>/dev/null)" \
     "the composition holds the setting picked and the PERSON as its composer"
   echo "      the draft stayed 553 through a correction and is 532 once completed; the new composition names the PERSON"
+  h_viewer_leave
+  probe_done
+}
+
+# A FOLDER `name` over the folder `below`, a JSON value.
+j_folder() {
+  local name="$1" below="$2"
+  jq -nc --arg n "$name" --argjson f "$below" '{_type: "FOLDER", name: {_type: "DV_TEXT", value: $n},
+    archetype_node_id: "openEHR-EHR-FOLDER.generic.v1"} + (if $f then {folders: [$f]} else {} end)'
+}
+
+# A save of the viewer keeps the lifecycle state of the version it replaces
+# (#8253): a folder of an incomplete directory is renamed, and the directory
+# stays incomplete. ITS-REST 1.1.0 answers no version of a directory, so the
+# viewer reads its state with AQL.
+hospital_viewer_states() {
+  probe "P-HOSP-VIEWER-STATES" "$PROBE_WORKING" "server" "#8253" \
+    "a folder renamed in the viewer leaves an incomplete directory incomplete"
+  local ehr uid
+  ehr="$(hv ehr_objecting)"
+  H_LIFECYCLE=553 h_call 1 p:carla POST "/ehr/$ehr/directory" "$(j_folder root "$(j_folder "Synthetic letters" null)")" TREAT
+  h_assert_code 201 "an incomplete directory"
+  uid="$(h_version)"
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr/directory/edit"
+  h_viewer_whole Record/DirectoryEdit "the directory editor"
+  assert_eq "553" "$(h_viewer_prop .props.states.value.lifecycle)" "the state the editor names"
+  jq -nc --arg v "$uid" '{version: $v, folders: [{key: "0", name: "Synthetic letters renamed", depth: 1}],
+    reason: "Synthetic rename"}' > "$HS_JAR.form"
+  h_viewer_send "/patients/$ehr/directory" -X PUT -H 'Content-Type: application/json' --data-binary "@$HS_JAR.form"
+  assert_eq "302 /patients/$ehr/directory" "$H_CODE $H_TO" "the viewer saves the renamed folder"
+  h_viewer_page "/patients/$ehr/directory/edit"
+  assert_eq "2 553 Synthetic letters renamed" \
+    "$(h_viewer_prop '"\(.props.directory.value.number) \(.props.states.value.lifecycle) \(.props.directory.value.folders[1].name)"')" \
+    "the second version is incomplete and holds the new name"
+  echo "      the directory: version $(h_viewer_prop .props.directory.value.number), state $(h_viewer_prop .props.states.value.lifecycle)"
   h_viewer_leave
   probe_done
 }

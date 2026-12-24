@@ -27,6 +27,8 @@ const status: StagedChange = {
         namespace: 'example.mrn',
         otherDetails: null,
     },
+    states: { state: 'read', value: { lifecycle: '532', nextStates: ['532', '553', '800'] } },
+    lifecycle: '532',
     status: { queryable: false, modifiable: true, namespace: 'example.mrn', subject: '' },
 };
 
@@ -103,6 +105,7 @@ describe('a staged change', () => {
         expect(postedChange(status)).toEqual({
             kind: 'status',
             version: status.kind === 'status' ? status.current.version : null,
+            lifecycle: '532',
             queryable: false,
             modifiable: true,
             namespace: 'example.mrn',

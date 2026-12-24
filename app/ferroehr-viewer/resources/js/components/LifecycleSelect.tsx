@@ -5,7 +5,7 @@ import { CodeSelect } from '@/components/CodeSelect';
 import { useViewerMessages } from '@/lang';
 import { keptState } from '@/lib/lifecycle';
 import { fill } from '@/lib/format';
-import type { EditedVersion } from '@/types/view';
+import type { LifecycleStates } from '@/types/view';
 
 /**
  * The lifecycle state a new version of `version` is saved in. Its line names the state the version has,
@@ -17,7 +17,7 @@ export function LifecycleSelect({
     error,
     onChange,
 }: Readonly<{
-    version: EditedVersion;
+    version: LifecycleStates;
     value: string;
     error?: string | undefined;
     onChange: (code: string) => void;

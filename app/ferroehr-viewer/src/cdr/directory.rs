@@ -16,9 +16,11 @@ use http::{Method, StatusCode};
 use openehr_its::rest::client::{ClientError, Request, path_segment};
 use openehr_rm::v1_2::common::directory::folder::Folder;
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
+use openehr_term::codes::VersionLifecycleState;
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
+use crate::cdr::lifecycle::{VERSION, version_header};
 use crate::cdr::query::Scope;
 use crate::cdr::status::AUDIT_DETAILS;
 use crate::cdr::{Cdr, CdrError, Credential, decode};
@@ -172,8 +174,8 @@ impl Cdr {
     }
 
     /// Commits `directory` as the new version of the directory of the EHR
-    /// `ehr_id`, replacing the version `replaces`, with `audit` as its
-    /// `openehr-audit-details` (`PUT {api}ehr/{ehr_id}/directory`).
+    /// `ehr_id`, replacing the version `replaces`, in the lifecycle state
+    /// `state` and with `audit` as its `openehr-audit-details` (`PUT {api}ehr/{ehr_id}/directory`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `204`, the `412` of a
@@ -185,12 +187,14 @@ impl Cdr {
         ehr_id: Uuid,
         replaces: &VersionUid,
         directory: &Folder,
+        state: VersionLifecycleState,
         audit: &str,
     ) -> Result<(), CdrError> {
         let mut request = Request::new(Method::PUT, format!("/ehr/{ehr_id}/directory"));
         request
             .header("If-Match", &format!("\"{replaces}\""))
             .and_then(|()| request.header("Prefer", "return=minimal"))
+            .and_then(|()| request.header(VERSION, &version_header(state)))
             .and_then(|()| request.header(AUDIT_DETAILS, audit))
             .and_then(|()| request.json_body(directory, None))
             .map_err(|source: ClientError| CdrError::Call { source })?;

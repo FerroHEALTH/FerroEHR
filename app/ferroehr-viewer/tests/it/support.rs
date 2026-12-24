@@ -20,6 +20,7 @@ use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::SessionSection;
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
+use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
@@ -394,6 +395,23 @@ impl Viewer {
                 .await;
         }
         Ok(())
+    }
+
+    /// Mounts the version at `at` as an `ORIGINAL_VERSION` in the lifecycle
+    /// state `state`.
+    pub(crate) async fn serve_state(&self, at: &str, state: VersionLifecycleState) {
+        let version = format!(
+            r#"{{"_type":"ORIGINAL_VERSION","lifecycle_state":{{"_type":"DV_CODED_TEXT","value":"{}",
+                "defining_code":{{"_type":"CODE_PHRASE","code_string":"{}",
+                    "terminology_id":{{"_type":"TERMINOLOGY_ID","value":"openehr"}}}}}}}}"#,
+            state.rubric(),
+            state.code()
+        );
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(version, "application/json"))
+            .mount(&self.cdr)
+            .await;
     }
 
     /// Mounts the reads of the record of the invented EHR: its row of the

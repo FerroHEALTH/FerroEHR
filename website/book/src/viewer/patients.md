@@ -346,6 +346,9 @@ form's first) or *Modification*, and say why the composition changes.
 the version may go to: a complete one may become a draft or *Inactive*, and a
 draft may be *Abandoned*. An inactive or abandoned version cannot stay so once
 you edit it, so the form asks for the state.
+The forms of a party, the EHR status, the directory and the access settings keep
+the state in the same way. They show this field only over a version that is not
+complete.
 
 **Save** commits the next version with `If-Match` naming the version the form
 showed, the state, and the change type and the reason as its audit details

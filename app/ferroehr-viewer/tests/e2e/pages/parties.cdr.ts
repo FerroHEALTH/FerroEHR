@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { aql, fixture, get, json, post, put, read, type Answer } from '../answer.ts';
+import { aql, fixture, get, json, post, put, read, versionIn, type Answer } from '../answer.ts';
 
 /** One party of the invented list, as much of it as the stub reads. */
 type Party = {
@@ -111,6 +111,10 @@ export const answers: Answer[] = [
     get(
         /openehr\/v1\/demographic\/versioned_party\/(?!3c00cc00-)[0-9a-f-]+\/revision_history/,
         fixture('party-history.json'),
+    ),
+    // The person whose name has several parts is not complete, so the form asks for the state.
+    get(/openehr\/v1\/demographic\/versioned_party\/(?!3c00cc00-)([0-9a-f-]+)\/version\/.+/, ({ parts }) =>
+        versionIn(parts[0] === '1f00aa00-0000-4000-8000-000000000003' ? '553' : '532', undefined),
     ),
     post(/openehr\/v1\/demographic\/(?:person|organisation|group|agent)/, () => json(ward(), 201)),
     put(/openehr\/v1\/demographic\/(?:person|organisation|group|agent|role)\/[0-9a-f-]+/, () => json(ward())),

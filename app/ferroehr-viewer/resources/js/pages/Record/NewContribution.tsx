@@ -38,6 +38,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { LifecycleSelect } from '@/components/LifecycleSelect';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
+import { StateField } from '@/components/StateField';
 import { StatusFields } from '@/components/StatusFields';
 import { TemplateFields } from '@/components/TemplateFields';
 import { useViewerMessages } from '@/lang';
@@ -54,13 +55,14 @@ import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { localMinute } from '@/lib/minute';
 import { startingSetting, startingValues } from '@/lib/form';
-import { keptState } from '@/lib/lifecycle';
+import { keptState, keptStateOf } from '@/lib/lifecycle';
 import type { FrameProps } from '@/types/global';
 import type {
     CompositionRow,
     EditedVersion,
     EhrStatusView,
     Failure,
+    LifecycleStates,
     OpenedForm,
     Part,
     PatientRow,
@@ -71,7 +73,7 @@ import type {
 type Draft =
     | { kind: 'creation'; form: Part<TemplateForm> }
     | { kind: 'version'; version: Part<EditedVersion>; form: Part<OpenedForm | null> | null }
-    | { kind: 'status'; status: Part<EhrStatusView> };
+    | { kind: 'status'; status: Part<EhrStatusView>; states: Part<LifecycleStates> | null };
 
 /** The page's props (`handlers::contribute::new`). */
 type Props = {
@@ -129,6 +131,8 @@ function opened(id: string, draft: Draft, props: Props): Panel {
             id,
             kind: 'status',
             current,
+            states: draft.states,
+            lifecycle: keptStateOf(draft.states),
             status: {
                 queryable: current.queryable,
                 modifiable: current.modifiable,
@@ -263,12 +267,20 @@ function Editor({
                 </>
             ) : null}
             {change.kind === 'status' ? (
-                <StatusFields
-                    value={change.status}
-                    hasSubject={change.current.hasSubject}
-                    error={errors.subject}
-                    onChange={(status) => setChange({ ...change, status: { ...change.status, ...status } })}
-                />
+                <>
+                    <StatusFields
+                        value={change.status}
+                        hasSubject={change.current.hasSubject}
+                        error={errors.subject}
+                        onChange={(status) => setChange({ ...change, status: { ...change.status, ...status } })}
+                    />
+                    <StateField
+                        states={change.states}
+                        value={change.lifecycle}
+                        error={errors.lifecycle}
+                        onChange={(lifecycle) => setChange({ ...change, lifecycle })}
+                    />
+                </>
             ) : (
                 <TemplateFields
                     form={change.form}

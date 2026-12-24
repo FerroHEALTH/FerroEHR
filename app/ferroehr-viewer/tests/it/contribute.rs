@@ -103,6 +103,14 @@ async fn serve_in(viewer: &Viewer, state: VersionLifecycleState) {
         read("ehr-status.json"),
     )
     .await;
+    serve_status_state(viewer, VersionLifecycleState::Complete).await;
+}
+
+/// Mounts the version of the status in the lifecycle state `state`.
+async fn serve_status_state(viewer: &Viewer, state: VersionLifecycleState) {
+    let version =
+        format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/versioned_ehr_status/version/{STATUS}");
+    viewer.serve_state(&version, state).await;
 }
 
 /// Answers every commit with `status`.
@@ -584,6 +592,7 @@ async fn a_failed_read_of_a_change_commits_nothing() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     viewer.serve_record().await.expect("the record's reads");
+    serve_status_state(&viewer, VersionLifecycleState::Complete).await;
     Mock::given(method("GET"))
         .and(path_regex("/ehr_status$"))
         .respond_with(ResponseTemplate::new(503))

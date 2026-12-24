@@ -35,7 +35,7 @@ use crate::cdr::composition::VersionUid;
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::contribute::{Audit, Change, Committer, Provider, composition};
 use crate::cdr::dashboard::Adl;
-use crate::cdr::lifecycle::next_state;
+use crate::cdr::lifecycle::{chosen_or_kept, next_state, state_of};
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
@@ -44,12 +44,13 @@ use crate::http::handlers::compose::{
 };
 use crate::http::handlers::composition::version_uid;
 use crate::http::handlers::record::header;
-use crate::http::handlers::status::{HalfSubject, StatusChange, changed};
+use crate::http::handlers::status::{HalfSubject, StatusChange, changed, status_states};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::preferences::Locale;
 use crate::views::compositions::Row;
 use crate::views::edited::EditedComposition;
 use crate::views::form::Form;
+use crate::views::lifecycle::States;
 use crate::views::part::Part;
 use crate::views::status::Status;
 use crate::views::user::{Signed, User};
@@ -110,6 +111,8 @@ enum Draft {
     Status {
         /// The current status.
         status: Part<Status>,
+        /// Its lifecycle state, `None` for a status that did not read.
+        states: Option<Part<States>>,
     },
 }
 
@@ -152,8 +155,10 @@ async fn draft(
     }
     if query.status {
         let status = cdr.ehr_status(credential, ehr_id).await;
+        let states = status_states(cdr, credential, ehr_id, status.as_ref().ok()).await;
         return Ok(Some(Draft::Status {
             status: Part::of("EHR status", status, |status| Status::from(&status)),
+            states,
         }));
     }
     Ok(None)
@@ -223,8 +228,8 @@ pub struct Staged {
     /// openEHR "audit change type" group.
     #[serde(default)]
     change_type: String,
-    /// The lifecycle state of a composition's new version, a code of the
-    /// openEHR "version lifecycle state" group.
+    /// The lifecycle state of a new version, a code of the openEHR "version
+    /// lifecycle state" group; empty keeps the one of a status.
     #[serde(default)]
     lifecycle: String,
     /// Each input's text of a composition, by its FLAT key.
@@ -371,8 +376,8 @@ impl Desk<'_> {
             .cdr
             .composition_version(self.credential, self.ehr_id, &uid)
             .await?;
-        let state =
-            next_state(&read, &staged.lifecycle).ok_or_else(|| field("lifecycle", "lifecycle"))?;
+        let state = next_state(state_of(&read), &staged.lifecycle)
+            .ok_or_else(|| field("lifecycle", "lifecycle"))?;
         let template = template_of(&read).ok_or_else(|| field("template", "none"))?;
         let stored = read.data.ok_or_else(|| field("template", "none"))?;
         let wt = self.cdr.web_template(self.credential, &template).await?;
@@ -390,7 +395,13 @@ impl Desk<'_> {
     /// The version after the one the status's form was drawn from.
     async fn status(&self, staged: Staged) -> Result<Change, Unstaged> {
         let uid = replaced(&staged)?;
-        let current = self.cdr.ehr_status(self.credential, self.ehr_id).await?;
+        let (current, state) = futures::try_join!(
+            self.cdr.ehr_status(self.credential, self.ehr_id),
+            self.cdr
+                .ehr_status_state(self.credential, self.ehr_id, &uid),
+        )?;
+        let state = chosen_or_kept(state, Some(&staged.lifecycle))
+            .ok_or_else(|| field("lifecycle", "lifecycle"))?;
         let change = StatusChange {
             queryable: staged.queryable,
             modifiable: staged.modifiable,
@@ -401,7 +412,7 @@ impl Desk<'_> {
         Ok(Change {
             kind: AuditChangeType::Modification,
             replaces: Some(uid),
-            state: VersionLifecycleState::Complete,
+            state,
             data: Versionable::EhrStatus(status),
         })
     }

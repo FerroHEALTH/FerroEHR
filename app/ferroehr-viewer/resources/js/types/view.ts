@@ -280,15 +280,15 @@ export type EhrStatusView = {
     otherDetails: string | null;
 };
 
+/** The lifecycle state of a version a form edits and those the next may have, by code (`views::lifecycle::States`). */
+export type LifecycleStates = { lifecycle: string | null; nextStates: string[] };
+
 /** A version of a composition a form edits (`handlers::compose::Edited`). */
-export type EditedVersion = {
+export type EditedVersion = LifecycleStates & {
     uid: string;
     number: number | null;
     name: string | null;
     template: string | null;
-    /** The code of its lifecycle state, and those the next version may have. */
-    lifecycle: string | null;
-    nextStates: string[];
 };
 
 /** The numeric bounds a value keeps to, either end open (`views::form::Bounds`). */

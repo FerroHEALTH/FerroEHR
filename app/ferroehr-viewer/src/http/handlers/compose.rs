@@ -33,7 +33,7 @@ use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::common::generic::party_identified::PartyIdentifiedData;
 use openehr_rm::v1_2::composition::composition::Composition;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
-use openehr_term::codes::{AuditChangeType, Setting, VersionLifecycleState};
+use openehr_term::codes::{AuditChangeType, Setting};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -41,7 +41,7 @@ use crate::cdr::caller::{composer, composer_keys};
 use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::cdr::composition::VersionUid;
 use crate::cdr::dashboard::Adl;
-use crate::cdr::lifecycle::{next_state, state_of, states_after};
+use crate::cdr::lifecycle::{next_state, state_of};
 use crate::cdr::status::audit_details;
 use crate::cdr::{Cdr, CdrError};
 use crate::config::Site;
@@ -53,6 +53,7 @@ use crate::views::composition::text;
 use crate::views::edited::{EditedComposition, Unsaved};
 use crate::views::form::Form;
 use crate::views::form::refusal::Unwritten;
+use crate::views::lifecycle::States;
 use crate::views::part::Part;
 use crate::views::user::{Signed, User};
 
@@ -310,16 +311,14 @@ pub(super) struct Edited {
     /// The template the composition is an instance of, `None` when it
     /// names none or the version is deleted.
     template: Option<String>,
-    /// The code of its lifecycle state, `None` for one of no state.
-    lifecycle: Option<&'static str>,
-    /// The codes of the states the next version may have.
-    next_states: Vec<&'static str>,
+    /// Its lifecycle state, and those the next version may have.
+    #[serde(flatten)]
+    states: States,
 }
 
 impl Edited {
     /// The version `uid` as its form names it.
     pub(super) fn of(uid: &VersionUid, version: &OriginalVersion<Composition>) -> Self {
-        let state = state_of(version);
         Self {
             uid: uid.to_string(),
             number: uid.number(),
@@ -328,13 +327,7 @@ impl Edited {
                 .as_ref()
                 .map(|composition| text(&composition.name).to_owned()),
             template: template_of(version),
-            lifecycle: state.map(VersionLifecycleState::code),
-            next_states: state
-                .map(states_after)
-                .unwrap_or_default()
-                .iter()
-                .map(|state| state.code())
-                .collect(),
+            states: States::from(state_of(version)),
         }
     }
 }
@@ -531,7 +524,7 @@ pub async fn update(
         .composition_version(&credential, ehr_id, &uid)
         .await
         .or_else(|error| refused(WRITE, &error))?;
-    let Some(state) = next_state(&version, &input.lifecycle) else {
+    let Some(state) = next_state(state_of(&version), &input.lifecycle) else {
         invalid!(lifecycle => "lifecycle");
     };
     let Some(template) = template_of(&version) else {
