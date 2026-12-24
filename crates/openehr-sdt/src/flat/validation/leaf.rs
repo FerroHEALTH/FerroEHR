@@ -1027,9 +1027,6 @@ fn as_f64(v: &Value) -> Option<f64> {
     v.as_f64()
 }
 
-/// Whether `value` satisfies a `WebTemplate` numeric range; missing bounds are
-/// unbounded.
-// NOTE: BASE foundation_types `interval.adoc` `Interval.has` over `minOp`/`maxOp`.
 /// Whether the constraint `range` takes the stated precision `value`; a bound
 /// of -1 is none.
 ///
@@ -1041,6 +1038,9 @@ fn takes_precision(value: f64, range: &WebTemplateRange) -> bool {
         && bound(range.max.as_ref()).is_none_or(|max| value <= max)
 }
 
+/// Whether `value` satisfies a `WebTemplate` numeric range; missing bounds are
+/// unbounded.
+// NOTE: BASE foundation_types `interval.adoc` `Interval.has` over `minOp`/`maxOp`.
 fn in_range(value: f64, range: &WebTemplateRange) -> bool {
     let min = range.min.as_ref().and_then(as_f64);
     let max = range.max.as_ref().and_then(as_f64);
