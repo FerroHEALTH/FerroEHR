@@ -610,6 +610,64 @@ async fn a_stored_fault_never_blocks_an_incomplete_user() {
     assert_eq!(abandoned.row.lifecycle_state, "801");
 }
 
+/// A User that acts for a provider is deleted like any other. The relationship is
+/// an administrator's to end, so it stays, and the login is refused all the same.
+#[tokio::test]
+async fn a_user_that_acts_for_a_provider_is_deleted() {
+    use ferroehr::service::demographic::types::PartyKind;
+    use ferroehr::service::version_update::WriteRequest;
+    let (_db, svc) = service().await;
+    let mapping = BindingMapping::default()
+        .with_person_selectors(PERSON, selectors())
+        .with_professional_role(ROLE)
+        .with_policy();
+    let svc = svc.with_binding_mapping(mapping);
+    let key = "7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a";
+    let id = provision(
+        &svc,
+        LOGIN,
+        user(LOGIN, key, "eva@example.org", "ext-acts", "Eva Roe"),
+    )
+    .await
+    .expect("created")
+    .row
+    .party;
+    let (provider, _) = crate::policy_parties::create(
+        &svc,
+        PartyKind::Organisation,
+        &crate::policy_parties::plain(
+            "ORGANISATION",
+            "openEHR-DEMOGRAPHIC-ORGANISATION.organisation.v0",
+            "Provider",
+        ),
+    )
+    .await
+    .expect("the provider");
+    let mut relationship = crate::policy_parties_aql::acts_for(provider, id, "PERSON");
+    relationship["archetype_details"] = json!({ "_type": "ARCHETYPED",
+        "archetype_id": { "_type": "ARCHETYPE_ID",
+            "value": ferroehr::party_binding::policy::ACTS_FOR_ARCHETYPE },
+        "rm_version": "1.1.0" });
+    let write = WriteRequest::new(crate::typed_body::typed(&relationship));
+    let relationship = Box::pin(crate::fixtures::create_relationship(&svc, write))
+        .await
+        .expect("the server names whom the User acts for");
+
+    let deleted = as_client(Box::pin(svc.delete_user(LOGIN, id, None, BOUND, 0)))
+        .await
+        .expect("the deletion is not refused");
+    assert!(deleted);
+    svc.party_relationship_get(crate::fixtures::at(relationship.to_string()), None)
+        .await
+        .expect("the relationship is an administrator's to end");
+    let lookup = svc
+        .party_source(NAMESPACE)
+        .read(LOGIN, "guid", key, None, "2026-06-01")
+        .await
+        .expect("the source answers");
+    assert_eq!(lookup, Lookup::Deprovisioned);
+}
+
 /// RM common master06 §Version Lifecycle: an abandoned User completed in one
 /// request is retrieved to `incomplete` and completed, two commits.
 #[tokio::test]

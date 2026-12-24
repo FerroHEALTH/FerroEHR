@@ -692,9 +692,9 @@ mod tests {
     /// An issuer at a `wiremock` server whose RFC 8414 metadata names its
     /// introspection endpoint, and an authenticator introspecting its tokens
     /// under the client authentication of RFC 7662 §2.1.
-    async fn introspecting() -> (wiremock::MockServer, Arc<Authenticator>) {
+    async fn introspecting() -> (stub_server::MockServer, Arc<Authenticator>) {
         use wiremock::matchers::{method, path};
-        let server = wiremock::MockServer::start().await;
+        let server = stub_server::MockServer::start().await;
         let uri = server.uri();
         wiremock::Mock::given(method("GET"))
             .and(path("/.well-known/oauth-authorization-server"))
@@ -735,7 +735,7 @@ mod tests {
     }
 
     /// Mounts `body` with `status` as the introspection answer.
-    async fn introspection_answers(server: &wiremock::MockServer, status: u16, body: Value) {
+    async fn introspection_answers(server: &stub_server::MockServer, status: u16, body: Value) {
         use wiremock::matchers::{method, path};
         wiremock::Mock::given(method("POST"))
             .and(path("/introspect"))

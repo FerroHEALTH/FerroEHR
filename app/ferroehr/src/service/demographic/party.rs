@@ -9,14 +9,6 @@
 //! status/`ETag`/`Location`/`If-Match`/deleted-read semantics mirror the EHR
 //! group by the spec's own design (module NOTE in [`super`]).
 
-#![expect(
-    clippy::disallowed_types,
-    reason = "owner-approved 2026-08-03 (#1694): the commit interior carries the canonical \
-              fragment the seam produced once; stored-content serving"
-)]
-
-use serde_json::Value;
-
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::VoId;
@@ -66,7 +58,7 @@ impl CurrentParty {
 impl FerroEhrService {
     /// Load a version of a party, verifying it is of the expected [`PartyKind`]
     /// and ehr-less. A wrong-kind or unknown id is `404`.
-    async fn load_party_version(
+    pub(super) async fn load_party_version(
         &self,
         kind: PartyKind,
         vo_id: VoId,
@@ -153,10 +145,7 @@ impl FerroEhrService {
         at: Option<jiff::Timestamp>,
     ) -> Result<ServiceResponse, ServiceError> {
         let read = self.load_party_version(kind, vo_id, version, at).await?;
-        if read.deleted() {
-            return Ok(ServiceResponse::plain(Value::Null));
-        }
-        Ok(support::version_response(vo_id, read)?)
+        support::live_response(vo_id, read)
     }
 
     /// [`Self::read_party`] with the body kept as the stored text where nothing

@@ -31,10 +31,12 @@ use crate::service::FerroEhrService;
 use crate::service::demographic::held::Held;
 use crate::service::demographic::mapped_write::party_ref;
 use crate::service::demographic::party_set::NewParty;
+use crate::service::demographic::support;
 use crate::service::demographic::template::TemplateFit;
 use crate::service::demographic::types::PartyKind;
 use crate::storage::version_repo;
 use crate::versioning::lifecycle;
+use crate::versioning::object_version_id::TreeId;
 
 /// A User of a SCIM client: its side-table row and its `PERSON`'s head.
 #[derive(Debug, Clone)]
@@ -48,6 +50,9 @@ pub struct ProvisionedUser {
     pub created: jiff::Timestamp,
     /// When the head version was committed.
     pub last_modified: jiff::Timestamp,
+    /// The head version's tree id, which the next version names as the one it
+    /// follows, so a write between the read and the commit is refused.
+    pub(super) tree: TreeId,
     /// The head version's canonical body.
     pub body: Value,
     /// The template paths an incomplete head lacks; empty otherwise.
@@ -225,10 +230,14 @@ impl FerroEhrService {
     }
 
     /// The User the side-table row `row` names, read from its `PERSON`.
-    async fn user_of(&self, row: UserRow) -> Result<ProvisionedUser, ServiceError> {
-        let read = self
-            .read_party(PartyKind::Person, row.party, None, None)
+    async fn user_of(&self, mut row: UserRow) -> Result<ProvisionedUser, ServiceError> {
+        let version = self
+            .load_party_version(PartyKind::Person, row.party, None, None)
             .await?;
+        // The state is that of the body read, which may be newer than the row.
+        row.lifecycle_state.clone_from(&version.lifecycle_state);
+        let tree = version.tree;
+        let read = support::live_response(row.party, version)?;
         let meta = read.meta.ok_or_else(|| {
             ServiceError::exception(format!("the PERSON {} has no current version", row.party))
         })?;
@@ -251,6 +260,7 @@ impl FerroEhrService {
             version_uid: meta.uid,
             created,
             last_modified,
+            tree,
             body: read.body,
             missing,
             roles,

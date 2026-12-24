@@ -241,6 +241,16 @@ pub async fn prepare(
         "[authz.party_binding] is refused: {}",
         errors.join("; ")
     );
+    let moved = service
+        .copying_fences(service.point_heads_at_latest())
+        .await
+        .context("bringing the parties to their latest version")?;
+    if moved > 0 {
+        service
+            .read_grants()
+            .await
+            .context("reading the policy grants of the parties that moved")?;
+    }
     service
         .copying_fences(service.store_memberships_apart())
         .await
@@ -325,6 +335,10 @@ pub async fn run(
             config.validate()?;
             let pools = crate::pools::connect(&config, crate::pools::Opening::OneShot).await?;
             let service = judged(&pools, &config).await?;
+            service
+                .copying_fences(service.point_heads_at_latest())
+                .await
+                .context("bringing the parties to their latest version")?;
             service
                 .refill_binding(LEASE_TTL)
                 .await
@@ -680,7 +694,12 @@ async fn audited(
 }
 
 async fn judged(pools: &DomainPools, config: &FerroEhrConfig) -> anyhow::Result<FerroEhrService> {
-    let service = install(FerroEhrService::new(pools), config)?;
+    let service = install(
+        FerroEhrService::new(pools)
+            .with_system_id(config.api.system_id())
+            .with_basic_issuer(config.api.basic_issuer()),
+        config,
+    )?;
     let errors = service
         .party_mapping_errors(&config.authz.party_binding.sections())
         .await?;

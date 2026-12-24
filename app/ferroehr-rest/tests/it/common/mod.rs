@@ -412,8 +412,9 @@ static METADATA_ISSUER: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::c
 pub(crate) async fn metadata_issuer() -> &'static str {
     METADATA_ISSUER
         .get_or_init(|| async {
+            use stub_server::MockServer;
             use wiremock::matchers::{method, path};
-            use wiremock::{Mock, MockServer, ResponseTemplate};
+            use wiremock::{Mock, ResponseTemplate};
             let server = MockServer::start().await;
             let uri = server.uri();
             Mock::given(method("GET"))

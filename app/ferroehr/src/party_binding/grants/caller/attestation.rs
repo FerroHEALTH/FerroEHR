@@ -24,6 +24,18 @@ use uuid::Uuid;
 
 use crate::ids::EhrId;
 
+/// The care role a verified credential attests.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AttestedRole {
+    /// A code of the policy's `care_role` value set.
+    Named(ForeignCode),
+    /// None of the value set, so the relationship takes `PART`.
+    Unnamed,
+    /// A code nobody could check against the value set: the relationship's
+    /// role is this one or `PART`, and which is unknown.
+    Unchecked(ForeignCode),
+}
+
 /// The agreement an attestation was admitted under.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AttestingAgreement {
@@ -58,9 +70,9 @@ pub struct Attestation {
     pub not_before: Option<jiff::Timestamp>,
     /// The end of the assertion's window, excluded.
     pub not_on_or_after: jiff::Timestamp,
-    /// The care role the credential attests, already held to the policy's
-    /// `care_role` value set; `None` when it attests none of it.
-    pub role: Option<ForeignCode>,
+    /// The care role the credential attests, held to the policy's `care_role`
+    /// value set.
+    pub role: AttestedRole,
     /// The EHRs whose subject the attested patient identifier names.
     pub ehrs: Vec<EhrId>,
 }
@@ -107,13 +119,26 @@ impl Attestation {
 
     /// The role of the attested relationship: the one the credential attests
     /// of the `care_role` value set, else `PART` (draft access control
-    /// decision procedure, Holding a Care Relationship, `attested`).
+    /// decision procedure, Holding a Care Relationship, `attested`). For a role
+    /// nobody could check it is `PART`, one of the two it may be.
     #[must_use]
     pub fn care_role(&self) -> ForeignCode {
-        self.role.clone().unwrap_or_else(|| ForeignCode {
-            terminology: TERMINOLOGY_ID_PARTICIPATION_TYPE.to_owned(),
-            code: "PART".to_owned(),
-        })
+        match &self.role {
+            AttestedRole::Named(role) => role.clone(),
+            AttestedRole::Unnamed | AttestedRole::Unchecked(_) => ForeignCode {
+                terminology: TERMINOLOGY_ID_PARTICIPATION_TYPE.to_owned(),
+                code: "PART".to_owned(),
+            },
+        }
+    }
+
+    /// The role the credential states that nobody could check.
+    #[must_use]
+    pub const fn unchecked_role(&self) -> Option<&ForeignCode> {
+        match &self.role {
+            AttestedRole::Unchecked(role) => Some(role),
+            AttestedRole::Named(_) | AttestedRole::Unnamed => None,
+        }
     }
 
     /// The assertion as the access log names it.
@@ -147,7 +172,7 @@ mod tests {
             assertion_issuer: None,
             not_before: Some(at(1_000)),
             not_on_or_after: at(2_000),
-            role: None,
+            role: AttestedRole::Unnamed,
             ehrs: vec![EhrId(Uuid::from_u128(1))],
         }
     }
@@ -207,8 +232,9 @@ mod tests {
             terminology: TERMINOLOGY_ID_PARTICIPATION_TYPE.to_owned(),
             code: "ATND".to_owned(),
         };
-        held.role = Some(attending.clone());
+        held.role = AttestedRole::Named(attending.clone());
         assert_eq!(held.care_role(), attending);
+        assert_eq!(held.unchecked_role(), None);
     }
 
     #[test]

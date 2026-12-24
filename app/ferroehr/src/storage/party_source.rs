@@ -54,7 +54,7 @@ macro_rules! candidates {
 }
 
 /// The relationships of [`candidates`] at `$3` (now when `NULL`), with the
-/// body of the version each shows: its trunk head now, or the trunk version
+/// body of the version each shows: the one its head row names now, or the one
 /// it committed last by `$3`, when that version still names `$1`.
 macro_rules! shown {
     () => {
@@ -62,11 +62,11 @@ macro_rules! shown {
             candidates!(),
             "CROSS JOIN LATERAL ( \
                  SELECT x.kind, x.body FROM version x \
-                 WHERE x.tier = h.tier AND x.vo_id = h.vo_id AND x.branch_number = 0 \
+                 WHERE x.tier = h.tier AND x.vo_id = h.vo_id \
                    AND CASE WHEN $3::timestamptz IS NULL \
                             THEN x.sys_version = h.trunk_head_sys_version \
                             ELSE x.committed_at <= $3::timestamptz END \
-                 ORDER BY x.committed_at DESC, x.trunk_version DESC LIMIT 1 \
+                 ORDER BY x.committed_at DESC, x.sys_version DESC LIMIT 1 \
              ) AS v \
              WHERE v.body IS NOT NULL AND ",
             source_key!("v"),

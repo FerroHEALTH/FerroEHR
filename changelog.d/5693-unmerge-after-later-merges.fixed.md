@@ -1,0 +1,1 @@
+- An unmerge from the patient index (PMIR) gives a person's record subjects back from the `PERSON` that holds them, through every merge that followed. The upgrade does not move record subjects that already stand with another `PERSON`: where your patient index undid a merge after the surviving identity was merged again, check afterwards that each record stands with its own person.

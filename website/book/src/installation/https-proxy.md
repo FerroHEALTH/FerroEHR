@@ -36,6 +36,10 @@ FERROEHR_HOST=ehr.example.org
 FERROEHR_BIND_HOST=0.0.0.0
 ```
 
+The host is also the [system id](config-server.md#system_id-the-data-authoring-identity)
+of new data. To keep the id a stack had before the overlay, add
+`FERROEHR__API__SYSTEM_ID=localhost`, or the name it had.
+
 The quickstart's credentials are for development. Replace them before you put
 the stack on a public name ([Docker Compose](compose.md)).
 

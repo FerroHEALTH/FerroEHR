@@ -122,7 +122,9 @@ pub async fn run(cmd: &PmirCmd, config: &ferroehr::config::FerroEhrConfig) -> an
     let pools = crate::pools::connect(config, crate::pools::Opening::OneShot).await?;
     let (sender, handle) =
         crate::start_audit(&config.audit_section(), &pools.clinical, &pools.audit).await?;
-    let mut service = FerroEhrService::new(&pools);
+    let mut service = FerroEhrService::new(&pools)
+        .with_system_id(config.api.system_id())
+        .with_basic_issuer(config.api.basic_issuer());
     if let Some(sender) = sender {
         service = service.with_audit(sender);
     }

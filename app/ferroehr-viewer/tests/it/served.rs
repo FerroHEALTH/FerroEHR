@@ -19,7 +19,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::de::IgnoredAny;
-use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+use stub_server::MockServer;
+use wiremock::{Mock, Request, ResponseTemplate};
 
 /// The CDR's OpenAPI document.
 fn document() -> PathBuf {

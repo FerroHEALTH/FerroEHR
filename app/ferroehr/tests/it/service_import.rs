@@ -1586,3 +1586,158 @@ fn extract_person() -> Value {
         }]
     })
 }
+
+/// Settings whose one deny names the care role `RESP` of `terminology`.
+fn denying_a_role_of(terminology: &str) -> Value {
+    let coded = |terminology: &str, code: &str| {
+        json!({ "_type": "DV_CODED_TEXT", "value": code,
+            "defining_code": { "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology },
+                "code_string": code } })
+    };
+    let term = |code: &str| coded(ferroehr::party_binding::policy_mark::TERMINOLOGY, code);
+    json!({ "_type": "ACCESS_DIRECTIVE_SETTINGS", "default_access": term("open"),
+        "directives": [{ "_type": "ACCESS_DIRECTIVE",
+            "name": { "_type": "DV_TEXT", "value": "consent" }, "archetype_node_id": "at0001",
+            "kind": term("consent"),
+            "effect": coded(
+                openehr_rm::draft::access_control::terminology::TERMINOLOGY_ID_CONSENT_PROVISION_TYPE,
+                "deny"),
+            "emergency_override": false,
+            "applies_to": [{ "relationship": term("care"),
+                "care_roles": [coded(terminology, "RESP")] }] }] })
+}
+
+/// [`denying_a_role_of`] the default code system, for an organisation type too,
+/// which no policy binds a value set for (draft access control Terminology, Value
+/// Sets: "none: the controller binds one before a rule names a type").
+fn denying_an_organisation_type() -> Value {
+    let mut settings = denying_a_role_of("HL7_ParticipationType");
+    settings["directives"][0]["applies_to"][0]["organisation_type"] = json!({
+        "_type": "DV_CODED_TEXT", "value": "GP",
+        "defining_code": { "_type": "CODE_PHRASE",
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "urn:example:types" },
+            "code_string": "GP" } });
+    settings
+}
+
+/// An extract whose head `EHR_ACCESS` names a care role outside the value set is
+/// refused as a commit of it is, naming the role by its path, as is one that names
+/// an organisation type no value set is bound for, and the same
+/// extract naming a role of the default code system imports: a deny naming a role
+/// nobody can hold would hold for nobody (draft access control Terminology, Value
+/// Sets).
+#[tokio::test]
+async fn import_ehr_refuses_a_head_directive_naming_a_role_outside_its_value_set() {
+    let (_source_db, source) = crate::fixtures::service().await;
+    let (_target_db, svc) = crate::fixtures::service().await;
+    let ehr = seed_extract_ehr(&source).await.0;
+    let exported = openehr_its::json::to_canonical_value(&export_one(&source, ehr).await);
+    let naming = |settings: Value| -> Extract {
+        let mut raw = exported.clone();
+        for item in raw["chapters"][0]["items"]
+            .as_array_mut()
+            .expect("chapter items")
+        {
+            if item["item"]["_type"] == json!("X_VERSIONED_EHR_ACCESS") {
+                for version in item["item"]["versions"].as_array_mut().expect("versions") {
+                    version["data"]["settings"] = settings.clone();
+                }
+            }
+        }
+        openehr_its::json::from_canonical_value(&raw).expect("EXTRACT with settings")
+    };
+    let fresh = || Some(ferroehr::ids::EhrId(uuid::Uuid::now_v7()));
+    for (settings, attribute) in [
+        (denying_a_role_of("urn:example:roles"), "care_roles/0"),
+        (denying_an_organisation_type(), "organisation_type"),
+    ] {
+        let refused = svc
+            .import_ehr(fresh(), naming(settings))
+            .await
+            .expect_err("a code outside its value set is refused");
+        let at = format!("/settings/directives/0/applies_to/0/{attribute}");
+        assert!(
+            matches!(&refused, ServiceError::ValidationFailed(wrong)
+                if wrong.iter().any(|v| v.path == at)),
+            "a 422 naming {at}: {refused:?}"
+        );
+    }
+    svc.import_ehr(fresh(), naming(denying_a_role_of("HL7_ParticipationType")))
+        .await
+        .expect("a role of the value set imports");
+}
+
+/// The version of an `EHR_ACCESS` an import puts in force is the one made last, on
+/// the trunk or on a branch, and it is the one whose codes are checked: an earlier
+/// one is the record of what was in force then (RM common
+/// `VERSIONED_OBJECT.latest_version`; draft access control Terminology, Value Sets).
+#[tokio::test]
+async fn an_import_checks_the_settings_it_puts_in_force() {
+    let (_source_db, source) = crate::fixtures::service().await;
+    let ehr = seed_extract_ehr(&source).await.0;
+    let exported = openehr_its::json::to_canonical_value(&export_one(&source, ehr).await);
+    let wrong = || denying_a_role_of("urn:example:roles");
+    let right = || denying_a_role_of("HL7_ParticipationType");
+    // The times the branch and the second trunk version were made, and the settings of each.
+    let extract = |branch: (&str, Value), trunk: (&str, Value)| -> Extract {
+        let mut raw = exported.clone();
+        for item in raw["chapters"][0]["items"]
+            .as_array_mut()
+            .expect("chapter items")
+        {
+            if item["item"]["_type"] != json!("X_VERSIONED_EHR_ACCESS") {
+                continue;
+            }
+            let versions = item["item"]["versions"].as_array_mut().expect("versions");
+            let mut first = versions.first().cloned().expect("a version");
+            first["commit_audit"]["time_committed"]["value"] = json!("2026-01-01T10:00:00Z");
+            let uid = first["uid"]["value"].as_str().expect("a uid").to_owned();
+            let object = uid.split("::").next().expect("an object id").to_owned();
+            let line = uid
+                .strip_suffix("::1")
+                .expect("the first version")
+                .to_owned();
+            let after = |uid_of: String, (made, settings): (&str, Value)| {
+                let mut version = first.clone();
+                version["uid"]["value"] = json!(uid_of);
+                version["preceding_version_uid"] =
+                    json!({ "_type": "OBJECT_VERSION_ID", "value": uid });
+                version["commit_audit"]["time_committed"]["value"] = json!(made);
+                version["data"]["settings"] = settings;
+                version
+            };
+            let branched = after(format!("{object}::sysB.example.org::1.1.1"), branch.clone());
+            let second = after(format!("{line}::2"), trunk.clone());
+            *versions = vec![first.clone(), branched, second];
+        }
+        openehr_its::json::from_canonical_value(&raw).expect("EXTRACT with three versions")
+    };
+    let (earlier, later) = ("2026-02-01T10:00:00Z", "2026-03-01T10:00:00Z");
+    for (refused, imported) in [
+        (
+            extract((earlier, right()), (later, wrong())),
+            extract((earlier, wrong()), (later, right())),
+        ),
+        (
+            extract((later, wrong()), (earlier, right())),
+            extract((later, right()), (earlier, wrong())),
+        ),
+    ] {
+        let (_target_db, svc) = crate::fixtures::service().await;
+        let fresh = || Some(ferroehr::ids::EhrId(uuid::Uuid::now_v7()));
+        let answer = svc
+            .import_ehr(fresh(), refused)
+            .await
+            .expect_err("the settings that come in force are refused");
+        let at = "/settings/directives/0/applies_to/0/care_roles/0";
+        assert!(
+            matches!(&answer, ServiceError::ValidationFailed(wrong)
+                if wrong.iter().any(|v| v.path == at)),
+            "a 422 naming {at}: {answer:?}"
+        );
+        svc.import_ehr(fresh(), imported)
+            .await
+            .expect("only an earlier version names the wrong code");
+    }
+}

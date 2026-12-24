@@ -323,7 +323,7 @@ async fn an_unreachable_endpoint_is_a_store_error_without_credentials() {
 /// `Authorization` header, so the signer has its crypto provider.
 #[tokio::test]
 async fn a_request_with_credentials_is_signed_with_sigv4() {
-    let server = wiremock::MockServer::start().await;
+    let server = stub_server::MockServer::start().await;
     wiremock::Mock::given(wiremock::matchers::method("HEAD"))
         .respond_with(wiremock::ResponseTemplate::new(404))
         .mount(&server)
@@ -350,8 +350,8 @@ async fn a_request_with_credentials_is_signed_with_sigv4() {
 
 /// A stand-in endpoint that answers every request 404, so a stat finds no
 /// blob, and records what it was sent.
-async fn not_found_server() -> wiremock::MockServer {
-    let server = wiremock::MockServer::start().await;
+async fn not_found_server() -> stub_server::MockServer {
+    let server = stub_server::MockServer::start().await;
     wiremock::Mock::given(wiremock::matchers::any())
         .respond_with(wiremock::ResponseTemplate::new(404))
         .mount(&server)
@@ -360,7 +360,7 @@ async fn not_found_server() -> wiremock::MockServer {
 }
 
 /// The first request `server` received.
-async fn first_request(server: &wiremock::MockServer) -> wiremock::Request {
+async fn first_request(server: &stub_server::MockServer) -> wiremock::Request {
     server
         .received_requests()
         .await

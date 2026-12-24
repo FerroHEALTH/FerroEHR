@@ -111,7 +111,7 @@ async fn versions(app: &Router, ehr: &str) -> usize {
 async fn the_controller_replaces_the_settings() {
     let (_db, pool, _svc, app) = Box::pin(app()).await;
     let (ehr, vo) = new_ehr(&app).await;
-    let root = common::basic_person(&pool, "doctor").await;
+    let root = common::basic_person(&pool, "root").await;
     let settings = common::access_settings("open", &[root]);
     let body = ehr_access(&settings).to_string();
     let (status, headers, answer) = put(
@@ -282,7 +282,7 @@ async fn an_absent_ehr_is_404() {
 async fn a_caller_who_is_no_gate_keeper_is_refused() {
     let (_db, pool, svc, app) = Box::pin(app()).await;
     let (ehr, vo) = new_ehr(&app).await;
-    let root = common::basic_person(&pool, "doctor").await;
+    let root = common::basic_person(&pool, "root").await;
     common::commit_access_settings(
         &svc,
         ehr.parse().expect("an EHR id"),
@@ -367,7 +367,7 @@ async fn a_replacement_its_writer_may_not_read_is_answered_as_stored() {
     let (_db, pool, svc, app) = Box::pin(app()).await;
     let (ehr, vo) = new_ehr(&app).await;
     let nurse = common::basic_person(&pool, "nurse").await;
-    let successor = common::basic_person(&pool, "doctor").await;
+    let successor = common::basic_person(&pool, "psychiatrist").await;
     common::commit_access_settings(
         &svc,
         ehr.parse().expect("an EHR id"),

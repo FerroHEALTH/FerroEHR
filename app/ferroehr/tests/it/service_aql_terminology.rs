@@ -19,7 +19,8 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use wiremock::{MockServer, ResponseTemplate};
+use stub_server::MockServer;
+use wiremock::ResponseTemplate;
 
 use crate::fixtures::base_composition;
 use crate::terminology_wire::{operation, parameter};

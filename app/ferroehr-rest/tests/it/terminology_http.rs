@@ -288,8 +288,9 @@ async fn app_with_server(base: &str) -> (testkit::TestDb, Router) {
 /// fault is a `500` whose body names nothing of the upstream answer.
 #[tokio::test]
 async fn terminology_server_refusals_keep_their_wire_status() {
+    use stub_server::MockServer;
     use wiremock::matchers::path;
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use wiremock::{Mock, ResponseTemplate};
 
     let server = MockServer::start().await;
     Mock::given(path("/ValueSet/$expand"))
@@ -328,8 +329,9 @@ async fn terminology_server_refusals_keep_their_wire_status() {
 /// sent as percent-encoded path segments.
 #[tokio::test]
 async fn a_term_read_answers_the_attributes_it_names() {
+    use stub_server::MockServer;
     use wiremock::matchers::path;
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use wiremock::{Mock, ResponseTemplate};
 
     let server = MockServer::start().await;
     Mock::given(path("/CodeSystem/$lookup"))

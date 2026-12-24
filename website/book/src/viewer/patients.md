@@ -832,7 +832,9 @@ offers the one that applies.
 The lists of a record are AQL, and AQL does not read archived content
 ([Archiving](../operations-admin-apis.md#archiving)). So **every page of an
 archived record says that it is archived and since when**, and an empty list
-says that archived content is not shown. A write to an archived record brings
+says that archived content is not shown. No page counts what it cannot list, and
+a composition the **Directory** or the **Legal marks** cannot name says that the
+record is archived. A write to an archived record brings
 part of it back. The notice then stays until the record is restored, because
 its lists look complete and are not. Everyone who may read the record sees the
 notice, with no administrator's role.
