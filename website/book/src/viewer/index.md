@@ -268,6 +268,7 @@ Laravel for Rust reads its own variables beside these:
 - `ferroehr-viewer` serves.
 - `ferroehr-viewer config check` reads and checks the configuration, and
   exits `0`, or `1` with the reason on stderr.
+- `ferroehr-viewer --version` prints the release, the commit and the build date.
 - `ferroehr-viewer healthcheck` asks the running viewer's `/up`; it is the
   image's `HEALTHCHECK`.
 

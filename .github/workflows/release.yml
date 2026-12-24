@@ -106,6 +106,7 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
       sha: ${{ steps.rev.outputs.sha }}
+      epoch: ${{ steps.rev.outputs.epoch }}
       is-release: ${{ steps.kind.outputs.is-release }}
       is-prerelease: ${{ steps.kind.outputs.is-prerelease }}
       crates: ${{ steps.crates.outputs.list }}
@@ -151,8 +152,15 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
       - id: rev
-        name: Record the pinned commit
-        run: echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+        name: Record the pinned commit and its time
+        # The time is the SOURCE_DATE_EPOCH of every binary: the job container
+        # that builds them holds no git (#8096).
+        run: |
+          set -euo pipefail
+          {
+            echo "sha=${GITHUB_SHA}"
+            echo "epoch=$(git log -1 --format=%ct)"
+          } >> "$GITHUB_OUTPUT"
 
       # The tag comes from the step above (a dispatch names it, a push carries
       # it), never from the ref alone. THE prerelease rule, one definition.
@@ -766,6 +774,7 @@ jobs:
         # reports the bare release version rather than `+dev.<commit>`.
         env:
           REVISION: ${{ github.sha }}
+          SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
           FERROEHR_RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           FERROEHR_OPENEHR_CRATE_VERSION: ${{ needs.plan.outputs.is-release == 'true' && needs.plan.outputs.crate-version || '' }}
         run: cargo auditable build --release --locked -p ferroehr-server
@@ -918,6 +927,9 @@ jobs:
           tool: cargo-auditable@0.7.8
 
       - name: Build the viewer binary (release, native)
+        # build.rs names the build date from SOURCE_DATE_EPOCH in Help.
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
         run: cargo auditable build --release --locked -p ferroehr-viewer
 
       - name: Strip

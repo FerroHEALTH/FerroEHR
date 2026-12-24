@@ -17,8 +17,9 @@
 #                        under the helm version pinned in deploy/helm/.tool-versions
 #                        (`helm template` output is NOT byte-stable across helm
 #                        releases, so the goldens are only reproducible on the pin)
-#   5. kubeconform     — schema-validate the manifests IF kubeconform is on PATH
-#                        (optional; skipped with a note when absent/offline)
+#   5. manifest schemas — every document of each render satisfies the Kubernetes
+#                        schema of its kind (gates/manifest-schemas.sh, needs
+#                        kubeconform: a note when absent, a failure in CI)
 #   6. values schema   — assert values.schema.json REFUSES what it claims to
 #                        (typos, wrong types, bad enums, out-of-range ports) and
 #                        still ACCEPTS what must stay open (the server's own
@@ -49,7 +50,7 @@
 #                                     # pins, then validate
 #
 # No cluster is required, and no network beyond fetching the FerroPIX chart
-# dependency Chart.lock pins.
+# dependency Chart.lock pins and the Kubernetes schemas of step 5.
 # The CI gate is the `helm-golden` job in .github/workflows/ci.yml.
 
 set -euo pipefail
@@ -1497,6 +1498,22 @@ server_issuer_ca_gate() {
 }
 server_issuer_ca_gate
 
+# The schema gate needs kubeconform (pinned in .tool-versions). Locally its
+# absence is a note; in CI it is a FAILURE, because the check once read nothing
+# and answered 0 (#8064).
+SCHEMAS=0
+if command -v kubeconform >/dev/null 2>&1; then
+  SCHEMAS=1
+  SCHEMA_CACHE="$(mktemp -d)"
+  bash "${SCRIPT_DIR}/gates/manifest-schemas.sh" --self-test || FAIL=1
+elif [[ "${CI:-}" == "true" ]]; then
+  red "kubeconform: not installed — CI must install the pinned kubeconform"
+  red "(deploy/helm/.tool-versions)"
+  FAIL=1
+else
+  echo "kubeconform: not installed — skipping the manifest schema gate"
+fi
+
 for case in "${CASES[@]}"; do
   label="${case%%:*}"
   values="${case##*:}"
@@ -1524,11 +1541,12 @@ for case in "${CASES[@]}"; do
     FAIL=1
   fi
 
-  if command -v kubeconform >/dev/null 2>&1; then
-    echo "kubeconform:"
-    kubeconform -strict -summary -ignore-missing-schemas "$rendered" || FAIL=1
-  else
-    echo "kubeconform: not installed — skipping schema validation (optional)"
+  if [[ "$SCHEMAS" -eq 1 ]]; then
+    echo "manifest schemas:"
+    KUBECONFORM_CACHE="$SCHEMA_CACHE" bash "${SCRIPT_DIR}/gates/manifest-schemas.sh" "$rendered" || {
+      red "  the manifest schema gate FAILED for ${label}"
+      FAIL=1
+    }
   fi
 
   golden="${GOLDEN_DIR}/${label}.yaml"

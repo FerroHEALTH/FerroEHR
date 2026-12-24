@@ -36,14 +36,15 @@ on:
 
 concurrency:
   # A pull request's runs share its ref; every push to main shares one group;
-  # each merge-group entry gets a group of its own commit, which the queue
-  # alone cancels. A newer push to main cancels the older push run: a verified
-  # push only writes caches, and a cancelled bypass push is covered by the next
-  # queue group built on it and by the nightly full run. Pending runs in one
-  # group give way to the newest one
+  # each merge-group entry gets one of its own ref, which names its pull request
+  # and its base, so an entry rebuilt on the same base cancels its dead run and
+  # never another entry's (#7827; queue-sweep.yml takes the rest). A newer push
+  # to main cancels the older push run: a verified push only writes caches, and a
+  # cancelled bypass push is covered by the next queue group built on it and by
+  # the nightly full run. Pending runs in one group give way to the newest one
   # (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency).
-  group: ci-${{ case(github.event_name == 'pull_request', github.ref, github.event_name == 'push', 'main-push', github.sha) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  group: ci-${{ case(github.event_name == 'pull_request', github.ref, github.event_name == 'push', 'main-push', github.event_name == 'merge_group', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 # No permissions by default; every job grants itself the minimum it needs
 # (job-level permissions override workflow-level ones —
@@ -832,6 +833,9 @@ jobs:
       - name: shellcheck / The cache prune keeps main's newest entry of each family and expires the rest
         if: ${{ !cancelled() }}
         run: bash scripts/watch/actions-cache-prune.sh --self-test
+      - name: queue-sweep / The sweep takes no live queue run for a dead one
+        if: ${{ !cancelled() }}
+        run: bash scripts/watch/queue-sweep.sh --self-test
       - name: shellcheck
         if: ${{ !cancelled() }}
         run: bash scripts/watch/spec-update.sh --self-test
@@ -2269,6 +2273,23 @@ jobs:
           tar -xzf /tmp/helm-docs.tar.gz -C /tmp helm-docs
           sudo install -m 0755 /tmp/helm-docs /usr/local/bin/helm-docs
           helm-docs --version
+      # The manifest schema gate needs kubeconform (pinned in
+      # deploy/helm/.tool-versions), and validate.sh fails in CI without it.
+      - name: Install the pinned kubeconform
+        env:
+          VERSION_FILE: deploy/helm/.tool-versions
+          KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+        run: |
+          set -euo pipefail
+          source scripts/gh/retry-net.sh
+          version="$(awk '$1 == "kubeconform" { print $2 }' "$VERSION_FILE")"
+          [ -n "$version" ] || { echo "::error::no kubeconform line in $VERSION_FILE"; exit 1; }
+          retry_read "https://github.com/yannh/kubeconform/releases/download/v${version}/kubeconform-linux-amd64.tar.gz" \
+            -o /tmp/kubeconform.tar.gz
+          echo "${KUBECONFORM_SHA256}  /tmp/kubeconform.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/kubeconform.tar.gz -C /tmp kubeconform
+          sudo install -m 0755 /tmp/kubeconform /usr/local/bin/kubeconform
+          kubeconform -v
       # No --update: the goldens in the tree must already match this render.
       - name: Chart validation + golden renders
         run: bash deploy/helm/validate.sh
