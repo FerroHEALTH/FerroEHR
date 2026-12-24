@@ -106,18 +106,29 @@ pub(in crate::v1_1) fn definition_of<'a, C>(
 /// Splits a type name into its root and its TOP-LEVEL generic parameters:
 /// `Hash<String,Interval<Time>>` → `("Hash", ["String", "Interval<Time>"])`.
 ///
+/// `None` for a name with an empty generic parameter at any level, such as
+/// `Interval<,Time>` or `Interval<>`.
+///
 /// Delimiters per `org.openehr.lang.bmm3.bmm_definitions.adoc` §Constants
 /// (`Generic_left_delimiter` `'<'`, `Generic_separator` `','`,
 /// `Generic_right_delimiter` `'>'`).
-pub(in crate::v1_1) fn split_type(a_type_name: &str) -> (&str, Vec<&str>) {
+///
+/// NOTE: no openEHR spec governs an empty parameter, our own design; §Type
+/// Conformance (`LANG/docs/bmm3/master06-core-types.adoc`) compares only names
+/// `create_type_name_from_string` accepts and leaves that function undefined.
+pub(in crate::v1_1) fn split_type(a_type_name: &str) -> Option<(&str, Vec<&str>)> {
     let trimmed = a_type_name.trim();
     let (Some(open), Some(close)) = (trimmed.find('<'), trimmed.rfind('>')) else {
-        return (trimmed, Vec::new());
+        return Some((trimmed, Vec::new()));
     };
     let (Some(root), Some(inner)) = (trimmed.get(..open), trimmed.get(open + 1..close)) else {
-        return (trimmed, Vec::new());
+        return Some((trimmed, Vec::new()));
     };
-    (root.trim(), split_generic_parameters(inner))
+    let parameters = split_generic_parameters(inner);
+    parameters
+        .iter()
+        .all(|parameter| !parameter.is_empty() && split_type(parameter).is_some())
+        .then(|| (root.trim(), parameters))
 }
 
 /// Splits a generic parameter list on its TOP-LEVEL separators, so a nested

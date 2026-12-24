@@ -26,14 +26,6 @@ use crate::v1_1::bmm3::core::entity::bmm_type_impl::ANY_TYPE_NAME;
 use crate::v1_1::bmm3::core::feature::bmm_property::BmmProperty;
 use crate::v1_1::bmm3::core::model::bmm_model::BmmModel;
 
-/// The root and generic parameters of a type name, less every empty
-/// parameter: `Interval<>` names none, and `Interval<,Time>` names one.
-fn root_and_parameters(a_type_name: &str) -> (&str, Vec<&str>) {
-    let (root, mut parameters) = split_type(a_type_name);
-    parameters.retain(|parameter| !parameter.is_empty());
-    (root, parameters)
-}
-
 /// Whether `name` is a FORMAL generic parameter name rather than a class name.
 ///
 /// `master06-core-types.adoc` §Type Conformance states the test the algorithm
@@ -162,8 +154,13 @@ impl BmmModel {
     /// (`org.openehr.lang.bmm3.bmm_generic_class.adoc` §Functions), else `Any`.
     #[must_use]
     pub fn type_conforms_to(&self, a_desc_type: &str, an_anc_type: &str) -> bool {
-        let (descendant_root, descendant_parameters) = root_and_parameters(a_desc_type);
-        let (ancestor_root, ancestor_parameters) = root_and_parameters(an_anc_type);
+        let (
+            Some((descendant_root, descendant_parameters)),
+            Some((ancestor_root, ancestor_parameters)),
+        ) = (split_type(a_desc_type), split_type(an_anc_type))
+        else {
+            return false;
+        };
         if !self.base_class_conforms_to(descendant_root, ancestor_root) {
             return false;
         }

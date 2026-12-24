@@ -326,6 +326,20 @@ pub enum PBmmReadError {
         value: String,
     },
 
+    /// A class's type name has an empty generic parameter, such as
+    /// `Interval<,Time>`.
+    ///
+    /// No openEHR spec governs such a name (our own design): BMM_DEFINITIONS
+    /// (`org.openehr.lang.bmm3.bmm_definitions.adoc` §Constants) states the
+    /// delimiters only.
+    #[error("class `{class}`: type name `{type_name}` has an empty generic parameter")]
+    EmptyGenericParameter {
+        /// The class's name as the schema defines it.
+        class: String,
+        /// The class's name with its formal generic parameters.
+        type_name: String,
+    },
+
     /// A generic type's root class is not generic — `BMM_GENERIC_TYPE.base_class`
     /// is a `BMM_GENERIC_CLASS` (`org.openehr.lang.bmm.bmm_generic_type.adoc`
     /// §Attributes).

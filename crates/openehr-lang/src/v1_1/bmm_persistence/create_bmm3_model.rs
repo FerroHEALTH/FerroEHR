@@ -177,6 +177,7 @@ const VALUE_SET_SEPARATOR: &str = "::";
 /// [`PBmmReadError::TypeDefinitionMissing`],
 /// [`PBmmReadError::UndeclaredGenericParameter`],
 /// [`PBmmReadError::NotAGenericClass`],
+/// [`PBmmReadError::EmptyGenericParameter`],
 /// [`PBmmReadError::EnumerationAncestorCount`] and
 /// [`PBmmReadError::EnumerationItemListsNotOneToOne`] — the two transforms share
 /// one enumeration-validity check, so they refuse the same schemas there — plus
