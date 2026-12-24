@@ -17,8 +17,22 @@ export const results = {
     lower: 'Lower reference limit',
     summary: '{count} results of {name} from {first} to {last}, the last of them {value}.',
     undrawn: {
-        one: '{count} result with a sum over an interval such as a mean, another unit, no number or a time without its minutes is in the table only.',
-        other: '{count} results with a sum over an interval such as a mean, another unit, no number or a time without its minutes are in the table only.',
+        time: {
+            one: '{count} result is in the table only: its time is not complete.',
+            other: '{count} results are in the table only: their time is not complete.',
+        },
+        unit: {
+            one: '{count} result is in the table only: it is in another unit.',
+            other: '{count} results are in the table only: they are in another unit.',
+        },
+        interval: {
+            one: '{count} result is in the table only: it sums up an interval, such as a mean.',
+            other: '{count} results are in the table only: they sum up an interval, such as a mean.',
+        },
+        number: {
+            one: '{count} result is in the table only: it is no single number.',
+            other: '{count} results are in the table only: they are no single number.',
+        },
     },
     absent: 'Not recorded: {why}',
     inComposition: 'In the composition',

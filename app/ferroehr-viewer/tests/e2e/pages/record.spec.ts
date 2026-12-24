@@ -105,7 +105,9 @@ test('the laboratory results of a record', async ({ page }) => {
     await expect(page.getByTitle('2026-12-10T08:15:00Z')).toHaveText('10 Dec 2026, 09:15');
     // The newest result has no minutes, so the line under the chart names the last one drawn.
     await expect(page.getByText('to 17 Dec 2026, the last of them 46 ug/L.', { exact: false })).toBeVisible();
-    await expect(page.getByText('3 results with a sum', { exact: false })).toBeVisible();
+    await expect(
+        page.getByText('3 results are in the table only: their time is not complete.', { exact: false }),
+    ).toBeVisible();
     await capture(page, 'record-results-times');
 });
 

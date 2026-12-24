@@ -31,6 +31,7 @@ import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { magnitudeWriter, type WriteMagnitude } from '@/lib/magnitude';
+import { OFF_CHART, offChart } from '@/lib/off-chart';
 import { placeOf } from '@/lib/recorded';
 import { useRecorded } from '@/lib/use-recorded';
 import { useChartPeriod } from '@/lib/use-chart-period';
@@ -133,18 +134,9 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
     const latest = series.rows[0];
     const units = latest?.units ?? '';
     const range = latest ? (rangeText(latest, write, t) ?? latest.guidance) : null;
-    // The line joins points of one unit: 4 mmol/L is no 4 mg/L, and "May 2026" is no moment. A bound such as
-    // "< 5" is drawn as one, with a mark of its own.
-    const timed = series.rows.filter(
-        (row) =>
-            row.time !== null &&
-            placeOf(row.time) !== null &&
-            row.value !== null &&
-            row.over === null &&
-            row.summarised === null &&
-            row.units === latest?.units &&
-            Number.isFinite(Number(row.value)),
-    );
+    // A bound such as "< 5" is drawn as one, with a mark of its own.
+    const off = series.rows.map((row) => offChart(row, latest?.units ?? null));
+    const timed = series.rows.filter((_, index) => off[index] === null);
     const drawn = timed
         .map((row) => ({ at: placeOf(row.time ?? '') ?? 0, time: row.time ?? '', row }))
         .sort((a, b) => a.at - b.at)
@@ -157,7 +149,10 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
     }));
     const recordedAt = new Map(drawn.map(({ when, time }) => [when, time]));
     const period = useChartPeriod(data, 'when');
-    const undrawn = series.rows.length - timed.length;
+    const undrawn = OFF_CHART.map((reason) => {
+        const count = off.filter((one) => one === reason).length;
+        return count > 0 ? counted(locale, count, t.undrawn[reason], number(count)) : '';
+    });
     const limit = (text: string | null | undefined) =>
         text != null && Number.isFinite(Number(text)) ? Number(text) : null;
     const low = limit(latest?.low);
@@ -233,7 +228,7 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
                             value: String(period.points.at(-1)?.written),
                         }),
                         period.older,
-                        undrawn > 0 ? counted(locale, undrawn, t.undrawn, number(undrawn)) : '',
+                        ...undrawn,
                     ]
                         .filter(Boolean)
                         .join(' ')}
