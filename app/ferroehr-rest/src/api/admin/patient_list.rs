@@ -65,6 +65,8 @@ struct Body {
     birth_date: Option<String>,
     /// A subject id, whole.
     subject_id: Option<String>,
+    /// The namespace that issued the subject id, whole.
+    subject_namespace: Option<String>,
     /// An EHR id.
     ehr_id: Option<String>,
     /// Only EHRs whose status is not queryable or not modifiable.
@@ -130,11 +132,14 @@ guarded_handler! {
         post, path = "/admin/patient-list", tag = "admin-patients",
         request_body(content = serde_json::Value,
                      description = "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \
-                                    \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \
+                                    \"subject_namespace\": …, \"ehr_id\": …, \
+                                    \"needs_attention\": …, \"committed_since\": …, \
                                     \"compositions_over\": …, \"offset\": …, \"limit\": … }`, \
                                     every member optional: \
                                     a part of the name in any case, the date of birth as \
-                                    `YYYY-MM-DD`, a whole subject id, an EHR id, \
+                                    `YYYY-MM-DD`, a whole subject id, the whole \
+                                    namespace that issued it, without which the id \
+                                    matches in every namespace, an EHR id, \
                                     `true` for only the EHRs whose `EHR_STATUS` is not \
                                     queryable or not modifiable, an RFC 3339 instant for \
                                     only the EHRs with a composition committed since, a \
@@ -142,7 +147,7 @@ guarded_handler! {
                                     how many EHRs of the list come before the page, 0 \
                                     when absent, and the most EHRs the page holds, 1 \
                                     to 100, 25 when absent. With \
-                                    none of the first four the page lists every \
+                                    none of the first five the page lists every \
                                     EHR that is not restricted.",
                      example = json!({ "name": "voorb", "birth_date": "1971-03-04", "limit": 25 })),
         responses(
@@ -170,6 +175,8 @@ guarded_handler! {
              ], "total": 1 })),
             (status = 400, description = "The body is not the object above, `birth_date` \
                                           is not a date, `ehr_id` is not a UUID, \
+                                          `subject_namespace` comes without a \
+                                          `subject_id`, \
                                           `limit` is outside 1 to 100, or the search \
                                           matches more than 1,000 patients."),
             AdminRefusal,
@@ -236,10 +243,16 @@ fn request(body: Body) -> Result<PatientListRequest, RestError> {
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty())
     };
+    let subject_id = given(body.subject_id);
+    let subject_namespace = given(body.subject_namespace);
+    if subject_namespace.is_some() && subject_id.is_none() {
+        return Err(bad("`subject_namespace` needs a `subject_id`"));
+    }
     Ok(PatientListRequest {
         name: given(body.name),
         birth_date,
-        subject_id: given(body.subject_id),
+        subject_id,
+        subject_namespace,
         ehr_id,
         filter: PatientFilter {
             needs_attention: body.needs_attention.unwrap_or(false),
@@ -346,6 +359,7 @@ mod tests {
             r#"{ "birth_date": "04-03-1971" }"#,
             r#"{ "ehr_id": "not-an-id" }"#,
             r#"{ "committed_since": "yesterday" }"#,
+            r#"{ "subject_namespace": "urn:example:a" }"#,
         ] {
             let refusal = request(body(json)).expect_err("a refusal");
             let shown = format!("{refusal:?}");

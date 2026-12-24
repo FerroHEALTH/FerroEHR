@@ -35,8 +35,8 @@ const NAMESPACE: &str = "test-bsn";
 
 /// Every span name, span field and event field the subscriber saw, rendered.
 #[derive(Clone, Default)]
-struct Everything {
-    lines: Arc<Mutex<Vec<String>>>,
+pub(crate) struct Everything {
+    pub(crate) lines: Arc<Mutex<Vec<String>>>,
 }
 
 impl Everything {

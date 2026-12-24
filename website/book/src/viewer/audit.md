@@ -16,9 +16,12 @@ answers a refusal the page shows with its status.
   patient and the outcome.
 - **The patient** is shown by name, sex, date of birth and the last
   characters of the subject id. A record names its patient by the subject's
-  identifier; the viewer reads the patient list with it in the search's
-  body, so the identifier never reaches your browser. A subject the patient
-  list does not hold is shown as such.
+  identifier and the namespace that issued it; the viewer reads the patient
+  list with both in the search's body, so the identifier never reaches your
+  browser. Two namespaces may issue the same identifier, so a subject the
+  patient list does not hold in that namespace, or a record that names no
+  namespace, shows no name and links no record: the cell says which, over the
+  last characters of the identifier.
 - **Principal, Days, Outcome and Action** narrow the trail: the records of
   one principal, matched whole (the search's `agent`), a range of days, the
   records that did not succeed, and one action. They travel in the page's

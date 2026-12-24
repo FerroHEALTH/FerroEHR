@@ -6097,7 +6097,7 @@ impl crate::xml::runtime::FromXml
                         __other_participations
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "workflow_id" => {
+                    "workflow_id" | "work_flow_id" => {
                         __workflow_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "subject" => {
@@ -6127,7 +6127,6 @@ impl crate::xml::runtime::FromXml
                     "description" => {
                         __description = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "work_flow_id" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ACTION".to_owned(),
@@ -6725,7 +6724,7 @@ impl crate::xml::runtime::FromXml
                         __other_participations
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "workflow_id" => {
+                    "workflow_id" | "work_flow_id" => {
                         __workflow_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "subject" => {
@@ -6737,7 +6736,6 @@ impl crate::xml::runtime::FromXml
                     "data" => {
                         __data = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "work_flow_id" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ADMIN_ENTRY".to_owned(),
@@ -12456,7 +12454,7 @@ impl crate::xml::runtime::FromXml
                         __other_participations
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "workflow_id" => {
+                    "workflow_id" | "work_flow_id" => {
                         __workflow_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "subject" => {
@@ -12475,7 +12473,6 @@ impl crate::xml::runtime::FromXml
                     "data" => {
                         __data = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "work_flow_id" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "EVALUATION".to_owned(),
@@ -14129,7 +14126,7 @@ impl crate::xml::runtime::FromXml
                         __extract_type =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "include_multimedia" => {
+                    "include_multimedia" | "includes_multimedia" => {
                         __include_multimedia =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -14146,7 +14143,6 @@ impl crate::xml::runtime::FromXml
                         __other_details =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "includes_multimedia" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "EXTRACT_SPEC".to_owned(),
@@ -14356,16 +14352,14 @@ impl crate::xml::runtime::FromXml
                         __commit_time_interval =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "include_revision_history" => {
+                    "include_revision_history" | "includes_revision_history" => {
                         __include_revision_history =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "include_data" => {
+                    "include_data" | "includes_data" => {
                         __include_data =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "includes_data" => reader.skip_element()?,
-                    "includes_revision_history" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "EXTRACT_VERSION_SPEC".to_owned(),
@@ -15753,7 +15747,7 @@ impl crate::xml::runtime::FromXml
                         __other_participations
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "workflow_id" => {
+                    "workflow_id" | "work_flow_id" => {
                         __workflow_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "subject" => {
@@ -15782,7 +15776,6 @@ impl crate::xml::runtime::FromXml
                     "activities" => {
                         __activities.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "work_flow_id" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "INSTRUCTION".to_owned(),
@@ -18353,7 +18346,7 @@ impl crate::xml::runtime::FromXml
                         __other_participations
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "workflow_id" => {
+                    "workflow_id" | "work_flow_id" => {
                         __workflow_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "subject" => {
@@ -18375,7 +18368,6 @@ impl crate::xml::runtime::FromXml
                     "state" => {
                         __state = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "work_flow_id" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "OBSERVATION".to_owned(),
@@ -24149,7 +24141,7 @@ impl crate::xml::runtime::FromXml
                         __other_participations
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "workflow_id" => {
+                    "workflow_id" | "work_flow_id" => {
                         __workflow_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "subject" => {
@@ -24179,7 +24171,6 @@ impl crate::xml::runtime::FromXml
                     "description" => {
                         __description = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "work_flow_id" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ACTION".to_owned(),
@@ -24777,7 +24768,7 @@ impl crate::xml::runtime::FromXml
                         __other_participations
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "workflow_id" => {
+                    "workflow_id" | "work_flow_id" => {
                         __workflow_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "subject" => {
@@ -24789,7 +24780,6 @@ impl crate::xml::runtime::FromXml
                     "data" => {
                         __data = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "work_flow_id" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "ADMIN_ENTRY".to_owned(),
@@ -30256,7 +30246,7 @@ impl crate::xml::runtime::FromXml
                         __other_participations
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "workflow_id" => {
+                    "workflow_id" | "work_flow_id" => {
                         __workflow_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "subject" => {
@@ -30279,7 +30269,6 @@ impl crate::xml::runtime::FromXml
                         __time_asserted =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "work_flow_id" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "EVALUATION".to_owned(),
@@ -31934,7 +31923,7 @@ impl crate::xml::runtime::FromXml
                         __extract_type =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "include_multimedia" => {
+                    "include_multimedia" | "includes_multimedia" => {
                         __include_multimedia =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
@@ -31951,7 +31940,6 @@ impl crate::xml::runtime::FromXml
                         __other_details =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "includes_multimedia" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "EXTRACT_SPEC".to_owned(),
@@ -32161,16 +32149,14 @@ impl crate::xml::runtime::FromXml
                         __commit_time_interval =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "include_revision_history" => {
+                    "include_revision_history" | "includes_revision_history" => {
                         __include_revision_history =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "include_data" => {
+                    "include_data" | "includes_data" => {
                         __include_data =
                             Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "includes_data" => reader.skip_element()?,
-                    "includes_revision_history" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "EXTRACT_VERSION_SPEC".to_owned(),
@@ -33536,7 +33522,7 @@ impl crate::xml::runtime::FromXml
                         __other_participations
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "workflow_id" => {
+                    "workflow_id" | "work_flow_id" => {
                         __workflow_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "subject" => {
@@ -33565,7 +33551,6 @@ impl crate::xml::runtime::FromXml
                     "activities" => {
                         __activities.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "work_flow_id" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "INSTRUCTION".to_owned(),
@@ -36114,7 +36099,7 @@ impl crate::xml::runtime::FromXml
                         __other_participations
                             .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "workflow_id" => {
+                    "workflow_id" | "work_flow_id" => {
                         __workflow_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
                     "subject" => {
@@ -36136,7 +36121,6 @@ impl crate::xml::runtime::FromXml
                     "state" => {
                         __state = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
                     }
-                    "work_flow_id" => reader.skip_element()?,
                     _ => {
                         return Err(crate::xml::runtime::XmlError::UndeclaredChild {
                             owner: "OBSERVATION".to_owned(),

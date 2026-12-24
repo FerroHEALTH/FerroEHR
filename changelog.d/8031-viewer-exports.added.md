@@ -1,0 +1,1 @@
+- The viewer exports again: every row of a query run as CSV or as the CDR's own result set, from the builder, the AQL page and a stored query, and the whole access log of a record as JSON. An export holds everything or is refused with its status; it is never cut off. A whole quantity, count, proportion or ordinal keeps its bound and unit in the CSV (`< 5 mg/L`).

@@ -158,6 +158,9 @@ const EXEMPT: &[(&str, &str, &str)] = &[
 /// document needs unique ids (OpenAPI 3.1.0 §4.8.10.1), so the demographic pair
 /// is served under its released file name while the record keeps the released
 /// id.
+///
+/// The audit search is one operation on two routes, `GET` and the `POST` that
+/// FHIR R4 `http.html#search` asks for, so both records name it alike.
 const DIVERGENT: &[(&str, &str, &str, &str)] = &[
     (
         "POST",
@@ -170,6 +173,12 @@ const DIVERGENT: &[(&str, &str, &str, &str)] = &[
         "/ferroehr/rest/openehr/v1/demographic/contribution/{contribution_uid}",
         "contribution_get",
         "served as demographic_contribution_get: the released id is shared with the EHR API",
+    ),
+    (
+        "POST",
+        "/ferroehr/rest/fhir/r4/AuditEvent/_search",
+        "audit_event_search",
+        "served as audit_event_search_form: the same search as the GET, its parameters in the body",
     ),
 ];
 

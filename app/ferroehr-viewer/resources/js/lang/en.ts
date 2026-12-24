@@ -5,6 +5,12 @@ import { compose, type PageFile } from './compose';
 
 /** The words of the shell and the shared components in English; the library brings its own. */
 const shell = {
+    /** A recorded date or time (`lib/recorded.ts`). */
+    recordedTime: {
+        hour: '{date}, {hour} h',
+        hourAlone: '{hour} h',
+        unreadable: '{text} (not a readable date)',
+    },
     product: 'FerroEHR Viewer',
     provider: 'FerroSMART',
     signInHint: 'The clinical data repository of your organisation. Access is logged.',
@@ -121,6 +127,11 @@ const shell = {
         until: 'Until',
         untilLine: 'The last day of the hold. Empty holds it as long as the CDR allows.',
         untilError: "This day has no start in the site's time zone.",
+    },
+    codeSystem: {
+        label: 'Code system',
+        other: 'Another one',
+        url: 'URL of the code system',
     },
     partyPicker: {
         unnamed: 'No name',

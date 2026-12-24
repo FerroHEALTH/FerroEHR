@@ -19,14 +19,18 @@
               model, so this runtime must implement the codec traits for it (#1694)"
 )]
 
+use std::borrow::Cow;
+
 use quick_xml::Reader;
 use quick_xml::Writer;
 use quick_xml::events::{BytesEnd, BytesStart, Event};
 
 pub(crate) mod chars;
 mod location;
+mod start;
 
 use self::chars::{checked_text, xml_chars};
+use self::start::to_start_tag;
 
 /// The `xsi` namespace, declared on every serialized root element.
 pub const XSI_NS: &str = "http://www.w3.org/2001/XMLSchema-instance";
@@ -753,20 +757,21 @@ impl std::fmt::Display for Location {
 /// the per-name count of the children seen so far, which gives each child its
 /// sibling ordinal. An element has few distinct child names, so the counts are
 /// a short list searched in order.
-struct Frame {
-    element: String,
+struct Frame<'a> {
+    /// The local name, borrowed from the document.
+    element: Cow<'a, str>,
     xsi_type: Option<String>,
     offset: usize,
     ordinal: u32,
-    children_seen: Vec<(String, u32)>,
+    children_seen: Vec<(Cow<'a, str>, u32)>,
     /// The `xmlns:prefix` declarations on this element, as `(prefix, uri)`.
     namespaces: Vec<(String, String)>,
 }
 
 /// The element the reader closed most recently, kept as the facts a
 /// [`Location`] is derived from rather than as the `Location` itself.
-struct ClosedElement {
-    element: String,
+struct ClosedElement<'a> {
+    element: Cow<'a, str>,
     xsi_type: Option<String>,
     offset: usize,
     ordinal: u32,
@@ -781,8 +786,8 @@ struct ClosedElement {
 pub struct XmlReader<'a> {
     r: Reader<&'a [u8]>,
     src: &'a str,
-    frames: Vec<Frame>,
-    last_closed: Option<ClosedElement>,
+    frames: Vec<Frame<'a>>,
+    last_closed: Option<ClosedElement<'a>>,
     /// Current element nesting depth, so a document cannot recurse the reader's
     /// consumers off the stack. See [`MAX_DEPTH`].
     depth: u32,
@@ -814,24 +819,28 @@ impl<'a> XmlReader<'a> {
         }
     }
 
-    /// Push the frame of the element opened by `start` at byte `offset`.
-    fn open(&mut self, start: &StartTag, offset: usize) {
+    /// Push the frame of the element `element` opened by `start` at byte
+    /// `offset`.
+    fn open(&mut self, element: Cow<'a, str>, start: &StartTag, offset: usize) {
         let ordinal = match self.frames.last_mut() {
-            // NOTE: our own design (#6909), a repeated name is counted in place, so only a new name allocates its key.
+            // NOTE: our own design (#6909), a repeated name is counted in place, and a new one borrows its key.
             Some(parent) => {
-                let name = start.name.as_str();
-                if let Some((_, seen)) = parent.children_seen.iter_mut().find(|(n, _)| n == name) {
+                if let Some((_, seen)) = parent
+                    .children_seen
+                    .iter_mut()
+                    .find(|(name, _)| *name == element)
+                {
                     *seen = seen.saturating_add(1);
                     *seen
                 } else {
-                    parent.children_seen.push((start.name.clone(), 1));
+                    parent.children_seen.push((element.clone(), 1));
                     1
                 }
             }
             None => 1,
         };
         self.frames.push(Frame {
-            element: start.name.clone(),
+            element,
             xsi_type: start.xsi_type().map(str::to_owned),
             offset,
             ordinal,
@@ -842,17 +851,6 @@ impl<'a> XmlReader<'a> {
                 .filter_map(|(k, v)| Some((k.strip_prefix("xmlns:")?.to_owned(), v.clone())))
                 .collect(),
         });
-    }
-
-    /// Returns the namespace URI bound to `prefix` at the current element: the
-    /// innermost `xmlns:prefix` declaration in scope.
-    fn namespace_uri(&self, prefix: &str) -> Option<&str> {
-        self.frames
-            .iter()
-            .rev()
-            .flat_map(|frame| frame.namespaces.iter())
-            .find(|(p, _)| p == prefix)
-            .map(|(_, uri)| uri.as_str())
     }
 
     /// Pop the frame of the element just closed, remembering it as the element
@@ -931,8 +929,12 @@ impl<'a> XmlReader<'a> {
                             "element nesting exceeds the {MAX_DEPTH}-level limit"
                         )));
                     }
-                    let start = to_start_tag(&e)?;
-                    self.open(&start, at);
+                    let (mut start, foreign) = to_start_tag(&e)?;
+                    if foreign {
+                        self.name_schema_instance(&mut start);
+                    }
+                    let element = self.name_at(at, e.name().as_ref().len(), &start.name);
+                    self.open(element, &start, at);
                     return Ok(XmlEvent::Start(start));
                 }
                 Event::End(_) => {
@@ -979,7 +981,9 @@ impl<'a> XmlReader<'a> {
                         "a DOCTYPE declaration is not accepted".into(),
                     ));
                 }
-                // Decl / Comment / PI / CData: skip.
+                // NOTE: XML 1.0 §2.7, a CDATA section holds character data, taken as written.
+                Event::CData(c) => return Ok(XmlEvent::Text(c.as_ref().to_owned())),
+                // A declaration, comment or processing instruction carries no content.
                 _ => {}
             }
         }
@@ -1020,24 +1024,6 @@ impl<'a> XmlReader<'a> {
         }
         Ok(())
     }
-}
-
-fn to_start_tag(e: &BytesStart<'_>) -> Result<StartTag, XmlError> {
-    // Element names drop their namespace prefix so child dispatch ignores a
-    // document's prefix convention; attribute keys keep theirs for `xsi:type`.
-    let qname = e.name();
-    let raw = qname.as_ref();
-    let name = raw.rsplit(':').next().unwrap_or(raw).to_string();
-    let mut attrs = Vec::new();
-    for a in e.attributes() {
-        let a = a.map_err(|e| XmlError::parse_source("reading a start-tag attribute", e))?;
-        let k = a.key.as_ref().to_owned();
-        let v = quick_xml::escape::unescape(a.value.as_ref())
-            .map_err(|e| XmlError::parse_source("unescaping an attribute value", e))?
-            .into_owned();
-        attrs.push((k, v));
-    }
-    Ok(StartTag { name, attrs })
 }
 
 /// Deserialize a value from an openEHR canonical-XML document.
@@ -1286,7 +1272,31 @@ mod real_lexical_tests;
 
 #[cfg(test)]
 mod sibling_ordinal_tests {
+    use std::borrow::Cow;
+
     use super::{XmlEvent, XmlReader};
+
+    /// An open element keeps its name as the document holds it, prefix, empty
+    /// element, attributes and multi-byte text before it included, with no copy.
+    #[test]
+    fn an_open_element_borrows_its_name() {
+        let xml = "<?xml version=\"1.0\"?>\n<v1:a xmlns:v1=\"urn:x\">é<!-- b --><b k=\"1\"/>\n<v1:c\n/><![CDATA[<d>]]><d>e</d></v1:a>";
+        let mut reader = XmlReader::new(xml);
+        let mut names = Vec::new();
+        loop {
+            match reader.read().expect("well-formed") {
+                XmlEvent::Start(start) => {
+                    let frame = reader.frames.last().expect("the element is open");
+                    assert!(matches!(frame.element, Cow::Borrowed(_)), "{}", start.name);
+                    assert_eq!(frame.element, start.name);
+                    names.push(start.name);
+                }
+                XmlEvent::Eof => break,
+                _ => {}
+            }
+        }
+        assert_eq!(names, ["a", "b", "c", "d"]);
+    }
 
     /// The path of each element as the reader opens it.
     fn opened_paths(xml: &str) -> Vec<String> {

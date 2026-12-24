@@ -6,6 +6,11 @@ import type { Messages, ShellWords } from './en';
 
 /** The words of the shell and the shared components in Dutch. */
 const shell: ShellWords = {
+    recordedTime: {
+        hour: '{date}, {hour} uur',
+        hourAlone: '{hour} uur',
+        unreadable: '{text} (geen leesbare datum)',
+    },
     product: 'FerroEHR Viewer',
     provider: 'FerroSMART',
     signInHint: 'Het klinische dossiersysteem van uw organisatie. Toegang wordt vastgelegd.',
@@ -122,6 +127,11 @@ const shell: ShellWords = {
         until: 'Tot en met',
         untilLine: 'De laatste dag van de termijn. Leeg houdt haar achter zo lang als het CDR toestaat.',
         untilError: 'Deze dag heeft geen begin in de tijdzone van de site.',
+    },
+    codeSystem: {
+        label: 'Codesysteem',
+        other: 'Een ander',
+        url: 'URL van het codesysteem',
     },
     partyPicker: {
         unnamed: 'Geen naam',

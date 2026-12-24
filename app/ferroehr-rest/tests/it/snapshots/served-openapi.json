@@ -3388,7 +3388,7 @@
         "description": "**Our own extension — no ITS-REST operation governs this** (module docs).",
         "operationId": "admin_patient_list",
         "requestBody": {
-          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \"compositions_over\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, an EHR id, `true` for only the EHRs whose `EHR_STATUS` is not queryable or not modifiable, an RFC 3339 instant for only the EHRs with a composition committed since, a count for only the EHRs holding more compositions, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first four the page lists every EHR that is not restricted.",
+          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"subject_namespace\": …, \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \"compositions_over\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, the whole namespace that issued it, without which the id matches in every namespace, an EHR id, `true` for only the EHRs whose `EHR_STATUS` is not queryable or not modifiable, an RFC 3339 instant for only the EHRs with a composition committed since, a count for only the EHRs holding more compositions, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first five the page lists every EHR that is not restricted.",
           "content": {
             "application/json": {
               "schema": {},
@@ -3429,7 +3429,7 @@
             }
           },
           "400": {
-            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `limit` is outside 1 to 100, or the search matches more than 1,000 patients.",
+            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `subject_namespace` comes without a `subject_id`, `limit` is outside 1 to 100, or the search matches more than 1,000 patients.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10087,7 +10087,7 @@
             }
           },
           "400": {
-            "description": "The body is not a well-formed `EXTRACT_SPEC`, an entity names neither `ehr_id` nor `subject_id`, an `extract_type` outside the extract-content-type codes RM ehr_extract `master04-common_package.adoc` names (`openehr-ehr`, `openehr-demographic`, `openehr-synchronisation`, `openehr-generic`, `generic-emr`, plus the catch-all `other`), or a selection this service does not support (`criteria`, an unsupported `commit_time_interval`).",
+            "description": "The body is not a well-formed `EXTRACT_SPEC`, an entity names neither `ehr_id` nor `subject_id`, a `subject_id` more than one EHR names, each in a namespace of its own, an `extract_type` outside the extract-content-type codes RM ehr_extract `master04-common_package.adoc` names (`openehr-ehr`, `openehr-demographic`, `openehr-synchronisation`, `openehr-generic`, `generic-emr`, plus the catch-all `other`), or a selection this service does not support (`criteria`, an unsupported `commit_time_interval`).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11540,6 +11540,60 @@
           },
           "404": {
             "description": "The local audit record repository is disabled (OperationOutcome). With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/fhir/r4/AuditEvent/_search": {
+      "post": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "The audit search by `POST` (`POST /fhir/r4/AuditEvent/_search`): the\nsearch of `GET /fhir/r4/AuditEvent`, with its parameters in the body, so\nthat a patient does not stand in the request line. A parameter in the\naddress has the same meaning as one in the body, and one in both is\nrepeated. The access rules, the answer, the refusals and the access\nrecord are those of the `GET`.",
+        "description": "The `self` and `next` links of the Bundle express the search as an\naddress, so they carry its parameters. Page a search by `POST` with\n`_offset` in the body, and the patient stays out of the request line.\n\nOUR OWN EXTENSION as far as openEHR is concerned: no openEHR spec governs\nthis. IHE ITI-81 names the `GET` alone (`RESTful` ATNA §3.81.4.1.2); the\n`POST` is FHIR R4's, whose servers that support search \"SHALL also\nsupport a POST based search\" (`http.html#search`).",
+        "operationId": "audit_event_search_form",
+        "requestBody": {
+          "description": "The search parameters of `GET /fhir/r4/AuditEvent`, form-encoded. At least one `date` is required, here or in the address.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "string"
+              },
+              "example": "date=ge2026-07-01&patient=patient-42"
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A FHIR searchset Bundle of AuditEvent resources.",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "400": {
+            "description": "No `date`, a malformed search parameter or body (`invalid`), or a parameter the local store cannot apply (`not-supported`), as an OperationOutcome.",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "403": {
+            "description": "Caller lacks the admin role, or holds only a `read_subject_audit` grant and named no `patient` (OperationOutcome).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "404": {
+            "description": "The local audit record repository is disabled (OperationOutcome). With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "415": {
+            "description": "The body is not `application/x-www-form-urlencoded` (OperationOutcome).",
             "content": {
               "application/fhir+json": {}
             }

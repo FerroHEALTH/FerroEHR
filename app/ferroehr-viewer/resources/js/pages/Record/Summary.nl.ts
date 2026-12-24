@@ -29,6 +29,10 @@ export const summary: typeof en.summary = {
     allMedication: 'Alle {count} medicatieopdrachten van dit dossier',
     problemsLine: '{active} actief, {resolved} opgelost',
     medicationLine: '{active} actief',
+    others: {
+        one: '{count} vermelding gaat over een ander dan de patiënt.',
+        other: '{count} vermeldingen gaan over een ander dan de patiënt.',
+    },
     vitals: 'Vitale functies',
     trends: 'Trends',
     noVitals: 'Het CDR gaf geen vitale functies terug.',
