@@ -1,0 +1,6 @@
+- A CONTRIBUTION member names the version it continues or attests by the whole `OBJECT_VERSION_ID`. A `preceding_version_uid` with another system id than the one that created the version was accepted, and is now refused. An imported version is still continued under the system id it came with.
+- The attestations of a `523|deleted|` CONTRIBUTION member are stored with the deleted version. They were dropped, with a `201`.
+- An item tag on a version named with another system id is a `404`, for EHR content and for demographic parties. It was stored where no read of the version found it.
+- A tag list or `openehr-item-tag` header that holds one `key` and `target_path` twice is a `422`. The last one was kept.
+- A read at a time answers the later version when one CONTRIBUTION committed two versions of an object, where it could answer either. An archive that holds such an EHR loads.
+- `Prefer: return=representation` on an EHR_STATUS, EHR_ACCESS or directory write carries the version the `ETag` names, also when another write lands in between.
