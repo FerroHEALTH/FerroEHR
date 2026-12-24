@@ -9391,7 +9391,7 @@ let _nesting = openehr_base::nesting::enter().map_err(crate::xml::runtime::XmlEr
 let mut __value = None;
 while let Some(__c) = reader.child("DV_GENERAL_TIME_SPECIFICATION")? { match &*__c.name {
 "value" => { reader.refuse_repeat(__value.is_some(), "DV_GENERAL_TIME_SPECIFICATION")?; __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }
-_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "DV_GENERAL_TIME_SPECIFICATION".to_owned(), child: __c.name.clone() }),
+_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "DV_GENERAL_TIME_SPECIFICATION".to_owned(), child: __c.name.clone().into_owned() }),
 } }
 Ok(openehr_rm::v1_1::data_types::time_specification::dv_general_time_specification::DvGeneralTimeSpecification {
 value: __value.ok_or_else(|| reader.missing_child("DV_GENERAL_TIME_SPECIFICATION", "value"))?,
@@ -10137,7 +10137,7 @@ let _nesting = openehr_base::nesting::enter().map_err(crate::xml::runtime::XmlEr
 let mut __value = None;
 while let Some(__c) = reader.child("DV_PERIODIC_TIME_SPECIFICATION")? { match &*__c.name {
 "value" => { reader.refuse_repeat(__value.is_some(), "DV_PERIODIC_TIME_SPECIFICATION")?; __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }
-_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "DV_PERIODIC_TIME_SPECIFICATION".to_owned(), child: __c.name.clone() }),
+_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "DV_PERIODIC_TIME_SPECIFICATION".to_owned(), child: __c.name.clone().into_owned() }),
 } }
 Ok(openehr_rm::v1_1::data_types::time_specification::dv_periodic_time_specification::DvPeriodicTimeSpecification {
 value: __value.ok_or_else(|| reader.missing_child("DV_PERIODIC_TIME_SPECIFICATION", "value"))?,
@@ -17729,7 +17729,7 @@ impl crate::xml::runtime::FromXml for openehr_rm::v1_1::support::terminology::op
 fn from_xml(reader: &mut crate::xml::runtime::XmlReader, start: &crate::xml::runtime::StartTag) -> Result<Self, crate::xml::runtime::XmlError> {
 let _nesting = openehr_base::nesting::enter().map_err(crate::xml::runtime::XmlError::too_deep)?;
 while let Some(__c) = reader.child("OPENEHR_CODE_SET_IDENTIFIERS")? { match &*__c.name {
-_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "OPENEHR_CODE_SET_IDENTIFIERS".to_owned(), child: __c.name.clone() }),
+_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "OPENEHR_CODE_SET_IDENTIFIERS".to_owned(), child: __c.name.clone().into_owned() }),
 } }
 Ok(openehr_rm::v1_1::support::terminology::openehr_code_set_identifiers::OpenehrCodeSetIdentifiersData {
 })
@@ -17909,7 +17909,7 @@ impl crate::xml::runtime::FromXml for openehr_rm::v1_1::support::terminology::op
 fn from_xml(reader: &mut crate::xml::runtime::XmlReader, start: &crate::xml::runtime::StartTag) -> Result<Self, crate::xml::runtime::XmlError> {
 let _nesting = openehr_base::nesting::enter().map_err(crate::xml::runtime::XmlError::too_deep)?;
 while let Some(__c) = reader.child("OPENEHR_TERMINOLOGY_GROUP_IDENTIFIERS")? { match &*__c.name {
-_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "OPENEHR_TERMINOLOGY_GROUP_IDENTIFIERS".to_owned(), child: __c.name.clone() }),
+_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "OPENEHR_TERMINOLOGY_GROUP_IDENTIFIERS".to_owned(), child: __c.name.clone().into_owned() }),
 } }
 Ok(openehr_rm::v1_1::support::terminology::openehr_terminology_group_identifiers::OpenehrTerminologyGroupIdentifiersData {
 })
@@ -22437,7 +22437,7 @@ while let Some(__c) = reader.child("X_VERSIONED_COMPOSITION")? { match &*__c.nam
 "extract_version_count" => { reader.refuse_repeat(__extract_version_count.is_some(), "X_VERSIONED_COMPOSITION")?; __extract_version_count = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }
 "revision_history" => { reader.refuse_repeat(__revision_history.is_some(), "X_VERSIONED_COMPOSITION")?; __revision_history = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }
 "versions" => { __versions.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }
-_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "X_VERSIONED_COMPOSITION".to_owned(), child: __c.name.clone() }),
+_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "X_VERSIONED_COMPOSITION".to_owned(), child: __c.name.clone().into_owned() }),
 } }
 Ok(openehr_rm::v1_1::ehr_extract::openehr_extract::x_versioned_composition::XVersionedComposition {
 uid: __uid.ok_or_else(|| reader.missing_child("X_VERSIONED_COMPOSITION", "uid"))?,
@@ -26548,7 +26548,7 @@ let _nesting = openehr_base::nesting::enter().map_err(crate::xml::runtime::XmlEr
 let mut __value = None;
 while let Some(__c) = reader.child("DV_GENERAL_TIME_SPECIFICATION")? { match &*__c.name {
 "value" => { reader.refuse_repeat(__value.is_some(), "DV_GENERAL_TIME_SPECIFICATION")?; __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }
-_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "DV_GENERAL_TIME_SPECIFICATION".to_owned(), child: __c.name.clone() }),
+_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "DV_GENERAL_TIME_SPECIFICATION".to_owned(), child: __c.name.clone().into_owned() }),
 } }
 Ok(openehr_rm::v1_2::data_types::time_specification::dv_general_time_specification::DvGeneralTimeSpecification {
 value: __value.ok_or_else(|| reader.missing_child("DV_GENERAL_TIME_SPECIFICATION", "value"))?,
@@ -27294,7 +27294,7 @@ let _nesting = openehr_base::nesting::enter().map_err(crate::xml::runtime::XmlEr
 let mut __value = None;
 while let Some(__c) = reader.child("DV_PERIODIC_TIME_SPECIFICATION")? { match &*__c.name {
 "value" => { reader.refuse_repeat(__value.is_some(), "DV_PERIODIC_TIME_SPECIFICATION")?; __value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }
-_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "DV_PERIODIC_TIME_SPECIFICATION".to_owned(), child: __c.name.clone() }),
+_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "DV_PERIODIC_TIME_SPECIFICATION".to_owned(), child: __c.name.clone().into_owned() }),
 } }
 Ok(openehr_rm::v1_2::data_types::time_specification::dv_periodic_time_specification::DvPeriodicTimeSpecification {
 value: __value.ok_or_else(|| reader.missing_child("DV_PERIODIC_TIME_SPECIFICATION", "value"))?,
@@ -34865,7 +34865,7 @@ impl crate::xml::runtime::FromXml for openehr_rm::v1_2::support::terminology::op
 fn from_xml(reader: &mut crate::xml::runtime::XmlReader, start: &crate::xml::runtime::StartTag) -> Result<Self, crate::xml::runtime::XmlError> {
 let _nesting = openehr_base::nesting::enter().map_err(crate::xml::runtime::XmlError::too_deep)?;
 while let Some(__c) = reader.child("OPENEHR_CODE_SET_IDENTIFIERS")? { match &*__c.name {
-_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "OPENEHR_CODE_SET_IDENTIFIERS".to_owned(), child: __c.name.clone() }),
+_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "OPENEHR_CODE_SET_IDENTIFIERS".to_owned(), child: __c.name.clone().into_owned() }),
 } }
 Ok(openehr_rm::v1_2::support::terminology::openehr_code_set_identifiers::OpenehrCodeSetIdentifiersData {
 })
@@ -35045,7 +35045,7 @@ impl crate::xml::runtime::FromXml for openehr_rm::v1_2::support::terminology::op
 fn from_xml(reader: &mut crate::xml::runtime::XmlReader, start: &crate::xml::runtime::StartTag) -> Result<Self, crate::xml::runtime::XmlError> {
 let _nesting = openehr_base::nesting::enter().map_err(crate::xml::runtime::XmlError::too_deep)?;
 while let Some(__c) = reader.child("OPENEHR_TERMINOLOGY_GROUP_IDENTIFIERS")? { match &*__c.name {
-_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "OPENEHR_TERMINOLOGY_GROUP_IDENTIFIERS".to_owned(), child: __c.name.clone() }),
+_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "OPENEHR_TERMINOLOGY_GROUP_IDENTIFIERS".to_owned(), child: __c.name.clone().into_owned() }),
 } }
 Ok(openehr_rm::v1_2::support::terminology::openehr_terminology_group_identifiers::OpenehrTerminologyGroupIdentifiersData {
 })
@@ -39012,7 +39012,7 @@ while let Some(__c) = reader.child("X_VERSIONED_COMPOSITION")? { match &*__c.nam
 "extract_version_count" => { reader.refuse_repeat(__extract_version_count.is_some(), "X_VERSIONED_COMPOSITION")?; __extract_version_count = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }
 "revision_history" => { reader.refuse_repeat(__revision_history.is_some(), "X_VERSIONED_COMPOSITION")?; __revision_history = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }
 "versions" => { __versions.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?); }
-_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "X_VERSIONED_COMPOSITION".to_owned(), child: __c.name.clone() }),
+_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild { owner: "X_VERSIONED_COMPOSITION".to_owned(), child: __c.name.clone().into_owned() }),
 } }
 Ok(openehr_rm::v1_2::ehr_extract::openehr_extract::x_versioned_composition::XVersionedComposition {
 uid: __uid.ok_or_else(|| reader.missing_child("X_VERSIONED_COMPOSITION", "uid"))?,
