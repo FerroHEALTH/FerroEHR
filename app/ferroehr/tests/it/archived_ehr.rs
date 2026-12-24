@@ -135,7 +135,7 @@ async fn a_loaded_ehr_keeps_the_mark_of_the_one_exported() {
 
 /// Runs the statement by which the migration that adds the mark fills it.
 async fn backfill(pool: &PgPool) {
-    let migration = include_str!("../../migrations/clinical/0020_ehr_archived_at.sql");
+    let migration = include_str!("../../migrations/clinical/0021_ehr_archived_at.sql");
     let (_, fill) = migration
         .split_once("UPDATE ehr e")
         .expect("the migration fills the mark");

@@ -1191,12 +1191,12 @@ probes_hospital() {
   hospital_self_registered
   hospital_ehr_launch
   hospital_viewer_records
-  hospital_viewer_archived
   hospital_viewer_values
   hospital_viewer_entries
   hospital_viewer_times
   hospital_viewer_extensions
   hospital_viewer_terminology
+  hospital_viewer_archived
   hospital_log
   hospital_pixm
 
