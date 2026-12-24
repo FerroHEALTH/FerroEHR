@@ -39,7 +39,7 @@ impl Cdr {
         &self,
         credential: &Credential,
     ) -> Result<Option<PartyIdentifiedData>, CdrError> {
-        let request = Request::new(Method::GET, "/access/caller");
+        let request = Request::new(Method::GET, String::from("/access/caller"));
         let answer = self
             .answer(&self.extensions, request, credential, StatusCode::OK)
             .await?;

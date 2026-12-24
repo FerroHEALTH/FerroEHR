@@ -291,6 +291,7 @@ pub async fn restore(
 }
 
 /// How a version of the directory is committed.
+#[derive(Clone, Copy)]
 struct Commit<'a> {
     /// The code of the lifecycle state chosen, `None` for the one it has.
     chosen: Option<&'a str>,
