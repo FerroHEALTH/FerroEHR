@@ -679,9 +679,10 @@ impl ToXml for XmlAny {
 
 // ── deserialization (FromXml) ─────────────────────────────────────────────────
 
-/// A start tag (element name + attributes), borrowed from the document so it can
-/// cross recursive `from_xml` calls with no copy; a part the document writes
-/// with a reference in it is held as what it stands for.
+/// A start tag, its element name and attributes borrowed from the document.
+///
+/// It crosses recursive `from_xml` calls with no copy. A part the document
+/// writes with a reference in it is held as what it stands for.
 #[derive(Debug, Clone)]
 pub struct StartTag<'a> {
     /// The element name exactly as it appeared, prefix included.

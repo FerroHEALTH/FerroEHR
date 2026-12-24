@@ -70,6 +70,9 @@ mod sealed {
     impl Sealed for &super::Tree<'_> {}
 }
 
+/// A property of a [`Tree`]'s object.
+type Entry<'a> = (Cow<'a, str>, Tree<'a>);
+
 /// A property of a parsed object, its key borrowed.
 type Property<'a> = (Cow<'a, str>, &'a Value);
 
@@ -160,10 +163,8 @@ impl<'a> Tree<'a> {
 }
 
 impl<'a> Doc<'a> for &'a Tree<'a> {
-    type Entries = std::iter::Map<
-        std::slice::Iter<'a, (Cow<'a, str>, Tree<'a>)>,
-        fn(&'a (Cow<'a, str>, Tree<'a>)) -> (Cow<'a, str>, Self),
-    >;
+    type Entries =
+        std::iter::Map<std::slice::Iter<'a, Entry<'a>>, fn(&'a Entry<'a>) -> (Cow<'a, str>, Self)>;
     type Items = std::slice::Iter<'a, Tree<'a>>;
 
     fn present(self) -> bool {
@@ -177,7 +178,7 @@ impl<'a> Doc<'a> for &'a Tree<'a> {
     }
 
     fn entries(self) -> Result<Option<Self::Entries>, FlatError> {
-        let borrowed: fn(&'a (Cow<'a, str>, Tree<'a>)) -> (Cow<'a, str>, Self) =
+        let borrowed: fn(&'a Entry<'a>) -> (Cow<'a, str>, Self) =
             |(key, value)| (Cow::Borrowed(key.as_ref()), value);
         Ok(match self {
             Tree::Object(entries) => Some(entries.iter().map(borrowed)),
@@ -282,7 +283,7 @@ impl<'de> serde::de::Visitor<'de> for TreeSeed<'_> {
 
 /// `entries` as a [`Map`] built from them holds them: a repeated key keeps its
 /// first place and its last value, in the [`Map`]'s key order.
-fn as_a_map<'a>(mut entries: Vec<(Cow<'a, str>, Tree<'a>)>) -> Vec<(Cow<'a, str>, Tree<'a>)> {
+fn as_a_map(mut entries: Vec<Entry<'_>>) -> Vec<Entry<'_>> {
     if !map_sorts() {
         let map: indexmap::IndexMap<_, _> = entries.into_iter().collect();
         return map.into_iter().collect();

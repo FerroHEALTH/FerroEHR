@@ -34,13 +34,13 @@ impl<'a> XmlReader<'a> {
         offset: usize,
     ) -> Result<StartTag<'a>, XmlError> {
         let qualified = e.name().as_ref().len();
-        let (mut start, foreign) = match self.in_document(offset.saturating_add(1), e) {
-            Some(written) => start_tag(written, qualified)?,
-            None => {
+        let (mut start, foreign) =
+            if let Some(written) = self.in_document(offset.saturating_add(1), e) {
+                start_tag(written, qualified)?
+            } else {
                 let (start, foreign) = start_tag(e, qualified)?;
                 (start.into_owned(), foreign)
-            }
-        };
+            };
         if foreign {
             self.name_schema_instance(&mut start);
         }
