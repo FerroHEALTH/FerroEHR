@@ -395,7 +395,7 @@ fn coded_value_explicit_local_rejects_foreign_terminology() {
 }
 
 /// A coded value `code` of `terminology`.
-fn coded_as(terminology: &str, code: &str) -> serde_json::Value {
+fn coded_as(terminology: &str, code: &str) -> Value {
     json!({
         "_type": "DV_CODED_TEXT", "value": "x",
         "defining_code": {"_type": "CODE_PHRASE",
