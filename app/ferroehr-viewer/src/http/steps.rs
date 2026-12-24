@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The answer that shows the browser the CDR's work as it runs: one JSON
-//! object a line, each a step the page draws in place (`resources/js/lib/steps.ts`
-//! reads them). No specification governs the form: our own design.
+//! The answer that shows the browser the CDR's work as it runs.
+//!
+//! It is one JSON object a line, each a step the page draws in place
+//! (`resources/js/lib/steps.ts` reads them). No specification governs the form:
+//! our own design.
 
 use futures::StreamExt as _;
 use laravel::http::Streamed;
