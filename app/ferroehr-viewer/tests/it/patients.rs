@@ -187,6 +187,7 @@ async fn the_filters_travel_in_the_body_to_the_cdr() {
         .and(body_partial_json(Kept {
             needs_attention: true,
             compositions_over: 100,
+            not_archived: true,
             limit: 25,
         }))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
@@ -204,6 +205,7 @@ async fn the_filters_travel_in_the_body_to_the_cdr() {
             attention: true,
             recent: true,
             large: true,
+            unarchived: true,
         })
         .cookie(SESSION_COOKIE, &session)
         .await;
@@ -211,6 +213,7 @@ async fn the_filters_travel_in_the_body_to_the_cdr() {
     page.assert_inertia()
         .equals("patients.narrowing.attention", true)
         .equals("patients.narrowing.recent", true)
+        .equals("patients.narrowing.unarchived", true)
         .equals("patients.listing.state", "read");
     let received = viewer.cdr.received_requests().await.unwrap_or_default();
     let sent: Since = received
@@ -226,11 +229,16 @@ async fn the_filters_travel_in_the_body_to_the_cdr() {
 
 /// The filters a search posts.
 #[derive(serde::Serialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a filter of the page, on or off"
+)]
 struct Filtered<'a> {
     q: &'a str,
     attention: bool,
     recent: bool,
     large: bool,
+    unarchived: bool,
 }
 
 /// The members of the CDR's body a filtered page holds beside the instant.
@@ -238,6 +246,7 @@ struct Filtered<'a> {
 struct Kept {
     needs_attention: bool,
     compositions_over: u64,
+    not_archived: bool,
     limit: u16,
 }
 

@@ -22,6 +22,10 @@ pub const PAGE_SIZES: [u16; 3] = [25, 50, 100];
 /// One EHR of the page, as the page draws it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a state of its own the list draws, in any combination"
+)]
 pub struct Row {
     /// The EHR id.
     pub ehr_id: Uuid,
@@ -43,6 +47,10 @@ pub struct Row {
     pub queryable: bool,
     /// The current `EHR_STATUS.is_modifiable`.
     pub modifiable: bool,
+    /// Whether the EHR is archived, whole or in part.
+    pub archived: bool,
+    /// Whether the subject's `PERSON` is archived.
+    pub person_archived: bool,
 }
 
 impl fmt::Debug for Row {
@@ -68,6 +76,8 @@ impl From<Patient> for Row {
             last_committed: patient.last_committed,
             queryable: patient.is_queryable,
             modifiable: patient.is_modifiable,
+            archived: patient.archived_at.is_some(),
+            person_archived: patient.person_archived_at.is_some(),
         }
     }
 }
@@ -116,9 +126,14 @@ pub struct Patients {
 
 /// The filters of the list the canvas draws (`EHR-FindPatient`): a status that
 /// needs attention, a commit in the last two days and more than 100
-/// compositions. No specification governs them: our own design.
+/// compositions; and one that leaves archived records out. No specification
+/// governs them: our own design.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a filter of its own, on or off in any combination"
+)]
 pub struct Narrowing {
     /// Only EHRs whose status is not queryable or not modifiable.
     pub attention: bool,
@@ -126,6 +141,8 @@ pub struct Narrowing {
     pub recent: bool,
     /// Only EHRs holding more than 100 compositions.
     pub large: bool,
+    /// Only EHRs, and in a search only patients, that are not archived.
+    pub unarchived: bool,
 }
 
 impl Narrowing {
@@ -137,6 +154,7 @@ impl Narrowing {
             .recent
             .then(|| (now - jiff::SignedDuration::from_hours(48)).to_string());
         query.compositions_over = self.large.then_some(100);
+        query.not_archived = self.unarchived;
         query
     }
 }
@@ -269,9 +287,11 @@ mod tests {
             attention: true,
             recent: true,
             large: true,
+            unarchived: true,
         }
         .apply(PatientQuery::default(), now);
         assert!(query.needs_attention);
+        assert!(query.not_archived);
         assert_eq!(
             query.committed_since.as_deref(),
             Some("2026-12-16T10:00:00Z")

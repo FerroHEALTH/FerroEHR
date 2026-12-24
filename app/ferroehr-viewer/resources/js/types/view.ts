@@ -29,6 +29,10 @@ export type PatientRow = {
     lastCommitted: string | null;
     queryable: boolean;
     modifiable: boolean;
+    /** Whether the EHR is archived, whole or in part. */
+    archived: boolean;
+    /** Whether the subject's person is archived. */
+    personArchived: boolean;
 };
 
 /** What every page of a record leads with (`views::record::Header`). */

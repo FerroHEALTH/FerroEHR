@@ -408,11 +408,13 @@ Every member of the body is optional: a part of the name in any case, the
 date of birth as `YYYY-MM-DD`, a whole `subject_id`, an `ehr_id`, the EHRs of
 the list before the page as `offset`, 0 when absent, and `limit`, 1 to 100
 EHRs, 25 when absent. With none of the first four the page lists every EHR that is
-not restricted. Three more members narrow the list:
+not restricted. Four more members narrow the list:
 `needs_attention: true` keeps the EHRs whose current `EHR_STATUS` is not
 queryable or not modifiable, `committed_since`, an RFC 3339 instant, keeps
 the EHRs with a composition committed at or after it, and
-`compositions_over` keeps the EHRs holding more compositions than it says. The search values travel in the body, so they never appear in
+`compositions_over` keeps the EHRs holding more compositions than it says.
+`not_archived: true` leaves out the archived EHRs, and in a search by name or
+date of birth the patients whose `PERSON` is archived as well. The search values travel in the body, so they never appear in
 a URL, a proxy log or a browser history.
 
 ```json
@@ -442,7 +444,8 @@ An archived EHR carries `archived_at`, the instant it was archived. A query
 over that EHR leaves its archived content out, so an empty answer does not mean
 an empty record. The member stays when a later write brings one object back, and
 goes when the EHR is restored. It does not say how much is archived. The search
-finds a patient whose `PERSON` is archived like any other.
+finds a patient whose `PERSON` is archived like any other, and the row then
+carries `person_archived_at`.
 
 Each EHR on the page is a member of the call's access record, and each
 `PERSON` shown has an access record of its own, so the access log says whose

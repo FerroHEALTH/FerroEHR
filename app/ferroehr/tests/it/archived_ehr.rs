@@ -185,6 +185,17 @@ async fn a_search_finds_a_patient_whose_person_is_archived() {
         let found = page(&svc, search).await;
         let ehrs: Vec<EhrId> = found.entries.iter().map(|entry| entry.ehr.id).collect();
         assert_eq!(ehrs, vec![ehr], "{search:?}");
+        assert!(
+            found
+                .entries
+                .iter()
+                .all(|entry| entry.person_archived_at.is_some()),
+            "the row says that the person is archived: {search:?}"
+        );
+        let mut without = search.clone();
+        without.filter.not_archived = true;
+        let left = page(&svc, &without).await;
+        assert!(left.entries.is_empty() && left.total == 0, "{without:?}");
     }
 
     sqlx::query("UPDATE party.vo_head SET restricted_at = now() WHERE vo_id = $1")
@@ -199,4 +210,20 @@ async fn a_search_finds_a_patient_whose_person_is_archived() {
             "a restricted person is not found, archived or not: {search:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_list_without_the_archived_ehrs_counts_the_others_alone() {
+    let (_db, _pool, svc) = repository().await;
+    let archived = seed_full_ehr(&svc).await;
+    let kept = seed_full_ehr(&svc).await;
+    svc.archive_ehrs(&[archived]).await.expect("archive");
+
+    let all = page(&svc, &request(None, None, 25)).await;
+    assert_eq!(all.total, 2);
+    let mut without = request(None, None, 25);
+    without.filter.not_archived = true;
+    let listed = page(&svc, &without).await;
+    let ehrs: Vec<EhrId> = listed.entries.iter().map(|entry| entry.ehr.id).collect();
+    assert_eq!((ehrs, listed.total), (vec![kept], 1));
 }

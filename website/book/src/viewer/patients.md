@@ -18,7 +18,8 @@ Each row shows:
 - **Compositions and Last commit:** the compositions the EHR holds and when
   one was last committed.
 - **Status:** *Queryable*, or *Not queryable* or *Not modifiable* as the
-  current `EHR_STATUS` says.
+  current `EHR_STATUS` says. *Archived* stands beside it for an archived EHR,
+  and *Person archived* for a patient whose person is archived.
 
 The search box takes a part of a name, a date of birth (`1980-01-31` or
 `31-01-1980`), a whole subject id or an EHR id, alone or together. The
@@ -27,10 +28,11 @@ in an address, a browser history or a proxy log. A search that matches more
 than 1,000 patients asks for more of the name or the date of birth.
 
 Three filters above the list narrow it: **Status** to *Needs attention*
-(an EHR that is not queryable or not modifiable), **Last commit** to the
+(an EHR that is not queryable or not modifiable) or *Not archived*, **Last commit** to the
 *Last 2 days* and **Compositions** to *Over 100*. They travel in the same
 `POST` body as a search and combine with it. **View** hides or shows the
-columns past the name, all shown at first.
+columns past the name, all shown at first. *Not archived* leaves out the
+archived EHRs, and in a search the patients whose person is archived as well.
 
 The list is the CDR's `POST {extensions}/admin/patient-list`, read with your
 own credential, so it needs the CDR's admin API (`api.admin`) and, with

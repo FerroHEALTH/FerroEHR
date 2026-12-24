@@ -3398,7 +3398,7 @@
         "description": "**Our own extension — no ITS-REST operation governs this** (module docs).",
         "operationId": "admin_patient_list",
         "requestBody": {
-          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \"compositions_over\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, an EHR id, `true` for only the EHRs whose `EHR_STATUS` is not queryable or not modifiable, an RFC 3339 instant for only the EHRs with a composition committed since, a count for only the EHRs holding more compositions, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first four the page lists every EHR that is not restricted.",
+          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \"compositions_over\": …, \"not_archived\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, an EHR id, `true` for only the EHRs whose `EHR_STATUS` is not queryable or not modifiable, an RFC 3339 instant for only the EHRs with a composition committed since, a count for only the EHRs holding more compositions, `true` to leave out archived EHRs and, in a search, patients whose `PERSON` is archived, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first four the page lists every EHR that is not restricted.",
           "content": {
             "application/json": {
               "schema": {},
@@ -3413,7 +3413,7 @@
         },
         "responses": {
           "200": {
-            "description": "`{ \"patients\": [...], \"total\": … }`: the EHRs newest first, each with its `ehr_id`, `time_created`, `is_queryable` and `is_modifiable`, the subject id masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, and the count of its `compositions` with the `last_committed` instant. An archived EHR carries `archived_at`, and keeps it when a write brought part of it back: AQL answers none of what is archived. An EHR whose subject has no such `PERSON` carries none of the three. `total` counts the EHRs of the whole list.",
+            "description": "`{ \"patients\": [...], \"total\": … }`: the EHRs newest first, each with its `ehr_id`, `time_created`, `is_queryable` and `is_modifiable`, the subject id masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, and the count of its `compositions` with the `last_committed` instant. An archived EHR carries `archived_at`, and keeps it when a write brought part of it back: AQL answers none of what is archived. `person_archived_at` says the same of the subject's `PERSON`. An EHR whose subject has no such `PERSON` carries none of the three. `total` counts the EHRs of the whole list.",
             "content": {
               "application/json": {
                 "schema": {},

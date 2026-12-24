@@ -36,6 +36,24 @@ test('the patient list narrowed to the records that need attention', async ({ pa
     await capture(page, 'patients-attention');
 });
 
+test('an archived patient is marked in the list, and can be left out', async ({ page }) => {
+    await page.goto('/patients');
+    await page.getByRole('searchbox', { name: 'Name, birth date, subject id or EHR id' }).fill('quinn');
+    await page
+        .getByRole('search', { name: 'Name, birth date, subject id or EHR id' })
+        .getByRole('button', { name: 'Search', exact: true })
+        .click();
+    await expect(page.getByText('Quinn Archive')).toBeVisible();
+    await expect(page.getByText('Archived', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Person archived').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'patients-archived');
+    await page.getByRole('button', { name: 'Status' }).click();
+    await page.getByRole('option', { name: 'Not archived' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('No patient matches this search.')).toBeVisible();
+    await expect(page.getByText('Quinn Archive')).toHaveCount(0);
+});
+
 test('a revealed subject id', async ({ page }) => {
     await page.goto('/patients');
     await page

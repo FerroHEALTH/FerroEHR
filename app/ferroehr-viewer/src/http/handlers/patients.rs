@@ -53,6 +53,8 @@ pub struct SearchInput {
     recent: Option<bool>,
     /// Only EHRs holding more than 100 compositions.
     large: Option<bool>,
+    /// Only EHRs, and in a search only patients, that are not archived.
+    unarchived: Option<bool>,
 }
 
 impl std::fmt::Debug for SearchInput {
@@ -64,6 +66,7 @@ impl std::fmt::Debug for SearchInput {
             .field("attention", &self.attention)
             .field("recent", &self.recent)
             .field("large", &self.large)
+            .field("unarchived", &self.unarchived)
             .finish()
     }
 }
@@ -101,6 +104,7 @@ pub async fn search(
         attention: input.attention.unwrap_or(false),
         recent: input.recent.unwrap_or(false),
         large: input.large.unwrap_or(false),
+        unarchived: input.unarchived.unwrap_or(false),
     };
     let query = narrowing.apply(window.query(&term), jiff::Timestamp::now());
     let read = cdr.patients(&credential, &query).await;
