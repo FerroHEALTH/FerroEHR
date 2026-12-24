@@ -36,6 +36,25 @@ describe('chartOf', () => {
         expect(chart?.bounded).toBe(1);
     });
 
+    it('leaves out a mean and a value that is absent, and keeps the readings of the column', () => {
+        const chart = chartOf(
+            ran(
+                ['time', 'pulse', 'pulse_unit', 'pulse_function'],
+                [
+                    ['2026-12-16T19:40:00Z', 71, '/min', null],
+                    ['2026-12-17T19:40:00Z', null, null, null],
+                    ['2026-12-18T10:42:00Z', 90, '/min', 'mean'],
+                ],
+            ),
+        );
+        expect(chart?.points).toEqual([
+            { time: '2026-12-16T19:40:00Z', pulse: 71 },
+            { time: '2026-12-17T19:40:00Z' },
+            { time: '2026-12-18T10:42:00Z' },
+        ]);
+        expect(chart?.bounded).toBe(1);
+    });
+
     it('draws no chart without a column of instants', () => {
         expect(chartOf(ran(['n'], [[1], [2]]))).toBeNull();
     });

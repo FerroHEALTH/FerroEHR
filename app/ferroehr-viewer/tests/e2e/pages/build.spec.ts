@@ -15,13 +15,20 @@ test('a query is built from a template and runs', async ({ page }) => {
     await page.getByRole('button', { name: 'Add a condition' }).click();
     await page.getByRole('combobox', { name: 'Data point' }).nth(1).click();
     await page.getByRole('option', { name: /^Systolic/ }).click();
+    // A condition without a value holds the run back and says so.
+    await expect(page.getByText('Fill in a value, or remove the condition.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
     await page.getByRole('textbox', { name: 'Value', exact: true }).fill('120');
     await expect(
         page.getByText('AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $v1'),
     ).toBeVisible();
     await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
     await page.getByRole('button', { name: 'Run', exact: true }).click();
-    await expect(page.getByRole('cell', { name: '131' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '131 mm[Hg]', exact: true })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '> 300 mm[Hg]', exact: true })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '126 mm[Hg] (mean)', exact: true })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'systolic_unit' })).toHaveCount(0);
+    await expect(page.getByText('the query carries its own LIMIT')).toBeVisible();
     await capture(page, 'query-build');
     await page.getByRole('radio', { name: 'Chart', exact: true }).click();
     await expect(page.getByText(/^6 rows over time/)).toBeVisible();
@@ -55,4 +62,23 @@ test('a group of conditions is written in brackets, and the query opens in AQL a
     await back.click();
     await expect(page.getByRole('heading', { level: 1, name: 'Build' })).toBeVisible();
     await expect(values.nth(2)).toHaveValue('100');
+});
+
+test('a query about everyone says whose an entry is, and a point of several units asks for one', async ({ page }) => {
+    await page.goto('/queries/build?template=Example+vital+signs.v1');
+    const written = page.getByRole('region', { name: 'AQL', exact: true });
+    await expect(written).toContainText('o/subject_is_self = true');
+    await expect(page.getByText(/is not offered: DV_PROPORTION\./)).toBeVisible();
+    await page.getByRole('radio', { name: 'Everyone' }).click();
+    await expect(written).toContainText('o/subject_is_self AS about_patient');
+    await page.getByRole('button', { name: 'Add a condition' }).click();
+    await page.getByRole('combobox', { name: 'Data point' }).nth(1).click();
+    await page.getByRole('option', { name: /^Weight/ }).click();
+    await page.getByRole('textbox', { name: 'Value', exact: true }).fill('70');
+    await expect(page.getByText('Give the unit.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
+    await capture(page, 'query-build-unfinished');
+    await page.getByRole('combobox', { name: 'Unit' }).click();
+    await page.getByRole('option', { name: 'kg', exact: true }).click();
+    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
 });

@@ -1,40 +1,65 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vite-plus/test';
 
-import type { Built } from '@/types/view';
+import type { BuildPoint, BuildRoot, Built } from '@/types/view';
 
-import { compose, handedOver, handOver, taken, type Spec } from './build';
+import { compose, handedOver, handOver, lacks, taken, unfinished, type Condition, type Spec } from './build';
 
-const bp = { rmType: 'OBSERVATION', archetypeId: 'openEHR-EHR-OBSERVATION.blood_pressure.v2', label: 'Blood pressure' };
-const bw = { rmType: 'OBSERVATION', archetypeId: 'openEHR-EHR-OBSERVATION.body_weight.v2', label: 'Body weight' };
+/** The AQL of each case by its name; `tests/it/build.rs` holds every one against the CDR's own parser. */
+const written = JSON.parse(readFileSync('tests/fixtures/built-queries.json', 'utf8')) as Record<string, string>;
 
+const entry = (predicate: string, within: string[] = []): BuildRoot => ({
+    key: `/${within.join('/')}/${predicate}`,
+    rmType: 'OBSERVATION',
+    predicate,
+    within,
+    path: [...within, `OBSERVATION[${predicate}]`]
+        .map((step, index) => step.replace(/^[A-Z]+/, index === 0 ? 'content' : 'items'))
+        .join('/'),
+});
+const EVENT = 'data[at0001]/events[at0006]';
+
+const point = (id: string, root: BuildRoot, more: Partial<BuildPoint> = {}): BuildPoint => ({
+    key: id,
+    id,
+    label: id,
+    place: '',
+    rmType: 'DV_QUANTITY',
+    root,
+    path: `${EVENT}/data[at0003]/items[at0004]/value`,
+    event: EVENT,
+    compared: 'magnitude',
+    units: ['mm[Hg]'],
+    ...more,
+});
+
+const pulse = 'openEHR-EHR-OBSERVATION.pulse.v2';
 const built: Built = {
     id: 'Example vital signs.v1',
     composition: 'openEHR-EHR-COMPOSITION.encounter.v1',
     points: [
-        {
-            key: 'systolic',
-            id: 'systolic',
-            label: 'Systolic',
-            rmType: 'DV_QUANTITY',
-            root: bp,
-            path: 'data[at0001]/events[at0006]/data[at0003]/items[at0004]/value',
-            compared: 'magnitude',
-            units: ['mm[Hg]'],
-        },
-        {
-            key: 'weight',
-            id: 'weight',
-            label: 'Weight',
-            rmType: 'DV_QUANTITY',
-            root: bw,
-            path: 'data[at0002]/events[at0003]/data[at0001]/items[at0004]/value',
-            compared: 'magnitude',
-            units: ['kg', '[lb_av]'],
-        },
+        point('systolic', entry('openEHR-EHR-OBSERVATION.blood_pressure.v2')),
+        point('weight', entry('openEHR-EHR-OBSERVATION.body_weight.v2'), { units: ['kg', '[lb_av]'] }),
+        { ...point('rest', entry(`${pulse}, 'Pulse at rest'`), { units: ['/min'] }), id: 'rate' },
+        { ...point('exercise', entry(`${pulse}, 'Pulse after exercise'`), { units: ['/min'] }), id: 'rate' },
+        point('admission', entry(pulse, ["SECTION[openEHR-EHR-SECTION.adhoc.v1, 'Admission']"]), { units: [] }),
+        point(
+            'status',
+            { key: '', rmType: '', predicate: '', within: [], path: '' },
+            {
+                rmType: 'DV_TEXT',
+                path: 'context/other_context[at0001]/items[at0005]/value',
+                event: null,
+                compared: 'value',
+                units: [],
+            },
+        ),
     ],
+    leftOut: {},
 };
 
 const spec: Spec = {
@@ -43,122 +68,139 @@ const spec: Spec = {
     conditions: [],
     all: true,
     groups: [],
+    everyone: false,
     order: 'newest',
     limit: '100',
 };
 
+const above = (key: string, value: string, unit = ''): Condition => ({ key, op: '>', value, unit });
+const systolic: Condition = { key: 'systolic', op: '>=', value: '140', unit: '' };
+
+/** The data points `views::build` reads from the test template `two-observations.opt`. */
+const twice = JSON.parse(readFileSync('tests/fixtures/two-observations.json', 'utf8')) as Built;
+const [rest = '', exercise = ''] = twice.points.map(({ key }) => key);
+const low: Condition = { key: rest, op: '=', value: 'low', unit: '' };
+const high: Condition = { key: exercise, op: '=', value: 'high', unit: '' };
+
+/** Each query the deployment probe runs on a real CDR, over that template. */
+const probed: Record<string, Spec> = {
+    'probe: one of two entries': { ...spec, points: [rest] },
+    'probe: both entries': { ...spec, points: [rest, exercise] },
+    'probe: either entry counted': { ...spec, shape: 'count', all: false, conditions: [low, high] },
+    'probe: one entry counted': { ...spec, shape: 'count', conditions: [low] },
+    'probe: everyone counted': { ...spec, shape: 'count', conditions: [low], everyone: true },
+};
+
+/** Each case of a query: the form that writes it. */
+const cases: Record<string, Spec> = {
+    'a value with its meaning, newest first': { ...spec, conditions: [systolic] },
+    'a count that needs both entries': {
+        ...spec,
+        shape: 'count',
+        conditions: [above('systolic', '140'), above('weight', '90', 'kg')],
+    },
+    'a count that needs one of two entries': {
+        ...spec,
+        shape: 'count',
+        all: false,
+        conditions: [above('systolic', '140'), above('weight', '90', 'kg')],
+    },
+    'the EHRs of a template': { ...spec, shape: 'ehrs', limit: '' },
+    'two entries of one archetype': { ...spec, points: ['rest', 'exercise'] },
+    'one entry of two': { ...spec, points: ['rest'] },
+    'an entry in its section': { ...spec, points: ['admission'], conditions: [above('admission', '100', '/min')] },
+    'a group beside a condition': {
+        ...spec,
+        shape: 'count',
+        conditions: [systolic],
+        groups: [{ all: false, conditions: [{ ...systolic, op: '<', value: '90' }, above('weight', '120', 'kg')] }],
+    },
+    'an entry or the document itself': {
+        ...spec,
+        shape: 'compositions',
+        all: false,
+        conditions: [above('systolic', '140'), { key: 'status', op: '=', value: 'final', unit: '' }],
+    },
+    'entries about everyone': { ...spec, everyone: true },
+    'one entry the match needs and one it does not': {
+        ...spec,
+        points: ['systolic', 'weight'],
+        conditions: [systolic],
+    },
+};
+
 describe('compose', () => {
-    it('writes the data points with their time and composition, newest first', () => {
-        const composed = compose(built, {
-            ...spec,
-            conditions: [{ key: 'systolic', op: '>=', value: '140', unit: '' }],
-        });
-        expect(composed.aql).toBe(
-            [
-                'SELECT',
-                '  c/context/start_time/value AS time,',
-                '  o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic,',
-                '  o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude_status AS systolic_bound,',
-                '  c/uid/value AS uid',
-                'FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]',
-                '  CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]',
-                'WHERE c/archetype_details/template_id/value = $template',
-                '  AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $v1',
-                'ORDER BY c/context/start_time/value DESC',
-                'LIMIT 100',
-            ].join('\n'),
-        );
-        expect(composed.parameters).toEqual({ template: 'Example vital signs.v1', v1: '140' });
+    it.each(Object.entries(cases))('%s', (name, asked) => {
+        expect(compose(built, asked).aql).toBe(written[name]);
     });
 
-    it('counts without an order or a limit, and contains two roots together', () => {
-        const composed = compose(built, {
-            ...spec,
-            shape: 'count',
-            all: false,
-            conditions: [
-                { key: 'systolic', op: '>', value: '140', unit: '' },
-                { key: 'weight', op: '>', value: '90', unit: 'kg' },
-            ],
-        });
-        expect(composed.aql).toBe(
-            [
-                'SELECT',
-                '  COUNT(c/uid/value) AS n',
-                'FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]',
-                '  CONTAINS (OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] AND OBSERVATION o2[openEHR-EHR-OBSERVATION.body_weight.v2])',
-                'WHERE c/archetype_details/template_id/value = $template',
-                '  AND (o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude > $v1 OR (o2/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude > $v2 AND o2/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/units = $v2_unit))',
-            ].join('\n'),
-        );
-        expect(composed.parameters).toEqual({ template: 'Example vital signs.v1', v1: '140', v2: '90', v2_unit: 'kg' });
+    it.each(Object.entries(probed))('%s', (name, asked) => {
+        expect(compose(twice, asked).aql).toBe(written[name]);
     });
 
-    it('returns the EHRs once each and leaves out a condition without a value', () => {
-        const composed = compose(built, {
-            ...spec,
-            shape: 'ehrs',
-            conditions: [{ key: 'systolic', op: '>=', value: ' ', unit: '' }],
-            limit: '',
-        });
-        expect(composed.aql).toBe(
-            [
-                'SELECT',
-                '  DISTINCT e/ehr_id/value AS ehr_id',
-                'FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]',
-                'WHERE c/archetype_details/template_id/value = $template',
-            ].join('\n'),
-        );
+    it('has a case for every query the parser is asked about', () => {
+        expect(Object.keys(written)).toEqual([...Object.keys(cases), ...Object.keys(probed)]);
     });
-});
 
-describe('a data point with several units', () => {
-    it('selects the unit beside the magnitude and its bound', () => {
-        const { aql } = compose(built, { ...spec, points: ['weight'] });
-        const value = 'o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value';
-        expect(aql).toContain(
-            `  ${value}/magnitude AS weight,\n  ${value}/magnitude_status AS weight_bound,\n  ${value}/units AS weight_unit,`,
-        );
-    });
-});
-
-describe('a group of conditions', () => {
-    const systolic = { key: 'systolic', op: '>=' as const, value: '140', unit: '' };
-
-    it('is one condition beside the others, its values numbered on', () => {
-        const composed = compose(built, {
-            ...spec,
-            shape: 'count',
-            conditions: [systolic],
-            groups: [
-                {
-                    all: false,
-                    conditions: [
-                        { ...systolic, op: '<', value: '90' },
-                        { key: 'weight', op: '>', value: '120', unit: '' },
-                    ],
-                },
-            ],
-        });
-        const magnitude = 'o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude';
-        expect(composed.aql).toContain(
-            `  AND (${magnitude} >= $v1 AND (${magnitude} < $v2 OR ` +
-                'o2/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude > $v3))',
-        );
+    it('sends every compared value and unit as a parameter, numbered on through a group', () => {
+        const composed = compose(built, cases['a group beside a condition'] ?? spec);
         expect(composed.parameters).toEqual({
             template: 'Example vital signs.v1',
             v1: '140',
             v2: '90',
             v3: '120',
+            v3_unit: 'kg',
         });
     });
 
-    it('leaves out a group without a value, and brackets none of one condition', () => {
-        const group = (value: string) => ({ all: false, conditions: [{ ...systolic, value }] });
-        expect(compose(built, { ...spec, groups: [group('')] }).aql).toBe(compose(built, spec).aql);
-        expect(compose(built, { ...spec, groups: [group('90')] }).aql).toBe(
+    it('asks for one of two entries of an archetype by its name, and gives each a column of its own', () => {
+        const one = compose(built, { ...spec, points: ['rest'] }).aql;
+        expect(one).toContain(`OBSERVATION o[${pulse}, 'Pulse at rest']`);
+        expect(one).not.toContain('Pulse after exercise');
+        const both = compose(built, { ...spec, points: ['rest', 'exercise'] }).aql;
+        expect(both).toMatch(/'Pulse at rest' and .*\/magnitude AS rate,/);
+        expect(both).toMatch(/'Pulse after exercise' and .*\/magnitude AS rate_2,/);
+    });
+
+    it('requires no entry that a match can do without', () => {
+        const any = compose(built, cases['a count that needs one of two entries'] ?? spec).aql;
+        expect(any).not.toContain('CONTAINS OBSERVATION');
+        expect(any).toContain(' OR ');
+    });
+
+    it('counts a document once', () => {
+        expect(compose(built, { ...spec, shape: 'count' }).aql).toContain('COUNT(DISTINCT c/uid/value)');
+    });
+
+    it('brackets no group of one condition', () => {
+        const group = { all: false, conditions: [{ ...systolic, value: '90' }] };
+        expect(compose(built, { ...spec, groups: [group] }).aql).toBe(
             compose(built, { ...spec, conditions: [{ ...systolic, value: '90' }] }).aql,
         );
+    });
+});
+
+describe('a condition that is not complete', () => {
+    const at = (key: string) => built.points.find((candidate) => candidate.key === key);
+
+    it('holds the query back until it has a value, a number and a unit', () => {
+        expect(lacks({ ...systolic, value: ' ' }, at('systolic'))).toBe('value');
+        expect(lacks({ ...systolic, value: '7,5' }, at('systolic'))).toBe('number');
+        expect(lacks(systolic, at('systolic'))).toBeNull();
+        expect(lacks(above('weight', '90'), at('weight'))).toBe('unit');
+        expect(lacks(above('admission', '90'), at('admission'))).toBe('unit');
+        expect(lacks(above('weight', '90', 'kg'), at('weight'))).toBeNull();
+        const open = { ...systolic, value: '' };
+        expect(unfinished(built, { ...spec, conditions: [open] })).toBe(true);
+        expect(unfinished(built, { ...spec, groups: [{ all: true, conditions: [open] }] })).toBe(true);
+        expect(unfinished(built, { ...spec, conditions: [systolic] })).toBe(false);
+    });
+
+    it('writes nothing of it', () => {
+        const open = { ...spec, conditions: [{ ...systolic, value: ' ' }] };
+        expect(compose(built, open).aql).toBe(compose(built, spec).aql);
+        const group = { all: false, conditions: [{ ...systolic, value: '' }] };
+        expect(compose(built, { ...spec, groups: [group] }).aql).toBe(compose(built, spec).aql);
     });
 });
 

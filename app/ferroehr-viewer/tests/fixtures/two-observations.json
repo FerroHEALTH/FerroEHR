@@ -1,0 +1,43 @@
+{
+  "id": "ferroehr_two_observations.v1",
+  "composition": "openEHR-EHR-COMPOSITION.minimal.v1",
+  "points": [
+    {
+      "key": "/content[openEHR-EHR-OBSERVATION.minimal.v1,'Synthetic at rest']/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value",
+      "id": "text",
+      "label": "text",
+      "place": "Synthetic at rest",
+      "rmType": "DV_TEXT",
+      "root": {
+        "key": "/content[openEHR-EHR-OBSERVATION.minimal.v1,'Synthetic at rest']",
+        "rmType": "OBSERVATION",
+        "predicate": "openEHR-EHR-OBSERVATION.minimal.v1, 'Synthetic at rest'",
+        "within": [],
+        "path": "content[openEHR-EHR-OBSERVATION.minimal.v1, 'Synthetic at rest']"
+      },
+      "path": "data[at0001]/events[at0002]/data[at0003]/items[at0004]/value",
+      "event": "data[at0001]/events[at0002]",
+      "compared": "value",
+      "units": []
+    },
+    {
+      "key": "/content[openEHR-EHR-OBSERVATION.minimal.v1,'Synthetic after exercise']/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value",
+      "id": "text",
+      "label": "text",
+      "place": "Synthetic after exercise",
+      "rmType": "DV_TEXT",
+      "root": {
+        "key": "/content[openEHR-EHR-OBSERVATION.minimal.v1,'Synthetic after exercise']",
+        "rmType": "OBSERVATION",
+        "predicate": "openEHR-EHR-OBSERVATION.minimal.v1, 'Synthetic after exercise'",
+        "within": [],
+        "path": "content[openEHR-EHR-OBSERVATION.minimal.v1, 'Synthetic after exercise']"
+      },
+      "path": "data[at0001]/events[at0002]/data[at0003]/items[at0004]/value",
+      "event": "data[at0001]/events[at0002]",
+      "compared": "value",
+      "units": []
+    }
+  ],
+  "leftOut": {}
+}

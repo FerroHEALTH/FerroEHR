@@ -21,8 +21,11 @@ export type Group = { all: boolean; conditions: Condition[] };
 /** What a magnitude's column name takes for the column of its bound (`DV_QUANTIFIED.magnitude_status`). */
 export const BOUND = '_bound';
 
-/** What it takes for the column of its unit, where the template allows several. */
+/** What a quantity's column name takes for the column of its unit. */
 export const UNIT = '_unit';
+
+/** What a point's column name takes for what an interval's value is, such as a mean (`INTERVAL_EVENT.math_function`). */
+export const FUNCTION = '_function';
 
 /** The order of the rows by the composition's start time. */
 export type Order = 'newest' | 'oldest' | 'none';
@@ -35,6 +38,8 @@ export type Spec = {
     all: boolean;
     /** Groups beside the conditions, matched as one condition each. */
     groups: Group[];
+    /** Whether an entry about someone else counts too, such as a foetus or a donor (`ENTRY.subject`). */
+    everyone: boolean;
     order: Order;
     limit: string;
 };
@@ -49,9 +54,6 @@ const LETTERS: Record<string, string> = {
     INSTRUCTION: 'i',
     ACTION: 'a',
     ADMIN_ENTRY: 'd',
-    SECTION: 's',
-    CLUSTER: 'k',
-    ELEMENT: 'l',
 };
 
 /** An AQL identifier from `text`: letters, digits and underscores, starting with a letter. */
@@ -60,82 +62,176 @@ function identifier(text: string): string {
     return word === '' ? 'value' : word;
 }
 
-/** The path a point is selected and compared by, from its root's alias. */
-function compared(point: BuildPoint, alias: string): string {
-    return `${alias}/${point.path}/${point.compared}`;
+/** Whether a value of `point` says nothing without its unit: a quantity the template gives no one unit. */
+export function needsUnit(point: BuildPoint): boolean {
+    return point.rmType === 'DV_QUANTITY' && point.units.length !== 1;
+}
+
+/** What a condition on `point` still lacks before it can be asked, or null. */
+export function lacks(condition: Condition, point: BuildPoint | undefined): 'value' | 'number' | 'unit' | null {
+    if (!point || condition.value.trim() === '') return 'value';
+    const numeric = point.compared === 'magnitude' || point.rmType === 'DV_ORDINAL';
+    if (numeric && !/^-?\d+(\.\d+)?$/.test(condition.value.trim())) return 'number';
+    return needsUnit(point) && condition.unit.trim() === '' ? 'unit' : null;
+}
+
+/** Whether a condition of `spec` lacks something, so that its query would ask for more than the form says. */
+export function unfinished(built: Built, spec: Spec): boolean {
+    return [...spec.conditions, ...spec.groups.flatMap((group) => group.conditions)].some(
+        (condition) =>
+            lacks(
+                condition,
+                built.points.find((point) => point.key === condition.key),
+            ) !== null,
+    );
+}
+
+/**
+ * The entry at `at` is about the patient: its subject is a `PARTY_SELF` (RM 1.2.0
+ * `ENTRY.subject_is_self`), or its relationship is openEHR's own code 0, "self".
+ */
+function ofThePatient(at: string): string {
+    const relationship = `${at}/subject/relationship/defining_code`;
+    return (
+        `(${at}/subject_is_self = true OR (${relationship}/terminology_id/value = 'openehr'` +
+        ` AND ${relationship}/code_string = '0'))`
+    );
+}
+
+/** A condition with its data point. */
+type Asked = { condition: Condition; point: BuildPoint };
+
+/** The entries every document that matches `parts` holds: with `all` those of any part, else those of each. */
+function required(parts: Set<string>[], all: boolean): Set<string> {
+    const [first, ...rest] = parts;
+    if (!first) return new Set();
+    if (all) return new Set(parts.flatMap((part) => [...part]));
+    return new Set([...first].filter((key) => rest.every((part) => part.has(key))));
 }
 
 /**
  * The AQL the form `spec` writes over the template `built`, every value it compares a parameter:
  * `$template` holds the template id and `$v1`, `$v2` and on the condition values, in their order.
+ *
+ * An entry every match holds is a variable of the `FROM` clause. One a match can do without is read
+ * by its path from the composition, since `CONTAINS` would leave out each document without it.
  */
 export function compose(built: Built, spec: Spec): Composed {
     const byKey = new Map(built.points.map((point) => [point.key, point]));
     const selected = spec.shape === 'points' ? spec.points.flatMap((key) => byKey.get(key) ?? []) : [];
-    const filled = (conditions: Condition[]) =>
+    const filled = (conditions: Condition[]): Asked[] =>
         conditions.flatMap((condition) => {
             const point = byKey.get(condition.key);
-            return point && condition.value.trim() !== '' ? [{ condition, point }] : [];
+            return point && lacks(condition, point) === null ? [{ condition, point }] : [];
         });
-    const aliases = new Map<string, string>();
-    const roots: { alias: string; rmType: string; archetypeId: string }[] = [];
-    const aliasOf = (point: BuildPoint): string => {
-        if (point.root.archetypeId === built.composition) return 'c';
-        const known = aliases.get(point.root.archetypeId);
-        if (known) return known;
-        const letter = LETTERS[point.root.rmType] ?? 'x';
-        const taken = roots.filter((root) => root.alias.startsWith(letter)).length;
-        const alias = taken === 0 ? letter : `${letter}${String(taken + 1)}`;
-        aliases.set(point.root.archetypeId, alias);
-        roots.push({ alias, rmType: point.root.rmType, archetypeId: point.root.archetypeId });
-        return alias;
-    };
-    const names = new Set(['time', 'uid']);
-    const columns = selected.flatMap((point) => {
-        let name = identifier(point.id);
-        for (let index = 2; names.has(name); index++) name = `${identifier(point.id)}_${String(index)}`;
-        for (const used of [name, name + BOUND, name + UNIT]) names.add(used);
-        const alias = aliasOf(point);
-        const columns = [`${compared(point, alias)} AS ${name}`];
-        // NOTE: RM 1.2.0 DV_QUANTIFIED.magnitude_status: "< 5" is no 5, so the bound and, where the
-        // template allows several, the unit stand beside the magnitude.
-        if (point.compared === 'magnitude') {
-            columns.push(`${alias}/${point.path}/magnitude_status AS ${name}${BOUND}`);
-            if (point.units.length > 1) columns.push(`${alias}/${point.path}/units AS ${name}${UNIT}`);
+    const direct = filled(spec.conditions);
+    const groups = spec.groups
+        .map((group) => ({ all: group.all, asked: filled(group.conditions) }))
+        .filter(({ asked }) => asked.length > 0);
+    const asked = [...direct, ...groups.flatMap((group) => group.asked)];
+    const roots = new Map(
+        [...selected, ...asked.map(({ point }) => point)]
+            .filter((point) => point.root.key !== '')
+            .map((point) => [point.root.key, point.root]),
+    );
+    const rootOf = ({ point }: Asked) => new Set([point.root.key]);
+    const inEvery = required(
+        [...direct.map(rootOf), ...groups.map((group) => required(group.asked.map(rootOf), group.all))],
+        spec.all,
+    );
+    const only = roots.size === 1 && asked.every(({ point }) => !roots.has(point.root.key));
+
+    const aliases = new Map<string, string>([['', 'c']]);
+    const contained: string[] = [];
+    const letters = new Map<string, number>();
+    for (const [key, root] of roots) {
+        if (!only && !inEvery.has(key)) {
+            // NOTE: RM 1.2.0 ENTRY.subject_is_self in the step's own predicate: an entry about someone else
+            // then empties its cells, where a test in WHERE would take the whole row away.
+            const own = spec.shape === 'points' && !spec.everyone;
+            aliases.set(key, `c/${own ? `${root.path.slice(0, -1)} and subject_is_self = true]` : root.path}`);
+            continue;
         }
-        return columns;
+        const letter = LETTERS[root.rmType] ?? 'x';
+        const taken = (letters.get(letter) ?? 0) + 1;
+        letters.set(letter, taken);
+        const alias = taken === 1 ? letter : `${letter}${String(taken)}`;
+        aliases.set(key, alias);
+        contained.push([...root.within, `${root.rmType} ${alias}[${root.predicate}]`].join(' CONTAINS '));
+    }
+    const at = (key: string) => aliases.get(key) ?? 'c';
+    const from = (point: BuildPoint) => at(point.root.key);
+    const isContained = (key: string) => !at(key).startsWith('c');
+
+    const names = new Set(['time', 'uid']);
+    const named = (id: string, ...more: string[]) => {
+        let name = identifier(id);
+        for (let index = 2; names.has(name); index++) name = `${identifier(id)}_${String(index)}`;
+        for (const used of ['', ...more]) names.add(name + used);
+        return name;
+    };
+    const columns = selected.flatMap((point) => {
+        const name = named(point.id, BOUND, UNIT, FUNCTION);
+        const value = `${from(point)}/${point.path}`;
+        const written = [`${value}/${point.compared} AS ${name}`];
+        // NOTE: RM 1.2.0 DV_QUANTIFIED.magnitude_status, DV_QUANTITY.units and INTERVAL_EVENT.math_function:
+        // "< 5" is no 5, a magnitude is one of its unit, and a mean over a day is no reading.
+        if (point.compared === 'magnitude') written.push(`${value}/magnitude_status AS ${name}${BOUND}`);
+        if (point.rmType === 'DV_QUANTITY') written.push(`${value}/units AS ${name}${UNIT}`);
+        if (point.event) written.push(`${from(point)}/${point.event}/math_function/value AS ${name}${FUNCTION}`);
+        return written;
     });
+    const read = new Set(selected.map((point) => point.root.key).filter((key) => key !== ''));
+    if (spec.everyone) {
+        for (const key of read) {
+            columns.push(`${at(key)}/subject_is_self AS ${named('about_patient')}`);
+            columns.push(`${at(key)}/subject/relationship/value AS ${named('relationship')}`);
+        }
+    }
+
     const parameters: Record<string, string> = { template: built.id };
-    let written = 0;
-    const clause = ({ condition, point }: { condition: Condition; point: BuildPoint }) => {
-        written += 1;
-        const name = `v${String(written)}`;
+    let count = 0;
+    const clause = ({ condition, point }: Asked) => {
+        count += 1;
+        const name = `v${String(count)}`;
         parameters[name] = condition.value.trim();
-        const alias = aliasOf(point);
-        const compare = `${compared(point, alias)} ${condition.op} $${name}`;
-        if (point.rmType !== 'DV_QUANTITY' || point.units.length < 2 || condition.unit === '') return compare;
-        parameters[`${name}_unit`] = condition.unit;
-        return `(${compare} AND ${alias}/${point.path}/units = $${name}_unit)`;
+        const value = `${from(point)}/${point.path}`;
+        const tests = [`${value}/${point.compared} ${condition.op} $${name}`];
+        if (needsUnit(point)) {
+            parameters[`${name}_unit`] = condition.unit.trim();
+            tests.push(`${value}/units = $${name}_unit`);
+        }
+        const elsewhere = point.root.key !== '' && !isContained(point.root.key);
+        if (elsewhere && spec.shape !== 'points' && !spec.everyone) tests.push(ofThePatient(from(point)));
+        return tests.length > 1 ? `(${tests.join(' AND ')})` : (tests[0] ?? '');
     };
     const joined = (parts: string[], all: boolean) =>
         parts.length > 1 ? `(${parts.join(all ? ' AND ' : ' OR ')})` : (parts[0] ?? '');
-    const clauses = [
-        ...filled(spec.conditions).map(clause),
-        ...spec.groups.map((group) => joined(filled(group.conditions).map(clause), group.all)),
-    ].filter((part) => part !== '');
+    const clauses = [...direct.map(clause), ...groups.map((group) => joined(group.asked.map(clause), group.all))];
+
     let select: string;
-    if (spec.shape === 'count') select = 'COUNT(c/uid/value) AS n';
+    if (spec.shape === 'count') select = 'COUNT(DISTINCT c/uid/value) AS n';
     else if (spec.shape === 'ehrs') select = 'DISTINCT e/ehr_id/value AS ehr_id';
     else if (spec.shape === 'compositions')
         select = 'c/context/start_time/value AS time, c/name/value AS name, c/uid/value AS uid';
     else select = ['c/context/start_time/value AS time', ...columns, 'c/uid/value AS uid'].join(',\n  ');
-    let from = `FROM EHR e CONTAINS COMPOSITION c[${built.composition}]`;
-    const contained = roots.map((root) => `${root.rmType} ${root.alias}[${root.archetypeId}]`);
-    if (contained.length === 1) from += `\n  CONTAINS ${contained[0] ?? ''}`;
-    else if (contained.length > 1) from += `\n  CONTAINS (${contained.join(' AND ')})`;
+    let source = `FROM EHR e CONTAINS COMPOSITION c[${built.composition}]`;
+    if (contained.length === 1) source += `\n  CONTAINS ${contained[0] ?? ''}`;
+    else if (contained.length > 1)
+        source += `\n  CONTAINS (${contained.map((one) => (one.includes(' CONTAINS ') ? `(${one})` : one)).join(' AND ')})`;
     const where = ['c/archetype_details/template_id/value = $template'];
+    if (!spec.everyone) where.push(...[...roots.keys()].filter(isContained).map((key) => ofThePatient(at(key))));
     if (clauses.length > 0) where.push(joined(clauses, spec.all));
-    const lines = [`SELECT\n  ${select}`, from, `WHERE ${where.join('\n  AND ')}`];
+    // A document with none of the chosen entries has no value to list.
+    const listed = selected.length > 0 && read.size > 0 && selected.every((point) => point.root.key !== '');
+    if (listed && ![...read].some(isContained))
+        where.push(
+            joined(
+                [...read].map((key) => `EXISTS ${at(key)}`),
+                false,
+            ),
+        );
+    const lines = [`SELECT\n  ${select}`, source, `WHERE ${where.join('\n  AND ')}`];
     const ordered = spec.shape === 'points' || spec.shape === 'compositions';
     if (ordered && spec.order !== 'none')
         lines.push(`ORDER BY c/context/start_time/value ${spec.order === 'newest' ? 'DESC' : 'ASC'}`);

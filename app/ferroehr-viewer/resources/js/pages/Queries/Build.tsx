@@ -27,6 +27,8 @@ import {
     SelectTrigger,
     SelectValue,
     SegmentedChoice,
+    useFormat,
+    useLocale,
 } from '@ferrohealth/ui';
 import { Head, router, useForm } from '@inertiajs/react';
 import { CodeIcon, PlayIcon, PlusIcon, SaveIcon, XIcon } from 'lucide-react';
@@ -44,7 +46,10 @@ import {
     compose,
     handedOver,
     handOver,
+    lacks,
+    needsUnit,
     taken,
+    unfinished,
     type Condition,
     type Group,
     type Operator,
@@ -52,7 +57,7 @@ import {
     type Shape,
     type Spec,
 } from '@/lib/build';
-import { fill } from '@/lib/format';
+import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 import type { AqlChecked, BuildPoint, Built, NamedPatient, Part, StoredRan } from '@/types/view';
 
@@ -83,9 +88,15 @@ function started(built: Built | null): Spec {
         conditions: [],
         all: true,
         groups: [],
+        everyone: false,
         order: 'newest',
         limit: '100',
     };
+}
+
+/** A data point as the form names it: its name and where it lies. */
+function named(point: BuildPoint): string {
+    return [point.label, point.place].filter(Boolean).join(' · ');
 }
 
 /** A data point by its key, offered from `points`. */
@@ -104,7 +115,7 @@ function PointSelect({
 }>) {
     return (
         <Select
-            items={points.map((point) => ({ value: point.key, label: `${point.label} · ${point.root.label}` }))}
+            items={points.map((point) => ({ value: point.key, label: named(point) }))}
             value={value}
             onValueChange={(picked) => onChange(String(picked))}
         >
@@ -114,7 +125,7 @@ function PointSelect({
             <SelectContent>
                 {points.map((point) => (
                     <SelectItem key={point.key} value={point.key}>
-                        {point.label} · {point.root.label}
+                        {named(point)}
                     </SelectItem>
                 ))}
             </SelectContent>
@@ -139,6 +150,7 @@ function ConditionRow({
     const t = useViewerMessages().build;
     const point = points.find((candidate) => candidate.key === condition.key);
     const units = point?.rmType === 'DV_QUANTITY' ? point.units : [];
+    const missing = lacks(condition, point);
     return (
         <div className="flex flex-wrap items-center gap-2">
             <div className="w-full min-w-0 sm:w-auto sm:flex-1">
@@ -187,6 +199,15 @@ function ConditionRow({
                     </SelectContent>
                 </Select>
             ) : null}
+            {point && needsUnit(point) && units.length === 0 ? (
+                <Input
+                    aria-label={t.unit}
+                    placeholder={t.unit}
+                    className="w-28 font-mono"
+                    value={condition.unit}
+                    onChange={(event) => onChange({ ...condition, unit: event.target.value })}
+                />
+            ) : null}
             <Button
                 type="button"
                 variant="ghost"
@@ -196,6 +217,7 @@ function ConditionRow({
             >
                 <XIcon aria-hidden="true" />
             </Button>
+            {missing ? <FieldDescription className="basis-full">{t.lacks[missing]}</FieldDescription> : null}
         </div>
     );
 }
@@ -296,12 +318,24 @@ function Conditions({
 /** The form over one template's data points: what the query returns, what it reads and compares, its order and limit. */
 function Form({ built, spec, onChange }: Readonly<{ built: Built; spec: Spec; onChange: (spec: Spec) => void }>) {
     const t = useViewerMessages().build;
+    const locale = useLocale();
+    const { number } = useFormat();
     const points = built.points;
     const unused = points.find((point) => !spec.points.includes(point.key));
     const first = points[0];
     const values = [...spec.conditions, ...spec.groups.flatMap((group) => group.conditions)];
+    const magnitudes = values.some(({ key }) => points.find((point) => point.key === key)?.compared === 'magnitude');
+    const leftOut = Object.entries(built.leftOut);
+    const left = leftOut.reduce((sum, [, count]) => sum + (count ?? 0), 0);
     return (
         <FieldGroup>
+            {left > 0 ? (
+                <FieldDescription>
+                    {fill(counted(locale, left, t.leftOut, number(left)), {
+                        types: leftOut.map(([type]) => type).join(', '),
+                    })}
+                </FieldDescription>
+            ) : null}
             <FieldSet>
                 <FieldLegend variant="label">{t.returns}</FieldLegend>
                 <RadioGroup
@@ -397,7 +431,11 @@ function Form({ built, spec, onChange }: Readonly<{ built: Built; spec: Spec; on
                         />
                     </div>
                 ))}
-                {values.length > 0 ? <FieldDescription>{t.valueHint}</FieldDescription> : null}
+                {values.length > 0 ? (
+                    <FieldDescription>
+                        {[t.valueHint, magnitudes ? t.boundHint : ''].filter(Boolean).join(' ')}
+                    </FieldDescription>
+                ) : null}
             </Conditions>
             <div>
                 <Button
@@ -420,6 +458,24 @@ function Form({ built, spec, onChange }: Readonly<{ built: Built; spec: Spec; on
                     {t.addGroup}
                 </Button>
             </div>
+            <FieldSet>
+                <div className="flex flex-wrap items-center gap-3">
+                    <FieldLegend variant="label" className="mb-0">
+                        {t.about}
+                    </FieldLegend>
+                    <SegmentedChoice
+                        label={t.about}
+                        name="about"
+                        choices={[
+                            { value: 'patient', label: t.aboutPatient },
+                            { value: 'everyone', label: t.aboutEveryone },
+                        ]}
+                        value={spec.everyone ? 'everyone' : 'patient'}
+                        onChange={(picked) => onChange({ ...spec, everyone: picked === 'everyone' })}
+                    />
+                </div>
+                <FieldDescription>{t.aboutLine}</FieldDescription>
+            </FieldSet>
             {spec.shape === 'count' ? null : (
                 <div className="grid gap-4 sm:grid-cols-2">
                     {spec.shape === 'ehrs' ? null : (
@@ -493,9 +549,10 @@ export default function Build({ templates, template, built, run, patients }: Rea
             controller.abort();
         };
     }, [aql]);
-    const valid = composed !== null && checked !== null && checked.diagnostics.length === 0;
+    const open = read !== null && unfinished(read, spec);
+    const valid = composed !== null && !open && checked !== null && checked.diagnostics.length === 0;
     const send = (page: number) => {
-        if (!composed || !template) return;
+        if (!composed || !template || open) return;
         form.transform(() => ({ template, aql: composed.aql, parameters: composed.parameters, page }));
         form.post('/queries/build', { preserveState: true, preserveScroll: true });
     };
@@ -516,7 +573,7 @@ export default function Build({ templates, template, built, run, patients }: Rea
                             <Button
                                 type="button"
                                 variant="outline"
-                                disabled={composed === null}
+                                disabled={composed === null || open}
                                 onClick={() => {
                                     if (!composed || !template) return;
                                     handOver('aql', { ...composed, template, spec });
@@ -586,7 +643,8 @@ export default function Build({ templates, template, built, run, patients }: Rea
                             {composed ? (
                                 <>
                                     <AqlText label={t.aql}>{composed.aql}</AqlText>
-                                    {checked ? <AqlStatus aql={composed.aql} checked={checked} /> : null}
+                                    {open ? <p className="text-muted-foreground text-sm">{t.unfinished}</p> : null}
+                                    {checked && !open ? <AqlStatus aql={composed.aql} checked={checked} /> : null}
                                 </>
                             ) : (
                                 <p className="text-muted-foreground text-sm">{t.pickTemplate}</p>
@@ -595,7 +653,15 @@ export default function Build({ templates, template, built, run, patients }: Rea
                     </Card>
                 </div>
                 <LoggedNote />
-                <QueryResult run={run} patients={patients} notRun={t.notRun} busy={form.processing} onPage={send} />
+                <QueryResult
+                    run={run}
+                    patients={patients}
+                    notRun={t.notRun}
+                    note={run?.state === 'read' && checked?.windowed ? q.ownWindow : undefined}
+                    built
+                    busy={form.processing}
+                    onPage={send}
+                />
             </form>
             {composed ? <SaveQueryDialog aql={composed.aql} open={saving} onOpenChange={setSaving} /> : null}
         </>

@@ -359,23 +359,31 @@ export type AqlDiagnostic = {
 /** The check of an AQL text with the CDR's own parser (`views::aql::Checked`). */
 export type AqlChecked = { diagnostics: AqlDiagnostic[]; parameters: string[]; windowed: boolean };
 
-/** The archetype root a data point lies under (`views::build::Root`). */
-export type BuildRoot = { rmType: string; archetypeId: string; label: string };
+/** The entry a data point is read from, or the composition by an empty key (`views::build::Root`). */
+export type BuildRoot = { key: string; rmType: string; predicate: string; within: string[]; path: string };
 
 /** A data point of a template (`views::build::Point`). */
 export type BuildPoint = {
     key: string;
     id: string;
     label: string;
+    place: string;
     rmType: string;
     root: BuildRoot;
     path: string;
+    event: string | null;
     compared: string;
     units: string[];
 };
 
 /** The template a query is built from (`views::build::Built`). */
-export type Built = { id: string; composition: string; points: BuildPoint[] };
+export type Built = {
+    id: string;
+    composition: string;
+    points: BuildPoint[];
+    /** How many data points of each type the builder does not offer. */
+    leftOut: Partial<Record<string, number>>;
+};
 
 /** A `DV_INTERVAL<DV_DATE>` by its bounds, either open (`cdr::grants::Validity`). */
 export type Validity = { lower: string | null; upper: string | null };

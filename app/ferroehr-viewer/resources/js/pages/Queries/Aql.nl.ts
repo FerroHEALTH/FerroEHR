@@ -45,8 +45,8 @@ export const query: typeof en.query = {
     chart: 'Grafiek',
     chartSummary: '{rows} rijen over {x}.',
     chartBounded: {
-        one: '{count} waarde met een grens zoals < 5 staat alleen in de tabel.',
-        other: '{count} waarden met een grens zoals < 5 staan alleen in de tabel.',
+        one: '{count} waarde met een grens zoals < 5, of van een interval zoals een gemiddelde, staat alleen in de tabel.',
+        other: '{count} waarden met een grens zoals < 5, of van een interval zoals een gemiddelde, staan alleen in de tabel.',
     },
     noCard: 'Geen demografie',
     saveTitle: 'Opslaan in het CDR als opgeslagen query',

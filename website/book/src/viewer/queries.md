@@ -7,21 +7,42 @@ stored queries.
 
 **Build**, at `/queries/build`, writes an AQL query from one operational
 template. Pick the template, then what the query returns: data points (one
-row per value), compositions, a count, or the EHRs that match. The data
+row per value), compositions, a count of documents, or the EHRs that match. The data
 points come from the Web Template the viewer builds from the operational
 template (`GET /definition/template/adl1.4/{template_id}` as
 `application/xml`, ITS-REST 1.1.0 Definition API), the one the composition
-form is built from, each under its archetype root. Add the data points to
+form is built from, each named with its entry. Two entries of one archetype,
+such as "Pulse at rest" and "Pulse after exercise", are read apart by their
+name (AQL 1.1, "Node predicate"), and one in two sections by its section. The
+page says which data types it does not offer, such as `DV_PROPORTION`; read
+those in AQL. Add the data points to
 read and the conditions on them, match all or any of the conditions, and
 set the order and the limit. **Add a group** adds conditions that count as
 one beside the others, each group matching all or any of its own, so you can
 ask for a systolic pressure of 140 or more and either of two other values.
 
-A quantity or a count comes with a second column, `systolic_bound` for
-`systolic`: the `magnitude_status` of a value stored as "< 5", empty for a
-measured value. Where the template allows several units, a third column holds
-the unit. The chart leaves out a value with a bound and says how many. A
-condition compares the magnitude alone.
+The query asks for what a value means beside the value, and the table writes
+them together, as "< 5 mg/L" or "72 /min (mean)". In the AQL these are columns
+of their own: `systolic_bound` for `systolic` (`magnitude_status`),
+`systolic_unit` (`units`) and `systolic_function`, what an interval's value is
+(`INTERVAL_EVENT.math_function`), empty for a reading at one moment. The chart
+leaves out a value with a bound or of an interval, and says how many.
+
+A condition needs its value before the query runs, and a unit where the
+template allows more than one. It compares the magnitude alone, so "< 5" is
+compared as 5.
+
+A record can hold an entry about a foetus, a donor or a relative
+(`ENTRY.subject`). **Entries about** keeps the query to the patient's own unless
+you choose **Everyone**; the rows then say in `about_patient` and
+`relationship` whose an entry is. With two entries listed side by side, an
+entry counts as the patient's when its subject is a `PARTY_SELF`; everywhere
+else one with the relationship `0`, "self", counts too.
+
+A document that lacks one of the entries still counts when the match does not
+need it: "match any", or a second data point to list. The AQL reads such an
+entry by its path from the composition, and names an entry every match needs
+in `CONTAINS`.
 
 The AQL beside the form is what **Run** sends with `POST /query/aql`. It
 keeps to the template with `$template`, and every value a condition compares

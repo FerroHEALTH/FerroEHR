@@ -26,6 +26,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import { chartOf } from '@/lib/result';
+import { around, valueColumns, type ValueColumn } from '@/lib/valued';
 import type { NamedPatient, Part, StoredRan } from '@/types/view';
 
 /** A cell of a result row: a patient by name, text as written, a number in the locale, else JSON. */
@@ -70,6 +71,7 @@ export function QueryResult({
     patients,
     notRun,
     note,
+    built = false,
     busy,
     onPage,
 }: Readonly<{
@@ -78,6 +80,8 @@ export function QueryResult({
     notRun: string;
     /** A line the heading adds, such as that the query carries its own window. */
     note?: string;
+    /** Whether the query builder wrote the query, whose columns say what a value means. */
+    built?: boolean;
     busy: boolean;
     onPage: (page: number) => void;
 }>) {
@@ -88,6 +92,8 @@ export function QueryResult({
     const ran = run?.state === 'read' ? run.value : null;
     const named = patients?.state === 'read' ? patients.value : [];
     const chart = ran ? chartOf(ran) : null;
+    const names = ran?.columns ?? [];
+    const columns: ValueColumn[] = built ? valueColumns(names) : names.map((name, at) => ({ name, at }));
     let body: ReactNode;
     if (run === null) body = <p className="text-muted-foreground text-sm">{notRun}</p>;
     else if (run.state === 'failed') body = <FailureNote failure={run.failure} />;
@@ -116,7 +122,7 @@ export function QueryResult({
                         <TableHeader>
                             <TableRow>
                                 <TableHead className="w-10">#</TableHead>
-                                {run.value.columns.map((column) => (
+                                {columns.map(({ name: column }) => (
                                     <TableHead key={column}>{column}</TableHead>
                                 ))}
                             </TableRow>
@@ -127,11 +133,22 @@ export function QueryResult({
                                     <TableCell oneLine className="text-muted-foreground tabular-nums">
                                         {number(run.value.page * run.value.size + index + 1)}
                                     </TableCell>
-                                    {row.map((value, column) => (
-                                        <TableCell key={run.value.columns[column] ?? String(column)}>
-                                            <Cell value={value} patients={named} />
-                                        </TableCell>
-                                    ))}
+                                    {columns.map((column) => {
+                                        const value = row[column.at];
+                                        const { before, after } = around(column, row);
+                                        const cell = <Cell value={value} patients={named} />;
+                                        return (
+                                            <TableCell key={column.name}>
+                                                {value === null || value === undefined || !(before || after) ? (
+                                                    cell
+                                                ) : (
+                                                    <>
+                                                        {before} {cell} {after}
+                                                    </>
+                                                )}
+                                            </TableCell>
+                                        );
+                                    })}
                                 </TableRow>
                             ))}
                         </TableBody>

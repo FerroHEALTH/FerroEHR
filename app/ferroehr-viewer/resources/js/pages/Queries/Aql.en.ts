@@ -42,8 +42,8 @@ export const query = {
     chart: 'Chart',
     chartSummary: '{rows} rows over {x}.',
     chartBounded: {
-        one: '{count} value with a bound such as < 5 is in the table only.',
-        other: '{count} values with a bound such as < 5 are in the table only.',
+        one: '{count} value with a bound such as < 5, or of an interval such as a mean, is in the table only.',
+        other: '{count} values with a bound such as < 5, or of an interval such as a mean, are in the table only.',
     },
     noCard: 'No demographics',
     saveTitle: 'Save to the CDR as a stored query',
