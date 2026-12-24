@@ -11,6 +11,9 @@ export const query: typeof en.query = {
     run: 'Uitvoeren',
     file: 'query.aql',
     editor: 'AQL',
+    openInBuild: 'Openen in Bouwen',
+    notBuilt: 'Bouwen opent alleen AQL die het zelf schreef.',
+    changedByHand: 'De AQL is aangepast, dus Bouwen heeft er geen formulier meer voor.',
     placeholder: 'SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c',
     valid: 'Geldige AQL 1.1.',
     empty: 'Schrijf een query om die te controleren.',
@@ -37,6 +40,10 @@ export const query: typeof en.query = {
     rows: { one: '{count} rij', other: '{count} rijen' },
     ownWindow: 'de query heeft een eigen LIMIT',
     noRows: 'De query gaf geen rijen.',
+    noValue: 'geen waarde',
+    changed:
+        'Deze rijen horen bij de query zoals u die het laatst uitvoerde. U hebt die daarna gewijzigd. Voer hem uit om de eigen rijen te zien.',
+    unordered: 'De query heeft geen ORDER BY, dus een pagina kan rijen van een andere pagina herhalen of rijen missen.',
     notRun: 'Voer de query uit om de rijen te zien.',
     previous: 'Vorige pagina',
     next: 'Volgende pagina',
@@ -44,6 +51,10 @@ export const query: typeof en.query = {
     table: 'Tabel',
     chart: 'Grafiek',
     chartSummary: '{rows} rijen over {x}.',
+    chartBounded: {
+        one: '{count} waarde met een grens zoals < 5, of van een interval zoals een gemiddelde, staat alleen in de tabel.',
+        other: '{count} waarden met een grens zoals < 5, of van een interval zoals een gemiddelde, staan alleen in de tabel.',
+    },
     chartUnplaced: {
         one: '{count} rij met alleen een datum of een uur staat alleen in de tabel.',
         other: '{count} rijen met alleen een datum of een uur staan alleen in de tabel.',
