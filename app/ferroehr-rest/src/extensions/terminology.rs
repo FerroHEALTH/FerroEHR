@@ -33,6 +33,7 @@ use utoipa_axum::routes;
 
 use openehr_its::rest::runtime::ApiError;
 
+use crate::api::definition::archetype::page;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
 
@@ -51,8 +52,12 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(terminology_ids))
         .routes(routes!(terminology_description))
         .routes(routes!(terminology_get_term))
+        .routes(routes!(terminology_concepts))
+        .routes(routes!(terminology_concept))
         .routes(routes!(terminology_subsumes))
+        .routes(routes!(terminology_value_sets))
         .routes(routes!(terminology_value_set))
+        .routes(routes!(terminology_value_set_count))
         .routes(routes!(terminology_value_set_validate))
 }
 
@@ -206,6 +211,116 @@ guarded_handler! {
     terminology_value_set_validate => value_set_validate
 }
 
+guarded_handler! {
+    /// The concepts of a terminology whose text matches
+    /// (`GET /terminology/{terminology_id}/concept`).
+    ///
+    /// The openEHR terminology matches a code as a whole and a text by any part
+    /// of it; every other one is searched by the terminology server
+    /// (`ValueSet/$expand` with `filter`), which decides what matches. An
+    /// unknown terminology maps to `404`.
+    ///
+    /// OUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST
+    /// contract defines a terminology API. The URL layout, the JSON envelopes, and
+    /// the existence-by-`404` convention are ours.
+    #[utoipa::path(
+        get, path = "/terminology/{terminology_id}/concept", tag = "terminology",
+        params(
+            ("terminology_id" = String, Path, description = "The terminology id."),
+            ("filter" = String, Query, description = "The text sought. Required."),
+            ("offset" = Option<u64>, Query, description = "How many matches to skip; `0` when absent."),
+            ("fetch" = Option<u64>, Query, description = "How many concepts the page holds, from `1` to `100`; `25` when absent.")
+        ),
+        responses(
+            (status = 200, description = "A page of the matching concepts: `terminology_id`, `total` when the server states it, `offset`, and `concepts`, each with its `code`, its `text` and whether it is `inactive`, the last two when the terminology says so.", body = serde_json::Value),
+            (status = 400, description = "`filter` is missing or blank, or `offset` or `fetch` is no number in its range.", body = serde_json::Value),
+            (status = 404, description = "Unknown terminology, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).", body = serde_json::Value)
+        )
+    )]
+    terminology_concepts => concepts
+}
+
+guarded_handler! {
+    /// One concept with its other names, its parents and its children
+    /// (`GET /terminology/{terminology_id}/concept/{code}`).
+    ///
+    /// The terminology server answers it (`CodeSystem/$lookup` with the
+    /// `designation`, `parent` and `child` properties). The openEHR terminology
+    /// is flat, so its concepts have neither parents nor children. An unknown
+    /// terminology or code maps to `404`.
+    ///
+    /// OUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST
+    /// contract defines a terminology API. The URL layout, the JSON envelopes, and
+    /// the existence-by-`404` convention are ours.
+    #[utoipa::path(
+        get, path = "/terminology/{terminology_id}/concept/{code}", tag = "terminology",
+        params(
+            ("terminology_id" = String, Path, description = "The terminology id."),
+            ("code" = String, Path, description = "The concept's code.")
+        ),
+        responses(
+            (status = 200, description = "The concept: `terminology_id`, `code`, `text`, `designations` (each a `text` with its `language` and `use` when stated), `parents` and `children` (each a `code` with its `text` when the server sends one).", body = serde_json::Value),
+            (status = 404, description = "Unknown terminology or code, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).", body = serde_json::Value)
+        )
+    )]
+    terminology_concept => concept
+}
+
+guarded_handler! {
+    /// The value sets, a page at a time
+    /// (`GET /terminology/{terminology_id}/value_set`).
+    ///
+    /// For the openEHR terminology these are its groups and code sets. For any
+    /// other terminology id they are all the value sets of the terminology
+    /// server, which keeps no list per code system (a `ValueSet` search by
+    /// `title`). The server pages its own list, so a page names the next one
+    /// with an opaque `cursor`.
+    ///
+    /// OUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST
+    /// contract defines a terminology API. The URL layout, the JSON envelopes, and
+    /// the existence-by-`404` convention are ours.
+    #[utoipa::path(
+        get, path = "/terminology/{terminology_id}/value_set", tag = "terminology",
+        params(
+            ("terminology_id" = String, Path, description = "The terminology id."),
+            ("title" = Option<String>, Query, description = "The text a title starts with, in any case; absent lists every value set."),
+            ("fetch" = Option<u64>, Query, description = "The most value sets a page holds, from `1` to `100`; `25` when absent."),
+            ("cursor" = Option<String>, Query, description = "The `cursor` of the page before; absent asks for the first page. It carries the `title` and the page size of that first page.")
+        ),
+        responses(
+            (status = 200, description = "A page of value sets: `total` when the server states it, `value_sets`, each with its `value_set_id` and, when it has them, its `title`, `version` and `status`, and the `cursor` of the next page, absent on the last.", body = serde_json::Value),
+            (status = 400, description = "`fetch` is no number in its range, or `cursor` is not one a page of this list gave, or no longer valid at the server.", body = serde_json::Value),
+            (status = 404, description = "Unknown terminology, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).", body = serde_json::Value)
+        )
+    )]
+    terminology_value_sets => value_sets
+}
+
+guarded_handler! {
+    /// How many codes a value set holds
+    /// (`GET /terminology/{terminology_id}/value_set/{value_set_id}/count`).
+    ///
+    /// Body: `{"count": n}`, or `{"count": null}` when the terminology server
+    /// does not state the size of the expansion (`ValueSet/$expand` with
+    /// `count=0`).
+    ///
+    /// OUR OWN EXTENSION — no openEHR spec governs this wire shape: no ITS-REST
+    /// contract defines a terminology API. The URL layout, the JSON envelopes, and
+    /// the existence-by-`404` convention are ours.
+    #[utoipa::path(
+        get, path = "/terminology/{terminology_id}/value_set/{value_set_id}/count", tag = "terminology",
+        params(
+            ("terminology_id" = String, Path, description = "The terminology id."),
+            ("value_set_id" = String, Path, description = "The value set id.")
+        ),
+        responses(
+            (status = 200, description = "The number of codes, `null` when unknown.", body = serde_json::Value),
+            (status = 404, description = "Unknown terminology or value set, or the terminology extension is disabled. With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).", body = serde_json::Value)
+        )
+    )]
+    terminology_value_set_count => value_set_count
+}
+
 /// The config gate: the terminology extension is opt-in, and while it is off
 /// every route answers `404` (as if unmounted) without consulting the backend.
 ///
@@ -311,6 +426,78 @@ pub(crate) async fn value_set_validate(
         .value_set_validate(&tid, &value_set_id, &candidate_code, at_date)
         .await?;
     Ok(negotiate::body::respond(h, ok, &json!({ "valid": valid })))
+}
+
+/// The `terminology_concepts` operation.
+pub(crate) async fn concepts(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
+    enabled(&state)?;
+    let q = parts.query.as_deref();
+    let tid = path_get(&parts, "terminology_id")?;
+    let filter = require_query(q, "filter")?;
+    let found = state
+        .backend()
+        .search_concepts(&tid, &filter, page(q)?)
+        .await?;
+    Ok(negotiate::body::respond(
+        &parts.headers,
+        StatusCode::OK,
+        &found,
+    ))
+}
+
+/// The `terminology_concept` operation.
+pub(crate) async fn concept(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
+    enabled(&state)?;
+    let tid = path_get(&parts, "terminology_id")?;
+    let code = path_get(&parts, "code")?;
+    let concept = state.backend().concept(&tid, &code).await?;
+    Ok(negotiate::body::respond(
+        &parts.headers,
+        StatusCode::OK,
+        &concept,
+    ))
+}
+
+/// The `terminology_value_sets` operation.
+pub(crate) async fn value_sets(
+    state: AppState,
+    parts: RequestParts,
+) -> Result<Response, RestError> {
+    enabled(&state)?;
+    let q = parts.query.as_deref();
+    let tid = path_get(&parts, "terminology_id")?;
+    let title = params::query_param(q, "title");
+    let cursor = params::query_param(q, "cursor");
+    let listed = state
+        .backend()
+        .value_sets(
+            &tid,
+            title.as_deref(),
+            page(q)?.items_to_fetch,
+            cursor.as_deref(),
+        )
+        .await?;
+    Ok(negotiate::body::respond(
+        &parts.headers,
+        StatusCode::OK,
+        &listed,
+    ))
+}
+
+/// The `terminology_value_set_count` operation.
+pub(crate) async fn value_set_count(
+    state: AppState,
+    parts: RequestParts,
+) -> Result<Response, RestError> {
+    enabled(&state)?;
+    let tid = path_get(&parts, "terminology_id")?;
+    let value_set_id = path_get(&parts, "value_set_id")?;
+    let count = state.backend().value_set_count(&tid, &value_set_id).await?;
+    Ok(negotiate::body::respond(
+        &parts.headers,
+        StatusCode::OK,
+        &json!({ "count": count }),
+    ))
 }
 
 /// Read a matched path parameter (guaranteed present by the route template; an

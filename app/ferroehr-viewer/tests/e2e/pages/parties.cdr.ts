@@ -11,6 +11,12 @@ type Party = {
     relationships?: { target: { id: { value: string } } }[];
 };
 
+/** The rows of `rows` the window of `aql` takes, as the CDR pages them. */
+function windowed<T>(aql: string, rows: T[]): T[] {
+    const [, limit, offset] = / LIMIT (\d+) OFFSET (\d+)$/.exec(aql) ?? [];
+    return limit === undefined ? rows : rows.slice(Number(offset), Number(offset) + Number(limit));
+}
+
 /** The invented parties a party query keeps: its root class, a name part and whether one has a relationship. */
 function partyPage(aql: string, parameters: Record<string, string>) {
     const set = read<{
@@ -30,6 +36,10 @@ function partyPage(aql: string, parameters: Record<string, string>) {
                 ? (party.relationships ?? []).some((relationship) => relationship.target.id.value === parameters.party)
                 : ids.some((id) => party.uid.value.startsWith(`${id}::`)),
         );
+        if (parameters.party) {
+            if (aql.startsWith('SELECT COUNT')) return { columns: [{ name: '#0' }], rows: [[named.length]] };
+            return { columns: set.columns, rows: windowed(aql, named) };
+        }
         // The access policy names its parties from their own fixture.
         const policy = read<Record<string, { rows: [Party][] }>>('named-parties.json');
         return { columns: set.columns, rows: [...named, ...ids.flatMap((id) => policy[id]?.rows ?? [])] };
@@ -48,6 +58,9 @@ function partyPage(aql: string, parameters: Record<string, string>) {
     }
     return { columns: set.columns, rows };
 }
+
+/** The ends of an invented relationship stored on its own. */
+type Apart = { source: { id: { value: string } }; target: { id: { value: string } } };
 
 /** The invented party `uid` of `kind`: a role, a party of the list or a carer, or none. */
 function demographicParty(kind: string, uid: string): unknown {
@@ -74,6 +87,22 @@ export const answers: Answer[] = [
         'of the parties',
         (q) => / (VERSION v CONTAINS|FROM) (PARTY|PERSON|ORGANISATION|GROUP|AGENT|ROLE) p/.test(q),
         (asked) => json(partyPage(asked.aql?.q ?? '', asked.aql?.parameters ?? {})),
+    ),
+    // A coded relationship is stored on its own, so no query rooted at PARTY answers it.
+    aql(
+        'of the relationships stored on their own of a party',
+        (q) => q.includes('FROM PARTY_RELATIONSHIP r') && q.includes('$party'),
+        (asked) => {
+            const party = asked.aql?.parameters.party;
+            const held = read<Apart[]>('relationships-apart.json');
+            return json({
+                columns: [{ name: '#0', path: 'r' }],
+                rows: windowed(
+                    asked.aql?.q ?? '',
+                    held.filter((one) => one.source.id.value === party || one.target.id.value === party),
+                ).map((one) => [one]),
+            });
+        },
     ),
     get(/openehr\/v1\/demographic\/(person|organisation|group|agent|role)\/(?!3c00cc00-)([0-9a-f-]+)/, ({ parts }) => {
         const party = demographicParty(parts[0] ?? '', parts[1] ?? '');

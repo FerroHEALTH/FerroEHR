@@ -46,6 +46,18 @@ pub(super) fn connect(cfg: &TerminologyServerConfig) -> Result<Client, ServiceEr
     })
 }
 
+/// The base URL of the server `cfg` names, without its userinfo: the client
+/// sends the credentials itself.
+pub(super) fn base(cfg: &TerminologyServerConfig) -> Result<url::Url, ServiceError> {
+    let refused = |source| ServiceError::fault_caused(ENDPOINT_REFUSED, source);
+    let mut base = url::Url::parse(cfg.endpoint.url.expose()).map_err(refused)?;
+    // NOTE: URL Standard §6.1: only a URL that cannot have credentials refuses to clear them.
+    if base.set_username("").is_err() || base.set_password(None).is_err() {
+        return Err(ServiceError::fault(ENDPOINT_REFUSED));
+    }
+    Ok(base)
+}
+
 /// Why a refusal says the asked-about thing is unknown, from the
 /// `tx-issue-type` coding of its `OperationOutcome` or a `404`/`410`.
 ///
@@ -67,7 +79,11 @@ fn absence(upstream: &UpstreamError) -> Option<Absence> {
 
 impl FhirTerminologyProvider {
     /// The classified absence a failed call states, or the fault it is.
-    fn absence_or_fault(&self, operation: &str, error: &Error) -> Result<Absence, ServiceError> {
+    pub(super) fn absence_or_fault(
+        &self,
+        operation: &str,
+        error: &Error,
+    ) -> Result<Absence, ServiceError> {
         match error {
             Error::Token { .. } | Error::Renewal { .. } => Err(self.token_failure(error)),
             Error::Refused { upstream, .. }

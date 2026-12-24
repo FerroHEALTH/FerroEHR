@@ -43,3 +43,21 @@ Bundle through unchanged, so the CDR's masking and access rules hold, and
 adds no patient name or birth date. The file is named by its days only,
 and the viewer sends it with `Cache-Control: no-store`, so no cache keeps it. The button shows when the CDR lets you
 read the trail.
+
+## One record
+
+The time of a record on the trail opens it at `/audit/{id}`, where `{id}` is
+the id the CDR gave the record. The viewer reads it as the FHIR R4 read of the
+record (`GET /ferroehr/rest/fhir/r4/AuditEvent/{id}`), with your credential,
+and the CDR logs that read too.
+
+- **Event** holds the type, action, time, source, outcome, operation and
+  request id the record gives.
+- **Participants** lists each agent with its role, its network address and
+  whether it asked for the access.
+- **Objects** lists the patient, by name, sex, date of birth and the last
+  characters of the subject id, and every other object the record names. The
+  patient links to the record, and a composition to its version.
+- **Stored document** is the `AuditEvent` as JSON, with a button that copies
+  it. The viewer masks the patient's identifier and the text of every query as
+  `****` before the document reaches your browser.
