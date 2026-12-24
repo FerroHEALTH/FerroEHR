@@ -748,6 +748,17 @@ precedence = "override"
 SPDX-FileCopyrightText = "Logius"
 SPDX-License-Identifier = "CC-BY-4.0 OR W3C-20150513"
 
+# HL7 Terminology, the resources the stacks' FerroTERM serves and the chart's
+# copy of them: CC0 1.0, as the package and each file state.
+[[annotations]]
+path = [
+  "docker/terminology/hl7/**",
+  "deploy/helm/ferroehr/files/terminology/*-v3-*.json",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "HL7 International"
+SPDX-License-Identifier = "CC0-1.0"
+
 # The provenance records of those trees, the cache-only records of the Mitz
 # document, DICOM PS3.15 and the Independent Submission RFCs, and the record
 # of the ISO standards, are first-party prose about the material. Placed LAST:
@@ -776,6 +787,7 @@ path = [
   "docs/specs/rfc-independent/PROVENANCE.md",
   "docs/specs/iso-health-informatics/PROVENANCE.md",
   "docs/specs/nen-7513-sources/PROVENANCE.md",
+  "docker/terminology/hl7/PROVENANCE.md",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "Cadasto B.V."

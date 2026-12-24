@@ -2,7 +2,7 @@
 
 Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.1.0 + AQL 1.1). A single static binary that runs as a non-root, read-only-rootfs workload and connects to an EXTERNAL PostgreSQL 18 or 19 as an unprivileged app role, with schema preparation on its own credential. The default NetworkPolicy narrows ingress to the serving ports but admits every source until networkPolicy.ingressFrom is set, and the default-deny egress policy is off (networkPolicy.egress.enabled). The chart refuses to render until config.deployment.profile names the posture: sandbox, which must not hold real patient data, or production (start from values-production.yaml).
 
-![Version: 45.0.0-rc15](https://img.shields.io/badge/Version-45.0.0--rc15-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc15](https://img.shields.io/badge/AppVersion-6.0.0--rc15-informational?style=flat-square&logo=helm)
+![Version: 45.0.0-rc16](https://img.shields.io/badge/Version-45.0.0--rc16-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc15](https://img.shields.io/badge/AppVersion-6.0.0--rc15-informational?style=flat-square&logo=helm)
 
 FerroEHR is a pure-Rust openEHR Clinical Data Repository: ITS-REST 1.1.0 at the
 API, AQL 1.1 as the query language, PostgreSQL 18 and 19 storage, shipped as a
@@ -44,7 +44,7 @@ to add; `helm repo add` does not apply to this chart:
 
 ```console
 helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc15 \
+  --version 45.0.0-rc16 \
   --namespace ferroehr --create-namespace \
   --set config.deployment.profile=sandbox \
   --set database.existingSecret=ferroehr-db \
@@ -62,7 +62,7 @@ They are independent SemVer lines and they move independently:
 
 | What | Set with | This release |
 |---|---|---|
-| the **chart** (templates, defaults, this document) | `--version` | `45.0.0-rc15` |
+| the **chart** (templates, defaults, this document) | `--version` | `45.0.0-rc16` |
 | the **server image** | `image.tag` | `6.0.0-rc15` |
 
 `appVersion` is the image the chart defaults to; pinning `image.tag` explicitly
@@ -74,7 +74,7 @@ The chart carries two keyless Sigstore artifacts, and they answer different
 questions. A **cosign signature:** who signed this:
 
 ```console
-cosign verify ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc15 \
+cosign verify ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc16 \
   --certificate-identity-regexp '^https://github\.com/FerroHEALTH/FerroEHR/\.github/workflows/publish-chart\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -82,7 +82,7 @@ cosign verify ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc15 \
 A **SLSA build provenance attestation:** what source it was built from, and how:
 
 ```console
-gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc15 \
+gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc16 \
   -R FerroHEALTH/FerroEHR
 gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc15 \
   -R FerroHEALTH/FerroEHR
@@ -505,7 +505,7 @@ each one holds.
 | strategy.type | string | `"RollingUpdate"` | Rollout strategy. RollingUpdate with maxUnavailable 0 never drops capacity; Recreate takes the service down. |
 | terminationGracePeriodSeconds | int | `30` | Termination grace period (audit/outbox drain has a 5s window in-binary). |
 | terminology.affinity | object | `{}` | Affinity. |
-| terminology.codeSystems.existingConfigMap | string | `""` | Serve code systems from an existing ConfigMap of FHIR JSON instead of the chart's shaped seed. Empty means the chart renders its own. The pod's rollout annotation hashes the NAME you give here, not the ConfigMap's contents — the chart cannot read an object it does not own — so editing that ConfigMap propagates into the volume while every running pod keeps serving what it read at boot. Restart the workload yourself after such an edit (`kubectl rollout restart deployment/<release>-terminology`). |
+| terminology.codeSystems.existingConfigMap | string | `""` | Serve code systems from an existing ConfigMap of FHIR JSON instead of the chart's own (the shaped seed and HL7's value set of the care roles). Empty means the chart renders its own. The pod's rollout annotation hashes the NAME you give here, not the ConfigMap's contents — the chart cannot read an object it does not own — so editing that ConfigMap propagates into the volume while every running pod keeps serving what it read at boot. Restart the workload yourself after such an edit (`kubectl rollout restart deployment/<release>-terminology`). |
 | terminology.codeSystems.mountPath | string | `"/etc/ferroterm/codesystems"` | Directory the code systems are mounted at, read-only; it is what `FERROTERM__TERMINOLOGY__CODE_SYSTEMS` names. |
 | terminology.defaultLanguage | string | `"en"` | Display language FerroTERM prefers when a concept carries several. |
 | terminology.enabled | bool | `false` | Deploy FerroTERM alongside the CDR. |
