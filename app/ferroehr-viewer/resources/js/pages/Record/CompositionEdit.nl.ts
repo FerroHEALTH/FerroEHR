@@ -14,6 +14,17 @@ export const compositionEdit: typeof en.compositionEdit = {
     changeType: 'Soort wijziging',
     changeTypes: { '250': 'Correctie', '251': 'Wijziging' } as Record<string, string>,
     changeTypeLine: 'Een correctie verbetert de versie; een wijziging verandert wat ze vastlegt.',
+    lifecycle: 'Status van de nieuwe versie',
+    lifecycles: { '532': 'Volledig', '553': 'Onvolledig (concept)', '800': 'Inactief', '801': 'Afgebroken' } as Record<
+        string,
+        string
+    >,
+    lifecycleKept: 'De versie die je bewerkt is: {state}.',
+    lifecycleAsked:
+        'De versie die je bewerkt is: {state}. Een nieuwe versie kan dat niet blijven, dus kies haar status.',
+    lifecycleUnknown: 'niet bekend',
+    lifecycleNone: 'nog niet gekozen',
+    pickLifecycle: 'Kies een status',
     reason: 'Reden van de wijziging',
     reasonLine: 'Verplicht. Staat in de versiegeschiedenis.',
     note: 'Het CDR toetst de versie aan het template. Heeft iemand intussen een nieuwere versie opgeslagen, dan weigert het met 412 en blijft je invoer staan.',
@@ -25,6 +36,7 @@ export const compositionEdit: typeof en.compositionEdit = {
     stale: 'Er is een nieuwere versie opgeslagen sinds dit formulier openging. Je invoer blijft staan: open de nieuwste versie om die te bewerken.',
     errors: {
         changeType: 'Kies een soort wijziging.',
+        lifecycle: 'Kies de status van de nieuwe versie.',
         reason: 'Geef aan waarom de compositie verandert.',
         reasonLength: 'Houd de reden onder 500 tekens.',
         reasonText: 'De reden bevat letters zonder accenten, cijfers en leestekens, en geen dubbel aanhalingsteken.',

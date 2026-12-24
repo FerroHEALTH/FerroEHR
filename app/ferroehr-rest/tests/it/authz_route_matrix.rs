@@ -574,6 +574,10 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
     ("PUT", "/admin/access_policy"),
 ];
 
+/// Who the caller is, which any authenticated caller reads of themself (#8238).
+/// Our own design, spelled at the full extension path.
+const OWN_READ: &[(&str, &str)] = &[("GET", "/ferroehr/rest/extensions/v1/access/caller")];
+
 /// The ITI-81 audit retrieval: the node's security-surveillance record, so the
 /// handler enforces the admin role itself because the coarse gate would class
 /// this FHIR-rooted path `Clinical` (`extensions::fhir::audit_search` and
@@ -625,6 +629,7 @@ fn declared() -> BTreeMap<(String, String), (Class, Effect)> {
         Class::Authenticated,
         Effect::Read,
     );
+    rows(OWN_READ, false, Class::Authenticated, Effect::Read);
     out
 }
 

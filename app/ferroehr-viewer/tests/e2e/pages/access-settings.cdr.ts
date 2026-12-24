@@ -58,5 +58,6 @@ const controllers = {
 export const answers: Answer[] = [
     get(EHR_ACCESS, json(controllers)),
     get(/extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/revision_history/, fixture('ehr-access-history.json')),
+    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/version\/.+/, fixture('ehr-access-version.json')),
     put(EHR_ACCESS, done),
 ];

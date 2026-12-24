@@ -75,6 +75,8 @@ async function asked(request: IncomingMessage, url: URL): Promise<Asked> {
         search: url.searchParams,
         accept: request.headers.accept ?? '',
         ifMatch: request.headers['if-match'] ?? '',
+        lifecycle:
+            /^lifecycle_state\.code_string="(\d+)"$/.exec(String(request.headers['openehr-version'] ?? ''))?.[1] ?? '',
         purpose: header(request, 'x-purpose-of-use'),
         reason: header(request, 'x-access-reason'),
         body: text,

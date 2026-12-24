@@ -23,6 +23,8 @@ export type Asked = {
     accept: string;
     /** The `If-Match` value as it was sent, or empty. */
     ifMatch: string;
+    /** The lifecycle state's code the `openehr-version` header names, or empty. */
+    lifecycle: string;
     /** The purpose of use and the reason the request declares, as they were sent, or empty. */
     purpose: string;
     reason: string;
@@ -56,6 +58,32 @@ export function read<T>(name: string): T {
 /** `value` as the JSON body of an answer. */
 export function json(value: unknown, status = 200): Reply {
     return { status, body: JSON.stringify(value) };
+}
+
+/** The lifecycle states a version may have, by code, as the openEHR terminology names them. */
+const STATES: Record<string, string> = {
+    '532': 'complete',
+    '553': 'incomplete',
+    '800': 'inactive',
+    '801': 'abandoned',
+};
+
+/** The `lifecycle_state` of a version in the state `code` (RM common, `ORIGINAL_VERSION`). */
+export function lifecycleState(code: string) {
+    return {
+        _type: 'DV_CODED_TEXT',
+        value: STATES[code] ?? code,
+        defining_code: {
+            _type: 'CODE_PHRASE',
+            terminology_id: { _type: 'TERMINOLOGY_ID', value: 'openehr' },
+            code_string: code,
+        },
+    };
+}
+
+/** The version of `data` in the state `code`, as far as a form reads its envelope. */
+export function versionIn(code: string, data: unknown): Reply {
+    return json({ _type: 'ORIGINAL_VERSION', lifecycle_state: lifecycleState(code), data });
 }
 
 /** `members` as the problem body of a refusal (RFC 9457); `cdr.ts` keeps its extension members for a request that asks for them. */

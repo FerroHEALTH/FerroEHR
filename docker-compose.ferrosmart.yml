@@ -363,6 +363,8 @@ services:
       ferrosmart-clients:
         condition: service_completed_successfully
     environment:
+      # Every composition the viewer writes names the country of the site.
+      FERROEHR_VIEWER__SITE__TERRITORY: NL
       FERROEHR_VIEWER__CDR__BASE_URL: http://localhost:8080/ferroehr/rest/
       FERROEHR_VIEWER__OIDC__ISSUER: http://localhost:8280
       FERROEHR_VIEWER__OIDC__CLIENT_ID: ferroehr-viewer

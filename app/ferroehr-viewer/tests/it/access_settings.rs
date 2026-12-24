@@ -9,6 +9,7 @@ use laravel::testing::MakesHttpRequests as _;
 use openehr_rm::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
+use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
 use wiremock::matchers::{header, headers, method, path};
 use wiremock::{Mock, ResponseTemplate};
@@ -26,6 +27,11 @@ fn access_path() -> String {
 /// Mounts the record's reads and the revision history of its settings.
 async fn serve_access(viewer: &Viewer) {
     viewer.serve_record().await.expect("the record's reads");
+    let version =
+        format!("/ferroehr/rest/extensions/v1/ehr/{EHR}/versioned_ehr_access/version/{VERSION}");
+    viewer
+        .serve_state(&version, VersionLifecycleState::Complete)
+        .await;
     Mock::given(method("GET"))
         .and(path(format!(
             "/ferroehr/rest/extensions/v1/ehr/{EHR}/versioned_ehr_access/revision_history"
@@ -349,6 +355,10 @@ async fn a_save_keeps_renames_removes_and_adds_directives() {
         .and(path(access_path()))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
         .and(header("if-match", format!("\"{VERSION}\"").as_str()))
+        .and(header(
+            "openehr-version",
+            "lifecycle_state.code_string=\"532\"",
+        ))
         // NOTE: wiremock splits a header value at its commas, so the two pairs are matched apart.
         .and(headers(
             "openehr-audit-details",

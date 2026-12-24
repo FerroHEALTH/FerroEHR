@@ -1853,6 +1853,30 @@ mod tests {
         );
     }
 
+    /// openEHR Archetype Profile 1.0.2 §5.4.3, `C_QUANTITY_ITEM.precision`:
+    /// "A value of -1 means that precision is unconstrained."
+    #[test]
+    fn a_precision_of_minus_one_constrains_nothing() {
+        let mut q = node("DV_QUANTITY", "/q");
+        let mut input = WebTemplateInput::new(WebTemplateInputType::Decimal, Some("magnitude"));
+        input.validation = Some(WebTemplateValidation {
+            pattern: None,
+            range: None,
+            precision: Some(WebTemplateRange {
+                min_op: Some(">=".to_owned()),
+                min: Some(json!(-1)),
+                max_op: Some("<=".to_owned()),
+                max: Some(json!(-1)),
+            }),
+        });
+        q.inputs = vec![input];
+        for precision in [-1, 0, 3] {
+            let value = json!({"_type": "DV_QUANTITY", "magnitude": 5.0, "units": "kg",
+                "precision": precision});
+            assert_eq!(walk_only(&value, &q), Vec::<ValidationMessage>::new());
+        }
+    }
+
     /// `DV_PROPORTION.precision` under the same interval contract as
     /// `DV_QUANTITY` (the `|precision` suffix in the `master05` table; #3027).
     #[test]

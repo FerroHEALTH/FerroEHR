@@ -31,7 +31,7 @@ import { useViewerMessages } from '@/lang';
 import { useReach } from '@/lib/reach';
 import { recordHref } from '@/lib/ehr';
 import { instant, localMinute } from '@/lib/minute';
-import { postedValues, startingValues, type Values } from '@/lib/form';
+import { postedValues, startingSetting, startingValues, type Values } from '@/lib/form';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow, TemplateForm } from '@/types/view';
 
@@ -41,8 +41,9 @@ type Props = {
     record: Part<PatientRow>;
     templates: Part<string[]>;
     template: string | null;
+    /** The name of the person the CDR records as the composer, `null` when it is not known. */
+    composer: Part<string | null>;
     form: Part<TemplateForm> | null;
-    settings: { chosen: string; codes: string[] };
     now: string;
 };
 
@@ -86,23 +87,23 @@ function TemplatePicker({
 function Compose({
     ehrId,
     form: templateForm,
-    settings,
+    composer,
     now,
     picker,
 }: Readonly<{
     ehrId: string;
     form: TemplateForm;
-    settings: Props['settings'];
+    composer: Props['composer'];
     now: string;
     picker: ReactNode;
 }>) {
     const t = useViewerMessages().newComposition;
     const locale = useLocale();
-    const { user, site } = usePage().props;
+    const { site } = usePage().props;
     const form = useForm({
         template: templateForm.template,
         start: localMinute(now),
-        setting: settings.chosen,
+        setting: startingSetting(templateForm),
         values: startingValues(templateForm),
     });
     const errors: Partial<Record<string, string>> = form.errors;
@@ -130,7 +131,7 @@ function Compose({
                         {picker}
                         <EventFields
                             event={form.data}
-                            settings={settings.codes}
+                            settings={templateForm.settings}
                             errors={errors}
                             onChange={(change) => form.setData((data) => ({ ...data, ...change }))}
                         />
@@ -142,7 +143,16 @@ function Compose({
                 <CardContent className="flex flex-col gap-4">
                     <DefinitionList
                         items={[
-                            { id: 'composer', label: t.composer, value: user?.name ?? t.unknown },
+                            {
+                                id: 'composer',
+                                label: t.composer,
+                                value:
+                                    composer.state === 'read' ? (
+                                        (composer.value ?? t.unknown)
+                                    ) : (
+                                        <FailureNote failure={composer.failure} />
+                                    ),
+                            },
                             { id: 'facility', label: t.facility, value: site.organisation || t.unknown },
                             { id: 'language', label: t.language, value: language ?? templateForm.language },
                         ]}
@@ -171,7 +181,7 @@ function Compose({
  * A new composition of a record: a template is picked, the form it builds is filled, and the commit
  * posts it to the CDR as a FLAT document of that template. A refusal is drawn beside the kept input.
  */
-export default function NewComposition({ ehrId, record, templates, template, form, settings, now }: Readonly<Props>) {
+export default function NewComposition({ ehrId, record, templates, template, composer, form, now }: Readonly<Props>) {
     const t = useViewerMessages().newComposition;
     const { barredTemplates } = useReach();
     const picker =
@@ -196,7 +206,7 @@ export default function NewComposition({ ehrId, record, templates, template, for
                         key={form.value.template}
                         ehrId={ehrId}
                         form={form.value}
-                        settings={settings}
+                        composer={composer}
                         now={now}
                         picker={picker}
                     />

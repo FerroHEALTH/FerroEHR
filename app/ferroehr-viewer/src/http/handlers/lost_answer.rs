@@ -8,8 +8,8 @@
 //! answer was lost, the repeat names a version that is no longer the latest
 //! and is refused. The revision history then shows one commit of the user
 //! right after the version they replaced, and that version holds what they
-//! sent. No specification governs this: our own design. Anything less than
-//! that is answered as the refusal it is.
+//! sent, in the state they sent it in. No specification governs this: our own
+//! design. Anything less than that is answered as the refusal it is.
 
 use axum::Extension;
 use ferrohealth_session::record::Held;
@@ -24,7 +24,7 @@ use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
 use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
-use openehr_term::codes::AuditChangeType;
+use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 
 use crate::cdr::CdrError;
 use crate::cdr::contribute::{Committer, Provider};
@@ -79,6 +79,53 @@ impl Content for Party {
             Self::Person(person) => person.uid.take(),
             Self::Role(role) => role.uid.take(),
         }
+    }
+}
+
+/// Content in the lifecycle state of the version that holds it.
+///
+/// The same content saved in another state is another save, a draft and a
+/// finished version of one text among them.
+#[derive(Clone, PartialEq)]
+pub(super) struct InState<T> {
+    /// The content.
+    content: T,
+    /// The state (RM 1.2.0 common, "Version Lifecycle").
+    state: VersionLifecycleState,
+}
+
+impl<T: Content> InState<T> {
+    /// `content` as a write in `state` sends it.
+    pub(super) fn sent(content: &T, state: VersionLifecycleState) -> Self {
+        Self {
+            content: content.clone(),
+            state,
+        }
+    }
+
+    /// The content.
+    pub(super) const fn content(&self) -> &T {
+        &self.content
+    }
+
+    /// The state.
+    pub(super) const fn state(&self) -> VersionLifecycleState {
+        self.state
+    }
+
+    /// `content` as a version in `state` holds it.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] for a version in no known state.
+    pub(super) fn held(content: T, state: Option<VersionLifecycleState>) -> Result<Self, CdrError> {
+        let state = state.ok_or(CdrError::Shape)?;
+        Ok(Self { content, state })
+    }
+}
+
+impl<T: Content> Content for InState<T> {
+    fn take_uid(&mut self) -> Option<UidBasedId> {
+        self.content.take_uid()
     }
 }
 

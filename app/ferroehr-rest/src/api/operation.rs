@@ -144,6 +144,7 @@ static OPERATIONS: &[Operation] = operations! {
     "access_reach" => Read, None, ApplicationActivity, None;
     "access_categories" => Read, None, ApplicationActivity, None;
     "access_purposes" => Read, None, ApplicationActivity, None;
+    "access_caller" => Read, None, ApplicationActivity, None;
     "admin_access_delay_register" => Read, None, ApplicationActivity, None;
     "admin_access_log_seals" => Read, None, ApplicationActivity, None;
     "admin_access_log_erase" => Delete, None, ApplicationActivity, None;

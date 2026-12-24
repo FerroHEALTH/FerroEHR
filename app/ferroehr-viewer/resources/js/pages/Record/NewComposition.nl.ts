@@ -13,6 +13,7 @@ export const newComposition: typeof en.newComposition = {
     noTemplate: 'Kies een template om het formulier uit op te bouwen.',
     start: 'Starttijd',
     setting: 'Zorgsetting',
+    pickSetting: 'Kies een zorgsetting',
     composer: 'Auteur',
     facility: 'Instelling',
     language: 'Taal',

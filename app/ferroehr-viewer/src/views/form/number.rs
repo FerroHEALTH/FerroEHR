@@ -8,7 +8,8 @@ use std::collections::BTreeMap;
 use openehr_sdt::flat::webtemplate::model::WebTemplateInputType;
 
 use crate::preferences::Locale;
-use crate::views::form::{Field, Form, Input, Refusal, Unwritten, given};
+use crate::views::form::refusal::{Refusal, Unwritten};
+use crate::views::form::{Field, Form, Input, given};
 use crate::views::number::{read, shown};
 
 /// The inputs of `form` that take a decimal number.
