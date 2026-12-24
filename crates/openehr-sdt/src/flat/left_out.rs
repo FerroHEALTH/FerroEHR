@@ -86,14 +86,10 @@ impl<'a> Reached<'a> {
         if extent.is_none() && (class == "ACTIVITY" || is_a(class, "ENTRY")) {
             return Some(String::new());
         }
-        holds_elements(class)
+        // A `FEEDER_AUDIT` tells where the record came from and is none of its
+        // content; its other details have no row in master05 §FEEDER_AUDIT.
+        is_a(class, "PATHABLE")
             .then(|| self.left_out(object))
             .flatten()
     }
-}
-
-/// Whether an object of `class` can hold an `ELEMENT` below it: every
-/// `PATHABLE`, and the audit details of a feeder system.
-fn holds_elements(class: &str) -> bool {
-    matches!(class, "FEEDER_AUDIT" | "FEEDER_AUDIT_DETAILS") || is_a(class, "PATHABLE")
 }

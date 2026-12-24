@@ -183,6 +183,20 @@ hyperlink of a text, the time of a participation and the other details of a
 feeder audit, so a FLAT or STRUCTURED read leaves them out. To change a stored
 composition, read it as canonical JSON or XML, change that, and send it back.
 
+Clinical content is never left out. A composition can hold an element, an entry
+or a value that its Web Template has no path for: the cluster someone put in an
+open archetype slot is the usual one, and the workflow details of an action are
+another. A FLAT or STRUCTURED read of such a composition is answered with
+**406 Not Acceptable**, and the problem names the RM path of the first such
+content. Read it as canonical JSON or XML.
+
+A write is held to the same: two values for one place are refused with **422**
+and both paths are named. That is the case for two alternatives of one choice
+element, for a second occurrence of a node that occurs once, and for a value
+beside the `|raw` of the node that holds it. One pair is
+still read without a refusal: `ctx/language` and `ctx/territory` win
+over the path of the same attribute.
+
 Two rules to know when committing a composition in a simplified format:
 
 - A FLAT/STRUCTURED payload cannot carry its own template id, so the

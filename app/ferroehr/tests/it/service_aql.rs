@@ -1077,6 +1077,23 @@ async fn latest_versus_all_versions() {
         uids.contains(&ovid) && uids.contains(&current),
         "the v1 and v3 endpoints are present: {uids:?}"
     );
+
+    // The pair of queries the book gives to find a version without content the
+    // one before it has: each version answers exactly one of them.
+    let mut found = Vec::new();
+    for test in ["EXISTS", "NOT EXISTS"] {
+        let aql = format!(
+            "SELECT e/ehr_id/value, v/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
+             CONTAINS COMPOSITION c WHERE {test} c/context/other_context ORDER BY v/uid/value"
+        );
+        let r = run_aql(&svc, &aql, ehr_scope(&ehr_id)).await;
+        found.extend(rows(&r).iter().map(|row| {
+            assert_eq!(row[0], json!(ehr_id));
+            row[1].as_str().expect("uid").to_owned()
+        }));
+    }
+    found.sort();
+    assert_eq!(found, uids, "each version is with or without the content");
 }
 
 /// The query-population gate, for both `execute_stored_query` and
