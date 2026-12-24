@@ -8,6 +8,8 @@
 
 use axum::Router;
 use axum::body::Body;
+use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::types::PartyKind;
 use http::{HeaderMap, Request, StatusCode, header};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -17,12 +19,14 @@ use crate::access_evaluator_http::{app, credential, send};
 use crate::common;
 use crate::common::{BASE, EXT, TEST_SUBJECTS};
 use crate::hospital::world::{coded_in, identities, text};
+use crate::party_binding_http::write;
 
 /// The id every request here carries, so two answers differ in nothing else.
 const REQUEST: &str = "0190a0f0-0000-7000-8000-000000008330";
 
 /// What a `GET` of `uri` answers `user`: the status, the headers but the date,
-/// and the body.
+/// and the body, a problem without the `instance` that names the request by the
+/// server's own id.
 async fn get(app: &Router, user: &str, uri: &str) -> (StatusCode, HeaderMap, String) {
     let request = Request::get(uri)
         .header(header::AUTHORIZATION, credential(user))
@@ -32,7 +36,16 @@ async fn get(app: &Router, user: &str, uri: &str) -> (StatusCode, HeaderMap, Str
         .expect("a request");
     let (status, mut headers, body) = common::send(app, request).await;
     headers.remove(header::DATE);
-    (status, headers, body)
+    if status.is_success() {
+        return (status, headers, body);
+    }
+    let mut problem: Value = serde_json::from_str(&body).expect("a problem");
+    let named = problem
+        .as_object_mut()
+        .and_then(|problem| problem.remove("instance"));
+    assert!(named.is_some(), "a problem names its request: {body}");
+    headers.remove(header::CONTENT_LENGTH);
+    (status, headers, problem.to_string())
 }
 
 /// The `Link`s of `headers`.
@@ -44,8 +57,9 @@ fn links(headers: &HeaderMap) -> Vec<&str> {
         .collect()
 }
 
-/// Commits a `PERSON` that declares each of `pseudonyms`.
-async fn person(app: &Router, pseudonyms: &[&str]) {
+/// Commits a `PERSON` that declares each of `pseudonyms`, as the server itself: a
+/// caller needs the `write_care_relationship` grant for a record subject.
+async fn person(svc: &FerroEhrService, pseudonyms: &[&str]) {
     let subjects: Vec<Value> = pseudonyms
         .iter()
         .map(|pseudonym| {
@@ -62,16 +76,9 @@ async fn person(app: &Router, pseudonyms: &[&str]) {
         "name": text("Ada Voorbeeld"), "identities": identities("Ada Voorbeeld"),
         "details": { "_type": "ITEM_TREE", "archetype_node_id": "at0009",
                      "name": text("details"), "items": subjects } });
-    let (status, answer) = send(
-        app,
-        "POST",
-        &format!("{BASE}/demographic/person"),
-        "root",
-        None,
-        Some(("application/json", body.to_string())),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "the PERSON: {answer}");
+    Box::pin(svc.party_create(PartyKind::Person, write(&body, "532", None)))
+        .await
+        .expect("the PERSON commits");
 }
 
 /// An EHR whose subject is `pseudonym`; its id.
@@ -96,7 +103,7 @@ async fn ehr(app: &Router, pseudonym: &str) -> String {
 async fn a_person_with_two_records_is_told_of_the_other_only_to_who_may_read_it() {
     let (_db, _pool, svc, app) = Box::pin(app()).await;
     let (a, b) = (Uuid::now_v7().to_string(), Uuid::now_v7().to_string());
-    person(&app, &[&a, &b]).await;
+    person(&svc, &[&a, &b]).await;
     let lookup = |subject: &str| {
         format!("{BASE}/ehr?subject_id={subject}&subject_namespace={TEST_SUBJECTS}")
     };
