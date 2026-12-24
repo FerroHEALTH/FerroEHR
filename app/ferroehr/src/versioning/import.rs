@@ -50,6 +50,7 @@ use crate::storage::compact::RootIdentity;
 use crate::storage::node_write::write_nodes;
 use crate::storage::render::Decomposed;
 use crate::versioning::audit::AuditInput;
+use crate::versioning::latest::{Place, made_in_order};
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 use crate::versioning::{Kind, SigningCtx};
 
@@ -611,6 +612,33 @@ async fn import_one_version(
     }))
 }
 
+/// Puts `versions`, sorted by their place in the tree, in the order they were
+/// made where they come from, each after the one it follows, so the last one made
+/// is the last one added here ([`crate::versioning::latest`]).
+fn order_as_made(versions: &mut Vec<ImportVersion>) {
+    let places: Vec<Place> = versions
+        .iter()
+        .map(|version| Place {
+            tree: version.tree,
+            system: version.creating_system_id.clone(),
+            // NOTE: `parse_wrapped_commit_audit` refuses an audit without an instant, so none
+            // here is legitimately the earliest time, which keeps the tree's order.
+            made: version
+                .commit_audit
+                .pointer("/time_committed/value")
+                .and_then(Value::as_str)
+                .and_then(|made| made.parse().ok())
+                .unwrap_or(jiff::Timestamp::MIN),
+        })
+        .collect();
+    let mut made: Vec<(jiff::Timestamp, ImportVersion)> = made_in_order(&places)
+        .into_iter()
+        .zip(std::mem::take(versions))
+        .collect();
+    made.sort_by_key(|(made, _)| *made);
+    versions.extend(made.into_iter().map(|(_, version)| version));
+}
+
 /// Replays the containers under one local import CONTRIBUTION, returning its
 /// id.
 ///
@@ -683,6 +711,7 @@ async fn commit_import_scoped(
             .versions
             .sort_by_key(|v| (v.lineage(), v.tree.columns()));
         reject_duplicate_identities(&container)?;
+        order_as_made(&mut container.versions);
 
         let state = container_state(tx, container.vo_id).await?;
         if skip_existing && state.kind.is_some() {

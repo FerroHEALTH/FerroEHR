@@ -93,6 +93,7 @@ mod contact_erasure;
 mod contribution;
 mod gated;
 mod held;
+mod latest_heads;
 mod membership_move;
 mod party;
 mod relationship;

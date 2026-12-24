@@ -437,6 +437,7 @@ Set these in your shell (or an `.env` file) to retune without editing anything:
 | `FERROEHR_IMAGE` | `ghcr.io/ferrohealth/ferroehr:<release>` | Server image to run. |
 | `FERROEHR_POSTGRES_IMAGE` | `ghcr.io/ferrohealth/ferroehr-postgres:<release>` | Database image to run. |
 | `FERROEHR_VIEWER_IMAGE` | `ghcr.io/ferrohealth/ferroehr-viewer:<release>` | Viewer image (the `viewer` profile). |
+| `FERROEHR_SYSTEM_ID` | `localhost` | The [system id](config-server.md#system_id-the-data-authoring-identity) stamped into every EHR and version. Name a real site before its first start. |
 | `FERROEHR_BIND_HOST` | `127.0.0.1` | Host interface every published port binds. |
 | `FERROEHR_PORT` | `8080` | Host port mapped to the server. |
 | `FERROEHR_VIEWER_PORT` | `3000` | Host port mapped to the viewer. |

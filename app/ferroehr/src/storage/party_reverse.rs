@@ -106,12 +106,12 @@ pub async fn replace(
     Ok(())
 }
 
-/// Rebuilds every row of `source` from its stored trunk versions: what an
+/// Rebuilds every row of `source` from its stored versions and its head: what an
 /// import or an archive load writes after the versions it lands.
 ///
-/// Consecutive trunk versions that name a target form one interval, from the
+/// Consecutive versions, in the order they were added, that name a target form one interval, from the
 /// commit of the first to the commit of the version after the last, open when
-/// the last is the trunk head; a logically deleted version names none.
+/// the last is the head; a logically deleted version names none.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
@@ -122,12 +122,14 @@ pub async fn rebuild(tx: &mut PgConnection, source: VoId) -> Result<(), StorageE
         .await?;
     sqlx::query(concat!(
         "WITH v AS ( \
-             SELECT v.trunk_version, v.committed_at, v.body, v.lifecycle_state, v.kind, \
-                    lead(v.committed_at) OVER (ORDER BY v.trunk_version) AS next_at \
-             FROM version v \
-             WHERE v.vo_id = $1 AND v.branch_number = 0 \
+             SELECT row_number() OVER added AS place, v.committed_at, v.body, \
+                    v.lifecycle_state, v.kind, lead(v.committed_at) OVER added AS next_at \
+             FROM version v JOIN vo_head h ON h.vo_id = v.vo_id \
+             WHERE v.vo_id = $1 \
+             WINDOW added AS (ORDER BY v.committed_at, \
+                              v.sys_version = h.trunk_head_sys_version, v.sys_version) \
          ), named AS ( \
-             SELECT DISTINCT v.trunk_version, v.committed_at, v.next_at, \
+             SELECT DISTINCT v.place, v.committed_at, v.next_at, \
                     target.root::uuid AS target \
              FROM v ",
         relationships_of_v!(),
@@ -135,8 +137,8 @@ pub async fn rebuild(tx: &mut PgConnection, source: VoId) -> Result<(), StorageE
                AND target.root ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' \
          ), islands AS ( \
              SELECT n.target, n.committed_at, n.next_at, \
-                    n.trunk_version - row_number() OVER ( \
-                        PARTITION BY n.target ORDER BY n.trunk_version) AS island \
+                    n.place - row_number() OVER ( \
+                        PARTITION BY n.target ORDER BY n.place) AS island \
              FROM named n \
          ) \
          INSERT INTO party_relationship_target \
@@ -219,9 +221,9 @@ pub async fn reverse_of(
                 reverse_columns!(),
                 "CROSS JOIN LATERAL ( \
                      SELECT s.body, s.kind FROM version s \
-                     WHERE s.tier = h.tier AND s.vo_id = h.vo_id AND s.branch_number = 0 \
+                     WHERE s.tier = h.tier AND s.vo_id = h.vo_id \
                        AND s.committed_at <= $2 \
-                     ORDER BY s.committed_at DESC, s.trunk_version DESC LIMIT 1 \
+                     ORDER BY s.committed_at DESC, s.sys_version DESC LIMIT 1 \
                  ) AS v ",
                 relationships_of_v!(),
                 "AND t.target_party_id = $1 AND t.valid_from <= $2 \

@@ -546,6 +546,10 @@ services:
       # quickstart config (env beats file).
       # The server reads the file this names and searches for none.
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
+      # The system that authors this deployment's data, stamped into every EHR and
+      # version id. It has its own variable, so an overlay that changes the public
+      # address leaves it as it is. Name a real site before its first start.
+      FERROEHR__API__SYSTEM_ID: ${FERROEHR_SYSTEM_ID:-localhost}
       FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       # Connection-pool ceiling; measured comparison runs raise it in lockstep
       # with the upstream stack's HikariCP pool (config parity — the dominant
@@ -659,6 +663,7 @@ services:
         condition: service_healthy
     environment:
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
+      FERROEHR__API__SYSTEM_ID: ${FERROEHR_SYSTEM_ID:-localhost}
       FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       FERROEHR__USAGE_REPORT__ENABLED: "false"
     configs:
@@ -736,6 +741,7 @@ services:
         condition: service_completed_successfully
     environment:
       FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
+      FERROEHR__API__SYSTEM_ID: ${FERROEHR_SYSTEM_ID:-localhost}
       FERROEHR__DATABASE__URL: postgres://${PG_INIT_USER:-ferroehr}:${PG_INIT_PASSWORD:-ferroehr}@ferroehr-postgres:5432/${PG_INIT_DB:-ferroehr}?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt
       FERROEHR__USAGE_REPORT__ENABLED: "false"
     configs:

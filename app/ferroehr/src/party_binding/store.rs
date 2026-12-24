@@ -60,7 +60,7 @@ const DELETED: &str = "523";
 /// The parties one refill page derives.
 const PAGE: i64 = 500;
 
-/// The trunk head of a party as the side table reads it.
+/// The head of a party as the side table reads it.
 #[derive(Debug)]
 struct Head {
     /// The party's container.
@@ -104,9 +104,9 @@ pub(crate) struct Held {
     key_space: bool,
     /// The statement brought the reverse-relationship index to the version.
     reverse: bool,
-    /// The lifecycle state of the version when it became its object's trunk
+    /// The lifecycle state of the version when it became its object's
     /// head; `None` reads the head.
-    trunk_lifecycle: Option<String>,
+    head_lifecycle: Option<String>,
     /// What the gate read found of the versions before the commit; `None`
     /// reads them.
     pub(crate) prior: Option<crate::storage::version_repo::gate::Prior>,
@@ -114,15 +114,15 @@ pub(crate) struct Held {
 
 impl Held {
     /// What the statement of a write carrying `party` held, its version
-    /// becoming the trunk head in `trunk_lifecycle` when it holds one.
+    /// becoming the head in `head_lifecycle` when it holds one.
     pub(crate) fn of(
         party: Option<&crate::storage::version_repo::guarded::PartySync>,
-        trunk_lifecycle: Option<&str>,
+        head_lifecycle: Option<&str>,
     ) -> Self {
         party.map_or_else(Self::default, |party| Self {
             key_space: party.key_space,
             reverse: party.reverse.is_some(),
-            trunk_lifecycle: trunk_lifecycle.map(str::to_owned),
+            head_lifecycle: head_lifecycle.map(str::to_owned),
             prior: Some(party.prior.clone()),
         })
     }
@@ -180,7 +180,7 @@ pub(crate) async fn reindex_committed(
     {
         grants::check_role(tx, committed.vo_id.0, facts, ctx.grants).await?;
     }
-    let (lifecycle_state, trunk_head) = match done.trunk_lifecycle.clone() {
+    let (lifecycle_state, trunk_head) = match done.head_lifecycle.clone() {
         Some(lifecycle_state) => (lifecycle_state, Some(committed.sys_version)),
         None => head_of(tx, committed.vo_id).await?,
     };
@@ -562,7 +562,7 @@ async fn write_groups(
     write_identifiers(tx, &groups, (&GROUP_SELECTORS, None), &identifiers, &[]).await
 }
 
-/// The head's lifecycle state and trunk head of the party `vo_id`.
+/// The head's lifecycle state and version of the party `vo_id`.
 async fn head_of(
     tx: &mut PgConnection,
     vo_id: VoId,
@@ -578,7 +578,7 @@ async fn head_of(
     ))
 }
 
-/// The trunk heads of the parties of `kind` among `ids` (every party of
+/// The heads of the parties of `kind` among `ids` (every party of
 /// `kind` when `None`), after `after` in container order, one page at most,
 /// each with what its body holds.
 async fn stored_heads(

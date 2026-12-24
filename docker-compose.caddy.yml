@@ -18,6 +18,11 @@
 #   FERROEHR_HOST=ehr.example.org
 #   FERROEHR_BIND_HOST=0.0.0.0
 #
+# A new site names its system too, before the first start; a site with data
+# keeps the id it has, because the address does not change it:
+#
+#   FERROEHR_SYSTEM_ID=ehr.example.org
+#
 # The name has to resolve to this machine, and ports 80 and 443 have to be
 # reachable from the internet, so that Caddy can obtain the certificate. The
 # quickstart's dev credentials stay NOT for production (docker-compose.yml).

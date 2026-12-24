@@ -159,6 +159,7 @@ mod gate_plans;
 mod import_concurrency;
 mod instances;
 mod item_tag_fixture;
+mod latest_head;
 mod latest_head_fan_out;
 mod legal_marks;
 mod licence_id30_vectors;

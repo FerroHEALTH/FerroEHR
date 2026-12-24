@@ -36,6 +36,10 @@ FERROEHR_HOST=ehr.example.org
 FERROEHR_BIND_HOST=0.0.0.0
 ```
 
+The address does not change the [system id](config-server.md#system_id-the-data-authoring-identity)
+of the data. A new site adds `FERROEHR_SYSTEM_ID=ehr.example.org` before its
+first start. A site that has data leaves it as it is.
+
 The quickstart's credentials are for development. Replace them before you put
 the stack on a public name ([Docker Compose](compose.md)).
 
