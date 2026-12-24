@@ -89,17 +89,14 @@ impl StructureScan<'_> {
             && self.v.is_own_flat_form()
             && self.dialect == Dialect::Adl2
         {
-            match self.seen_node_ids.get(nid) {
-                Some((first, rm_type)) => {
-                    if !self.may_be_inlined_copy(first, rm_type, path, obj) {
-                        let dup = format!("node id {nid:?} is not unique (also at {first})");
-                        push_issue(&mut self.issues, ValidationCode::Vcosu, dup, path);
-                    }
+            if let Some((first, rm_type)) = self.seen_node_ids.get(nid) {
+                if !self.may_be_inlined_copy(first, rm_type, path, obj) {
+                    let dup = format!("node id {nid:?} is not unique (also at {first})");
+                    push_issue(&mut self.issues, ValidationCode::Vcosu, dup, path);
                 }
-                None => {
-                    let seen = (path.to_owned(), object_rm_type(obj).to_owned());
-                    self.seen_node_ids.insert(nid.to_owned(), seen);
-                }
+            } else {
+                let seen = (path.to_owned(), object_rm_type(obj).to_owned());
+                self.seen_node_ids.insert(nid.to_owned(), seen);
             }
         }
         // VCOSU holds within one archetype: below a nested archetype root the
