@@ -22,9 +22,7 @@ use crate::error::refusal::Missing;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
 use crate::service::demographic::types::PartyKind;
-use crate::service::ehr::tags::{
-    accepted_tags, ensure_state, party_owner_ref, tag_target_tail, tagged_version,
-};
+use crate::service::ehr::tags::{accepted_tags, party_owner_ref, tag_target_tail, tagged_version};
 use crate::storage::tag_repo;
 
 impl FerroEhrService {
