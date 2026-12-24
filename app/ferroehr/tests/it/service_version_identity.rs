@@ -298,7 +298,9 @@ async fn a_read_just_before_a_commit_answers_no_version_of_it() {
             .len()
     };
     assert_eq!(within(Some(at.clone()), Some(at.clone())).await, 1);
-    assert_eq!(within(Some(at.clone()), Some(beside(-400))).await, 0);
+    let until_the_commit = within(None, Some(at.clone())).await;
+    let until_just_before = within(None, Some(beside(-400))).await;
+    assert_eq!(until_just_before + 1, until_the_commit);
     assert_eq!(within(Some(beside(400)), None).await, 0);
 
     svc.create_directory(ehr, uv(&folder("root"), "249", None))

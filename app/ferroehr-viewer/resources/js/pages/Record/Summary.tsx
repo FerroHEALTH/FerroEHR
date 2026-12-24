@@ -196,7 +196,6 @@ export default function RecordSummary({
     const locale = useLocale();
     const title = record.state === 'read' ? (record.value.name ?? t.unnamedRecord) : t.unnamedRecord;
     const { recent } = summary;
-    const held = summary.total.state === 'read' ? summary.total.value : null;
     const problemRows = summary.problems.state === 'read' ? summary.problems.value : [];
     const orderRows = summary.medication.state === 'read' ? summary.medication.value : [];
     const activeOrders = orderRows.filter((order) => isActiveOrder(order, now)).length;
@@ -208,6 +207,7 @@ export default function RecordSummary({
     const unnamed = summary.unnamedSteps;
     // A count stands only when the list was read whole, which none of an archived record is.
     const whole = (cut: boolean) => !cut && archivedSince(record) === null;
+    const held = summary.total.state === 'read' && whole(false) ? summary.total.value : null;
     const total = (part: Part<unknown[]>, cut: boolean, words: string) =>
         part.state === 'read' && whole(cut) ? fill(words, { count: number(part.value.length) }) : null;
     const said = (parts: (string | null)[]) => parts.filter((part) => part !== null).join(' · ') || undefined;

@@ -45,6 +45,8 @@ applies to every crate — generated and hand-written alike.
   serialized via the nextest `containers` group.
 - **HTTP mocking:** `wiremock` for the terminology/FHIR client and any
   external integration test.
+  Start the server with `stub_server::MockServer` (`tools/stub-server`): the
+  drop of `wiremock`'s own can hang a test for good, and clippy refuses it.
 - **Benches:** `criterion` + `divan`, kept separate from correctness tests.
 
 ## Oracles and the acceptance instrument

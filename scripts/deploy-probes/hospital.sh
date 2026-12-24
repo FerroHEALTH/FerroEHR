@@ -2003,7 +2003,7 @@ hospital_viewer_records() {
 h_commit_values() {
   local name="$1" ehr="$2" body="$3"
   h_call 1 p:carla POST "/ehr/$ehr/composition" "$(h_composed p:carla "$body")" TREAT
-  h_assert_code 201 "the composition $name: $(jq -c '[.message, .detail, .validationErrors] | tostring[0:300]' <<<"$H_BODY" 2>/dev/null)"
+  h_assert_code 201 "the composition $name: $(jq -c '[.detail, (.errors // [] | map(.path))] | tostring[0:600]' <<<"$H_BODY" 2>/dev/null)"
   hv_set "$name" "$(h_version)"
 }
 

@@ -23,7 +23,7 @@ import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { problemsIn, type ProblemList } from '@/lib/clinical';
 import { useRecorded } from '@/lib/use-recorded';
-import { compositionHref, recordHref } from '@/lib/ehr';
+import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import type { FrameProps } from '@/types/global';
 import type { Part, Problem, PatientRow } from '@/types/view';
 
@@ -132,7 +132,9 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
                             <TabsList aria-label={t.shown}>
                                 {tabs.map((list) => (
                                     <TabsTrigger key={list} value={list}>
-                                        {`${t.lists[list]} ${number(lists[list].length)}`}
+                                        {archivedSince(record) === null
+                                            ? `${t.lists[list]} ${number(lists[list].length)}`
+                                            : t.lists[list]}
                                     </TabsTrigger>
                                 ))}
                             </TabsList>

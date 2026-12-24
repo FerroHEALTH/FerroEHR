@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { aql, done, fixture, get, json, put, type Answer } from '../answer.ts';
+import { isArchived } from '../archived.ts';
 
 /** The directory of an EHR, below the root. */
 const DIRECTORY = /openehr\/v1\/ehr\/[0-9a-f-]+\/directory/;
@@ -20,6 +21,7 @@ export const answers: Answer[] = [
     aql(
         'of the compositions a folder can refer to',
         (q) => q.startsWith('SELECT v/uid/value, c/name/value, c/archetype_details'),
-        fixture('directory-compositions.json'),
+        ({ aql: asked }) =>
+            isArchived(asked?.parameters.ehr_id) ? json({ q: '', rows: [] }) : fixture('directory-compositions.json'),
     ),
 ];

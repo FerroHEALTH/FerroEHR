@@ -12,8 +12,9 @@ use ferroehr::service::demographic::identity_feed::subscribe::{SubscribeOutcome,
 use ferrohealth_smart::config::endpoint::EndpointSection;
 use ihe_iti::pmir::subscription::SubscriptionStatus;
 use serde_json::json;
+use stub_server::MockServer;
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 /// The consumer's feed route.
 const FEED: &str = "https://cdr.example/pmir/feed";

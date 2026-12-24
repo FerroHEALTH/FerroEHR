@@ -18,8 +18,9 @@ const DELIVERED: &str = "SELECT count(*) FROM audit.audit_event e \
                                WHERE c.sink = 'fhir_feed' AND c.chain = 'system'), 0) \
        AND NOT EXISTS (SELECT 1 FROM audit.delivery_parked p WHERE p.record_id = e.seq)";
 
+use stub_server::MockServer;
 use wiremock::matchers::{header, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use ferroehr::system_log::config::{AuditConfig, FhirFeedConfig, StoreConfig};
 use ferroehr::system_log::event::{

@@ -17,8 +17,9 @@ use ferrohealth_smart::config::endpoint::EndpointSection;
 use ferrohealth_smart::jws::algorithm::Algorithm;
 use ferrohealth_smart::jws::compact::decode;
 use ferrohealth_smart::jws::key::PrivateKey;
+use stub_server::MockServer;
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 #[tokio::test]
 async fn an_ml_dsa_key_signs_the_client_assertion_with_ml_dsa_65() {
