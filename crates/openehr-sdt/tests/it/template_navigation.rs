@@ -5,14 +5,16 @@
 //! the attribute-key table against the `master05-rm_mapping.adoc` tables, and
 //! the operational-template facts a Web Template node carries.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use openehr_rm::v1_2::paths::RmPath;
 use openehr_sdt::flat::attribute_keys::{ATTRIBUTE_KEYS, KeyForm, KeySource};
-use openehr_sdt::flat::navigate::Navigator;
+use openehr_sdt::flat::navigate::{Instance, Navigator};
 use openehr_sdt::flat::webtemplate::model::{WebTemplateInputType, WebTemplateNode};
 
 use crate::common;
+use crate::list_families::corpus;
 
 /// The structural classes whose `master05-rm_mapping.adoc` tables name RM
 /// attributes rather than data-value suffixes.
@@ -177,7 +179,7 @@ fn a_navigator_that_outlived_its_template_reaches_the_same_instances() {
                 navigator
                     .instances(&composition, &path)
                     .iter()
-                    .map(openehr_sdt::flat::navigate::Instance::pointer)
+                    .map(Instance::pointer)
                     .collect()
             };
             let reached = pointers(&live);
@@ -242,4 +244,45 @@ fn an_embedded_template_id_rides_on_its_archetype_root() {
             node.aql_path
         );
     }
+}
+
+/// The pointers of `instances`, in order.
+fn pointers(instances: &[Instance<'_>]) -> Vec<String> {
+    instances.iter().map(Instance::pointer).collect()
+}
+
+/// Over the corpus, a stored node is an instance of one template path at most,
+/// while the openEHR path of an unnamed node selects the named ones as well.
+#[test]
+fn an_unnamed_node_leaves_a_named_siblings_instances_to_it() {
+    let mut told_apart = 0_usize;
+    for carrier in corpus() {
+        let (name, composition) = (&carrier.file, &carrier.document);
+        let navigator = Navigator::new(&carrier.template);
+        let mut owner: BTreeMap<String, String> = BTreeMap::new();
+        for node in nodes(&carrier.template.tree) {
+            let Ok(path) = node.aql_path.parse::<RmPath>() else {
+                continue;
+            };
+            let own = pointers(&navigator.instances(composition, &path));
+            let selected =
+                pointers(&navigator.descend(&Instance::root(composition), &path.segments));
+            assert!(
+                own.iter().all(|one| selected.contains(one)),
+                "{name}: {path} selects each of its own instances"
+            );
+            told_apart += selected.len() - own.len();
+            for one in own {
+                let before = owner.insert(one.clone(), node.aql_path.clone());
+                assert!(
+                    before.is_none_or(|before| before == node.aql_path),
+                    "{name}: {one} belongs to {path} alone"
+                );
+            }
+        }
+    }
+    assert!(
+        told_apart > 0,
+        "the corpus holds an instance a named sibling claims"
+    );
 }

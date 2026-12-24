@@ -353,3 +353,24 @@ fn the_nsv1_document_differs_only_by_the_namespace() {
         );
     }
 }
+
+/// `PARTY.reverse_relationships` is computed from the relationships that name
+/// the party (RM `party.adoc` §Functions), and the published schemas declare it,
+/// so a document that carries it reads as the same party.
+#[test]
+fn a_computed_reverse_relationship_is_read_past() {
+    use openehr_its::xml::runtime::{Namespace, from_xml, to_xml};
+    use openehr_rm::v1_2::demographic::person::Person;
+
+    let person: Person = serde_json::from_value(actor("PERSON")).expect("a PERSON");
+    let xml = to_xml(&person, "person", Namespace::V1).expect("its XML form");
+    let (body, end) = xml.rsplit_once("</person>").expect("the root closes");
+    let carried = format!(
+        "{body}<reverse_relationships><id xsi:type=\"HIER_OBJECT_ID\">\
+         <value>11111111-1111-4111-8111-111111111111</value></id>\
+         <namespace>local</namespace><type>PARTY_RELATIONSHIP</type>\
+         </reverse_relationships></person>{end}"
+    );
+    let read: Person = from_xml(&carried).expect("a document of the published schema");
+    assert_eq!(read, person);
+}
