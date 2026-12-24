@@ -14,7 +14,7 @@
               verbatim stored content (RM common master06 §Copying)"
 )]
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -32,6 +32,19 @@ pub enum Scope {
     Container(VoId),
 }
 
+/// Reads an optional value whose member a dump always writes, `null` for none.
+///
+/// serde takes an `Option` that is absent for `None`; under this function a
+/// record without the member does not read, since a record that lost it is
+/// damaged.
+pub(crate) fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::deserialize(deserializer)
+}
+
 /// The archived `ehr` root row.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct EhrRow {
@@ -42,8 +55,10 @@ pub struct EhrRow {
     /// The immutable `time_created`, as `PostgreSQL` renders it as text.
     pub time_created: String,
     /// The promoted subject id.
+    #[serde(deserialize_with = "present")]
     pub subject_id: Option<String>,
     /// The promoted subject namespace.
+    #[serde(deserialize_with = "present")]
     pub subject_namespace: Option<String>,
 }
 
@@ -61,13 +76,14 @@ pub struct AuditRow {
     /// The `change_type` code.
     pub change_type: String,
     /// The canonical `DV_TEXT` fragment of `AUDIT_DETAILS.description` (0..1).
+    #[serde(deserialize_with = "present")]
     pub description: Option<Value>,
     /// The canonical committer fragment.
     pub committer: Value,
     /// The `ATTESTATION`-declared attributes when the audit is an `ATTESTATION`
     /// (RM common master06 §Attestation), else absent — so an archive
     /// round-trips the concrete audit class.
-    #[serde(default)]
+    #[serde(deserialize_with = "present")]
     pub attestation: Option<Value>,
 }
 
@@ -97,11 +113,14 @@ pub struct VersionRecord {
     pub branch_version: i32,
     /// Stored `ORIGINAL_VERSION.preceding_version_uid` (`None` for a first
     /// version).
+    #[serde(deserialize_with = "present")]
     pub preceding_version_uid: Option<String>,
     /// Merge provenance (`None` when not a merge).
+    #[serde(deserialize_with = "present")]
     pub other_input_version_uids: Option<Value>,
     /// The stored commit instant; validity is derived from it, so no upper
     /// bound is dumped.
+    #[serde(deserialize_with = "present")]
     pub committed_at: Option<String>,
     /// The lifecycle-state code.
     pub lifecycle_state: String,
@@ -110,20 +129,20 @@ pub struct VersionRecord {
     /// The commit audit.
     pub commit_audit_id: Uuid,
     /// The template the content was committed against.
+    #[serde(deserialize_with = "present")]
     pub template_id: Option<String>,
     /// The version `signature`.
+    #[serde(deserialize_with = "present")]
     pub signature: Option<String>,
     /// Whether `signature` was client-supplied (foreign — never re-verified at
-    /// read; master06 §Digital Signature). `#[serde(default)]` so archives dumped
-    /// before this field existed load as server-generated.
-    #[serde(default)]
+    /// read; master06 §Digital Signature).
     pub signature_client_supplied: bool,
     /// The `creating_system_id` of the version.
     pub creating_system_id: String,
     /// The wrapped `ORIGINAL_VERSION`'s own `{contribution, commit_audit,
     /// signature?}` on an `IMPORTED_VERSION` row (RM common master06 §Committal
-    /// and Audits), `None` on a locally created version. `#[serde(default)]` so
-    /// archives dumped before this member existed load as local originals.
+    /// and Audits), `None` on a locally created version, whose record leaves the
+    /// member out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrapped_original: Option<Value>,
     /// The reassembled canonical openEHR JSON, INLINE — the
@@ -137,8 +156,7 @@ pub struct VersionRecord {
     /// The `versions/<version_uid>.xml` entry holding this version's complete
     /// `ORIGINAL_VERSION` document — the `openehr_canonical_xml` payload form.
     /// `None` for an inline-JSON archive and for a logically-deleted version
-    /// (no content ⇒ no document). `#[serde(default)]` so archives written
-    /// before the XML member existed load unchanged.
+    /// (no content ⇒ no document), whose record leaves the member out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body_entry: Option<String>,
 }
@@ -187,8 +205,10 @@ pub struct ItemTagRow {
     /// The tag key.
     pub key: String,
     /// The tag value.
+    #[serde(deserialize_with = "present")]
     pub value: Option<String>,
     /// The path within the target, stored opaque.
+    #[serde(deserialize_with = "present")]
     pub target_path: Option<String>,
     /// When the tag was created, as `PostgreSQL` renders it as text.
     pub created_at: String,
@@ -202,5 +222,6 @@ pub struct ArchiveRow {
     /// When it was archived, as `PostgreSQL` renders it as text.
     pub archived_at: String,
     /// The archive reason.
+    #[serde(deserialize_with = "present")]
     pub reason: Option<String>,
 }

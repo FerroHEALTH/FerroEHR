@@ -60,7 +60,7 @@ use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -121,11 +121,12 @@ struct Manifest {
     /// even member of each pair carries blobs.
     archive_version: u32,
     /// When the reading of the repository began and ended, by the clock of
-    /// the database. Each record was read at a moment between the two, so the
-    /// archive is no one moment of a repository in use.
-    #[serde(default)]
+    /// the database.
+    ///
+    /// Each record was read at a moment between the two, so the
+    /// archive is no one moment of a repository in use. An archive of 6.0.0-rc15
+    /// or before does not say.
     read_from: Option<String>,
-    #[serde(default)]
     read_until: Option<String>,
     /// The requested segment split size in kb.
     segment_split_size_kb: i32,
@@ -134,20 +135,16 @@ struct Manifest {
     /// Segment file names, in order.
     segments: Vec<String>,
     /// Externalized `DV_MULTIMEDIA` blob keys carried in the `blobs/` subdir.
-    /// Empty (and defaulted for pre-blob archives) when externalization is off
-    /// or no version references external media.
-    #[serde(default)]
+    /// Empty when externalization is off or no version references external
+    /// media.
     blobs: Vec<String>,
     /// The demographic wave's shared entry (`demographic-commons.json`) —
-    /// contribution rows + their audits for the ehr-less scope. Absent
-    /// (defaulted) for pre-wave archives and for repositories with no
-    /// standalone demographic content.
-    #[serde(default)]
+    /// contribution rows + their audits for the ehr-less scope. `null`
+    /// for a repository with no standalone demographic content.
+    #[serde(deserialize_with = "dump_repo::present")]
     demographic_commons: Option<String>,
     /// The demographic wave's per-container segment files, in order. Empty
-    /// (and defaulted for pre-wave archives) when the repository holds no
-    /// ehr-less containers.
-    #[serde(default)]
+    /// when the repository holds no ehr-less containers.
     demographic_segments: Vec<String>,
 }
 
@@ -170,12 +167,10 @@ struct DemographicRecord {
     vo_id: VoId,
     kind: String,
     audits: Vec<AuditRow>,
+    #[serde(deserialize_with = "whole_versions")]
     versions: Vec<VersionRecord>,
-    #[serde(default)]
     attestations: Vec<AttestationRow>,
-    #[serde(default)]
     item_tags: Vec<ItemTagRow>,
-    #[serde(default)]
     archives: Vec<ArchiveRow>,
 }
 
@@ -185,19 +180,39 @@ struct EhrRecord {
     ehr: EhrRow,
     audits: Vec<AuditRow>,
     contributions: Vec<ContributionRow>,
+    #[serde(deserialize_with = "whole_versions")]
     versions: Vec<VersionRecord>,
     /// `EHR.folders` membership: (`rank`, `vo_id`) per folder hierarchy (RM ehr
-    /// §EHR Class `Directory_in_folders`; ranks are append-only). `default`
-    /// tolerates pre-folders dumps (no hierarchies → empty).
-    #[serde(default)]
+    /// §EHR Class `Directory_in_folders`; ranks are append-only).
     folder_ranks: Vec<FolderRankRow>,
     item_tags: Vec<ItemTagRow>,
     archives: Vec<ArchiveRow>,
     /// Every `vo_attestation` row of the EHR's versioned objects (RM common
-    /// master06 §Attestation), in commit order. `default` tolerates archives
-    /// dumped before attestations were carried.
-    #[serde(default)]
+    /// master06 §Attestation), in commit order.
     attestations: Vec<AttestationRow>,
+}
+
+/// Reads the versions of a record, each of which holds its content.
+///
+/// A version that is not logically deleted has it inline or names the entry
+/// that has it (RM common master06 §Logical Deletion); one with neither lost
+/// it, and would load as if it had been deleted.
+fn whole_versions<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<VersionRecord>, D::Error> {
+    let versions = Vec::<VersionRecord>::deserialize(deserializer)?;
+    let without = versions.iter().find(|version| {
+        version.lifecycle_state != DELETED_LIFECYCLE
+            && version.body.is_null()
+            && version.body_entry.is_none()
+    });
+    match without {
+        Some(version) => Err(serde::de::Error::custom(format!(
+            "version {} of {} holds neither its content nor the entry that has it",
+            version.sys_version, version.vo_id
+        ))),
+        None => Ok(versions),
+    }
 }
 
 /// How far a dump or a load is: what it has written or read so far.

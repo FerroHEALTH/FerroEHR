@@ -358,8 +358,12 @@ Populates the repository from an archive. It takes the location and nothing
 else: the container (loose files, a single `archive.zip`, or a single
 `archive.7z`) is detected from what the location holds, and the logical format
 is read from the archive's own manifest, so a load never has to be told how
-the dump was written. Archives written before the demographic wave existed
-simply carry no demographic entries and load unchanged.
+the dump was written.
+
+**A damaged archive is refused whole.** A record that lost one of the members a
+dump writes, or a version that lost its content, is a **400** that names the
+segment, and nothing is loaded. The archives of 6.0.0-rc15 hold every member and
+load.
 
 The repository being loaded into **need not be empty**. An EHR whose id is
 already present is reported and skipped rather than failing the load, so the
@@ -388,7 +392,7 @@ whichever format and container you choose.
 
 | Status | When |
 |---|---|
-| **400** | a missing or blank `file_sys_loc`; a format value outside the lists above; a non-positive `segment_split_size`; an `encoding` field (the openEHR service model declares that enumeration with no members, so no value a client could send names one); on load, an archive carrying externalized multimedia this server has no store for, and a malformed archive (a mangled or truncated container, manifest, segment or blob entry, or a manifest naming no known format), the [`archive-invalid`](using-the-api/problems.md#archive-invalid) problem, which names the entry. Nothing is loaded |
+| **400** | a missing or blank `file_sys_loc`; a format value outside the lists above; a non-positive `segment_split_size`; an `encoding` field (the openEHR service model declares that enumeration with no members, so no value a client could send names one); on load, an archive carrying externalized multimedia this server has no store for, and a malformed archive (a mangled or truncated container, manifest, segment or blob entry, a record without one of its members, or a manifest naming no known format), the [`archive-invalid`](using-the-api/problems.md#archive-invalid) problem, which names the entry. Nothing is loaded |
 | **409** | on dump, the location already holds an archive, which is left as it is, or another dump into it still runs; on load, another load of the archive still runs |
 | **415** | the request `Content-Type` is not `application/json` |
 | **500** | a location that holds **no** archive, or one the server's filesystem refuses to read: the service model's `file_not_writable` error for these operations. Nothing is loaded. On dump, the same status covers a location, segment, payload entry or manifest that could not be created or written |
