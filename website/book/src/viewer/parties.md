@@ -43,9 +43,9 @@ search and reveal to its access log.
 A party's name in the list, or **Open party** in its row's menu, opens the
 party at `/parties/{uid}`. Its header shows the name, the kind, the first
 identifier (a person's masked with **Reveal**) and the version you see. The
-party is the CDR's demographic AQL matching every version of its id
-(`SELECT p FROM PARTY p WHERE p/uid/value LIKE $uid`), so a party of any
-kind opens at one address.
+party is the latest version of its id
+(`GET /demographic/versioned_party/{uid}/version`), so a party of any kind
+opens at one address, an archived one included.
 
 **Details**, the first tab, shows the values the party's details hold, its contacts and its
 languages; its identifiers with their type and issuer, a person's masked;
@@ -80,6 +80,26 @@ last day.
 ![A person: the identifier masked behind Reveal, and the relationships the person holds](img/person.png)
 
 [The same page in the dark theme](img/person-dark.png)
+
+The header's More menu holds the operator's actions. Each asks for a
+confirmation, needs the CDR's admin API and its admin role, and shows the
+CDR's status when it refuses.
+
+- **Archive…**, on an organisation, a group or an agent, moves the party to
+  the CDR's archival storage (`POST /admin/archive/parties`). Its page still
+  opens, and its relationships stay where they are. AQL no longer finds it, so
+  lists and pickers no longer offer it. **The viewer does not archive a
+  person**: a patient whose person is archived is not found by name or date of
+  birth.
+- **Restore from archive…** brings it back
+  (`POST /admin/archive/parties/restore`). The CDR does not say whether a
+  party is archived, so the menu offers it on every party. To restore a party you no
+  longer see in the list, open it by its address.
+- **Change binding key…**, on a person, replaces the id by which a login is
+  taken for that person (`POST /admin/party/binding-key`): name the issuer
+  as the CDR's configuration does, and the person's id there. The old id of
+  that issuer binds no more. The CDR refuses an id another party holds, and
+  your own login. The id travels only in the request body.
 
 ## A new party and editing one
 

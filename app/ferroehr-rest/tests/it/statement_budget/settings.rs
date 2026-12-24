@@ -58,6 +58,22 @@ const BUDGETS: [Budget; 2] = [
     },
 ];
 
+/// The ceilings on `PostgreSQL` 18, whose five foreign key checks run nested
+/// and which reads a stored class in a statement of its own
+/// ([`super::on_18`]); the WAL is that of 19.
+const BUDGETS_18: [Budget; 2] = {
+    let [new, stored] = BUDGETS;
+    [
+        Budget { nested: 8, ..new },
+        Budget {
+            round_trips: 16,
+            nested: 6,
+            class_statements: 2,
+            ..stored
+        },
+    ]
+};
+
 /// What the writes of one kind measured, per write.
 #[derive(Debug, Default)]
 struct Measured {
@@ -201,7 +217,12 @@ async fn an_ehr_settings_write_stays_within_its_budget() {
     }
     let mut report = String::new();
     let mut over = Vec::new();
-    for (budget, ehrs) in BUDGETS.iter().zip([new, stored]) {
+    let budgets = if super::on_19(&pool).await {
+        BUDGETS
+    } else {
+        BUDGETS_18
+    };
+    for (budget, ehrs) in budgets.iter().zip([new, stored]) {
         let m = measure(&pool, &svc, &round_trips, &ehrs).await;
         for (what, measured, ceiling) in [
             ("round trips", m.round_trips, budget.round_trips),

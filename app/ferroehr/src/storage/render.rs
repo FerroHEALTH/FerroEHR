@@ -19,6 +19,7 @@ use self::index::{Kind, Rendered};
 use self::nodes::{StoredNode, stored_nodes};
 use crate::storage::compact::RootIdentity;
 use crate::storage::error::StorageError;
+use crate::telemetry::stage::{self, Stage};
 
 /// The node rows of one version and the external blob URIs its body
 /// references.
@@ -63,6 +64,7 @@ pub fn decompose<T: Serialize + ?Sized>(
 #[must_use]
 pub fn content_digest(body: &Rendered) -> [u8; 32] {
     use sha2::Digest as _;
+    let _stage = stage::enter(Stage::Content);
     let text = body.text().as_bytes();
     let mut digest = sha2::Sha256::new();
     let uid = body

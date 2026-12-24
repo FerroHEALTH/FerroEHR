@@ -713,6 +713,24 @@ else changed meanwhile is refused and nothing is overwritten.
   (`DELETE {extensions}/care_relationship/{uid}`). The CDR keeps its earlier
   versions.
 
+## Export and restore
+
+**Export as EHR Extract** in the header's More menu saves the record as one
+JSON file: a canonical `EXTRACT` with every versioned object of the EHR,
+latest versions only (`GET /message/export/{ehr_id}`, FerroEHR's extension).
+The export serves the patient's right to a copy of their data and to
+portability (GDPR Art. 15(3) and Art. 20; EHDS Regulation (EU) 2025/327
+Art. 3). The file opens in **Import an EHR Extract** on another FerroEHR. A
+refusal shows the CDR's status on the record.
+
+An EHR can be archived through the CDR's API
+([Archiving](../operations-admin-apis.md#archiving)). AQL does not read
+archived content, and the lists of a record are AQL, so **the lists of an
+archived record are empty, and no page says why**. The viewer therefore does not
+archive a record. **Restore from archive…** in the More menu brings an archived
+one back after a confirmation (`POST /admin/archive/ehrs/restore`). It needs the
+CDR's admin role and changes nothing on a record that is not archived.
+
 ## Access log
 
 The **Access log** tab at `/patients/{ehr_id}/access-log` lists who accessed

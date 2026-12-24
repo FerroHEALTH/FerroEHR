@@ -16,7 +16,7 @@ use openehr_term::codes::VersionLifecycleState;
 use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, serve_party};
 
 /// Where the CDR answers an ad hoc query.
 const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
@@ -78,7 +78,7 @@ async fn serve_form_in(
 ) -> Result<(), Box<dyn Error>> {
     let version = format!("{DEMOGRAPHIC}/versioned_party/{WARD}/version/{WARD}::example.cdr::3");
     viewer.serve_state(&version, state).await;
-    answers(viewer, "LIKE $uid", &[1]).await?;
+    serve_party(viewer, WARD).await?;
     answers(viewer, "LIKE $p0", &[0]).await
 }
 
