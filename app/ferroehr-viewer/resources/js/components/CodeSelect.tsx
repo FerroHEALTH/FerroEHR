@@ -44,7 +44,13 @@ export function CodeSelect({
                 value={value === '' ? null : value}
                 onValueChange={(next: string | null) => next !== null && onChange(next)}
             >
-                <SelectTrigger id={id} aria-invalid={error ? true : undefined} className="w-full">
+                <SelectTrigger
+                    id={id}
+                    aria-invalid={error ? true : undefined}
+                    // NOTE: FerroHEALTH/FerroUI#1060, WCAG 2.2 SC 1.4.3: the kit's dark hover takes the
+                    // placeholder under 4.5:1, so the background stays as it is at rest.
+                    className="w-full dark:hover:bg-input/30"
+                >
                     <SelectValue placeholder={placeholder} />
                 </SelectTrigger>
                 <SelectContent>
