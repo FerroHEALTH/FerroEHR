@@ -36,7 +36,7 @@
     {
       "type": { "system": "http://terminology.hl7.org/CodeSystem/audit-entity-type", "code": "1", "display": "Person" },
       "role": { "system": "http://terminology.hl7.org/CodeSystem/object-role", "code": "1", "display": "Patient" },
-      "what": { "identifier": { "system": "urn:oid:2.999.7.1", "value": "SYN-000-4821" } }
+      "what": { "identifier": { "value": "SYN-000-4821" } }, "detail": [{ "type": "namespace", "valueString": "example.mrn" }]
     },
     {
       "type": { "system": "http://terminology.hl7.org/CodeSystem/audit-entity-type", "code": "2", "display": "System Object" },

@@ -61,7 +61,10 @@ export function EraseLogEntry({
                         <Input
                             id={`erase-${name}`}
                             value={form.data[name]}
-                            onChange={(event) => form.setData(name, event.target.value)}
+                            onChange={(event) => {
+                                form.setData(name, event.target.value);
+                                form.clearErrors(name);
+                            }}
                             maxLength={500}
                             required
                             autoComplete="off"
@@ -70,7 +73,9 @@ export function EraseLogEntry({
                             aria-invalid={errors[name] ? true : undefined}
                             aria-describedby={`erase-${name}-line`}
                         />
-                        <FieldDescription id={`erase-${name}-line`}>{line}</FieldDescription>
+                        <FieldDescription id={`erase-${name}-line`} className="wrap-anywhere">
+                            {line}
+                        </FieldDescription>
                         {errors[name] ? <FieldError>{error}</FieldError> : null}
                     </Field>
                 ))}

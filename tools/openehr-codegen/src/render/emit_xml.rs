@@ -12,7 +12,7 @@ use crate::analyze::Model;
 use crate::load::bmm::BmmSchema;
 use crate::load::xsd::XsdModel;
 use crate::plan::construction;
-use crate::plan::overrides::resolve_default;
+use crate::plan::overrides::{resolve_default, sender_states};
 use crate::plan::xml_overrides::{xml_ancestor_shape, xml_schema_spelling, xml_value_wrapped};
 use crate::plan::{XmlField, XmlType};
 use crate::render::emit_xml_child_rules::{
@@ -675,7 +675,7 @@ fn emit_read_loop(
     children: &ChildRules,
 ) {
     b.push_str("loop { match reader.read()? {\n");
-    b.push_str("crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {\n");
+    b.push_str("crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {\n");
     for f in fields {
         let var = acc_var(&f.rust_name);
         let wire = &f.wire_name;
@@ -731,7 +731,7 @@ fn emit_read_loop(
     }
     let _ = writeln!(
         b,
-        "_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild {{ owner: \"{spec}\".to_owned(), child: __c.name.clone() }}),"
+        "_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild {{ owner: \"{spec}\".to_owned(), child: __c.name.clone().into_owned() }}),"
     );
     b.push_str("},\n");
     b.push_str("crate::xml::runtime::XmlEvent::End => break,\n");
@@ -803,8 +803,13 @@ fn element_read_expr(f: &XmlField, spec: &str, door_env: Option<&XmlSchema<'_>>)
     if f.multiple || f.optional {
         return var;
     }
+    if let Some(implied) = f.default.as_deref().and_then(sender_states) {
+        return format!(
+            "openehr_base::omission::read({var}, {implied}).ok_or_else(|| reader.missing_child(\"{spec}\", \"{wire}\"))?"
+        );
+    }
     if let Some(default) = &f.default {
-        // A mandatory field archie omits (the Interval flags) reads its default when absent.
+        // A mandatory field a published schema lets a document leave out reads its default.
         let default = resolve_default(default, |marker| match door_env {
             Some(env) => door_param(env, marker),
             None => panic!(

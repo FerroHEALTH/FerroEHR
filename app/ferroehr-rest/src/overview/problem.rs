@@ -66,6 +66,8 @@ pub enum Kind {
     RateLimited,
     /// A dump/load archive the server cannot read as an export archive.
     ArchiveInvalid,
+    /// A search by a value the deployment's mapping has no path for.
+    SearchUnmapped,
     /// A MyHealth@EU contact point's request outside the patient of its
     /// treatment relationship confirmation.
     TrcPatientMismatch,
@@ -73,7 +75,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the book lists them.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::AqlInvalid,
         Self::QueryTimeout,
         Self::ValidationFailed,
@@ -87,6 +89,7 @@ impl Kind {
         Self::AccessRefreshing,
         Self::RateLimited,
         Self::ArchiveInvalid,
+        Self::SearchUnmapped,
         Self::TrcPatientMismatch,
     ];
 
@@ -107,6 +110,7 @@ impl Kind {
             Self::AccessRefreshing => "access-refreshing",
             Self::RateLimited => "rate-limited",
             Self::ArchiveInvalid => "archive-invalid",
+            Self::SearchUnmapped => "search-unmapped",
             Self::TrcPatientMismatch => "trc-patient-mismatch",
         }
     }
@@ -130,6 +134,7 @@ impl Kind {
             }
             Self::RateLimited => "The caller sent more requests than its rate allows",
             Self::ArchiveInvalid => "The archive cannot be loaded",
+            Self::SearchUnmapped => "The deployment maps no path for this search",
             Self::TrcPatientMismatch => {
                 "No data for the patient of the treatment relationship confirmation"
             }
@@ -140,7 +145,9 @@ impl Kind {
     #[must_use]
     pub const fn status(self) -> StatusCode {
         match self {
-            Self::AqlInvalid | Self::ArchiveInvalid => StatusCode::BAD_REQUEST,
+            Self::AqlInvalid | Self::ArchiveInvalid | Self::SearchUnmapped => {
+                StatusCode::BAD_REQUEST
+            }
             Self::QueryTimeout => StatusCode::REQUEST_TIMEOUT,
             Self::ValidationFailed | Self::ContentInvalid => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Conflict => StatusCode::CONFLICT,

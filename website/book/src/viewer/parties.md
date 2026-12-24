@@ -85,12 +85,10 @@ The header's More menu holds the operator's actions. Each asks for a
 confirmation, needs the CDR's admin API and its admin role, and shows the
 CDR's status when it refuses.
 
-- **Archive…**, on an organisation, a group or an agent, moves the party to
-  the CDR's archival storage (`POST /admin/archive/parties`). Its page still
-  opens, and its relationships stay where they are. AQL no longer finds it, so
-  lists and pickers no longer offer it. **The viewer does not archive a
-  person**: a patient whose person is archived is not found by name or date of
-  birth.
+- **Archive…** moves the party to the CDR's archival storage
+  (`POST /admin/archive/parties`). Its page still opens, and its relationships
+  stay where they are. AQL no longer finds it, so lists and pickers no longer
+  offer it. The patient search still finds a patient whose person is archived.
 - **Restore from archive…** brings it back
   (`POST /admin/archive/parties/restore`). The CDR does not say whether a
   party is archived, so the menu offers it on every party. To restore a party you no
@@ -129,7 +127,7 @@ empty to keep it. An address, a type or another party's identifier that you
 empty is removed. **Part of** names the party's organisation. A search offers
 another, and nothing changes until you choose one; the cross behind the name
 removes it. A part the form cannot carry, such as a name stored in several parts, is
-locked and says so. If someone saved a newer version
+locked and says so. If a newer version was saved
 since you opened the form, the CDR answers `412` and the form says to reload.
 The kind is shown but cannot change, because the update names it in its path.
 A new name for a patient or a healthcare professional is written as the full
@@ -145,3 +143,56 @@ openEHR Reference Model alone. Where the form places each value in the
 party (an identity holding the name, a `Type` element and an identifier
 cluster in the details, an address in the first contact) is the viewer's own
 design.
+
+## Adding a relationship
+
+**Add a relationship** on the Relationships tab opens a dialog. Search the other party
+by a part of its name or a whole identifier and choose it, name the
+relationship (*Part of*, *Employed by* or your own words), say which way it
+points, and give its first and last day; leave the last day empty while it is
+open.
+
+The name is plain text and gives nobody access to a record. A membership of a
+care team does: the access policy counts it, and only when it is coded
+`member_of`. The dialog therefore refuses the name *Member*; add a
+[membership](#a-membership-of-a-care-team) instead.
+
+A relationship is part of its source party, so **Add relationship** saves an
+outgoing one as the next version of the party you see, and an incoming one as
+the next version of the other party, with `PUT /demographic/{kind}/{uid}` and
+`If-Match`. Everything else the party holds stays as it was. A draft
+stays a draft; a party that is inactive or abandoned has to be given another
+state with **Edit** first. If someone saved
+that party in the meantime the CDR answers `412`, and the dialog keeps what
+you filled in and says to add it again. The search travels in a `POST` body
+and the CDR writes it to its access log.
+
+## A membership of a care team
+
+**Add a membership** on the Relationships tab of a person, a group or an
+organisation makes the person a member of the care team or unit. Choose the
+other one of the two, a role in the team if you want to say one, the first day
+and, if you know it, the last. Before you save, the dialog says in words whose
+patients the person may then open, from which day and until when.
+
+The viewer writes the coded relationship `member_of` the access policy counts
+(`POST /demographic/party_relationship` below `extensions/v1`), with the
+archetype FerroEHR ships. The CDR decides who may write one: an administrator,
+or a caller holding the `write_care_relationship` grant. For anyone else the
+dialog says so. A membership you write for yourself opens nothing. See
+[Roles, care relationships and representatives](../caller-facts.md).
+
+*Member of* in the list opens the membership's own page,
+`/memberships/{uid}`, with its versions. **Change…** saves a new role or period
+as the next version, with `If-Match`; what you leave as it is stays as it is.
+**End…** first says what the person can no longer open, and then closes the
+period today. The CDR keeps every version with the name of who wrote it. If
+someone saved the membership in the meantime, the page says so and saves
+nothing.
+
+A change and an end keep the lifecycle state of the version they replace. The
+access policy counts a complete and an incomplete membership alone, so one
+stored as inactive or abandoned is not changed here, and the page says so.
+
+A membership your identity provider keeps over SCIM shows *Kept by: The identity
+provider* and is not changed here, since the provider would write over it.

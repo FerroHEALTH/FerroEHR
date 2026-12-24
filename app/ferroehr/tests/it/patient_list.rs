@@ -15,6 +15,8 @@ use crate::fixtures::{
 use crate::patient_index::PATIENT;
 use crate::policy_fixtures::{create, granting};
 use ferroehr::error::ServiceError;
+use ferroehr::error::refusal::Malformed;
+use ferroehr::party_binding::BindingMapping;
 use ferroehr::party_binding::card::PatientCard;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::patient_list::{PatientListRequest, PatientPage};
@@ -28,7 +30,7 @@ fn text(value: &str) -> Value {
 
 /// A patient `PERSON` of the shipped template with its full name, date of
 /// birth and sex (`at10` male, `at11` female).
-fn patient(name: &str, birth_date: &str, sex: (&str, &str)) -> Value {
+pub(crate) fn patient(name: &str, birth_date: &str, sex: (&str, &str)) -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-PERSON.patient.v3";
     json!({
         "_type": "PERSON", "archetype_node_id": archetype,
@@ -53,11 +55,11 @@ fn patient(name: &str, birth_date: &str, sex: (&str, &str)) -> Value {
     })
 }
 
-const FEMALE: (&str, &str) = ("at11", "Female");
+pub(crate) const FEMALE: (&str, &str) = ("at11", "Female");
 const MALE: (&str, &str) = ("at10", "Male");
 
 /// A service with the default mapping over a fresh database.
-async fn service() -> (testkit::TestDb, FerroEhrService) {
+pub(crate) async fn service() -> (testkit::TestDb, FerroEhrService) {
     let db = testkit::db().await.expect("testkit database");
     let svc = granting(FerroEhrService::new(
         &ferroehr::db::domain::DomainPools::from_shared(&db.pool()),
@@ -67,14 +69,18 @@ async fn service() -> (testkit::TestDb, FerroEhrService) {
 }
 
 /// An EHR whose subject is a new patient `PERSON` `body`.
-async fn ehr_of(svc: &FerroEhrService, body: &Value) -> ferroehr::ids::EhrId {
+pub(crate) async fn ehr_of(svc: &FerroEhrService, body: &Value) -> ferroehr::ids::EhrId {
     let (person, _) = create(svc, PartyKind::Person, body)
         .await
         .expect("the patient is created");
     create_ehr_for_party(svc, person).await
 }
 
-fn request(name: Option<&str>, birth_date: Option<&str>, limit: u16) -> PatientListRequest {
+pub(crate) fn request(
+    name: Option<&str>,
+    birth_date: Option<&str>,
+    limit: u16,
+) -> PatientListRequest {
     PatientListRequest {
         name: name.map(str::to_owned),
         birth_date: birth_date.map(|date| date.parse().expect("a date")),
@@ -87,7 +93,7 @@ fn request(name: Option<&str>, birth_date: Option<&str>, limit: u16) -> PatientL
     }
 }
 
-async fn page(svc: &FerroEhrService, request: &PatientListRequest) -> PatientPage {
+pub(crate) async fn page(svc: &FerroEhrService, request: &PatientListRequest) -> PatientPage {
     svc.admin_patient_list(request)
         .await
         .expect("the patient list reads")
@@ -339,4 +345,27 @@ async fn committed_since_keeps_the_ehrs_with_a_commit_at_or_after_the_instant() 
         Some(jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1));
     let none = page(&svc, &filtered).await;
     assert!(none.entries.is_empty() && none.total == 0);
+}
+
+/// A mapping that names no path for a value refuses a search by it: an empty
+/// page would read as "no such patient".
+#[tokio::test]
+async fn a_search_the_mapping_has_no_path_for_is_refused() {
+    let (_db, svc) = service().await;
+    ehr_of(&svc, &patient("Ada Voorbeeld", "1971-03-04", FEMALE)).await;
+    let unmapped = svc.with_binding_mapping(BindingMapping::default());
+    for asked in [
+        request(Some("ada"), None, 25),
+        request(None, Some("1971-03-04"), 25),
+    ] {
+        let refused = unmapped
+            .admin_patient_list(&asked)
+            .await
+            .expect_err("the search has no path");
+        assert!(
+            matches!(&refused, ServiceError::BadRequest(refusal) if refusal.kind == Malformed::SearchUnmapped),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(page(&unmapped, &request(None, None, 25)).await.total, 1);
 }

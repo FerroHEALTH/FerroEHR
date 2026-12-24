@@ -53,7 +53,7 @@ const ARCHETYPE: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2
 const TEMPLATE: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2.0.0";
 
 /// The terminology of the codes that name a relationship and its elements.
-const ACCESS: &str = "openehr_access";
+pub(crate) const ACCESS: &str = "openehr_access";
 
 /// The namespace of the CDR's own parties.
 const DEMOGRAPHIC: &str = "demographic";
@@ -124,6 +124,20 @@ pub(crate) fn coded(text: &str, code: &str, terminology: &str) -> DvText {
     })
 }
 
+/// What says that a relationship is of `archetype`, valid against its version
+/// `template`.
+pub(crate) fn archetyped(archetype: &str, template: &str) -> Archetyped {
+    Archetyped {
+        archetype_id: ArchetypeId {
+            value: archetype.to_owned(),
+        },
+        template_id: Some(TemplateId {
+            value: template.to_owned(),
+        }),
+        rm_version: String::from("1.2.0"),
+    }
+}
+
 /// The element at `node` named by the access terminology's `code`.
 fn element(node: &str, code: &str, value: DataValue) -> Item {
     Item::Element(Box::new(Element {
@@ -167,15 +181,7 @@ impl NewCare {
             class: "PARTY_RELATIONSHIP",
             name: coded("under_care_of", "under_care_of", ACCESS),
             archetype_node_id: ARCHETYPE,
-            archetype_details: Archetyped {
-                archetype_id: ArchetypeId {
-                    value: ARCHETYPE.to_owned(),
-                },
-                template_id: Some(TemplateId {
-                    value: TEMPLATE.to_owned(),
-                }),
-                rm_version: String::from("1.2.0"),
-            },
+            archetype_details: archetyped(ARCHETYPE, TEMPLATE),
             details: ItemStructure::ItemTree(Box::new(ItemTree {
                 name: DvText::DvText(DvTextData {
                     value: String::from("details"),

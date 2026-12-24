@@ -17,26 +17,39 @@ Each row shows:
 - **EHR id:** its first eight characters; the whole id is in the tooltip.
 - **Compositions and Last commit:** the compositions the EHR holds and when
   one was last committed.
-- **Status:** *Queryable*, or *Not queryable* or *Not modifiable* as the
-  current `EHR_STATUS` says.
+- **Status:** *Queryable*, or *Not queryable*, *Not modifiable* or both as the
+  current `EHR_STATUS` says. *Archived* stands beside it for an archived EHR,
+  and *Person archived* for a patient whose person is archived.
 
 The search box takes a part of a name, a date of birth (`1980-01-31` or
 `31-01-1980`), a whole subject id or an EHR id, alone or together. The
 search travels in a `POST` body, so no name, date of birth or identifier is
 in an address, a browser history or a proxy log. A search that matches more
-than 1,000 patients asks for more of the name or the date of birth.
+than 1,000 patients asks for more of the name or the date of birth. Where the CDR's
+configuration does not say where a name or a date of birth is, the CDR refuses
+the search and the page says so, since "no patient" would not be true.
+
+A record under a restriction of processing (GDPR Art. 18) is in no list and no
+search. A line below the list says so under every list and every search alike, so
+it never tells whether this search met one. A patient you do not find can still
+have a record, so ask before you make a new EHR.
 
 Three filters above the list narrow it: **Status** to *Needs attention*
-(an EHR that is not queryable or not modifiable), **Last commit** to the
+(an EHR that is not queryable or not modifiable) or *Not archived*, **Last commit** to the
 *Last 2 days* and **Compositions** to *Over 100*. They travel in the same
 `POST` body as a search and combine with it. **View** hides or shows the
-columns past the name, all shown at first.
+columns past the name, all shown at first. *Not archived* leaves out the
+archived EHRs, and in a search the patients whose person is archived as well.
 
 The list is the CDR's `POST {extensions}/admin/patient-list`, read with your
 own credential, so it needs the CDR's admin API (`api.admin`) and, with
 `[authz.rbac]` on, the admin role. The CDR writes every page, search and
 reveal to its access log, with each EHR listed and each `PERSON` shown; see
 [the patient list](../operations-admin-apis.md#the-patient-list).
+
+Without that role you see no list. Enter an EHR id in the search box to open
+its record; an id the CDR does not know, and one it does not show you, answer
+alike.
 
 ![The patient list: each EHR with its patient, date of birth, sex, masked subject, EHR id, compositions, last commit and status](img/patients.png)
 
@@ -114,8 +127,14 @@ the record at `/patients/{ehr_id}`. Its header repeats the patient's name
 beside its initials,
 sex, date of birth with the age, masked subject id with **Reveal**, and the EHR id, with
 the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
-line that your view is logged. The header is the EHR's row of the patient
-list, read with the EHR id alone. Its tabs open the record's views: **Summary**,
+line that your view is logged. You see it on every record you may read, with no
+administrator's role
+([whom the record is about](../using-the-api/resources.md#whom-the-record-is-about)).
+Where the CDR holds no name for the subject, the header says *Name not known
+here* and why, and keeps the namespace and the last characters of the subject
+id. On a record you may not read it names the EHR id and nobody. An
+administrator who opens the *Access*, *Access log*, *Care*, *Legal marks* or
+*Status* tab of such a record sees its row of the patient list. Its tabs open the record's views: **Summary**,
 **Compositions**, **Problems**, **Medication**, **Results**, **Directory**,
 **Status**, **Contributions**, **Tags**, **Care**, **Access**, **Legal marks** and
 **Access log**. On a phone the
@@ -146,8 +165,9 @@ Before a page of a record is drawn, the viewer asks the CDR for its status
 read the record or because its processing is restricted (GDPR Art. 18), the
 page says so with the refusal's code and shows no part of the record: a
 refused record is never drawn as an empty one. **Status**, **Care**,
-**Access**, **Legal marks** and **Access log** show no recorded content and
-draw a refusal of their own.
+**Access**, **Legal marks** and **Access log** show no recorded content, so an
+administrator opens them on a record they may not read. For any other user,
+**Status** and **Care** of a refused record show the same page as the rest.
 
 Each list is read by AQL that names the EHR in the `openehr-ehr-id` header
 (ITS-REST 1.1.0 Query API), so a record that is not queryable shows its
@@ -231,6 +251,10 @@ compositions opens the record's composition list.
 
 [The same page in the dark theme](img/record-summary-dark.png)
 
+![A record whose subject this CDR holds no person for: the header says that the name is not known, why, and the subject's namespace with the last characters of the id](img/record-nameless.png)
+
+[The same page in the dark theme](img/record-nameless-dark.png)
+
 ## Compositions
 
 The **Compositions** tab at `/patients/{ehr_id}/compositions` lists every
@@ -261,16 +285,19 @@ templates and the viewer builds the form from its operational template
 per item of the composition, with the item's archetype beside its name, and
 one field per element the template gives a value. A field is named as the
 template names it, with its unit, the range the template allows and its
-coded list. Fields the template marks as required say so.
+coded list. Fields the template marks as required say so. A template that the
+access policy keeps your role from writing is not in the list, and the form
+names it.
 
 An element that may hold one of several kinds of value has a field for each
 kind, with the kind behind its name. It holds one of them: while one field has a
 value the others take none. Clear it to fill another. This holds for the edit of
 a composition too.
 
-The context block names the composer (you), the facility (`site.organisation`)
-and the language (the template's). **Start time** defaults to now and
-**Setting** to *Other care*. **Commit composition** sends the form as a FLAT
+The context block names the composer (you, by the name the CDR knows you by), the facility (`site.organisation`)
+and the language (the template's). **Start time** defaults to now.
+**Setting** starts empty, so pick where the care took place; it is filled in only
+when the template allows a single setting. **Commit composition** sends the form as a FLAT
 document of the template, with the composer, the facility, the language, the
 site's territory (`site.territory`), the setting and the start time as its
 context (`POST /ehr/{ehr_id}/composition` with
@@ -279,7 +306,7 @@ new composition. The viewer refuses a value of the wrong kind, a value outside
 a coded list and a field the template does not have before the CDR is asked,
 and writes no composition at a site without a territory. A refusal from the
 CDR keeps your input and shows its status: `400` for a document it cannot
-read, `403` for an account that may not write to the record, `409` for a
+read, `403` for a write the access policy does not let you make, `409` for a
 conflict and `422` for a composition the template refuses.
 
 ![The new composition form, built from the vital signs template](img/composition-new.png)
@@ -331,8 +358,8 @@ the record's laboratory results
 (`openEHR-EHR-CLUSTER.laboratory_test_analyte.v1` inside
 `openEHR-EHR-OBSERVATION.laboratory_test_result.v1`), newest first, with one
 AQL query. The analytes are listed with their latest value and flag; pick one
-to see its results over time, each at its own moment, with the normal range as
-a band (a dashed line where it has one limit), and a table of each result with its time, value, flag and
+to see its results over time, each a mark at its own moment, with the normal range as
+a band between its two limits (a dashed line where it has one), and a table of each result with its time, value, flag and
 receiving laboratory. Units are written by their UCUM print symbol, as on the
 Summary. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
@@ -341,10 +368,18 @@ composition that holds it.
 
 A result with a bound shows it, such as "< 5 ng/L", and is flagged from the
 normal range only when every value it can be lies outside it. The chart joins
-measured values of one unit, so a bounded result or a mean over an interval
-stands in the table only,
-and the line under the chart counts what it leaves out. A result that is a text, a coded text, an
-ordinal or a proportion shows as that, and an absent one with the reason the
+values of one unit. A bounded result has an open mark with a stroke towards the
+side the real value lies on, and dashed lines to its neighbours
+(RM 1.2.0 `DV_QUANTIFIED.magnitude_status`). A mean over an interval stands in
+the table only, and the line under the chart counts what it leaves out.
+
+The chart opens on the shortest period that holds the five latest results: 7,
+30 or 90 days or a year, counted back from the newest, or all of them. The line
+under it says how many older results lie outside that period, and the table
+lists every result. No specification governs this: our own design, so that a
+result of weeks ago does not press the latest ones together.
+
+A result that is a text, a coded text, an ordinal or a proportion shows as that, and an absent one with the reason the
 laboratory gave. A value the tab cannot write reads "In the composition".
 
 ![A record's laboratory results, with C-reactive protein over time against its reference range](img/record-results.png)
@@ -385,14 +420,29 @@ its envelope: signature, lifecycle state, change and attestations.
 composition's template at `.../{version_uid}/edit`, filled from the
 version. Pick the change type, *Amendment* (the
 form's first) or *Modification*, and say why the composition changes.
+
+**State of the new version** names the lifecycle state it is saved in (RM common,
+"Version Lifecycle"). It starts on the state the version has, so a draft
+(*Incomplete*) stays a draft until you pick *Complete*. The list holds the states
+the version may go to: a complete one may become a draft or *Inactive*, and a
+draft may be *Abandoned*. An inactive or abandoned version cannot stay so once
+you edit it, so the form asks for the state.
+The forms of a party, the EHR status, the directory and the access settings keep
+the state in the same way. They show this field only over a version that is not
+complete.
+
 **Save** commits the next version with `If-Match` naming the version the form
-showed, the change type and the reason as its audit details
+showed, the state, and the change type and the reason as its audit details
 (`PUT /ehr/{ehr_id}/composition/{versioned_object_uid}` with
-`openehr-audit-details`). The reason
+`openehr-version` and `openehr-audit-details`). The reason
 travels in a header, so it takes letters without accents, digits and
-punctuation, and no double quote. When someone saved a newer version since
+punctuation, and no double quote. When a newer version was saved since
 the form opened, the form keeps your input and says so; any other refusal
-shows the CDR's status.
+shows the CDR's status. When the CDR committed your save and only its answer was
+lost, the viewer sends it again, finds your own version in the revision
+history, compares it with what you sent and says that it is saved. The status,
+the directory, the access settings, a party and a care relationship do the
+same.
 
 The new version is the stored composition, in canonical JSON, with only the
 fields you change put into it:
@@ -408,7 +458,7 @@ fields you change put into it:
 - A field you clear loses its value and what belongs to it. The entry stays, and
   so does the event with its time. The form says so under the field and names
   what goes, among it a group that is left empty. A value the template requires
-  cannot be cleared.
+  cannot be cleared, except in a draft, which may lack it until it is completed.
 - The entries, events and items keep the order they were stored in.
 - A date or time with a time zone, and a date without its day, are edited as
   text: `2026-12`, `2026-12-23T14:30+01:00`. A text that is no date or time, or a
@@ -416,11 +466,28 @@ fields you change put into it:
 - A decimal number is shown and typed the way your language writes it: `38.4` in
   English, `38,4` in Dutch. A mark of thousands, or the decimal mark of the
   other language, is refused.
+- A number is stored with the decimals you type, as its precision: `5.0` states one
+  and shows as `5.0` again. A whole number states none, unless the template takes
+  whole numbers alone. More decimals than the template takes are refused. With
+  fewer than it expects the form says so and stores no precision, and it never adds
+  a zero. A proportion states a precision when both its numbers have the same
+  decimals; the 100 of a percentage does not count. A new composition and a
+  contribution do the same.
 - A value the form cannot carry is shown without a control, with the reason.
   That holds for multimedia, an interval, a duration with a fraction or below
-  zero, a value outside the template's list, and an ordinal or a scale whose
-  template does not number its values. The second of two fields the template has
+  zero, and an ordinal or a scale whose template does not number its values. The second of two fields the template has
   twice is locked as well, since a stored value does not say which one it is.
+- A stored value can be one its template does not allow, such as a code outside
+  the list or of another terminology. The field shows it, says so, and takes a
+  listed value or none. The form never replaces it by itself. The CDR judges the
+  whole composition, so it can refuse a save that leaves such a value, and the
+  form then names the field.
+- A new entry needs what only you can state: the narrative of an instruction,
+  the state of an action, the width of an interval event. The form names the
+  field that is missing.
+- A version that is no draft states the `archetype_details` of each entry. A
+  draft may lack them, and no field asks for them: they follow from the
+  entry's archetype.
 - The form draws the first of what repeats. When an item holds more stored
   values than the form shows, it says how many. They stay as they are.
 - A version the form cannot read entry by entry is not opened for an edit.
@@ -433,6 +500,18 @@ fields you change put into it:
 ![A save refused because a newer version was saved, with the input kept](img/composition-edit-stale.png)
 
 [The same page in the dark theme](img/composition-edit-stale-dark.png)
+
+![A draft edited as a new version: the state stays Incomplete until another is picked](img/composition-edit-draft.png)
+
+[The same page in the dark theme](img/composition-edit-draft-dark.png)
+
+![An inactive version edited: the form asks for the state of the new one](img/composition-edit-inactive.png)
+
+[The same page in the dark theme](img/composition-edit-inactive-dark.png)
+
+![A temperature with two decimals, refused because the template takes one](img/composition-edit-decimals.png)
+
+[The same page in the dark theme](img/composition-edit-decimals-dark.png)
 
 ![A composition drawn as its sections and values](img/composition.png)
 
@@ -484,7 +563,11 @@ The reads and writes are ITS-REST 1.1.0's `GET` and `PUT` on
 The **Status** tab at `/patients/{ehr_id}/status` shows the record's current
 `EHR_STATUS`: whether it is queryable and modifiable, the subject masked with
 **Reveal**, the EHR id, when and in which system the EHR was created, and
-its other details. Below it, **Versions** lists every version of the status,
+its other details, each by name and value. The masked subject comes from the
+patient list, which the CDR gives an administrator; for anyone else the page says
+that there is a subject and that it is not shown. A version the person committed
+names *The patient*, and one a representative committed *A representative of the
+patient*. Below it, **Versions** lists every version of the status,
 newest first, with its commit time, committer and the reason given for the
 change (ITS-REST 1.1.0, `GET /ehr/{ehr_id}/ehr_status`,
 `.../versioned_ehr_status/revision_history` and `GET /ehr/{ehr_id}`).
@@ -501,7 +584,7 @@ next version with `If-Match` naming the version the sheet showed and the
 reason as the version's audit description, change type modification
 (`PUT /ehr/{ehr_id}/ehr_status` with `openehr-audit-details`). The reason
 travels in that header, so it takes letters without accents, digits and
-punctuation, and no double quote. When someone saved a newer version since
+punctuation, and no double quote. When a newer version was saved since
 the sheet opened, the sheet keeps your input and says so; any other refusal
 shows the CDR's status.
 
@@ -530,7 +613,8 @@ extension (`GET /ehr/{ehr_id}/contribution` below the extensions path), each
 contribution's versions are ITS-REST 1.1.0's
 `GET /ehr/{ehr_id}/contribution/{uid}`, and the composition names are one AQL
 query over the record's versions of the window. A window with more than 200
-contributions lists the newest 200 and says so.
+contributions lists the newest 200, draws its chart from the oldest of those and
+says so.
 
 ![A record's contributions of the last 30 days](img/record-contributions.png)
 
@@ -554,7 +638,7 @@ and not staged, the commit waits for you to stage it or cancel it.
 
 Give a description and the change type for the audit, and commit. The
 description is written to the contribution's audit and to each version's. When
-someone saved a newer version of one of them since you staged it, the CDR
+a newer version of one of them was saved since you staged it, the CDR
 refuses the contribution with a `412`. This and every other refusal commits
 nothing and keeps every staged change.
 
@@ -611,8 +695,12 @@ id on the clipboard.
 The **Access** tab at `/patients/{ehr_id}/access` shows the person's access
 settings, the record's `EHR_ACCESS`: each directive with its kind (a
 consent, restriction, opt-out or delegation), whether it permits or denies,
-the data it covers, whom it names, its period and whether an emergency
-overrides it, and the rule that holds where no directive applies. Below it,
+what the rule says and whether an emergency overrides it, and the rule that
+holds where no directive applies. A rule is written as on the
+[access policy](access.md): whom it names, the operations, the data, the
+purposes and the period it covers, its exceptions, and the names of what the
+page does not draw. Where the controller marked the record or keeps a party
+out of it, a card says so to the readers the CDR answers that to. Below it,
 **Versions** lists every version of the settings. The CDR shows the settings
 only to the parties that may commit them, and settings of another scheme are
 named and not drawn (`GET /ehr/{ehr_id}/ehr_access` and
@@ -685,7 +773,8 @@ else changed meanwhile is refused and nothing is overwritten.
 
 - **Change** saves a new role or period as the next version. A part you leave as
   it is goes back to the CDR as it was, with what the form does not show, such as
-  the mappings of a role. The last day belongs to the period. An empty one
+  the mappings of a role. A change and an end keep the lifecycle state too, and
+  one stored as inactive or abandoned is not changed here. The last day belongs to the period. An empty one
   leaves the end to the access policy, which gives a default end, keeps the
   period open or asks for a last day; the form then says so at the date.
 - **End** closes the period today and leaves today out of it, so the carer loses
@@ -698,7 +787,7 @@ else changed meanwhile is refused and nothing is overwritten.
   (`DELETE {extensions}/care_relationship/{uid}`). The CDR keeps its earlier
   versions.
 
-## Export and restore
+## Export and archive
 
 **Export as EHR Extract** in the header's More menu saves the record as one
 JSON file: a canonical `EXTRACT` with every versioned object of the EHR,
@@ -708,18 +797,23 @@ portability (GDPR Art. 15(3) and Art. 20; EHDS Regulation (EU) 2025/327
 Art. 3). The file opens in **Import an EHR Extract** on another FerroEHR. A
 refusal shows the CDR's status on the record.
 
-An EHR can be archived through the CDR's API
-([Archiving](../operations-admin-apis.md#archiving)). AQL does not read
-archived content, and the lists of a record are AQL, so **the lists of an
-archived record are empty, and no page says why**. The viewer therefore does not
-archive a record. **Restore from archive…** in the More menu brings an archived
-one back after a confirmation (`POST /admin/archive/ehrs/restore`). It needs the
-CDR's admin role and changes nothing on a record that is not archived.
+**Archive…** moves the EHR to the CDR's archival storage after a confirmation
+(`POST /admin/archive/ehrs`), and **Restore from archive…** brings it back
+(`POST /admin/archive/ehrs/restore`). Both need the CDR's admin role. The menu
+offers the one that applies.
+
+The lists of a record are AQL, and AQL does not read archived content
+([Archiving](../operations-admin-apis.md#archiving)). So **every page of an
+archived record says that it is archived and since when**, and an empty list
+says that archived content is not shown. A write to an archived record brings
+part of it back. The notice then stays until the record is restored, because
+its lists look complete and are not. Everyone who may read the record sees the
+notice, with no administrator's role.
 
 ## Access log
 
 The **Access log** tab at `/patients/{ehr_id}/access-log` lists who accessed
-the record in the last 30 days, newest first, as the CDR recorded it: when,
+the record, newest first, as the CDR recorded it: when,
 the accessor with their kind, roles and organisation, the action, what the
 access reached and its outcome, marked **Justified** or **Emergency** when it
 stood on an access justification or emergency access. Narrow the list by
@@ -736,8 +830,20 @@ The log is the draft access log package's resource
 (`GET /ehr/{ehr_id}/access_log` and `.../access_log/{uid}` below
 `extensions/v1`, `docs/specifications/access-log`). The CDR serves it to the
 person, their representative and a reviewer, and records each read of it in the log
-itself, so opening this page is logged. A window with more than 1000
-entries lists the newest 1000 and says so.
+itself, so opening this page is logged.
+
+The tab opens on the last 30 days. **Period** offers the last 90 days, the last
+year and everything the CDR holds, and **Own period** any two days, whole days
+in the site's time zone. A person has the right to know who accessed their data
+for at least three years after each access (Regulation (EU) 2025/327, EHDS,
+Art. 9). The address holds the period and no name.
+
+The CDR answers at most 1000 accesses at once and no total. A longer period
+comes in parts of 1000, with **Older accesses** and **Newer accesses** between
+them; the page says which part it shows and whether older ones can follow. Every
+part ends at the moment you opened the period, so an access recorded since does
+not shift the others. The filters narrow the part on the page, and the page says
+so.
 
 **Export the whole log** saves every entry since the record began, not the last
 30 days alone, as JSON. Each entry is what the CDR answers you, unchanged, so it

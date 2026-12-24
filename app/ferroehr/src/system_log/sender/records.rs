@@ -50,7 +50,7 @@ pub(super) fn render_records(
     let _: &AuditContext = ctx;
     let mut records: Vec<AuditRecord> = Vec::with_capacity(events.len());
     let mut render = |mut event: AuditEvent, members: Vec<Member>| {
-        event.timestamp = crate::system_log::event::stored_instant(event.timestamp);
+        event.timestamp = crate::system_log::content_digest::to_microsecond(event.timestamp);
         let (subject, namespace, failed) = subject_of(subjects, event.ehr_id.as_deref());
         event.subject_lookup_failed |= failed;
         event.subject_namespace = namespace;

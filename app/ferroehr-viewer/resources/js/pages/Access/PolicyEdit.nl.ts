@@ -120,7 +120,7 @@ export const policyEdit: typeof en.policyEdit = {
     unchanged: 'Er is niets gewijzigd, dus er is niets vast te leggen.',
     back: 'Terug naar het formulier',
     commit: 'Versie {number} vastleggen',
-    stale: 'Iemand legde een andere versie vast terwijl u bewerkte. Er is niets opgeslagen.',
+    stale: 'Er is een andere versie vastgelegd terwijl u bewerkte. Bekijk die voordat u opnieuw vastlegt.',
     reload: 'De versie van kracht laden',
     refusals: {
         '403': 'Een beleid vastleggen vereist een recht write_access_policy.',

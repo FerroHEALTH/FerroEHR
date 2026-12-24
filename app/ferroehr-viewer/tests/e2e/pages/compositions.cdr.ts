@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { aql, fixture, json, read, type Answer } from '../answer.ts';
+import { isArchived } from '../archived.ts';
 
 type Parameters = Record<string, string>;
 
-/** The invented compositions a query's parameters keep: a part of the name, the templates and the composers. */
+/**
+ * The invented compositions a query's parameters keep: a part of the name, the templates and the
+ * composers; none of an archived record.
+ */
 function kept(parameters: Parameters) {
     const set = read<{ columns: unknown[]; rows: (string | null)[][] }>('record-compositions.json');
     const chosen = (key: string) =>
@@ -16,6 +20,7 @@ function kept(parameters: Parameters) {
     const part = (parameters.name ?? '').replaceAll('*', '').toLowerCase();
     const rows = set.rows.filter(
         ([, name, template, composer]) =>
+            !isArchived(parameters.ehr_id) &&
             (name ?? '').toLowerCase().includes(part) &&
             (templates.length === 0 || templates.includes(template ?? '')) &&
             (composers.length === 0 || composers.includes(composer ?? '')),

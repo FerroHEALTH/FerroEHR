@@ -332,7 +332,12 @@ A SCIM client deactivates or deletes a professional who holds care
 relationships without the `write_care_relationship` grant. Revoking access
 is never blocked: removing a leaver's access rights is a control that has to
 work at once (ISO/IEC 27001:2022 Annex A 5.18), and neither request changes
-what the care relationships say.
+what the care relationships say. Nor does a fault the stored `PERSON` has
+already, against a template or a rule that came later: a write the server
+makes of a stored party answers only for what it changes. Such a fault is left
+as it was, logged with the party's id and the places, and counted in
+`validation_failures` with `pass = "held"`. Correct it with a write of the
+whole `PERSON`.
 
 - **Deactivation** (`active = false`, RFC 7643 §4.1.1) writes an `inactive`
   version of the `PERSON` that keeps every care relationship, whoever wrote

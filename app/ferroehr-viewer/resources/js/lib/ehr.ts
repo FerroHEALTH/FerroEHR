@@ -3,11 +3,17 @@
 
 import { toast } from '@ferrohealth/ui';
 
-import type { Failure } from '@/types/view';
+import { csrfToken } from '@/lib/session';
+import type { Failure, Part, PatientRow } from '@/types/view';
 
 /** The address of a record's page `view` (the summary when absent); the path holds the EHR id alone. */
 export function recordHref(ehrId: string, view?: string): string {
     return view ? `/patients/${ehrId}/${view}` : `/patients/${ehrId}`;
+}
+
+/** Since when `record` is archived, null when it is not or its head was refused. */
+export function archivedSince(record: Part<PatientRow>): string | null {
+    return record.state === 'read' ? record.value.archivedAt : null;
 }
 
 /** Puts `ehrId` on the clipboard and says so with `copied`. */
@@ -37,5 +43,20 @@ export async function saveExtract(ehrId: string): Promise<Failure | null> {
         return null;
     } catch {
         return { kind: 'unreadable', status: null };
+    }
+}
+
+/** How many compositions the record `ehrId` holds, null when the CDR does not say. */
+export async function ehrSize(ehrId: string): Promise<number | null> {
+    try {
+        const answer = await fetch(recordHref(ehrId, 'size'), {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        });
+        if (!answer.ok) return null;
+        return ((await answer.json()) as { compositions: number | null }).compositions;
+    } catch {
+        return null;
     }
 }

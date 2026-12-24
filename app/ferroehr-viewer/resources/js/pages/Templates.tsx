@@ -20,6 +20,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted } from '@/lib/format';
 import { templateHref } from '@/lib/template';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { Adl, Part, TemplateRow } from '@/types/view';
 
@@ -35,6 +36,7 @@ const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
 /** The template list: the CDR's ADL 1.4 and ADL 2 templates with what they use and what uses them. */
 export default function TemplatesPage({ templates }: Readonly<{ templates: Templates }>) {
     const t = useViewerMessages().templates;
+    const { definitions } = useReach();
     const { number, date } = useFormat();
     const locale = useLocale();
     const [term, setTerm] = useState(templates.search);
@@ -118,10 +120,12 @@ export default function TemplatesPage({ templates }: Readonly<{ templates: Templ
                     title={t.title}
                     description={t.line}
                     primary={
-                        <Link href="/templates/upload" className={buttonVariants()}>
-                            <UploadIcon aria-hidden="true" />
-                            {t.upload}
-                        </Link>
+                        definitions ? (
+                            <Link href="/templates/upload" className={buttonVariants()}>
+                                <UploadIcon aria-hidden="true" />
+                                {t.upload}
+                            </Link>
+                        ) : undefined
                     }
                 />
                 <DataTable

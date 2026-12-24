@@ -1392,6 +1392,12 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 1,
     },
     NonSpecFamily {
+        label: "the subject of one EHR",
+        prefixes: &["/ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject"],
+        flag: "no its-rest operation governs this",
+        operations: 1,
+    },
+    NonSpecFamily {
         // IHE ITI-81 is its own (non-openEHR) basis; the flag still has to say
         // that no openEHR spec governs the endpoint.
         label: "the ITI-81 ATNA audit retrieval",

@@ -1,0 +1,1 @@
+- A composition committed as XML is read with far fewer copies: element names, attributes and text are taken from the request as they stand there. What the reader accepts and refuses is unchanged.

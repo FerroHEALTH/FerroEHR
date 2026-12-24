@@ -96,7 +96,9 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
                 ].filter(Boolean);
                 return (
                     <Link href={recordHref(row.original.ehrId)} className="flex flex-col leading-tight hover:underline">
-                        <span className="font-medium">{subject?.name ?? t.noCard}</span>
+                        <span className="font-medium">
+                            {subject === undefined ? t.notNamed : (subject.name ?? t.noCard)}
+                        </span>
                         <span className="text-muted-foreground text-xs">{facts.join(' · ')}</span>
                     </Link>
                 );

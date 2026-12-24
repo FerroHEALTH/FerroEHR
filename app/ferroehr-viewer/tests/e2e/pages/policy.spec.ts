@@ -27,6 +27,15 @@ test('a past version of the access policy', async ({ page }) => {
     await page.getByRole('link', { name: 'Version 1' }).filter({ visible: true }).first().click();
     await expect(page.getByRole('heading', { level: 1, name: 'Access policy, version 1' })).toBeVisible();
     await expect(page.getByText('A past version, as it was committed.', { exact: false })).toBeVisible();
+    await expect(page.getByText('A clinical access may leave it out').filter({ visible: true })).toBeVisible();
+    await expect(
+        page
+            .getByText('role nurse and organisation type emergency department', { exact: false })
+            .filter({ visible: true }),
+    ).toBeVisible();
+    await expect(
+        page.getByText('It also holds: Caseload, Data shared across episodes, Conflict of interest.'),
+    ).toBeVisible();
     await capture(page, 'access-policy-version');
 });
 

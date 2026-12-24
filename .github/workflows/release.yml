@@ -379,6 +379,8 @@ jobs:
             docker-compose.yml
             docker-compose.yml.sha256sum
             docker-compose.keycloak.yml
+            docker-compose.caddy.yml
+            Caddyfile
             docker-compose.observability.yml
             docker-compose.db-publish.yml
             ferroehr-${{ needs.plan.outputs.tag }}.spdx.json

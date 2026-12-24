@@ -8,15 +8,8 @@
 //! ehr_status_get_at_time,ehr_status_update,ehr_status_tags_get,
 //! ehr_status_tags_update,ehr_status_tags_delete}.yaml`.
 
-#![expect(
-    clippy::disallowed_types,
-    reason = "owner-approved 2026-08-03 (#1694): the handler carries the canonical fragment the \
-              negotiate seam produced once (stored-content serving / commit interior)"
-)]
-
 use axum::response::Response;
 use http::StatusCode;
-use serde_json::Value;
 
 use openehr_its::rest::generated::ehr::{
     EhrStatusGetAtTimeParams, EhrStatusGetByVersionIdParams, EhrStatusTagsDeleteParams,
@@ -73,7 +66,7 @@ pub(crate) async fn get_by_version_id<T: EhrObjectType>(
     super::ensure_served_read_version(&p.version_uid, &resp)?;
     let headers = h.clone();
     let served = state.precompressed();
-    super::answered(super::expand_requested(q), move || {
+    super::answered(super::expand_requested(q)?, move || {
         negotiate::resource::read_raw_rm::<T>(
             &headers,
             resp,
@@ -110,7 +103,7 @@ pub(crate) async fn get_at_time<T: EhrObjectType>(
     let resp = super::expand_read_if_requested(&state, q, resp).await?;
     let headers = h.clone();
     let served = state.precompressed();
-    super::answered(super::expand_requested(q), move || {
+    super::answered(super::expand_requested(q)?, move || {
         negotiate::resource::read_raw_rm::<T>(
             &headers,
             resp,
@@ -161,15 +154,17 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
                 pending_tags,
             )
             .await?;
-            let repr =
+            let written =
                 if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-                    super::written_object(&state, ehr_id, EhrObject::Status, &meta).await?
+                    Some(super::written_object(&state, ehr_id, EhrObject::Status, &meta).await)
                 } else {
-                    Value::Null
+                    None
                 };
+            let (h, repr) = negotiate::prefer::stored(h, written);
+            let repr = repr.unwrap_or_default();
             let resp = ServiceResponse::new(repr, meta);
             let mut resp = negotiate::resource::write_rm::<EhrStatus>(
-                h,
+                &h,
                 &base,
                 no_content,
                 ok,

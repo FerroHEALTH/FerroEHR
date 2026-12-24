@@ -16,6 +16,7 @@ import { useState } from 'react';
 
 import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -23,7 +24,7 @@ import { isActiveProblem } from '@/lib/clinical';
 import { useRecorded } from '@/lib/use-recorded';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import type { FrameProps } from '@/types/global';
-import type { Part, PatientRow, Problem } from '@/types/view';
+import type { Part, Problem, PatientRow } from '@/types/view';
 
 /** The problems a tab shows. */
 type Shown = 'active' | 'resolved' | 'all';
@@ -135,9 +136,7 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
                             onPageChange={setPage}
                             onSortingChange={() => undefined}
                             optionalColumns={['code', 'severity', 'recorder']}
-                            empty={
-                                <p className="text-muted-foreground text-sm">{all.length > 0 ? t.noneShown : t.none}</p>
-                            }
+                            empty={<EmptyList record={record} none={all.length > 0 ? t.noneShown : t.none} />}
                         />
                         <p className="text-muted-foreground text-sm">{t.source}</p>
                     </div>

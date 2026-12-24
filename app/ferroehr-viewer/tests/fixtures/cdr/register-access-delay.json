@@ -1,0 +1,19 @@
+{
+  "register": "access-delay",
+  "versions": [
+    {
+      "register": "access-delay",
+      "version": 1,
+      "committer": "Example administrator",
+      "committed_at": "2026-12-01T09:15:00Z",
+      "document": { "enabled": true, "categories": ["Laboratory-Reports", "Medical-Imaging"], "max_delay": "72h" }
+    },
+    {
+      "register": "access-delay",
+      "version": 0,
+      "committer": null,
+      "committed_at": null,
+      "document": { "enabled": false, "categories": [], "max_delay": null }
+    }
+  ]
+}

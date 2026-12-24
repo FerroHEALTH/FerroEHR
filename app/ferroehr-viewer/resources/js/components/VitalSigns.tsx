@@ -14,6 +14,7 @@ import {
 } from '@ferrohealth/ui';
 import { Link } from '@inertiajs/react';
 
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { flagOf, writtenValue } from '@/lib/clinical';
@@ -24,7 +25,7 @@ import { magnitudeWriter } from '@/lib/magnitude';
 import { latestFirst } from '@/lib/recorded';
 import { useRecorded } from '@/lib/use-recorded';
 import { summarisedText } from '@/lib/rm';
-import type { Part, Reading } from '@/types/view';
+import type { Part, Reading, PatientRow } from '@/types/view';
 
 /** One vital sign of the strip: its name, its value with its units and its flag. */
 function Tile({ reading }: Readonly<{ reading: Reading }>) {
@@ -64,7 +65,11 @@ function Tile({ reading }: Readonly<{ reading: Reading }>) {
  * The latest reading of each vital sign of a record, with the flag its normal status gives, the time
  * of the latest reading and the NEWS2 score when the record holds one.
  */
-export function VitalSigns({ ehrId, vitals }: Readonly<{ ehrId: string; vitals: Part<Reading[]> }>) {
+export function VitalSigns({
+    ehrId,
+    record,
+    vitals,
+}: Readonly<{ ehrId: string; record: Part<PatientRow>; vitals: Part<Reading[]> }>) {
     const t = useViewerMessages().summary;
     const { written } = useRecorded();
     const write = magnitudeWriter(useLocale());
@@ -106,7 +111,7 @@ export function VitalSigns({ ehrId, vitals }: Readonly<{ ehrId: string; vitals: 
             </CardHeader>
             <CardContent>
                 {tiles.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">{t.noVitals}</p>
+                    <EmptyList record={record} none={t.noVitals} />
                 ) : (
                     <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                         {tiles.map((reading) => (

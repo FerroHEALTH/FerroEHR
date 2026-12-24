@@ -28,6 +28,7 @@ import { fill } from '@/lib/format';
 import { useReadingWords } from '@/lib/reading';
 import { useRecorded } from '@/lib/use-recorded';
 import { readComposition, type Line, type Reading, type UnitSymbols } from '@/lib/rm';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
 
@@ -197,6 +198,7 @@ export default function RecordComposition({
     now: string;
 }>) {
     const t = useViewerMessages().composition;
+    const { barredTemplates } = useReach();
     const { written } = useRecorded();
     const how = useReadingWords(units);
     const shown = composition.state === 'read' ? composition.value : null;
@@ -237,6 +239,7 @@ export default function RecordComposition({
                                             {t.versions}
                                         </Link>
                                         {composition.value.document &&
+                                        !barredTemplates.includes(reading?.facts.template ?? '') &&
                                         (latest === undefined || shown?.number === latest) ? (
                                             <Link
                                                 href={`${compositionHref(ehrId, composition.value.uid)}/edit`}

@@ -3,7 +3,8 @@
 
 /** How a read of the CDR failed (`cdr::Failure`): a kind and the status, never a body. */
 export type Failure = {
-    kind: 'forbidden' | 'refused' | 'unreachable' | 'unreadable';
+    /** `off` is a management endpoint the CDR has switched off, which `ManagementOff` explains once per page. */
+    kind: 'forbidden' | 'refused' | 'unreachable' | 'unreadable' | 'off';
     status: number | null;
 };
 
@@ -16,7 +17,7 @@ export type CdrState = { state: 'up'; version: string; sandbox: Sandbox | null }
 /** The band a `sandbox` CDR raises: the count of open production safeguards, `null` when the user may not read it (`Sandbox`). */
 export type Sandbox = { open: number | null };
 
-/** One EHR of the patient list, which is also a record's header (`views::patients::Row`). */
+/** Whom a record is about, the head of its pages (`views::patients::Head`). */
 export type PatientRow = {
     ehrId: string;
     name: string | null;
@@ -25,10 +26,18 @@ export type PatientRow = {
     /** The last characters of the subject id; the server sends nothing more. */
     subjectLast: string | null;
     namespace: string | null;
-    compositions: number;
-    lastCommitted: string | null;
     queryable: boolean;
     modifiable: boolean;
+    /** Since when the record is archived, whole or in part; its lists leave its archived content out. */
+    archivedAt: string | null;
+};
+
+/** One EHR of the patient list (`views::patients::Row`). */
+export type ListedPatient = PatientRow & {
+    compositions: number;
+    lastCommitted: string | null;
+    /** Whether the subject's `PERSON` is archived. */
+    personArchived: boolean;
 };
 
 /** One composition of a record's list (`views::compositions::Row`). */
@@ -41,10 +50,15 @@ export type CompositionRow = {
     version: number | null;
 };
 
+/** Who a committer is to the record (`views::composition::CommittedBy`). */
+export type CommittedBy = 'person' | 'representative' | 'other';
+
 /** How a version was committed (`views::composition::Commit`). */
 export type Commit = {
     committed: string;
     committer: string | null;
+    /** Who the committer is to the record. */
+    by: CommittedBy;
     change: string;
     description: string | null;
 };
@@ -217,23 +231,33 @@ export type StoredRan = {
     size: number;
     more: boolean;
     request: string;
+    /** Whether the query carries its own `LIMIT` or `TOP`. */
+    windowed: boolean;
+    /** Whether it has no `ORDER BY`, so that its pages can repeat or miss a row. */
+    unordered: boolean;
 };
 
 /** One attribute of a scope with its values (`views::access::Facet`). */
 export type ScopeFacet = { kind: string; values: string[] };
 
-/** One directive of a record's access settings (`views::access::Directive`). */
+/** An access directive (`views::access_rules::Directive`): of a record's settings or of the policy. */
 export type AccessDirective = {
     name: string;
     kind: string;
     effect: string;
     covers: ScopeFacet[][];
     names: ScopeFacet[][];
+    operations: string[];
     purposes: string[];
     from: string | null;
     until: string | null;
     emergency: boolean;
+    exceptions: AccessDirective[];
+    undrawn: string[];
 };
+
+/** The controller's marking of a record (`views::access_settings::Marking`). */
+export type Marking = { level: string; at: string; by: string | null; reason: string | null };
 
 /** A record's access settings (`views::access::Settings`). */
 export type AccessSettings =
@@ -243,6 +267,9 @@ export type AccessSettings =
           number: number | null;
           defaultAccess: string;
           directives: AccessDirective[];
+          marking: Marking | null;
+          exclusions: AccessDirective[];
+          undrawn: string[];
       }
     | { kind: 'other'; scheme: string | null };
 
@@ -292,11 +319,15 @@ export type EhrStatusView = {
     modifiable: boolean;
     hasSubject: boolean;
     namespace: string | null;
+    /** `other_details` as canonical JSON. */
     otherDetails: string | null;
 };
 
+/** The lifecycle state of a version a form edits and those the next may have, by code (`views::lifecycle::States`). */
+export type LifecycleStates = { lifecycle: string | null; nextStates: string[] };
+
 /** A version of a composition a form edits (`handlers::compose::Edited`). */
-export type EditedVersion = {
+export type EditedVersion = LifecycleStates & {
     uid: string;
     number: number | null;
     name: string | null;
@@ -305,6 +336,9 @@ export type EditedVersion = {
 
 /** The numeric bounds a value keeps to, either end open (`views::form::Bounds`). */
 export type Bounds = { min: number | null; max: number | null };
+
+/** The decimals a template takes of a number, either end open (`views::form::precision::Precision`). */
+export type Precision = { min: number | null; max: number | null };
 
 /** The kind of an input's value (Simplified Formats `master04`, "Web Template Metadata"). */
 export type InputKind =
@@ -326,8 +360,9 @@ export type FormInput = {
     key: string;
     suffix: string | null;
     kind: InputKind;
-    choices: { value: string; label: string; bounds?: Bounds }[];
+    choices: { value: string; label: string; bounds?: Bounds; precision?: Precision }[];
     bounds?: Bounds;
+    precision?: Precision;
 };
 
 /** One field of a form (`views::form::Field`). */
@@ -343,6 +378,8 @@ export type FormField = {
     goes?: string[];
     /** The stored value and why the form does not write the field. */
     locked?: { reason: 'kind' | 'otherKind' | 'unlisted' | 'part' | 'place' | 'twin'; texts: string[] };
+    /** The stored value the template does not allow, by the input that holds it: the field stays open. */
+    unlisted?: { key: string; value: string; label: string };
     /** The keys of the fields for the other kinds of value its element may hold. */
     otherKinds?: string[];
     /** Whether the stored value cannot be cleared. */
@@ -361,7 +398,13 @@ export type FormGroup = {
 };
 
 /** The form a template builds (`views::form::Form`). */
-export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
+export type TemplateForm = {
+    template: string;
+    language: string;
+    /** The codes of the care settings a composition of the template may name. */
+    settings: string[];
+    groups: FormGroup[];
+};
 
 /** The form of a version and the text each of its inputs holds (`handlers::compose::OpenedForm`). */
 export type OpenedForm = { form: TemplateForm; filled: Record<string, string> };
@@ -378,25 +421,41 @@ export type AqlDiagnostic = {
 };
 
 /** The check of an AQL text with the CDR's own parser (`views::aql::Checked`). */
-export type AqlChecked = { diagnostics: AqlDiagnostic[]; parameters: string[]; windowed: boolean };
+export type AqlChecked = {
+    diagnostics: AqlDiagnostic[];
+    parameters: string[];
+    windowed: boolean;
+    topped: boolean;
+    ordered: boolean;
+};
 
-/** The archetype root a data point lies under (`views::build::Root`). */
-export type BuildRoot = { rmType: string; archetypeId: string; label: string };
+/** The entry a data point is read from, or the composition by an empty key (`views::build::Root`). */
+export type BuildRoot = { key: string; rmType: string; predicate: string; within: string[]; path: string };
 
 /** A data point of a template (`views::build::Point`). */
 export type BuildPoint = {
     key: string;
     id: string;
     label: string;
+    place: string;
     rmType: string;
     root: BuildRoot;
     path: string;
+    event: string | null;
     compared: string;
     units: string[];
+    /** The codes a coded text takes, when the template lists them all. */
+    choices: { code: string; label: string }[];
 };
 
 /** The template a query is built from (`views::build::Built`). */
-export type Built = { id: string; composition: string; points: BuildPoint[] };
+export type Built = {
+    id: string;
+    composition: string;
+    points: BuildPoint[];
+    /** How many data points of each type the builder does not offer. */
+    leftOut: Partial<Record<string, number>>;
+};
 
 /** A `DV_INTERVAL<DV_DATE>` by its bounds, either open (`cdr::grants::Validity`). */
 export type Validity = { lower: string | null; upper: string | null };

@@ -38,21 +38,37 @@ How to move a running deployment to a new release, and how long a release is sup
   writer of the version that held it, so caller facts, Group members and
   access decisions are the same before and after. Loading an archive written
   before runs the same step once the archive's parties are in.
+- **Import and load after a rolling upgrade to 6.0.0-rc16, not during it.** The
+  clinical migration `0021` and the party migration `0025` give every version
+  the commit time of its audit, which a query on `commit_audit/time_committed`
+  reads. A replica of the earlier release that imports an EHR extract or loads
+  an archive after they ran stores times that can differ from the audit's.
+- **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
+  earlier viewer had 30 seconds as its own default, so a file may name
+  `timeout = "30s"`. Lower it or take the line out, or the viewer does not
+  start. A call to the CDR ends after 20 seconds unless the file says otherwise.
 - **The viewer waits less long since v6.0.0-rc12.** A session without activity
   ends after 30 minutes, where it was one hour; `idle_timeout = "1h"` under
   `[session]` in the viewer's own file keeps the hour. A request the viewer
   cannot answer in 30 seconds ends with its error page, where it had 60, and
   the limit is no setting any more: the viewer refuses a file that names
-  `[server] request_timeout`. A call to the CDR ends after 20 seconds, where it
-  had 30, and `[cdr] timeout` takes no value of 30 seconds or more.
-- **Bound the DDL yourself.** Every pooled connection carries the
-  `[database] statement_timeout` value (60 seconds by default), and the migration
-  step runs on that pool, so a runaway statement is cut off, but there is **no
-  `lock_timeout`**, so a migration that waits behind a long transaction waits
-  as long as that transaction lasts. On a busy table use
-  `CREATE INDEX CONCURRENTLY`, add constraints `NOT VALID` and `VALIDATE`
-  later, and set `lock_timeout` in the migration session (or on the migrator
-  role) if you need the wait bounded.
+  `[server] request_timeout`.
+- **A migration runs without a time limit.** The server applies its migrations
+  over a connection of its own when it starts. That connection has neither the
+  `[database] statement_timeout` nor a `lock_timeout`, so a long migration is
+  not cut off halfway, and one that waits behind a long transaction waits as
+  long as that transaction lasts. Set `lock_timeout` on the migrator role if
+  you need the wait bounded. Each migration file is one transaction, which
+  keeps its locks to its end.
+- **Plan for the index builds of v6.0.0-rc16.** Its first start builds four
+  indexes on the commit audits (clinical migration `0020`), three of them over
+  every audit in the store. Until the migration ends, every commit to an EHR
+  waits, those of replicas on the earlier release included. Reads go on, and
+  those that need the audits wait only at the end, while the old index is
+  dropped. The time grows with the number of versions and has not been
+  measured, so this page gives no figure. Restore a backup into a copy of the
+  database, start the new release against the copy, time it, and choose a
+  quiet moment by what you find.
 - **Pin the image.** Deploy an immutable tag or, better, a `@sha256` digest,
   never `latest`; roll back by re-pinning the prior digest, since the schema's
   backward compatibility makes that safe.
@@ -72,14 +88,17 @@ reimport your data into it.
 
 The viewer of v6 is a new application with a configuration of its own
 ([Configuration](viewer/index.md#configuration)). It refuses a file that holds a
-key it does not know, so remove `server.tls`, the rest of `[server]` and
-`[telemetry]` from a 5.x file, or the viewer does not start.
+key it does not know, so remove `server.tls`, every other key of `[server]` but
+`trusted_proxies`, and `[telemetry]` from a 5.x file, or the viewer does not
+start.
 
 The viewer no longer ends TLS itself, asks for no client certificate and has no
 `[telemetry]` section, which the viewer of 5.7.0 had (#8108):
 
 - Put a proxy in front of the viewer that ends TLS and, where you need it, asks
-  for the client certificate.
+  for the client certificate, and name it in `[server] trusted_proxies`. For
+  Docker the release ships one, the Caddy overlay ([Serve the viewer over
+  HTTPS](installation/https-proxy.md)).
 - Protect the hop from the proxy to the viewer. It is plain HTTP and carries the
   session cookie and what the pages show, so run the two on one host or on a
   network that encrypts, such as a service mesh.

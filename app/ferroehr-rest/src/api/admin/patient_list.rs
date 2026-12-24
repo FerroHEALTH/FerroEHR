@@ -75,6 +75,9 @@ struct Body {
     committed_since: Option<String>,
     /// Only EHRs holding more than this many compositions.
     compositions_over: Option<u64>,
+    /// Only EHRs that are not archived, and in a search only patients whose
+    /// `PERSON` is not.
+    not_archived: Option<bool>,
     /// How many EHRs of the list come before the page.
     offset: Option<u32>,
     /// The most EHRs the page holds.
@@ -121,6 +124,12 @@ struct Entry {
     /// The last commit to one of them.
     #[serde(skip_serializing_if = "Option::is_none")]
     last_committed: Option<String>,
+    /// Since when the EHR is archived, whole or in part.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    archived_at: Option<String>,
+    /// Since when the subject's `PERSON` is archived.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    person_archived_at: Option<String>,
 }
 
 guarded_handler! {
@@ -134,7 +143,8 @@ guarded_handler! {
                      description = "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \
                                     \"subject_namespace\": …, \"ehr_id\": …, \
                                     \"needs_attention\": …, \"committed_since\": …, \
-                                    \"compositions_over\": …, \"offset\": …, \"limit\": … }`, \
+                                    \"compositions_over\": …, \"not_archived\": …, \
+                                    \"offset\": …, \"limit\": … }`, \
                                     every member optional: \
                                     a part of the name in any case, the date of birth as \
                                     `YYYY-MM-DD`, a whole subject id, the whole \
@@ -144,6 +154,8 @@ guarded_handler! {
                                     queryable or not modifiable, an RFC 3339 instant for \
                                     only the EHRs with a composition committed since, a \
                                     count for only the EHRs holding more compositions, \
+                                    `true` to leave out archived EHRs and, in a \
+                                    search, patients whose `PERSON` is archived, \
                                     how many EHRs of the list come before the page, 0 \
                                     when absent, and the most EHRs the page holds, 1 \
                                     to 100, 25 when absent. With \
@@ -160,7 +172,11 @@ guarded_handler! {
                                           subject's `PERSON` at the \
                                           `[authz.party_binding.patient]` paths, and \
                                           the count of its `compositions` with the \
-                                          `last_committed` instant. An EHR \
+                                          `last_committed` instant. An archived EHR \
+                                          carries `archived_at`, and keeps it when a \
+                                          write brought part of it back: AQL answers \
+                                          none of what is archived. `person_archived_at` \
+                                          says the same of the subject's `PERSON`. An EHR \
                                           whose subject has no such `PERSON` carries \
                                           none of the three. `total` counts the EHRs \
                                           of the whole list.",
@@ -177,8 +193,10 @@ guarded_handler! {
                                           is not a date, `ehr_id` is not a UUID, \
                                           `subject_namespace` comes without a \
                                           `subject_id`, \
-                                          `limit` is outside 1 to 100, or the search \
-                                          matches more than 1,000 patients.",
+                                          `limit` is outside 1 to 100, the search \
+                                          matches more than 1,000 patients, or the \
+                                          deployment maps no path for the `name` or \
+                                          `birth_date` searched (`search-unmapped`).",
              body = serde_json::Value),
             AdminRefusal,
             JsonBodyRequired
@@ -259,6 +277,7 @@ fn request(body: Body) -> Result<PatientListRequest, RestError> {
             needs_attention: body.needs_attention.unwrap_or(false),
             committed_since,
             compositions_over: body.compositions_over,
+            not_archived: body.not_archived.unwrap_or(false),
         },
         offset: body.offset.unwrap_or(0),
         limit,
@@ -283,6 +302,8 @@ fn answer(page: PatientPage) -> Answer {
                 sex: entry.card.sex,
                 compositions: entry.ehr.compositions,
                 last_committed: entry.ehr.last_committed.map(|at| at.to_string()),
+                archived_at: entry.ehr.archived_at.map(|at| at.to_string()),
+                person_archived_at: entry.person_archived_at.map(|at| at.to_string()),
             })
             .collect(),
         total: page.total,
@@ -291,7 +312,7 @@ fn answer(page: PatientPage) -> Answer {
 
 /// `id` with every character but its last [`SHOWN`] replaced by `*`, and
 /// wholly masked when it has no more than that.
-fn masked(id: &str) -> String {
+pub(crate) fn masked(id: &str) -> String {
     let count = id.chars().count();
     if count <= SHOWN {
         return "*".repeat(SHOWN);
@@ -331,7 +352,7 @@ mod tests {
     #[test]
     fn the_filters_reach_the_request() {
         let request = request(body(
-            r#"{ "needs_attention": true, "committed_since": "2026-12-18T00:00:00Z", "compositions_over": 100 }"#,
+            r#"{ "needs_attention": true, "committed_since": "2026-12-18T00:00:00Z", "compositions_over": 100, "not_archived": true }"#,
         ))
         .expect("a request");
         assert!(request.filter.needs_attention);
@@ -340,6 +361,7 @@ mod tests {
             Some("2026-12-18T00:00:00Z".parse().expect("an instant"))
         );
         assert_eq!(request.filter.compositions_over, Some(100));
+        assert!(request.filter.not_archived);
         assert_eq!(
             super::request(body("{}")).expect("a request").filter,
             PatientFilter::default()

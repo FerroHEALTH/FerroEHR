@@ -210,11 +210,13 @@ Two consequences to plan for:
   rows and indexes buys you. Everything addressed by id (an EHR, a
   composition, a folder, a party, a version, a revision history) keeps working
   as before. Restoring puts the record back in query results.
-  Anything built on AQL shows an archived record as an empty one: the viewer's
-  allergy, medication and problem lists of that record hold nothing and do not
-  say why. Do not archive a record that is still used for care.
-  The patient search by name or date of birth does not find a patient whose
-  person is archived, so do not archive that party either.
+  Anything built on AQL shows an archived record as an empty one, and the
+  answer does not say why. Two reads do, with the member `archived_at`:
+  [whom the record is about](using-the-api/resources.md#whom-the-record-is-about),
+  which each reader of the record may ask, and the row of [the patient
+  list](#the-patient-list). It is there from the archive until the restore, also
+  when a write brought part of the record back.
+  Do not archive a record that is still used for care.
 - **There are three ways back, and only one of them is deliberate.** The
   `…/restore` routes above reverse a whole set on request; a write to an
   archived record thaws just that record as a side effect, whichever route the
@@ -410,11 +412,13 @@ the list before the page as `offset`, 0 when absent, and `limit`, 1 to 100
 EHRs, 25 when absent. With none of the first five the page lists every EHR that is
 not restricted. Two namespaces may issue the same id, so a `subject_id` alone
 lists the EHR of each; a `subject_namespace` without a `subject_id` is a
-**400**. Three more members narrow the list:
+**400**. Four more members narrow the list:
 `needs_attention: true` keeps the EHRs whose current `EHR_STATUS` is not
 queryable or not modifiable, `committed_since`, an RFC 3339 instant, keeps
 the EHRs with a composition committed at or after it, and
-`compositions_over` keeps the EHRs holding more compositions than it says. The search values travel in the body, so they never appear in
+`compositions_over` keeps the EHRs holding more compositions than it says.
+`not_archived: true` leaves out the archived EHRs, and in a search by name or
+date of birth the patients whose `PERSON` is archived as well. The search values travel in the body, so they never appear in
 a URL, a proxy log or a browser history.
 
 ```json
@@ -429,7 +433,11 @@ a URL, a proxy log or a browser history.
   "total": 1 }
 ```
 
-The EHRs come newest first, and `total` counts the whole list. The subject's
+The EHRs come newest first, and `total` counts the whole list. A record under a
+restriction of processing (GDPR Art. 18) is left out of the list, of every
+search and of `total`. A search by a name or a date of birth the mapping has no
+path for is refused with **400**
+[`search-unmapped`](using-the-api/problems.md#search-unmapped). The subject's
 `PERSON` is the one its `EHR_STATUS.subject` names by id, or the one that
 declares the subject as a record subject, and `name`, `birth_date` and `sex`
 are read at the paths of the same names in
@@ -439,6 +447,13 @@ source, is listed with none of the three. The subject id shows its last four
 characters only; the whole id is on the EHR's `EHR_STATUS`. `compositions`
 counts the EHR's compositions that are not deleted, and `last_committed` is
 the last commit to one of them.
+
+An archived EHR carries `archived_at`, the instant it was archived. A query
+over that EHR leaves its archived content out, so an empty answer does not mean
+an empty record. The member stays when a later write brings one object back, and
+goes when the EHR is restored. It does not say how much is archived. The search
+finds a patient whose `PERSON` is archived like any other, and the row then
+carries `person_archived_at`.
 
 Each EHR on the page is a member of the call's access record, and each
 `PERSON` shown has an access record of its own, so the access log says whose

@@ -1,0 +1,10 @@
+{
+  "ehr_id": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+  "is_queryable": true,
+  "is_modifiable": true,
+  "subject_id": "****4821",
+  "subject_namespace": "example.mrn",
+  "name": "Jordan Sample",
+  "birth_date": "1980-01-01",
+  "sex": "Female"
+}

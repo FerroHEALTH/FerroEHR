@@ -31,13 +31,35 @@ pub fn text(value: &DvText) -> &str {
 }
 
 /// The name of an identified party, `None` for `PARTY_SELF` or no name.
-fn party_name(party: &PartyProxy) -> Option<String> {
+pub(crate) fn party_name(party: &PartyProxy) -> Option<String> {
     match party {
         PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(identified)) => {
             identified.name.clone()
         }
         PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(related)) => related.name.clone(),
         PartyProxy::PartySelf(_) => None,
+    }
+}
+
+/// Who a committer is to the record, which says who a nameless one is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CommittedBy {
+    /// The record's own person, `PARTY_SELF`, which holds no name.
+    Person,
+    /// Somebody related to the person, `PARTY_RELATED`, as a representative is.
+    Representative,
+    /// Anybody else, the CDR itself among them.
+    Other,
+}
+
+impl From<&PartyProxy> for CommittedBy {
+    fn from(party: &PartyProxy) -> Self {
+        match party {
+            PartyProxy::PartySelf(_) => Self::Person,
+            PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(_)) => Self::Representative,
+            PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(_)) => Self::Other,
+        }
     }
 }
 
@@ -49,6 +71,8 @@ pub struct Commit {
     pub committed: String,
     /// The committer's name, when the audit names one.
     pub committer: Option<String>,
+    /// Who that is to the record.
+    pub by: CommittedBy,
     /// The change type's text: creation, amendment, modification, deleted.
     pub change: String,
     /// The audit's own description of the change.
@@ -80,6 +104,7 @@ impl From<&AuditDetails> for Commit {
         Self {
             committed: at.clone(),
             committer: party_name(by),
+            by: CommittedBy::from(&**by),
             change: change.clone(),
             description: description.map(|text| self::text(text).to_owned()),
         }

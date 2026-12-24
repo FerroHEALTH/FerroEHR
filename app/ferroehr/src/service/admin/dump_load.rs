@@ -1476,6 +1476,7 @@ impl FerroEhrService {
         // Every loaded row went into the hot tier; the ones the record marks archived go to
         // the cold one, so a loaded EHR carries the tier and marker a locally archived one does.
         dump_repo::write::restore_archives(&mut tx, &record.archives).await?;
+        version_repo::tier::mark_ehr(&mut tx, ehr_id).await?;
         crate::service::ehr::access_projection::project_current(&mut tx, ehr_id).await?;
         self.commit_act_recorded(tx, Vec::new()).await?;
         self.invalidate_ehr_access(ehr_id).await;
@@ -1543,7 +1544,6 @@ async fn load_versions(
             branch_version: v.branch_version,
             preceding_version_uid: v.preceding_version_uid.as_deref(),
             other_input_version_uids: v.other_input_version_uids.as_ref(),
-            committed_at: v.committed_at.as_deref(),
             lifecycle_state: &v.lifecycle_state,
             contribution_id: v.contribution_id,
             commit_audit_id: v.commit_audit_id,

@@ -2,22 +2,28 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A record's access log: `GET /patients/{ehr_id}/access-log` lists the
-//! records of the last thirty days, newest first, and
+//! records of a period, newest first, and
 //! `GET /patients/{ehr_id}/access-log/{uid}` draws one.
 //!
-//! The paths hold the ids the CDR minted and nothing else; the page narrows
-//! the window in the browser, so no accessor's name reaches an address. The
-//! CDR records each of these reads in the log it reads. No openEHR
+//! The addresses hold the ids the CDR minted, the period and the place in it
+//! and nothing else; the page narrows what it lists in the browser, so no
+//! accessor's name reaches an address. The CDR records each of these reads
+//! in the log it reads. No openEHR
 //! specification governs the page: our own design over the draft access log
 //! package's ITS-REST resources.
 
-use axum::extract::Path;
+use axum::extract::{Path, Query};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::cdr::Cdr;
-use crate::cdr::access_log::PAGE_ROWS;
+use crate::cdr::access_log::{PAGE_ROWS, Span};
+use crate::config::Site;
 use crate::http::handlers::record::header_beside;
 use crate::views::access_log::{Listed, Record, Window};
 use crate::views::part::Part;
@@ -30,31 +36,120 @@ pub fn routes(route: &mut Router) {
     route.get("/patients/{ehr_id}/access-log/{uid}", show);
 }
 
-/// The days the page reaches back.
-const DAYS: u16 = 30;
+/// The days back the page offers; the first is where it opens.
+const PERIODS: [u16; 3] = [30, 90, 365];
 
-/// `GET /patients/{ehr_id}/access-log`: the records of the last thirty days,
-/// the subject's own reads of their log among them for the page to show on
-/// request.
+/// The period and the place in it, as the address holds them.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LogQuery {
+    /// The days back, one of [`PERIODS`]; any other number opens the first.
+    days: Option<u16>,
+    /// Whether the period is everything the CDR holds.
+    all: bool,
+    /// The first day of a period of the reader's own.
+    from: Option<Date>,
+    /// Its last day.
+    to: Option<Date>,
+    /// How many newer records to pass over.
+    offset: u64,
+    /// The instant the period was first read at.
+    at: Option<Timestamp>,
+}
+
+/// A period of the log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Period {
+    /// This many days back.
+    Back(u16),
+    /// Everything the CDR holds.
+    Whole,
+    /// From one day to another, both included.
+    Days(Date, Date),
+}
+
+impl LogQuery {
+    /// The period asked for: two days in either order, one day alone, all of
+    /// it, or days back.
+    fn period(&self) -> Period {
+        match (self.from, self.to) {
+            (Some(one), Some(other)) => Period::Days(one.min(other), one.max(other)),
+            (Some(day), None) | (None, Some(day)) => Period::Days(day, day),
+            (None, None) if self.all => Period::Whole,
+            (None, None) => Period::Back(
+                self.days
+                    .filter(|days| PERIODS.contains(days))
+                    .unwrap_or(PERIODS[0]),
+            ),
+        }
+    }
+}
+
+impl Period {
+    /// The instants of the period when it is read at `at`, its days in `zone`.
+    ///
+    /// NOTE: our own design, a day the time zone cannot place is an open end, so the page lists more
+    /// than was asked for and never less.
+    fn span(self, at: Timestamp, zone: &TimeZone) -> Span {
+        let start = |day: Date| zone.to_timestamp(day.at(0, 0, 0, 0)).ok();
+        let (from, to) = match self {
+            Self::Back(days) => (
+                at.checked_sub(SignedDuration::from_hours(24 * i64::from(days)))
+                    .ok(),
+                None,
+            ),
+            Self::Whole => (None, None),
+            Self::Days(first, last) => (
+                start(first),
+                last.tomorrow()
+                    .ok()
+                    .and_then(start)
+                    .and_then(|next| next.checked_sub(SignedDuration::from_micros(1)).ok()),
+            ),
+        };
+        Span {
+            from: from.map(|from| from.to_string()),
+            to: to.map_or(at, |to| to.min(at)).to_string(),
+        }
+    }
+}
+
+/// `GET /patients/{ehr_id}/access-log`: a part of the records of a period.
+///
+/// The period is the last thirty days unless the address says another. The
+/// subject's own reads of their log are among the records, for the page to
+/// show on request.
 ///
 /// # Errors
 /// Fails with a `404` when the CDR holds no EHR `ehr_id`.
 pub async fn index(
     cdr: Inject<Cdr>,
+    site: Inject<Site>,
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
+    Query(query): Query<LogQuery>,
 ) -> laravel::Result<Page> {
-    let from = jiff::Timestamp::now()
-        .checked_sub(jiff::SignedDuration::from_hours(24 * i64::from(DAYS)))
-        .unwrap_or(jiff::Timestamp::MIN)
-        .to_string();
+    let now = Timestamp::now();
+    let at = query.at.map_or(now, |at| at.min(now));
+    let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
+    let period = query.period();
+    let span = period.span(at, &zone);
     let (head, page) = futures::join!(
-        cdr.record(&credential, ehr_id),
-        cdr.access_log_page(&credential, ehr_id, &from, 0),
+        cdr.record_apart(&credential, ehr_id),
+        cdr.access_log_page(&credential, ehr_id, &span, query.offset),
     );
     let record = header_beside(head, page.is_ok())?;
+    let (days, from, to) = match period {
+        Period::Back(days) => (Some(days), None, None),
+        Period::Whole => (None, None, None),
+        Period::Days(first, last) => (None, Some(first), Some(last)),
+    };
     let log = Part::of("access log", page, |page| Window {
-        days: DAYS,
+        days,
+        from,
+        to,
+        offset: query.offset,
+        at: at.to_string(),
         capped: page.entries.len() >= usize::from(PAGE_ROWS),
         rows: page.entries.iter().map(Listed::from).collect(),
     });
@@ -64,7 +159,7 @@ pub async fn index(
             ehrId => ehr_id,
             record => record,
             log => log,
-            now => jiff::Timestamp::now().to_string(),
+            now => now.to_string(),
         },
     ))
 }
@@ -96,11 +191,7 @@ pub async fn export(
     Signed(credential): Signed,
     Valid(input): Valid<ExportInput>,
 ) -> Response {
-    let now = jiff::Timestamp::now();
-    let whole = match cdr
-        .access_log_whole(&credential, input.ehr_id, &now.to_string())
-        .await
-    {
+    let whole = match cdr.access_log_whole(&credential, input.ehr_id).await {
         Ok(whole) => whole,
         Err(error) => {
             let failure = error.failure();
@@ -110,7 +201,7 @@ pub async fn export(
     };
     let disposition = format!(
         "attachment; filename=\"access-log-{}.json\"",
-        now.strftime("%Y-%m-%d")
+        Timestamp::now().strftime("%Y-%m-%d")
     );
     (
         [(http::header::CONTENT_DISPOSITION, disposition)],
@@ -129,7 +220,7 @@ pub async fn show(
     Path((ehr_id, uid)): Path<(Uuid, String)>,
 ) -> laravel::Result<Page> {
     let (head, read) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.record_apart(&credential, ehr_id),
         cdr.access_log_record(&credential, ehr_id, &uid),
     );
     let record = header_beside(head, read.is_ok())?;
@@ -140,7 +231,71 @@ pub async fn show(
             ehrId => ehr_id,
             record => record,
             entry => entry,
-            now => jiff::Timestamp::now().to_string(),
+            now => Timestamp::now().to_string(),
         },
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::Timestamp;
+    use jiff::tz::TimeZone;
+
+    use super::{LogQuery, Period};
+
+    fn at() -> Timestamp {
+        "2026-12-18T10:00:00Z".parse().expect("an instant")
+    }
+
+    fn asked(query: &LogQuery) -> (Option<String>, String) {
+        let zone = TimeZone::get("Europe/Amsterdam").expect("a zone");
+        let span = query.period().span(at(), &zone);
+        (span.from, span.to)
+    }
+
+    #[test]
+    fn a_period_ends_when_it_was_first_read() {
+        let back = LogQuery {
+            days: Some(90),
+            ..LogQuery::default()
+        };
+        assert_eq!(
+            asked(&back),
+            (
+                Some(String::from("2026-09-19T10:00:00Z")),
+                String::from("2026-12-18T10:00:00Z")
+            )
+        );
+        let whole = LogQuery {
+            all: true,
+            ..LogQuery::default()
+        };
+        assert_eq!(asked(&whole), (None, String::from("2026-12-18T10:00:00Z")));
+    }
+
+    #[test]
+    fn days_of_your_own_are_whole_days_of_the_site_in_either_order() {
+        let day = |text: &str| Some(text.parse().expect("a day"));
+        let own = LogQuery {
+            from: day("2026-12-02"),
+            to: day("2026-12-01"),
+            ..LogQuery::default()
+        };
+        assert_eq!(
+            asked(&own),
+            (
+                Some(String::from("2026-11-30T23:00:00Z")),
+                String::from("2026-12-02T22:59:59.999999Z")
+            )
+        );
+    }
+
+    #[test]
+    fn another_number_of_days_opens_the_first_period() {
+        let odd = LogQuery {
+            days: Some(7),
+            ..LogQuery::default()
+        };
+        assert_eq!(odd.period(), Period::Back(30));
+    }
 }

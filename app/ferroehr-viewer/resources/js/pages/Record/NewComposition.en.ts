@@ -11,6 +11,7 @@ export const newComposition = {
     noTemplate: 'Pick a template to build the form from.',
     start: 'Start time',
     setting: 'Setting',
+    pickSetting: 'Pick a setting',
     composer: 'Composer',
     facility: 'Facility',
     language: 'Language',
@@ -28,7 +29,7 @@ export const newComposition = {
     } as Record<string, string>,
     refusals: {
         '400': 'The CDR could not read the composition.',
-        '403': 'Your account may not write to this record.',
+        '403': 'The access policy did not let you write this. It can keep one kind of document from a role, or one record.',
         '409': 'The CDR holds a composition that conflicts with this one.',
         '422': 'The template refuses the composition: check the fields against it.',
     } as Record<string, string>,

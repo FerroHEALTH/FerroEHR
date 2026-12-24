@@ -21,6 +21,7 @@ import { FileJsonIcon } from 'lucide-react';
 
 import { Fact } from '@/components/Fact';
 import { FailureNote } from '@/components/FailureNote';
+import { ManagementOff } from '@/components/ManagementOff';
 import { useViewerMessages } from '@/lang';
 import type { ServerBuild } from '@/lib/server';
 import type { FrameProps } from '@/types/global';
@@ -31,8 +32,8 @@ type ServerBases = {
     openehr: string;
     extensions: string;
     management: string;
-    openapi: string | null;
-    prometheus: string | null;
+    openapi: string;
+    openapiUrl: string | null;
 };
 
 /** The SMART discovery document's shown parts (`cdr::server::Discovery`). */
@@ -45,7 +46,13 @@ type SmartDiscovery = {
 };
 
 /** The page's props (`handlers::server::api`). */
-type Props = { bases: ServerBases; build: Part<ServerBuild>; smart: Part<SmartDiscovery> };
+type Props = {
+    /** The management endpoints the CDR has switched off, by their setting. */
+    off: string[];
+    bases: ServerBases;
+    build: Part<ServerBuild>;
+    smart: Part<SmartDiscovery>;
+};
 
 /** A list of short codes, each as a badge. */
 function Codes({ codes }: Readonly<{ codes: string[] }>) {
@@ -65,10 +72,10 @@ function Codes({ codes }: Readonly<{ codes: string[] }>) {
 }
 
 /**
- * The API and SMART page: the interfaces the CDR serves with the releases its build names and the base
- * paths the viewer reaches them at, and the SMART discovery document clients sign in by.
+ * The API and SMART page: the interfaces the CDR serves with the releases its build names and their
+ * paths, a link to the OpenAPI document where a browser can open it, and the SMART discovery document clients sign in by.
  */
-export default function Api({ bases, build, smart }: Readonly<Props>) {
+export default function Api({ off, bases, build, smart }: Readonly<Props>) {
     const t = useViewerMessages().serverApi;
     const spec = build.state === 'read' ? build.value.spec : null;
     const interfaces: [string, string | null, string][] = [
@@ -77,6 +84,7 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
         [t.rm, spec?.rm ?? null, bases.openehr],
         [t.admin, t.ownExtension, `${bases.extensions}/admin`],
         [t.management, t.ownExtension, bases.management],
+        [t.openapi, null, bases.openapi],
     ];
     return (
         <>
@@ -86,9 +94,9 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
                     title={t.title}
                     description={t.line}
                     secondary={
-                        bases.openapi ? (
+                        bases.openapiUrl ? (
                             <a
-                                href={bases.openapi}
+                                href={bases.openapiUrl}
                                 target="_blank"
                                 rel="noreferrer"
                                 className={buttonVariants({ variant: 'outline' })}
@@ -99,12 +107,15 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
                         ) : undefined
                     }
                 />
+                <ManagementOff endpoints={off} />
                 <Card>
                     <CardHeader>
                         <CardTitle>{t.interfaces}</CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-3">
-                        {build.state === 'failed' ? <FailureNote failure={build.failure} /> : null}
+                        {build.state === 'failed' && build.failure.kind !== 'off' ? (
+                            <FailureNote failure={build.failure} />
+                        ) : null}
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -135,7 +146,11 @@ export default function Api({ bases, build, smart }: Readonly<Props>) {
                     </CardHeader>
                     <CardContent>
                         {smart.state === 'failed' ? (
-                            <FailureNote failure={smart.failure} />
+                            smart.failure.kind === 'off' ? (
+                                <p className="text-muted-foreground text-sm">{t.smartOff}</p>
+                            ) : (
+                                <FailureNote failure={smart.failure} />
+                            )
                         ) : (
                             <dl>
                                 <Fact term={t.issuer}>

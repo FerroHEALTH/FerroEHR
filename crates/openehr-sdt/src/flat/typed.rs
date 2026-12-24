@@ -299,11 +299,14 @@ pub(crate) fn raw_object(raw: &RawDatum, path: &str) -> Result<Obj, FlatError> {
         path: path.to_owned(),
         reason: format!("no simplified attribute takes a {rm_type} whole"),
     };
+    // The document is a sender's, whichever form the value was parsed into.
+    let _sender = openehr_base::omission::from_sender();
     match raw {
         RawDatum::Rm(object) => read.map(|_| object.clone_box()).ok_or_else(invalid),
         RawDatum::Json(value) => {
             use openehr_its::json::from_canonical_value;
             let class = read.ok_or_else(invalid)?;
+            let _sender = openehr_base::omission::from_sender();
             read_raw!(class, from_canonical_value, value)
                 .ok_or_else(invalid)?
                 .map_err(decode_err)

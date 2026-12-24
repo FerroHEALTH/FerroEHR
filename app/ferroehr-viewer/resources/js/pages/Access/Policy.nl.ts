@@ -20,6 +20,7 @@ export const accessPolicy: typeof en.accessPolicy = {
     noGrace: 'Eindigt met de relatie',
     purpose: 'Doel van gebruik',
     purposeLine: 'Opgegeven bij elke klinische toegang',
+    purposeOpenLine: 'Een klinische toegang mag het weglaten',
     groundsTitle: 'Gronden voor toegang',
     groundsLine: 'De behandelrelatie, en de gronden die een aanvrager daarbuiten toelaten met een opgegeven reden.',
     ground: 'Grond',
@@ -32,7 +33,6 @@ export const accessPolicy: typeof en.accessPolicy = {
     emergency: 'Spoed',
     overrides: 'Gaat voor beperkingen',
     anyone: 'Elke aanvrager',
-    parties: { one: '{count} genoemde partij', other: '{count} genoemde partijen' },
     selfDeclared: 'Een zorgverlener mag een behandelrelatie verklaren voor ten hoogste {period}.',
     noSelfDeclared: 'Een zelf verklaarde behandelrelatie wordt geweigerd.',
     classificationsTitle: 'Classificaties',
@@ -52,8 +52,6 @@ export const accessPolicy: typeof en.accessPolicy = {
     directive: 'Richtlijn',
     kind: 'Soort',
     effect: 'Effect',
-    operations: 'Handelingen',
-    everyOperation: 'Elke handeling',
     emergencyOverride: 'Spoed gaat voor',
     yes: 'Ja',
     no: 'Nee',
@@ -68,6 +66,10 @@ export const accessPolicy: typeof en.accessPolicy = {
     logForever: 'Het toegangslog bewaart elke regel zonder einde.',
     floors: 'De wet eist ten minste {bounds}.',
     ceilings: 'De wet staat ten hoogste {bounds} toe.',
+    inUnion: 'De verwerkingsverantwoordelijke verklaart dat de EHDS-verordening geldt.',
+    undrawnTitle: 'Deze versie bevat meer dan de pagina toont',
+    undrawn: 'De CDR past ook deze toe: {members}. Een wijziging laat ze staan.',
+    undrawnPast: 'Ze bevat ook: {members}.',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

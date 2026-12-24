@@ -64,7 +64,7 @@ async fn a_record_draws_its_event_its_agents_and_its_objects() {
         .and(path(PATIENT_LIST))
         .and(body_partial_json(Asked {
             subject_id: "SYN-000-4821",
-            subject_namespace: "urn:oid:2.999.7.1",
+            subject_namespace: "example.mrn",
         }))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
             fixture("record.json").expect("a fixture"),
@@ -120,8 +120,7 @@ async fn a_record_draws_its_event_its_agents_and_its_objects() {
 async fn record_of(viewer: &Viewer, entity: &str) -> laravel::testing::TestResponse {
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     let document = fixture("audit-event.json").expect("a fixture");
-    let written =
-        r#""what": { "identifier": { "system": "urn:oid:2.999.7.1", "value": "SYN-000-4821" } }"#;
+    let written = r#""what": { "identifier": { "value": "SYN-000-4821" } }, "detail": [{ "type": "namespace", "valueString": "example.mrn" }]"#;
     assert!(document.contains(written), "the fixture names its patient");
     serve_record(
         viewer,

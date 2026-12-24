@@ -92,6 +92,7 @@ mod care_writer;
 mod contact_erasure;
 mod contribution;
 mod gated;
+mod held;
 mod membership_move;
 mod party;
 mod relationship;

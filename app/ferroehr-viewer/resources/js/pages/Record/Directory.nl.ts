@@ -27,7 +27,6 @@ export const directory: typeof en.directory = {
     committer: 'Vastgelegd door',
     actions: 'Acties',
     currentMark: '(huidig)',
-    system: 'Het CDR',
     showOlder: 'Toon oudere versies',
     restore: 'Herstellen…',
     restoreTitle: 'Versie {number} herstellen?',
@@ -56,7 +55,7 @@ export const directory: typeof en.directory = {
     save: 'Versie {number} bewaren',
     saveNew: 'Nieuwe versie bewaren',
     cancel: 'Annuleren',
-    stale: 'Iemand heeft intussen een nieuwere versie bewaard. Open de mappen opnieuw.',
+    stale: 'Er is intussen een nieuwere versie bewaard. Open de mappen opnieuw.',
     unfit: 'Deze mappen passen niet bij de versie die u opende. Open de mappen opnieuw.',
     nameError: 'Geef deze map een naam.',
     reasonErrors: {

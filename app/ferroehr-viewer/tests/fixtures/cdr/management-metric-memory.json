@@ -1,0 +1,6 @@
+{
+  "name": "process_resident_memory_bytes",
+  "metric_type": "gauge",
+  "help": "Process resident set size",
+  "measurements": [{ "labels": { "otel_scope_name": "ferroehr" }, "value": 734003200 }]
+}

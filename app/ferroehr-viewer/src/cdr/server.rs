@@ -6,7 +6,7 @@
 //! It serves the full status (`GET {management}status`), the readiness with
 //! each indicator's detail (`GET {management}health`) and the build
 //! (`GET {management}info`). Each endpoint answers `404` until the deployment
-//! opts it in, which the page draws as the refusal it is.
+//! opts it in, which the page draws as a setting and no fault.
 //!
 //! The repository's identity and counts come from the CDR's admin API below
 //! its extensions.
@@ -15,10 +15,10 @@ use std::collections::BTreeMap;
 
 use ferrohealth_health::document::Readiness;
 use http::{Method, StatusCode};
-use openehr_its::rest::client::{ClientError, Request};
+use openehr_its::rest::client::{Client, ClientError, Request};
 use serde::{Deserialize, Serialize};
 
-use crate::cdr::{Cdr, CdrError, Credential, decode};
+use crate::cdr::{Cdr, CdrError, Credential, answered, decode};
 
 /// The licence in force, as the full status names it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -169,6 +169,37 @@ impl Cdr {
             Err(error) => Err(error),
         }
     }
+
+    /// Reads the readiness without any indicator's detail (`GET /health/readiness` on the CDR's
+    /// origin), which the CDR always serves and which takes no credential.
+    ///
+    /// # Errors
+    /// As [`Cdr::readiness`].
+    pub async fn public_readiness(&self) -> Result<Readiness, CdrError> {
+        self.tls.clear(&self.root).await;
+        let health = self
+            .root
+            .join("/health/")
+            .map_err(|_unjoined| CdrError::Call {
+                source: ClientError::BaseUrl {
+                    base: self.root.clone(),
+                },
+            })?;
+        let client = Client::new(self.transport.clone(), health)
+            .map_err(|source| CdrError::Call { source })?;
+        match client
+            .execute(Request::new(Method::GET, String::from("/readiness")))
+            .await
+        {
+            Ok(answer) => decode(&answered(answer, StatusCode::OK)?),
+            Err(ClientError::ServiceFailure { status, body, .. })
+                if status == StatusCode::SERVICE_UNAVAILABLE =>
+            {
+                serde_json::from_slice(body.raw()).map_err(|_unread| CdrError::Shape)
+            }
+            Err(source) => Err(CdrError::Call { source }),
+        }
+    }
 }
 
 /// The `[api]` section of the CDR's configuration, read for the system id.
@@ -311,26 +342,31 @@ impl Cdr {
         )
     }
 
-    /// The base paths the viewer reaches the CDR's interfaces at.
+    /// The base paths of the CDR's interfaces, and the one address among them
+    /// a browser can open.
     #[must_use]
     pub fn bases(&self) -> Bases {
         Bases {
             openehr: self.api.path().trim_end_matches('/').to_owned(),
             extensions: self.extensions.path().trim_end_matches('/').to_owned(),
             management: self.management.path().trim_end_matches('/').to_owned(),
+            openapi: format!("{}{OPENAPI}", self.root.path()),
             // NOTE: a base that cannot take a relative path has nothing to link to.
-            openapi: self
-                .root
-                .join("api-docs/openapi.json")
-                .map(String::from)
-                .ok(),
-            prometheus: self.management.join("prometheus").map(String::from).ok(),
+            openapi_url: self
+                .public_root
+                .as_ref()
+                .and_then(|root| root.join(OPENAPI).ok())
+                .map(String::from),
         }
     }
 }
 
+/// The CDR's OpenAPI document, below its product root.
+const OPENAPI: &str = "api-docs/openapi.json";
+
 /// The base paths of the CDR's interfaces, as the viewer is configured.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Bases {
     /// The openEHR REST API.
     pub openehr: String,
@@ -339,9 +375,10 @@ pub struct Bases {
     /// The management surface.
     pub management: String,
     /// The CDR's OpenAPI document.
-    pub openapi: Option<String>,
-    /// The management surface's Prometheus scrape endpoint.
-    pub prometheus: Option<String>,
+    pub openapi: String,
+    /// Where a browser opens that document, when `cdr.public_base_url` names
+    /// the CDR's public address.
+    pub openapi_url: Option<String>,
 }
 
 /// The names the management surface exports.
@@ -377,27 +414,143 @@ pub struct Metric {
 }
 
 impl Cdr {
-    /// Reads every metric the management surface exports, each with its
-    /// samples (`GET {management}metrics`, then `metrics/{name}` per name).
+    /// Reads the names of the metrics the management surface exports
+    /// (`GET {management}metrics`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
-    /// of the calls.
-    pub async fn metrics(&self, credential: &Credential) -> Result<Vec<Metric>, CdrError> {
+    /// of the call.
+    pub async fn metric_names(&self, credential: &Credential) -> Result<Vec<String>, CdrError> {
         let request = Request::new(Method::GET, String::from("/metrics"));
         let listed: MetricNames = decode(
             &self
                 .answer(&self.management, request, credential, StatusCode::OK)
                 .await?,
         )?;
-        let reads = listed.names.iter().map(|name| async move {
-            let request = Request::new(Method::GET, format!("/metrics/{name}"));
-            decode::<Metric>(
-                &self
-                    .answer(&self.management, request, credential, StatusCode::OK)
-                    .await?,
-            )
-        });
+        Ok(listed.names)
+    }
+
+    /// Reads each metric of `names` with its samples
+    /// (`GET {management}metrics/{name}` per name).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the calls.
+    pub async fn metrics(
+        &self,
+        credential: &Credential,
+        names: &[String],
+    ) -> Result<Vec<Metric>, CdrError> {
+        let reads = names.iter().map(|name| self.metric(credential, name));
         futures::future::try_join_all(reads).await
+    }
+
+    /// Reads one metric with its samples (`GET {management}metrics/{name}`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, a `404` for a
+    /// name the CDR does not export, and the errors of the call.
+    pub async fn metric(&self, credential: &Credential, name: &str) -> Result<Metric, CdrError> {
+        let request = Request::new(Method::GET, format!("/metrics/{name}"));
+        decode(
+            &self
+                .answer(&self.management, request, credential, StatusCode::OK)
+                .await?,
+        )
+    }
+}
+
+/// The CDR's log filter (`GET {management}loggers`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Loggers {
+    /// The filter in force.
+    pub filter: String,
+    /// The filter the CDR started with.
+    #[serde(rename(deserialize = "boot_filter"))]
+    pub boot: String,
+}
+
+/// The body that sets the log filter.
+#[derive(Serialize)]
+struct SetFilter<'a> {
+    /// The directives.
+    filter: &'a str,
+}
+
+impl Cdr {
+    /// Reads the log filter in force and the one the CDR started with.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the call.
+    pub async fn loggers(&self, credential: &Credential) -> Result<Loggers, CdrError> {
+        let request = Request::new(Method::GET, String::from("/loggers"));
+        decode(
+            &self
+                .answer(&self.management, request, credential, StatusCode::OK)
+                .await?,
+        )
+    }
+
+    /// Replaces the log filter with `filter` (`POST {management}loggers`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, a `400` for
+    /// directives the CDR cannot parse, and the errors of the call.
+    pub async fn set_loggers(&self, credential: &Credential, filter: &str) -> Result<(), CdrError> {
+        let mut request = Request::new(Method::POST, String::from("/loggers"));
+        request
+            .json_body(&SetFilter { filter }, None)
+            .map_err(|source| CdrError::Call { source })?;
+        self.answer(&self.management, request, credential, StatusCode::OK)
+            .await
+            .map(drop)
+    }
+
+    /// Puts the boot filter back (`DELETE {management}loggers`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
+    /// of the call.
+    pub async fn reset_loggers(&self, credential: &Credential) -> Result<(), CdrError> {
+        let request = Request::new(Method::DELETE, String::from("/loggers"));
+        self.answer(&self.management, request, credential, StatusCode::OK)
+            .await
+            .map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use crate::cdr::Cdr;
+    use crate::config::Config;
+
+    /// Where a browser opens the OpenAPI document of the CDR that `cdr`, the
+    /// keys of `[cdr]`, names.
+    fn document(cdr: &str) -> Option<String> {
+        crate::viewer::install_tls_provider();
+        let text = format!("[sign_in]\nbasic = true\n[cdr]\n{cdr}");
+        let settings = Config::from_sources(Some(&text), &BTreeMap::new())
+            .and_then(|config| config.resolve())
+            .expect("the file is valid");
+        Cdr::new(&settings.cdr)
+            .expect("the client builds")
+            .bases()
+            .openapi_url
+    }
+
+    #[test]
+    fn a_link_names_the_public_address_alone() {
+        let internal = "base_url = \"http://ferroehr:8080/ferroehr/rest/\"\n";
+        assert_eq!(None, document(internal));
+        let public =
+            format!("{internal}public_base_url = \"https://cdr.example.org/ferroehr/rest\"\n");
+        assert_eq!(
+            Some("https://cdr.example.org/ferroehr/rest/api-docs/openapi.json"),
+            document(&public).as_deref()
+        );
     }
 }

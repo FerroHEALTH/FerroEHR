@@ -7,6 +7,7 @@ import { useState } from 'react';
 
 import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -133,7 +134,7 @@ export default function RecordMedication({ ehrId, record, cut, orders, unnamed, 
                             onPageChange={setPage}
                             onSortingChange={() => undefined}
                             optionalColumns={['route', 'prescriber']}
-                            empty={<p className="text-muted-foreground text-sm">{t.none}</p>}
+                            empty={<EmptyList record={record} none={t.none} />}
                         />
                         <p className="text-muted-foreground text-sm">{t.source}</p>
                     </div>

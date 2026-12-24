@@ -461,11 +461,10 @@ semver = "1.0.28"                  # Semantic Versioning 2.0.0 grammar for the I
 
 # ── Viewer (app/ferroehr-viewer: Laravel for Rust with Inertia and React) ──
 # The viewer's framework (#7761): routing, the web group's cookies and
-# forgery check, Inertia with history encryption, the CSP nonce and the
-# request log, with the OpenTelemetry export. Pinned exactly: a 0.x minor
-# breaks the API, and the framework skills under .agents/skills/ move with
-# it. Verified against crates.io on 2026-12-19.
-laravel-rust = { version = "=0.4.0", features = ["opentelemetry"] }
+# forgery check, Inertia with history encryption and the CSP nonce. Pinned
+# exactly: a 0.x minor breaks the API, and the framework skills under
+# .agents/skills/ move with it. Verified against crates.io on 2026-12-23.
+laravel-rust = "=0.5.0"
 
 # ── Observability (opentelemetry set is lockstep: keep versions equal) ────────
 tracing = "0.1"

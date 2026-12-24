@@ -1,0 +1,1 @@
+- **The audit categories and the access delay** are back in the viewer, under Access policy: the fields, every version, and an editor that replaces the register over the version you read.

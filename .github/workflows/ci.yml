@@ -142,6 +142,7 @@ jobs:
       codegen: ${{ steps.filter.outputs.codegen }}
       viewer: ${{ steps.filter.outputs.viewer }}
       server_dockerfile: ${{ steps.filter.outputs.server_dockerfile }}
+      viewer_sign_in: ${{ steps.filter.outputs.viewer_sign_in }}
       viewer_dockerfile: ${{ steps.filter.outputs.viewer_dockerfile }}
       helm: ${{ steps.filter.outputs.helm }}
       chart_boot: ${{ steps.filter.outputs.chart_boot }}
@@ -271,6 +272,7 @@ jobs:
               echo "codegen=true"
               echo "viewer=true"
               echo "server_dockerfile=true"
+              echo "viewer_sign_in=true"
               echo "viewer_dockerfile=true"
               echo "helm=true"
               echo "chart_boot=true"
@@ -2481,7 +2483,7 @@ jobs:
     needs: changes
     if: >-
       github.event_name != 'merge_group' &&
-      (needs.changes.outputs.server == 'true' || needs.changes.outputs.deploy == 'true') &&
+      (needs.changes.outputs.server == 'true' || needs.changes.outputs.deploy == 'true' || needs.changes.outputs.viewer_crate == 'true') &&
       needs.changes.outputs.queue_verified != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -2515,14 +2517,17 @@ jobs:
   # provider of FerroSMART, the SMART authorization server that issues every
   # token the scenario presents: Keycloak and ZITADEL, each pinned by digest in
   # the overlays docs/VERSIONS.md names. It packages the server binary the
-  # ui-e2e-binary lane builds and the viewer of hospital-viewer-binary. The merge
-  # queue skips it: the pull request's run of the same tree proved it.
+  # ui-e2e-binary lane builds and the viewer of hospital-viewer-binary. A change
+  # of the viewer alone runs it too, behind Keycloak: no other lane drives the
+  # viewer against a real CDR (#8140), and the providers differ in the sign-in,
+  # so a change of the viewer's sign-in runs both. The merge queue skips it: the
+  # pull request's run of the same tree proved it.
   deploy-probe-hospital:
     name: deploy-probe hospital (${{ matrix.upstream }})
     needs: [changes, ui-e2e-binary, hospital-viewer-binary]
     if: >-
       github.event_name != 'merge_group' &&
-      (needs.changes.outputs.server == 'true' || needs.changes.outputs.deploy == 'true') &&
+      (needs.changes.outputs.server == 'true' || needs.changes.outputs.deploy == 'true' || needs.changes.outputs.viewer_crate == 'true') &&
       needs.changes.outputs.queue_verified != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -2531,7 +2536,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        upstream: [keycloak, zitadel]
+        upstream: >-
+          ${{ fromJSON((needs.changes.outputs.server == 'true' || needs.changes.outputs.deploy == 'true' ||
+          needs.changes.outputs.viewer_sign_in == 'true') && '["keycloak", "zitadel"]' || '["keycloak"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -2581,6 +2588,17 @@ jobs:
           PROBE_ONLY: hospital
           PROBE_HOSPITAL_UPSTREAM: ${{ matrix.upstream }}
           PROBE_OUT: docs/conformance/deployment/hospital-${{ matrix.upstream }}.json
+        run: bash scripts/deploy-probe.sh
+      # The proxy overlay runs the viewer, which this job alone packages. It
+      # names no upstream provider, so one leg of the matrix runs it.
+      - name: Probe the Caddy overlay
+        if: ${{ !cancelled() && matrix.upstream == 'keycloak' }}
+        env:
+          FERROEHR_IMAGE: ferroehr:deploy-probe
+          FERROEHR_VIEWER_IMAGE: ferroehr-viewer:deploy-probe
+          FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:deploy-probe
+          PROBE_ONLY: caddy
+          PROBE_OUT: docs/conformance/deployment/caddy.json
         run: bash scripts/deploy-probe.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -2646,7 +2664,7 @@ jobs:
       needs.changes.outputs.chart_boot == 'true' ||
       (needs.changes.outputs.perf == 'true' && github.event_name == 'push') ||
       (needs.changes.outputs.conformance == 'true' && github.event_name != 'push') ||
-      ((needs.changes.outputs.server == 'true' || needs.changes.outputs.deploy == 'true') && needs.changes.outputs.queue_verified != 'true'))
+      ((needs.changes.outputs.server == 'true' || needs.changes.outputs.deploy == 'true' || needs.changes.outputs.viewer_crate == 'true') && needs.changes.outputs.queue_verified != 'true'))
     runs-on: ubuntu-latest
     # Generous: a binary-cache miss with a cold sccache is a full release
     # build of the first-party graph.

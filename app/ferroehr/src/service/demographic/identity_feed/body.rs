@@ -74,6 +74,16 @@ pub(super) fn take_record_subjects(body: &mut Value, subjects: &[SubjectRef]) ->
     taken
 }
 
+/// Whether `body` declares every one of `subjects`, the id compared without
+/// case as [`take_record_subjects`] does.
+pub(super) fn declares(body: &Value, subjects: &[SubjectRef]) -> bool {
+    let held = record_subjects(body);
+    subjects.iter().all(|(namespace, id)| {
+        held.iter()
+            .any(|(n, i)| n == namespace && i.eq_ignore_ascii_case(id))
+    })
+}
+
 /// Appends the record subject `elements` to the `details.items` of `body`,
 /// skipping one whose reference it already declares.
 pub(super) fn put_record_subjects(body: &mut Value, elements: Vec<Value>) {
@@ -224,6 +234,18 @@ mod tests {
                 ("urn:ns".to_owned(), "P-A".to_owned())
             ]
         );
+    }
+
+    #[test]
+    fn a_body_with_no_details_declares_no_subject_put_into_it() {
+        let named = [("urn:ns".to_owned(), "p-a".to_owned())];
+        let mut bare = json!({ "_type": "PERSON" });
+        put_record_subjects(&mut bare, vec![subject("urn:ns", "P-A")]);
+        assert!(!declares(&bare, &named));
+        let mut holder = person(&[]);
+        put_record_subjects(&mut holder, vec![subject("urn:ns", "P-A")]);
+        assert!(declares(&holder, &named));
+        assert!(declares(&bare, &[]), "nothing to declare");
     }
 
     #[test]

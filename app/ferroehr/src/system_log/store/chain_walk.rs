@@ -443,6 +443,27 @@ fn record_intact(row: &PgRow) -> Result<bool, AuditError> {
     columns_hold(row, record_type, &derived)
 }
 
+/// The instant `timestamptz` keeps of the text of `at`; `None` past the range
+/// of an instant.
+///
+/// `PostgreSQL` reads the fraction of a second as a double and rounds its
+/// microseconds half to even, so half a microsecond goes up or down as the
+/// double falls. The same arithmetic here gives the column's own value for
+/// every time a stored tombstone states.
+fn as_cast(at: jiff::Timestamp) -> Option<jiff::Timestamp> {
+    let nanos = at
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .subsec_nanosecond();
+    let whole = nanos.div_euclid(1000);
+    // NOTE: PostgreSQL `ParseFractionalSecond` (src/backend/utils/adt/datetime.c):
+    // `rint(frac * 1000000)`.
+    let read = (f64::from(nanos) / 1_000_000_000.0 * 1_000_000.0).round_ties_even();
+    let up = i64::from(read > f64::from(whole));
+    let past = i64::from(nanos.rem_euclid(1000));
+    at.checked_add(jiff::SignedDuration::from_nanos(up * 1000 - past))
+        .ok()
+}
+
 /// Whether the derived columns of `row` hold `derived`, each read as the
 /// database casts its text (`audit.access_log_entry_derive`).
 fn columns_hold(row: &PgRow, record_type: &str, derived: &Derived) -> Result<bool, AuditError> {
@@ -452,7 +473,7 @@ fn columns_hold(row: &PgRow, record_type: &str, derived: &Derived) -> Result<boo
             Some(text) => text
                 .parse::<jiff::Timestamp>()
                 .ok()
-                .and_then(|at| at.round(jiff::Unit::Microsecond).ok())
+                .and_then(as_cast)
                 .map(Some),
         }
     };
@@ -515,6 +536,45 @@ fn columns_hold(row: &PgRow, record_type: &str, derived: &Derived) -> Result<boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A time reads as `PostgreSQL` casts its text: half a microsecond goes
+    /// to the even one, except where the double beside it falls to the other
+    /// side (#8304).
+    #[test]
+    fn a_time_below_a_microsecond_reads_as_the_database_casts_it() {
+        for (text, kept) in [
+            ("2026-12-24T10:00:00.0000005Z", "2026-12-24T10:00:00Z"),
+            (
+                "2026-12-24T10:00:00.0000015Z",
+                "2026-12-24T10:00:00.000002Z",
+            ),
+            (
+                "2026-12-24T10:00:00.0001255Z",
+                "2026-12-24T10:00:00.000125Z",
+            ),
+            (
+                "2026-12-24T10:00:00.0001265Z",
+                "2026-12-24T10:00:00.000127Z",
+            ),
+            (
+                "2026-12-24T10:00:00.123456499Z",
+                "2026-12-24T10:00:00.123456Z",
+            ),
+            (
+                "2026-12-24T10:00:00.123456501Z",
+                "2026-12-24T10:00:00.123457Z",
+            ),
+            ("2026-12-24T10:00:00.123456Z", "2026-12-24T10:00:00.123456Z"),
+            ("2026-12-24T10:00:00.9999995Z", "2026-12-24T10:00:01Z"),
+        ] {
+            let at: jiff::Timestamp = text.parse().expect("an instant");
+            assert_eq!(
+                as_cast(at).map(|at| at.to_string()).as_deref(),
+                Some(kept),
+                "{text}"
+            );
+        }
+    }
 
     /// A step slower than the budget shrinks the next, a faster one grows it
     /// at most twofold, and both stay within the floor and the ceiling.

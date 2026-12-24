@@ -12,6 +12,16 @@ export const compositionEdit = {
     changeType: 'Change type',
     changeTypes: { '250': 'Amendment', '251': 'Modification' } as Record<string, string>,
     changeTypeLine: 'An amendment corrects the version; a modification changes what it records.',
+    lifecycle: 'State of the new version',
+    lifecycles: { '532': 'Complete', '553': 'Incomplete (draft)', '800': 'Inactive', '801': 'Abandoned' } as Record<
+        string,
+        string
+    >,
+    lifecycleKept: 'The version you edit is: {state}.',
+    lifecycleAsked: 'The version you edit is: {state}. A new version cannot stay so, so pick its state.',
+    lifecycleUnknown: 'not known',
+    lifecycleNone: 'not picked yet',
+    pickLifecycle: 'Pick a state',
     reason: 'Reason for the change',
     reasonLine: 'Required. Shown in the version history.',
     note: 'The CDR validates the version against the template. If someone saved a newer version meanwhile, it refuses with 412 and keeps your input.',
@@ -20,9 +30,10 @@ export const compositionEdit = {
     cancel: 'Cancel',
     noTemplate: 'This version names no template, so no form edits it.',
     notOpened: 'The form cannot show everything this version holds, so it does not edit it.',
-    stale: 'Someone saved a newer version since this form opened. Your input is kept: open the latest version to edit it.',
+    stale: 'A newer version was saved since this form opened. Your input is kept: open the latest version to edit it.',
     errors: {
         changeType: 'Pick a change type.',
+        lifecycle: 'Pick the state of the new version.',
         reason: 'Say why the composition changes.',
         reasonLength: 'Keep the reason under 500 characters.',
         reasonText: 'The reason takes letters without accents, digits and punctuation, and no double quote.',
@@ -34,7 +45,7 @@ export const compositionEdit = {
     } as Record<string, string>,
     refusals: {
         '400': 'The CDR could not read the version.',
-        '403': 'Your account may not write to this record.',
+        '403': 'The access policy did not let you write this. It can keep one kind of document from a role, or one record.',
         '409': 'The CDR holds a version that conflicts with this one.',
         '422': 'The template refuses the version: check the fields against it.',
     } as Record<string, string>,

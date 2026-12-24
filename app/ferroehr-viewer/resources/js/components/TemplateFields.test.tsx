@@ -16,14 +16,20 @@ const rate: FormField = {
 };
 
 /** The words of a card with `field`, its markup left out. */
-function words(field: Partial<FormField>, values: Record<string, string> = {}, group: Partial<FormGroup> = {}): string {
+function words(
+    field: Partial<FormField>,
+    values: Record<string, string> = {},
+    group: Partial<FormGroup> = {},
+    draft = false,
+): string {
     const form = {
         template: 't',
         language: 'en',
+        settings: [],
         groups: [{ name: 'Pulse', archetype: null, fields: [{ ...rate, ...field }], ...group }],
     };
     const markup = renderToStaticMarkup(
-        <TemplateFields form={form} values={values} errors={{}} onChange={() => undefined} />,
+        <TemplateFields form={form} values={values} errors={{}} draft={draft} onChange={() => undefined} />,
     );
     const page = markup
         .replaceAll(/<[^>]*>/g, ' ')
@@ -58,6 +64,13 @@ describe('a field of a stored version', () => {
         expect(required).not.toContain('Will be saved without');
     });
 
+    it('lets a draft leave a required value out, and no attribute of the reference model', () => {
+        const clearing = { parts: [], clusters: [], stays: 'Pulse' };
+        const element = { required: true, mandatory: true, clearing };
+        expect(words(element, {}, {}, true)).toContain('Will be saved without this value.');
+        expect(words({ mandatory: true }, {}, {}, true)).toContain('This value is required');
+    });
+
     it('says when a required value may leave with its group', () => {
         const clearing = { parts: [], clusters: ['Character'], stays: 'Pulse' };
         expect(words({ required: true, clearing })).toContain(
@@ -66,12 +79,26 @@ describe('a field of a stored version', () => {
     });
 
     it('shows a value the form cannot carry, with the reason', () => {
-        expect(words({ locked: { reason: 'unlisted', texts: ['5.6', '[ft_i]'] } })).toContain(
-            'Rate 5.6 [ft_i] The stored value is not in the list of the template. It stays as it is.',
+        expect(words({ locked: { reason: 'part', texts: ['5.6', 's'] } })).toContain(
+            'Rate 5.6 s The stored value has a part this form cannot show, such as half a second. It stays as it is.',
         );
         expect(words({ locked: { reason: 'kind', texts: [] } })).toContain(
             'This form cannot write a value of this kind.',
         );
+    });
+
+    it('keeps a field open whose stored value the template does not allow, and says so', () => {
+        const code = { key: 'r|code', suffix: 'code', kind: 'CODED_TEXT' as const };
+        const field = {
+            inputs: [{ ...code, choices: [{ value: 'at0005', label: 'Regular' }] }],
+            unlisted: { key: 'r|code', value: 'at0009', label: 'Skipping (at0009)' },
+        };
+        const told =
+            'The template does not allow the stored value Skipping (at0009). Pick another one, or leave the field empty.';
+        const held = words(field, { 'r|code': 'at0009' });
+        expect(held).toContain(told);
+        expect(held).toMatch(/Rate.*Skipping \(at0009\).*The template does not allow/);
+        expect(words(field, { 'r|code': 'at0005' })).not.toContain('does not allow');
     });
 
     it('gives an element one kind of value at a time, in a new and a stored composition', () => {
@@ -89,7 +116,7 @@ describe('a field of a stored version', () => {
         expect(words2({})).toBe('Pulse Rate (whole number) Rate (text)');
         expect(words2({ r: '96' })).toBe(`Pulse Rate (whole number) Rate (text) ${taken}`);
         expect(words2({ o: 'fast' })).toBe(`Pulse Rate (whole number) ${taken} Rate (text)`);
-        const locked = { reason: 'unlisted' as const, texts: ['96'] };
+        const locked = { reason: 'part' as const, texts: ['96'] };
         expect(words2({}, { locked })).toContain('of another kind, which this form cannot change.');
         const stored = { mandatory: true, clearing: { parts: [], clusters: [], stays: 'Pulse' } };
         expect(words2({}, stored)).toContain('cannot be left empty');

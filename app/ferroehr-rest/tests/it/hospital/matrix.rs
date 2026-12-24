@@ -4,8 +4,8 @@
 //! Every caller of the hospital scenario against every kind of resource of
 //! Eva's record: a composition read, a version read, an AQL query's rows,
 //! its `COUNT` and its paging, the EHR extract export, the directory, an
-//! item tag and a contribution, each compared with the expected outcome
-//! table, refusal code included, and each access's entry in the access log.
+//! item tag, a contribution and the subject, each compared with the expected
+//! outcome table, refusal code included, and each access's entry in the access log.
 //! A query's rows, its count and every page agree with what the caller may
 //! read, and an export carries nothing the caller may not read. The table is
 //! the scenario's; the decision procedure is our own design (#5487).
@@ -27,6 +27,7 @@ enum Resource {
     Directory,
     ItemTag,
     Contribution,
+    Subject,
     Export,
 }
 
@@ -163,6 +164,7 @@ fn uri(world: &World, resource: Resource) -> String {
         Resource::Directory => format!("{BASE}/ehr/{ehr}/directory"),
         Resource::ItemTag => format!("{BASE}/ehr/{ehr}/composition/{}/tags", vitals.vo),
         Resource::Contribution => format!("{BASE}/ehr/{ehr}/contribution/{}", world.contribution),
+        Resource::Subject => format!("{EXT}/ehr/{ehr}/subject"),
         Resource::Export => format!("{EXT}/message/export/{ehr}"),
     }
 }
@@ -309,6 +311,7 @@ async fn every_caller_against_every_resource_matches_the_table() {
             Resource::Directory,
             Resource::ItemTag,
             Resource::Contribution,
+            Resource::Subject,
         ] {
             let label = format!("{} {resource:?}", row.caller);
             let answer = ask(

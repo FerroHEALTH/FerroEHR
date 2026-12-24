@@ -10,10 +10,7 @@
 //! governs the page: our own design.
 
 use openehr_base::containers::NonEmptyVec;
-use openehr_rm::draft::access_control::access_control::access_actor_scope::AccessActorScope;
 use openehr_rm::draft::access_control::access_control::access_classification::AccessClassification;
-use openehr_rm::draft::access_control::access_control::access_data_scope::AccessDataScope;
-use openehr_rm::draft::access_control::access_control::access_directive::AccessDirective;
 use openehr_rm::draft::access_control::access_control::access_justification::AccessJustification;
 use openehr_rm::draft::access_control::access_control::access_log_restriction::AccessLogRestriction;
 use openehr_rm::draft::access_control::access_control::access_log_retention::AccessLogRetention;
@@ -24,6 +21,7 @@ use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use serde::Serialize;
 
 use crate::cdr::composition::VersionUid;
+use crate::views::access_rules::{Directive, Facet, callers, data, set};
 use crate::views::composition::{Commit, text};
 use crate::views::policy_changes::{Change, changes};
 
@@ -34,46 +32,6 @@ fn rubrics(values: Option<&NonEmptyVec<DvCodedText>>) -> Vec<String> {
         .flatten()
         .map(|coded| coded.value.clone())
         .collect()
-}
-
-/// Who an actor scope names: its role, its kind of caller, its relationship
-/// to the subject or its type of organisation, by rubric; `None` when it names
-/// a party, which the page counts.
-fn named(scope: &AccessActorScope) -> Option<String> {
-    [
-        &scope.role,
-        &scope.caller_kind,
-        &scope.relationship,
-        &scope.organisation_type,
-    ]
-    .into_iter()
-    .flatten()
-    .next()
-    .map(|coded| coded.value.clone())
-}
-
-/// Who a list of actor scopes admits.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Who {
-    /// The roles, kinds and relationships named by rubric.
-    pub named: Vec<String>,
-    /// How many scopes name a party.
-    pub parties: usize,
-    /// Whether the list is void, which admits every caller.
-    pub anyone: bool,
-}
-
-impl From<Option<&NonEmptyVec<AccessActorScope>>> for Who {
-    fn from(scopes: Option<&NonEmptyVec<AccessActorScope>>) -> Self {
-        let scopes: Vec<&AccessActorScope> = scopes.into_iter().flatten().collect();
-        let named: Vec<String> = scopes.iter().filter_map(|scope| named(scope)).collect();
-        Self {
-            parties: scopes.len() - named.len(),
-            anyone: scopes.is_empty(),
-            named,
-        }
-    }
 }
 
 /// The care relationship rule.
@@ -99,8 +57,8 @@ pub struct Ground {
     pub purposes: Vec<String>,
     /// Whether it is an emergency access.
     pub emergency: bool,
-    /// Who may use it.
-    pub who: Who,
+    /// The callers who may use it; empty means every one.
+    pub names: Vec<Vec<Facet>>,
 }
 
 impl From<&AccessJustification> for Ground {
@@ -108,25 +66,9 @@ impl From<&AccessJustification> for Ground {
         Self {
             purposes: rubrics(Some(&justification.purposes)),
             emergency: justification.emergency,
-            who: Who::from(justification.applies_to.as_ref()),
+            names: callers(justification.applies_to.as_ref()),
         }
     }
-}
-
-/// The data a scope covers, each kind of selector by its rubric or id.
-fn covered(scope: &AccessDataScope) -> Vec<String> {
-    let mut covered: Vec<String> = scope
-        .archetypes
-        .iter()
-        .flatten()
-        .map(|archetype| archetype.value.clone())
-        .collect();
-    covered.extend(scope.templates.iter().flatten().cloned());
-    covered.extend(rubrics(scope.categories.as_ref()));
-    covered.extend(rubrics(scope.sensitivities.as_ref()));
-    covered.extend(rubrics(scope.confidentialities.as_ref()));
-    covered.extend(scope.origins.iter().flatten().cloned());
-    covered
 }
 
 /// A rule that labels a kind of data.
@@ -136,7 +78,7 @@ pub struct Classification {
     /// The rule's name.
     pub name: String,
     /// The data it labels.
-    pub data: Vec<String>,
+    pub data: Vec<Facet>,
     /// The sensitivity labels and the confidentiality it gives.
     pub labels: Vec<String>,
 }
@@ -152,39 +94,8 @@ impl From<&AccessClassification> for Classification {
         );
         Self {
             name: text(&classification.name).to_owned(),
-            data: covered(&classification.data),
+            data: data(&classification.data),
             labels,
-        }
-    }
-}
-
-/// A directive of the controller or of the catalogue.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Directive {
-    /// The directive's name.
-    pub name: String,
-    /// Its kind, by rubric.
-    pub kind: String,
-    /// Its effect, by rubric.
-    pub effect: String,
-    /// Who it applies to.
-    pub who: Who,
-    /// The operations it covers; empty means every one.
-    pub operations: Vec<String>,
-    /// Whether an emergency access overrides it.
-    pub emergency_override: bool,
-}
-
-impl From<&AccessDirective> for Directive {
-    fn from(directive: &AccessDirective) -> Self {
-        Self {
-            name: text(&directive.name).to_owned(),
-            kind: directive.kind.value.clone(),
-            effect: directive.effect.value.clone(),
-            who: Who::from(directive.applies_to.as_ref()),
-            operations: rubrics(directive.operations.as_ref()),
-            emergency_override: directive.emergency_override,
         }
     }
 }
@@ -292,6 +203,61 @@ pub struct Policy {
     pub log_restrictions: Vec<Restriction>,
     /// How long the access log keeps its entries; `None` keeps them all.
     pub log_retention: Option<LogRetention>,
+    /// The members it holds that the page does not draw, by their model name.
+    pub undrawn: Vec<&'static str>,
+}
+
+/// The members `policy` holds that the page does not draw, by their model name.
+fn undrawn(policy: &AccessPolicy) -> Vec<&'static str> {
+    let AccessPolicy {
+        // The page draws these.
+        name: _,
+        classifications: _,
+        care_relationship_required: _,
+        relationship_grace: _,
+        care_purposes: _,
+        self_declared_care: _,
+        justifications: _,
+        concealed_confidentialities: _,
+        purpose_required: _,
+        rules: _,
+        catalogue: _,
+        log_restrictions: _,
+        log_retention: _,
+        // The node, its archetype and its own id say nothing of the policy.
+        archetype_node_id: _,
+        uid: _,
+        archetype_details: _,
+        // Every policy names its controller, the organisation of this CDR.
+        controller: _,
+        links,
+        feeder_audit,
+        time_zone,
+        relationship_validity,
+        relationship_writers,
+        team_targets,
+        attested_care,
+        caseload,
+        episode_shared,
+        conflict_rules,
+        value_sets,
+        details,
+    } = policy;
+    set(&[
+        ("relationship_validity", relationship_validity.is_some()),
+        ("relationship_writers", relationship_writers.is_some()),
+        ("team_targets", team_targets.is_some()),
+        ("attested_care", attested_care.is_some()),
+        ("caseload", caseload.is_some()),
+        ("episode_shared", episode_shared.is_some()),
+        ("conflict_rules", conflict_rules.is_some()),
+        ("value_sets", value_sets.is_some()),
+        ("time_zone", time_zone.is_some()),
+        (
+            "details",
+            links.is_some() || feeder_audit.is_some() || details.is_some(),
+        ),
+    ])
 }
 
 /// The members of a list, mapped, empty when void.
@@ -332,6 +298,7 @@ impl Policy {
             catalogue: each(policy.catalogue.as_ref(), Directive::from),
             log_restrictions: each(policy.log_restrictions.as_ref(), Restriction::from),
             log_retention: policy.log_retention.as_ref().map(LogRetention::from),
+            undrawn: undrawn(policy),
         })
     }
 }
@@ -396,5 +363,86 @@ impl PolicyVersion {
                 row,
                 policy: Policy::of(version),
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use openehr_its::json::{from_canonical_json, to_canonical_json};
+    use openehr_rm::draft::access_control::access_control::access_policy::AccessPolicy;
+    use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
+
+    use super::undrawn;
+
+    /// The policy of the newest version of the invented history, as its JSON.
+    fn policy() -> String {
+        let history: Vec<OriginalVersion<AccessPolicy>> = from_canonical_json(include_str!(
+            "../../tests/fixtures/cdr/access-policy-history.json"
+        ))
+        .expect("the history reads");
+        let policy = history
+            .into_iter()
+            .next()
+            .and_then(|version| version.data)
+            .expect("a policy");
+        to_canonical_json(&policy)
+    }
+
+    #[test]
+    fn a_member_the_page_does_not_draw_is_named() {
+        const TERM: &str = r#"{"_type":"DV_CODED_TEXT","value":"example","defining_code":{"_type":"CODE_PHRASE","terminology_id":{"_type":"TERMINOLOGY_ID","value":"example"},"code_string":"e"}}"#;
+        let stored = policy();
+        let open = stored.strip_suffix('}').expect("an object");
+        for (member, value) in [
+            (
+                "relationship_validity",
+                String::from(
+                    r#"[{"_type":"ACCESS_RELATIONSHIP_VALIDITY","max_period":{"_type":"DV_DURATION","value":"P1Y"}}]"#,
+                ),
+            ),
+            (
+                "relationship_writers",
+                format!(
+                    r#"[{{"_type":"ACCESS_RELATIONSHIP_WRITER","applies_to":[{{"_type":"ACCESS_ACTOR_SCOPE","role":{TERM}}}],"confidentialities":[{TERM}]}}]"#
+                ),
+            ),
+            (
+                "team_targets",
+                String::from(
+                    r#"[{"_type":"PARTY_REF","namespace":"demographic","type":"ORGANISATION","id":{"_type":"HIER_OBJECT_ID","value":"4b1d9e2a-6c3f-4e8a-9d21-7f0c5a3b8e64"}}]"#,
+                ),
+            ),
+            (
+                "attested_care",
+                String::from(r#"[{"_type":"DV_IDENTIFIER","id":"example-agreement"}]"#),
+            ),
+            ("caseload", String::from("false")),
+            (
+                "episode_shared",
+                format!(r#"[{{"_type":"ACCESS_DATA_SCOPE","categories":[{TERM}]}}]"#),
+            ),
+            (
+                "conflict_rules",
+                format!(r#"[{{"_type":"ACCESS_CONFLICT_RULE","conflict":{TERM}}}]"#),
+            ),
+            (
+                "value_sets",
+                format!(
+                    r#"[{{"_type":"ACCESS_VALUE_SET","binding":{TERM},"value_set":{{"_type":"DV_URI","value":"https://example.org/vs"}}}}]"#
+                ),
+            ),
+            ("time_zone", String::from(r#""Europe/Amsterdam""#)),
+        ] {
+            let policy: AccessPolicy =
+                from_canonical_json(&format!(r#"{open},"{member}":{value}}}"#))
+                    .expect("the policy reads");
+            assert_eq!(undrawn(&policy), [member]);
+        }
+    }
+
+    #[test]
+    fn a_policy_the_page_draws_whole_names_nothing() {
+        let policy: AccessPolicy = from_canonical_json(&policy()).expect("the policy reads");
+        assert_eq!(undrawn(&policy), Vec::<&str>::new());
     }
 }

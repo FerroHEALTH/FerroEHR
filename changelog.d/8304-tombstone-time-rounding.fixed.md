@@ -1,0 +1,1 @@
+- The verification of the access log no longer reports a tombstone as modified when its `time_removed` ends in half a microsecond. The verifier now reads a stored time as PostgreSQL casts it, so a tombstone reported this way before verifies again, and an erasure and the retention run write `time_removed` in whole microseconds.

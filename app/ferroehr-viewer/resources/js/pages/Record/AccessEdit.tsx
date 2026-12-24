@@ -38,11 +38,12 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
+import { DirectiveLines, UndrawnSettings } from '@/components/DirectiveLines';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
-import { useDirectiveWords } from '@/lib/access';
+import { openDirective, useDirectiveWords } from '@/lib/access';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
@@ -88,7 +89,7 @@ function AddDirective({
     const submit = (event: FormEvent) => {
         event.preventDefault();
         if (row.name.trim() === '' || backwards) return;
-        onAdd({ ...row, from: row.from || undefined, until: row.until || undefined });
+        onAdd(row);
         setRow(blank);
         onOpenChange(false);
     };
@@ -230,21 +231,23 @@ function EditForm({
         : undefined;
     const directiveError = errors.directives ? t.directiveErrors[errors.directives] : rowError;
     const reasonError = errors.reason ? t.reasonErrors[errors.reason] : undefined;
-    const shown = (row: Row): Pick<AccessDirective, 'kind' | 'effect' | 'from' | 'until'> & Partial<AccessDirective> =>
+    const shown = (row: Row): AccessDirective =>
         row.kept === undefined
             ? {
+                  ...openDirective,
                   kind: row.kind ?? '',
                   effect: row.effect ?? '',
-                  from: row.from ?? null,
-                  until: row.until ?? null,
+                  from: row.from || null,
+                  until: row.until || null,
               }
-            : (stored[row.kept] ?? { kind: '', effect: '', from: null, until: null });
+            : (stored[row.kept] ?? openDirective);
     return (
         <>
             <form onSubmit={submit} noValidate className="flex flex-col gap-6">
                 <RefusalAlert code={errors.cdr} />
                 {errors.version ? <FieldError>{t.stale}</FieldError> : null}
                 {errors.scheme ? <FieldError>{t.schemeError}</FieldError> : null}
+                {errors.lifecycle ? <FieldError>{t.lifecycleError}</FieldError> : null}
                 <Card>
                     <CardContent className="flex flex-col gap-4">
                         <Table>
@@ -254,9 +257,7 @@ function EditForm({
                                     <TableHead>{t.directive}</TableHead>
                                     <TableHead phone="under">{t.kind}</TableHead>
                                     <TableHead phone="under">{t.effect}</TableHead>
-                                    <TableHead phone="under">{t.covers}</TableHead>
-                                    <TableHead phone="under">{t.names}</TableHead>
-                                    <TableHead phone="under">{t.period}</TableHead>
+                                    <TableHead phone="under">{t.rule}</TableHead>
                                     <TableHead phone="under">{t.emergency}</TableHead>
                                     <TableHead>
                                         <span className="sr-only">{t.remove}</span>
@@ -272,12 +273,7 @@ function EditForm({
                                             {words.effect(directive.effect)}
                                         </Badge>
                                     );
-                                    const covers = directive.covers
-                                        ? words.covers(directive as AccessDirective)
-                                        : t.wholeRecord;
-                                    const names = directive.names
-                                        ? words.names(directive as AccessDirective)
-                                        : t.everyone;
+                                    const rule = <DirectiveLines directive={directive} />;
                                     const emergency =
                                         directive.effect === 'deny' ? (
                                             <Switch
@@ -297,9 +293,7 @@ function EditForm({
                                                 under={[
                                                     { label: t.kind, value: words.kind(directive.kind) },
                                                     { label: t.effect, value: effect },
-                                                    { label: t.covers, value: covers },
-                                                    { label: t.names, value: names },
-                                                    { label: t.period, value: words.period(directive) },
+                                                    { label: t.rule, value: rule },
                                                     {
                                                         label: t.emergency,
                                                         value: (
@@ -326,9 +320,7 @@ function EditForm({
                                             <TableCell phone="under" oneLine>
                                                 {effect}
                                             </TableCell>
-                                            <TableCell phone="under">{covers}</TableCell>
-                                            <TableCell phone="under">{names}</TableCell>
-                                            <TableCell phone="under">{words.period(directive)}</TableCell>
+                                            <TableCell phone="under">{rule}</TableCell>
                                             <TableCell phone="under" oneLine>
                                                 {emergency}
                                             </TableCell>
@@ -400,7 +392,12 @@ export default function RecordAccessEdit({ ehrId, record, settings, now }: Reado
         if (value.kind !== 'directives' || value.version === null) {
             return <p className="text-muted-foreground text-sm">{t.schemeError}</p>;
         }
-        return <EditForm ehrId={ehrId} version={value.version} number={value.number} stored={value.directives} />;
+        return (
+            <>
+                <EditForm ehrId={ehrId} version={value.version} number={value.number} stored={value.directives} />
+                <UndrawnSettings members={value.undrawn} />
+            </>
+        );
     };
     return (
         <>

@@ -56,6 +56,37 @@ pub enum Committer {
     Account(String),
 }
 
+impl Committer {
+    /// Whether the CDR recorded this user as `committer`.
+    ///
+    /// The CDR's committer of a login carries it as a `DV_IDENTIFIER` under
+    /// the token issuer, and that of an account one of type `basic` under
+    /// its own (the CDR's own design). One that carries neither is not known
+    /// to be this user.
+    #[must_use]
+    pub fn is(&self, committer: &PartyProxy) -> bool {
+        let identifiers = match committer {
+            PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(party)) => {
+                party.identifiers.as_ref()
+            }
+            PartyProxy::PartyIdentified(PartyIdentified::PartyRelated(party)) => {
+                party.identifiers.as_ref()
+            }
+            PartyProxy::PartySelf(_) => None,
+        };
+        identifiers.is_some_and(|held| {
+            held.iter().any(|identifier| match self {
+                Self::Login { issuer, subject } => {
+                    identifier.issuer.as_ref() == Some(issuer) && identifier.id == *subject
+                }
+                Self::Account(name) => {
+                    identifier.r#type.as_deref() == Some("basic") && identifier.id == *name
+                }
+            })
+        })
+    }
+}
+
 impl std::fmt::Debug for Committer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
@@ -94,6 +125,8 @@ pub struct Change {
     pub kind: AuditChangeType,
     /// The version it replaces, `None` for an object's first version.
     pub replaces: Option<VersionUid>,
+    /// The lifecycle state the version is committed in.
+    pub state: VersionLifecycleState,
     /// The version's content.
     pub data: Versionable,
 }
@@ -166,15 +199,14 @@ impl Audit {
         })
     }
 
-    /// The contribution that commits `changes`, each a complete version
-    /// (RM 1.2.0 common, "Change Control Package") with the contribution's
-    /// description in its own audit.
+    /// The contribution that commits `changes`, each a version in its own
+    /// lifecycle state with the contribution's description in its audit
+    /// (RM 1.2.0 common, "Change Control Package").
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] for a replaced version whose id is no
     /// `OBJECT_VERSION_ID`.
     pub fn contribution(&self, changes: Vec<Change>) -> Result<NewContribution, CdrError> {
-        let complete = VersionLifecycleState::Complete;
         let versions = changes
             .into_iter()
             .map(|change| {
@@ -186,7 +218,7 @@ impl Audit {
                 Ok(UpdateVersion {
                     preceding_version_uid,
                     signature: None,
-                    lifecycle_state: coded(complete.code(), complete.rubric()),
+                    lifecycle_state: coded(change.state.code(), change.state.rubric()),
                     attestations: None,
                     data: Some(change.data),
                     commit_audit: self.of(change.kind),

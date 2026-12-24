@@ -1,0 +1,6 @@
+{
+  "name": "tokio_global_queue_depth",
+  "metric_type": "gauge",
+  "help": "Tokio global queue depth",
+  "measurements": [{ "labels": { "otel_scope_name": "ferroehr" }, "value": 3 }]
+}

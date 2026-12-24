@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use openehr_its::rest::generated::definition::StoredQuery;
+use openehr_its::rest::stored_query::{QueryVersion, VersionPattern};
 use serde::Serialize;
 
 use crate::views::aql::parameters_of;
@@ -90,6 +91,17 @@ pub struct Detail {
 }
 
 impl Detail {
+    /// The version a run at `version` reaches, the latest without one.
+    #[must_use]
+    pub fn reached(&self, version: Option<VersionPattern>) -> Option<&Revision> {
+        self.versions.iter().find(|revision| {
+            version.is_none_or(|pattern| {
+                let held = revision.version.parse::<QueryVersion>();
+                held.is_ok_and(|held| pattern.matches(&held))
+            })
+        })
+    }
+
     /// The query whose versions are `versions`, highest first; `None` when
     /// the CDR holds none.
     #[must_use]

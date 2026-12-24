@@ -8,7 +8,6 @@ export const careRelationship: typeof en.careRelationship = {
     title: 'Zorgrelatie',
     back: 'Alle zorgrelaties',
     none: 'Geen',
-    system: 'Het CDR',
     created: 'Toegevoegd',
     thisCarer: 'Deze zorgverlener',
     change: 'Wijzigen…',
@@ -27,8 +26,9 @@ export const careRelationship: typeof en.careRelationship = {
     removeConfirmLine:
         'Alleen voor een relatie die per ongeluk is vastgelegd. {carer} verliest direct de toegang die zij geeft. Het CDR bewaart de eerdere versies.',
     removeConfirm: 'Relatie verwijderen',
-    stale: 'Iemand heeft een nieuwere versie bewaard sinds deze pagina openging. Open de relatie opnieuw.',
+    stale: 'Er is een nieuwere versie bewaard sinds deze pagina openging. Open de relatie opnieuw.',
     notBegun: 'Deze relatie is nog niet begonnen en kan dus niet eindigen. Wijzig de periode of verwijder haar.',
+    outOfUse: 'Deze relatie is opgeslagen als inactief of afgebroken en wordt daarom hier niet gewijzigd.',
     endRefused:
         'Het toegangsbeleid accepteerde dit einde niet, dus de zorgverlener heeft nog toegang. Verwijder de relatie om de toegang nu te stoppen.',
     errors: {

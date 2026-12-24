@@ -232,7 +232,7 @@ pub(crate) async fn ack(state: AppState, parts: RequestParts) -> Result<Response
 
 /// The `domain` query parameter, the clinical outbox when absent.
 fn domain(query: Option<&str>) -> Result<OutboxDomain, RestError> {
-    match params::query_param(query, "domain") {
+    match params::query_param(query, "domain")? {
         None => Ok(OutboxDomain::default()),
         Some(token) => OutboxDomain::parse(&token).ok_or_else(|| {
             RestError::from(ApiError::BadRequest(format!(
@@ -261,7 +261,7 @@ fn pruned(position: i64, horizon: Horizon) -> Response {
 
 /// The `after` query parameter, a non-negative `seq`; `None` when absent.
 fn after(query: Option<&str>) -> Result<Option<i64>, RestError> {
-    let Some(raw) = params::query_param(query, "after") else {
+    let Some(raw) = params::query_param(query, "after")? else {
         return Ok(None);
     };
     raw.parse::<i64>()
@@ -277,7 +277,7 @@ fn after(query: Option<&str>) -> Result<Option<i64>, RestError> {
 
 /// The `limit` query parameter, [`DEFAULT_LIMIT`] when absent.
 fn limit(query: Option<&str>) -> Result<i64, RestError> {
-    let Some(raw) = params::query_param(query, "limit") else {
+    let Some(raw) = params::query_param(query, "limit")? else {
         return Ok(DEFAULT_LIMIT);
     };
     raw.parse::<i64>()

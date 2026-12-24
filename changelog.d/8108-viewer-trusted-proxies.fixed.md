@@ -1,0 +1,1 @@
+- Behind a proxy that ends TLS, a refused form in the viewer goes back to its own page over `https`. Name the proxy in the new `[server] trusted_proxies` of the viewer. It is empty by default, and a forwarded header from any other address is ignored.

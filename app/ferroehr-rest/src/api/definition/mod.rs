@@ -114,24 +114,33 @@ fn example_response(
 /// parameters (decoded on both `definition_template_*_list` operations) into the
 /// [`TemplateListFilter`] + [`Page`] the `FerroEhrService` template list
 /// methods carry. `offset` defaults to `0` (`parameters/query/offset.yaml`); a `fetch`
-/// of `0`/absent is normalized to "all" by [`Page::limit`]. Negative wire values
-/// (out of the spec's `integer`/`0`-based range) degrade to the defaults rather
-/// than erroring.
+/// of `0`/absent is normalized to "all" by [`Page::limit`].
+///
+/// # Errors
+/// A `400` naming a negative `offset` or `fetch`.
 fn list_filter_and_page(
     template_id: Option<String>,
     concept: Option<String>,
     version: Option<String>,
     offset: Option<i64>,
     fetch: Option<i64>,
-) -> (TemplateListFilter, Page) {
+) -> Result<(TemplateListFilter, Page), RestError> {
+    let count = |key, value: Option<i64>| {
+        value
+            .map(|rows| {
+                u64::try_from(rows)
+                    .map_err(|_negative| archetype::not_a_count(key, &rows.to_string()))
+            })
+            .transpose()
+    };
     let filter = TemplateListFilter {
         template_id,
         concept,
         version,
     };
     let page = Page {
-        item_offset: offset.and_then(|o| u64::try_from(o).ok()),
-        items_to_fetch: fetch.and_then(|f| u64::try_from(f).ok()),
+        item_offset: count("offset", offset)?,
+        items_to_fetch: count("fetch", fetch)?,
     };
-    (filter, page)
+    Ok((filter, page))
 }
