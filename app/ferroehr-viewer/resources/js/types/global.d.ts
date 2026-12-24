@@ -26,7 +26,8 @@ export type SharedProps = {
     preferences: Preferences;
     product: { version: string; manufacturer: string };
     site: { organisation: string; profile_url?: string; products: Sibling[]; time_zone: string; territory?: string };
-    user: { name: string | null; via: 'provider' | 'account' } | null;
+    /** The user; `key` is the same for the same user and says nothing of who that is (`views::user::User`). */
+    user: { name: string | null; via: 'provider' | 'account'; key: string | null } | null;
     session: { secondsLeft: number } | null;
     notice: string | null;
     requestId: string | null;

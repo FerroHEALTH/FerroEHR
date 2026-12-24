@@ -677,7 +677,8 @@ The care roles are the members of the value set the access policy binds for
 `care_role`, else HL7's `v3-ParticipationType`. The CDR reads them from your
 terminology server, so the list needs `FERROEHR__API__TERMINOLOGY=true` and a
 configured server. Without them the sheet offers *Participation* (`PART`)
-only. The CDR checks every role against the bound value set when it commits,
+only, and says at the field which value set an administrator has to load. The
+terminology overlay, the hosted sandbox and the Helm chart load HL7's. The CDR checks every role against the bound value set when it commits,
 and a refusal shows its status with what you entered kept.
 
 A carer's name opens the relationship at `/patients/{ehr_id}/care/{uid}`: the

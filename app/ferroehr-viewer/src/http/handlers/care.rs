@@ -151,28 +151,42 @@ pub async fn index(
 
 /// The care roles the sheet offers, or how their read failed.
 #[derive(Debug, Serialize)]
-pub struct Roles {
+pub struct Offered {
     /// The roles, by their text.
     roles: Vec<CareRole>,
+    /// The URL of the value set they are from; `None` when the read of the
+    /// access policy failed.
+    set: Option<String>,
     /// How the read failed, when it did.
     failure: Option<Failure>,
 }
 
+impl Offered {
+    /// No roles, for the failed read of `set`.
+    fn unread(set: Option<String>, error: &CdrError) -> Self {
+        let failure = error.failure();
+        tracing::warn!(read = "care roles", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+        Self {
+            roles: Vec::new(),
+            set,
+            failure: Some(failure),
+        }
+    }
+}
+
 /// `GET /care-roles`: the care roles a relationship may take.
-pub async fn roles(cdr: Inject<Cdr>, Signed(credential): Signed) -> Json<Roles> {
-    Json(match cdr.care_roles(&credential).await {
-        Ok(roles) => Roles {
+pub async fn roles(cdr: Inject<Cdr>, Signed(credential): Signed) -> Json<Offered> {
+    let set = match cdr.care_role_set(&credential).await {
+        Ok(set) => set,
+        Err(error) => return Json(Offered::unread(None, &error)),
+    };
+    Json(match cdr.care_roles(&credential, &set).await {
+        Ok(roles) => Offered {
             roles,
+            set: Some(set),
             failure: None,
         },
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(read = "care roles", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-            Roles {
-                roles: Vec::new(),
-                failure: Some(failure),
-            }
-        }
+        Err(error) => Offered::unread(Some(set), &error),
     })
 }
 

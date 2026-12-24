@@ -146,17 +146,18 @@ algorithms. What it accepts on a verification is the list it is given:
 `ferrohealth-smart` section, narrows every algorithm list of a JWT issuer
 and of `[auth.dpop]` left at its default to the three ML-DSA parameter
 sets when the section resolves, and stops the start when a list names
-another algorithm. The viewer's own `[auth] post_quantum_only = true`
-accepts an ID Token signed with ML-DSA alone. Both are off by default, for
-the issuers that still sign classically. The viewer signs its SMART launch
+another algorithm. It is off by default, for the issuers that still sign
+classically. The viewer has no such switch: `[oidc] algorithms = ["ML-DSA-65"]`
+in its own file, or the parameter sets the provider signs with, accepts an ID
+Token signed with ML-DSA alone. The viewer signs its SMART launch
 client assertion with ML-DSA when its key is an ML-DSA key, as the
 FerroSMART overlay's `docker/ferrosmart/secrets.sh` makes it, and the
 outbound client credentials grant does so with an ML-DSA key in
 `private_key_file`.
 
-The badge counts the JOSE rows in that configuration: both
-`post_quantum_only` settings on and ML-DSA keys for the client assertions.
-A deployment that leaves the settings off accepts the classical algorithms
+The badge counts the JOSE rows in that configuration: `post_quantum_only`
+on, the viewer's `[oidc] algorithms` naming ML-DSA alone and ML-DSA keys for
+the client assertions. A deployment that sets neither accepts the classical algorithms
 the rows name, and those rows are then not post-quantum safe for it.
 
 The OpenPGP signatures FerroEHR makes (`VERSION.signature` in `pgp` mode,
