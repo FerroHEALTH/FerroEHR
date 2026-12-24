@@ -193,8 +193,8 @@ How a subject a cohort names is resolved:
 
 | Step | Under `ihe` | Under `local` |
 |---|---|---|
-| the subject in the clinical domain | its clinical pseudonym, asked of the source; a subject already in the clinical domain names itself | the subject as given |
-| the EHR of that subject | the one EHR whose `EHR_STATUS` names it | the one EHR whose `EHR_STATUS` names it |
+| the subject in the clinical domain | its clinical pseudonym, asked of the source, or each of them for a patient merged there; a subject already in the clinical domain names itself | the subject as given |
+| the EHR of that subject | the one EHR whose `EHR_STATUS` names it, one for each pseudonym | the one EHR whose `EHR_STATUS` names it |
 
 The source is never asked to resolve a pseudonym back to another domain's
 identifier.
@@ -204,8 +204,7 @@ identifier.
 the source then fails, refuses or times out on answers with an error that
 carries what the source said, and nothing is answered from the `EHR_STATUS`
 subject instead.
-An answered pseudonym the `[privacy]` subject rule refuses, or more than one
-identifier in the clinical domain, is refused too.
+An answered pseudonym the `[privacy]` subject rule refuses is refused too.
 
 **FerroEHR does no identity work in either mode.** It matches no patients,
 merges none and links no identifier domains; the identity source does. It asks

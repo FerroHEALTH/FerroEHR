@@ -194,6 +194,45 @@ async fn a_subject_is_resolved_through_the_pix_manager() {
     );
 }
 
+/// A patient merged at the source has two identifiers in the clinical domain,
+/// and the EHR of each is the patient's (PIXm 3.1.0 §2:3.83.4.2.2.1, #8330).
+#[tokio::test]
+async fn every_clinical_identifier_the_source_answers_finds_its_ehr() {
+    let pix = MockServer::start().await;
+    let ids = [Uuid::now_v7().to_string(), Uuid::now_v7().to_string()];
+    let mut both = red_to_blue(&ids[0]);
+    let second = red_to_blue(&ids[1]);
+    let named =
+        |parameter: &&Value| parameter.get("name") == Some(&Value::from("targetIdentifier"));
+    let second = second["parameter"]
+        .as_array()
+        .and_then(|parameters| parameters.iter().find(named))
+        .cloned()
+        .expect("a target identifier");
+    both["parameter"]
+        .as_array_mut()
+        .expect("parameters")
+        .push(second);
+    Mock::given(method("POST"))
+        .and(path(OPERATION))
+        .respond_with(answer(200, &both))
+        .mount(&pix)
+        .await;
+    let db = testkit::db().await.expect("testkit database");
+    let svc = service(&db, &pix.uri()).with_cohort(subject_cohorts());
+    let mut ehrs = Vec::new();
+    for id in &ids {
+        let ehr = crate::fixtures::create_ehr_subject(&svc, &SubjectRef::person(id, CLINICAL));
+        ehrs.push(ehr.await.to_string());
+    }
+    let mut found = resolved(&svc, red_subject())
+        .await
+        .expect("the cohort runs");
+    found.sort();
+    ehrs.sort();
+    assert_eq!(found, ehrs);
+}
+
 /// The IG's not-found answer is an answer: no EHR.
 #[tokio::test]
 async fn an_unknown_subject_has_no_ehr() {
