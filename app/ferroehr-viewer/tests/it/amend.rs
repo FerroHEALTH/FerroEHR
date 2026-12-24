@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A composition edited as a new version over a `wiremock` CDR: the form of
-//! its template is filled from the version, and a save is a `PUT` of the
+//! A composition edited as a new version over a `wiremock` CDR.
+//!
+//! The form of its template is filled from the version, and a save is a `PUT` of the
 //! version's composition in canonical JSON with the changed fields in it,
 //! with `If-Match` the version it replaces, its lifecycle state in
 //! `openehr-version` and the change type and reason in

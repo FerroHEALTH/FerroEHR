@@ -133,9 +133,11 @@ impl Cdr {
         .await
     }
 
-    /// Commits `status` as the new version of the `EHR_STATUS` of the EHR
-    /// `ehr_id`, replacing the version `replaces`, in the lifecycle state
-    /// `state` and with `audit` as its `openehr-audit-details` (`PUT {api}ehr/{ehr_id}/ehr_status`).
+    /// Commits `status` as the new version of the `EHR_STATUS` of an EHR.
+    ///
+    /// It replaces the version `replaces` of the EHR `ehr_id`, in the lifecycle
+    /// state `state` and with `audit` as its `openehr-audit-details`
+    /// (`PUT {api}ehr/{ehr_id}/ehr_status`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `204`, the `412` of a

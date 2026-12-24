@@ -148,10 +148,11 @@ impl Cdr {
         self.commit(credential, request, StatusCode::CREATED).await
     }
 
-    /// Commits `composition` as the next version of the composition whose
-    /// latest version is `replaces`, in the lifecycle state `state` and with
-    /// `audit` as its `openehr-audit-details`, and answers the version id the
-    /// CDR gave it
+    /// Commits `composition` as the next version of a composition, and answers
+    /// the version id the CDR gave it.
+    ///
+    /// It replaces the latest version `replaces`, in the lifecycle state `state`
+    /// and with `audit` as its `openehr-audit-details`
     /// (`PUT {api}ehr/{ehr_id}/composition/{versioned_object_uid}` with
     /// `If-Match` the version it replaces). The body is canonical JSON, the
     /// one form that holds every part of a composition.
