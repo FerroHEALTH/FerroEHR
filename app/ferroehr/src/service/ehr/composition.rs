@@ -40,7 +40,7 @@ use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
 use crate::versioning::change::precondition::{ensure_preceding, tip_uid};
-use crate::versioning::change::{Change, Committed, Write};
+use crate::versioning::change::{Change, Committed, Write, WriteEnvelope};
 use crate::versioning::notice::Notice;
 use crate::versioning::object_version_id::{TreeId, VersionIdError, components, parse_tree_id};
 use crate::versioning::read::VersionRead;
@@ -78,16 +78,9 @@ impl FerroEhrService {
         // after the EHR gates, in pre-check order. 553|incomplete| relaxes its
         // strictness (master06 §Version Lifecycle). A valid body's large media
         // go to the blob store before a connection is held.
-        let validated = match self
-            .accept_body(Kind::Composition, &mut composition, incomplete)
-            .await?
-        {
-            Ok(notices) => {
-                envelope.notices = notices;
-                self.placement_declared(ehr_id, &composition).await
-            }
-            Err(refused) => Err(refused),
-        };
+        let validated = self
+            .accept_placed(ehr_id, &mut composition, &mut envelope, incomplete)
+            .await?;
         let persistent = persistent_template(&composition);
         let plain = validated.is_ok() && persistent.is_none() && envelope.attestations.is_empty();
         let unread = std::sync::Mutex::new(self.judged_unread(ehr_id, plain)?);
@@ -141,6 +134,32 @@ impl FerroEhrService {
             }
         })
         .await
+    }
+
+    /// Accepts the body of a direct COMPOSITION write into `ehr_id`
+    /// ([`Self::accept_body`]) and the episode it is placed in, and puts what
+    /// nobody could check into its `envelope`.
+    ///
+    /// # Errors
+    /// As [`Self::accept_body`], with the refusal of the placement among the
+    /// inner ones.
+    async fn accept_placed(
+        &self,
+        ehr_id: EhrId,
+        composition: &mut Body,
+        envelope: &mut WriteEnvelope,
+        incomplete: bool,
+    ) -> Result<Result<(), ServiceError>, ServiceError> {
+        let accepted = self
+            .accept_body(Kind::Composition, composition, incomplete)
+            .await?;
+        Ok(match accepted {
+            Ok(notices) => {
+                envelope.notices = notices;
+                self.placement_declared(ehr_id, composition).await
+            }
+            Err(refused) => Err(refused),
+        })
     }
 
     /// The latest COMPOSITION of a versioned object, with the version metadata
@@ -437,16 +456,13 @@ impl FerroEhrService {
         // A valid body's large media go to the blob store before a connection is held.
         let validated = match &mut resolved {
             Ok(parts) => Some(
-                match self
-                    .accept_body(Kind::Composition, &mut composition, parts.incomplete)
-                    .await?
-                {
-                    Ok(notices) => {
-                        parts.envelope.notices = notices;
-                        self.placement_declared(ehr_id, &composition).await
-                    }
-                    Err(refused) => Err(refused),
-                },
+                self.accept_placed(
+                    ehr_id,
+                    &mut composition,
+                    &mut parts.envelope,
+                    parts.incomplete,
+                )
+                .await?,
             ),
             Err(_) => None,
         };

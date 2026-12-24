@@ -64,5 +64,5 @@ pub async fn of_version(
     .bind(branch_version)
     .fetch_optional(&mut *acquire(pool).await?)
     .await?;
-    Ok(row.map(|Json(notices)| notices).unwrap_or_default())
+    Ok(row.map_or_default(|Json(notices)| notices))
 }

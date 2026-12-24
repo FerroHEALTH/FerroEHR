@@ -139,8 +139,7 @@ struct Prepared {
 }
 
 /// Where a create or a modify places its prepared body, and the envelope it
-/// commits it under: the merge inputs, the template id, the client signature,
-/// the attestations and the notices.
+/// commits it under.
 struct Placed {
     kind: Kind,
     vo_id: VoId,
@@ -153,20 +152,28 @@ struct Placed {
     preceding: Option<Box<super::Preceding>>,
     is_first_folder: bool,
     time_committed: jiff::Timestamp,
-    envelope: (
-        Vec<String>,
-        Option<String>,
-        Option<String>,
-        Vec<attestation::AttestationInput>,
-        Vec<Notice>,
-    ),
+    envelope: Committal,
+}
+
+/// What a content carries beside its body and lifecycle state.
+struct Committal {
+    other_input_version_uids: Vec<String>,
+    template_id: Option<String>,
+    client_signature: Option<String>,
+    attestations: Vec<attestation::AttestationInput>,
+    notices: Vec<Notice>,
 }
 
 impl Prepared {
     /// The write that stores this body where `placed` puts it.
     fn written(self, placed: Placed) -> ResolvedWrite {
-        let (other_input_version_uids, template_id, client_signature, attestations, notices) =
-            placed.envelope;
+        let Committal {
+            other_input_version_uids,
+            template_id,
+            client_signature,
+            attestations,
+            notices,
+        } = placed.envelope;
         ResolvedWrite {
             kind: placed.kind,
             vo_id: placed.vo_id,
@@ -341,13 +348,13 @@ pub(super) async fn resolve_create(
         preceding: None,
         is_first_folder: content.kind == Kind::Folder && at.ehr_id.is_some(),
         time_committed,
-        envelope: (
-            content.other_input_version_uids,
-            content.template_id,
-            content.signature,
-            content.attestations,
-            content.notices,
-        ),
+        envelope: Committal {
+            other_input_version_uids: content.other_input_version_uids,
+            template_id: content.template_id,
+            client_signature: content.signature,
+            attestations: content.attestations,
+            notices: content.notices,
+        },
     }))
 }
 
@@ -402,13 +409,13 @@ pub(super) async fn resolve_modify(
         preceding: Some(next.preceding),
         is_first_folder: false,
         time_committed: at.known_now.unwrap_or(next.now),
-        envelope: (
-            content.other_input_version_uids,
-            content.template_id,
-            content.signature,
-            content.attestations,
-            content.notices,
-        ),
+        envelope: Committal {
+            other_input_version_uids: content.other_input_version_uids,
+            template_id: content.template_id,
+            client_signature: content.signature,
+            attestations: content.attestations,
+            notices: content.notices,
+        },
     }))
 }
 
