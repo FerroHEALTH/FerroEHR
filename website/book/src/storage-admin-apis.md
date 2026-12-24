@@ -277,12 +277,80 @@ server gives the archive its name (`manifest.json`, `archive.zip` or
 `archive.7z`) as its last step, so a dump that was cut off leaves nothing a
 load would open. Clear such a location, or dump into it again.
 
-A dump and a load answer when they are done, so both must end within
+**Ask for a stream when the repository is large.** With
+`Accept: application/x-ndjson` a dump and a load answer at once, one JSON object
+per line, and run for as long as they need:
+
+```text
+{"type":"progress","ehrs":1200,"ehrs_total":4096,"parties":0}
+{"type":"summary","ehrs":4096,"parties":4100,"reports":[],"elapsed_ms":913000}
+```
+
+A `progress` line comes every two seconds. The last line says how it ended:
+`summary` when the work is done, with the reports of what was left out in
+`reports`, or `error` with a `status` and a `message` when it stopped. An answer
+without either was cut off on its way. What the server can refuse before it
+begins, such as a location that holds an archive already, keeps its own status.
+The work runs on when the client goes away, and the server logs how it ended; a
+restart of the server stops it. If you lost the answer, ask again: a second dump
+into the location, or a second load of the archive, is refused with `409` while
+the first runs.
+
+Without that header both answer when they are done, so both must end within
 [`server.request_timeout`](installation/config-server.md), 30 seconds unless
-you set it. The server stops the work when that time is up or when the client
-goes away. Raise the limit for the time of the work when the repository is
-large. A load that stopped keeps the EHRs it had finished; run it again, and it
-reports those as present and loads the rest.
+you set it, and the server stops the work when that time is up or when the
+client goes away.
+
+A dump holds one EHR and one segment in memory at a time, whatever the number of
+EHRs. A load that stopped keeps the EHRs it had finished; run it again, and it
+reports those as present and loads the rest. Each EHR has its entry in the access
+log as soon as it is written or stored, under the caller, the purpose and the
+request that started the work.
+
+**A dump of a repository in use is not one moment of it.** Each EHR, and each
+party, is read as it stands at one instant, so every version has its
+contribution and its audit. The next one is read a little later. The archive's
+`manifest.json` says between which two moments that was, `read_from` and
+`read_until`, by the clock of the database. A record can therefore name a party
+that was changed or removed in between, and an EHR created after the dump
+passed its place is not in the archive. A load reports each record that names a
+party nobody holds. The archive also
+holds no access log, no templates and no stored queries. Use it to move clinical
+content. **It is no replacement for a backup of the
+database**: to restore a server as it was, use [PostgreSQL's own backup with
+point-in-time recovery](database-operations.md#backup-and-point-in-time-recovery).
+
+#### A dump of everything as of one moment
+
+Dump a restored copy, which nobody writes to:
+
+1. Restore the database [to the moment you want](database-operations.md#backup-and-point-in-time-recovery)
+   on a host of its own. A moment in the past brings back every record that was
+   erased after it, in the copy and in the archive.
+2. Start a server on the copy with the configuration of the server in use,
+   changed as the table says. Do this before the first start: a copy holds the
+   audit messages that still waited for delivery, and a server with these
+   sections sends them a second time.
+3. Run the dump there, and keep a note of it with the server in use. The copy
+   records each read in its own access log, which goes when the copy goes.
+4. Delete the copy with `dropdb`, and its files, once the archive is written.
+   Until then it holds the clinical records and the identities together, so
+   protect it as you protect both.
+
+| Setting | On the copy | Why |
+|---|---|---|
+| `[audit.syslog]`, `[audit.fhir_feed]` | absent | They deliver the waiting audit messages again. |
+| `[audit.access_log]` `publish_directory`, `witness` | absent | The copy's log goes its own way from the restored moment, and its checkpoints contradict the ones already published. |
+| `[pix]` | absent | It subscribes to the Patient Identity Registry in the name of the server in use. |
+| `[usage_report]` `enabled` | `false` | The copy reports as the same installation. |
+| `[audit]` `enabled` | unchanged | The copy still records who read what. |
+
+> [!WARNING]
+> With `[record.multimedia]` enabled, the copy reads its blobs from the store
+> the server in use writes to. Never run `ferroehr db sweep-blobs`,
+> `ferroehr decommission` or a deletion on the copy: each deletes blobs the
+> server in use still needs. Give the copy credentials that can only read the
+> store.
 
 ### `POST {ext}/admin/load`
 
@@ -290,8 +358,12 @@ Populates the repository from an archive. It takes the location and nothing
 else: the container (loose files, a single `archive.zip`, or a single
 `archive.7z`) is detected from what the location holds, and the logical format
 is read from the archive's own manifest, so a load never has to be told how
-the dump was written. Archives written before the demographic wave existed
-simply carry no demographic entries and load unchanged.
+the dump was written.
+
+**A damaged archive is refused whole.** A record that lost one of the members a
+dump writes, or a version that lost its content, is a **400** that names the
+segment, and nothing is loaded. The archives of 6.0.0-rc15 hold every member and
+load.
 
 The repository being loaded into **need not be empty**. An EHR whose id is
 already present is reported and skipped rather than failing the load, so the
@@ -307,6 +379,12 @@ already exists is reported the same way, under its own kind (`PERSON`,
     "error": "an EHR with this id already exists" } ]
 ```
 
+An entry with `"dump_status": true` did load. Its `error` names the parties the
+record refers to and that neither the archive nor this repository holds, as one
+that was removed while the dump ran. A reference into another namespace than
+`[authz.party_binding] namespace` names a party of another system and is not
+reported.
+
 Both directions are lossless: a dump and a load reproduce every record,
 whichever format and container you choose.
 
@@ -314,8 +392,8 @@ whichever format and container you choose.
 
 | Status | When |
 |---|---|
-| **400** | a missing or blank `file_sys_loc`; a format value outside the lists above; a non-positive `segment_split_size`; an `encoding` field (the openEHR service model declares that enumeration with no members, so no value a client could send names one); on load, an archive carrying externalized multimedia this server has no store for, and a malformed archive (a mangled or truncated container, manifest, segment or blob entry, or a manifest naming no known format), the [`archive-invalid`](using-the-api/problems.md#archive-invalid) problem, which names the entry. Nothing is loaded |
-| **409** | on dump, the location already holds an archive, which is left as it is |
+| **400** | a missing or blank `file_sys_loc`; a format value outside the lists above; a non-positive `segment_split_size`; an `encoding` field (the openEHR service model declares that enumeration with no members, so no value a client could send names one); on load, an archive carrying externalized multimedia this server has no store for, and a malformed archive (a mangled or truncated container, manifest, segment or blob entry, a record without one of its members, or a manifest naming no known format), the [`archive-invalid`](using-the-api/problems.md#archive-invalid) problem, which names the entry. Nothing is loaded |
+| **409** | on dump, the location already holds an archive, which is left as it is, or another dump into it still runs; on load, another load of the archive still runs |
 | **415** | the request `Content-Type` is not `application/json` |
 | **500** | a location that holds **no** archive, or one the server's filesystem refuses to read: the service model's `file_not_writable` error for these operations. Nothing is loaded. On dump, the same status covers a location, segment, payload entry or manifest that could not be created or written |
 

@@ -537,6 +537,23 @@ pub enum ExecError {
         index: usize,
     },
 
+    /// A stored artefact may specialise the queried archetype, and its parent
+    /// does not read.
+    ///
+    /// The answer could lack its data without saying so
+    /// (BASE Artefact Identification §Supporting Archetype-based Querying).
+    #[error(
+        "the query on {archetype} is not answered, since the stored artefact {artefact} may \
+         specialise it and declares a parent that does not read; delete that artefact and \
+         upload it again"
+    )]
+    UnreadableParent {
+        /// The queried archetype.
+        archetype: String,
+        /// The stored artefact.
+        artefact: String,
+    },
+
     /// A rendered `RESULT_SET` column came back in a SQL type the executor
     /// has no rendering for (a lowering defect, refused rather than served
     /// in a guessed form).

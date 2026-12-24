@@ -30,6 +30,9 @@ use crate::system_log::middleware::{AuditObject, Caller, RequestFacts, operation
 struct Learned {
     op: Option<&'static str>,
     actor: Option<ActorAuthentication>,
+    /// What the operation addresses, where neither its path nor what it wrote
+    /// names it.
+    object: Option<String>,
 }
 
 type Slot = Arc<Mutex<Learned>>;
@@ -54,19 +57,31 @@ pub(crate) fn learn_actor(actor: &ActorAuthentication) {
     learn(|learned| learned.actor = Some(actor.clone()));
 }
 
+/// Publish what the running request addresses, which its operation record then
+/// names whatever the answer is, a refusal included.
+pub(crate) fn learn_object(object: &str) {
+    learn(|learned| learned.object = Some(object.to_owned()));
+}
+
 /// Run `fut` under `recorder`, with a fresh slot for what the layers inside
-/// learn.
-pub(super) async fn run<F>(recorder: WriteRecorder, fut: F) -> F::Output
+/// learn; its output and the object they named ([`learn_object`]).
+pub(super) async fn run<F>(recorder: WriteRecorder, fut: F) -> (F::Output, Option<String>)
 where
     F: Future,
 {
     let slot = Slot::default();
-    LEARNED
+    let output = LEARNED
         .scope(
-            slot,
+            Arc::clone(&slot),
             ferroehr::system_log::recorder::with_recorder(recorder, fut),
         )
-        .await
+        .await;
+    let object = slot
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .object
+        .take();
+    (output, object)
 }
 
 /// The builder of the request's operation record from what a write decided.

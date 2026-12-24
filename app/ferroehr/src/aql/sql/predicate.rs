@@ -13,7 +13,7 @@
 
 use sea_query::{Expr, ExprTrait};
 
-use crate::aql::error::{AqlError, SqlError};
+use crate::aql::error::{AqlError, ExecError, SqlError};
 use crate::aql::ir::{
     ArchetypeConstraint, Bind, Coercion, EhrField, LikePattern, NameConstraint, NodeConstraint,
     Operand, PathTarget, RmSource, SUBJECT_IS_SELF, StdPredicate, TypedLit,
@@ -382,6 +382,13 @@ impl Builder<'_> {
 
     // ── source / node predicates ───────────────────────────────────────────────
 
+    /// The predicate that selects the data of the archetype `a` and of its
+    /// specialisations on the node `node`.
+    ///
+    /// # Errors
+    /// [`ExecError::UnreadableParent`] when a stored artefact may specialise
+    /// `a` and nobody knows whether it does, and [`SqlError::UnboundParameter`]
+    /// for an unbound parameter.
     pub(super) fn archetype_cond(
         &self,
         node: &str,
@@ -391,11 +398,15 @@ impl Builder<'_> {
             ArchetypeConstraint::NodeCode(c) | ArchetypeConstraint::Archetype(c) => c.clone(),
             ArchetypeConstraint::Param(p) => self.param_str(p)?,
         };
-        Ok(archetype_predicate(
-            node,
-            &value,
-            &self.ctx.archetype_lineage,
-        ))
+        let lineage = &self.ctx.archetype_lineage;
+        if let Some(unplaced) = lineage.in_the_way(&value) {
+            return Err(ExecError::UnreadableParent {
+                archetype: value,
+                artefact: unplaced.artefact.clone(),
+            }
+            .into());
+        }
+        Ok(archetype_predicate(node, &value, lineage))
     }
 
     pub(super) fn name_cond(&self, node: &str, n: &NameConstraint) -> Result<Expr, AqlError> {

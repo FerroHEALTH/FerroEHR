@@ -24,62 +24,61 @@ import {
     TableRow,
     useFormat,
 } from '@ferrohealth/ui';
-import { Head, useForm } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { ShieldCheckIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Fact } from '@/components/Fact';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
+import { runSweep, type Sweep } from '@/lib/integrity';
 import type { FrameProps } from '@/types/global';
-import type { Part } from '@/types/view';
 
-/** The CDR's integrity sweep report (`cdr::integrity::Report`). */
-type IntegrityReport = {
-    checked: number;
-    withBody: number;
-    mismatchCount: number;
-    mismatches: { object: string; version: number; kind: string; defect: string }[];
-    truncated: boolean;
-    elapsedMs: number;
-};
+/** The outcome of a sweep: still running, stopped before its end, mismatches found, nothing to check, or passed. */
+function Outcome({ sweep }: Readonly<{ sweep: Sweep }>) {
+    const t = useViewerMessages().serverIntegrity;
+    if (sweep.end === 'running') return <StatusBadge tone="neutral">{t.running}</StatusBadge>;
+    if (sweep.end === 'stopped') return <StatusBadge tone="warn">{t.stopped}</StatusBadge>;
+    if (sweep.mismatchCount > 0) return <StatusBadge tone="bad">{t.failed}</StatusBadge>;
+    if (sweep.checked === 0) return <StatusBadge tone="neutral">{t.nothing}</StatusBadge>;
+    return <StatusBadge tone="ok">{t.passed}</StatusBadge>;
+}
 
-/** The page's props (`handlers::integrity`). */
-type Props = { report: Part<IntegrityReport> | null };
-
-/** The sweep's report: its outcome, counts and the versions whose two copies disagree. */
-function Result({ report }: Readonly<{ report: IntegrityReport }>) {
+/** A sweep as it stands: its outcome, its counts and the versions whose two copies disagree. */
+function Result({ sweep }: Readonly<{ sweep: Sweep }>) {
     const t = useViewerMessages().serverIntegrity;
     const { number, duration } = useFormat();
+    const report = typeof sweep.end === 'object' && 'report' in sweep.end ? sweep.end.report : null;
     return (
         <div className="flex flex-col gap-4">
             <dl>
                 <Fact term={t.result}>
-                    {report.checked === 0 ? (
-                        <StatusBadge tone="neutral">{t.nothing}</StatusBadge>
-                    ) : (
-                        <StatusBadge tone={report.mismatchCount === 0 ? 'ok' : 'bad'}>
-                            {report.mismatchCount === 0 ? t.passed : t.failed}
-                        </StatusBadge>
-                    )}
+                    <span role="status">
+                        <Outcome sweep={sweep} />
+                    </span>
                 </Fact>
                 <Fact term={t.checked}>
-                    <span className="tabular-nums">{number(report.checked)}</span>
-                </Fact>
-                <Fact term={t.withBody}>
-                    <span className="tabular-nums">{number(report.withBody)}</span>
+                    <span className="tabular-nums">{number(sweep.checked)}</span>
                 </Fact>
                 <Fact term={t.mismatches}>
-                    <span className="tabular-nums">{number(report.mismatchCount)}</span>
+                    <span className="tabular-nums">{number(sweep.mismatchCount)}</span>
                 </Fact>
-                <Fact term={t.took}>
-                    {report.elapsedMs < 1000
-                        ? `${number(report.elapsedMs)} ms`
-                        : duration(Math.floor(report.elapsedMs / 1000))}
-                </Fact>
+                {report === null ? null : (
+                    <>
+                        <Fact term={t.withBody}>
+                            <span className="tabular-nums">{number(report.withBody)}</span>
+                        </Fact>
+                        <Fact term={t.took}>
+                            {report.elapsedMs < 1000
+                                ? `${number(report.elapsedMs)} ms`
+                                : duration(Math.floor(report.elapsedMs / 1000))}
+                        </Fact>
+                    </>
+                )}
             </dl>
-            {report.checked === 0 ? <p className="text-muted-foreground text-sm">{t.nothingLine}</p> : null}
-            {report.mismatches.length > 0 ? (
+            {sweep.end === 'stopped' ? <p className="text-sm">{t.stoppedLine}</p> : null}
+            {report?.checked === 0 ? <p className="text-muted-foreground text-sm">{t.nothingLine}</p> : null}
+            {sweep.mismatches.length > 0 ? (
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -92,7 +91,7 @@ function Result({ report }: Readonly<{ report: IntegrityReport }>) {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {report.mismatches.map((mismatch) => (
+                        {sweep.mismatches.map((mismatch) => (
                             <TableRow key={`${mismatch.object}-${String(mismatch.version)}`}>
                                 <TableCell
                                     under={[
@@ -122,9 +121,9 @@ function Result({ report }: Readonly<{ report: IntegrityReport }>) {
                     </TableBody>
                 </Table>
             ) : null}
-            {report.truncated ? (
+            {sweep.mismatchCount > sweep.mismatches.length ? (
                 <p className="text-muted-foreground text-sm">
-                    {t.truncated(report.mismatches.length, report.mismatchCount)}
+                    {t.truncated(sweep.mismatches.length, sweep.mismatchCount)}
                 </p>
             ) : null}
         </div>
@@ -133,15 +132,24 @@ function Result({ report }: Readonly<{ report: IntegrityReport }>) {
 
 /**
  * The integrity page: Verify now runs the CDR's sweep over every stored version or one EHR's, and the
- * page draws the report the CDR answers.
+ * page draws it as it runs.
  */
-export default function Integrity({ report }: Readonly<Props>) {
+export default function Integrity() {
     const t = useViewerMessages().serverIntegrity;
-    const form = useForm({ ehr: '' });
     const [scope, setScope] = useState<'everything' | 'ehr'>('everything');
-    const verify = () => {
-        form.transform((data) => ({ ehr: scope === 'ehr' ? data.ehr : '' }));
-        form.post('/server/integrity', { preserveState: true, preserveScroll: true });
+    const [ehr, setEhr] = useState('');
+    const [refused, setRefused] = useState(false);
+    const [sweep, setSweep] = useState<Sweep | null>(null);
+    const running = sweep?.end === 'running';
+    const atWork = useRef<AbortController | null>(null);
+    // The CDR sweeps for as long as somebody reads its answer, so a page that goes ends it.
+    useEffect(() => () => atWork.current?.abort(), []);
+    const verify = async () => {
+        setRefused(false);
+        atWork.current = new AbortController();
+        if (await runSweep(scope === 'ehr' ? ehr : '', setSweep, atWork.current.signal)) return;
+        setRefused(true);
+        setSweep(null);
     };
     return (
         <>
@@ -157,7 +165,7 @@ export default function Integrity({ report }: Readonly<Props>) {
                             <form
                                 onSubmit={(event) => {
                                     event.preventDefault();
-                                    verify();
+                                    void verify();
                                 }}
                             >
                                 <FieldGroup>
@@ -175,21 +183,21 @@ export default function Integrity({ report }: Readonly<Props>) {
                                         </Field>
                                     </RadioGroup>
                                     {scope === 'ehr' ? (
-                                        <Field data-invalid={form.errors.ehr ? true : undefined}>
+                                        <Field data-invalid={refused ? true : undefined}>
                                             <FieldLabel htmlFor="integrity-ehr">{t.ehr}</FieldLabel>
                                             <Input
                                                 id="integrity-ehr"
-                                                value={form.data.ehr}
-                                                onChange={(event) => form.setData('ehr', event.target.value)}
+                                                value={ehr}
+                                                onChange={(event) => setEhr(event.target.value)}
                                                 autoComplete="off"
                                                 spellCheck={false}
                                                 required
-                                                aria-invalid={form.errors.ehr ? true : undefined}
+                                                aria-invalid={refused ? true : undefined}
                                             />
-                                            {form.errors.ehr ? <FieldError>{t.ehrError}</FieldError> : null}
+                                            {refused ? <FieldError>{t.ehrError}</FieldError> : null}
                                         </Field>
                                     ) : null}
-                                    <Button type="submit" disabled={form.processing}>
+                                    <Button type="submit" disabled={running}>
                                         <ShieldCheckIcon aria-hidden="true" />
                                         {t.verify}
                                     </Button>
@@ -202,12 +210,12 @@ export default function Integrity({ report }: Readonly<Props>) {
                             <CardTitle>{t.result}</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            {report === null ? (
+                            {sweep === null ? (
                                 <p className="text-muted-foreground text-sm">{t.notRun}</p>
-                            ) : report.state === 'failed' ? (
-                                <FailureNote failure={report.failure} />
+                            ) : typeof sweep.end === 'object' && 'failure' in sweep.end ? (
+                                <FailureNote failure={sweep.end.failure} />
                             ) : (
-                                <Result report={report.value} />
+                                <Result sweep={sweep} />
                             )}
                         </CardContent>
                     </Card>

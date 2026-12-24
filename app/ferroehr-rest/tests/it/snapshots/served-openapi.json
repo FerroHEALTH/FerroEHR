@@ -2413,6 +2413,20 @@
         "summary": "Export every EHR to a file-system archive (`POST /admin/dump`).",
         "description": "**Our own extension — no ITS-REST operation governs this** (module\ndocs).",
         "operationId": "admin_dump",
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "description": "`application/x-ndjson` streams the dump as it runs, which is how a large repository is taken in one pass: the aggregated form answers when the work is done and is bounded by the server's request timeout. The stream must be asked for by name: a wildcard, or no `Accept` at all, keeps the aggregated list. Our own extension; no openEHR spec governs this media type.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
         "requestBody": {
           "description": "The export parameters as one object: `file_sys_loc` (required, the archive location on the SERVER's file system) plus the export parameters `logical_format` (`openehr_canonical_json`, the default, keeps each version's payload inline as canonical JSON \\| `openehr_canonical_xml` externalizes it as a `versions/<version_uid>.xml` `ORIGINAL_VERSION` document under the ITS-XML published `<version>` root; the archive's own manifest/segment envelope is JSON in both), `compression_format` (`zip` \\| `7z`; absent = uncompressed) and `segment_split_size` (kb, default 1024). The extension defines no `encoding`, so any value is refused.",
           "content": {
@@ -2430,7 +2444,7 @@
         },
         "responses": {
           "200": {
-            "description": "The archive was written. The body is the list of fail reports the operation returns — EMPTY when every EHR was dumped successfully. The archive gets the name a load looks for only when it is complete, so a dump that was cut off leaves none.",
+            "description": "The archive was written. The body is the list of fail reports the operation returns — EMPTY when every EHR was dumped successfully. The archive gets the name a load looks for only when it is complete, so a dump that was cut off leaves none. Under `Accept: application/x-ndjson` the answer is one JSON object per line, each with a `type`: `progress` every two seconds, and one closing `summary`, whose `reports` is that list. A run that stops after the answer began ends with an `error` line instead: read to the end to tell a finished run from one that stopped. The work runs on when the client leaves.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2438,6 +2452,12 @@
                   "items": {}
                 },
                 "example": []
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "{\"type\":\"progress\",\"ehrs\":1200,\"ehrs_total\":4096,\"parties\":0}\n{\"type\":\"summary\",\"ehrs\":4096,\"parties\":4100,\"reports\":[],\"elapsed_ms\":913000}\n"
               }
             }
           },
@@ -2490,7 +2510,7 @@
             }
           },
           "409": {
-            "description": "The location holds an archive already. It is left as it is; name another location.",
+            "description": "The location holds an archive already, or a dump into it still runs. It is left as it is; name another location.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3178,6 +3198,20 @@
         "summary": "Populate the repository from a file-system archive (`POST /admin/load`).",
         "description": "**Our own extension — no ITS-REST operation governs this** (module\ndocs).",
         "operationId": "admin_load",
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "description": "`application/x-ndjson` streams the load as it runs, which is how a large repository is taken in one pass: the aggregated form answers when the work is done and is bounded by the server's request timeout. The stream must be asked for by name: a wildcard, or no `Accept` at all, keeps the aggregated list. Our own extension; no openEHR spec governs this media type.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
         "requestBody": {
           "description": "`{ \"file_sys_loc\": … }` — the archive location on the SERVER's file system. The load takes this ONE parameter, so the container (loose files, `archive.zip` or `archive.7z`) is detected from what the location holds and the payload form comes from the archive's own manifest `format` member.",
           "content": {
@@ -3192,7 +3226,7 @@
         },
         "responses": {
           "200": {
-            "description": "The archive was read. The body is the list of fail reports the operation returns: one entry per entity that did NOT load — notably \"import EHRs with duplicate EHR ids will fail\", which is reported per EHR and skipped, never fatal, and so is a record whose externalized `versions/*.xml` payload will not read. EMPTY when the whole archive loaded.",
+            "description": "The archive was read. The body is the list of fail reports the operation returns: one entry per entity that did NOT load — notably \"import EHRs with duplicate EHR ids will fail\", which is reported per EHR and skipped, never fatal, and so is a record whose externalized `versions/*.xml` payload will not read. An entry whose `dump_status` is `true` did load, and its `error` names the parties the record refers to and that neither the archive nor the repository holds. EMPTY when the whole archive loaded and names no such party. Under `Accept: application/x-ndjson` the answer is one JSON object per line, each with a `type`: `progress` every two seconds, and one closing `summary`, whose `reports` is that list. A run that stops after the answer began ends with an `error` line instead: read to the end to tell a finished run from one that stopped. The work runs on when the client leaves.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3207,6 +3241,12 @@
                     "error": "an EHR with this id already exists"
                   }
                 ]
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "{\"type\":\"progress\",\"ehrs\":1200,\"ehrs_total\":4096,\"parties\":0}\n{\"type\":\"summary\",\"ehrs\":4096,\"parties\":4100,\"reports\":[],\"elapsed_ms\":913000}\n"
               }
             }
           },
@@ -3250,6 +3290,16 @@
                 "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
               }
             },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A load of this archive still runs.",
             "content": {
               "application/problem+json": {
                 "schema": {

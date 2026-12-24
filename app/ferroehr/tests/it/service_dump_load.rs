@@ -794,6 +794,98 @@ async fn an_export_never_writes_over_an_archive() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A second dump into a location, and a second load of an archive, are refused
+/// while the first runs, and go on once it ended.
+#[tokio::test]
+async fn one_location_takes_one_dump_and_one_load_at_a_time() {
+    let (_db, _pool, service) = repository().await;
+    let _ehr = seed_full_ehr(&service).await;
+    let dir = archive_dir();
+    let spec = ExportSpec::canonical_json(1024);
+
+    let first = FerroEhrService::prepare_export(&dir, &spec).expect("the first dump");
+    let err = FerroEhrService::prepare_export(&dir, &spec).expect_err("the first still runs");
+    assert!(matches!(&err, ServiceError::Conflict(_)), "{err:?}");
+    drop(first);
+    let next = FerroEhrService::prepare_export(&dir, &spec).expect("the first ended");
+    service
+        .run_export(next, &|_| {})
+        .await
+        .expect("the next dump");
+    assert!(
+        !std::path::Path::new(&dir).join(".dump.lock").exists(),
+        "a finished dump leaves the archive alone at its location"
+    );
+
+    let first = FerroEhrService::prepare_load(&dir).expect("the first load");
+    let err = FerroEhrService::prepare_load(&dir).expect_err("the first still runs");
+    assert!(matches!(&err, ServiceError::Conflict(_)), "{err:?}");
+    drop(first);
+    let reports = service.load_ehrs(dir.clone()).await.expect("the next load");
+    assert_eq!(reports.len(), 1, "the EHR is there already: {reports:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The manifest says when the reading of the repository began and ended.
+#[tokio::test]
+async fn the_manifest_says_between_which_moments_the_repository_was_read() {
+    let (_db, pool, service) = repository().await;
+    let before = crate::fixtures::db_now(&pool).await;
+    let (dir, _ehr) = exported(&service).await;
+    let after = crate::fixtures::db_now(&pool).await;
+    let manifest = manifest_of(&dir);
+    let moment = |member: &str| -> jiff::Timestamp {
+        manifest[member]
+            .as_str()
+            .and_then(|text| text.parse().ok())
+            .unwrap_or_else(|| panic!("{member} is no instant: {manifest}"))
+    };
+    let (from, until) = (moment("read_from"), moment("read_until"));
+    assert!(
+        before <= from && from <= until && until <= after,
+        "{before} {from} {until} {after}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An EHR that names a party neither the archive nor the repository holds, as
+/// one removed while the dump ran, loads and is reported with that party.
+#[tokio::test]
+async fn a_loaded_ehr_that_names_a_missing_party_is_reported() {
+    let (_src_db, _src_pool, source) = repository().await;
+    let party = crate::fixtures::create_party(&source, wave_uv(&wave_person("Wava")))
+        .await
+        .expect("create_party");
+    let ehr = crate::fixtures::create_ehr_for_party(&source, party).await;
+    let dir = archive_dir();
+    source
+        .export_ehrs(dir.clone(), ExportSpec::canonical_json(1024))
+        .await
+        .expect("export");
+
+    let (_whole_db, _whole_pool, whole) = repository().await;
+    let reports = whole.load_ehrs(dir.clone()).await.expect("load");
+    assert_clean(&reports, "load of an archive that holds the party");
+
+    let mut manifest = manifest_of(&dir);
+    manifest["demographic_segments"] = json!([]);
+    manifest["demographic_commons"] = Value::Null;
+    std::fs::write(
+        std::path::Path::new(&dir).join("manifest.json"),
+        manifest.to_string(),
+    )
+    .expect("leave the parties out");
+    let (_db, _pool, without) = repository().await;
+    let reports = without.load_ehrs(dir.clone()).await.expect("load");
+    assert_eq!(reports.len(), 1, "{reports:?}");
+    assert_eq!(reports[0].entity_id, ehr.to_string());
+    assert!(reports[0].dump_status, "the EHR is loaded: {reports:?}");
+    let said = reports[0].error.as_deref().unwrap_or_default();
+    assert!(said.contains(&party.to_string()), "{said}");
+    assert!(crate::fixtures::ehr_exists(&without, ehr).await);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An export that stops part way leaves no archive a load would open, and the
 /// location takes the next export.
 #[tokio::test]
@@ -1019,6 +1111,87 @@ async fn load_from_an_archive_declaring_an_unknown_format_is_a_bad_request() {
         "a refused load commits nothing"
     );
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The archive under `dir` with the first record of `segment` as `change`
+/// leaves it.
+fn with_first_record(dir: &str, segment: &str, change: impl FnOnce(&mut Value)) {
+    let path = std::path::Path::new(dir).join(segment);
+    let mut records: Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("the segment")).expect("its records");
+    change(&mut records[0]);
+    std::fs::write(&path, records.to_string()).expect("write the segment");
+}
+
+/// A record that lost one of the members a dump writes, or the content of a
+/// version, is a `400` that names its segment, and nothing is loaded.
+#[tokio::test]
+async fn a_record_without_one_of_its_members_is_a_bad_request() {
+    let (_src_db, _src_pool, source) = repository().await;
+    let (_dst_db, dst_pool, target) = repository().await;
+    let ehr = seed_full_ehr(&source).await;
+    crate::fixtures::create_party(&source, wave_uv(&wave_person("Wava")))
+        .await
+        .expect("create_party");
+    let dir = archive_dir();
+    source
+        .export_ehrs(dir.clone(), ExportSpec::canonical_json(1024))
+        .await
+        .expect("export");
+
+    for segment in ["segment-0000.json", "demographic-0000.json"] {
+        let path = std::path::Path::new(&dir).join(segment);
+        let whole = std::fs::read(&path).expect("the segment");
+        let records: Value = serde_json::from_slice(&whole).expect("its records");
+        let members: Vec<String> = records[0]
+            .as_object()
+            .expect("a record")
+            .keys()
+            .cloned()
+            .collect();
+        let of_a_row = [
+            ("versions", "body"),
+            ("versions", "signature"),
+            ("audits", "attestation"),
+        ];
+        let lost = members
+            .iter()
+            .map(|member| (member.as_str(), None))
+            .chain(of_a_row.iter().map(|(rows, member)| (*rows, Some(*member))));
+        for (member, of_row) in lost {
+            with_first_record(&dir, segment, |record| {
+                let holder = match of_row {
+                    Some(_) => &mut record[member][0],
+                    None => record,
+                };
+                let removed = holder
+                    .as_object_mut()
+                    .and_then(|object| object.remove(of_row.unwrap_or(member)));
+                assert!(removed.is_some(), "{segment} {member} {of_row:?}");
+            });
+            let err = target
+                .load_ehrs(dir.clone())
+                .await
+                .expect_err("a damaged record is refused");
+            assert_eq!(refused_entry(&err), segment, "{member} {of_row:?}");
+            std::fs::write(&path, &whole).expect("mend the segment");
+        }
+    }
+    assert!(!ehr_row_exists(&dst_pool, ehr.into()).await);
+
+    // The archive of 6.0.0-rc15 has every one of those members and no moments.
+    let mut manifest = manifest_of(&dir);
+    for member in ["read_from", "read_until"] {
+        manifest.as_object_mut().expect("an object").remove(member);
+    }
+    std::fs::write(
+        std::path::Path::new(&dir).join("manifest.json"),
+        manifest.to_string(),
+    )
+    .expect("write the manifest");
+    let reports = target.load_ehrs(dir.clone()).await.expect("load");
+    assert_clean(&reports, "load of an archive as rc15 writes it");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1941,4 +2114,74 @@ async fn an_archive_whose_access_settings_break_an_invariant_is_refused() {
     );
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The parts of one record are read at one snapshot: a commit that lands
+/// between two of the reads is in none of them.
+///
+/// So every version of the record has its contribution and its commit audit,
+/// and the next record sees the commit.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test reads the database on a raw pool connection, outside any request"
+)]
+#[tokio::test]
+async fn a_commit_between_two_reads_of_a_record_is_in_none_of_them() {
+    use ferroehr::storage::dump_repo::{Scope, read};
+    let (_db, pool, svc) = repository().await;
+    let ehr = seed_full_ehr(&svc).await;
+    let commit = |name: &'static str| {
+        let svc = &svc;
+        async move {
+            svc.create_composition(ehr, uv(&composition(name), "249", None))
+                .await
+                .expect("a composition commits");
+        }
+    };
+
+    let mut conn = pool.acquire().await.expect("a connection");
+    let mut tx = read::snapshot(&mut conn).await.expect("the snapshot");
+    let before = read::versions(&mut tx, Scope::Ehr(ehr))
+        .await
+        .expect("the versions");
+    let earlier = read::contributions(&mut tx, ehr)
+        .await
+        .expect("the contributions so far");
+    commit("committed between the reads").await;
+    let contributions = read::contributions(&mut tx, ehr)
+        .await
+        .expect("the contributions");
+    let audits = read::audits(&mut tx, Scope::Ehr(ehr))
+        .await
+        .expect("the audits");
+    let after = read::versions(&mut tx, Scope::Ehr(ehr))
+        .await
+        .expect("the versions again");
+    tx.commit().await.expect("the snapshot ends");
+
+    assert_eq!(after.len(), before.len(), "the snapshot holds");
+    for version in &before {
+        assert!(
+            contributions
+                .iter()
+                .any(|c| c.id == version.contribution_id),
+            "a version without its contribution: {}",
+            version.vo_id
+        );
+        assert!(
+            audits.iter().any(|a| a.id == version.commit_audit_id),
+            "a version without its audit: {}",
+            version.vo_id
+        );
+    }
+    assert_eq!(
+        contributions.len(),
+        earlier.len(),
+        "the contribution committed between the reads is not among them"
+    );
+    let mut tx = read::snapshot(&mut conn).await.expect("the next snapshot");
+    let next = read::versions(&mut tx, Scope::Ehr(ehr))
+        .await
+        .expect("the versions of the next");
+    assert_eq!(next.len(), before.len() + 1, "the next one sees the commit");
 }
