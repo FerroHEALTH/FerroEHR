@@ -30,12 +30,10 @@ import {
     TableHead,
     TableHeader,
     TableRow,
-    dateWriter,
     useFormat,
     useLocale,
-    utcDay,
 } from '@ferrohealth/ui';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { PlusIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
@@ -43,6 +41,7 @@ import { FailureNote } from '@/components/FailureNote';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
+import { useRecorded } from '@/lib/use-recorded';
 import { recordHref } from '@/lib/ehr';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
@@ -172,9 +171,7 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
     const t = useViewerMessages().retention;
     const { number, date } = useFormat();
     const locale = useLocale();
-    const { preferences } = usePage().props;
-    // A date of birth is a calendar day, so it is written in no time zone of its own.
-    const born = dateWriter(locale, 'UTC', preferences.dateFormat);
+    const { day: born } = useRecorded();
     const { rules, due } = retention;
     const [adding, setAdding] = useState(false);
 
@@ -200,7 +197,7 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
             );
         }
         const { name, birthDate, sex, subjectLast } = subject.person;
-        const line = [sex, birthDate ? born.date(utcDay(birthDate)) : null, subjectLast ? `•••• ${subjectLast}` : null]
+        const line = [sex, birthDate ? born(birthDate) : null, subjectLast ? `•••• ${subjectLast}` : null]
             .filter(Boolean)
             .join(' · ');
         return (
@@ -279,7 +276,7 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                                     { label: t.ground, value: rule.source },
                                                 ]}
                                             >
-                                                <span className="wrap-anywhere">
+                                                <span className="wrap-break-word">
                                                     <KeyText text={appliesTo(rule)} />
                                                 </span>
                                             </TableCell>

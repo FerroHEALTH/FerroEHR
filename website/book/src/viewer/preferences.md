@@ -28,3 +28,15 @@ Press `?` on any page for the list of keyboard shortcuts.
 ![The keyboard shortcuts dialog](img/shortcuts.png)
 
 [The same page in the dark theme](img/shortcuts-dark.png)
+
+## Your access
+
+**See your access** on the Preferences page, or **Your access** in the command
+menu (`/your-access`), shows who you are signed in as, how, and each scope of
+your session in words. It helps you, and whoever supports you, see why the CDR
+refuses something. A scope limits what the session may ask; the CDR decides
+every request by your roles and its access policy.
+
+The viewer reads a scope with the grammar the CDR enforces (SMART on openEHR,
+ITS-REST 1.1.0). A scope that grammar does not know is shown as one the CDR
+gives no meaning. A CDR account has no scopes. The page shows no token.

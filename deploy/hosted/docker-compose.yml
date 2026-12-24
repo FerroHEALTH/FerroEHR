@@ -500,8 +500,9 @@ services:
   # cannot extract a substantial portion and no fee is charged; clause 2.7:
   # measures so the release cannot be downloaded except by authorised users).
   #
-  # Content: the licence-free shaped seed, mounted straight out of the ferroehr
-  # image (the posture directory /opt/sandbox-posture/terminology). A real
+  # Content: the licence-free shaped seed and HL7's value set of the care
+  # roles (CC0 1.0), mounted straight out of the ferroehr image
+  # (the posture directory /opt/sandbox-posture/terminology). A real
   # edition is the operator's: build its index off-box with ferroterm-build,
   # place the directories under ./ferroterm-index, and list them in .env as
   # FERROTERM_INDEXES=/data/index/int,/data/index/loinc (env.example). The

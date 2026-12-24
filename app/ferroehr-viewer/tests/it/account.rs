@@ -130,3 +130,35 @@ async fn an_empty_account_form_is_refused_before_the_cdr_is_asked() {
         .await;
     refused.assert_invalid(&["password"]);
 }
+
+/// The mark every page gives the user `form` signs in as.
+async fn mark(viewer: &Viewer, form: BTreeMap<&str, &str>) -> String {
+    let signed = viewer.app.post("/sign-in").form(form).await;
+    let session = signed.cookie(SESSION_COOKIE).expect("a session cookie");
+    let page = viewer
+        .app
+        .get("/preferences")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .prop("user.key")
+        .and_then(|mark| mark.as_str())
+        .expect("the user's mark")
+        .to_owned()
+}
+
+#[tokio::test]
+async fn every_copy_gives_a_user_one_mark_that_no_other_user_has() {
+    let viewer = Viewer::offering(true).await.expect("the viewer starts");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    let copy = Viewer::offering(true).await.expect("a second copy starts");
+    copy.serve_fixtures().await.expect("the fixtures mount");
+    let first = mark(&viewer, form(PASSWORD)).await;
+    assert_eq!(first, mark(&viewer, form(PASSWORD)).await, "the same user");
+    assert_eq!(first, mark(&copy, form(PASSWORD)).await, "another copy");
+    let other = BTreeMap::from([("username", "synthetic-other"), ("password", PASSWORD)]);
+    let other = mark(&viewer, other).await;
+    assert_ne!(first, other, "another user has another");
+    assert!(!first.contains("synthetic"), "the mark names nobody");
+}

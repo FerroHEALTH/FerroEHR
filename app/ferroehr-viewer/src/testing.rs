@@ -26,6 +26,11 @@ pub fn configure(
         .with_envs([
             ("APP_ENV", "testing"),
             ("APP_DEBUG", "false"),
+            // A key made up for the tests, one for every app, as the copies of a deployment share theirs.
+            (
+                "APP_KEY",
+                "base64:c3ludGhldGljLXNjcmVlbnMta2V5LTMyLWJ5dGVzISE=",
+            ),
             ("APP_URL", "https://viewer.example.org"),
             ("CACHE_STORE", "memory"),
             ("INERTIA_SSR", "false"),

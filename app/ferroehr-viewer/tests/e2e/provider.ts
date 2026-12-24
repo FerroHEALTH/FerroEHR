@@ -13,8 +13,9 @@ import { createServer, type ServerResponse } from 'node:http';
 /** Where the provider listens; the viewer's `[oidc]` names the same address. */
 const ISSUER = 'http://127.0.0.1:18090';
 
-/** The scopes the user is granted: reading the CDR on their own behalf. */
-const SCOPE = 'openid user/*.rs';
+/** The scopes the user is granted: one of each kind Your access puts in words, and one the CDR gives no meaning. */
+const SCOPE =
+    'openid offline_access launch/patient user/composition-*.cruds user/template-*.rs user/aql-org.example.vitals::latest_blood_pressure.rs user/*.rs';
 
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const KID = 'screens';
