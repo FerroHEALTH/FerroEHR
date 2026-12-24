@@ -140,3 +140,19 @@ async fn a_purposes_read_the_cdr_fails_is_drawn_as_the_failure_of_the_read() {
         "nothing is read without the purpose the operator configured"
     );
 }
+
+#[tokio::test]
+async fn the_settings_say_when_the_purposes_do_not_read() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_purposes(&viewer, ResponseTemplate::new(503)).await;
+    let page = viewer
+        .app
+        .get("/preferences")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("purposes.state", "failed")
+        .equals("purposes.failure.status", 503);
+}

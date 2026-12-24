@@ -223,12 +223,14 @@ pub fn router(state: ManagementState) -> Router {
     // wrapped with the required level for one route.
     let authenticator = Arc::clone(&state.authenticator);
     let rbac = state.rbac.clone();
+    let grants = Arc::clone(&state.grants);
     let mk = |level: AccessLevel| {
         from_fn_with_state(
             AccessGuard {
                 authenticator: Arc::clone(&authenticator),
                 rbac: rbac.clone(),
                 level,
+                grants: Arc::clone(&grants),
             },
             access_middleware,
         )

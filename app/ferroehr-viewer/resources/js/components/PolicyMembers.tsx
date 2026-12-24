@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Alert,
+    AlertDescription,
+    AlertTitle,
     Badge,
     Card,
     CardContent,
@@ -16,11 +19,13 @@ import {
 } from '@ferrohealth/ui';
 import type { ReactNode } from 'react';
 
-import { Codes } from '@/components/Codes';
+import { DirectiveLines, RuleText, Scopes } from '@/components/DirectiveLines';
 import { FoldedHeader, FoldedRow } from '@/components/FoldedRow';
 import { useViewerMessages } from '@/lang';
-import { counted, fill, period } from '@/lib/format';
-import type { Bound, Directive, Policy, Who } from '@/lib/policy';
+import { useDirectiveWords } from '@/lib/access';
+import { fill, period } from '@/lib/format';
+import type { Bound, Policy } from '@/lib/policy';
+import type { AccessDirective } from '@/types/view';
 
 /** A card with its title, its line and a table or the words for none. */
 function Section({
@@ -42,18 +47,19 @@ function Section({
     );
 }
 
-/** Who a list of actor scopes admits, in words. */
-export function useWho() {
+/** The members a version holds that the page does not draw, or nothing when it draws them all. */
+export function UndrawnMembers({ members }: Readonly<{ members: readonly string[] }>) {
     const t = useViewerMessages().accessPolicy;
-    const { number } = useFormat();
-    const locale = useLocale();
-    return (scopes: Who) =>
-        scopes.anyone
-            ? t.anyone
-            : [
-                  ...scopes.named,
-                  ...(scopes.parties > 0 ? [counted(locale, scopes.parties, t.parties, number(scopes.parties))] : []),
-              ].join(', ');
+    const names = useViewerMessages().policyVersions.members;
+    if (members.length === 0) return null;
+    return (
+        <Alert>
+            <AlertTitle>{t.undrawnTitle}</AlertTitle>
+            <AlertDescription>
+                {fill(t.undrawn, { members: members.map((member) => names[member] ?? member).join(', ') })}
+            </AlertDescription>
+        </Alert>
+    );
 }
 
 /**
@@ -65,22 +71,22 @@ export function PolicyMembers({ policy: value }: Readonly<{ policy: Policy }>) {
     const t = useViewerMessages().accessPolicy;
     const { moment, number } = useFormat();
     const locale = useLocale();
-    const who = useWho();
+    const rule = useViewerMessages().access.rule;
+    const words = useDirectiveWords();
     const list = (values: string[], none: string) => (values.length === 0 ? none : values.join(', '));
-    const directives = (rows: Directive[]) => (
+    const directives = (rows: AccessDirective[]) => (
         <Table>
-            <FoldedHeader name={t.directive} folded={[t.kind, t.effect, t.who, t.operations, t.emergencyOverride]} />
+            <FoldedHeader name={t.directive} folded={[t.kind, t.effect, rule, t.emergencyOverride]} />
             <TableBody>
                 {rows.map((row, index) => (
                     <FoldedRow
                         key={`${row.name}-${index}`}
                         name={row.name}
                         values={[
-                            { label: t.kind, value: row.kind },
-                            { label: t.effect, value: row.effect },
-                            { label: t.who, value: who(row.who) },
-                            { label: t.operations, value: list(row.operations, t.everyOperation) },
-                            { label: t.emergencyOverride, value: row.emergencyOverride ? t.yes : t.no },
+                            { label: t.kind, value: words.kind(row.kind) },
+                            { label: t.effect, value: words.effect(row.effect) },
+                            { label: rule, value: <DirectiveLines directive={row} /> },
+                            { label: t.emergencyOverride, value: row.emergency ? t.yes : t.no },
                         ]}
                     />
                 ))}
@@ -109,7 +115,7 @@ export function PolicyMembers({ policy: value }: Readonly<{ policy: Policy }>) {
             id: 'purpose',
             label: t.purpose,
             value: value.purposeRequired ? t.required : t.notRequired,
-            line: t.purposeLine,
+            line: value.purposeRequired ? t.purposeLine : t.purposeOpenLine,
         },
     ];
     const bounds = (rows: Bound[]) =>
@@ -138,7 +144,7 @@ export function PolicyMembers({ policy: value }: Readonly<{ policy: Policy }>) {
                                     </span>
                                 }
                                 values={[
-                                    { label: t.who, value: who(ground.who) },
+                                    { label: t.who, value: <Scopes scopes={ground.names} every={t.anyone} /> },
                                     { label: t.purposes, value: list(ground.purposes, '') },
                                 ]}
                             />
@@ -164,7 +170,7 @@ export function PolicyMembers({ policy: value }: Readonly<{ policy: Policy }>) {
                                 key={`${row.name}-${index}`}
                                 name={row.name}
                                 values={[
-                                    { label: t.data, value: <Codes codes={row.data} /> },
+                                    { label: t.data, value: <RuleText text={words.scope(row.data)} /> },
                                     { label: t.labels, value: list(row.labels, '') },
                                 ]}
                             />
@@ -217,7 +223,9 @@ export function PolicyMembers({ policy: value }: Readonly<{ policy: Policy }>) {
                 {logRetention && logRetention.ceilings.length > 0
                     ? ` ${fill(t.ceilings, { bounds: bounds(logRetention.ceilings) })}`
                     : ''}
+                {logRetention?.inUnion ? ` ${t.inUnion}` : ''}
             </p>
+            <UndrawnMembers members={value.undrawn} />
         </>
     );
 }

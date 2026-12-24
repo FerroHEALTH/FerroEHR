@@ -564,6 +564,33 @@ async fn the_delay_holds_on_the_callers_own_record_by_the_party_binding() {
     }
 }
 
+/// How many compositions of `ehr` the coverage of the whole record counts for
+/// `credential`.
+async fn counted(app: &Router, ehr: &str, credential: &str) -> Value {
+    let uri = format!("{EXT}/ehr/{ehr}/ehr_access/coverage");
+    let body = json!({ "scopes": [] }).to_string();
+    let body = Some(("application/json", body));
+    let (status, body) = send(app, "POST", &uri, credential, body).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    serde_json::from_str::<Value>(&body).expect("the counts")["compositions"].clone()
+}
+
+/// The count of what a directive covers (#8158) leaves out a composition held
+/// back from the person, so it does not tell them that a result waits.
+#[tokio::test]
+async fn the_coverage_count_tells_the_person_of_no_held_composition() {
+    let (_db, pool, _svc, app) = app_with(true, &[PROFESSIONAL, "gina"]).await;
+    let jansen = staff(PROFESSIONAL, &["USER"]);
+    let gina = staff("gina", &["USER"]);
+    let own = own_ehr(&app, &pool, "gina", &jansen).await;
+    let held = commit_as(&app, &own, &jansen).await;
+    assert_eq!(counted(&app, &own, &gina).await, json!(0));
+    let release = format!("{EXT}/ehr/{own}/versioned_composition/{held}/access-delay/release");
+    let (status, body) = send(&app, "POST", &release, &jansen, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+    assert_eq!(counted(&app, &own, &gina).await, json!(1));
+}
+
 /// With the access-delay register off the person reads new data immediately (Art. 3(1))
 /// and no hold may be placed.
 #[tokio::test]

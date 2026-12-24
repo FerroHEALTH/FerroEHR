@@ -26,12 +26,15 @@ import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
 
+/** A quantile, and whether the histogram only says that it is longer (`views::metrics::Quantile`). */
+type Quantile = { seconds: number; over: boolean };
+
 /** What the Metrics page shows (`views::metrics::Metrics`). */
 type ServerMetrics = {
     traffic: {
         requests: number;
         errors: number;
-        routes: { method: string; template: string; calls: number; p50: number | null; p95: number | null }[];
+        routes: { method: string; template: string; calls: number; p50: Quantile | null; p95: Quantile | null }[];
     } | null;
     gauges: { name: string; help: string | null; labels: string; value: number }[];
 };
@@ -39,10 +42,11 @@ type ServerMetrics = {
 /** The page's props (`handlers::server::metrics`). */
 type Props = { metrics: Part<ServerMetrics>; prometheus: string | null };
 
-/** A duration in seconds, in milliseconds as the canvas writes it. */
+/** A quantile in milliseconds as the canvas writes it, with `>` before one past the histogram's last bound. */
 function useMillis() {
     const { number } = useFormat();
-    return (seconds: number | null) => (seconds === null ? '–' : `${number(Math.round(seconds * 1000))} ms`);
+    return (quantile: Quantile | null) =>
+        quantile === null ? '–' : `${quantile.over ? '> ' : ''}${number(Math.round(quantile.seconds * 1000))} ms`;
 }
 
 /** One figure with its caption. */
