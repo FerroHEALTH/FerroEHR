@@ -902,6 +902,28 @@ fn version_payload(kind: &str, xml: &str) -> Result<Value, VersionPayloadError> 
     }
 }
 
+impl EhrRecord {
+    /// Moves the content of its versions into documents of `archive`.
+    ///
+    /// # Errors
+    /// As [`externalize_versions`].
+    fn externalize(&mut self, archive: &mut ArchiveWriter) -> Result<(), ServiceError> {
+        let audits = &self.audits;
+        externalize_versions(archive, audits, &self.attestations, &mut self.versions)
+    }
+}
+
+impl DemographicRecord {
+    /// Moves the content of its versions into documents of `archive`.
+    ///
+    /// # Errors
+    /// As [`externalize_versions`].
+    fn externalize(&mut self, archive: &mut ArchiveWriter) -> Result<(), ServiceError> {
+        let audits = &self.audits;
+        externalize_versions(archive, audits, &self.attestations, &mut self.versions)
+    }
+}
+
 /// Writes each payload of `versions` as a canonical-XML `ORIGINAL_VERSION` entry.
 ///
 /// The version's inline `body` gives way to the entry reference; `audits` and

@@ -18,8 +18,7 @@ use serde::Serialize;
 
 use super::{
     ARCHIVE_VERSION_FLOOR, ArchiveProgress, ArchiveWriter, DEMOGRAPHIC_COMMONS_ENTRY, EhrRecord,
-    Manifest, OnProgress, PreparedExport, externalize_versions, file_not_writable, one_at_a_time,
-    with_bodies,
+    Manifest, OnProgress, PreparedExport, file_not_writable, one_at_a_time, with_bodies,
 };
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -200,13 +199,7 @@ impl FerroEhrService {
                 self.export_blobs_of(&mut archive, &self.pool, &record.versions, &mut blobs)
                     .await?;
                 if format == ExportFormat::OpenehrCanonicalXml {
-                    let r = &mut record;
-                    externalize_versions(
-                        &mut archive,
-                        &r.audits,
-                        &r.attestations,
-                        &mut r.versions,
-                    )?;
+                    record.externalize(&mut archive)?;
                 }
                 let bytes = serde_json::to_vec(&record).map_err(ServiceError::from)?;
                 segments.push(&bytes, &mut |name, segment| archive.write(name, segment))?;
@@ -234,13 +227,7 @@ impl FerroEhrService {
                 self.export_blobs_of(&mut archive, pool, &record.versions, &mut blobs)
                     .await?;
                 if format == ExportFormat::OpenehrCanonicalXml {
-                    let r = &mut record;
-                    externalize_versions(
-                        &mut archive,
-                        &r.audits,
-                        &r.attestations,
-                        &mut r.versions,
-                    )?;
+                    record.externalize(&mut archive)?;
                 }
                 let bytes = serde_json::to_vec(&record).map_err(ServiceError::from)?;
                 demographic.push(&bytes, &mut |name, segment| archive.write(name, segment))?;
