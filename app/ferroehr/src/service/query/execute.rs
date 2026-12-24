@@ -436,7 +436,7 @@ fn pinned_ehrs(ir: &QueryIr, params: &Params, request: &AqlQueryRequest) -> Opti
         return Some(request.ehr_ids.clone());
     }
     // NOTE: our own design, a pin that names no UUID matches no EHR, so the query reads none.
-    aql::sql::pinned_ehr(ir, params)
+    aql::sql::one_ehr::pinned_ehr(ir, params)
         .map(|id| id.parse::<uuid::Uuid>().map(EhrId).into_iter().collect())
 }
 

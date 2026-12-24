@@ -41,7 +41,7 @@ pub struct Diagnostic {
 }
 
 /// The check of one AQL text.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Checked {
     /// Every place the text leaves the grammar; none for valid AQL.
@@ -51,6 +51,10 @@ pub struct Checked {
     /// Whether the query carries its own `LIMIT` or `TOP`, so a run sends
     /// no window of its own.
     pub windowed: bool,
+    /// Whether that is a `TOP`, which no `fetch` goes with.
+    pub topped: bool,
+    /// Whether the query orders its rows, so that its pages follow each other.
+    pub ordered: bool,
 }
 
 /// The line and the column, both from one, of byte `at` of `source`.
@@ -126,8 +130,7 @@ pub fn check(source: &str) -> Checked {
         Err(error) => {
             return Checked {
                 diagnostics: vec![at(source, Fault::Token, Some(error.span))],
-                parameters: Vec::new(),
-                windowed: false,
+                ..Checked::default()
             };
         }
     };
@@ -137,21 +140,23 @@ pub fn check(source: &str) -> Checked {
             diagnostics: Vec::new(),
             parameters: names,
             windowed: query.limit.is_some() || query.select.top.is_some(),
+            topped: query.select.top.is_some(),
+            ordered: !query.order_by.is_empty(),
         },
         Err(ParseError::Syntax { faults }) => Checked {
             diagnostics: faults.iter().map(|fault| syntax(source, fault)).collect(),
             parameters: names,
-            windowed: false,
+            ..Checked::default()
         },
         Err(ParseError::TooDeep { at: fault, .. }) => Checked {
             diagnostics: vec![at(source, Fault::TooDeep, fault.bytes)],
             parameters: names,
-            windowed: false,
+            ..Checked::default()
         },
         Err(ParseError::Lex(error)) => Checked {
             diagnostics: vec![at(source, Fault::Token, Some(error.span))],
             parameters: names,
-            windowed: false,
+            ..Checked::default()
         },
     }
 }
@@ -217,7 +222,10 @@ mod tests {
 
     #[test]
     fn a_limit_is_the_query_s_own_window() {
-        assert!(check("SELECT c FROM COMPOSITION c LIMIT 10").windowed);
+        let limited = check("SELECT c FROM COMPOSITION c LIMIT 10");
+        assert!(limited.windowed && !limited.topped && !limited.ordered);
+        let topped = check("SELECT TOP 10 c FROM COMPOSITION c ORDER BY c/name/value");
+        assert!(topped.windowed && topped.topped && topped.ordered);
     }
 
     #[test]

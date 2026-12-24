@@ -120,17 +120,40 @@ pub(crate) fn require_if_match(if_match: &str) -> Result<ObjectVersionId, ApiErr
     })
 }
 
+/// The one `If-Match` field line of the request as it was sent, or `None` when
+/// the request sends none.
+///
+/// # Errors
+/// [`ApiError::BadRequest`] when the header is given more than once or is not
+/// text: ITS-REST `parameters/header/If-Match.yaml` makes it one `version_uid`,
+/// and a received precondition is never skipped (overview §"If-Match and
+/// accidental overwrites").
+pub(crate) fn if_match_field(headers: &HeaderMap) -> Result<Option<&str>, ApiError> {
+    let mut lines = headers.get_all(header::IF_MATCH).iter();
+    let Some(line) = lines.next() else {
+        return Ok(None);
+    };
+    if lines.next().is_some() {
+        return Err(ApiError::BadRequest(
+            "the header `If-Match` is given more than once".to_owned(),
+        ));
+    }
+    line.to_str().map(Some).map_err(|_opaque| {
+        ApiError::BadRequest("the header `If-Match` is not visible ASCII text".to_owned())
+    })
+}
+
 /// The `If-Match` request header read by [`entity_tag_value`] as the bare value it
-/// names, or `None` when the header is absent or not valid header text.
+/// names, or `None` when the header is absent.
 ///
 /// A present-but-empty header yields `Some("")`, which the service refuses as a
 /// malformed precondition: a received `If-Match` MUST be honoured (overview
 /// §"If-Match and accidental overwrites"), never read as no precondition.
-pub(crate) fn if_match(headers: &HeaderMap) -> Option<String> {
-    headers
-        .get(header::IF_MATCH)
-        .and_then(|v| v.to_str().ok())
-        .map(|raw| entity_tag_value(raw).into_owned())
+///
+/// # Errors
+/// The refusals of [`if_match_field`].
+pub(crate) fn if_match(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
+    Ok(if_match_field(headers)?.map(|raw| entity_tag_value(raw).into_owned()))
 }
 
 #[cfg(test)]
@@ -194,13 +217,48 @@ mod tests {
                 header::IF_MATCH,
                 http::HeaderValue::from_str(value).expect("header text"),
             );
-            if_match(&headers)
+            if_match(&headers).expect("one text line")
         };
         assert_eq!(read(&format!("W/\"{UID}\"")).as_deref(), Some(UID));
         assert_eq!(read(&format!("\"{UID}\"")).as_deref(), Some(UID));
         assert_eq!(read(UID).as_deref(), Some(UID));
-        assert_eq!(read(&format!("w/\"{UID}\"")).as_deref(), Some(UID));
-        assert!(require_if_match(&format!("  w/\"{UID}\"  ")).is_ok());
+        assert!(require_if_match(&format!("  W/\"{UID}\"  ")).is_ok());
+    }
+
+    /// RFC 9110 §8.8.3: `weak = %s"W/"`, case-sensitive, so `w/"…"` is no entity
+    /// tag; and ITS-REST `If-Match.yaml` names a `version_uid`, which a version
+    /// number alone is not.
+    #[test]
+    fn a_lower_case_weak_prefix_and_a_bare_version_number_are_refused() {
+        for value in [format!("w/\"{UID}\""), "2".to_owned(), "\"2\"".to_owned()] {
+            assert!(
+                matches!(require_if_match(&value), Err(ApiError::BadRequest(_))),
+                "If-Match {value:?} must be refused"
+            );
+        }
+    }
+
+    /// A header given twice, or holding octets that are not text, states a
+    /// precondition nobody can judge, which is never read as none.
+    #[test]
+    fn an_unreadable_if_match_is_refused() {
+        assert_eq!(if_match(&HeaderMap::new()).expect("absent"), None);
+        let mut twice = HeaderMap::new();
+        for _ in 0..2 {
+            twice.append(header::IF_MATCH, http::HeaderValue::from_static("\"a\""));
+        }
+        let mut opaque = HeaderMap::new();
+        opaque.insert(
+            header::IF_MATCH,
+            http::HeaderValue::from_bytes(b"\"\xff\"").expect("obs-text"),
+        );
+        for headers in [twice, opaque] {
+            let refused = if_match(&headers);
+            assert!(
+                matches!(refused, Err(ApiError::BadRequest(_))),
+                "{refused:?}"
+            );
+        }
     }
 
     #[test]

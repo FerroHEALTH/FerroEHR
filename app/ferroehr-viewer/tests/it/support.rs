@@ -452,8 +452,11 @@ impl Viewer {
             (STEPS, "record-steps.json"),
         ]
         .into_iter()
-        .chain(VITALS.map(|(vital, aql)| (aql, vital_fixture(vital))))
-        {
+        .chain(
+            VITALS
+                .iter()
+                .map(|(vital, aql)| (aql.as_str(), vital_fixture(*vital))),
+        ) {
             Mock::given(method("POST"))
                 .and(path("/ferroehr/rest/openehr/v1/query/aql"))
                 .and(body_partial_json(Query { q: aql }))

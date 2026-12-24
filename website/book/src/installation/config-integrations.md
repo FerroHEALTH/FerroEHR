@@ -252,11 +252,20 @@ redelivered message changes nothing. The Registry's client needs the
 **A message is refused, never guessed.** A message about a merged identity
 that states neither the merge nor its revert, an identity two `PERSON`s
 carry, an identifier another identity still holds, a linked identifier of a
-domain with no `DV_IDENTIFIER` type (the log names the domain), or a
+domain with no `DV_IDENTIFIER` type (the log names the domain), a record
+subject or an identifier that finds no live `PERSON` to hold it, or a
 contribution the commit checks refuse, is kept unapplied with its split in force and logged as
 an error. An identity is bound to its `PERSON` when the feed first announces
 it while one `PERSON` carries one of its identifiers; a merge of two
 identities the feed never bound is refused.
+
+**A merge never loses the link from a patient to their record.** When the
+survivor's `PERSON` is deleted, or the one a revert gives the references back
+to, the message is refused as `no-holder` and every `PERSON` keeps what it
+declares. A revert is refused the same way when the survivor no longer declares
+a reference the merge moved. Retry the message once the `PERSON` is live again,
+or, for a revert, once it declares the reference itself; otherwise settle it and
+correct the identity at the Registry.
 
 **An operator settles a refused message.** A refused message keeps what it
 split unresolved until an administrator acts on it, through the admin API
