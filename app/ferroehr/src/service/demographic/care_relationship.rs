@@ -137,9 +137,10 @@ impl FerroEhrService {
         Ok(self.grants.person_of(subject).await?)
     }
 
-    /// The `PERSON` that declares the record subject `subject`, `None` when
-    /// none does, with the episodes the stored care relationships of that
-    /// person name, live or ended.
+    /// The `PERSON` that declares `subject`, with the episodes of its care.
+    ///
+    /// They are the episodes the stored care relationships of that person name,
+    /// live or ended; `None` and no episode when no `PERSON` declares it.
     ///
     /// # Errors
     /// `service_overloaded` (`503`) when a store cannot be read.

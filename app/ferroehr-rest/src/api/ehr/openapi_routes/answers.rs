@@ -398,3 +398,23 @@ pub(super) struct TagListMediaTypeUnsupported;
                    version is committed and the tag simply ceases to exist."
 )]
 pub(super) struct TagsDeleted;
+
+/// An `ehr_id` or a `versioned_object_uid` that names nothing here.
+#[derive(utoipa::IntoResponses)]
+#[response(
+    status = 404,
+    description = "Unknown `ehr_id`, or no VERSIONED_COMPOSITION with \
+                   `versioned_object_uid` in this EHR."
+)]
+pub(super) struct UnknownVersionedComposition;
+
+/// A tag address whose `ehr_id` or `uid_based_id` is no identifier of its kind.
+#[derive(utoipa::IntoResponses)]
+#[response(
+    status = 400,
+    description = "`ehr_id` is not a UUID, or `uid_based_id` is neither a UUID \
+                   nor a well-formed three-part OBJECT_VERSION_ID \
+                   (`Requests_and_responses.md` §\"HTTP status codes\", the \
+                   `400` row)."
+)]
+pub(super) struct MalformedTagAddress;

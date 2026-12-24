@@ -7,6 +7,22 @@
 use crate::api::definition::template_adl2;
 use crate::api::guarded_handler;
 
+/// An `Accept` that asks for an ADL2 template as XML.
+#[derive(utoipa::IntoResponses)]
+#[response(
+    status = 406,
+    description = "OUR REASONED BRANCH — `Accept` names only `application/xml`, \
+                   which `parameters/header/Accept_Template_adl2.yaml` \
+                   enumerates but `200_Template_adl2_retrieved.yaml` declares \
+                   no body for. With no XML representation to produce, the \
+                   cross-cutting MUST applies: \"If the service cannot fulfill \
+                   this aspect of the request, it MUST respond with HTTP status \
+                   code `406 Not Acceptable`\" (`Resources.md` §\"XML \
+                   Format\"). The released operation enumerates no `406`; that \
+                   silence is what makes this ours."
+)]
+struct XmlTemplateNotAcceptable;
+
 guarded_handler! {
     /// List the stored ADL 2 templates (`GET /definition/template/adl2`).
     #[utoipa::path(
@@ -104,7 +120,8 @@ guarded_handler! {
                                           or `fetch` that is not an integer. The \
                                           released list operation does not enumerate \
                                           `400`; the trigger is the cross-cutting \
-                                          one."),
+                                          one.",
+             body = serde_json::Value),
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the template list has the single \
                                           `application/json` representation the \
@@ -380,19 +397,7 @@ description
                                           `specifications/responses/404_unknown_template_id.yaml`) \
                                           — including a partial id that resolves to \
                                           no stored version."),
-            (status = 406, description = "OUR REASONED BRANCH — `Accept` names only \
-                                          `application/xml`, which \
-                                          `parameters/header/Accept_Template_adl2.yaml` \
-                                          enumerates but \
-                                          `200_Template_adl2_retrieved.yaml` declares \
-                                          no body for. With no XML representation to \
-                                          produce, the cross-cutting MUST applies: \
-                                          \"If the service cannot fulfill this aspect \
-                                          of the request, it MUST respond with HTTP \
-                                          status code `406 Not Acceptable`\" \
-                                          (`Resources.md` §\"XML Format\"). The \
-                                          released operation enumerates no `406`; \
-                                          that silence is what makes this ours.")
+            XmlTemplateNotAcceptable
         )
     )]
     definition_template_adl2_get
@@ -609,19 +614,7 @@ description
                                           `specifications/responses/404_unknown_template_id_or_version.yaml`) \
                                           — the template is unknown, or no stored \
                                           version matches the exact value or prefix."),
-            (status = 406, description = "OUR REASONED BRANCH — `Accept` names only \
-                                          `application/xml`, which \
-                                          `parameters/header/Accept_Template_adl2.yaml` \
-                                          enumerates but \
-                                          `200_Template_adl2_retrieved.yaml` declares \
-                                          no body for. With no XML representation to \
-                                          produce, the cross-cutting MUST applies: \
-                                          \"If the service cannot fulfill this aspect \
-                                          of the request, it MUST respond with HTTP \
-                                          status code `406 Not Acceptable`\" \
-                                          (`Resources.md` §\"XML Format\"). The \
-                                          released operation enumerates no `406`; \
-                                          that silence is what makes this ours.")
+            XmlTemplateNotAcceptable
         )
     )]
     // The Rust `#[deprecated]` attribute is what utoipa reflects into the served

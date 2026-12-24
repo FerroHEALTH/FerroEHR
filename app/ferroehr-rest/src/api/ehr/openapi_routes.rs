@@ -1854,9 +1854,7 @@ guarded_handler! {
                                           request syntax, syntactically invalid \
                                           content\"). A syntactically valid but \
                                           unknown id is `404`, not `400`."),
-            (status = 404, description = "Unknown `ehr_id`, or no \
-                                          VERSIONED_COMPOSITION with \
-                                          `versioned_object_uid` in this EHR."),
+            answers::UnknownVersionedComposition,
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the VERSIONED_COMPOSITION container has only \
                                           the canonical `application/json` / \
@@ -1923,9 +1921,7 @@ guarded_handler! {
                                           status codes\", the `400` row: \"malformed \
                                           request syntax, syntactically invalid \
                                           content\")."),
-            (status = 404, description = "Unknown `ehr_id`, or no \
-                                          VERSIONED_COMPOSITION with \
-                                          `versioned_object_uid` in this EHR."),
+            answers::UnknownVersionedComposition,
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the REVISION_HISTORY resource has only the \
                                           canonical `application/json` / \
@@ -3484,7 +3480,8 @@ guarded_handler! {
                                           request syntax, syntactically invalid \
                                           content\"). `offset`/`fetch` never reach \
                                           this branch — they are clamped, not \
-                                          rejected."),
+                                          rejected.",
+             body = serde_json::Value),
             (status = 404, description = "Unknown `ehr_id` — the EHR is checked \
                                           before the page is read, so a missing EHR \
                                           is a clean `404` rather than an empty \
@@ -4083,12 +4080,7 @@ guarded_handler! {
         ),
         responses(
             answers::TagsDeleted,
-            (status = 400, description = "`ehr_id` is not a UUID, or \
-                                          `uid_based_id` is neither a UUID nor a \
-                                          well-formed three-part \
-                                          OBJECT_VERSION_ID \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\", the `400` row)."),
+            answers::MalformedTagAddress,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when an EHR with \
                                           `ehr_id` does not exist, or when the \
@@ -4424,12 +4416,7 @@ guarded_handler! {
         ),
         responses(
             answers::TagsDeleted,
-            (status = 400, description = "`ehr_id` is not a UUID, or \
-                                          `uid_based_id` is neither a UUID nor a \
-                                          well-formed three-part \
-                                          OBJECT_VERSION_ID \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\", the `400` row)."),
+            answers::MalformedTagAddress,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when an EHR with \
                                           `ehr_id` does not exist, or when the \

@@ -13,8 +13,9 @@ pub(super) const PARTY: &str = "8849182c-82ad-4088-a07f-48ead4180515";
 
 const CONTRIBUTION: &str = "0826851c-c4c2-4d61-92b9-410fb8275ff0";
 
-/// Returns a party of class `rm_type` that is called `name`, as a client sends
-/// it, without a `uid`; `concept` is the concept of its archetype.
+/// Returns a party of class `rm_type`, as a client sends it, without a `uid`.
+///
+/// It is called `name`, and `concept` is the concept of its archetype.
 pub(super) fn party(rm_type: &str, concept: &str, name: &str) -> Value {
     let archetype = format!("openEHR-DEMOGRAPHIC-{rm_type}.{concept}.v1");
     json!({

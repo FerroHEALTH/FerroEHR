@@ -7,6 +7,17 @@
 use crate::api::definition::template_adl14;
 use crate::api::guarded_handler;
 
+/// A `template_id` that names no template.
+#[derive(utoipa::IntoResponses)]
+#[response(
+    status = 404,
+    description = "The released trigger, verbatim: `404 Not Found` \"is \
+                   returned when a template with the specified `template_id` \
+                   does not exist\" (ITS-REST \
+                   `specifications/responses/404_unknown_template_id.yaml`)."
+)]
+struct UnknownTemplate;
+
 guarded_handler! {
     /// List the stored ADL 1.4 operational templates
     /// (`GET /definition/template/adl1.4`).
@@ -94,7 +105,8 @@ guarded_handler! {
                                           or `fetch` that is not an integer. The \
                                           released list operation does not enumerate \
                                           `400`; the trigger is the cross-cutting \
-                                          one."),
+                                          one.",
+             body = serde_json::Value),
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the template list has the single \
                                           `application/json` representation the \
@@ -394,11 +406,7 @@ guarded_handler! {
                     (serde_json::Value = "application/json")
                 )
             ),
-            (status = 404, description = "The released trigger, verbatim: `404 Not \
-                                          Found` \"is returned when a template with \
-                                          the specified `template_id` does not \
-                                          exist\" (ITS-REST \
-                                          `specifications/responses/404_unknown_template_id.yaml`)."),
+            UnknownTemplate,
             (status = 406, description = "The released trigger, verbatim: `406 Not \
                                           Acceptable` \"is returned when the service \
                                           cannot produce a response matching `Accept` \
@@ -504,11 +512,7 @@ guarded_handler! {
                                           admits, and a party template that constrains no \
                                           `PARTY_IDENTITY` (RM demographic §PARTY \
                                           `Identities_valid`)."),
-            (status = 404, description = "The released trigger, verbatim: `404 Not \
-                                          Found` \"is returned when a template with \
-                                          the specified `template_id` does not \
-                                          exist\" (ITS-REST \
-                                          `specifications/responses/404_unknown_template_id.yaml`)."),
+            UnknownTemplate,
             (status = 406, description = "The released trigger, verbatim: `406 Not \
                                           Acceptable` \"is returned when the service \
                                           cannot produce a response matching `Accept` \

@@ -99,6 +99,22 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
 
 // ── PARTY kinds ─────────────────────────────────────────────────────────────
 
+/// Describes the `409` of a create or an update whose party carries an identifier
+/// another live party holds.
+macro_rules! held_identifier {
+    ($upper:literal) => {
+        concat!(
+            "OUR OWN EXTENSION — no openEHR spec governs these triggers. The submitted ",
+            $upper,
+            " carries a binding key, a `userName`, an `externalId`, a group `displayName` or a \
+             client identifier another live party holds, or a record subject reference another \
+             PERSON declares. The status is the released `409 Conflict` trigger, \"the request \
+             could not be processed because it might generate a duplicate or a conflict\" \
+             (`Requests_and_responses.md` §HTTP status codes)."
+        )
+    };
+}
+
 /// Declares one PARTY kind's CRUD handlers (`{kind}_{create,get,update,delete}`)
 /// and its `ITEM_TAG` handlers (`{kind}_tags_{get,update,delete}`).
 macro_rules! party_kind_handlers {
@@ -338,18 +354,7 @@ macro_rules! party_kind_handlers {
                                                   Unsupported Media Type`\" (`Resources.md` \
                                                   §\"Simplified Formats\"). An absent \
                                                   `Content-Type` declares nothing to refuse."),
-                    (status = 409, description = concat!("OUR OWN EXTENSION — no openEHR spec \
-                                                  governs these triggers. The submitted ", $upper, " \
-                                                  carries a binding key, a `userName`, an \
-                                                  `externalId`, a group `displayName` or a \
-                                                  client identifier another live party holds, \
-                                                  or a record subject reference another \
-                                                  PERSON declares. The status is the released \
-                                                  `409 Conflict` trigger, \"the request could \
-                                                  not be processed because it might generate a \
-                                                  duplicate or a conflict\" \
-                                                  (`Requests_and_responses.md` §HTTP status \
-                                                  codes).")),
+                    (status = 409, description = held_identifier!($upper)),
                     (status = 422, description = concat!("The released trigger, verbatim: `422 \
                                                   Unprocessable Entity` \"is returned when the \
                                                   content type and syntax is correct, could be \
@@ -788,18 +793,7 @@ macro_rules! party_kind_handlers {
                                                   Type`\" (`Resources.md` §\"Simplified \
                                                   Formats\"). An absent `Content-Type` declares \
                                                   nothing to refuse."),
-                    (status = 409, description = concat!("OUR OWN EXTENSION — no openEHR spec \
-                                                  governs these triggers. The submitted ", $upper, " \
-                                                  carries a binding key, a `userName`, an \
-                                                  `externalId`, a group `displayName` or a \
-                                                  client identifier another live party holds, \
-                                                  or a record subject reference another \
-                                                  PERSON declares. The status is the released \
-                                                  `409 Conflict` trigger, \"the request could \
-                                                  not be processed because it might generate a \
-                                                  duplicate or a conflict\" \
-                                                  (`Requests_and_responses.md` §HTTP status \
-                                                  codes).")),
+                    (status = 409, description = held_identifier!($upper)),
                     (status = 422, description = concat!("The released trigger, verbatim: `422 \
                                                   Unprocessable Entity` \"is returned when the \
                                                   content type and syntax is correct, could be \

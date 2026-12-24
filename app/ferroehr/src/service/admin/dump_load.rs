@@ -779,9 +779,10 @@ fn version_payload(kind: &str, xml: &str) -> Result<Value, VersionPayloadError> 
     }
 }
 
-/// Externalizes every payload of one record's `versions` as a canonical-XML
-/// `ORIGINAL_VERSION` entry, replacing the version's inline `body` with the
-/// entry reference; `audits` and `attestations` are the same record's. A
+/// Writes each payload of `versions` as a canonical-XML `ORIGINAL_VERSION` entry.
+///
+/// The version's inline `body` gives way to the entry reference; `audits` and
+/// `attestations` are those of the record that holds the versions. A
 /// logically-deleted version stores no content, so it gets no document (its
 /// `body` is already `null` and its `body_entry` stays `None`).
 ///

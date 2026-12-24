@@ -7,6 +7,23 @@
 use crate::api::definition::stored_query;
 use crate::api::guarded_handler;
 
+/// A stored query text that is declared as anything other than `text/plain`.
+#[derive(utoipa::IntoResponses)]
+#[response(
+    status = 415,
+    description = "The request DECLARES a payload media type the service cannot \
+                   process as this operation's `text/plain` AQL body: a payload \
+                   the service cannot process in the declared format \"MUST \
+                   respond with HTTP status code `415 Unsupported Media Type`\" \
+                   (`Resources.md` §format rules — the same cross-cutting MUST \
+                   that grounds the template-upload guards). An absent \
+                   `Content-Type` declares nothing to refuse and is accepted. \
+                   The released operation does not enumerate `415`; the MUST is \
+                   cross-cutting (`Requests_and_responses.md` §\"HTTP status \
+                   codes\", the `415` row)."
+)]
+struct QueryTextMediaTypeUnsupported;
+
 guarded_handler! {
     /// List every stored query (`GET /definition/query`).
     ///
@@ -327,20 +344,7 @@ guarded_handler! {
                                           validity requirement); an unsupported \
                                           non-AQL `query_type`; or a body that is not \
                                           UTF-8 text."),
-            (status = 415, description = "The request DECLARES a payload media type \
-                                          the service cannot process as this \
-                                          operation's `text/plain` AQL body: a \
-                                          payload the service cannot process in the \
-                                          declared format \"MUST respond with HTTP \
-                                          status code `415 Unsupported Media Type`\" \
-                                          (`Resources.md` §format rules — the same \
-                                          cross-cutting MUST that grounds the \
-                                          template-upload guards). An absent \
-                                          `Content-Type` declares nothing to refuse \
-                                          and is accepted. The released operation \
-                                          does not enumerate `415`; the MUST is \
-                                          cross-cutting (`Requests_and_responses.md` \
-                                          §\"HTTP status codes\", the `415` row).")
+            QueryTextMediaTypeUnsupported
         )
     )]
     definition_query_store_yaml as "definition_query_store.yaml"
@@ -617,20 +621,7 @@ guarded_handler! {
                                           insert is race-safe, so two concurrent \
                                           stores of the same pair yield one `200` and \
                                           one `409`."),
-            (status = 415, description = "The request DECLARES a payload media type \
-                                          the service cannot process as this \
-                                          operation's `text/plain` AQL body: a \
-                                          payload the service cannot process in the \
-                                          declared format \"MUST respond with HTTP \
-                                          status code `415 Unsupported Media Type`\" \
-                                          (`Resources.md` §format rules — the same \
-                                          cross-cutting MUST that grounds the \
-                                          template-upload guards). An absent \
-                                          `Content-Type` declares nothing to refuse \
-                                          and is accepted. The released operation \
-                                          does not enumerate `415`; the MUST is \
-                                          cross-cutting (`Requests_and_responses.md` \
-                                          §\"HTTP status codes\", the `415` row).")
+            QueryTextMediaTypeUnsupported
         )
     )]
     definition_query_version_store_yaml as "definition_query_version_store.yaml"
