@@ -57,7 +57,8 @@ export default function RecordAccess({ ehrId, record, settings, revisions, now }
         return directive.emergency ? t.overrides : t.holds;
     };
     const body = () => {
-        if (settings.state === 'failed') return <FailureNote failure={settings.failure} />;
+        if (settings.state === 'failed')
+            return <FailureNote failure={settings.failure} explain={{ 403: t.closed, 404: t.closed }} />;
         const shown = settings.value;
         if (shown.kind === 'other') {
             return (

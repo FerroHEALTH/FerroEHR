@@ -17,6 +17,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::cdr::dashboard::COMMITTED;
 use crate::cdr::query::Scope;
+use crate::cdr::reach::Reach;
 use crate::cdr::{Cdr, CdrError, Credential, PublicStatus, SignedAs};
 
 /// How long an answer stands.
@@ -86,6 +87,7 @@ pub(super) struct Standing {
     /// Until when the full status counts as switched off, which it is for everybody.
     off: Arc<Mutex<Option<Timestamp>>>,
     committed: Arc<Mutex<BTreeMap<Counted, Until<u64>>>>,
+    reach: Arc<Mutex<BTreeMap<Reader, Until<Reach>>>>,
 }
 
 impl std::fmt::Debug for Standing {
@@ -198,6 +200,47 @@ impl Cdr {
         open.retain(|_, held| held.ends > now);
         open.insert(reader, Until { ends, answer });
         answer
+    }
+
+    /// What the user reaches, at most [`HELD`] old, `None` when it could not
+    /// be read; the viewer then offers everything and the CDR's refusals are
+    /// drawn. A failure is logged by its kind and status and never held.
+    pub async fn known_reach(&self, credential: &Credential) -> Option<Reach> {
+        let (now, ends) = span(HELD);
+        let reader = Reader::of(credential);
+        let held = self
+            .standing
+            .reach
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&reader)
+            .filter(|held| held.ends > now)
+            .cloned();
+        if let Some(held) = held {
+            return Some(held.answer);
+        }
+        let answer = match self.reach(credential).await {
+            Ok(reach) => reach,
+            Err(error) => {
+                let failure = error.failure();
+                tracing::debug!(kind = ?failure.kind, status = ?failure.status, "what the user reaches did not read");
+                return None;
+            }
+        };
+        let mut reaches = self
+            .standing
+            .reach
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        reaches.retain(|_, held| held.ends > now);
+        reaches.insert(
+            reader,
+            Until {
+                ends,
+                answer: answer.clone(),
+            },
+        );
+        Some(answer)
     }
 
     /// The composition versions committed after `from` and up to `to` that the

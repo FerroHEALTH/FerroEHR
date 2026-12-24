@@ -154,7 +154,7 @@ route.
 | stored-query definitions | `aql-<query>` with the operation's permission |
 | the DEMOGRAPHIC API | a client the CDR grants `access_demographic`, or the `[auth] product_scope`: no SMART on openEHR scope covers demographic data |
 | the ADMIN API | the `[auth] product_scope` |
-| the terminology API, the ITI-81 audit retrieval | an authenticated caller |
+| the terminology API, the ITI-81 audit retrieval, what the caller reaches (`GET /access/reach`) | an authenticated caller |
 
 > [!NOTE]
 > **An unresolved resource id matches only a bare wildcard.** A template upload

@@ -32,6 +32,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ChevronDownIcon, PlusIcon, XIcon } from 'lucide-react';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 
+import { BarredTemplates } from '@/components/BarredTemplates';
 import { CodeSelect } from '@/components/CodeSelect';
 import { EventFields } from '@/components/EventFields';
 import { FailureNote } from '@/components/FailureNote';
@@ -52,6 +53,7 @@ import {
     type StagedChange,
 } from '@/lib/contribution';
 import { useRecorded } from '@/lib/use-recorded';
+import { useReach } from '@/lib/reach';
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { localMinute } from '@/lib/minute';
@@ -426,6 +428,7 @@ export default function NewContribution(props: Readonly<Props>) {
     const { number } = useFormat();
     const { written } = useRecorded();
     const nameOf = useChangeName();
+    const { barredTemplates } = useReach();
     const next = useRef(0);
     const [staged, setStaged] = useState<StagedChange[]>([]);
     const [panel, setPanel] = useState<Panel | null>(null);
@@ -474,13 +477,18 @@ export default function NewContribution(props: Readonly<Props>) {
             templates.state === 'failed' ? (
                 <FailureNote failure={templates.failure} />
             ) : (
-                <Picker
-                    label={newComposition.template}
-                    placeholder={newComposition.pickTemplate}
-                    description={newComposition.templateLine}
-                    items={templates.value.map((id) => ({ value: id, label: id }))}
-                    onPick={(template) => open({ template })}
-                />
+                <div className="flex flex-col gap-2">
+                    <Picker
+                        label={newComposition.template}
+                        placeholder={newComposition.pickTemplate}
+                        description={newComposition.templateLine}
+                        items={templates.value
+                            .filter((id) => !barredTemplates.includes(id))
+                            .map((id) => ({ value: id, label: id }))}
+                        onPick={(template) => open({ template })}
+                    />
+                    <BarredTemplates of={templates.value} />
+                </div>
             );
     else if (panel?.kind === 'pick')
         beside =

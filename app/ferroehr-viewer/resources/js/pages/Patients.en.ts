@@ -36,6 +36,9 @@ export const patients = {
     unsearchable:
         'This CDR cannot search by name or date of birth: its configuration does not say where they are. Search by subject id or EHR id.',
     restrictedLine: 'Records under a restriction of processing (GDPR Art. 18) are not listed or found here.',
+    closed: 'Open a record by its EHR id. The CDR gives the list of patients and its search to its administrator.',
+    byIdLine: 'Such as 7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821. Every record you open is logged.',
+    noId: 'This is no EHR id.',
     tooBroad: 'This search matches too many patients. Give more of the name or the date of birth.',
     count: { one: '{count} EHR', other: '{count} EHRs' },
 };

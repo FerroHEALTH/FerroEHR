@@ -130,7 +130,12 @@ impl inertia::Middleware for HandleInertiaRequests {
                     ends: held.ends_at(),
                 })
         });
+        let caller = signed.clone();
         async move {
+            let reach = match &caller {
+                Some(credential) => cdr.known_reach(credential).await,
+                None => None,
+            };
             // NOTE: laravel-rust 0.5 inertia.md, "Lazy and other props": a lazy prop is read after the
             // handler, so a call of the page that failed is known to the state beside it. Only a page
             // behind a live session reads the state: our own design.
@@ -151,6 +156,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 notice => notice,
                 requestId => request_id,
                 cdr => state,
+                reach => reach,
                 launchApps => launch,
                 justification => stated,
             })

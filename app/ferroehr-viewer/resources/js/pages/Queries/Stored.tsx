@@ -22,6 +22,7 @@ import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import { copyQualified, storedHref, written } from '@/lib/stored';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
 
@@ -45,6 +46,7 @@ type Props = { queries: Part<StoredListed[]> };
  */
 export default function StoredQueries({ queries }: Readonly<Props>) {
     const t = useViewerMessages().stored;
+    const { administrator } = useReach();
     const { number, moment } = useFormat();
     const locale = useLocale();
     const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
@@ -192,7 +194,16 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
                         },
                         { id: 'versions', label: t.versions, href: storedHref(row.qualified, 'versions') },
                         { id: 'copy', label: t.copyName, onSelect: () => copyQualified(row.qualified, t.copied) },
-                        { id: 'delete', label: t.deleteVersion, destructive: true, onSelect: () => setDeleting(row) },
+                        ...(administrator
+                            ? [
+                                  {
+                                      id: 'delete',
+                                      label: t.deleteVersion,
+                                      destructive: true,
+                                      onSelect: () => setDeleting(row),
+                                  },
+                              ]
+                            : []),
                     ]}
                     empty={
                         queries.state === 'read' ? (

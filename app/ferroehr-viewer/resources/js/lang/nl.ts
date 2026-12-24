@@ -69,6 +69,15 @@ const shell: ShellWords = {
         partyRestored: 'Het CDR heeft de partij uit zijn archief gehaald.',
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
     } as Record<string, string>,
+    reach: {
+        administrators: 'Dit leest de beheerder',
+        administratorsLine:
+            'Het CDR toont deze pagina alleen aan zijn beheerder. Dat is bij elk dossier zo en zegt niets over dit dossier.',
+        barred: 'Het toegangsbeleid laat uw rol dit niet schrijven: {templates}.',
+        noRecords: 'Dit account leest geen dossiers',
+        noRecordsLine:
+            'U bent aangemeld, maar uw rol geeft u hier niets te lezen. De viewer is voor wie met dossiers werkt. Vraag de beheerder van het CDR, of meld u af via het menu met uw naam.',
+    },
     shortcuts: {
         general: 'Algemeen',
         search: 'Zoeken',

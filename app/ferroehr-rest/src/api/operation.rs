@@ -141,6 +141,7 @@ macro_rules! operations {
 /// totality only: the router mounts the manifest above the authentication
 /// layer.
 static OPERATIONS: &[Operation] = operations! {
+    "access_reach" => Read, None, ApplicationActivity, None;
     "access_categories" => Read, None, ApplicationActivity, None;
     "access_purposes" => Read, None, ApplicationActivity, None;
     "access_caller" => Read, None, ApplicationActivity, None;

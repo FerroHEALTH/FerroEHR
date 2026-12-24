@@ -26,12 +26,14 @@ import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { ExportFailure, useDownload } from '@/components/ExportResult';
+import { AdministratorsOnly } from '@/components/AdministratorsOnly';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { useLogWords } from '@/lib/access-log';
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { LogListed, LogRow, Part, PatientRow } from '@/types/view';
 
@@ -145,6 +147,7 @@ export function logEntryHref(ehrId: string, uid: string): string {
  */
 export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Props>) {
     const t = useViewerMessages().accessLog;
+    const { accessLog } = useReach();
     const words = useLogWords();
     const { busy, failure, save } = useDownload();
     const { number, moment, dayRange } = useFormat();
@@ -291,7 +294,9 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
                     ) : null}
                 </div>
                 <ExportFailure failure={failure} />
-                {log.state === 'failed' ? (
+                {!accessLog ? (
+                    <AdministratorsOnly />
+                ) : log.state === 'failed' ? (
                     <FailureNote failure={log.failure} />
                 ) : (
                     <>

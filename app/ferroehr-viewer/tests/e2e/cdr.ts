@@ -7,6 +7,8 @@
 // the `openehr-its` types, so every answer is one the CDR could give. This file holds the server and
 // its accounts. No specification governs the stub itself: our own test design.
 
+import { roleReply } from './roles.ts';
+
 import { readdirSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 
@@ -127,6 +129,7 @@ async function reply(request: IncomingMessage): Promise<Reply> {
     const one = await asked(request, url);
     return (
         accountReply(account(request), one) ??
+        roleReply(account(request), one) ??
         (unscoped(request, one) ? json({ q: one.aql?.q, columns: [], rows: [] }) : null) ??
         answered(filed, one) ??
         json({ message: 'the stub CDR has no such read' }, 404)

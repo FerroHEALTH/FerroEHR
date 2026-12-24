@@ -45,7 +45,7 @@ export const compositionEdit = {
     } as Record<string, string>,
     refusals: {
         '400': 'The CDR could not read the version.',
-        '403': 'Your account may not write to this record.',
+        '403': 'The access policy did not let you write this. It can keep one kind of document from a role, or one record.',
         '409': 'The CDR holds a version that conflicts with this one.',
         '422': 'The template refuses the version: check the fields against it.',
     } as Record<string, string>,

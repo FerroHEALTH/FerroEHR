@@ -93,6 +93,7 @@ export const access: typeof en.access = {
     caption: 'De richtlijnen van dit dossier',
     none: 'Dit dossier heeft geen richtlijnen.',
     otherScheme: 'De instellingen volgen het schema {scheme}, dat de viewer niet leest.',
+    closed: 'Het CDR toont de toegangsinstellingen van een dossier aan zijn beheerder, aan de persoon over wie het gaat en aan wie de instellingen noemen. Dat is bij elk dossier zo en zegt niets over dit dossier.',
     noSettings: 'Dit dossier heeft geen toegangsinstellingen.',
     edit: 'Instellingen wijzigen',
     editTitle: 'Nieuwe toegangsinstellingen vastleggen',

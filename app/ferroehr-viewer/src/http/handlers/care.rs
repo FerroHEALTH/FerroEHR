@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use axum::extract::{Path, Query};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use laravel::inertia::{self, Page, props};
+use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
@@ -34,6 +34,7 @@ use crate::config::Site;
 use crate::http::handlers::care_one::cdr_day;
 use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::http::middleware::readable_record::turned_from;
 use crate::views::care::Row;
 use crate::views::part::Part;
 use crate::views::user::Signed;
@@ -108,11 +109,14 @@ pub async fn index(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
     Query(query): Query<CareQuery>,
-) -> laravel::Result<Page> {
+) -> laravel::Result<Response> {
     let (head, status) = futures::join!(
         cdr.record_apart(&credential, ehr_id),
         cdr.ehr_status(&credential, ehr_id),
     );
+    if let Some(page) = turned_from(&cdr, &credential, ehr_id, &status).await? {
+        return Ok(page);
+    }
     let record = header(head)?;
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
     let today = laravel::now().timestamp().to_zoned_datetime(zone).date();
@@ -146,7 +150,8 @@ pub async fn index(
             all => query.all,
             now => jiff::Timestamp::now().to_string(),
         },
-    ))
+    )
+    .into_response())
 }
 
 /// The care roles the sheet offers, or how their read failed.

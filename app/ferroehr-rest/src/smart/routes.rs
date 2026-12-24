@@ -264,9 +264,9 @@ impl SmartRoutes {
         if under("/terminology") || under("/fhir") {
             return Requirement::Caller;
         }
-        if under("/access/purposes") || under("/access/categories") {
-            // NOTE: our own design (#6105, #8158), the accepted purposes of use and the categories
-            // in force name no personal data, so any authenticated caller reads them with no grant.
+        if under("/access/purposes") || under("/access/categories") || under("/access/reach") {
+            // NOTE: our own design (#6105, #8158, #8287), the purposes of use, the categories in force
+            // and the caller's own reach name no person's data, so any authenticated caller reads them.
             return Requirement::Caller;
         }
         if under("/access/caller") {
@@ -297,7 +297,7 @@ impl SmartRoutes {
 
     /// The product scope's requirement.
     fn product(&self) -> Requirement {
-        Requirement::Scope(self.product_scope.clone())
+        product_requirement(&self.product_scope)
     }
 
     /// The DEMOGRAPHIC API's need: a client the CDR grants
@@ -305,6 +305,11 @@ impl SmartRoutes {
     fn demographic(&self) -> Need {
         Need::Demographic(self.product())
     }
+}
+
+/// The requirement of the product scope `scope`, which admits the ADMIN API.
+pub(crate) fn product_requirement(scope: &str) -> Requirement {
+    Requirement::Scope(scope.to_owned())
 }
 
 /// Whether the API-relative path `relative` is `root` or below it.
@@ -316,7 +321,7 @@ fn is_under(relative: &str, root: &str) -> bool {
 
 /// The requirement on an EHR's data that names no template: the
 /// `composition-` family over every template.
-const fn ehr_data(permission: Permission) -> Requirement {
+pub(crate) const fn ehr_data(permission: Permission) -> Requirement {
     Requirement::OpenEhr {
         family: ResourceFamily::Composition,
         permission,

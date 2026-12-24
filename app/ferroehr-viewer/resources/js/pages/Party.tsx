@@ -11,7 +11,6 @@ import {
     DefinitionList,
     LoggedNote,
     MaskedIdentifier,
-    PageHeader,
     PageTabs,
     StatusBadge,
     buttonVariants,
@@ -32,6 +31,7 @@ import { PencilIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { PageHeader } from '@/components/PageHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { RekeyPerson } from '@/components/RekeyPerson';
 import { useViewerMessages } from '@/lang';

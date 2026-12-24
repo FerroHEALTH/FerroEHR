@@ -23,6 +23,7 @@ import {
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
+import { AdministratorsOnly } from '@/components/AdministratorsOnly';
 import { FailureNote } from '@/components/FailureNote';
 import { HoldComposition } from '@/components/HoldComposition';
 import { RecordHeader } from '@/components/RecordHeader';
@@ -31,6 +32,7 @@ import { useViewerMessages } from '@/lang';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { useRecorded } from '@/lib/use-recorded';
 import { fill } from '@/lib/format';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { MarkChoice, Part, PatientRow } from '@/types/view';
 
@@ -365,7 +367,19 @@ export default function RecordLegalMarks({
                 ),
         },
     ];
+    const { administrator } = useReach();
     const absent = (value: string | null) => value ?? t.none;
+    if (!administrator) {
+        return (
+            <>
+                <Head title={t.title} />
+                <div className="flex flex-col gap-6">
+                    <RecordHeader ehrId={ehrId} record={record} active="legalMarks" now={now} />
+                    <AdministratorsOnly />
+                </div>
+            </>
+        );
+    }
     return (
         <>
             <Head title={t.title} />

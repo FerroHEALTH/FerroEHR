@@ -20,8 +20,10 @@ import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { IdentifierCell } from '@/components/IdentifierCell';
+import { OpenById } from '@/components/OpenById';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
+import { useReach } from '@/lib/reach';
 import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
 import { copyEhrId, recordHref } from '@/lib/ehr';
@@ -53,12 +55,14 @@ type Patients = {
  */
 export default function PatientsPage({ patients }: Readonly<{ patients: Patients }>) {
     const t = useViewerMessages().patients;
+    const { administrator } = useReach();
     const { number, recent } = useFormat();
     const locale = useLocale();
     const { day } = useRecorded();
     const [term, setTerm] = useState(patients.search);
     const { listing, search, narrowing } = patients;
     const read = listing.state === 'read' ? listing.value : null;
+    if (!administrator) return <OpenById asked={search} />;
 
     const visit = (q: string, page = 0, size?: PageSize, kept: Narrowing = narrowing) => {
         const narrowed = kept.attention || kept.recent || kept.large;

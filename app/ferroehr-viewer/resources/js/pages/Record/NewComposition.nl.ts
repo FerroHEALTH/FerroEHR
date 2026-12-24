@@ -31,7 +31,7 @@ export const newComposition: typeof en.newComposition = {
     } as Record<string, string>,
     refusals: {
         '400': 'Het CDR kon de compositie niet lezen.',
-        '403': 'Uw account mag niet naar dit dossier schrijven.',
+        '403': 'Het toegangsbeleid liet u dit niet schrijven. Het kan een soort document voor een rol dichthouden, of een dossier.',
         '409': 'Het CDR bevat een compositie die met deze botst.',
         '422': 'Het template weigert de compositie: controleer de velden ertegen.',
     } as Record<string, string>,

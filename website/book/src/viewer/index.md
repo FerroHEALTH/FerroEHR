@@ -96,6 +96,21 @@ the command menu (`Ctrl K`) are on every signed-in page.
 
 [The same page in the dark theme](img/unavailable-dark.png)
 
+## What you are offered
+
+The viewer asks the CDR what your role and scopes reach
+(`GET /ferroehr/rest/extensions/v1/access/reach`) and leaves out the pages, tabs
+and actions that would always refuse you, such as the audit trail, a record's
+**Legal marks** or **Delete** for a user who is no administrator. That
+answer rests on your role, your scopes and the access policy alone, never on a
+record, so what is missing tells you nothing of the record on the page (EHDS
+Art. 8). The CDR still decides every request. A page you open by its address
+says that the administrator reads it. When the CDR does not answer the
+question, the viewer offers everything and draws each refusal.
+
+An account whose role and scopes read no record at all is told so on the
+overview.
+
 ## The sandbox band
 
 A CDR declares its deployment profile on its public status document

@@ -1,26 +1,19 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import {
-    Alert,
-    AlertDescription,
-    AlertTitle,
-    ConfirmDialog,
-    LoggedNote,
-    PageHeader,
-    PageTabs,
-    StatusBadge,
-} from '@ferrohealth/ui';
+import { Alert, AlertDescription, AlertTitle, ConfirmDialog, LoggedNote, PageTabs, StatusBadge } from '@ferrohealth/ui';
 import { router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { PageHeader } from '@/components/PageHeader';
 import { ReasonHolds } from '@/components/ReasonHolds';
 import { RefusalAlert, failureOf } from '@/components/RefusalAlert';
 import { SubjectMask } from '@/components/SubjectMask';
 import { useViewerMessages } from '@/lang';
 import { copyEhrId, ehrSize, recordHref, saveExtract } from '@/lib/ehr';
 import { fill, initials } from '@/lib/format';
+import { offeredTo, useReach } from '@/lib/reach';
 import { ageAt } from '@/lib/recorded';
 import { useRecorded } from '@/lib/use-recorded';
 import { recordTabs, type RecordView } from '@/lib/record-tabs';
@@ -102,6 +95,7 @@ export function RecordHeader({
 }>) {
     const messages = useViewerMessages();
     const t = messages.record;
+    const reach = useReach();
     const { errors, launchApps } = usePage().props as {
         errors?: Partial<Record<string, string>>;
         launchApps?: { name: string; clientId: string }[];
@@ -144,7 +138,7 @@ export function RecordHeader({
             <ReasonHolds ehrId={ehrId} />
             <PageTabs
                 label={t.views}
-                tabs={recordTabs.map((tab) => ({
+                tabs={recordTabs.filter(offeredTo(reach, active)).map((tab) => ({
                     title: tab.title(messages),
                     href: recordHref(ehrId, tab.view),
                     isActive: active === tab.key,

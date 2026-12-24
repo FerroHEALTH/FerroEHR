@@ -48,6 +48,7 @@ pub mod party_write;
 pub mod patients;
 pub mod purpose;
 pub mod query;
+pub mod reach;
 pub mod record;
 pub mod record_subject;
 pub mod registers;

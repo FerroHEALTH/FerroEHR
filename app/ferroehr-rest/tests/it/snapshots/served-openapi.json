@@ -185,6 +185,36 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/access/reach": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "What the caller's role and scopes reach (`GET /access/reach`).",
+        "description": "**Our own extension, no ITS-REST operation governs this** (module docs).",
+        "operationId": "access_reach",
+        "responses": {
+          "200": {
+            "description": "`records`: whether the caller's role and scopes read clinical data at all. `administrator`: whether they reach the ADMIN API. `access_log`: whether they read an access log. `parties`: whether they reach the DEMOGRAPHIC API. `definitions`: whether they store templates and archetypes. `barred_templates`: the stored templates the access policy keeps them from writing on every record. None depends on a record, and each request is still judged.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/admin/access-delay": {
       "get": {
         "tags": [

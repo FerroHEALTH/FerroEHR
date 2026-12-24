@@ -39,6 +39,7 @@
 pub(crate) mod access_categories;
 pub(crate) mod access_log_query;
 pub(crate) mod access_purposes;
+pub(crate) mod access_reach;
 pub mod admin;
 pub mod definition;
 pub mod demographic;
@@ -289,6 +290,7 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(ehr::access_delay::routes())
         .merge(access_categories::routes())
         .merge(access_purposes::routes())
+        .merge(access_reach::routes())
         .merge(ehr::access_log::routes())
         .merge(demographic::relationship::relationship_routes())
         .merge(demographic::reverse::reverse_relationship_routes())

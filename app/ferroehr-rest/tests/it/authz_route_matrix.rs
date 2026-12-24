@@ -592,11 +592,12 @@ const HANDLER_ADMIN_READ: &[(&str, &str)] = &[
 
 /// The reads any authenticated caller makes, a roleless one included: the
 /// accepted purposes of use (#6105) and the categories of data in force
-/// (#8158), which name no personal data. Our own design, spelled at the full
+/// (#8158), which name no personal data, and their own reach (#8287). Our own design, spelled at the full
 /// extension path.
 const AUTHENTICATED_READ: &[(&str, &str)] = &[
     ("GET", "/ferroehr/rest/extensions/v1/access/categories"),
     ("GET", "/ferroehr/rest/extensions/v1/access/purposes"),
+    ("GET", "/ferroehr/rest/extensions/v1/access/reach"),
 ];
 
 /// The declared classification of every mounted route, keyed by
