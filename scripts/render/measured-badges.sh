@@ -20,8 +20,11 @@
 #   written by hand with scripts/interop/atna.sh: the transactions that
 #   agree of those it compared; the page names the date it was measured.
 # - claims-review.json: the newest review of
-#   website/book/src/compliance/claims-review.md, read by hand once per
-#   release: the release it read; the page names its date.
+#   website/book/src/compliance/claims-review.md: the release it is for, with
+#   "partial" before it unless the review states that every text in scope was
+#   read; the page names its date and says the same in words. The review says
+#   which in a line of its own, "**Extent:** full." or "**Extent:** partial.",
+#   and a newest review without that line fails the render.
 #
 # A badge shows its count, or the release a review read, within the
 # family's length limits and with no date (owner decision, 2026-11-27); the
@@ -213,21 +216,31 @@ atna_badge() {
 # Writes the claims-review badge $1 from the newest review of $2, and
 # appends its row to the page rows $3.
 claims_badge() {
-  local out="$1" page="$2" rows="$3" counts
+  local out="$1" page="$2" rows="$3" counts title changed open extent read partial
   counts="$(awk '
     function item() { return ($0 ~ /^- / || $0 ~ /^\| [0-9]+ \|/) }
-    /^## The review of / { title = $0; sub(/^## The review of /, "", title); changed = 0; open = 0; section = ""; next }
+    /^## The review of / { title = $0; sub(/^## The review of /, "", title); changed = 0; open = 0; section = ""; extent = "unstated"; next }
+    /^\*\*Extent:\*\* full\./ { extent = "full"; next }
+    /^\*\*Extent:\*\* partial\./ { extent = "partial"; next }
     /^### Changed/ { section = "changed"; next }
     /^### Left open/ { section = "open"; next }
     /^#/ { section = ""; next }
     section == "changed" && item() { changed++ }
     section == "open" && item() { open++ }
-    END { if (title == "") exit 1; print title "\t" changed + 0 "\t" open + 0 }
+    END { if (title == "") exit 1; print title "\t" changed + 0 "\t" open + 0 "\t" extent }
   ' "$page")" || { echo "measured-badges: $page holds no review" >&2; return 1; }
-  IFS=$'\t' read -r title changed open <<< "$counts"
-  badge "$out" "EHDS Art. 28 claims review" "${title##*, for }" blue magnifier
-  printf '| EHDS Art. 28 claims review | %s | %s texts changed, %s left open | [the review](https://ferroehr.eu/docs/dev/compliance/claims-review.html) |\n' \
-    "$title" "$changed" "$open" >> "$rows"
+  IFS=$'\t' read -r title changed open extent <<< "$counts"
+  case "$extent" in
+    full) partial="" read="every text in scope read" ;;
+    partial) partial="partial, " read="partial: not every text in scope was read" ;;
+    *)
+      echo "measured-badges: the review of $title does not state its extent, \"**Extent:** full.\" or \"**Extent:** partial.\"" >&2
+      return 1
+      ;;
+  esac
+  badge "$out" "EHDS Art. 28 claims review" "$partial${title##*, for }" blue magnifier
+  printf '| EHDS Art. 28 claims review | %s | %s; %s texts changed, %s left open | [the review](https://ferroehr.eu/docs/dev/compliance/claims-review.html) |\n' \
+    "$title" "$read" "$changed" "$open" >> "$rows"
 }
 
 # Writes every document into the directory $1 from the tree in the current
@@ -351,13 +364,24 @@ if [[ "$mode" == self-test ]]; then
   fi
   rm "$tmp/interop/2026-01-03.md" "$tmp/interop/2026-01-04.md"
   atna_badge "$tmp/atna.json" "$tmp/interop" "$tmp/rows"
-  printf '## The review of 2026-01-01, for 1.0\n\n### Changed on 2026-01-01\n\n| # | a |\n|---|---|\n| 1 | x |\n\n### Left open\n\n- y\n\n## The review of 2026-02-01, for 1.1\n\n### Changed on 2026-02-01\n\n- a\n- b\n\n### Read and kept\n\n- c\n\n### Left open on 2026-02-01\n\n- d\n' > "$tmp/claims.md"
+  printf '## The review of 2026-01-01, for 1.0\n\n### Changed on 2026-01-01\n\n| # | a |\n|---|---|\n| 1 | x |\n\n### Left open\n\n- y\n\n## The review of 2026-02-01, for 1.1\n\n**Extent:** full. All.\n\n### Changed on 2026-02-01\n\n- a\n- b\n\n### Read and kept\n\n- c\n\n### Left open on 2026-02-01\n\n- d\n' > "$tmp/claims.md"
   : > "$tmp/rows"
   claims_badge "$tmp/claims.json" "$tmp/claims.md" "$tmp/rows"
   [[ "$(jq -r .message "$tmp/claims.json")" == "1.1" ]] ||
     { echo "self-test: the claims badge says $(jq -r .message "$tmp/claims.json")" >&2; exit 1; }
-  grep -qF '| EHDS Art. 28 claims review | 2026-02-01, for 1.1 | 2 texts changed, 1 left open |' "$tmp/rows" ||
+  grep -qF '| EHDS Art. 28 claims review | 2026-02-01, for 1.1 | every text in scope read; 2 texts changed, 1 left open |' "$tmp/rows" ||
     { echo "self-test: the claims page row says $(cat "$tmp/rows")" >&2; exit 1; }
+  sed 's/^\*\*Extent:\*\* full\./**Extent:** partial./' "$tmp/claims.md" > "$tmp/partial.md"
+  claims_badge "$tmp/claims.json" "$tmp/partial.md" "$tmp/rows"
+  [[ "$(jq -r .message "$tmp/claims.json")" == "partial, 1.1" ]] ||
+    { echo "self-test: the badge of a partial claims review says $(jq -r .message "$tmp/claims.json")" >&2; exit 1; }
+  grep -qF '| partial: not every text in scope was read; 2 texts changed, 1 left open |' "$tmp/rows" ||
+    { echo "self-test: the page row of a partial claims review says $(cat "$tmp/rows")" >&2; exit 1; }
+  sed '/^\*\*Extent:/d' "$tmp/claims.md" > "$tmp/unstated.md"
+  if claims_badge "$tmp/x.json" "$tmp/unstated.md" "$tmp/rows" 2> /dev/null; then
+    echo "self-test: a claims review that does not state its extent passed" >&2
+    exit 1
+  fi
   for name in base options devbase devoptions atna claims; do
     badge_logo_check "$tmp/$name.json" || { echo "self-test: $name carries no logo" >&2; exit 1; }
     badge_color_check "$tmp/$name.json" || { echo "self-test: $name has the wrong colour" >&2; exit 1; }

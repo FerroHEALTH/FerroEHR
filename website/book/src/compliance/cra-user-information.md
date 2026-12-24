@@ -329,7 +329,7 @@ The FerroEHR server, its images and its chart are not intended for
 integration into another product with digital elements. Other software
 connects to a running instance over the openEHR REST API, as FerroBRIDGE does.
 
-The nine `openehr-*` crates published on crates.io are libraries intended for
+The eleven `openehr-*` crates published on crates.io are libraries intended for
 integration into other products, and each is a product of its own. The
 information for their integrators is on
 [Rust crates § Information for integrators](../crates.md#information-for-integrators-cra-annex-ii-point-8f).

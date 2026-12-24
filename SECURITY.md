@@ -47,7 +47,7 @@ policy for every FerroHEALTH product.
 |---|---|---|
 | The server (GitHub releases, container images) | the newest published `vX.Y.Z` tag | the newest `vX.Y.Z` tag |
 | The Helm chart (`oci://ghcr.io/ferrohealth/charts`) | the newest published chart version | the newest published chart version |
-| The `openehr-*` crates (crates.io) | the newest published version of all nine | the newest published version of all nine |
+| The `openehr-*` crates (crates.io) | the newest published version of all eleven | the newest published version of all eleven |
 
 Releases published before 2026-10-06 carry no end month in their notes. The
 same rule applies to them: they are supported only while they are the newest,
@@ -80,7 +80,7 @@ No release has been withdrawn.
 
 This route covers the products this repository publishes: the FerroEHR server
 and its container images (`ferroehr`, `ferroehr-viewer`, `ferroehr-postgres`),
-the Helm chart, and the nine `openehr-*` crates on crates.io. Report
+the Helm chart, and the eleven `openehr-*` crates on crates.io. Report
 privately, through either route:
 
 - [GitHub private vulnerability reporting](https://github.com/FerroHEALTH/FerroEHR/security/advisories/new)
