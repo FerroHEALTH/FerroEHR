@@ -939,9 +939,8 @@ fn folded_shape<'a>(
 /// The opt-in answer to an identical re-send (#4415): the existing version
 /// `r` shares its content with, and no commit; `None` for any other write.
 ///
-/// A re-send is a modify with the preceding tip's content and lifecycle state
-/// and no signature or attestation. The tip is the one version the `If-Match`
-/// names, so an earlier version's content is never matched.
+/// A re-send is a modify with the content and lifecycle state of the tip the
+/// `If-Match` names, and with no signature or attestation.
 ///
 /// RM common master06 §Version Lifecycle: "any transition requires the commit of a
 /// _new version_, even if the content is otherwise unchanged". No text governs
