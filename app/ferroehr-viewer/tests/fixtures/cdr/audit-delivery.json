@@ -1,0 +1,24 @@
+{
+  "sinks": [
+    {
+      "sink": "syslog",
+      "configured": true,
+      "format": "dicom_syslog",
+      "destination": { "host": "arr.acme.example", "port": 6514, "client_certificate_expires_at": "2027-09-01T00:00:00Z" },
+      "delivered_today": 1830,
+      "last_delivered_at": "2026-12-18T11:04:11Z",
+      "behind": 12,
+      "oldest_waiting_at": "2026-12-18T11:00:02Z",
+      "parked": 2,
+      "last_error": { "class": "timeout", "status": null, "at": "2026-12-18T11:05:02Z" }
+    }
+  ],
+  "local_retention": "P90D",
+  "cursors": [
+    { "sink": "syslog", "chain": "system", "through_id": 48213, "behind": 12, "configured": true }
+  ],
+  "parked": [
+    { "sink": "syslog", "chain": "system", "record_id": 47110, "reason": "refused", "parked_at": "2026-12-17T08:12:00Z", "retry": false },
+    { "sink": "syslog", "chain": "access_log", "record_id": 9021, "reason": "reaped", "parked_at": "2026-12-17T09:40:00Z", "retry": true }
+  ]
+}

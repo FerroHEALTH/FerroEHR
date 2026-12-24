@@ -34,7 +34,7 @@ test('a past version of the access policy', async ({ page }) => {
             .filter({ visible: true }),
     ).toBeVisible();
     await expect(
-        page.getByText('Caseload, Data shared across episodes, Conflict of interest', { exact: false }),
+        page.getByText('It also holds: Caseload, Data shared across episodes, Conflict of interest.'),
     ).toBeVisible();
     await capture(page, 'access-policy-version');
 });

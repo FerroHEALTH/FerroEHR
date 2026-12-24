@@ -193,9 +193,21 @@ function useNav(url: string): NavGroup[] {
                 },
                 {
                     title: t.audit,
-                    href: '/audit',
                     icon: <ShieldCheckIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
+                    defaultOpen: within(url, '/audit'),
+                    items: [
+                        {
+                            title: t.auditRecords,
+                            href: '/audit',
+                            isActive: within(url, '/audit') && !within(url, '/audit/delivery'),
+                        },
+                        {
+                            title: t.auditDelivery,
+                            href: '/audit/delivery',
+                            isActive: within(url, '/audit/delivery'),
+                        },
+                    ],
                 },
                 {
                     title: t.accessLog,
@@ -223,6 +235,16 @@ function useNav(url: string): NavGroup[] {
                             title: t.registers,
                             href: '/access-policy/registers',
                             isActive: within(url, '/access-policy/registers'),
+                        },
+                        {
+                            title: t.auditCategories,
+                            href: '/access-policy/audit-categories',
+                            isActive: within(url, '/access-policy/audit-categories'),
+                        },
+                        {
+                            title: t.accessDelay,
+                            href: '/access-policy/access-delay',
+                            isActive: within(url, '/access-policy/access-delay'),
                         },
                     ],
                 },

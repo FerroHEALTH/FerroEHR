@@ -28,6 +28,16 @@ answers a refusal the page shows with its status.
   address; no patient ever does. The CDR pages the trail, 25, 50 or 100
   records at a time.
 
+- **Patient** narrows the trail to the records about one patient. Search the
+  patient list by name, date of birth or identifier and choose. The viewer reads
+  the identifier the record names its patient by and the namespace that issued
+  it, and asks the CDR with both in the search's body
+  (`POST /ferroehr/rest/fhir/r4/AuditEvent/_search`), so it stands in no address and never reaches your browser. A reload of the page shows every
+  patient again. A record that names its patient by no identifier has no trail
+  of its own. Neither has a patient whose identifier another patient has too,
+  when neither namespace is a URI: FHIR's search names no such namespace, and
+  the page says so.
+
 Reading the trail is itself logged: the CDR records the search, and the
 patient list records each patient a page names.
 
@@ -64,3 +74,23 @@ and the CDR logs that read too.
 - **Stored document** is the `AuditEvent` as JSON, with a button that copies
   it. The viewer masks the patient's identifier and the text of every query as
   `****` before the document reaches your browser.
+
+## Delivery
+
+**Delivery**, at `/audit/delivery`, shows how the CDR delivers its audit
+records to the Audit Record Repositories its configuration names, over IHE
+ITI-20 (`GET /ferroehr/rest/extensions/v1/admin/audit-delivery`). It needs the
+CDR's admin role.
+
+- **Each sink**, the FHIR feed or syslog, shows how many records it delivered
+  today, how many wait and since when, and how many the CDR parked. Below them
+  stand its host and port, the format, and when its client certificate
+  expires. "Today" starts at midnight UTC.
+- **A sink that cannot deliver** says why and when it last tried. The CDR tries
+  it again by itself.
+- **Parked records** are those the CDR stopped offering, each with its log, its
+  id, the reason and the time, and nothing it holds. The page lists the oldest
+  1000.
+- **Retry all now** offers every parked record again (`POST .../retry`). A
+  record whose retention ended first has nothing left to deliver and stays
+  parked.

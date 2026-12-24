@@ -65,9 +65,7 @@ export default function YourAccess({ scopes }: Readonly<Props>) {
                 <PageHeader title={t.title} description={t.line} />
                 <Card>
                     <CardHeader>
-                        <CardTitle>
-                            <h2>{t.who}</h2>
-                        </CardTitle>
+                        <CardTitle>{t.who}</CardTitle>
                     </CardHeader>
                     <CardContent>
                         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
@@ -82,9 +80,7 @@ export default function YourAccess({ scopes }: Readonly<Props>) {
                 </Card>
                 <Card>
                     <CardHeader>
-                        <CardTitle>
-                            <h2>{t.scopesTitle}</h2>
-                        </CardTitle>
+                        <CardTitle>{t.scopesTitle}</CardTitle>
                         <CardDescription>{t.scopesLine}</CardDescription>
                     </CardHeader>
                     <CardContent>

@@ -67,6 +67,7 @@ export const accessPolicy = {
     inUnion: 'The controller declares that the EHDS Regulation binds it.',
     undrawnTitle: 'This version holds more than the page shows',
     undrawn: 'The CDR evaluates these too: {members}. An edit keeps them.',
+    undrawnPast: 'It also holds: {members}.',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

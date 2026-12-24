@@ -27,6 +27,7 @@ use crate::cdr::grants::{
 use crate::cdr::query::Scope;
 use crate::cdr::registers::Register;
 use crate::cdr::{Cdr, CdrError, Failure, FailureKind};
+use crate::http::no_access::admitted;
 use crate::views::access::{AgentRow, History, Listing, RegisterRow, RoleDetail, RoleRow};
 use crate::views::part::Part;
 use crate::views::user::Signed;
@@ -95,9 +96,7 @@ pub async fn grants(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Re
         cdr.query(&credential, Scope::Population, AGENTS, &none),
         cdr.query(&credential, Scope::Population, ACTS_FOR, &none),
     );
-    if roles.as_ref().is_err_and(forbidden) {
-        laravel::abort!(403);
-    }
+    admitted(&roles)?;
     // The links a page reads at most, so an agent may act for more providers than it lists.
     let links_capped = links.as_ref().is_ok_and(|set| set.rows.len() >= MOST);
     let roles = roles.and_then(|set| Ok((roles_of(&set)?, set.rows.len() >= MOST)));

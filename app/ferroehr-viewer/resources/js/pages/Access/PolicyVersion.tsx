@@ -28,7 +28,7 @@ export default function PolicyVersion({ number, version }: Readonly<Props>) {
             <div className="flex flex-col gap-6">
                 <PageHeader title={title} description={read?.row.live ? t.liveLine : t.pastLine} />
                 {version.state === 'failed' ? <FailureNote failure={version.failure} /> : null}
-                {read?.policy ? <PolicyMembers policy={read.policy} /> : null}
+                {read?.policy ? <PolicyMembers policy={read.policy} past={!read.row.live} /> : null}
                 {changes.length > 0 ? (
                     <Card>
                         <CardHeader>
