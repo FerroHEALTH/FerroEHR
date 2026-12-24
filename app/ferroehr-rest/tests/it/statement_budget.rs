@@ -43,11 +43,21 @@ mod cpu;
 mod entry;
 mod hold;
 mod intake;
+mod on_18;
 mod paths;
 mod planning;
 mod settings;
 mod wal;
 mod wire;
+
+/// Whether `pool`'s server is `PostgreSQL` 19 or newer.
+async fn on_19(pool: &PgPool) -> bool {
+    sqlx::query_scalar::<_, i32>("SELECT current_setting('server_version_num')::int")
+        .fetch_one(pool)
+        .await
+        .expect("the server version reads")
+        >= 190_000
+}
 
 /// The assembled router of [`app`] as a server runs it: with the `LISTEN`
 /// session of every copy this replica holds connected

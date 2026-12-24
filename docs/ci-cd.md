@@ -186,4 +186,7 @@ design, as no specification governs it: on 18 the functional suite gates
 fully, and the budget cases (the statement, round-trip and WAL budgets, every
 count read from `pg_stat_statements`, and the buffer ceilings measured on 19)
 run after it in a step that writes their figures to the job summary and never
-fails the job.
+fails the job. The step is red when a path got worse on 18, and names it: 18 has
+figures of its own where it runs more statements than 19, each with its cause
+(`app/ferroehr-rest/tests/it/statement_budget/on_18.rs`, #8080). The limits
+measured on 19 hold for everything else.
