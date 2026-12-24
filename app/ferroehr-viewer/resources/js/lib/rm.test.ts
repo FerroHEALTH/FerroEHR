@@ -462,7 +462,7 @@ describe('what an entry says around its values', () => {
 
     // BASE 1.3.0 `Iso8601_date_time`: partial values, the compact form, a decimal comma.
     it('writes a time with the parts it has, and fails on none', () => {
-        const forms = { hour: '{date}, {hour} h', unreadable: '{text} (not a readable date)' };
+        const forms = { hour: '{date}, {hour} h', hourAlone: '{hour} h', unreadable: '{text} (not a readable date)' };
         const recorded = { ...how, when: recordedWriter('en', 'Europe/Amsterdam', 'medium', forms).written };
         for (const [value, written] of [
             ['2026-05', 'May 2026'],
@@ -478,7 +478,7 @@ describe('what an entry says around its values', () => {
             };
             const reading = readComposition(JSON.stringify(document), recorded);
             expect(reading.entries[0]?.lines[0]?.value).toBe(written);
-            expect(reading.context).toEqual([{ label: 'End time', value: written, notes: [] }]);
+            expect(reading.context).toEqual([{ label: 'End time', value: written, notes: [], stored: value }]);
         }
     });
 
@@ -498,5 +498,65 @@ describe('what an entry says around its values', () => {
             { label: 'E › Subject', before: null, after: 'About foetus, not the patient' },
             { label: 'End time', before: '2026-12-18T10:42', after: '2026-12-18T11:00' },
         ]);
+    });
+});
+
+// A date or a time inside a value, as the page writes it and as it is stored.
+describe('a dated value in the reading view', () => {
+    const forms = (hour: string) => ({
+        hour: `{date}, {hour} ${hour}`,
+        hourAlone: `{hour} ${hour}`,
+        unreadable: '{text} (?)',
+    });
+    const writing = (locale: string, hour: string) => {
+        const writer = recordedWriter(locale, 'Europe/Amsterdam', 'medium', forms(hour));
+        return { ...how, by: { ...by, date: writer.full, time: writer.clock }, when: writer.written };
+    };
+    const read = (value: object, words = writing('en', 'h')) =>
+        readComposition(
+            JSON.stringify({
+                content: [
+                    {
+                        _type: 'EVALUATION',
+                        name: { value: 'E' },
+                        data: { items: [{ _type: 'ELEMENT', name: { value: 'When' }, value }] },
+                    },
+                ],
+            }),
+            words,
+        );
+    const line = (value: object, words = writing('en', 'h')) => read(value, words).entries[0]?.lines[0];
+
+    it('is written out in the language of the page, with its bound and what is stored', () => {
+        expect(line({ _type: 'DV_DATE', value: '2026-05', magnitude_status: '~' })).toMatchObject({
+            value: '~ May 2026',
+            stored: '~ 2026-05',
+        });
+        const value = { _type: 'DV_DATE_TIME', value: '2026-12-18T10+01' };
+        expect(line(value)?.value).toBe('18 Dec 2026, 10 h');
+        expect(line(value, writing('nl', 'uur'))?.value).toBe('18 dec 2026, 10 uur');
+        expect(line({ _type: 'DV_TIME', value: '143007Z' })?.value).toBe('14:30:07 UTC');
+        const interval = {
+            _type: 'DV_INTERVAL',
+            lower: { _type: 'DV_DATE', value: '2026-05' },
+            upper: { _type: 'DV_DATE', value: '2026-06' },
+        };
+        expect(line(interval)).toMatchObject({ value: 'May 2026 – Jun 2026', stored: '2026-05 – 2026-06' });
+        expect(line({ _type: 'DV_TEXT', value: '2026-05' })).toEqual({ label: 'When', value: '2026-05', notes: [] });
+    });
+
+    it('shows a change that reads the same and is stored otherwise', () => {
+        const at = (value: string) => read({ _type: 'DV_DATE_TIME', value });
+        expect(compare(at('2026-12-18T10:42:00Z'), at('2026-12-18T11:42:00+01:00'))).toEqual([
+            {
+                label: 'E › When',
+                before: '18 Dec 2026, 11:42 (2026-12-18T10:42:00Z)',
+                after: '18 Dec 2026, 11:42 (2026-12-18T11:42:00+01:00)',
+            },
+        ]);
+    });
+
+    it('stays as it is stored in a file', () => {
+        expect(valueText({ _type: 'DV_DATE_TIME', value: '2026-12-18T10+01' }, {})).toBe('2026-12-18T10+01');
     });
 });

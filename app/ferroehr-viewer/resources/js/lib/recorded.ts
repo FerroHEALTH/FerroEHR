@@ -79,6 +79,16 @@ export function readRecorded(text: string): Recorded | null {
     };
 }
 
+/** A time of day by its parts, with its offset as it is written; null for a text that is none (`Iso8601_time`). */
+function readClock(text: string): Readonly<{ parts: [string, string?, string?]; zone?: string }> | null {
+    const zone = OFFSET.exec(text)?.[0];
+    const time = TIME.exec(text.slice(0, text.length - (zone?.length ?? 0)));
+    if (time?.[1] === undefined) return null;
+    const [hour, minute, second] = [time[1], time[2] ?? time[5], time[3] ?? time[6]];
+    if (Number(hour) > 23 || Number(minute ?? 0) > 59 || Number(second ?? 0) > 59) return null;
+    return { parts: [hour, minute, second], ...(zone !== undefined && { zone }) };
+}
+
 /** The clock of the record as an instant of UTC, each absent part at its lowest. */
 function clock(at: Recorded): number {
     return (
@@ -132,7 +142,7 @@ export function latestFirst(a: string, b: string): number {
 }
 
 /** The words of a recorded time that no language writer has. */
-export type RecordedWords = Readonly<{ hour: string; unreadable: string }>;
+export type RecordedWords = Readonly<{ hour: string; hourAlone: string; unreadable: string }>;
 
 /** The offset of the zone `timeZone` at `instant`, in minutes. */
 function offsetOf(timeZone: string, instant: number): number {
@@ -155,6 +165,10 @@ export type WriteRecorded = Readonly<{
     written: (text: string) => string;
     /** As `written`, with the UTC text behind it where that is what is stored. */
     long: (text: string) => string;
+    /** As `written`, with its seconds where they were recorded and are not zero. */
+    full: (text: string) => string;
+    /** A time of day alone. Its offset always stands behind it: without a day, no zone has one. */
+    clock: (text: string) => string;
     /** No finer than its day. */
     day: (text: string) => string;
     /** Its month and year, for a heading. */
@@ -203,6 +217,7 @@ export function recordedWriter(
             day: local.getUTCDate(),
             hour: local.getUTCHours(),
             minute: local.getUTCMinutes(),
+            ...(at.milliseconds !== undefined && { milliseconds: at.milliseconds }),
             offset,
         };
     };
@@ -212,16 +227,32 @@ export function recordedWriter(
         const at = readRecorded(text);
         return at === null ? fill(words.unreadable, { text }) : write(here(at));
     };
-    const written = read((at) => {
-        if (at.hour === undefined) return date(at);
-        const clocked =
-            at.minute === undefined
-                ? fill(words.hour, { date: date(at), hour: String(at.hour).padStart(2, '0') })
-                : writer.moment(new Date(clock(at)));
-        return clocked + zone(at);
-    });
+    const write = (seconds: boolean) =>
+        read((at) => {
+            if (at.hour === undefined) return date(at);
+            const now = new Date(clock(at));
+            if (at.minute === undefined)
+                return fill(words.hour, { date: date(at), hour: String(at.hour).padStart(2, '0') }) + zone(at);
+            const fine = seconds && Math.floor((at.milliseconds ?? 0) / 1000) > 0;
+            return (
+                (fine ? `${date(at)}${dateFormat === 'iso' ? ' ' : ', '}${writer.time(now)}` : writer.moment(now)) +
+                zone(at)
+            );
+        });
+    const written = write(false);
     return {
         written,
+        full: write(true),
+        clock: (text) => {
+            const at = readClock(text);
+            if (at === null) return fill(words.unreadable, { text });
+            const [hour, minute, second] = at.parts;
+            const told = [hour, minute, Number(second ?? 0) > 0 ? second : undefined].filter(
+                (part) => part !== undefined,
+            );
+            const clocked = minute === undefined ? fill(words.hourAlone, { hour }) : told.join(':');
+            return clocked + (at.zone === undefined ? '' : ` ${zoneText(minutesOf(at.zone))}`);
+        },
         long: (text) => (readRecorded(text)?.instant ? `${written(text)} (${text})` : written(text)),
         day: read((at) => date(at)),
         month: read((at) => (at.month === undefined ? date(at) : month(at, 'long'))),

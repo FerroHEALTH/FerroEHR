@@ -11,8 +11,11 @@ import { plainMagnitude, type WriteMagnitude } from '@/lib/magnitude';
 /** A node of a canonical JSON document. */
 type Node = { readonly [key: string]: unknown };
 
-/** One recorded value: the names that lead to it, the value as text and what the record says of it. */
-export type Line = { label: string; value: string; notes: string[] };
+/**
+ * One recorded value: the names that lead to it, the value as text and what the record says of it;
+ * and the text it is stored as, where the value is a date or a time the page writes out.
+ */
+export type Line = { label: string; value: string; notes: string[]; stored?: string };
 
 /**
  * One entry of the content: its name, its archetype, its lines, and what a reader must know before
@@ -83,8 +86,17 @@ function magnitude(data: Node, key: string, write: WriteMagnitude): string {
     return typeof value === 'number' ? write(value, typeof precision === 'number' ? precision : null) : '';
 }
 
-/** How a text of a data value is written: its magnitudes, and the words for yes and no. */
-export type ValueWriting = Readonly<{ magnitude: WriteMagnitude; yes: string; no: string }>;
+/**
+ * How a text of a data value is written: its magnitudes, the words for yes and no, and its dates and
+ * times, which stand as they are stored where no writer is given.
+ */
+export type ValueWriting = Readonly<{
+    magnitude: WriteMagnitude;
+    yes: string;
+    no: string;
+    date?: (text: string) => string;
+    time?: (text: string) => string;
+}>;
 
 /** The writing of a file: a decimal point, no grouping, and the JSON names of a boolean. */
 const PLAIN: ValueWriting = { magnitude: plainMagnitude, yes: 'true', no: 'false' };
@@ -153,10 +165,13 @@ export function valueText(value: unknown, symbols: UnitSymbols, by: ValueWriting
         case 'DV_PROPORTION':
             return quantified(proportionText(data, write));
         case 'DV_DATE':
-        case 'DV_TIME':
         case 'DV_DATE_TIME':
+        case 'DV_TIME': {
+            const text = at(data, 'value') ?? '';
+            const writer = data._type === 'DV_TIME' ? by.time : by.date;
+            return quantified(text === '' ? '' : (writer?.(text) ?? text));
+        }
         case 'DV_DURATION':
-            // A partial date or time ("2026-05") is what was recorded, so the text stays as stored.
             return quantified(at(data, 'value') ?? '');
         case 'DV_ORDINAL':
         case 'DV_SCALE':
@@ -336,6 +351,17 @@ function absence(element: Node, words: NoteWords): string {
     return fill(words.absent, { why: flavour.join(', ') });
 }
 
+/** The types whose text the page writes out, alone or as the limits of an interval. */
+const DATED = new Set(['DV_DATE', 'DV_DATE_TIME', 'DV_TIME', 'DV_INTERVAL']);
+
+/** The text a dated value is stored as, where the page writes it otherwise. */
+function storedAs(value: unknown, how: ReadingWords): { stored?: string } {
+    const type = node(value)?._type;
+    if (typeof type !== 'string' || !DATED.has(type)) return {};
+    const stored = valueText(value, how.symbols, { ...how.by, date: undefined, time: undefined });
+    return stored === valueText(value, how.symbols, how.by) ? {} : { stored };
+}
+
 /** How a composition's values are read: the symbols of its units, and the page's words and numbers. */
 export type ReadingWords = Readonly<{
     symbols: UnitSymbols;
@@ -464,8 +490,10 @@ function provenance(value: Node, how: ReadingWords): Line[] {
 }
 
 /** `said` as lines, each that says nothing left out. */
-function told(said: readonly (readonly [string, string | null])[]): Line[] {
-    return said.flatMap(([label, value]) => (value ? [{ label, value, notes: [] }] : []));
+function told(said: readonly (readonly [string, string | null, string?])[]): Line[] {
+    return said.flatMap(([label, value, stored]) =>
+        value ? [{ label, value, notes: [], ...(stored !== undefined && stored !== value && { stored }) }] : [],
+    );
 }
 
 /** What an action says of the instruction it carries out (RM 1.2.0 `ACTION`, `ISM_TRANSITION`). */
@@ -475,7 +503,7 @@ function actionLines(action: Node, how: ReadingWords): Line[] {
     const code = at(step, 'current_state', 'defining_code', 'code_string');
     const reasons = node(step)?.reason;
     return told([
-        [words.time, timeText(action.time, how)],
+        [words.time, timeText(action.time, how), at(action.time, 'value') ?? undefined],
         [words.current, words.states[code ?? ''] ?? at(step, 'current_state', 'value')],
         [words.step, at(step, 'careflow_step', 'value')],
         [words.transition, at(step, 'transition', 'value')],
@@ -502,7 +530,7 @@ function historyLines(history: Node, how: ReadingWords): Line[] {
     };
     const same = list(history.events).some((event) => at(event, 'time', 'value') === at(history.origin, 'value'));
     return told([
-        [words.origin, same ? null : timeText(history.origin, how)],
+        [words.origin, same ? null : timeText(history.origin, how), at(history.origin, 'value') ?? undefined],
         [words.period, lasting(history.period)],
         [words.duration, lasting(history.duration)],
     ]);
@@ -523,6 +551,7 @@ function eventLines(event: Node, how: ReadingWords): Line[] {
             ]
                 .filter(Boolean)
                 .join(' · '),
+            at(event, 'time', 'value') ?? undefined,
         ],
     ]);
 }
@@ -534,7 +563,7 @@ function headLines(here: Node, how: ReadingWords): Line[] {
     if ('narrative' in here)
         return told([
             [words.narrative, valueText(here.narrative, how.symbols, how.by)],
-            [words.expiry, timeText(here.expiry_time, how)],
+            [words.expiry, timeText(here.expiry_time, how), at(here.expiry_time, 'value') ?? undefined],
             [words.workflow, valueText(here.wf_definition, how.symbols, how.by)],
         ]);
     if ('action_archetype_id' in here) return told([[words.timing, valueText(here.timing, how.symbols, how.by)]]);
@@ -592,6 +621,7 @@ function lines(value: unknown, trail: string[], how: ReadingWords, out: Line[], 
         out.push({
             label,
             value: isNull ? absence(here, how.words) : valueText(here.value, how.symbols, how.by),
+            ...storedAs(here.value, how),
             notes: [
                 ...of,
                 ...(isNull ? [] : valueNotes(here.value, how.symbols, how.words, how.by)),
@@ -653,8 +683,8 @@ function contextLines(composition: Node, how: ReadingWords): Line[] {
             [words.facility, party(context?.health_care_facility, words)],
             [words.location, at(context, 'location')],
             [words.composer, party(composition.composer, words)],
-            [words.start, timeText(context?.start_time, how)],
-            [words.end, timeText(context?.end_time, how)],
+            [words.start, timeText(context?.start_time, how), at(context, 'start_time', 'value') ?? undefined],
+            [words.end, timeText(context?.end_time, how), at(context, 'end_time', 'value') ?? undefined],
             [words.entryLanguage, at(composition, 'language', 'code_string')],
             [words.territory, at(composition, 'territory', 'code_string')],
         ]),
@@ -690,28 +720,37 @@ export function readComposition(document: string, how: ReadingWords): Reading {
 /** One row of a comparison: a label with its value before and after, either absent. */
 export type Change = { label: string; before: string | null; after: string | null };
 
+/** A line as a comparison holds it: its text, and what is stored where the page writes that otherwise. */
+type Told = Readonly<{ text: string; stored: string | undefined }>;
+
 /**
  * The lines of `before` and `after` side by side, in the order they first appear. A label that
  * repeats, such as the value of each event of one observation, is numbered, so none hides another.
- * What the composition says of its encounter follows, where it changed.
+ * What the composition says of its encounter follows, where it changed. Two texts that read the same
+ * and are stored otherwise, such as `Z` for `+00:00`, stand with what is stored.
  */
 export function compare(before: Reading | null, after: Reading): Change[] {
     const flat = (said: readonly (readonly [string, Line])[]) => {
-        const values = new Map<string, string>();
+        const values = new Map<string, Told>();
         const seen = new Map<string, number>();
         for (const [label, line] of said) {
             const nth = (seen.get(label) ?? 0) + 1;
             seen.set(label, nth);
-            values.set(nth === 1 ? label : `${label} (${String(nth)})`, [line.value, ...line.notes].join(' · '));
+            values.set(nth === 1 ? label : `${label} (${String(nth)})`, {
+                text: [line.value, ...line.notes].join(' · '),
+                stored: line.stored,
+            });
         }
         return values;
     };
-    const beside = (left: Map<string, string>, right: Map<string, string>) =>
-        [...new Set([...left.keys(), ...right.keys()])].map((label) => ({
-            label,
-            before: left.get(label) ?? null,
-            after: right.get(label) ?? null,
-        }));
+    const beside = (left: Map<string, Told>, right: Map<string, Told>) =>
+        [...new Set([...left.keys(), ...right.keys()])].map((label) => {
+            const [old, now] = [left.get(label), right.get(label)];
+            const alike = old !== undefined && old.text === now?.text && old.stored !== now.stored;
+            const text = (told: Told | undefined) =>
+                told === undefined ? null : alike ? `${told.text} (${told.stored ?? told.text})` : told.text;
+            return { label, before: text(old), after: text(now) };
+        });
     const content = (reading: Reading | null) =>
         flat(
             (reading?.entries ?? []).flatMap((entry) =>

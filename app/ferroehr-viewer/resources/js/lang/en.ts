@@ -8,6 +8,7 @@ const shell = {
     /** A recorded date or time (`lib/recorded.ts`). */
     recordedTime: {
         hour: '{date}, {hour} h',
+        hourAlone: '{hour} h',
         unreadable: '{text} (not a readable date)',
     },
     product: 'FerroEHR Viewer',

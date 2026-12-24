@@ -13,7 +13,7 @@ import { useRecorded } from '@/lib/use-recorded';
 export function useReadingWords(symbols: UnitSymbols): ReadingWords {
     const words = useViewerMessages().values;
     const locale = useLocale();
-    const { written } = useRecorded();
-    const by = { magnitude: magnitudeWriter(locale), yes: words.yes, no: words.no };
+    const { written, full, clock } = useRecorded();
+    const by = { magnitude: magnitudeWriter(locale), yes: words.yes, no: words.no, date: full, time: clock };
     return { symbols, words, by, when: written, lasts: durationWriter(locale) };
 }

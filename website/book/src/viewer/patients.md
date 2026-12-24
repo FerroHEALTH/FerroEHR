@@ -364,7 +364,9 @@ participations and other context) and each entry with the values it
 records, labelled by the names that lead to them, then the template
 and archetypes. An entry about another person, or an action that is cancelled,
 planned or otherwise not carried out, says so before its values. Each event has
-its time, and each value of an interval what it sums up. The state of the
+its time, and each value of an interval what it sums up. A date or a time inside a value is written as on the other pages, with its seconds
+where they were recorded, and pointing at it gives the text as it is stored; a comparison of two
+versions shows that text where two dates read the same and are stored otherwise. The state of the
 patient, the protocol, who gave the information, the timing of an order, links
 and the source system stand as lines of their own. A quantity has its bound and the print symbol of its unit, as on
 the Summary. **Document** shows the composition as canonical JSON, and

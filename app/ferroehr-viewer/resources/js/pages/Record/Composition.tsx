@@ -95,7 +95,9 @@ function ReadingView({ reading }: Readonly<{ reading: Reading }>) {
             label: line.label,
             value: (
                 <span className="flex flex-col gap-0.5">
-                    <span className="whitespace-pre-line">{line.value}</span>
+                    <span className="whitespace-pre-line" title={line.stored}>
+                        {line.value}
+                    </span>
                     {line.notes.map((note, nth) => (
                         <span key={`${nth}-${note}`} className="text-muted-foreground text-xs">
                             {note}

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import { ageAt, isDay, latestFirst, orderOf, placeOf, readRecorded, recordedWriter } from './recorded';
 
-const words = { hour: '{date}, {hour} h', unreadable: '{text} (not a readable date)' };
+const words = { hour: '{date}, {hour} h', hourAlone: '{hour} h', unreadable: '{text} (not a readable date)' };
 const amsterdam = recordedWriter('en', 'Europe/Amsterdam', 'medium', words);
 
 // BASE 1.3.0 `foundation_types`: Iso8601_date, Iso8601_date_time and their partial variants.
@@ -110,6 +110,19 @@ describe('a recorded date and time', () => {
     it('stands as it is where it cannot be read, and says so', () => {
         const text = 'last summer';
         for (const write of Object.values(amsterdam)) expect(write(text)).toBe('last summer (not a readable date)');
+    });
+
+    it('writes a time of day with its offset, and seconds where a value is read whole', () => {
+        expect(amsterdam.clock('14:30')).toBe('14:30');
+        expect(amsterdam.clock('1430')).toBe('14:30');
+        expect(amsterdam.clock('14')).toBe('14 h');
+        expect(amsterdam.clock('14:30:07,5+0100')).toBe('14:30:07 UTC+01:00');
+        expect(amsterdam.clock('14:30:00Z')).toBe('14:30 UTC');
+        for (const text of ['24:00', '14:60', '2 pm'])
+            expect(amsterdam.clock(text)).toBe(`${text} (not a readable date)`);
+        expect(amsterdam.full('2026-12-18T10:42:07Z')).toBe('18 Dec 2026, 11:42:07');
+        expect(amsterdam.full('2026-12-18T10:42:00+01:00')).toBe('18 Dec 2026, 10:42');
+        expect(amsterdam.full('2026-05')).toBe('May 2026');
     });
 
     it('heads a month and marks an axis', () => {

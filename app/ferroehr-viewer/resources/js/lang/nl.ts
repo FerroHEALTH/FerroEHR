@@ -8,6 +8,7 @@ import type { Messages, ShellWords } from './en';
 const shell: ShellWords = {
     recordedTime: {
         hour: '{date}, {hour} uur',
+        hourAlone: '{hour} uur',
         unreadable: '{text} (geen leesbare datum)',
     },
     product: 'FerroEHR Viewer',
