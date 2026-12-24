@@ -32,7 +32,7 @@ const PUBLISHED: [&str; 3] = ["en", "nl", "pt-br"];
 /// A `terminology` section defining `codes` in each of `languages`.
 fn terminology(languages: &[&str], codes: &[&str]) -> String {
     let in_language = |language: &&str| {
-        let terms: String = codes
+        let terms: Vec<String> = codes
             .iter()
             .map(|code| {
                 let (text, about) = (
@@ -42,17 +42,20 @@ fn terminology(languages: &[&str], codes: &[&str]) -> String {
                 format!("[\"{code}\"] = <text = <\"{text}\">; description = <\"{about}\">>\n")
             })
             .collect();
-        format!("[\"{language}\"] = <\n{terms}>\n")
+        format!("[\"{language}\"] = <\n{}>\n", terms.concat())
     };
-    let sections: String = languages.iter().map(in_language).collect();
-    format!("terminology\n    term_definitions = <\n{sections}    >\n")
+    let sections: Vec<String> = languages.iter().map(in_language).collect();
+    format!(
+        "terminology\n    term_definitions = <\n{}    >\n",
+        sections.concat()
+    )
 }
 
 /// A `language` and `description` section authored in the first of `languages`
 /// and translated to the others.
 fn authored(languages: &[&str]) -> String {
     let (original, others) = languages.split_first().expect("one language");
-    let translated: String = others
+    let translated: Vec<String> = others
         .iter()
         .map(|language| {
             format!(
@@ -64,7 +67,7 @@ fn authored(languages: &[&str]) -> String {
     let translations = if others.is_empty() {
         String::new()
     } else {
-        format!("    translations = <\n{translated}    >\n")
+        format!("    translations = <\n{}    >\n", translated.concat())
     };
     format!(
         "language\n    original_language = <[ISO_639-1::{original}]>\n{translations}\n\
