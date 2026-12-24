@@ -16,8 +16,10 @@ use openehr_its::rest::client::{ClientError, Request};
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::ehr::ehr::Ehr;
 use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
+use openehr_term::codes::VersionLifecycleState;
 use uuid::Uuid;
 
+use crate::cdr::lifecycle::{VERSION, version_header};
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The header that carries a write's `AUDIT_DETAILS` (ITS-REST 1.1.0
@@ -53,8 +55,8 @@ pub const MODIFICATION: &str = "251";
 
 /// The `PUT` to `path` that commits `body` as the version after `replaces`.
 ///
-/// `audit` travels as its `openehr-audit-details`, and no representation
-/// is asked for (ITS-REST 1.1.0 overview, "If-Match and accidental
+/// It is committed in the lifecycle state `state`, `audit` travels as its
+/// `openehr-audit-details`, and no representation is asked for (ITS-REST 1.1.0 overview, "If-Match and accidental
 /// overwrites").
 ///
 /// # Errors
@@ -64,12 +66,14 @@ pub fn version_put(
     path: String,
     replaces: &str,
     body: &impl serde::Serialize,
+    state: VersionLifecycleState,
     audit: &str,
 ) -> Result<Request, CdrError> {
     let mut request = Request::new(Method::PUT, path);
     request
         .header("If-Match", &format!("\"{replaces}\""))
         .and_then(|()| request.header("Prefer", "return=minimal"))
+        .and_then(|()| request.header(VERSION, &version_header(state)))
         .and_then(|()| request.header(AUDIT_DETAILS, audit))
         .and_then(|()| request.json_body(body, None))
         .map_err(|source: ClientError| CdrError::Call { source })?;
@@ -130,8 +134,8 @@ impl Cdr {
     }
 
     /// Commits `status` as the new version of the `EHR_STATUS` of the EHR
-    /// `ehr_id`, replacing the version `replaces`, with `audit` as its
-    /// `openehr-audit-details` (`PUT {api}ehr/{ehr_id}/ehr_status`).
+    /// `ehr_id`, replacing the version `replaces`, in the lifecycle state
+    /// `state` and with `audit` as its `openehr-audit-details` (`PUT {api}ehr/{ehr_id}/ehr_status`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `204`, the `412` of a
@@ -143,9 +147,16 @@ impl Cdr {
         ehr_id: Uuid,
         replaces: &str,
         status: &EhrStatus,
+        state: VersionLifecycleState,
         audit: &str,
     ) -> Result<(), CdrError> {
-        let request = version_put(format!("/ehr/{ehr_id}/ehr_status"), replaces, status, audit)?;
+        let request = version_put(
+            format!("/ehr/{ehr_id}/ehr_status"),
+            replaces,
+            status,
+            state,
+            audit,
+        )?;
         self.answer(&self.api, request, credential, StatusCode::NO_CONTENT)
             .await
             .map(drop)

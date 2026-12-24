@@ -25,28 +25,32 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_its::rest::generated::ehr::Versionable;
-use openehr_term::codes::AuditChangeType;
+use openehr_rm::v1_2::common::generic::party_identified::PartyIdentifiedData;
+use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::cdr::caller::composer;
 use crate::cdr::composition::VersionUid;
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::contribute::{Audit, Change, Committer, Provider, composition};
 use crate::cdr::dashboard::Adl;
+use crate::cdr::lifecycle::{chosen_or_kept, next_state, state_of};
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::http::handlers::compose::{
-    CHANGE_TYPES, Edited, Event, OpenedForm, Refused, Settings, context, template_of,
+    CHANGE_TYPES, Edited, Event, OpenedForm, Refused, context, template_of,
 };
 use crate::http::handlers::composition::version_uid;
 use crate::http::handlers::record::header;
-use crate::http::handlers::status::{HalfSubject, StatusChange, changed};
+use crate::http::handlers::status::{HalfSubject, StatusChange, changed, status_states};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::preferences::Locale;
 use crate::views::compositions::Row;
 use crate::views::edited::EditedComposition;
 use crate::views::form::Form;
+use crate::views::lifecycle::States;
 use crate::views::part::Part;
 use crate::views::status::Status;
 use crate::views::user::{Signed, User};
@@ -59,6 +63,9 @@ pub fn routes(route: &mut Router) {
 
 /// The compositions the page offers a new version of, newest first.
 const OFFERED: u16 = 50;
+
+/// The kind of a change that stages a new composition.
+const CREATION: &str = "creation";
 
 /// The most changes one contribution stages.
 const MOST: usize = 20;
@@ -104,6 +111,8 @@ enum Draft {
     Status {
         /// The current status.
         status: Part<Status>,
+        /// Its lifecycle state, `None` for a status that did not read.
+        states: Option<Part<States>>,
     },
 }
 
@@ -121,7 +130,7 @@ async fn draft(
     if let Some(template) = query.template {
         let read = cdr.web_template(credential, template.trim()).await;
         return Ok(Some(Draft::Creation {
-            form: Part::of("template", read, |wt| Form::of(&wt)),
+            form: Part::of("template", read, |wt| Form::blank(&wt)),
         }));
     }
     if let Some(version) = query.version {
@@ -146,8 +155,10 @@ async fn draft(
     }
     if query.status {
         let status = cdr.ehr_status(credential, ehr_id).await;
+        let lifecycle = status_states(cdr, credential, ehr_id, status.as_ref().ok()).await;
         return Ok(Some(Draft::Status {
             status: Part::of("EHR status", status, |status| Status::from(&status)),
+            states: lifecycle,
         }));
     }
     Ok(None)
@@ -186,7 +197,6 @@ pub async fn new(
                 rows.into_iter().map(Row::from).collect::<Vec<_>>()
             }),
             draft => draft?,
-            settings => Settings::all(),
             changeTypes => CHANGE_TYPES.map(AuditChangeType::code),
             contributionTypes => CONTRIBUTION_TYPES.map(AuditChangeType::code),
             now => jiff::Timestamp::now().to_string(),
@@ -218,6 +228,10 @@ pub struct Staged {
     /// openEHR "audit change type" group.
     #[serde(default)]
     change_type: String,
+    /// The lifecycle state of a new version, a code of the openEHR "version
+    /// lifecycle state" group; empty keeps the one of a status.
+    #[serde(default)]
+    lifecycle: String,
     /// Each input's text of a composition, by its FLAT key.
     #[serde(default)]
     values: BTreeMap<String, Option<String>>,
@@ -303,7 +317,8 @@ struct Desk<'a> {
     credential: &'a Credential,
     ehr_id: Uuid,
     site: &'a Site,
-    user: Option<User>,
+    /// The composer of a new composition, `None` when nobody is known.
+    composer: Option<PartyIdentifiedData>,
     now: jiff::Timestamp,
     /// The language the numbers are typed in.
     locale: Locale,
@@ -318,7 +333,7 @@ impl Desk<'_> {
     /// refused or failed.
     async fn change(&self, staged: Staged) -> Result<Change, Unstaged> {
         match staged.kind.as_str() {
-            "creation" => self.creation(staged).await,
+            CREATION => self.creation(staged).await,
             "version" => self.version(staged).await,
             "status" => self.status(staged).await,
             _ => Err(field("kind", "kind")),
@@ -331,12 +346,12 @@ impl Desk<'_> {
             .cdr
             .web_template(self.credential, staged.template.trim())
             .await?;
-        let form = Form::of(&wt);
+        let form = Form::blank(&wt);
         let event = Event {
             start: &staged.start,
             setting: &staged.setting,
         };
-        let context = context(self.site, self.user.as_ref(), &form.language, event)?;
+        let context = context(self.site, self.composer.as_ref(), &form, event)?;
         let document = form
             .document(&staged.values, context, self.locale)
             .map_err(Refused::from)?;
@@ -345,6 +360,7 @@ impl Desk<'_> {
         Ok(Change {
             kind: AuditChangeType::Creation,
             replaces: None,
+            state: VersionLifecycleState::Complete,
             data: Versionable::Composition(built),
         })
     }
@@ -360,15 +376,21 @@ impl Desk<'_> {
             .cdr
             .composition_version(self.credential, self.ehr_id, &uid)
             .await?;
+        let state = next_state(state_of(&read), &staged.lifecycle)
+            .ok_or_else(|| field("lifecycle", "lifecycle"))?;
         let template = template_of(&read).ok_or_else(|| field("template", "none"))?;
         let stored = read.data.ok_or_else(|| field("template", "none"))?;
         let wt = self.cdr.web_template(self.credential, &template).await?;
         let edited = EditedComposition::open(&stored, &wt, &self.now.to_string(), self.locale)
             .map_err(|_unopened| field("values", "unopened"))?;
-        let next = edited.next(&staged.values, &wt).map_err(Refused::from)?;
+        let next = edited
+            .with_draft(state == VersionLifecycleState::Incomplete)
+            .next(&staged.values, &wt)
+            .map_err(Refused::from)?;
         Ok(Change {
             kind,
             replaces: Some(uid),
+            state,
             data: Versionable::Composition(next),
         })
     }
@@ -376,7 +398,13 @@ impl Desk<'_> {
     /// The version after the one the status's form was drawn from.
     async fn status(&self, staged: Staged) -> Result<Change, Unstaged> {
         let uid = replaced(&staged)?;
-        let current = self.cdr.ehr_status(self.credential, self.ehr_id).await?;
+        let (current, state) = futures::try_join!(
+            self.cdr.ehr_status(self.credential, self.ehr_id),
+            self.cdr
+                .ehr_status_state(self.credential, self.ehr_id, &uid),
+        )?;
+        let state = chosen_or_kept(state, Some(&staged.lifecycle))
+            .ok_or_else(|| field("lifecycle", "lifecycle"))?;
         let change = StatusChange {
             queryable: staged.queryable,
             modifiable: staged.modifiable,
@@ -387,6 +415,7 @@ impl Desk<'_> {
         Ok(Change {
             kind: AuditChangeType::Modification,
             replaces: Some(uid),
+            state,
             data: Versionable::EhrStatus(status),
         })
     }
@@ -447,12 +476,20 @@ pub async fn commit(
     let Some(committer) = committer(&held, &provider) else {
         invalid!(committer => "none");
     };
+    // Only a new composition names its composer; a new version keeps the one it has.
+    let known = if input.changes.iter().any(|staged| staged.kind == CREATION) {
+        cdr.caller(&credential)
+            .await
+            .or_else(|error| failed(&error))?
+    } else {
+        None
+    };
     let desk = Desk {
         cdr: &cdr,
         credential: &credential,
         ehr_id,
         site: &site,
-        user: User::of(&held),
+        composer: composer(known, User::of(&held).as_ref()),
         now: jiff::Timestamp::now(),
         locale,
     };

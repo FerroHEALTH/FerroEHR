@@ -30,6 +30,7 @@ pub mod edited;
 pub mod form;
 pub mod import;
 pub mod justification;
+pub mod lifecycle;
 pub mod marks;
 pub mod metrics;
 pub(crate) mod number;

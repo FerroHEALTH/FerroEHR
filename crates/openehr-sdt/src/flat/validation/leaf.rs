@@ -394,7 +394,7 @@ fn check_quantity<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebT
             .and_then(|val| val.precision.as_ref())
             .or_else(|| unit_scoped_precision(unit_input, unit));
         if let Some(range) = range
-            && !in_range(prec, range)
+            && !takes_precision(prec, range)
         {
             v.push(
                 &wt.aql_path,
@@ -479,7 +479,7 @@ fn check_proportion<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &We
             .inputs
             .iter()
             .find_map(|i| i.validation.as_ref().and_then(|val| val.precision.as_ref()))
-        && !in_range(prec, range)
+        && !takes_precision(prec, range)
     {
         v.push(
             &wt.aql_path,
@@ -1008,6 +1008,17 @@ fn as_f64(v: &Value) -> Option<f64> {
 /// Whether `value` satisfies a `WebTemplate` numeric range; missing bounds are
 /// unbounded.
 // NOTE: BASE foundation_types `interval.adoc` `Interval.has` over `minOp`/`maxOp`.
+/// Whether the constraint `range` takes the stated precision `value`; a bound
+/// of -1 is none.
+///
+/// NOTE: openEHR Archetype Profile 1.0.2 §5.4.3, `C_QUANTITY_ITEM.precision`: "A value of -1 means
+/// that precision is unconstrained."
+fn takes_precision(value: f64, range: &WebTemplateRange) -> bool {
+    let bound = |bound: Option<&Value>| bound.and_then(as_f64).filter(|bound| *bound >= 0.0);
+    bound(range.min.as_ref()).is_none_or(|min| value >= min)
+        && bound(range.max.as_ref()).is_none_or(|max| value <= max)
+}
+
 fn in_range(value: f64, range: &WebTemplateRange) -> bool {
     let min = range.min.as_ref().and_then(as_f64);
     let max = range.max.as_ref().and_then(as_f64);

@@ -15,6 +15,11 @@
 //! with `If-Match` the version it replaces, from a body in canonical JSON:
 //! FLAT carries less than a composition holds (`crate::views::edited`).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a `|raw` value of a FLAT document is canonical JSON of any RM class (#1694)"
+)]
+
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -25,15 +30,18 @@ use openehr_its::rest::etag::EntityTag;
 use openehr_rm::v1_2::composition::composition::Composition;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
+use openehr_term::codes::VersionLifecycleState;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::cdr::composition::{Format, VersionUid};
+use crate::cdr::lifecycle::{VERSION, version_header};
 use crate::cdr::status::AUDIT_DETAILS;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// One value of a FLAT document: a JSON string, number or boolean
-/// (Simplified Formats `master04`, "FLAT format").
+/// (Simplified Formats `master04`, "FLAT format"), or canonical JSON under a
+/// `|raw` key ("Raw canonical JSON").
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum FlatValue {
@@ -45,6 +53,8 @@ pub enum FlatValue {
     Decimal(f64),
     /// Text, of every other input.
     Text(String),
+    /// An object the FLAT keys cannot say, which no input writes.
+    Raw(serde_json::Map<String, serde_json::Value>),
 }
 
 impl fmt::Debug for FlatValue {
@@ -54,6 +64,7 @@ impl fmt::Debug for FlatValue {
             Self::Integer(_) => "Integer",
             Self::Decimal(_) => "Decimal",
             Self::Text(_) => "Text",
+            Self::Raw(_) => "Raw",
         })
     }
 }
@@ -138,8 +149,9 @@ impl Cdr {
     }
 
     /// Commits `composition` as the next version of the composition whose
-    /// latest version is `replaces`, with `audit` as its
-    /// `openehr-audit-details`, and answers the version id the CDR gave it
+    /// latest version is `replaces`, in the lifecycle state `state` and with
+    /// `audit` as its `openehr-audit-details`, and answers the version id the
+    /// CDR gave it
     /// (`PUT {api}ehr/{ehr_id}/composition/{versioned_object_uid}` with
     /// `If-Match` the version it replaces). The body is canonical JSON, the
     /// one form that holds every part of a composition.
@@ -148,14 +160,15 @@ impl Cdr {
     /// Returns [`CdrError::Status`] for any answer but `204`, among them the
     /// `412` of a `replaces` that is no longer the latest version, the `400`
     /// of a composition the CDR cannot read and the `422` of one the
-    /// template refuses, [`CdrError::Shape`] for an answer without the
-    /// version id in its `ETag`, and the errors of the call.
+    /// template or the lifecycle refuses, [`CdrError::Shape`] for an answer
+    /// without the version id in its `ETag`, and the errors of the call.
     pub async fn update_composition(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
         replaces: &VersionUid,
         composition: &Composition,
+        state: VersionLifecycleState,
         audit: &str,
     ) -> Result<VersionUid, CdrError> {
         let mut request = Request::new(
@@ -164,6 +177,7 @@ impl Cdr {
         );
         request
             .header("If-Match", &format!("\"{replaces}\""))
+            .and_then(|()| request.header(VERSION, &version_header(state)))
             .and_then(|()| request.header(AUDIT_DETAILS, audit))
             .and_then(|()| request.json_body(composition, None))
             .map_err(|source: ClientError| CdrError::Call { source })?;

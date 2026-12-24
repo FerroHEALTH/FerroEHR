@@ -266,9 +266,10 @@ kind, with the kind behind its name. It holds one of them: while one field has a
 value the others take none. Clear it to fill another. This holds for the edit of
 a composition too.
 
-The context block names the composer (you), the facility (`site.organisation`)
-and the language (the template's). **Start time** defaults to now and
-**Setting** to *Other care*. **Commit composition** sends the form as a FLAT
+The context block names the composer (you, by the name the CDR knows you by), the facility (`site.organisation`)
+and the language (the template's). **Start time** defaults to now.
+**Setting** starts empty, so pick where the care took place; it is filled in only
+when the template allows a single setting. **Commit composition** sends the form as a FLAT
 document of the template, with the composer, the facility, the language, the
 site's territory (`site.territory`), the setting and the start time as its
 context (`POST /ehr/{ehr_id}/composition` with
@@ -383,10 +384,21 @@ its envelope: signature, lifecycle state, change and attestations.
 composition's template at `.../{version_uid}/edit`, filled from the
 version. Pick the change type, *Amendment* (the
 form's first) or *Modification*, and say why the composition changes.
+
+**State of the new version** names the lifecycle state it is saved in (RM common,
+"Version Lifecycle"). It starts on the state the version has, so a draft
+(*Incomplete*) stays a draft until you pick *Complete*. The list holds the states
+the version may go to: a complete one may become a draft or *Inactive*, and a
+draft may be *Abandoned*. An inactive or abandoned version cannot stay so once
+you edit it, so the form asks for the state.
+The forms of a party, the EHR status, the directory and the access settings keep
+the state in the same way. They show this field only over a version that is not
+complete.
+
 **Save** commits the next version with `If-Match` naming the version the form
-showed, the change type and the reason as its audit details
+showed, the state, and the change type and the reason as its audit details
 (`PUT /ehr/{ehr_id}/composition/{versioned_object_uid}` with
-`openehr-audit-details`). The reason
+`openehr-version` and `openehr-audit-details`). The reason
 travels in a header, so it takes letters without accents, digits and
 punctuation, and no double quote. When someone saved a newer version since
 the form opened, the form keeps your input and says so; any other refusal
@@ -406,7 +418,7 @@ fields you change put into it:
 - A field you clear loses its value and what belongs to it. The entry stays, and
   so does the event with its time. The form says so under the field and names
   what goes, among it a group that is left empty. A value the template requires
-  cannot be cleared.
+  cannot be cleared, except in a draft, which may lack it until it is completed.
 - The entries, events and items keep the order they were stored in.
 - A date or time with a time zone, and a date without its day, are edited as
   text: `2026-12`, `2026-12-23T14:30+01:00`. A text that is no date or time, or a
@@ -414,6 +426,13 @@ fields you change put into it:
 - A decimal number is shown and typed the way your language writes it: `38.4` in
   English, `38,4` in Dutch. A mark of thousands, or the decimal mark of the
   other language, is refused.
+- A number is stored with the decimals you type, as its precision: `5.0` states one
+  and shows as `5.0` again. A whole number states none, unless the template takes
+  whole numbers alone. More decimals than the template takes are refused. With
+  fewer than it expects the form says so and stores no precision, and it never adds
+  a zero. A proportion states a precision when both its numbers have the same
+  decimals; the 100 of a percentage does not count. A new composition and a
+  contribution do the same.
 - A value the form cannot carry is shown without a control, with the reason.
   That holds for multimedia, an interval, a duration with a fraction or below
   zero, a value outside the template's list, and an ordinal or a scale whose
@@ -431,6 +450,18 @@ fields you change put into it:
 ![A save refused because a newer version was saved, with the input kept](img/composition-edit-stale.png)
 
 [The same page in the dark theme](img/composition-edit-stale-dark.png)
+
+![A draft edited as a new version: the state stays Incomplete until another is picked](img/composition-edit-draft.png)
+
+[The same page in the dark theme](img/composition-edit-draft-dark.png)
+
+![An inactive version edited: the form asks for the state of the new one](img/composition-edit-inactive.png)
+
+[The same page in the dark theme](img/composition-edit-inactive-dark.png)
+
+![A temperature with two decimals, refused because the template takes one](img/composition-edit-decimals.png)
+
+[The same page in the dark theme](img/composition-edit-decimals-dark.png)
 
 ![A composition drawn as its sections and values](img/composition.png)
 

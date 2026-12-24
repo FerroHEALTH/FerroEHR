@@ -37,6 +37,8 @@ use openehr_rm::v1_2::data_types::text::dv_text::{DvText, DvTextData};
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
 use uuid::Uuid;
 
+use crate::cdr::composition::VersionUid;
+use crate::cdr::lifecycle::chosen_or_kept;
 use crate::cdr::parties::text_of;
 use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError};
@@ -196,8 +198,9 @@ fn read(access: Result<EhrAccess, CdrError>) -> Result<Settings, CdrError> {
 /// # Errors
 /// Fails validation with `version` when a newer version was saved since the
 /// form was drawn, with `directives` for a directive the form cannot commit,
-/// with `reason` for a reason no header carries, with `scheme` for settings
-/// of another scheme, and with `cdr` for any other refusal or failure of the
+/// with `lifecycle` for settings whose state no new version keeps, with
+/// `reason` for a reason no header carries, with `scheme` for settings of
+/// another scheme, and with `cdr` for any other refusal or failure of the
 /// CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
@@ -209,14 +212,24 @@ pub async fn update(
     let Ok(audit) = audit_details(MODIFICATION, input.reason.trim()) else {
         invalid!(reason => "reasonText");
     };
-    let current = match cdr.ehr_access(&credential, ehr_id).await {
-        Ok(current) => current,
+    let Ok(replaced) = input.version.parse::<VersionUid>() else {
+        invalid!(version => "stale");
+    };
+    let read = futures::try_join!(
+        cdr.ehr_access(&credential, ehr_id),
+        cdr.ehr_access_state(&credential, ehr_id, &replaced),
+    );
+    let (current, state) = match read {
+        Ok(read) => read,
         Err(error) => return version_refused(&error, SAVE_ACCESS),
+    };
+    let Some(state) = chosen_or_kept(state, None) else {
+        invalid!(lifecycle => "lifecycle");
     };
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
     let access = edited(current, &input.directives, &zone)?;
     match cdr
-        .update_ehr_access(&credential, ehr_id, &input.version, &access, &audit)
+        .update_ehr_access(&credential, ehr_id, &input.version, &access, state, &audit)
         .await
     {
         Ok(()) => {

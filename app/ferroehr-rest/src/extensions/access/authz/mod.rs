@@ -159,6 +159,13 @@ const EXTENSION_ADMIN_ROUTES: &[(&str, &str)] = &[
     ("DELETE", "/definition/artefact/adl2/{artefact_id}"),
 ];
 
+/// Extension routes that tell a caller about themself alone.
+///
+/// They are [`OperationClass::Authenticated`] too, though what they answer is
+/// personal data, since it is the caller's own: which party they are (#8238).
+/// Our own design, matched by method and path suffix.
+const EXTENSION_OWN_ROUTES: &[(&str, &str)] = &[("GET", "/access/caller")];
+
 /// Whether an EXTENSION route (one outside the generated ITS-REST tables) is a
 /// write for the read-only gate: the mutating verbs are, except for the pinned
 /// [`EXTENSION_READ_ROUTES`] reads. Fail-safe by construction — an unlisted
@@ -220,6 +227,7 @@ impl RbacGate {
                             .any(|(verb, suffix)| method.as_str() == *verb && mp.ends_with(suffix));
                     let authenticated = EXTENSION_AUTHENTICATED_ROUTES
                         .iter()
+                        .chain(EXTENSION_OWN_ROUTES)
                         .any(|(verb, suffix)| method.as_str() == *verb && mp.ends_with(suffix));
                     if admin {
                         OperationClass::Admin
@@ -356,6 +364,15 @@ mod tests {
             g.class_for(&Method::POST, Some(purposes)),
             OperationClass::Clinical
         );
+    }
+
+    #[test]
+    fn who_they_are_is_read_by_any_authenticated_caller() {
+        let g = gate();
+        let caller = "/ferroehr/rest/extensions/v1/access/caller";
+        let class = g.class_for(&Method::GET, Some(caller));
+        assert_eq!(class, OperationClass::Authenticated);
+        assert_eq!(g.decide(class, &[]), RbacDecision::Allow);
     }
 
     #[test]

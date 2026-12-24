@@ -168,6 +168,15 @@ const shell: ShellWords = {
             '>=': '≥ ten minste',
             '~': '~ ongeveer',
         } as Record<string, string>,
+        fewerDecimals: {
+            one: 'Het template verwacht {count} decimaal. Dit wordt opgeslagen zoals je het typt, zonder precisie.',
+            other: 'Het template verwacht {count} decimalen. Dit wordt opgeslagen zoals je het typt, zonder precisie.',
+        },
+        moreDecimals: {
+            one: 'Het template staat hoogstens {count} decimaal toe.',
+            other: 'Het template staat hoogstens {count} decimalen toe.',
+        },
+        wholeNumber: 'Het template vraagt een geheel getal.',
         goes: 'Een nieuwe waarde verwijdert: {parts}.',
         cleared: 'Wordt opgeslagen zonder deze waarde. {entry} zelf blijft.',
         clearedParts: 'Verdwijnt ook: {parts}.',

@@ -1,0 +1,2 @@
+- **Viewer:** a number typed as `7.50` is stored with its precision, two decimals, and shown as `7.50` again. More decimals than the template takes are refused at the field; with fewer than it expects the form says so and stores no precision.
+- **Validation:** a template whose `C_QUANTITY_ITEM.precision` is -1 takes any precision, as the openEHR Archetype Profile says. The server refused every stated one with a `422`.

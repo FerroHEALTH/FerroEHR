@@ -22,6 +22,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
+use crate::cdr::lifecycle::chosen_or_kept;
 use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::http::handlers::composition::version_uid;
@@ -29,6 +30,7 @@ use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::composition::revisions;
 use crate::views::directory::{Directory, EditError, EditedFolder, edited};
+use crate::views::lifecycle::States;
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
@@ -133,9 +135,10 @@ pub async fn edit(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Page> {
-    let (head, folder) = futures::join!(
+    let (head, folder, state) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.directory(&credential, ehr_id),
+        cdr.directory_state(&credential, ehr_id),
     );
     let record = header(head)?;
     let directory = Part::of("directory", folder, |folder| {
@@ -147,6 +150,9 @@ pub async fn edit(
             ehrId => ehr_id,
             record => record,
             directory => directory,
+            states => Part::of("directory version", state, |found| {
+                States::from(found.map(|(_, state)| state))
+            }),
             now => jiff::Timestamp::now().to_string(),
         },
     ))
@@ -162,6 +168,9 @@ pub struct DirectoryInput {
     /// The folders below the root, in document order.
     #[serde(default)]
     folders: Vec<EditedFolder>,
+    /// The lifecycle state of the new version, a code of the openEHR
+    /// "version lifecycle state" group; empty keeps the one it has.
+    lifecycle: Option<String>,
     /// Why the directory changes, the version's audit description.
     // NOTE: ITS-REST 1.1.0 overview, "openehr-audit-details": the reason travels as a quoted
     // header value, which ends at a double quote and carries visible ASCII as text.
@@ -188,8 +197,8 @@ impl std::fmt::Debug for DirectoryInput {
 /// # Errors
 /// Fails validation with `folders` for a folder without a name or an edit
 /// that does not fit its version, with `version` when a newer version was
-/// saved meanwhile, and with `cdr` for any other refusal or failure of the
-/// CDR.
+/// saved meanwhile, with `lifecycle` for a state the new version cannot
+/// have, and with `cdr` for any other refusal or failure of the CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
@@ -215,8 +224,11 @@ pub async fn update(
         ehr_id,
         &opened,
         &directory,
-        &audit,
-        "directorySaved",
+        Commit {
+            chosen: input.lifecycle.as_deref(),
+            audit: &audit,
+            notice: "directorySaved",
+        },
     )
     .await
 }
@@ -239,7 +251,8 @@ pub struct RestoreInput {
 ///
 /// # Errors
 /// Fails validation with `version` when a newer version was saved meanwhile,
-/// and with `cdr` for any other refusal or failure of the CDR.
+/// with `lifecycle` for a directory whose state no new version keeps, and with
+/// `cdr` for any other refusal or failure of the CDR.
 pub async fn restore(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
@@ -268,28 +281,51 @@ pub async fn restore(
         ehr_id,
         &current,
         &directory,
-        &audit,
-        "directoryRestored",
+        Commit {
+            chosen: None,
+            audit: &audit,
+            notice: "directoryRestored",
+        },
     )
     .await
 }
 
-/// Commits `directory` over the version `replaces` and goes back to the page
-/// with `notice`.
+/// How a version of the directory is committed.
+#[derive(Clone, Copy)]
+struct Commit<'a> {
+    /// The code of the lifecycle state chosen, `None` for the one it has.
+    chosen: Option<&'a str>,
+    /// Its `openehr-audit-details`.
+    audit: &'a str,
+    /// What the shell says once after it.
+    notice: &'static str,
+}
+
+/// Commits `directory` over the version `replaces` as `how` says and goes
+/// back to the page.
 async fn commit(
     cdr: &Cdr,
     credential: &Credential,
     ehr_id: Uuid,
     replaces: &VersionUid,
     directory: &Folder,
-    audit: &str,
-    notice: &'static str,
+    how: Commit<'_>,
 ) -> laravel::Result<Redirect> {
+    let state = match cdr.directory_state(credential, ehr_id).await {
+        Ok(Some((current, state))) if current == replaces.to_string() => Some(state),
+        Ok(_) => invalid!(version => "stale"),
+        Err(error) => return refused(&error),
+    };
+    let Some(state) = chosen_or_kept(state, how.chosen) else {
+        invalid!(lifecycle => "lifecycle");
+    };
     match cdr
-        .update_directory(credential, ehr_id, replaces, directory, audit)
+        .update_directory(credential, ehr_id, replaces, directory, state, how.audit)
         .await
     {
-        Ok(()) => Ok(Redirect::to(format!("/patients/{ehr_id}/directory")).with(NOTICE, notice)),
+        Ok(()) => {
+            Ok(Redirect::to(format!("/patients/{ehr_id}/directory")).with(NOTICE, how.notice))
+        }
         Err(error) => refused(&error),
     }
 }
