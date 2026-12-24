@@ -23,6 +23,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use ferroehr::config::authz::AuthzConfig;
+use ferroehr::party_binding::BindingMapping;
 use ferroehr::system_log::config::AuditConfig;
 use ferroehr::system_log::sender::{AuditHandle, start};
 use ferroehr::system_log::store::AuditStore;
@@ -75,6 +76,11 @@ fn basic(name: &str) -> String {
 /// whose emergency justification for `ETREAT` names the medic, and the IPS
 /// template uploaded.
 pub(crate) async fn app() -> (testkit::TestDb, PgPool, Router) {
+    app_mapped(crate::party_binding_http::mapping()).await
+}
+
+/// [`app`] whose service binds logins by `mapping`.
+pub(crate) async fn app_mapped(mapping: BindingMapping) -> (testkit::TestDb, PgPool, Router) {
     let (db, pool) = common::migrated_pool().await;
     let audit = AuditConfig {
         purpose_codes: vec!["TREAT".to_owned(), "ETREAT".to_owned()],
@@ -85,6 +91,7 @@ pub(crate) async fn app() -> (testkit::TestDb, PgPool, Router) {
         .expect("the audit sender");
     let svc = Arc::new(
         common::binding_service(&pool)
+            .with_binding_mapping(mapping)
             .with_audit(sender)
             .with_audit_store(AuditStore::new(pool.clone())),
     );
@@ -375,6 +382,10 @@ async fn a_restricted_composition_reads_as_absent_until_lifted() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(status, unknown_status);
     assert_eq!(error_kind(&body), error_kind(&unknown_body));
+    for member in ["required_role", "roles"] {
+        let told: Value = serde_json::from_str(&body).expect("an error body");
+        assert!(told.get(member).is_none(), "{member} is told: {body}");
+    }
     assert!(!body.to_lowercase().contains("restrict"), "{body}");
     for path in [
         format!("{BASE}/ehr/{ehr}/versioned_composition/{hidden}"),
@@ -706,6 +717,48 @@ async fn the_lists_of_a_record_follow_the_access_decision() {
     assert_eq!(listed_tags(&app, &ehr).await.len(), 2, "both after a lift");
     let (uids, _) = listed_contributions(&app, &ehr).await;
     assert_eq!(uids, before, "all after a lift");
+}
+
+/// The versions an AQL query names no class for follow the access decision
+/// too: those of a composition the caller may not read are left out, and
+/// neither the row nor a count tells of them.
+#[tokio::test]
+async fn versions_of_no_named_class_follow_the_access_decision() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let kept = commit(&app, &ehr).await;
+    let hidden = commit(&app, &ehr).await;
+    let answered = |aql: &'static str| {
+        let app = app.clone();
+        async move {
+            let (status, body) = send(
+                &app,
+                "POST",
+                &format!("{BASE}/query/aql"),
+                "clinician",
+                None,
+                Some(("application/json", json!({ "q": aql }).to_string())),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{aql}: {body}");
+            let result: Value = serde_json::from_str(&body).expect("RESULT_SET JSON");
+            result["rows"].as_array().expect("rows").clone()
+        }
+    };
+    let versions = "SELECT v/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]";
+    let count = "SELECT COUNT(*) FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]";
+    let of = |rows: &[Value], vo: &str| {
+        rows.iter()
+            .filter(|row| row[0].as_str().is_some_and(|uid| uid.starts_with(vo)))
+            .count()
+    };
+    let before = answered(versions).await;
+    assert_eq!((of(&before, &kept), of(&before, &hidden)), (1, 1), "before");
+
+    mark(&app, &ehr, Some(&hidden), false).await;
+    let after = answered(versions).await;
+    assert_eq!((of(&after, &kept), of(&after, &hidden)), (1, 0), "after");
+    assert_eq!(answered(count).await, [json!([after.len()])], "the count");
 }
 
 /// The answer to `method` on the tags of the composition `vo` as the

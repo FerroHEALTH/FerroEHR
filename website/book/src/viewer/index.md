@@ -260,6 +260,7 @@ secret from that file.
 | `cdr.base_url` | `http://127.0.0.1:8080/ferroehr/rest/` | The CDR's product root. The viewer reads ITS-REST under `openehr/v1/` and the status under `status`. A URL with user information is a startup error. |
 | `cdr.management_base_url` | `/management/` on the origin of `cdr.base_url` | The CDR's management surface, its base path included. Set it when the CDR serves that surface on its own listener (`management.listen`) or under another path (`management.base_path`). The [Server](server.md) pages read it. A URL with user information is a startup error. |
 | `cdr.timeout` | `20s` | How long one call to the CDR may take. Zero is a startup error, and so is 30 seconds or more: the viewer ends a whole request after 30 seconds. |
+| `cdr.archive_timeout` | `12h` | How long a dump or a load of the repository may take, in place of `cdr.timeout`. The CDR ends either at its own [`server.request_timeout`](../installation/config-server.md), so raise that one as well. Zero is a startup error. |
 | `cdr.purpose_of_use` | none | The purpose of use every request a user makes declares, a code the CDR accepts (`TREAT`; [`[audit] purpose_codes`](../installation/config-audit.md)). The viewer sends it in the header the CDR names. Without it the viewer declares none, and an access policy that requires a purpose refuses every record. |
 | `cdr.tls` | the platform's roots | `trust_roots_file`, `trust_roots_without_revocation_file`, `client_identity_file` and `min_version` of the connection to the CDR, as every FerroHEALTH client's TLS section. |
 | `sign_in.basic` | `false` | Offer the CDR account form. |
@@ -281,6 +282,7 @@ Laravel for Rust reads its own variables beside these:
 - `ferroehr-viewer` serves.
 - `ferroehr-viewer config check` reads and checks the configuration, and
   exits `0`, or `1` with the reason on stderr.
+- `ferroehr-viewer --version` prints the release, the commit and the build date.
 - `ferroehr-viewer healthcheck` asks the running viewer's `/up`; it is the
   image's `HEALTHCHECK`.
 

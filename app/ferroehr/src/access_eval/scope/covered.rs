@@ -6,16 +6,47 @@
 
 use std::sync::Arc;
 
+use ehds_logging::category::Category;
+use openehr_rm::draft::access_control::access_control::access_classification::AccessClassification;
 use openehr_rm::draft::access_control::access_control::access_data_scope::AccessDataScope;
-use openehr_rm::draft::access_control::terminology::{ForeignCode, ForeignKind};
+use openehr_rm::draft::access_control::terminology::{Confidentiality, ForeignCode, ForeignKind};
 
 use super::{
-    DataMatch, Edge, Held, Polarity, Pred, Recorded, Scopes, episode_key, labelled, sensitivities,
+    CategoryIndex, CategoryMatch, DataMatch, Edge, Held, Polarity, Pred, Recorded, Scopes,
+    episode_key, labelled, sensitivities,
 };
 use crate::access_eval::class::DataLayout;
 use crate::service::ehr::access_projection::{Bound, Validity, validity};
+use crate::service::ehr::access_settings::EhrAccessSettings;
+
+impl CategoryIndex {
+    /// What the map in force puts in `category`.
+    pub(crate) fn held_by(&self, category: &Category) -> CategoryMatch {
+        self.category(&ForeignCode {
+            terminology: category.system().to_owned(),
+            code: category.code().to_owned(),
+        })
+    }
+}
 
 impl Scopes {
+    /// The scopes of an EHR with `settings`, under the controller's
+    /// `classifications`, read through `categories`.
+    pub(crate) fn of_settings(
+        categories: CategoryIndex,
+        settings: Option<&EhrAccessSettings>,
+        classifications: &[AccessClassification],
+    ) -> Self {
+        let labels = match settings {
+            Some(EhrAccessSettings::Directives(settings)) => {
+                settings.labels.as_deref().unwrap_or_default()
+            }
+            _ => &[],
+        };
+        Self::new(categories, labels, classifications)
+            .marked(settings.map_or(Confidentiality::Normal, EhrAccessSettings::marking))
+    }
+
     /// The items one scope covers; `with_sensitivity` reads its
     /// sensitivities through the labels and classifications, which a
     /// classification's own scope does not, so classifications never refer

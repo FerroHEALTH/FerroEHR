@@ -1,0 +1,1 @@
+- A dump that stops part way leaves no archive that a load would open, and a dump into a location that already holds an archive is refused with a `409`.

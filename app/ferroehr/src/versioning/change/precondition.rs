@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
-use crate::versioning::object_version_id::{TreeId, object_version_id};
+use crate::versioning::object_version_id::{TreeId, VersionIdError, components, object_version_id};
 
 /// The `409 Conflict` for a content write to a deactivated EHR
 /// (`EHR_STATUS.is_modifiable = false`) — RM ehr master04 §EHR Active Status
@@ -69,6 +69,49 @@ pub(crate) fn tip_uid(
         &tip.creating_system_id,
         TreeId::from_columns(tip.trunk_version, tip.branch_number, tip.branch_version),
     )
+}
+
+/// The version a change continues or attests.
+///
+/// A caller names it by its `OBJECT_VERSION_ID`, all three parts of it: the
+/// tuple of object id, creating system id and version tree id identifies a
+/// VERSION (RM common master06 §Distributed Versioning), so the same object
+/// and tree under another system name no version here.
+#[derive(Debug, Clone)]
+pub(crate) struct Expected {
+    /// The version's place in its tree.
+    pub(crate) tree: TreeId,
+    /// The identifier as the caller wrote it; `None` for a version this server
+    /// read itself.
+    uid: Option<ObjectVersionId>,
+}
+
+impl From<TreeId> for Expected {
+    fn from(tree: TreeId) -> Self {
+        Self { tree, uid: None }
+    }
+}
+
+impl Expected {
+    /// Reads the version `uid` names, with the object it is a version of.
+    ///
+    /// # Errors
+    /// [`VersionIdError`] when its object id is no UUID, or its tree id is out
+    /// of range.
+    pub(crate) fn named(uid: ObjectVersionId) -> Result<(VoId, Self), VersionIdError> {
+        let (vo_id, tree) = components(&uid)?;
+        let uid = Some(uid);
+        Ok((vo_id, Self { tree, uid }))
+    }
+
+    /// Whether a version `creating_system_id` created can be the one named,
+    /// compared without regard to case (BASE `base_types` master05 §"Composite
+    /// Identifiers and Case").
+    pub(crate) fn is_of(&self, creating_system_id: &str) -> bool {
+        self.uid
+            .as_ref()
+            .is_none_or(|uid| composite_ids_equal(uid.creating_system_id_str(), creating_system_id))
+    }
 }
 
 /// The `If-Match` precondition of a single-object write, judged once against

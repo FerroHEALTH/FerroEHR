@@ -82,11 +82,17 @@ administrator alone, so anyone else gets an empty list.
 - **Roles:** each role with who performs it, the operations it grants, its
   qualifiers, the dates it is valid and whether it is in force today. A role
   is in force when its own dates and one of its grants' dates hold today and
-  no `not_before` or `not_after` bound excludes now. **In force** keeps the
-  roles in force only.
+  no `not_before` or `not_after` bound excludes now. A role whose period has
+  yet to begin says *Not yet*, and one whose period is over says *Ended*. A
+  qualifier that limits one of a role's operations is written after that
+  operation. **In force** keeps the roles in force only.
 - **System agents:** each `AGENT` bound to an OAuth 2.0 client, with its
   client id, the token issuer and the providers it acts for through an
   `acts_for` relationship.
+
+Each list stops at 500 rows and says so, as does the read of the `acts_for`
+relationships. The tab of a list the CDR did not answer says *not read* in
+place of a count.
 
 The filter box narrows either list by any part of a name, an operation or a
 qualifier. The lists are the CDR's AQL over `ROLE`, `AGENT` and

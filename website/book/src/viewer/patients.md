@@ -84,8 +84,10 @@ refused before the CDR is asked.
 which writes nothing, and draws what it found: whether the file parses as an
 EHR Extract, whether the CDR already holds the EHR or its subject, whether
 every template the compositions name is uploaded, and whether every
-composition passes its template. A failed check names the missing templates
-and counts the compositions that fail, never their content. The CDR stores
+composition version passes its template. A failed check names the missing
+templates and counts the versions that fail, never their content. A check the
+CDR did not make, as for a file it cannot read or a version whose template is
+missing, says *Not checked*. The CDR stores
 imported compositions as they are, so the import waits until every check
 passes: upload a missing template, then check again. A different file needs
 its own check.
@@ -493,7 +495,8 @@ change (ITS-REST 1.1.0, `GET /ehr/{ehr_id}/ehr_status`,
 
 **Edit status** opens a sheet with the two switches, the subject namespace,
 a new subject id and the reason for the change. The page never receives the
-stored subject id: leave the field empty to keep it. **Save** commits the
+stored subject id: leave the field empty to keep it. A stored subject keeps a
+namespace, so an emptied one is refused. **Save** commits the
 next version with `If-Match` naming the version the sheet showed and the
 reason as the version's audit description, change type modification
 (`PUT /ehr/{ehr_id}/ehr_status` with `openehr-audit-details`). The reason
@@ -546,7 +549,8 @@ its template builds, a new version of one of the record's 50 newest
 compositions, in its form filled from the version it replaces, and a change of
 the EHR status. Your browser holds the staged changes until you commit; the
 viewer's server keeps none, so leaving the page drops them. Select a staged
-change to see what it writes, **Edit** it, or remove it.
+change to see what it writes, **Edit** it, or remove it. While a change is open
+and not staged, the commit waits for you to stage it or cancel it.
 
 Give a description and the change type for the audit, and commit. The
 description is written to the contribution's audit and to each version's. When
@@ -693,6 +697,24 @@ else changed meanwhile is refused and nothing is overwritten.
 - **Remove** takes away one written by mistake
   (`DELETE {extensions}/care_relationship/{uid}`). The CDR keeps its earlier
   versions.
+
+## Export and restore
+
+**Export as EHR Extract** in the header's More menu saves the record as one
+JSON file: a canonical `EXTRACT` with every versioned object of the EHR,
+latest versions only (`GET /message/export/{ehr_id}`, FerroEHR's extension).
+The export serves the patient's right to a copy of their data and to
+portability (GDPR Art. 15(3) and Art. 20; EHDS Regulation (EU) 2025/327
+Art. 3). The file opens in **Import an EHR Extract** on another FerroEHR. A
+refusal shows the CDR's status on the record.
+
+An EHR can be archived through the CDR's API
+([Archiving](../operations-admin-apis.md#archiving)). AQL does not read
+archived content, and the lists of a record are AQL, so **the lists of an
+archived record are empty, and no page says why**. The viewer therefore does not
+archive a record. **Restore from archive…** in the More menu brings an archived
+one back after a confirmation (`POST /admin/archive/ehrs/restore`). It needs the
+CDR's admin role and changes nothing on a record that is not archived.
 
 ## Access log
 

@@ -1,0 +1,1 @@
+- The Helm chart's validation now checks every rendered manifest against the Kubernetes 1.36 schemas. Its schema check read no manifest before, so it passed whatever the chart rendered. The chart's own renders satisfy the schemas, and no value changes.

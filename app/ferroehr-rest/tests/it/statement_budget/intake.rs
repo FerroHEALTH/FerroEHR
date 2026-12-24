@@ -31,20 +31,11 @@ async fn take(pool: &PgPool, policy: &[u8], entries: usize) -> Duration {
 /// [`PLAIN`]: ferroehr::access_log::intake::PLAIN
 /// [`PLAIN_18`]: ferroehr::access_log::intake::PLAIN_18
 async fn statement(pool: &PgPool) -> &'static str {
-    if on_19(pool).await {
+    if super::on_19(pool).await {
         ferroehr::access_log::intake::PLAIN
     } else {
         ferroehr::access_log::intake::PLAIN_18
     }
-}
-
-/// Whether `pool`'s server is `PostgreSQL` 19 or newer.
-async fn on_19(pool: &PgPool) -> bool {
-    sqlx::query_scalar::<_, i32>("SELECT current_setting('server_version_num')::int")
-        .fetch_one(pool)
-        .await
-        .expect("the server version reads")
-        >= 190_000
 }
 
 /// Calls the intake statement with one batch of `entries` entries under
@@ -173,7 +164,7 @@ async fn the_intake_statement_grows_with_its_entries_alone() {
     let sum = |rows: &[&(i64, String)]| rows.iter().map(|(calls, _)| calls).sum::<i64>();
     // NOTE: PostgreSQL 19 docs ("INSERT"), ON CONFLICT DO SELECT resolves the tokens in the
     // statement itself; on 18 audit.search_tokens_of runs them nested (#7552).
-    if on_19(&pool).await {
+    if super::on_19(&pool).await {
         assert_eq!(
             sum(&own),
             0,

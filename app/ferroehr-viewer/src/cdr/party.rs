@@ -10,19 +10,21 @@
 //! as such. The two never overlap, and each has its own query.
 //!
 //! A page's address names the party by its versioned-object id alone, so
-//! the party of any class is the CDR's demographic AQL (`POST {api}query/aql`
-//! rooted at `PARTY`, FerroEHR's extension of QUERY 1.1) matching that id's
-//! versions; so are the parties that hold a relationship with it as target
-//! and the parties named on the other end. The versions are the Demographic
-//! API's `GET /demographic/versioned_party/{uid}/revision_history`. Every id
-//! a query compares is a query parameter. The CDR writes every read to its
-//! access log.
+//! the party of any class is the latest version of its `VERSIONED_PARTY`
+//! (`GET /demographic/versioned_party/{uid}/version`), which the CDR serves
+//! from its archive too; its versions are the same resource's
+//! `revision_history`. The parties that hold a relationship with it as
+//! target and the parties named on the other end are the CDR's demographic
+//! AQL (`POST {api}query/aql` rooted at `PARTY`, FerroEHR's extension of
+//! QUERY 1.1), which leaves archived parties out. Every id a query compares
+//! is a query parameter. The CDR writes every read to its access log.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use http::Method;
+use http::{Method, StatusCode};
 use openehr_its::rest::client::Request;
 use openehr_its::rest::generated::query::ResultSet;
+use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
@@ -33,9 +35,6 @@ use crate::cdr::parties::object_id;
 use crate::cdr::party_name::party_name;
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
-
-/// The party whose versions match `$uid`.
-const ONE: &str = "SELECT p FROM PARTY p WHERE p/uid/value LIKE $uid";
 
 /// The parties that hold a relationship whose target is `$party`.
 const SOURCES: &str = "SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party \
@@ -90,26 +89,29 @@ pub fn parties(set: &ResultSet) -> Result<Vec<Party>, CdrError> {
 }
 
 impl Cdr {
-    /// Reads the latest version of the party `uid`, whatever its class, or
-    /// `None` when the CDR holds no such party for the user.
+    /// Reads the latest version of the party `uid`, whatever its class and
+    /// whether or not it is archived, or `None` when the CDR holds no such
+    /// party or its latest version is a deletion.
     ///
     /// # Errors
-    /// Returns [`CdrError::Shape`] when the answer is not one party, and the
-    /// errors of the call.
+    /// Returns [`CdrError::Status`] for any answer but `200` and `404`, and
+    /// the errors of the call.
     pub async fn party_of_any_kind(
         &self,
         credential: &Credential,
         uid: Uuid,
     ) -> Result<Option<Party>, CdrError> {
-        let parameters = BTreeMap::from([("uid", versions_of(&uid.to_string()))]);
-        let set = self
-            .query(credential, Scope::Population, ONE, &parameters)
-            .await?;
-        let mut found = parties(&set)?;
-        match found.len() {
-            0 => Ok(None),
-            1 => Ok(found.pop()),
-            _ => Err(CdrError::Shape),
+        let request = Request::new(
+            Method::GET,
+            format!("/demographic/versioned_party/{uid}/version"),
+        );
+        match self
+            .send::<OriginalVersion<Party>>(request, credential)
+            .await
+        {
+            Ok(version) => Ok(version.data),
+            Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => Ok(None),
+            Err(error) => Err(error),
         }
     }
 
@@ -265,7 +267,7 @@ impl Cdr {
 mod tests {
     use openehr_query::parser::parse_str;
 
-    use super::{APART, ONE, Rows, SOURCES, SOURCES_COUNT};
+    use super::{APART, Rows, SOURCES, SOURCES_COUNT};
 
     #[test]
     fn every_party_page_query_parses() {
@@ -274,7 +276,6 @@ mod tests {
             limit: 25,
         };
         for aql in [
-            ONE,
             SOURCES_COUNT,
             rows.of(SOURCES).as_str(),
             rows.of(APART).as_str(),
