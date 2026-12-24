@@ -18,6 +18,7 @@ export const templateCompositions: typeof en.templateCompositions = {
     open: 'Compositie openen',
     record: 'Dossier openen',
     noCard: 'Geen persoonsgegevens',
+    notNamed: 'Het CDR noemt u deze patiënt niet',
     unnamed: 'Zonder naam',
     none: 'Nog geen compositie gebruikt dit template.',
     noMatch: 'Geen compositie past bij deze filters.',
