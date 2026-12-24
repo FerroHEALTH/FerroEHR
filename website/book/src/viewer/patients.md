@@ -705,7 +705,7 @@ else changed meanwhile is refused and nothing is overwritten.
 ## Access log
 
 The **Access log** tab at `/patients/{ehr_id}/access-log` lists who accessed
-the record in the last 30 days, newest first, as the CDR recorded it: when,
+the record, newest first, as the CDR recorded it: when,
 the accessor with their kind, roles and organisation, the action, what the
 access reached and its outcome, marked **Justified** or **Emergency** when it
 stood on an access justification or emergency access. Narrow the list by
@@ -722,8 +722,20 @@ The log is the draft access log package's resource
 (`GET /ehr/{ehr_id}/access_log` and `.../access_log/{uid}` below
 `extensions/v1`, `docs/specifications/access-log`). The CDR serves it to the
 person, their representative and a reviewer, and records each read of it in the log
-itself, so opening this page is logged. A window with more than 1000
-entries lists the newest 1000 and says so.
+itself, so opening this page is logged.
+
+The tab opens on the last 30 days. **Period** offers the last 90 days, the last
+year and everything the CDR holds, and **Own period** any two days, whole days
+in the site's time zone. A person has the right to know who accessed their data
+for at least three years after each access (Regulation (EU) 2025/327, EHDS,
+Art. 9). The address holds the period and no name.
+
+The CDR answers at most 1000 accesses at once and no total. A longer period
+comes in parts of 1000, with **Older accesses** and **Newer accesses** between
+them; the page says which part it shows and whether older ones can follow. Every
+part ends at the moment you opened the period, so an access recorded since does
+not shift the others. The filters narrow the part on the page, and the page says
+so.
 
 **Export the whole log** saves every entry since the record began, not the last
 30 days alone, as JSON. Each entry is what the CDR answers you, unchanged, so it

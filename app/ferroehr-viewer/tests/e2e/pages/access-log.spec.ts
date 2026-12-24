@@ -33,3 +33,25 @@ test('the access log of a record and one entry', async ({ page }) => {
     await expect(page.getByText('example-epd')).toBeVisible();
     await capture(page, 'record-access-log-entry');
 });
+
+test('the access log over another period, in parts', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access-log');
+    await page.getByRole('combobox', { name: 'Period' }).click();
+    await page.getByRole('option', { name: 'Last year' }).click();
+    await expect(page).toHaveURL(/\/access-log\?days=365$/);
+    await expect(page.getByText('7 accesses, last year')).toBeVisible();
+    await page.getByRole('combobox', { name: 'Period' }).click();
+    await page.getByRole('option', { name: 'Everything' }).click();
+    await expect(page).toHaveURL(/\/access-log\?all=true$/);
+    await expect(
+        page.getByText(/^Accesses 1 to 1,000, everything the CDR holds\. There can be older ones\./),
+    ).toBeVisible();
+    await expect(page.getByText(/The filters narrow this part, not the whole period\.$/)).toBeVisible();
+    await capture(page, 'record-access-log-period');
+    await page.getByRole('link', { name: 'Older accesses' }).click();
+    await expect(page).toHaveURL(/\/access-log\?all=true&offset=1000&at=/);
+    await expect(page.getByText(/^Accesses 1,001 to 1,012, .* These are the oldest\./)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Newer accesses' })).toBeVisible();
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access-log?from=2026-12-01&to=2026-12-18');
+    await expect(page.getByText(/^7 accesses, 1/)).toBeVisible();
+});
