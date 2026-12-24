@@ -35,48 +35,26 @@ pub enum Standing {
     Refuted,
 }
 
-/// What the status of a problem says, by the codes of `problem_qualifier`.
-#[derive(Debug, Clone, Copy, Default)]
-struct Said {
-    current: bool,
-    past: bool,
-    active: bool,
-    inactive: bool,
-    resolved: bool,
-    refuted: bool,
-}
-
-impl Said {
-    /// Adds what the code `code` says.
-    fn hear(&mut self, code: &str) {
-        match code {
-            "at0062" => self.current = true,
-            "at0061" => self.past = true,
-            "at0026" => self.active = true,
-            "at0027" => self.inactive = true,
-            "at0084" => self.resolved = true,
-            "at0088" => self.refuted = true,
-            _ => {}
-        }
-    }
-
-    /// Where a problem of this status stands under `headings`, `ended` when it
-    /// has a date of resolution. Its own status outweighs a heading.
-    fn standing(self, ended: bool, headings: &[Heading]) -> Standing {
-        if self.refuted {
-            Standing::Refuted
-        } else if ended || self.resolved {
-            Standing::Resolved
-        } else if self.past {
-            Standing::Past
-        } else if self.inactive {
-            Standing::Inactive
-        } else if self.active || self.current {
-            Standing::Active
+impl Standing {
+    /// Where a problem stands whose status holds `codes`, under `headings`,
+    /// `ended` when it has a date of resolution. Its own status outweighs a
+    /// heading.
+    fn of(codes: &[String], ended: bool, headings: &[Heading]) -> Self {
+        let says = |code: &str| codes.iter().any(|said| said == code);
+        if says("at0088") {
+            Self::Refuted
+        } else if ended || says("at0084") {
+            Self::Resolved
+        } else if says("at0061") {
+            Self::Past
+        } else if says("at0027") {
+            Self::Inactive
+        } else if says("at0026") || says("at0062") {
+            Self::Active
         } else if headings.iter().any(|heading| heading.past) {
-            Standing::Past
+            Self::Past
         } else {
-            Standing::Open
+            Self::Open
         }
     }
 }
@@ -121,15 +99,16 @@ impl From<Entry> for Problem {
         let mut next = || cells.next().flatten();
         let (name, terminology, code) = (next(), next(), next());
         let (onset, severity, recorder, resolved) = (next(), next(), next(), next());
-        let mut said = Said::default();
-        for code in cells.flatten() {
-            said.hear(&code);
-        }
+        let codes: Vec<String> = cells.flatten().collect();
         let headings = entry.headings;
         Self {
             about: entry.subject.as_ref().and_then(About::other),
             composition: entry.composition,
-            standing: said.standing(resolved.is_some(), headings.as_deref().unwrap_or_default()),
+            standing: Standing::of(
+                &codes,
+                resolved.is_some(),
+                headings.as_deref().unwrap_or_default(),
+            ),
             sections: names(headings),
             name,
             terminology,
