@@ -105,7 +105,7 @@ pub(crate) async fn create(
             namespace: map.namespace().to_owned(),
             values,
         };
-        let roles = asked_roles(&client, wanted_roles(resource)?, &[], Asking::ForOther)?;
+        let roles = asked_roles(&client, &wanted_roles(resource)?, &[], Asking::ForOther)?;
         let user = users
             .service
             .provision_user(&client.binding_issuer, map.role_template(), user)
@@ -396,7 +396,7 @@ async fn modified(
     } else {
         Asking::ForOther
     };
-    let roles = asked_roles(client, wanted_roles(&after)?, &user.roles, asking)?;
+    let roles = asked_roles(client, &wanted_roles(&after)?, &user.roles, asking)?;
     let given = roles.as_ref().is_some_and(|roles| !roles.add.is_empty());
     let reactivated = active == Some(true) && active_of(&current) != Some(true);
     if attempt == Attempt::Again && (given || reactivated) {
@@ -502,7 +502,7 @@ struct AskedRoles {
 /// end, when the request changes no role it can.
 fn asked_roles(
     client: &ScimClient,
-    wanted: Vec<String>,
+    wanted: &[String],
     held: &[UserRole],
     asking: Asking,
 ) -> Result<Option<AskedRoles>, ScimError> {
@@ -518,7 +518,7 @@ fn asked_roles(
         .collect();
     let mut add = Vec::new();
     if asking != Asking::ToLeave {
-        for role in &wanted {
+        for role in wanted {
             // A role the User holds, in whatever terminology, is not asked for anew.
             if held.iter().any(|held| held.code == *role) {
                 continue;
