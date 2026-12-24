@@ -4,6 +4,11 @@
 // The one reader of the dates and times a record holds (BASE 1.3.0 `foundation_types`, Time Types):
 // ISO 8601 in its extended and its compact form, whole or partial, with an offset or without one. It
 // keeps the parts that were recorded and never adds one.
+//
+// The rule of the viewer: a time out of a record goes through this file, whether a composition, a
+// party, a relationship, a grant or a restriction holds it. `useFormat()` writes what the CDR states
+// itself: a commit, an audit, a version, a log entry, a mark it placed. The first keeps the clock of
+// the place, the second is in the reader's zone, so one column never has both.
 
 import { dateWriter, type DateFormat } from '@ferrohealth/ui';
 

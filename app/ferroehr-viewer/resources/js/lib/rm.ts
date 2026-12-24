@@ -362,7 +362,7 @@ function list(value: unknown): readonly unknown[] {
 }
 
 /** A `DV_DATE_TIME` as the page writes it, with its bound: an action of unknown time is "< …" (RM 1.2.0 `ACTION.time`). */
-function moment(value: unknown, how: ReadingWords): string {
+function timeText(value: unknown, how: ReadingWords): string {
     const data = node(value);
     const text = at(data, 'value');
     if (!data || text === null) return '';
@@ -416,7 +416,7 @@ function functionOf(event: Node): { code: string; text: string | null; width: st
 function participation(value: unknown, how: ReadingWords): Line {
     const data = node(value);
     const span = node(data?.time);
-    const times = [moment(span?.lower, how), moment(span?.upper, how)].filter(Boolean).join(' – ');
+    const times = [timeText(span?.lower, how), timeText(span?.upper, how)].filter(Boolean).join(' – ');
     return {
         label: at(data, 'function', 'value') ?? how.words.entry.participant,
         value: party(data?.performer, how.words.entry),
@@ -433,7 +433,7 @@ function system(audit: unknown, how: ReadingWords): string {
         at(data, 'system_id'),
         party(data.location, words),
         party(data.provider, words),
-        moment(data.time, how),
+        timeText(data.time, how),
         at(data, 'version_id'),
         another(data.subject, words),
     ]
@@ -475,7 +475,7 @@ function actionLines(action: Node, how: ReadingWords): Line[] {
     const code = at(step, 'current_state', 'defining_code', 'code_string');
     const reasons = node(step)?.reason;
     return told([
-        [words.time, moment(action.time, how)],
+        [words.time, timeText(action.time, how)],
         [words.current, words.states[code ?? ''] ?? at(step, 'current_state', 'value')],
         [words.step, at(step, 'careflow_step', 'value')],
         [words.transition, at(step, 'transition', 'value')],
@@ -502,7 +502,7 @@ function historyLines(history: Node, how: ReadingWords): Line[] {
     };
     const same = list(history.events).some((event) => at(event, 'time', 'value') === at(history.origin, 'value'));
     return told([
-        [words.origin, same ? null : moment(history.origin, how)],
+        [words.origin, same ? null : timeText(history.origin, how)],
         [words.period, lasting(history.period)],
         [words.duration, lasting(history.duration)],
     ]);
@@ -517,7 +517,7 @@ function eventLines(event: Node, how: ReadingWords): Line[] {
         [
             nameOf(event) ?? words.time,
             [
-                moment(event.time, how),
+                timeText(event.time, how),
                 of === null ? '' : summarisedText(of, words, how.lasts),
                 typeof count === 'number' ? fill(words.samples, { count: how.by.magnitude(count, 0) }) : '',
             ]
@@ -534,7 +534,7 @@ function headLines(here: Node, how: ReadingWords): Line[] {
     if ('narrative' in here)
         return told([
             [words.narrative, valueText(here.narrative, how.symbols, how.by)],
-            [words.expiry, moment(here.expiry_time, how)],
+            [words.expiry, timeText(here.expiry_time, how)],
             [words.workflow, valueText(here.wf_definition, how.symbols, how.by)],
         ]);
     if ('action_archetype_id' in here) return told([[words.timing, valueText(here.timing, how.symbols, how.by)]]);
@@ -653,8 +653,8 @@ function contextLines(composition: Node, how: ReadingWords): Line[] {
             [words.facility, party(context?.health_care_facility, words)],
             [words.location, at(context, 'location')],
             [words.composer, party(composition.composer, words)],
-            [words.start, moment(context?.start_time, how)],
-            [words.end, moment(context?.end_time, how)],
+            [words.start, timeText(context?.start_time, how)],
+            [words.end, timeText(context?.end_time, how)],
             [words.entryLanguage, at(composition, 'language', 'code_string')],
             [words.territory, at(composition, 'territory', 'code_string')],
         ]),

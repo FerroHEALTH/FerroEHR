@@ -8,7 +8,10 @@ import { useMemo } from 'react';
 import { useViewerMessages } from '@/lang';
 import { recordedWriter, type WriteRecorded } from '@/lib/recorded';
 
-/** The writers of a record's dates and times in the page's language, time zone and date format. */
+/**
+ * The writers of a record's dates and times in the page's language, time zone and date format. A time
+ * the CDR states itself is `useFormat()`'s; `lib/recorded.ts` has the rule.
+ */
 export function useRecorded(): WriteRecorded {
     const locale = useLocale();
     const { preferences, site } = usePage().props;

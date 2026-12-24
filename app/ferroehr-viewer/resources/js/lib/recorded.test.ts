@@ -150,3 +150,25 @@ describe('ageAt', () => {
         expect(ageAt('1980', '2026-12-23T12:00:00Z')).toBeNull();
     });
 });
+
+// The rule at the head of `recorded.ts`. A renamed writer escapes it, so it is a net and no proof.
+describe('who writes a time out of a record', () => {
+    const sources = import.meta.glob<string>('../**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true });
+    const FIELDS = 'start|stop|expiry|onset|resolved|birthDate|time|from|until|lower|upper';
+    const broken = new RegExp(
+        `(?<![.\\w])(?:date|moment|recent|time|shortTime|dayMonth)\\((?:[\\w.?!]+\\.)?(?:${FIELDS})[,)]`,
+    );
+
+    it('is no page that hands a field of the record to the writers of useFormat', () => {
+        for (const call of ['date(order.stop)', 'recent(row.time, now)', 'moment(facts.start)', 'date(lower)'])
+            expect(call).toMatch(broken);
+        for (const call of ['written(row.start)', 'moment(row.recorded)', 'day(order.stop)', 'time(checked)'])
+            expect(call).not.toMatch(broken);
+        const found = Object.entries(sources)
+            .filter(([file]) => !file.includes('.test.'))
+            .flatMap(([file, source]) => source.split('\n').map((line, at) => ({ file, line, at: at + 1 })))
+            .filter(({ line }) => broken.test(line))
+            .map(({ file, line, at }) => `${file}:${String(at)} ${line.trim()}`);
+        expect(found).toEqual([]);
+    });
+});

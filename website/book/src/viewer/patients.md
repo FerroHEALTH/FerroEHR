@@ -129,9 +129,10 @@ that ends in `Z` states an instant in UTC and not the local time (RFC 9557
 section 2.2), so it is in your time zone, and pointing at it gives the text as
 it is stored; a composition's page writes that text behind its start time. A
 time recorded without an offset stands without one. A text that is no date of openEHR
-stands as it was recorded, with "(not a readable date)" behind it. What the CDR
-itself writes down, such as when a version was committed or a record was read,
-is in your time zone.
+stands as it was recorded, with "(not a readable date)" behind it. That holds for a
+composition, a party, a relationship, a grant and a restriction alike. What the
+CDR itself writes down, such as when a version was committed or a record was
+read, is in your time zone.
 
 Lists are in the order the CDR answers them, in which a partial time counts from
 its first moment: "May 2026" as 1 May. No specification orders partial times:
