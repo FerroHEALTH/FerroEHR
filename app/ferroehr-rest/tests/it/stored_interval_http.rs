@@ -79,6 +79,7 @@ async fn contribute(app: &Router, ehr: &str, data: &Value, state: Value) -> (Sta
         "audit": audit
     });
     let request = req("POST", format!("{BASE}/ehr/{ehr}/contribution"))
+        .prefer_representation()
         .json(body.to_string())
         .build();
     let (status, _headers, text) = send(app, request).await;
