@@ -210,6 +210,7 @@ fn unlisted(term: String) -> Page {
     let patients = Patients {
         search: term,
         narrowing: Narrowing::default(),
+        unsearchable: false,
         listing: Part::Failed {
             failure: Failure {
                 kind: FailureKind::Forbidden,

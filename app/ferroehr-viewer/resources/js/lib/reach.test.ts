@@ -4,7 +4,7 @@
 import type { NavGroup } from '@ferrohealth/ui';
 import { describe, expect, test } from 'vite-plus/test';
 
-import { offered, offeredTo, type Reach } from '@/lib/reach';
+import { closed, offered, offeredTo, type Reach } from '@/lib/reach';
 import { recordTabs, type RecordView } from '@/lib/record-tabs';
 
 const administrator: Reach = {
@@ -46,6 +46,12 @@ const hrefs = (groups: NavGroup[]) =>
     groups.flatMap((group) => group.items.flatMap((item) => item.items?.map((page) => page.href) ?? [item.href]));
 
 describe('the pages a user is offered', () => {
+    test('the configuration of the CDR is an administratorâs to read', () => {
+        expect(closed('/settings', administrator)).toBe(false);
+        expect(closed('/settings', clinician)).toBe(true);
+        expect(closed('/server/logging', clinician)).toBe(false);
+    });
+
     test('an administrator is offered every page', () => {
         expect(offered(nav, administrator)).toEqual(nav);
     });

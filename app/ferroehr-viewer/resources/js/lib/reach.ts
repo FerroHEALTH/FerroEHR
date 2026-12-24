@@ -45,6 +45,7 @@ const ADMINISTRATORS = [
     '/retention',
     '/server/identity',
     '/server/integrity',
+    '/settings',
 ];
 
 /** The page under an administrator's that anybody may open. */
@@ -54,7 +55,7 @@ const OPEN = ['/access-policy/grants'];
 const at = (href: string, page: string) => href === page || href.startsWith(`${page}/`);
 
 /** Whether the page at `href` always ends in a refusal for a user of `reach`. */
-function closed(href: string, reach: Reach): boolean {
+export function closed(href: string, reach: Reach): boolean {
     return (
         !reach.administrator && ADMINISTRATORS.some((page) => at(href, page)) && !OPEN.some((page) => at(href, page))
     );
