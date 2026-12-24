@@ -2514,8 +2514,9 @@ the `PERSON` whose identity gave it up or writing one no `PERSON` carries
 under its domain's `DV_IDENTIFIER` type, which `[[pix.identifier_domain]]`
 names or the patient `PERSON`s already carry that domain with. A message about a merged identity
 that states neither the merge nor its revert, a linked identifier of a domain
-with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier or a
-refused commit refuses the message: it keeps its splits and is logged, and
+with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
+record subject or identifier with no live `PERSON` to hold it or a refused
+commit refuses the message: it keeps its splits and is logged, and
 the next message applies. An operator then acts on it (#5725,
 `identity_feed::operator`, `GET /admin/pmir/messages`, `POST
 …/{message_id}/retry` and `…/settle`, `ferroehr pmir`): a retry puts it back

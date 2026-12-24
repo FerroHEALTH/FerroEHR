@@ -2222,16 +2222,17 @@ guarded_handler! {
                             only the addressed sub-FOLDER is returned. The \
                             resolution grammar beyond that sentence is OUR OWN \
                             DESIGN, adjudicated: the path is rooted at the directory root, \
-                            which is implicit and is never named by a segment; a \
-                            leading slash is tolerated and empty segments are \
-                            skipped, so `a/b`, `/a/b` and `a//b` address the same \
-                            node; each segment matches a child `FOLDER.name.value` \
+                            which is implicit and is never named by a segment; one \
+                            leading slash is accepted, so `a/b` and `/a/b` address \
+                            the same node, and an empty segment (`a//b`, `a/`) is \
+                            `400`; each segment matches a child `FOLDER.name.value` \
                             under `folders` — the `items` OBJECT_REFs are never \
                             traversed, since they are references to other objects, \
-                            not folders (RM common master05 §Overview); and where \
-                            sibling names repeat, the first match wins. An empty \
+                            not folders (RM common master05 §Overview). An empty \
                             `path` (or a bare `/`) addresses the root itself. A \
-                            path that does not resolve is `404`.",
+                            path that does not resolve is `404`, and one that names \
+                            more than one FOLDER, because sibling names repeat, is \
+                            `400`.",
              example = "episodes/a/b/c"),
             parameters::ExpandMultimedia
         ),
@@ -2283,7 +2284,8 @@ guarded_handler! {
                                           no released assignment at all, so \
                                           extending the same outcome to it is OUR \
                                           OWN reading, adjudicated."),
-            (status = 400, description = "`ehr_id` is not a UUID, or \
+            (status = 400, description = "`ehr_id` is not a UUID, `path` has an empty \
+                                          segment or names more than one FOLDER, or \
                                           `version_at_time` is not an extended ISO \
                                           8601 datetime (`Requests_and_responses.md` \
                                           §\"HTTP status codes\", the `400` row: \
@@ -3003,14 +3005,15 @@ guarded_handler! {
                             that path\"). The resolution grammar beyond that \
                             sentence is OUR OWN DESIGN, adjudicated: the path is rooted at the \
                             directory root, which is implicit and is never named by \
-                            a segment; a leading slash is tolerated and empty \
-                            segments are skipped, so `a/b`, `/a/b` and `a//b` \
-                            address the same node; each segment matches a child \
+                            a segment; one leading slash is accepted, so `a/b` and \
+                            `/a/b` address the same node, and an empty segment \
+                            (`a//b`, `a/`) is `400`; each segment matches a child \
                             `FOLDER.name.value` under `folders` — the `items` \
                             OBJECT_REFs are never traversed (RM common master05 \
-                            §Overview); and where sibling names repeat, the first \
-                            match wins. An empty `path` (or a bare `/`) addresses \
-                            the root itself. A path that does not resolve is `404`.",
+                            §Overview). An empty `path` (or a bare `/`) addresses \
+                            the root itself. A path that does not resolve is `404`, \
+                            and one that names more than one FOLDER, because \
+                            sibling names repeat, is `400`.",
              example = "episodes/a/b/c"),
             parameters::ExpandMultimedia
         ),
@@ -3056,7 +3059,9 @@ guarded_handler! {
             (status = 400, description = "`ehr_id` is not a UUID, or `version_uid` \
                                           is not a well-formed OBJECT_VERSION_ID — a \
                                           bare container id included, since this \
-                                          route defines no implicit-latest form \
+                                          route defines no implicit-latest form — or \
+                                          `path` has an empty segment or names more \
+                                          than one FOLDER \
                                           (`Requests_and_responses.md` §\"HTTP \
                                           status codes\", the `400` row: \"malformed \
                                           request syntax, syntactically invalid \
@@ -3524,16 +3529,14 @@ guarded_handler! {
              example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
             ("offset" = Option<i64>, Query,
              description = "OUR EXTENSION (no openEHR spec governs it) — row offset \
-                            into the newest-first list; default 0. A negative or \
-                            unparseable value is CLAMPED to the default rather than \
-                            rejected, so this parameter never produces a `400`.",
+                            into the newest-first list; default 0. A value that is \
+                            no non-negative integer is a `400`.",
              example = json!(0)),
             ("fetch" = Option<i64>, Query,
              description = "OUR EXTENSION (no openEHR spec governs it) — maximum \
-                            rows to return; default 20, hard-capped at 100. A \
-                            non-positive or unparseable value falls back to the \
-                            default and a larger one is capped, so this parameter \
-                            never produces a `400`.",
+                            rows to return; default 20, which `0` asks for too, and \
+                            a larger value than 100 is capped at 100. A value that \
+                            is no non-negative integer is a `400`.",
              example = json!(20))
         ),
         responses(
@@ -3556,13 +3559,12 @@ guarded_handler! {
                  } ],
                  "total": 1
              })),
-            (status = 400, description = "`ehr_id` is not a UUID \
+            (status = 400, description = "`ehr_id` is not a UUID, or `offset` or \
+                                          `fetch` is no non-negative integer \
                                           (`Requests_and_responses.md` §\"HTTP \
                                           status codes\", the `400` row: \"malformed \
                                           request syntax, syntactically invalid \
-                                          content\"). `offset`/`fetch` never reach \
-                                          this branch — they are clamped, not \
-                                          rejected.",
+                                          content\").",
              body = serde_json::Value),
             (status = 404, description = "Unknown `ehr_id` — the EHR is checked \
                                           before the page is read, so a missing EHR \

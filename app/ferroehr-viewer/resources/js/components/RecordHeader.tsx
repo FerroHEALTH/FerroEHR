@@ -74,7 +74,7 @@ function LaunchAlert({ code }: Readonly<{ code: string | undefined }>) {
                 {failure === null
                     ? t.record.launchUnknown
                     : failure.status === null
-                      ? t.failure.unreachableWrite
+                      ? t.failure.unreachable
                       : fill(t.failure.status ?? '', { status: failure.status })}
             </AlertDescription>
         </Alert>

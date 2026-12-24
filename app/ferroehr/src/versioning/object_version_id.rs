@@ -379,13 +379,11 @@ pub fn parse_uid_based_id(raw: &str) -> Result<UidAddress, VersionIdError> {
 /// `Requests_and_responses.md` §"`ETag` and Last-Modified"), read by
 /// `openehr_its::rest::etag::EntityTag`; or the field as written, without
 /// surrounding whitespace, when it is no entity tag (the RFC 9110 §13.1.1 `*`,
-/// a bare trunk number, an unquoted id).
+/// an unquoted id).
 #[must_use]
 pub fn entity_tag_value(field: &str) -> Cow<'_, str> {
     let field = field.trim();
-    // NOTE: RFC 9110 §8.8.3 spells `W/` case-sensitively; our own design also reads `w/`.
-    let tag = field.strip_prefix("w/").unwrap_or(field);
-    match EntityTag::from_str(tag) {
+    match EntityTag::from_str(field) {
         Ok(tag) => Cow::Owned(tag.tag().to_owned()),
         // NOTE: no openEHR spec governs a field that is no entity tag: our own design reads it as written.
         Err(_not_an_entity_tag) => Cow::Borrowed(field),
@@ -393,7 +391,7 @@ pub fn entity_tag_value(field: &str) -> Cow<'_, str> {
 }
 
 /// The expected version from an `If-Match` header value: a quoted or bare
-/// `OBJECT_VERSION_ID` (strict BASE parse), or a bare trunk integer.
+/// `OBJECT_VERSION_ID` (strict BASE parse).
 ///
 /// Returns `Ok(None)` only for `If-Match: *`, which "matches any current
 /// representation" (RFC 9110 §If-Match). Any other value is
@@ -408,21 +406,11 @@ pub(crate) fn expected_from_if_match(if_match: &str) -> Result<Option<TreeId>, V
     if token == "*" {
         return Ok(None);
     }
-    match ObjectVersionId::from_str(token) {
-        // A full OBJECT_VERSION_ID names the version in its `version_tree_id` part.
-        Ok(ovid) => Ok(Some(TreeId::from_version_tree(
-            &ovid.version_tree_id(),
-            token,
-        )?)),
-        // Lenient fallback: a bare VERSION_TREE_ID trunk integer.
-        Err(source) => match token.parse().map(TreeId::trunk) {
-            Ok(tree) => Ok(Some(tree)),
-            Err(_) => Err(VersionIdError::Malformed {
-                raw: token.to_owned(),
-                source,
-            }),
-        },
-    }
+    let ovid = ObjectVersionId::from_str(token).map_err(|source| VersionIdError::Malformed {
+        raw: token.to_owned(),
+        source,
+    })?;
+    TreeId::from_version_tree(&ovid.version_tree_id(), token).map(Some)
 }
 
 /// Reads the `other_input_version_uids` of a CONTRIBUTION member or of an
@@ -606,18 +594,21 @@ mod tests {
             expected_from_if_match("abc::sys::2.1.1").unwrap(),
             Some(TreeId::branch(2, 1, 1))
         );
-        // Bare integer.
-        assert_eq!(expected_from_if_match("2").unwrap(), Some(TreeId::trunk(2)));
         // RFC 9110 `If-Match: *` — match any current representation: no specific
         // version precondition, request proceeds (must-exist enforced downstream).
         assert_eq!(expected_from_if_match("*").unwrap(), None);
         // A malformed `If-Match` is REJECTED (400), never silently discarded as
         // "no precondition" — ITS-REST overview §"If-Match and accidental
-        // overwrites".
-        assert!(matches!(
-            expected_from_if_match("garbage"),
-            Err(VersionIdError::Malformed { .. })
-        ));
+        // overwrites". A version number names no `version_uid` (`If-Match.yaml`).
+        for malformed in ["garbage", "2", "\"2\"", "w/\"abc::sys::3\""] {
+            assert!(
+                matches!(
+                    expected_from_if_match(malformed),
+                    Err(VersionIdError::Malformed { .. })
+                ),
+                "{malformed:?}"
+            );
+        }
         // Malformed OVID shapes do not leak a version out of the wrong slot —
         // and are rejected rather than dropped.
         assert!(matches!(
@@ -641,7 +632,8 @@ mod tests {
         assert_eq!(entity_tag_value("\"\""), "");
         // The weak form ITS-REST 1.1.0 serves reads as its tag too.
         assert_eq!(entity_tag_value("W/\"abc::sys::3\""), "abc::sys::3");
-        assert_eq!(entity_tag_value("w/\"abc::sys::3\""), "abc::sys::3");
+        // RFC 9110 §8.8.3: `W/` is case-sensitive, so `w/` opens no entity tag.
+        assert_eq!(entity_tag_value("w/\"abc::sys::3\""), "w/\"abc::sys::3\"");
         assert_eq!(entity_tag_value(" * "), "*");
     }
 

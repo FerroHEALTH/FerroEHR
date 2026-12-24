@@ -45,21 +45,46 @@ pub(super) fn coerce_value(base: Expr, mode: ValueMode, types: &[String]) -> Exp
         // precision, so the leaf reads through the total `ext.openehr_timestamp`
         // — floor completion, NULL for garbage.
         ValueMode::Value(Coercion::Temporal) => {
-            // NOTE: QUERY master03 §Dates and Times compares `context/start_time`, the DV
-            // object itself, as a date/time quantity, so an object leaf reads its `value`.
-            let text = if types.iter().any(|t| t.starts_with("DV_")) {
-                as_text(base.binary(BinOper::Custom("->"), cast(Expr::val("value"), "text")))
-            } else {
-                as_text(base)
-            };
-            call("openehr_timestamp", vec![text])
+            call("openehr_timestamp", vec![temporal_text(base, types)])
         }
+        ValueMode::Dated => dated(temporal_text(base, types)),
         ValueMode::Value(Coercion::Text | Coercion::Raw) => as_text(base),
         ValueMode::RawNumeric
         | ValueMode::RawText
         | ValueMode::RawTemporal(_)
         | ValueMode::RawAmount => raw_key(base, mode),
     }
+}
+
+/// The ISO 8601 text of a date/time leaf of `types`.
+fn temporal_text(base: Expr, types: &[String]) -> Expr {
+    // NOTE: QUERY master03 §Dates and Times compares `context/start_time`, the DV
+    // object itself, as a date/time quantity, so an object leaf reads its `value`.
+    if types.iter().any(|t| t.starts_with("DV_")) {
+        as_text(base.binary(BinOper::Custom("->"), cast(Expr::val("value"), "text")))
+    } else {
+        as_text(base)
+    }
+}
+
+/// The record of the instant `text` names and `text` itself, which `MIN` and
+/// `MAX` compare by the instant and then by the text; NULL for a text that
+/// names no instant, which both leave out.
+///
+/// `OFFSET 0` keeps the planner from pulling the subqueries up, which would
+/// read the instant twice an item.
+fn dated(text: Expr) -> Expr {
+    Expr::cust_with_exprs(
+        "(SELECT CASE WHEN dated.instant IS NOT NULL THEN ROW(dated.instant, dated.written) END \
+         FROM (SELECT openehr_timestamp(stored.written) AS instant, stored.written \
+               FROM (SELECT $1 AS written OFFSET 0) stored OFFSET 0) dated)",
+        [text],
+    )
+}
+
+/// The text of the record `extreme`, the `MIN` or `MAX` of [`dated`] values.
+pub(super) fn written(extreme: Expr) -> Expr {
+    Expr::cust_with_exprs("to_jsonb($1) ->> 'f2'", [extreme])
 }
 
 /// Cast a bound right-hand-side value to match the comparison coercion
@@ -361,7 +386,7 @@ pub(super) fn raw_key(base: Expr, mode: ValueMode) -> Expr {
         ValueMode::RawText => raw_text(base),
         ValueMode::RawAmount => raw_amount(base),
         ValueMode::RawTemporal(kinds) => raw_temporal(base, kinds),
-        ValueMode::Projection | ValueMode::Value(_) => base,
+        ValueMode::Projection | ValueMode::Value(_) | ValueMode::Dated => base,
     }
 }
 

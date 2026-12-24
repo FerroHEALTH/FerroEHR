@@ -38,7 +38,7 @@ export const partyForm: typeof en.partyForm = {
         partOf: 'Kies de partij uit wat een zoekopdracht vindt.',
         performer: 'Een rol noemt wie haar uitvoert.',
         version: 'Laad het formulier opnieuw om de nieuwste versie te bewerken.',
-        stale: 'Iemand heeft een nieuwere versie opgeslagen sinds u het formulier opende. Laad het opnieuw om die versie te bewerken.',
+        stale: 'Er is een nieuwere versie opgeslagen sinds u het formulier opende. Laad het opnieuw om die versie te bewerken.',
     } as Record<string, string>,
 };
 

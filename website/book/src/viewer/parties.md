@@ -127,7 +127,7 @@ empty to keep it. An address, a type or another party's identifier that you
 empty is removed. **Part of** names the party's organisation. A search offers
 another, and nothing changes until you choose one; the cross behind the name
 removes it. A part the form cannot carry, such as a name stored in several parts, is
-locked and says so. If someone saved a newer version
+locked and says so. If a newer version was saved
 since you opened the form, the CDR answers `412` and the form says to reload.
 The kind is shown but cannot change, because the update names it in its path.
 A new name for a patient or a healthcare professional is written as the full

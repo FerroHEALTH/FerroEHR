@@ -152,7 +152,10 @@ pub(crate) struct Deferred {
 fn defers(ehr_id: EhrId, op: &str, parts: &RequestParts, verdict: &Verdict) -> bool {
     op == JUDGED_ON_READ
         && verdict.item_dependent()
-        && query_param(parts.query.as_deref(), "version_at_time").is_none()
+        && matches!(
+            query_param(parts.query.as_deref(), "version_at_time"),
+            Ok(None)
+        )
         && !ferroehr::system_log::access_context::access_delay_enforced_on(ehr_id)
         && !named_objects(parts).is_empty()
 }
@@ -258,25 +261,29 @@ enum Addressed {
 }
 
 /// How `op` addresses an EHR when its path names none.
-fn addressed(op: &str, parts: &RequestParts) -> Addressed {
+///
+/// # Errors
+/// The `400` of an `ehr_id` parameter given more than once, which names no one
+/// EHR.
+fn addressed(op: &str, parts: &RequestParts) -> Result<Addressed, ApiError> {
     let query_scope = || query_param(parts.query.as_deref(), "ehr_id");
     let searches = operation(op)
         .is_some_and(|row| row.verb == Verb::Search && row.audit == ObjectClass::Query);
-    match op {
-        _ if searches => Addressed::Scope(query_scope().or_else(|| {
+    Ok(match op {
+        _ if searches => Addressed::Scope(query_scope()?.or_else(|| {
             parts
                 .headers
                 .get("openehr-ehr-id")
                 .and_then(|value| value.to_str().ok())
                 .map(str::to_owned)
         })),
-        "message_import_ehr" | "message_import_check" => Addressed::Scope(query_scope()),
+        "message_import_ehr" | "message_import_check" => Addressed::Scope(query_scope()?),
         "message_export_ehr_extracts" => Addressed::Body,
         "ehr_create" => Addressed::None,
         // NOTE: our own design (#6106), a lookup by subject judges the EHR it finds, which
         // answers as absent to a confined caller unless it is that caller's own.
         _ => Addressed::Elsewhere,
-    }
+    })
 }
 
 /// Enforce the evaluator on a request of `op` whose path names no EHR: a
@@ -294,7 +301,9 @@ async fn enforce_unnamed(
     if !access.caller().confined() {
         return Ok(());
     }
-    let scope = match addressed(op, parts) {
+    let addressed =
+        addressed(op, parts).map_err(|e| Box::new(RestError::from(e).into_response()))?;
+    let scope = match addressed {
         Addressed::Elsewhere | Addressed::Body => return Ok(()),
         Addressed::Scope(scope) => scope,
         Addressed::None => None,
