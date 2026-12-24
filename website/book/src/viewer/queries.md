@@ -125,7 +125,7 @@ of criteria without opening any of them. A criterion is a problem by its
 SNOMED CT concept, with or without its subtypes, a laboratory result above
 a value within a number of days, or an age of at least a number of years.
 The page counts the EHRs after each criterion, so you see how far each one
-narrows the cohort, against the EHRs you may read that are queryable. The value a result is above
+narrows the cohort, against every EHR the CDR holds. The value a result is above
 is typed the way your language writes it: `7.5` in English, `7,5` in Dutch. Two ages count
 as both, so the higher one decides. A count below 10 shows as "fewer than 10".
 A count the CDR withholds under its own small-cell threshold shows as

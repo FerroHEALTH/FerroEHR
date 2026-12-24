@@ -51,11 +51,11 @@ import {
     type StagedChange,
 } from '@/lib/contribution';
 import { useRecorded } from '@/lib/use-recorded';
+import { useReach } from '@/lib/reach';
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { localMinute } from '@/lib/minute';
 import { startingValues } from '@/lib/form';
-import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type {
     CompositionRow,
@@ -397,12 +397,12 @@ function StagedList({
  */
 export default function NewContribution(props: Readonly<Props>) {
     const { ehrId, record, templates, compositions, settings, changeTypes, contributionTypes, now } = props;
-    const { barredTemplates } = useReach();
     const { newContribution: t, newComposition, compositionEdit } = useViewerMessages();
     const locale = useLocale();
     const { number } = useFormat();
     const { written } = useRecorded();
     const nameOf = useChangeName();
+    const { barredTemplates } = useReach();
     const next = useRef(0);
     const [staged, setStaged] = useState<StagedChange[]>([]);
     const [panel, setPanel] = useState<Panel | null>(null);

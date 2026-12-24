@@ -6,7 +6,7 @@ import type * as en from './Cohort.en';
 /** The words of `pages/Queries/Cohort.tsx` in Dutch. */
 export const cohort: typeof en.cohort = {
     title: 'Cohort',
-    line: 'Tel de dossiers die aan criteria voldoen, zonder er een te openen. De aantallen gaan over de dossiers die u mag lezen en die doorzoekbaar zijn. Elke telling wordt vastgelegd.',
+    line: 'Tel de dossiers die aan criteria voldoen, zonder er een te openen. Elke telling wordt vastgelegd.',
     showAql: 'De AQL tonen',
     hideAql: 'De AQL verbergen',
     criteria: 'Criteria',
@@ -25,7 +25,7 @@ export const cohort: typeof en.cohort = {
     save: 'Opslaan als opgeslagen query',
     none: 'Voeg een criterium toe om de dossiers te tellen die eraan voldoen.',
     matching: 'Dossiers die voldoen',
-    of: 'van {total} EHR’s die u mag lezen',
+    of: 'van {total} EPD’s',
     counted: 'geteld om {time}',
     notCounted: 'Nog niet geteld',
     fewerThan: 'minder dan {n}',

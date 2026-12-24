@@ -4,7 +4,7 @@
 /** The words of `pages/Queries/Cohort.tsx` in English. */
 export const cohort = {
     title: 'Cohort',
-    line: 'Count the records that match criteria, without opening any of them. The counts cover the records you may read that are queryable. Each count is logged.',
+    line: 'Count the records that match criteria, without opening any of them. Each count is logged.',
     showAql: 'Show the AQL',
     hideAql: 'Hide the AQL',
     criteria: 'Criteria',
@@ -23,7 +23,7 @@ export const cohort = {
     save: 'Save as stored query',
     none: 'Add a criterion to count the records that match it.',
     matching: 'Matching records',
-    of: 'of {total} EHRs you may read',
+    of: 'of {total} EHRs',
     counted: 'counted {time}',
     notCounted: 'Not counted yet',
     fewerThan: 'fewer than {n}',
