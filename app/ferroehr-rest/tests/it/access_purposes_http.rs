@@ -85,21 +85,39 @@ async fn a_caller_with_no_role_reads_the_accepted_purposes() {
     }
 }
 
-/// `GET {extensions}/access/caller` (#8238) of a caller the server knows by
-/// their login alone.
+/// The answer of `GET {extensions}/access/caller` (#8238) to `user`.
+async fn caller(app: &Router, user: &str) -> Value {
+    let request = Request::get(format!("{EXT}/access/caller"))
+        .header(header::AUTHORIZATION, basic(user))
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = common::send_body(app, request).await;
+    assert_eq!(status, StatusCode::OK, "{user}: {body}");
+    serde_json::from_str(&body).expect("a JSON body")
+}
+
+/// A person with no role reads who they are, as one with a role does.
 #[tokio::test]
-async fn a_caller_with_no_person_is_no_party() {
+async fn a_caller_with_no_role_reads_their_own_party() {
     let (_db, app) = app().await;
     for user in ["nobody", "clinician"] {
-        let request = Request::get(format!("{EXT}/access/caller"))
-            .header(header::AUTHORIZATION, basic(user))
-            .body(Body::empty())
-            .unwrap();
-        let (status, body) = common::send_body(&app, request).await;
-        assert_eq!(status, StatusCode::OK, "{user}: {body}");
-        let read: Value = serde_json::from_str(&body).expect("a JSON body");
-        assert_eq!(read, json!({ "party": null }), "{user}");
+        let read = caller(&app, user).await;
+        let at = |pointer: &str| read.pointer(pointer).and_then(Value::as_str);
+        assert_eq!(at("/party/external_ref/type"), Some("PERSON"), "{read}");
+        assert_eq!(at("/party/identifiers/0/id"), Some(user), "{read}");
     }
+}
+
+/// The first administrator of the configuration is bound to no `PERSON`, so
+/// the server knows them by their login alone.
+#[tokio::test]
+async fn a_caller_with_no_person_is_no_party() {
+    let (_db, pool) = common::migrated_pool().await;
+    let svc = Arc::new(common::binding_service(&pool));
+    let mut config = common::api_config(true);
+    common::first_admin_only(&mut config, "first");
+    let app = common::router_with(config, svc).await;
+    assert_eq!(caller(&app, "first").await, json!({ "party": null }));
 }
 
 #[tokio::test]
