@@ -114,8 +114,8 @@ issue per image behind.
 
 | Image | Pin | Licence |
 |---|---|---|
-| `ferrosmart` | `ghcr.io/ferrohealth/ferrosmart:0.22.0@sha256:a870519a86b2f05cb22c306de72bbc3ad9771a54ee671c501b5adb1e60f9682a` | BUSL-1.1 (FerroHEALTH) |
-| `ferrosmart-console` | `ghcr.io/ferrohealth/ferrosmart-console:0.22.0@sha256:809861ad01d88ffcd9a1b6aa1e0c03fd22396fa5a4df2fc173316f38077678c7` | BUSL-1.1 (FerroHEALTH), the pages FerroSMART sends the browser to; moves with the `ferrosmart` row |
+| `ferrosmart` | `ghcr.io/ferrohealth/ferrosmart:0.24.0@sha256:dc30c0d7ab87f4c30e57f2385b7af64f64711c7cdc69223d4ea67747a22bdd10` | BUSL-1.1 (FerroHEALTH) |
+| `ferrosmart-console` | `ghcr.io/ferrohealth/ferrosmart-console:0.24.0@sha256:28866568f158de2c739107a8e4b1c6af50d662ac0d001535938b166d0448560a` | BUSL-1.1 (FerroHEALTH), the pages FerroSMART sends the browser to; moves with the `ferrosmart` row |
 | `keycloak` | `quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222` | Apache-2.0, the pin of `docker-compose.keycloak.yml` |
 | `zitadel` | `ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323` | AGPL-3.0-only, run unmodified |
 | `zitadel-login` | `ghcr.io/zitadel/zitadel-login:v4.23.2@sha256:a1fb209813750e6ca03b04d204c90c854d9b41ad3faa9951895ad9dc493873bf` | MIT (`apps/login/`) |

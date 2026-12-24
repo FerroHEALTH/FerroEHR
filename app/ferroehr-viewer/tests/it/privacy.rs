@@ -45,6 +45,7 @@ async fn every_answer_is_no_store() {
     answers.push(viewer.app.get("/sign-in").await);
     answers.push(viewer.app.get("/").await);
     answers.push(viewer.app.get("/no-such-page").await);
+    answers.push(viewer.app.get("/build/assets/app-AAAAAAAA.js").await);
     answers.push(
         viewer
             .app

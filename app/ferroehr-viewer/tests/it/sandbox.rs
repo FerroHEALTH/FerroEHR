@@ -10,7 +10,12 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
+use app::cdr::standing::HELD;
+
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+
+/// The public status document on the CDR.
+const STATUS: &str = "/ferroehr/rest/status";
 
 /// The full status document on the CDR's management surface.
 const FULL_STATUS: &str = "/management/status";
@@ -71,7 +76,7 @@ async fn a_production_cdr_raises_no_band_and_is_not_asked_for_its_full_status() 
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("GET"))
-        .and(path("/ferroehr/rest/status"))
+        .and(path(STATUS))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
             fixture("status-production.json").expect("a fixture"),
             "application/json",
@@ -94,4 +99,92 @@ async fn a_production_cdr_raises_no_band_and_is_not_asked_for_its_full_status() 
             .equals("cdr.state", "up")
             .equals("cdr.sandbox", Option::<u8>::None);
     }
+}
+
+/// How many times the CDR was asked for `at`.
+async fn asked(viewer: &Viewer, at: &str) -> usize {
+    viewer
+        .cdr
+        .received_requests()
+        .await
+        .expect("the CDR records its requests")
+        .iter()
+        .filter(|request| request.url.path() == at)
+        .count()
+}
+
+#[tokio::test]
+async fn the_pages_of_half_a_minute_ask_the_cdr_for_its_status_once() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    serve_full_status(&viewer).await;
+    viewer.app.freeze_time();
+    let before = asked(&viewer, STATUS).await;
+    for page in ["/help", "/preferences", "/help"] {
+        let answer = viewer.app.get(page).cookie(SESSION_COOKIE, &session).await;
+        answer.assert_inertia().equals("cdr.sandbox.open", 2);
+    }
+    assert_eq!(asked(&viewer, STATUS).await - before, 1, "one public read");
+    assert_eq!(asked(&viewer, FULL_STATUS).await, 1, "one full read");
+    viewer.app.travel(HELD);
+    viewer
+        .app
+        .get("/help")
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_ok();
+    assert_eq!(asked(&viewer, STATUS).await - before, 2, "read again");
+    assert_eq!(asked(&viewer, FULL_STATUS).await, 2, "read again");
+}
+
+#[tokio::test]
+async fn a_cdr_that_did_not_answer_is_asked_again_by_the_next_page() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let down = viewer
+        .app
+        .get("/preferences")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    down.assert_inertia().equals("cdr.state", "down");
+    viewer.serve_fixtures().await.expect("the fixtures mount");
+    let up = viewer
+        .app
+        .get("/preferences")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    up.assert_inertia().equals("cdr.state", "up");
+}
+
+#[tokio::test]
+async fn a_page_whose_call_failed_asks_for_the_status_again() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    viewer.app.freeze_time();
+    Mock::given(method("GET"))
+        .and(path(STATUS))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            fixture("status-production.json").expect("a fixture"),
+            "application/json",
+        ))
+        .up_to_n_times(1)
+        .mount(&viewer.cdr)
+        .await;
+    let up = viewer
+        .app
+        .get("/preferences")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    up.assert_inertia().equals("cdr.state", "up");
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&viewer.cdr)
+        .await;
+    let failed = viewer
+        .app
+        .get("/templates")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    failed.assert_inertia().equals("cdr.state", "down");
 }
