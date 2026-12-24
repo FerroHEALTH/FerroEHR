@@ -35,7 +35,7 @@ import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
 
 /** What one step of a cohort counted (`views::cohort::Counted`). */
-type CohortCounted = { kind: 'exactly'; n: number } | { kind: 'fewerThan'; n: number };
+type CohortCounted = { kind: 'exactly'; n: number } | { kind: 'fewerThan'; n: number } | { kind: 'withheld' };
 
 /** One criterion of a cohort (`views::cohort::Criterion`). */
 type CohortCriterion =
@@ -205,11 +205,14 @@ function CriterionRow({
     );
 }
 
-/** A count as the page writes it: the number, or "fewer than" a small bound. */
+/** A count as the page writes it: the number, "fewer than" a small bound, or that the CDR withholds it. */
 function useCount(): (counted: CohortCounted) => string {
     const t = useViewerMessages().cohort;
     const { number } = useFormat();
-    return (counted) => (counted.kind === 'exactly' ? number(counted.n) : fill(t.fewerThan, { n: number(counted.n) }));
+    return (counted) => {
+        if (counted.kind === 'withheld') return t.withheld;
+        return counted.kind === 'exactly' ? number(counted.n) : fill(t.fewerThan, { n: number(counted.n) });
+    };
 }
 
 /** The counts after each criterion, against the EHRs the CDR holds, each with its bar. */
@@ -220,7 +223,9 @@ function Counts({ criteria, names, counted, steps, total }: Readonly<Omit<Props,
     const count = useCount();
     const last = steps.at(-1);
     const all = total.state === 'read' ? total.value : null;
-    const width = (counted: CohortCounted) => (all ? `${String(Math.max(2, (counted.n / all) * 100))}%` : '0%');
+    const width = (counted: CohortCounted) =>
+        all && counted.kind !== 'withheld' ? `${String(Math.max(2, (counted.n / all) * 100))}%` : '0%';
+    const withheld = steps.some((step) => step.state === 'read' && step.value.kind === 'withheld');
     return (
         <Card>
             <CardHeader>
@@ -271,7 +276,11 @@ function Counts({ criteria, names, counted, steps, total }: Readonly<Omit<Props,
                         })}
                     </ol>
                 ) : null}
-                <p className="text-muted-foreground text-xs">{t.small}</p>
+                <div className="text-muted-foreground flex flex-col gap-1 text-xs">
+                    <p>{t.small}</p>
+                    {withheld ? <p>{t.withheldLine}</p> : null}
+                    <p>{t.leftOut}</p>
+                </div>
             </CardContent>
         </Card>
     );

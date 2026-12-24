@@ -110,7 +110,7 @@ pub fn counting(criteria: &[Criterion], since: &dyn Fn(u16) -> String) -> Counti
     let mut contained = Vec::new();
     let mut clauses = Vec::new();
     let mut parameters = BTreeMap::new();
-    let mut age_band = None;
+    let mut youngest: Option<u16> = None;
     for (index, criterion) in criteria.iter().enumerate() {
         let n = index.saturating_add(1);
         match criterion {
@@ -141,9 +141,15 @@ pub fn counting(criteria: &[Criterion], since: &dyn Fn(u16) -> String) -> Counti
                     "COMPOSITION c{n} CONTAINS OBSERVATION r{n}[{RESULT}] \
                      CONTAINS CLUSTER a{n}[{ANALYTE}]"
                 ));
+                // NOTE: RM 1.2.0 DV_QUANTIFIED.magnitude_status: "< 150" is not known to lie above
+                // 100, and "> 100" is, so a bound decides beside the magnitude.
                 clauses.push(format!(
                     "a{n}/items[at0024]/value/value = $r{n}_analyte \
-                     AND a{n}/items[at0001]/value/magnitude > $r{n}_above \
+                     AND (a{n}/items[at0001]/value/magnitude > $r{n}_above \
+                     AND (NOT EXISTS a{n}/items[at0001]/value/magnitude_status \
+                     OR a{n}/items[at0001]/value/magnitude_status matches {{'=', '>', '>=', '~'}}) \
+                     OR a{n}/items[at0001]/value/magnitude = $r{n}_above \
+                     AND a{n}/items[at0001]/value/magnitude_status = '>') \
                      AND a{n}/items[at0001]/value/units = $r{n}_unit \
                      AND r{n}/data[at0001]/events[at0002]/time/value >= $r{n}_since"
                 ));
@@ -153,7 +159,7 @@ pub fn counting(criteria: &[Criterion], since: &dyn Fn(u16) -> String) -> Counti
                 parameters.insert(format!("r{n}_since"), Bound::Text(since(*days)));
             }
             Criterion::Age { years } => {
-                age_band = Some(format!("{years}-{OLDEST}"));
+                youngest = youngest.max(Some(*years));
             }
         }
     }
@@ -173,7 +179,7 @@ pub fn counting(criteria: &[Criterion], since: &dyn Fn(u16) -> String) -> Counti
     Counting {
         aql,
         parameters,
-        age_band,
+        age_band: youngest.map(|years| format!("{years}-{OLDEST}")),
     }
 }
 
@@ -186,19 +192,21 @@ pub enum Counted {
         /// The count.
         n: u64,
     },
-    /// Fewer EHRs than the page or the CDR shows.
+    /// Fewer EHRs than the page shows.
     FewerThan {
         /// The bound.
         n: u64,
     },
+    /// Too few EHRs for the CDR to tell: its small-cell threshold, which the
+    /// answer does not name, withheld the count.
+    Withheld,
 }
 
 impl Counted {
-    /// The count `n`, shown as "fewer than" below [`SMALL`] or when the CDR
-    /// withheld it under its own small-cell threshold.
+    /// The count `n`, shown as "fewer than" below [`SMALL`].
     #[must_use]
-    pub const fn of(n: u64, withheld: bool) -> Self {
-        if withheld || (n > 0 && n < SMALL) {
+    pub const fn of(n: u64) -> Self {
+        if n > 0 && n < SMALL {
             Self::FewerThan { n: SMALL }
         } else {
             Self::Exactly { n }
@@ -263,9 +271,20 @@ mod tests {
 
     #[test]
     fn a_small_count_is_shown_as_fewer_than_ten() {
-        assert_eq!(Counted::of(4, false), Counted::FewerThan { n: 10 });
-        assert_eq!(Counted::of(0, false), Counted::Exactly { n: 0 });
-        assert_eq!(Counted::of(142, false), Counted::Exactly { n: 142 });
-        assert_eq!(Counted::of(0, true), Counted::FewerThan { n: 10 });
+        assert_eq!(Counted::of(4), Counted::FewerThan { n: 10 });
+        assert_eq!(Counted::of(0), Counted::Exactly { n: 0 });
+        assert_eq!(Counted::of(142), Counted::Exactly { n: 142 });
+    }
+
+    #[test]
+    fn two_ages_are_counted_as_both_in_either_order() {
+        for years in [[65, 18], [18, 65]] {
+            let criteria = years.map(|years| Criterion::Age { years });
+            assert_eq!(
+                counting(&criteria, &since).age_band.as_deref(),
+                Some("65-150"),
+                "{years:?}"
+            );
+        }
     }
 }

@@ -28,6 +28,10 @@ export const cohort = {
     notCounted: 'Not counted yet',
     fewerThan: 'fewer than {n}',
     small: 'Counts below 10 show as "fewer than 10".',
+    withheld: 'withheld',
+    withheldLine: 'The CDR withholds a count when too few records match.',
+    leftOut:
+        'Not in any count or in the total: records that are not queryable, are restricted or have an objection to research, and records you may not read.',
     problem: 'Problem is {code}',
     problemSubtypes: 'Problem is {code} or a subtype',
     result: '{analyte} above {above} {unit} in the last {days} days',

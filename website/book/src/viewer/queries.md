@@ -101,9 +101,19 @@ SNOMED CT concept, with or without its subtypes, a laboratory result above
 a value within a number of days, or an age of at least a number of years.
 The page counts the EHRs after each criterion, so you see how far each one
 narrows the cohort, against every EHR the CDR holds. The value a result is above
-is typed the way your language writes it: `7.5` in English, `7,5` in Dutch. A count below 10
-shows as "fewer than 10", and so does a count the CDR withholds under its
-own small-cell threshold. The page says at what time it counted.
+is typed the way your language writes it: `7.5` in English, `7,5` in Dutch. Two ages count
+as both, so the higher one decides. A count below 10 shows as "fewer than 10".
+A count the CDR withholds under its own small-cell threshold shows as
+"withheld", since its answer does not say what the threshold is. The page says
+at what time it counted.
+
+No count, and not the total either, holds a record that is not queryable
+(`EHR_STATUS.is_queryable`), one under a restriction of processing, one with an
+objection to research, or one you may not read. The page says so under the
+counts.
+
+A result stored with a bound counts only when the bound puts it above the
+value: "< 150" does not count as above 100, and "> 100" does.
 
 A problem shows its name beside its code, as the CDR's terminology server
 answers it (`GET /terminology/{terminology_id}/term/{code}`). Without a

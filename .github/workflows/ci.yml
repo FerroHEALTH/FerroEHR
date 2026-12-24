@@ -649,9 +649,15 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           JSONSCHEMA_CLI_VERSION: 0.52.0
+          JSONSCHEMA_CLI_SHA256: 66f124c0ebbc014326ce5d670345c2dc9d7965d80d97d4f7e5805b606f822656
         run: |
           set -euo pipefail
-          cargo install jsonschema-cli --version "${JSONSCHEMA_CLI_VERSION}" --locked
+          source scripts/gh/retry-net.sh
+          retry_read "https://github.com/Stranger6667/jsonschema/releases/download/cli-v${JSONSCHEMA_CLI_VERSION}/jsonschema-cli-x86_64-unknown-linux-gnu.tar.gz" \
+            -o "$RUNNER_TEMP/jsonschema-cli.tar.gz"
+          echo "${JSONSCHEMA_CLI_SHA256}  $RUNNER_TEMP/jsonschema-cli.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/jsonschema-cli.tar.gz" -C "$RUNNER_TEMP" jsonschema-cli
+          sudo install -m 0755 "$RUNNER_TEMP/jsonschema-cli" /usr/local/bin/jsonschema-cli
       - name: citation-guard / Validate CITATION.cff (CFF 1.2.0 schema)
         if: ${{ !cancelled() }}
         run: |
@@ -2378,7 +2384,7 @@ jobs:
           load: true
           tags: ferroehr-postgres:deploy-probe
       - name: Install the pinned ferrohealth-sop, which generates the probes' signing keys
-        run: bash scripts/sop.sh install
+        uses: ./.github/actions/sop # zizmor: ignore[self-repository] actionlint 1.7.12 refuses the $/ form (rhysd/actionlint#711)
       - name: Probe the deployment
         env:
           FERROEHR_IMAGE: ferroehr:deploy-probe
@@ -2412,16 +2418,12 @@ jobs:
           persist-credentials: false
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
-          cache-targets: false
+          # The entry ci.yml's `test-viewer` writes on main: the same crates in the
+          # same profile. No lane writes sccache entries of this profile, so
+          # sccache answered none of its 771 compiles here.
+          cache-shared-key: test-viewer
           cache-save-if: false
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - name: Build the viewer
-        env:
-          SCCACHE_GHA_ENABLED: "true"
-          SCCACHE_GHA_RW_MODE: READ_ONLY
-          RUSTC_WRAPPER: sccache
-          CARGO_INCREMENTAL: "0"
-          SCCACHE_SKIP_CACHE_CHECK: "true"
         run: |
           set -euo pipefail
           cargo build --locked -p ferroehr-viewer --bin ferroehr-viewer
@@ -2495,7 +2497,7 @@ jobs:
           load: true
           tags: ferroehr-postgres:deploy-probe
       - name: Install the pinned ferrohealth-sop, which generates the probes' signing keys
-        run: bash scripts/sop.sh install
+        uses: ./.github/actions/sop # zizmor: ignore[self-repository] actionlint 1.7.12 refuses the $/ form (rhysd/actionlint#711)
       - name: Probe the hospital scenario
         env:
           FERROEHR_IMAGE: ferroehr:deploy-probe
@@ -3042,7 +3044,9 @@ jobs:
           persist-credentials: false
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
-          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+          # The entry the job `test-viewer` writes on main: the same build.
+          cache-shared-key: test-viewer
+          cache-save-if: false
       - name: The runner's yq
         env:
           YQ_MIN_VERSION: 4.53.3

@@ -216,8 +216,18 @@ pub enum VersionField {
     /// `commit_audit/change_type/defining_code/terminology_id/value` — the
     /// constant `openehr` terminology.
     ChangeTypeTerminology,
-    /// `commit_audit/committer[/...]`.
+    /// `commit_audit/committer` — the whole `PARTY_PROXY` as stored.
     Committer,
+    /// `commit_audit/committer/name` — `PARTY_IDENTIFIED.name`, `NULL` on a
+    /// committer that names none, such as a `PARTY_SELF`.
+    CommitterName,
+    /// `commit_audit/committer/external_ref/id/value` — the id of the party
+    /// the committer refers to, `NULL` without an `external_ref`.
+    CommitterRefId,
+    /// `commit_audit/committer/external_ref/namespace`.
+    CommitterRefNamespace,
+    /// `commit_audit/committer/external_ref/type`.
+    CommitterRefType,
     /// `commit_audit/description` — the whole `DV_TEXT` (or its
     /// `DV_CODED_TEXT` subtype) as stored.
     Description,

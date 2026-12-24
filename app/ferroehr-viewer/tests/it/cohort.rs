@@ -120,7 +120,7 @@ async fn each_criterion_is_counted_and_a_small_count_is_fewer_than_ten() {
 }
 
 #[tokio::test]
-async fn an_age_is_counted_through_the_cohort_query_and_a_withheld_count_is_fewer_than_ten() {
+async fn an_age_is_counted_through_the_cohort_query_and_a_withheld_count_says_so() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("POST"))
@@ -140,8 +140,71 @@ async fn an_age_is_counted_through_the_cohort_query_and_a_withheld_count_is_fewe
     let page = count(&viewer, &session, r#"[{"kind":"age","years":65}]"#).await;
     page.assert_ok();
     page.assert_inertia()
-        .equals("steps.0.value.kind", "fewerThan")
-        .equals("steps.0.value.n", 10);
+        .equals("steps.0.value.kind", "withheld")
+        .missing("steps.0.value.n");
+}
+
+/// The CDR runs no AQL over a cohort without an EHR and answers no row, which
+/// counts nobody and is no failure.
+#[tokio::test]
+async fn an_age_nobody_has_counts_none() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .respond_with(counted(1284))
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(COHORT))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            r#"{"meta":{"cohort":{"size":0,"served_ehrs":0,"suppressed":false,"definition":"d"}},
+                "q":"","rows":[]}"#,
+            "application/json",
+        ))
+        .mount(&viewer.cdr)
+        .await;
+    let page = count(&viewer, &session, r#"[{"kind":"age","years":130}]"#).await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("steps.0.value.kind", "exactly")
+        .equals("steps.0.value.n", 0);
+}
+
+/// Each step counts every age before it, so the second, lower age changes
+/// no count.
+#[tokio::test]
+async fn a_second_lower_age_does_not_widen_the_cohort() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .respond_with(counted(1284))
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(COHORT))
+        .and(body_string_contains(
+            r#""cohort":[{"name":"age_band","value":"65-150"}]"#,
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            r#"{"meta":{"cohort":{"size":90,"served_ehrs":84,"suppressed":false,"definition":"d"}},
+                "q":"","columns":[{"name":"n","path":"n"}],"rows":[[84]]}"#,
+            "application/json",
+        ))
+        .expect(2)
+        .mount(&viewer.cdr)
+        .await;
+    let page = count(
+        &viewer,
+        &session,
+        r#"[{"kind":"age","years":65},{"kind":"age","years":18}]"#,
+    )
+    .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("steps.0.value.n", 84)
+        .equals("steps.1.value.n", 84);
 }
 
 #[tokio::test]

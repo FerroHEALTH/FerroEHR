@@ -53,6 +53,10 @@ x-hospital-env: &hospital-env
   FERROEHR__AUTHZ__RBAC__ROLE_ISSUERS: ferrosmart
   FERROEHR__AUTHZ__RBAC__ENABLED: "true"
   FERROEHR__AUDIT__PURPOSE_CODES: TREAT,ETREAT
+  # The date of birth of the patient template, which the viewer's cohort counts an age by.
+  FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__ARCHETYPE: openEHR-DEMOGRAPHIC-PERSON.patient.v3
+  FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__NODE: id4
+  FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__KIND: birth_date
   FERROEHR__AUTHZ__GRANTS__ALLOWED: commit_composition,query_system_wide,scim_provision,hold_scopes,access_service,write_access_policy,write_care_relationship
   FERROEHR__AUTH__SMART__DISCOVERY: "true"
   FERROEHR__AUTH__DESCRIBED_ISSUER: ferrosmart
@@ -699,16 +703,22 @@ h_patient_person() {
 # keys it and its details can declare a record_subject (#5634); records it
 # as HV_<key>.
 h_patient_template_person() {
-  local key="$1" name="$2" user="$3" archetype="openEHR-DEMOGRAPHIC-PERSON.patient.v3"
-  h_party "$key" person "$(jq -nc --arg a "$archetype" --arg n "$name" --arg i "$HS_LOGIN_ISSUER" \
-    --arg s "$(hv "sub_$user")" 'def text(v): {_type:"DV_TEXT",value:v};
+  local key="$1" name="$2" user="$3"
+  h_template_person "$key" "$name" "$(jq -nc --arg i "$HS_LOGIN_ISSUER" --arg s "$(hv "sub_$user")" \
+    '{_type:"ELEMENT",archetype_node_id:"id3",name:{_type:"DV_TEXT",value:"Patient identifier"},
+      value:{_type:"DV_IDENTIFIER",issuer:$i,id:$s,type:"login"}}')"
+}
+
+# A PERSON named `name` in the patient template with the one ELEMENT `detail`
+# in its details; records it as HV_<key>.
+h_template_person() {
+  local key="$1" name="$2" detail="$3" archetype="openEHR-DEMOGRAPHIC-PERSON.patient.v3"
+  h_party "$key" person "$(jq -nc --arg a "$archetype" --arg n "$name" --argjson d "$detail" 'def text(v): {_type:"DV_TEXT",value:v};
     {_type:"PERSON",archetype_node_id:$a,
      archetype_details:{_type:"ARCHETYPED",rm_version:"1.1.0",archetype_id:{_type:"ARCHETYPE_ID",value:$a},
        template_id:{_type:"TEMPLATE_ID",value:"openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0"}},
      name:text($n),
-     details:{_type:"ITEM_TREE",archetype_node_id:"id2",name:text("Details"),items:[
-       {_type:"ELEMENT",archetype_node_id:"id3",name:text("Patient identifier"),
-        value:{_type:"DV_IDENTIFIER",issuer:$i,id:$s,type:"login"}}]},
+     details:{_type:"ITEM_TREE",archetype_node_id:"id2",name:text("Details"),items:[$d]},
      identities:[{_type:"PARTY_IDENTITY",archetype_node_id:"id6",name:text("Legal name"),
        details:{_type:"ITEM_TREE",archetype_node_id:"id7",name:text("Name structure"),
          items:[{_type:"ELEMENT",archetype_node_id:"id8",name:text("Full name"),value:text($n)}]}}]}')"
@@ -1191,6 +1201,9 @@ probes_hospital() {
   hospital_self_registered
   hospital_ehr_launch
   hospital_viewer_records
+  hospital_viewer_values
+  hospital_viewer_cohort
+  hospital_viewer_build
   hospital_viewer_extensions
   hospital_log
   hospital_pixm
@@ -1637,13 +1650,15 @@ h_viewer_leave() { rm -f "$HS_JAR" "$HS_JAR".*; }
 # The viewer's address.
 h_viewer() { printf 'http://localhost:%s' "${FERROEHR_VIEWER_PORT:-3000}"; }
 
-# Opens the viewer's page `path` as the signed-in user: its status in H_CODE,
+# Opens the viewer's page `path` as the signed-in user, or sends it the
+# further curl arguments: its status in H_CODE,
 # its component and props, the JSON the document embeds (Inertia protocol, The
 # Page Object), in H_BODY. Nothing prints them, since they hold the record.
 h_viewer_page() {
   local path="$1"
+  shift
   H_CODE="$(curl -s -o "$HS_JAR.page" -w '%{http_code}' -c "$HS_JAR" -b "$HS_JAR" \
-    -H 'Accept: text/html' "$(h_viewer)$path")"
+    -H 'Accept: text/html' "$@" "$(h_viewer)$path")"
   H_BODY="$(tr -d '\n' < "$HS_JAR.page" | sed -nE 's/.*<script data-page="app" type="application\/json">//p' \
     | sed 's/<\/script>.*//')"
 }
@@ -1792,6 +1807,208 @@ hospital_viewer_records() {
     "refused \([.[] | select(code == "refused")] | length), granted \([.[] | select(code == "granted")] | length), of which with ETREAT, the emergency and the stated reason \([.[]
       | select(code == "granted" and any(.purposes[]?; .defining_code.code_string == "ETREAT")
         and any(.authorisations[]?; .kind.defining_code.code_string == "emergency" and .reason == $r))] | length)"' <<<"$entries")"
+  probe_done
+}
+
+# Commits `body` into the EHR `ehr` as Dr. Smit; records its version uid as
+# HV_<name>.
+h_commit_values() {
+  local name="$1" ehr="$2" body="$3"
+  h_call 1 p:carla POST "/ehr/$ehr/composition" "$(h_composed p:carla "$body")" TREAT
+  h_assert_code 201 "the composition $name: $(jq -c '[.message, .validationErrors] | tostring[0:300]' <<<"$H_BODY" 2>/dev/null)"
+  hv_set "$name" "$(h_version)"
+}
+
+# The laboratory result `name` of the results page h_viewer_page read: its
+# bound, its value, its units, its text and the decimals it was stated with. A magnitude is a Real, which the CDR
+# writes as 5.0, so the probe compares the number (RM 1.2.0 DV_QUANTITY).
+h_viewer_result() {
+  local name="$1"
+  jq -r --arg n "$name" '.props.results.value[] | select(.name == $n) | "\(.bound) \(.value | if . then tonumber + 0 else . end) \(.units) \(.text) \(.precision)"' \
+    <<<"$H_BODY" 2>/dev/null
+}
+
+# The recorded values on the viewer's record pages (#8171): a result below its
+# limit of detection keeps its bound (RM 1.2.0 DV_QUANTIFIED.magnitude_status),
+# a result that is a text is that text, and an absent one is its null flavour
+# (ELEMENT.null_flavour), on the results, the summary and the document the
+# reading view reads.
+hospital_viewer_values() {
+  probe "P-HOSP-VIEWER-VALUES" "$PROBE_WORKING" "server" "#8171" \
+    "the viewer shows the bound of a result and of a vital sign, a result that is a text and why one is absent"
+  local ehr file template lab vitals
+  ehr="$(hv ehr_objecting)"
+  for file in crates/openehr-its/tests/fixtures/sdk/laborbefund.opt corpus/templates/ckm/vital-signs.opt; do
+    h_call 1 admin POST /definition/template/adl1.4 "@$file" "" application/xml
+    [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the template $file"
+  done
+  lab="$(h_example Laborbefund | jq -c '
+    def text($v): {_type:"DV_TEXT",value:$v};
+    def result($name; $is): .items |= map(
+      if .archetype_node_id == "at0024" then .value = text($name)
+      elif .archetype_node_id == "at0001" then del(.value, .null_flavour) + $is
+      else . end);
+    .content[].data.events[].data.items |= [.[]
+      | if .archetype_node_id == "openEHR-EHR-CLUSTER.laboratory_test_analyte.v1" then
+          result("Synthetic bounded"; {value:{_type:"DV_QUANTITY",magnitude_status:"<",magnitude:5,precision:1,units:"mg/L"}}),
+          result("Synthetic text"; {value:text("Positive")}),
+          result("Synthetic absent"; {null_flavour:{_type:"DV_CODED_TEXT",value:"no information",
+            defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"openehr"},code_string:"271"}}})
+        else . end]')"
+  h_commit_values c_values_lab "$ehr" "$lab"
+  # The medium example holds every vital sign of the template; a body
+  # temperature below what the thermometer reads.
+  template="$(curl -s -u "$BASIC" -H 'Accept: application/json' \
+    "$H1$HB/definition/template/adl1.4/Vital%20signs/example?detail_level=medium")"
+  vitals="$(jq -c '(.content[] | select(.archetype_node_id == "openEHR-EHR-OBSERVATION.body_temperature.v2")
+      | .data.events[]) |= (.time.value = "2026-01-05T08:00:00Z"
+      | (.data.items[] | select(.archetype_node_id == "at0004") | .value)
+        = {_type:"DV_QUANTITY",magnitude_status:"<",magnitude:35,units:"Cel"})' <<<"$template")"
+  h_commit_values c_values_vitals "$ehr" "$vitals"
+
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr/results"
+  assert_eq "200 Record/Results" "$H_CODE $(h_viewer_prop .component)" "the results page"
+  assert_eq "< 5 mg/L null 1" "$(h_viewer_result "Synthetic bounded")" "the bounded result"
+  assert_eq "null null null Positive null" "$(h_viewer_result "Synthetic text")" "the text result"
+  assert_eq "null null null no information null" "$(h_viewer_result "Synthetic absent")" "the absent result"
+  h_viewer_page "/patients/$ehr"
+  assert_eq "< 35 Cel" "$(h_viewer_prop '.props.summary.vitals.value[] | select(.vital == "temperature") | "\(.bound) \(.value | tonumber + 0) \(.units)"')" \
+    "the temperature on the summary"
+  h_viewer_page "/patients/$ehr/compositions/$(hv c_values_lab)"
+  assert_eq "200 Record/Composition" "$H_CODE $(h_viewer_prop .component)" "the lab report's page"
+  assert_eq "< 5 mg/L, Positive, no information" "$(h_viewer_prop '.props.composition.value.document | fromjson
+    | [.. | objects | select(.archetype_node_id == "at0001" and ._type == "ELEMENT" and .name.value == "Messwert")
+      | if .null_flavour then .null_flavour.value
+        elif .value.magnitude_status then "\(.value.magnitude_status) \(.value.magnitude + 0) \(.value.units)"
+        else .value.value end] | join(", ")')" "the values the reading view reads"
+  echo "      the results, the summary and the reading view keep the bound, the text and the null flavour"
+  h_viewer_leave
+  probe_done
+}
+
+# The counts of the viewer's cohort page for the criteria `criteria`, a JSON
+# array: each step's count as the page shows it, or the status it failed with.
+h_viewer_counts() {
+  local criteria="$1"
+  h_viewer_page /queries/cohort -H 'Content-Type: application/json' -H 'Sec-Fetch-Site: same-origin' \
+    --data "{\"criteria\":$criteria}"
+  h_viewer_prop '[.props.steps[] | if .state == "failed" then "failed \(.failure.status)"
+    elif .value.kind == "withheld" then "withheld" else "\(.value.kind) \(.value.n)" end] | join(", ")'
+}
+
+# The viewer's cohort counts (#8233): one patient of 30 with a result no other
+# record holds, and one of 80 without it. Of 65 and older nobody has the
+# result, whatever age stands behind it, and the CDR withholds a count of one
+# under its small-cell threshold of five.
+hospital_viewer_cohort() {
+  probe "P-HOSP-VIEWER-COHORT" "$PROBE_WORKING" "server" "#8233" \
+    "the viewer counts a cohort by every age it names, and says when the CDR withholds a count"
+  local patient years lab result
+  for patient in young:30 old:80; do
+    years="${patient#*:}"
+    patient="${patient%:*}"
+    h_template_person "person_$patient" "Synthetic $patient" "$(jq -nc --arg b "$(h_day "-$((years * 366))")" \
+      '{_type:"ELEMENT",archetype_node_id:"id4",name:{_type:"DV_TEXT",value:"Date of birth"},
+        value:{_type:"DV_DATE",value:$b}}')" || h_fail_call "the PERSON $patient"
+    h_care "care_${patient}_psychiatry" 1 admin "$(j_care_of "$(hv "person_$patient")" GROUP "$(hv psychiatry)" \
+      "$(j_dates "$(h_day -10)" "$(h_day 30)")")" || h_fail_call "the admission of $patient to Psychiatry"
+    h_ehr "$patient" "$(hv "person_$patient")" || h_fail_call "the EHR $patient"
+  done
+  h_call 1 admin POST /definition/template/adl1.4 @crates/openehr-its/tests/fixtures/sdk/laborbefund.opt "" application/xml
+  [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the laboratory template"
+  lab="$(h_example Laborbefund | jq -c '.content[].data.events[] |= (.time.value = (now - 3600 | todate)
+    | .data.items |= map(if .archetype_node_id == "openEHR-EHR-CLUSTER.laboratory_test_analyte.v1" then
+        .items |= map(if .archetype_node_id == "at0024" then .value = {_type:"DV_TEXT",value:"Synthetic cohort"}
+          elif .archetype_node_id == "at0001" then del(.null_flavour)
+            | .value = {_type:"DV_QUANTITY",magnitude:120,units:"mg/L"}
+          else . end) else . end))')"
+  h_commit_values c_cohort_lab "$(hv ehr_young)" "$lab"
+
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  result='{"kind":"result","analyte":"Synthetic cohort","above":"100","unit":"mg/L","days":30}'
+  assert_eq "fewerThan 10, exactly 0, exactly 0" \
+    "$(h_viewer_counts "[$result,{\"kind\":\"age\",\"years\":65},{\"kind\":\"age\",\"years\":18}]")" \
+    "the result, of 65 and older, and of 18 and older"
+  assert_eq "fewerThan 10, withheld" "$(h_viewer_counts "[$result,{\"kind\":\"age\",\"years\":18}]")" \
+    "the result, of 18 and older"
+  assert_eq "exactly 0" "$(h_viewer_counts '[{"kind":"age","years":120}]')" "an age nobody has"
+  echo "      two ages count as both, a count of one is withheld and an age nobody has counts none"
+  h_viewer_leave
+  probe_done
+}
+
+# The rows of the viewer's builder for its query case `name`, with the values
+# `parameters`: each row's texts `cells` selects, sorted, or why there are none.
+h_viewer_built() {
+  local name="$1" parameters="$2" cells="$3"
+  h_viewer_page /queries/build -H 'Content-Type: application/json' -H 'Sec-Fetch-Site: same-origin' \
+    --data "$(jq -c --arg n "$name" --argjson p "$parameters" --arg t ferroehr_two_observations.v1 \
+      '{template:$t,aql:.[$n],parameters:($p + {template:$t}),page:0}' \
+      app/ferroehr-viewer/tests/fixtures/built-queries.json)"
+  h_viewer_prop "if .props.run.state == \"read\" then [.props.run.value.rows[] | $cells | map(. // \"-\" | tostring) | join(\"/\")]
+    | sort | join(\", \") else \"failed \\(.props.run.failure.status)\" end"
+}
+
+# The queries the viewer's builder writes (#8233, #8196), as its page tests
+# hold them, over a template with one observation under two names. Four
+# documents: both entries, the second alone, two of the first, and a first
+# about a donor whom only a reference names. Each fault of the query gives
+# another number.
+hospital_viewer_build() {
+  probe "P-HOSP-VIEWER-BUILD" "$PROBE_WORKING" "server" "#8233 #8196" \
+    "the viewer's builder reads two entries of one archetype apart, counts a document once and leaves a donor out"
+  local example ehr fixtures=app/ferroehr-viewer/tests/fixtures
+  h_party person_built person "$(j_named_party PERSON "Synthetic built")" || h_fail_call "the PERSON"
+  h_care care_built_psychiatry 1 admin "$(j_care_of "$(hv person_built)" GROUP "$(hv psychiatry)" \
+    "$(j_dates "$(h_day -10)" "$(h_day 30)")")" || h_fail_call "the admission to Psychiatry"
+  h_ehr built "$(hv person_built)" || h_fail_call "the EHR"
+  ehr="$(hv ehr_built)"
+  h_call 1 admin POST /definition/template/adl1.4 "@$fixtures/two-observations.opt" "" application/xml
+  [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the template with two observations"
+  example="$(curl -s -u "$BASIC" -H 'Accept: application/json' \
+    "$H1$HB/definition/template/adl1.4/ferroehr_two_observations.v1/example?detail_level=medium")"
+  # The entries of a document, each `[name, value]`, from the example's first.
+  h_built() {
+    local name="$1" entries="$2" subject="${3:-null}"
+    h_commit_values "$name" "$ehr" "$(jq -c --argjson e "$entries" --argjson s "$subject" '.content[0] as $entry
+      | .content = [$e[] | . as [$name, $value] | $entry | .name = {_type:"DV_TEXT",value:$name}
+        | .data.events |= .[0:1]
+        | (.. | objects | select(.archetype_node_id? == "at0004") | .value) = {_type:"DV_TEXT",value:$value}
+        | if $s then .subject = $s else . end]' <<<"$example")"
+  }
+  h_built c_built_both '[["Synthetic at rest","low"],["Synthetic after exercise","high"]]'
+  h_built c_built_second '[["Synthetic after exercise","high"]]'
+  h_built c_built_twice '[["Synthetic at rest","low"],["Synthetic at rest","low"]]'
+  h_built c_built_donor '[["Synthetic at rest","low"]]' "$(jq -nc --argjson p "$(j_party PERSON "$(hv person_piet)")" \
+    '{_type:"PARTY_IDENTIFIED",external_ref:$p}')"
+
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/queries/build?template=ferroehr_two_observations.v1"
+  assert_eq "$(jq -c '[.points[] | [.root.predicate, .path]]' "$fixtures/two-observations.json")" \
+    "$(h_viewer_prop '[.props.built.value.points[] | [.root.predicate, .path]] | tojson')" "the points the builder offers"
+  assert_eq "low, low, low" "$(h_viewer_built "probe: one of two entries" '{}' '[.[1]]')" \
+    "the entry at rest: once of both, twice of its own document, none of the donor or of the exercise"
+  assert_eq "-/high, low/-, low/-, low/high" "$(h_viewer_built "probe: both entries" '{}' '[.[1], .[3]]')" \
+    "both entries, each in its own column"
+  assert_eq 3 "$(h_viewer_built "probe: either entry counted" '{"v1":"low","v2":"high"}' '[.[0]]')" \
+    "the documents with one of the two entries"
+  assert_eq 2 "$(h_viewer_built "probe: one entry counted" '{"v1":"low"}' '[.[0]]')" "the documents with the entry at rest"
+  assert_eq 3 "$(h_viewer_built "probe: everyone counted" '{"v1":"low"}' '[.[0]]')" "the same with the donor's"
+  echo "      the builder tells the two entries apart, counts each document once and leaves the donor out"
+  h_viewer_leave
   probe_done
 }
 

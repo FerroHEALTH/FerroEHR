@@ -3,7 +3,7 @@
 
 import { aql, get, json, post, type Answer } from '../answer.ts';
 
-/** The cohort count after each criterion, and the count the CDR's cohort extension releases. */
+/** The cohort count after each criterion, and the count the CDR's cohort extension withholds. */
 export const answers: Answer[] = [
     aql(
         'of a cohort count',
@@ -21,10 +21,10 @@ export const answers: Answer[] = [
     ),
     post('extensions/v1/query/cohort', ({ body }) =>
         json({
-            meta: { cohort: { size: 4, served_ehrs: 0, suppressed: false, definition: 'e2e' } },
+            meta: { cohort: { size: 214, served_ehrs: 0, suppressed: true, definition: 'e2e' } },
             q: (JSON.parse(body) as { q: string }).q,
             columns: [{ name: 'n', path: 'n' }],
-            rows: [[4]],
+            rows: [],
         }),
     ),
 ];

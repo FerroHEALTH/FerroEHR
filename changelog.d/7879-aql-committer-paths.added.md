@@ -1,0 +1,1 @@
+- **AQL reads the committer of a version by its attributes.** A `VERSION` variable answers `commit_audit/committer/name`, `commit_audit/committer/external_ref/id/value`, `.../external_ref/namespace` and `.../external_ref/type` in `SELECT`, `WHERE` and `ORDER BY`, so a query can keep the changes a set of parties committed.
