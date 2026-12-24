@@ -74,9 +74,10 @@ impl IdentitySourceError {
             return false;
         };
         match error {
-            CapabilitiesError::Timeout | CapabilitiesError::Transport(_) => true,
+            CapabilitiesError::Timeout
+            | CapabilitiesError::Transport(_)
+            | CapabilitiesError::Unauthenticated(SendError::Transport(_)) => true,
             CapabilitiesError::Refused { status, .. } => unavailable(*status),
-            CapabilitiesError::Unauthenticated(SendError::Transport(_)) => true,
             CapabilitiesError::Unauthenticated(SendError::Token(CallError::Token { source })) => {
                 match source.as_ref() {
                     TokenError::Discovery(DiscoveryError::Transport { .. }) => true,
