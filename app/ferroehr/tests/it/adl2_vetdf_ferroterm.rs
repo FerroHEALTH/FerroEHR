@@ -41,22 +41,26 @@ pub(crate) struct FerroTerm {
 }
 
 impl FerroTerm {
-    /// Start `FerroTERM` over the shaped seed and wait until its own health route
-    /// answers (the image carries a `HEALTHCHECK`, but readiness is asserted
-    /// from here so a slow pull never races the first lookup).
+    /// Start `FerroTERM` over what the shipped stacks load, the shaped seed and
+    /// HL7's value sets, and wait until its own health route answers (the
+    /// image carries a `HEALTHCHECK`, but readiness is asserted from here so a
+    /// slow pull never races the first lookup).
     pub(crate) async fn start() -> Self {
-        let seed = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../docker/terminology/seed")
+        let shipped = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docker/terminology")
             .canonicalize()
-            .expect("the shaped terminology seed directory exists");
+            .expect("the shipped terminology directory exists");
         let container = GenericImage::new(FERROTERM_IMAGE, FERROTERM_TAG)
             .with_exposed_port(FERROTERM_PORT)
-            .with_env_var("FERROTERM__TERMINOLOGY__CODE_SYSTEMS", "/data/codesystems")
+            .with_env_var(
+                "FERROTERM__TERMINOLOGY__CODE_SYSTEMS",
+                "/data/terminology/seed,/data/terminology/hl7",
+            )
             .with_env_var("FERROTERM__TELEMETRY__FORMAT", "json")
             .with_env_var("FERROTERM__USAGE_REPORT__ENABLED", "false")
             .with_mount(Mount::bind_mount(
-                seed.to_string_lossy().into_owned(),
-                "/data/codesystems",
+                shipped.to_string_lossy().into_owned(),
+                "/data/terminology",
             ))
             .with_startup_timeout(Duration::from_secs(120))
             .start()

@@ -36,6 +36,8 @@ docs/specs/smart-app-launch/** -text
 docs/specs/ihe-consents/** -text
 docs/specs/xacml/** -text
 docs/specs/nen-7513-sources/** -text
+docker/terminology/hl7/** -text
+deploy/helm/ferroehr/files/terminology/** -text
 
 # Binary assets
 *.png  binary
