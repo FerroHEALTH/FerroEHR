@@ -2202,14 +2202,17 @@ jobs:
         with:
           tool: cargo-nextest
       # Built ahead so the Playwright server timeout covers the start alone.
-      - run: cargo build --locked -p ferroehr-viewer
+      - id: viewer-build
+        run: cargo build --locked -p ferroehr-viewer
       - if: needs.changes.outputs.queue_verified != 'true'
         run: cargo nextest run --locked -p ferroehr-viewer --no-tests=pass --profile ci
+      # The journeys need the built binary alone, so a red Rust test leaves them
+      # and their captures to look at; the job still ends red (#8273).
       - name: Install Chromium
-        if: needs.changes.outputs.queue_verified != 'true'
+        if: ${{ !cancelled() && steps.viewer-build.outcome == 'success' && needs.changes.outputs.queue_verified != 'true' }}
         run: npx playwright install --with-deps chromium
       - name: The screens, with axe
-        if: needs.changes.outputs.queue_verified != 'true'
+        if: ${{ !cancelled() && steps.viewer-build.outcome == 'success' && needs.changes.outputs.queue_verified != 'true' }}
         run: npm run test:e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
