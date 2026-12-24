@@ -16,6 +16,8 @@ const TEMPLATES: &str =
 const NOW: &str = "2024-01-01T00:00:00Z";
 const INSTRUCTION: &str = "test_all_types/test_all_types_2:0/section_2/section_3/test_all_types:0";
 const INTERVAL: &str = "test_all_types/test_all_types_1:0/interval_quantity";
+const ENTRY: &str = "test_all_types/test_all_types:0";
+const QUANTITY: &str = "test_all_types/test_all_types:0/quantity";
 
 fn web_template(file: &str) -> WebTemplate {
     let opt_xml = std::fs::read_to_string(format!("{TEMPLATES}/{file}"))
@@ -107,10 +109,16 @@ fn activity_action_archetype_id_is_the_rm_string() {
         "the flat output carries the string"
     );
 
-    let doc = flat(&[(
-        &format!("{INSTRUCTION}/current_activity/partial_date"),
-        json!("2019-03"),
-    )]);
+    let doc = flat(&[
+        (
+            &format!("{INSTRUCTION}/narrative"),
+            json!("Human readable instruction narrative"),
+        ),
+        (
+            &format!("{INSTRUCTION}/current_activity/partial_date"),
+            json!("2019-03"),
+        ),
+    ]);
     let composition = composition_from_flat(&doc, &wt, NOW)
         .unwrap_or_else(|e| panic!("convert without the id: {e}"));
     assert_eq!(
@@ -240,6 +248,279 @@ fn dv_interval_unbounded_flags_round_trip() {
         assert!(
             !back.contains_key(&format!("{INTERVAL}|{other}_unbounded")),
             "only in output if true"
+        );
+    }
+}
+
+/// The refusal of the one quantity of `test_all_types`, given with `extra`.
+fn refusal_beside_a_quantity(extra: &[(&str, Value)]) -> String {
+    let wt = web_template("all_types/Test_all_types.opt");
+    let magnitude = format!("{QUANTITY}|magnitude");
+    let unit = format!("{QUANTITY}|units");
+    let mut pairs = vec![
+        (magnitude.as_str(), json!(68.07)),
+        (unit.as_str(), json!("mg")),
+    ];
+    composition_from_flat(&flat(&pairs), &wt, NOW)
+        .unwrap_or_else(|e| panic!("the quantity alone converts: {e}"));
+    pairs.extend(extra.iter().map(|(key, value)| (*key, value.clone())));
+    match composition_from_flat(&flat(&pairs), &wt, NOW) {
+        Ok(built) => panic!("{extra:?} was accepted: {built}"),
+        Err(refused) => refused.to_string(),
+    }
+}
+
+/// The tables of master05 type every suffix (master04 §Validation: "Data types
+/// match expected types"), so a value of another type is refused and no default
+/// stands in for it. The refusal names the key and never the value.
+#[test]
+fn a_value_of_another_type_is_refused_and_not_replaced_by_the_default() {
+    let range = format!("{QUANTITY}/_normal_range");
+    let included = format!("{range}|lower_included");
+    let refused = refusal_beside_a_quantity(&[(&included, json!("false"))]);
+    assert!(refused.contains("lower_included"), "{refused}");
+
+    let participation = format!("{ENTRY}/_other_participation:0");
+    let function = format!("{participation}|function");
+    let refused = refusal_beside_a_quantity(&[(&function, json!(987_654))]);
+    assert!(
+        refused.contains("_other_participation|function") && !refused.contains("987654"),
+        "{refused}"
+    );
+
+    let refused = refusal_beside_a_quantity(&[("ctx/composer_self", json!("true"))]);
+    assert!(refused.contains("ctx/composer_self"), "{refused}");
+    let refused = refusal_beside_a_quantity(&[("ctx/location", json!(7))]);
+    assert!(refused.contains("ctx/location"), "{refused}");
+}
+
+/// A suffix master05 marks `Required: yes` is refused by its key when the
+/// document leaves it out, and nothing is invented for it.
+#[test]
+fn a_missing_required_suffix_is_refused_by_name() {
+    let entry = |tail: &str| format!("{ENTRY}/{tail}");
+    for (given, value, missing) in [
+        (
+            entry("_other_participation:0|name"),
+            json!("Dr. Ada"),
+            "|function",
+        ),
+        (entry("_provider|id"), json!("199"), "|id_namespace"),
+        (entry("_guideline_id|id"), json!("3445"), "|type"),
+        (
+            entry("_feeder_audit/originating_system_audit|version_id"),
+            json!("final"),
+            "|system_id",
+        ),
+        (
+            entry("text/_mapping:0/target|code"),
+            json!("21794005"),
+            "|match",
+        ),
+        (
+            format!("{QUANTITY}/_other_reference_ranges:0|upper_unbounded"),
+            json!(true),
+            "/meaning",
+        ),
+    ] {
+        let text = entry("text");
+        let refused = refusal_beside_a_quantity(&[(&text, json!("words")), (&given, value)]);
+        assert!(
+            refused.contains(missing) && refused.contains("is required"),
+            "{given}: {refused}"
+        );
+    }
+}
+
+/// master05 marks `INSTRUCTION/narrative` and `ACTION/ism_transition` as
+/// `Required: yes` and states no default, so a document without them is refused
+/// by the key. master06 lets `ctx/` supply either.
+#[test]
+fn an_instruction_or_action_without_its_statement_is_refused_by_name() {
+    let instruction = web_template("all_types/Test_all_types.opt");
+    let date = format!("{INSTRUCTION}/current_activity/partial_date");
+    let refused = composition_from_flat(&flat(&[(&date, json!("2019-03"))]), &instruction, NOW)
+        .expect_err("nobody said what the instruction is about");
+    assert_eq!(
+        refused.to_string(),
+        format!("{INSTRUCTION}/narrative is required")
+    );
+    let supplied = flat(&[
+        (&date, json!("2019-03")),
+        ("ctx/instruction_narrative", json!("Take with food")),
+    ]);
+    composition_from_flat(&supplied, &instruction, NOW)
+        .unwrap_or_else(|e| panic!("the context supplies it: {e}"));
+
+    let action = web_template("minimal/minimal_action.opt");
+    let media = [
+        (
+            "minimal/minimal:0/multimedia",
+            json!("http://med.tube.com/sample"),
+        ),
+        (
+            "minimal/minimal:0/multimedia|mediatype",
+            json!("application/pdf"),
+        ),
+        ("minimal/minimal:0/multimedia|size", json!(504_903_212)),
+    ];
+    let refused = composition_from_flat(&flat(&media), &action, NOW)
+        .expect_err("nobody said how far the action is");
+    assert_eq!(
+        refused.to_string(),
+        "minimal/minimal:0/ism_transition/current_state|code is required"
+    );
+}
+
+/// The namespace and scheme every reference below states or takes over.
+const NS: &str = "HOSPITAL-NS";
+
+/// `(FLAT id key, RM attribute)` of each reference master05 places on an entry or
+/// below the event context, with its other required suffixes.
+fn references() -> [(String, &'static str, Vec<(String, Value)>); 6] {
+    let entry = |family: &str| format!("{ENTRY}/{family}");
+    let context = "test_all_types/context";
+    let function = |node: &str| vec![(format!("{node}|function"), json!("requester"))];
+    let audit = entry("_feeder_audit/originating_system_audit");
+    [
+        (entry("_provider"), "provider", Vec::new()),
+        (
+            entry("_guideline_id"),
+            "guideline_id",
+            vec![(
+                format!("{}|type", entry("_guideline_id")),
+                json!("GUIDELINE"),
+            )],
+        ),
+        (
+            entry("_other_participation:0"),
+            "other_participations",
+            function(&entry("_other_participation:0")),
+        ),
+        (
+            format!("{context}/_participation:0"),
+            "participations",
+            function(&format!("{context}/_participation:0")),
+        ),
+        (
+            format!("{context}/_health_care_facility"),
+            "health_care_facility",
+            Vec::new(),
+        ),
+        (
+            format!("{audit}/provider"),
+            "originating_system_audit",
+            vec![(format!("{audit}|system_id"), json!("lab"))],
+        ),
+    ]
+}
+
+/// The first reference below the attribute `attr` of `value`: an object with an
+/// `id` and a `namespace`.
+fn reference_under<'a>(value: &'a Value, attr: &str, inside: bool) -> Option<&'a Value> {
+    match value {
+        Value::Object(map) => {
+            if inside && map.contains_key("namespace") && map.contains_key("id") {
+                return Some(value);
+            }
+            map.iter()
+                .find_map(|(key, child)| reference_under(child, attr, inside || key == attr))
+        }
+        Value::Array(items) => items
+            .iter()
+            .find_map(|child| reference_under(child, attr, inside)),
+        _ => None,
+    }
+}
+
+/// master06 §ID Namespace and Scheme: `ctx/id_namespace` and `ctx/id_scheme` are
+/// the defaults of every external reference, wherever it stands, and a node's own
+/// suffix wins over them; with neither, the reference is refused by its key.
+#[test]
+fn a_reference_takes_the_context_namespace_and_scheme_wherever_it_stands() {
+    let wt = web_template("all_types/Test_all_types.opt");
+    for (node, attr, required) in references() {
+        let read = |more: &[(&str, Value)]| {
+            let mut doc = flat(&[(&format!("{ENTRY}/count"), json!(3))]);
+            doc.insert(format!("{node}|id"), json!("199"));
+            doc.extend(required.iter().cloned());
+            doc.extend(
+                more.iter()
+                    .map(|(key, value)| ((*key).to_owned(), value.clone())),
+            );
+            composition_from_flat(&doc, &wt, NOW)
+        };
+        let defaults = [
+            ("ctx/id_namespace", json!(NS)),
+            ("ctx/id_scheme", json!(NS)),
+        ];
+
+        let built = read(&defaults).unwrap_or_else(|e| panic!("{node}: {e}"));
+        let reference = reference_under(&built, attr, false)
+            .unwrap_or_else(|| panic!("{node}: no reference in {built}"));
+        assert_eq!(reference["namespace"], json!(NS), "{node}");
+        assert_eq!(reference["id"]["_type"], json!("GENERIC_ID"), "{node}");
+        assert_eq!(reference["id"]["scheme"], json!(NS), "{node}");
+
+        let own = if attr == "guideline_id" {
+            "namespace"
+        } else {
+            "id_namespace"
+        };
+        let own = format!("{node}|{own}");
+        let mut stated = defaults.to_vec();
+        stated.push((&own, json!("OWN")));
+        let built = read(&stated).unwrap_or_else(|e| panic!("{node}: {e}"));
+        let reference = reference_under(&built, attr, false)
+            .unwrap_or_else(|| panic!("{node}: no reference in {built}"));
+        assert_eq!(reference["namespace"], json!("OWN"), "{node}");
+
+        let Err(refused) = read(&[]) else {
+            panic!("{node}: a reference without a namespace is refused");
+        };
+        assert!(
+            refused.to_string().contains("namespace"),
+            "{node}: {refused}"
+        );
+    }
+}
+
+/// The scheme of the composer is no default of the document: written beside a
+/// provider whose id has none, both read back as they were.
+#[test]
+fn a_composers_scheme_does_not_reach_an_id_without_one() {
+    const ID: &str = "11111111-1111-4111-8111-111111111111";
+    let wt = web_template("all_types/Test_all_types.opt");
+    let doc = flat(&[
+        (&format!("{ENTRY}/count"), json!(3)),
+        (&format!("{ENTRY}/_provider|name"), json!("Lab")),
+        (&format!("{ENTRY}/_provider|id"), json!(ID)),
+        (&format!("{ENTRY}/_provider|id_namespace"), json!(NS)),
+        ("test_all_types/composer|id", json!("123")),
+        ("test_all_types/composer|id_namespace", json!(NS)),
+        ("test_all_types/composer|id_scheme", json!("STAFF")),
+    ]);
+    let built = composition_from_flat(&doc, &wt, NOW).unwrap_or_else(|e| panic!("convert: {e}"));
+    let id_of = |composition: &Value, attr: &str| {
+        reference_under(composition, attr, false).map(|reference| reference["id"].clone())
+    };
+    assert_eq!(
+        id_of(&built, "composer").map(|id| id["scheme"].clone()),
+        Some(json!("STAFF"))
+    );
+    assert_eq!(
+        id_of(&built, "provider").map(|id| id["_type"].clone()),
+        Some(json!("HIER_OBJECT_ID"))
+    );
+
+    let written = composition_to_flat(&built, &wt).unwrap_or_else(|e| panic!("flatten: {e}"));
+    let again =
+        composition_from_flat(&written, &wt, NOW).unwrap_or_else(|e| panic!("read back: {e}"));
+    for attr in ["composer", "provider"] {
+        assert_eq!(
+            id_of(&again, attr),
+            id_of(&built, attr),
+            "{attr}: {written:?}"
         );
     }
 }
