@@ -132,6 +132,32 @@ pub(super) struct Claimed {
     pub(super) events: Vec<FeedEvent>,
 }
 
+impl Claimed {
+    /// What the contribution it makes is described as.
+    fn description(&self) -> String {
+        if self.read_back {
+            format!(
+                "Found by reading back from the Patient Identity Registry (ITI-78): {}",
+                self.message_id
+            )
+        } else {
+            format!(
+                "PMIR ITI-93 message {} from the Patient Identity Registry",
+                self.message_id
+            )
+        }
+    }
+
+    /// Whether an operator retries the patients the Registry had no answer for.
+    fn reads_again(&self) -> bool {
+        self.attempts > 0
+            && self
+                .events
+                .iter()
+                .any(|event| event.kind == ChangeKind::Unanswered)
+    }
+}
+
 impl FerroEhrService {
     /// Spawns the applier of this replica, `replica`, which applies the
     /// stored messages as they arrive.
@@ -328,12 +354,7 @@ impl FerroEhrService {
         let mut work = Work::new(self, message, path);
         // NOTE: our own design (#8342), an operator who retries the patients without an answer has
         // changed something at the Registry, so every tied patient is read back again.
-        if message.attempts > 0
-            && message
-                .events
-                .iter()
-                .any(|event| event.kind == ChangeKind::Unanswered)
-        {
+        if message.reads_again() {
             standing::read_again(&mut tx).await?;
         } else {
             for event in &message.events {
@@ -343,17 +364,7 @@ impl FerroEhrService {
         let withheld = work.withheld();
         let changes = work.changes().await?;
         if !changes.is_empty() {
-            let description = if message.read_back {
-                format!(
-                    "Found by reading back from the Patient Identity Registry (ITI-78): {}",
-                    message.message_id
-                )
-            } else {
-                format!(
-                    "PMIR ITI-93 message {} from the Patient Identity Registry",
-                    message.message_id
-                )
-            };
+            let description = message.description();
             let audit = self.audit_composed(change_type::MODIFICATION, &description);
             let creation = self.audit_composed(change_type::CREATION, &description);
             let changes = changes
