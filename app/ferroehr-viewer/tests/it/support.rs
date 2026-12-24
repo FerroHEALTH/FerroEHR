@@ -26,16 +26,16 @@ use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
+use stub_server::MockServer;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
 use url::Url;
 use wiremock::matchers::{
     body_partial_json, body_string_contains, header, method, path, path_regex,
 };
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use crate::provider::Provider;
-use crate::stub::Stub;
 
 /// The synthetic access token every test user signs in with.
 pub(crate) const ACCESS: &str = "synthetic-user-access-token";
@@ -169,7 +169,7 @@ pub(crate) struct Viewer {
     /// The provider.
     pub(crate) provider: Provider,
     /// The CDR.
-    pub(crate) cdr: Stub,
+    pub(crate) cdr: MockServer,
     /// The clock of the sessions, which stands still until a case moves it.
     pub(crate) clock: ManualClock,
     /// The CDR that never answers, when the viewer calls one.
@@ -397,7 +397,7 @@ impl Viewer {
         Ok(Self {
             app,
             provider,
-            cdr: cdr.into(),
+            cdr,
             clock,
             _away: away,
         })

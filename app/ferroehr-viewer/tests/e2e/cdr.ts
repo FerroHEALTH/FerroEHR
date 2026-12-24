@@ -21,6 +21,9 @@ const BASE = 'http://127.0.0.1:18080';
 /** The product root every path is under. */
 const ROOT = '/ferroehr/rest/';
 
+/** The address of a CDR that mounts none of its management endpoints (`playwright.config.ts`). */
+const CLOSED = '/closed/';
+
 /** The query endpoint, below the root. */
 const AQL = 'openehr/v1/query/aql';
 
@@ -140,6 +143,7 @@ function asPreferred(request: IncomingMessage, sent: Reply): Reply {
 async function reply(request: IncomingMessage): Promise<Reply> {
     const url = new URL(request.url ?? '/', BASE);
     if (request.method === 'GET' && url.pathname === '/up') return { status: 204 };
+    if (url.pathname.startsWith(CLOSED)) return json({ message: 'the CDR mounts no such endpoint' }, 404);
     const one = await asked(request, url);
     if (!serves(one.method, one.below)) {
         return json({ message: `the CDR serves no ${one.method} ${one.below}` }, 500);

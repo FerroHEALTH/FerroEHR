@@ -177,6 +177,7 @@ const shell = {
         archivedLine: 'Its archived content is not shown in any list, so a list can be empty or incomplete.',
         archivedAsk: 'An administrator of the CDR can restore it.',
         archivedEmpty: 'This record is archived. Its content is not shown.',
+        archivedName: 'No name, since this record is archived',
         restoreTitle: 'Restore this EHR?',
         restoreLine: 'The CDR brings the EHR back from its archival storage, so queries find it again.',
         restoreConfirm: 'Restore EHR',

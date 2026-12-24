@@ -41,8 +41,9 @@ async fn the_versions_of_a_few_committers_are_reached_through_them() {
     for _ in 0..4 {
         ehrs.push(create_ehr(&svc).await);
     }
-    // Enough versions that reading them all costs more than a few probes.
-    for index in 0..300_usize {
+    // Enough versions that reading them all costs far more than a few probes: at 300 the planner
+    // took either way.
+    for index in 0..1_200_usize {
         let committer = person(&format!("P{index}"), &format!("other-{index}"));
         commit_as(&svc, ehrs[index % ehrs.len()], committer).await;
     }

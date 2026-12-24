@@ -11,8 +11,9 @@ use ferroehr::access_log::witness::Witness;
 use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_smart::config::endpoint::EndpointSection;
 use serde_json::value::RawValue;
+use stub_server::MockServer;
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use crate::access_log_checkpoint::{
     append, checkpoints, generate_key, id_of, keyring, publish_directory,

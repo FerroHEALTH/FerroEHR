@@ -11,8 +11,9 @@ use ferrohealth_config::units;
 use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_smart::config::endpoint::{EndpointSection, RetrySection};
 use serde_json::value::RawValue;
+use stub_server::MockServer;
 use wiremock::matchers::{body_bytes, header, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, ResponseTemplate};
 
 use super::{Witness, WitnessError};
 use crate::access_log::config::WitnessConfig;
