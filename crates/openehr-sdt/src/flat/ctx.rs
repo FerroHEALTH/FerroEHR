@@ -25,6 +25,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use crate::flat::error::FlatError;
+use crate::flat::refs::{PARTICIPATION_ID, party_ref};
 use openehr_rm::v1_2::access;
 
 use crate::flat::map::coded_from_group;
@@ -268,14 +269,17 @@ fn resolve_composer(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatE
     if self_flag {
         let mut p = access::construct("PARTY_SELF")?;
         if let Some(id) = id {
-            p.put("external_ref", o(party_ref(id, d, "PERSON")?))?;
+            p.put(
+                "external_ref",
+                o(party_ref(id, "ctx/composer_id", d, "PERSON")?),
+            )?;
         }
         return Ok(Some(p));
     }
     if name.is_none() && id.is_none() {
         return Ok(None);
     }
-    party_identified(name, id, d, "PERSON").map(Some)
+    party_identified(name, id, "ctx/composer_id", d, "PERSON").map(Some)
 }
 
 /// master06 §health_care_facility: a PARTY_IDENTIFIED (`|name`/`|id`).
@@ -288,7 +292,7 @@ fn resolve_facility(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatE
     if name.is_none() && id.is_none() {
         return Ok(None);
     }
-    party_identified(name, id, d, "ORGANISATION").map(Some)
+    party_identified(name, id, "ctx/health_care_facility|id", d, "ORGANISATION").map(Some)
 }
 
 /// master06 §provider: a PARTY_IDENTIFIED from `provider_name`/`provider_id`.
@@ -298,11 +302,11 @@ fn resolve_provider(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatE
     if name.is_none() && id.is_none() {
         return Ok(None);
     }
-    party_identified(name, id, d, "PERSON").map(Some)
+    party_identified(name, id, "ctx/provider_id", d, "PERSON").map(Some)
 }
 
 /// master06 §"Workflow ID": an OBJECT_REF; `|id_scheme`/`|namespace` fall back to
-/// `ctx/id_scheme` / `ctx/id_namespace`.
+/// `ctx/id_scheme` / `ctx/id_namespace`, and what neither states is refused by key.
 fn resolve_workflow(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatError> {
     let Some(wf) = ctx.child("work_flow_id") else {
         return Ok(None);
@@ -311,13 +315,16 @@ fn resolve_workflow(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatE
     let Some(id) = part("id")? else {
         return Ok(None);
     };
-    let ty = part("type")?.unwrap_or("ANY");
+    let missing = |key: &str| FlatError::MissingRequiredSuffix {
+        key: format!("ctx/work_flow_id|{key}"),
+    };
+    let ty = part("type")?.ok_or_else(|| missing("type"))?;
     let scheme = part("id_scheme")?
         .or(d.id_scheme.as_deref())
-        .unwrap_or("id_scheme");
+        .ok_or_else(|| missing("id_scheme"))?;
     let ns = part("namespace")?
         .or(d.id_namespace.as_deref())
-        .unwrap_or("EHR");
+        .ok_or_else(|| missing("namespace"))?;
     typed::generic_object_ref(ns, ty, id, scheme).map(Some)
 }
 
@@ -412,14 +419,17 @@ fn resolve_participations(ctx: &SimNode, d: &CtxDefaults) -> Result<Vec<Obj>, Fl
         // The performer is a PARTY_IDENTIFIED (master06 §Participation); its
         // identifiers make it identified even without a name.
         let performer = if identifiers.is_empty() {
-            party_identified(name, id, d, "PERSON")?
+            party_identified(name, id, PARTICIPATION_ID, d, "PERSON")?
         } else {
             let mut performer = access::construct("PARTY_IDENTIFIED")?;
             if let Some(n) = name {
                 performer.put_datum("name", n)?;
             }
             if let Some(id) = id {
-                performer.put("external_ref", o(party_ref(id, d, "PERSON")?))?;
+                performer.put(
+                    "external_ref",
+                    o(party_ref(id, PARTICIPATION_ID, d, "PERSON")?),
+                )?;
             }
             for identifier in identifiers {
                 performer.push_obj("identifiers", identifier)?;
@@ -493,6 +503,7 @@ fn parse_compact_identifiers(compact: &str, index: usize) -> Result<Vec<Obj>, Fl
 fn party_identified(
     name: Option<&Value>,
     id: Option<&str>,
+    key: &str,
     d: &CtxDefaults,
     party_type: &str,
 ) -> Result<Obj, FlatError> {
@@ -502,7 +513,7 @@ fn party_identified(
             if let Some(n) = name {
                 p.put_datum("name", n)?;
             }
-            p.put("external_ref", o(party_ref(id, d, party_type)?))?;
+            p.put("external_ref", o(party_ref(id, key, d, party_type)?))?;
             Ok(p)
         }
         (Some(n), None) => {
@@ -512,23 +523,6 @@ fn party_identified(
         }
         (None, None) => Ok(access::construct("PARTY_SELF")?),
     }
-}
-
-/// A PARTY_REF for `id`: a `GENERIC_ID` under a scheme, else a
-/// `HIER_OBJECT_ID`.
-fn party_ref(id: &str, d: &CtxDefaults, party_type: &str) -> Result<Obj, FlatError> {
-    let id_obj = match d.id_scheme.as_deref() {
-        Some(scheme) => typed::make("GENERIC_ID", [("value", s(id)), ("scheme", s(scheme))])?,
-        None => typed::hier_object_id(id, "ctx/composer_id")?,
-    };
-    typed::make(
-        "PARTY_REF",
-        [
-            ("id", o(id_obj)),
-            ("namespace", s(d.id_namespace.as_deref().unwrap_or("EHR"))),
-            ("type", s(party_type)),
-        ],
-    )
 }
 
 #[cfg(test)]
@@ -772,6 +766,70 @@ mod tests {
         assert_eq!(w["id"]["scheme"], json!("HOSPITAL-NS"));
         assert_eq!(w["namespace"], json!("HOSPITAL-NS"));
         assert_eq!(w["type"], json!("ORGANISATION"));
+    }
+
+    /// The key a refusal of `ctx` names.
+    fn refused_key(ctx: &SimNode) -> String {
+        match resolve(Some(ctx), "now") {
+            Err(FlatError::MissingRequiredSuffix { key }) => key,
+            other => panic!("a missing key, got {other:?}"),
+        }
+    }
+
+    /// master06 §"Workflow ID" lets the scheme and the namespace go where the
+    /// context holds them, and names no default for the type.
+    #[test]
+    fn a_workflow_id_without_its_parts_is_refused_by_key() {
+        let whole = [
+            ("id", "567"),
+            ("type", "ORGANISATION"),
+            ("id_scheme", "S"),
+            ("namespace", "N"),
+        ];
+        for left_out in ["type", "id_scheme", "namespace"] {
+            let entries: Vec<_> = whole
+                .iter()
+                .filter(|(key, _)| *key != left_out)
+                .map(|(key, value)| ("work_flow_id", None, *key, json!(value)))
+                .collect();
+            assert_eq!(
+                refused_key(&ctx_node(&entries)),
+                format!("ctx/work_flow_id|{left_out}")
+            );
+        }
+    }
+
+    /// A reference has a namespace (BASE `object_ref.adoc`), and no text gives one
+    /// to a composer, a provider or a facility.
+    #[test]
+    fn an_id_without_a_namespace_is_refused() {
+        const ID: &str = "11111111-1111-4111-8111-111111111111";
+        for (name, suffix) in [
+            ("composer_id", ""),
+            ("provider_id", ""),
+            ("health_care_facility", "id"),
+        ] {
+            let bare = ctx_node(&[(name, None, suffix, json!(ID))]);
+            assert_eq!(refused_key(&bare), "ctx/id_namespace", "{name}");
+            let named = ctx_node(&[
+                (name, None, suffix, json!(ID)),
+                ("id_namespace", None, "", json!("HOSPITAL-NS")),
+            ]);
+            resolve(Some(&named), "now").unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+    }
+
+    /// The published example of master06 §Participation gives ids alone.
+    #[test]
+    fn a_participation_id_alone_is_read_as_published() {
+        let ctx = ctx_node(&[
+            ("participation_function", Some(0), "", json!("requester")),
+            ("participation_id", Some(0), "", json!("199")),
+        ]);
+        let read = resolve(Some(&ctx), "now").unwrap();
+        let performer = &v(&read.participations[0])["performer"];
+        assert_eq!(performer["external_ref"]["id"]["value"], json!("199"));
+        assert_eq!(performer["external_ref"]["namespace"], json!("EHR"));
     }
 
     // emit → resolve round-trip for the bidirectional core.

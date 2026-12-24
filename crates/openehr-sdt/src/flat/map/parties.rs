@@ -263,10 +263,12 @@ pub(crate) fn composer_fits_ctx<'a, I: Instance<'a>>(composer: I) -> bool {
 }
 
 /// Whether a party node carries what the `ctx/composer_*` keys cannot: an
-/// identifier (`/_identifier:i`, master05 §PARTY_IDENTIFIED) or a
-/// relationship (master05 §PARTY_RELATED).
+/// identifier (`/_identifier:i`, master05 §PARTY_IDENTIFIED), a relationship
+/// (master05 §PARTY_RELATED) or its class (`|_type`).
 pub(crate) fn exceeds_ctx(node: &SimNode) -> bool {
-    node.children.contains_key(IDENTIFIER_SEGMENT) || relationship_child(node).is_some()
+    node.children.contains_key(IDENTIFIER_SEGMENT)
+        || relationship_child(node).is_some()
+        || node.attrs.contains_key("_type")
 }
 
 /// Whether the inlined performer of `participation` survives the master05

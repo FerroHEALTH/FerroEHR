@@ -36,6 +36,7 @@ use crate::flat::identity::{
 };
 
 use crate::flat::map;
+use crate::flat::refs::RefDefaults;
 use crate::flat::rmpath;
 use crate::flat::sim::{SimDocument, SimNode};
 use crate::flat::typed::{self, Build, Obj, o, s};
@@ -157,11 +158,12 @@ pub(crate) fn composition_tree(
     let explicit_event_context = has_explicit_event_context(merged_ctx.as_ref());
     let mut defaults = ctx::resolve(merged_ctx.as_ref(), now)?;
     apply_root_raw(&mut defaults, data_root, root_id)?;
-    apply_root_composer(&mut defaults, ctx_node, data_root)?;
+    let refs = RefDefaults::of(ctx_node);
+    apply_root_composer(&mut defaults, ctx_node, data_root, refs)?;
 
     // The template's narrowings of the folded wrappers, so a re-materialised
     // node takes its constrained type (master04 §Level Removal).
-    let build_ctx = BuildCtx::new(wt, options).with_defaults(&defaults);
+    let build_ctx = BuildCtx::new(wt, options).with_defaults(&defaults, refs);
 
     let mut comp = match build(&wt.tree, data_root, root_id, &build_ctx)? {
         Some(built) => built,
@@ -401,6 +403,7 @@ fn apply_root_composer(
     defaults: &mut ctx::CtxDefaults,
     ctx_node: Option<&SimNode>,
     data_root: &SimNode,
+    refs: RefDefaults<'_>,
 ) -> Result<(), FlatError> {
     let explicit = ctx_node.is_some_and(|ctx| {
         ["composer_name", "composer_id", "composer_self"]
@@ -412,7 +415,7 @@ fn apply_root_composer(
     };
     if node.raw.is_none() && map::parties::exceeds_ctx(node) && !explicit {
         defaults.composer = Some(
-            map::parties::build_party(node, "PERSON")
+            map::parties::build_party(&refs.party(node), "PERSON")
                 .map_err(|e| e.under(|| "composer".to_owned()))?,
         );
     }
@@ -448,7 +451,12 @@ fn leaf_consumes_segment(base: &str, seg: &str) -> bool {
     matches!(
         seg,
         map::parties::RELATIONSHIP_TABLE_SEGMENT | map::parties::IDENTIFIER_SEGMENT
-    ) && matches!(
+    ) && is_party(base)
+}
+
+/// Whether `base` is a class the master05 party tables build.
+fn is_party(base: &str) -> bool {
+    matches!(
         base,
         "PARTY_PROXY" | "PARTY_SELF" | "PARTY_IDENTIFIED" | "PARTY_RELATED"
     )
@@ -481,6 +489,8 @@ struct BuildCtx<'a> {
     narrative_in_ctx: bool,
     /// Whether `ctx/action_ism_transition_current_state` supplies the ISM state (master06).
     state_in_ctx: bool,
+    /// What the context supplies to a reference (master06 §ID Namespace and Scheme).
+    refs: RefDefaults<'a>,
 }
 
 impl<'a> BuildCtx<'a> {
@@ -493,11 +503,13 @@ impl<'a> BuildCtx<'a> {
             rm_version: options.rm_version,
             narrative_in_ctx: false,
             state_in_ctx: false,
+            refs: RefDefaults::default(),
         }
     }
 
-    /// This context, with what `defaults` supplies known.
-    fn with_defaults(mut self, defaults: &ctx::CtxDefaults) -> Self {
+    /// This context, with what `defaults` and `refs` supply known.
+    fn with_defaults(mut self, defaults: &ctx::CtxDefaults, refs: RefDefaults<'a>) -> Self {
+        self.refs = refs;
         self.narrative_in_ctx = defaults.instruction_narrative.is_some();
         self.state_in_ctx = defaults.action_ism_current_state.is_some();
         self
@@ -592,7 +604,7 @@ fn build(
     ctx: &BuildCtx<'_>,
 ) -> Result<Option<Obj>, FlatError> {
     if node.has_input() {
-        return build_leaf(node, sim, path);
+        return build_leaf(node, sim, path, ctx.refs);
     }
     if is_interval_value(node) && is_null_flavoured(sim) {
         return Ok(None);
@@ -614,7 +626,7 @@ fn build(
     let mut history_origin: Option<String> = None;
 
     walk_template_children(node, sim, path, ctx, &mut *obj)?;
-    apply_container_attrs(node, sim, path, &mut *obj, &mut history_origin)?;
+    apply_container_attrs(node, sim, path, ctx.refs, &mut *obj, &mut history_origin)?;
     // A container takes a datum only as `|raw` (master04 §Raw canonical JSON)
     // or a suffix the master05 tables place on it.
     if let Some(raw) = &sim.raw {
@@ -668,15 +680,26 @@ fn states_ism(action: &dyn RmObject) -> bool {
 ///
 /// # Errors
 /// [`FlatError`] from the leaf build or an unusable RM attribute.
-fn build_leaf(node: &WebTemplateNode, sim: &SimNode, path: &str) -> Result<Option<Obj>, FlatError> {
+fn build_leaf(
+    node: &WebTemplateNode,
+    sim: &SimNode,
+    path: &str,
+    refs: RefDefaults<'_>,
+) -> Result<Option<Obj>, FlatError> {
     if is_null_flavoured(sim) {
         return Ok(None);
     }
     let base = base_name(&node.rm_type);
-    let mut dv = map::build_datum(sim, base, Some(node), path)?;
+    let stated = if is_party(base) {
+        refs.party(sim)
+    } else {
+        Cow::Borrowed(sim)
+    };
+    let mut dv = map::build_datum(&stated, base, Some(node), path)?;
     for (seg, child) in &sim.children {
         if seg.starts_with('_') && !is_element_level(seg) && !leaf_consumes_segment(base, seg) {
-            apply_rm_attr(&mut *dv, seg, &child.occurrences, base, path)?;
+            let occurrences = refs.family(seg, &child.occurrences);
+            apply_rm_attr(&mut *dv, seg, &occurrences, base, path)?;
         }
     }
     Ok(Some(dv))
@@ -737,6 +760,7 @@ fn apply_container_attrs(
     node: &WebTemplateNode,
     sim: &SimNode,
     path: &str,
+    refs: RefDefaults<'_>,
     obj: &mut dyn RmObject,
     history_origin: &mut Option<String>,
 ) -> Result<(), FlatError> {
@@ -746,7 +770,8 @@ fn apply_container_attrs(
             continue;
         }
         if seg.starts_with('_') {
-            apply_rm_attr(obj, seg, &child.occurrences, base_name(&node.rm_type), path)?;
+            let occurrences = refs.family(seg, &child.occurrences);
+            apply_rm_attr(obj, seg, &occurrences, base_name(&node.rm_type), path)?;
             continue;
         }
         let known = node.children.iter().any(|c| {
@@ -1261,7 +1286,7 @@ fn place_own_level(
     // The ELEMENT wrapper's own `_` attribute family (master05 §ELEMENT), which
     // `place_single_attribute` applies where it writes the ELEMENT's `value`.
     if p.rel.last().is_none_or(|last| last.attribute != "value") {
-        apply_element_attrs(&mut *el, p.occ, p.path)?;
+        apply_element_attrs(&mut *el, p.occ, p.path, p.ctx.refs)?;
     }
     cur.push_obj(&seg.attribute, el)
 }
@@ -1332,7 +1357,7 @@ fn place_single_attribute(
         if wraps_element {
             // The object receiving `value` is the compacted-away ELEMENT
             // wrapper; apply its `_` attribute family (master05 §ELEMENT).
-            apply_element_attrs(cur, p.occ, p.path)?;
+            apply_element_attrs(cur, p.occ, p.path, p.ctx.refs)?;
         }
         return Ok(());
     }
@@ -1362,10 +1387,12 @@ fn apply_element_attrs(
     element: &mut dyn RmObject,
     occ: &SimNode,
     path: &str,
+    refs: RefDefaults<'_>,
 ) -> Result<(), FlatError> {
     for (seg, child) in &occ.children {
         if is_element_level(seg) {
-            apply_rm_attr(element, seg, &child.occurrences, "ELEMENT", path)?;
+            let occurrences = refs.family(seg, &child.occurrences);
+            apply_rm_attr(element, seg, &occurrences, "ELEMENT", path)?;
         }
     }
     Ok(())
