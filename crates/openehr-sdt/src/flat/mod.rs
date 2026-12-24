@@ -35,6 +35,7 @@ pub mod navigate;
 #[cfg(test)]
 mod parity;
 pub mod path;
+mod refs;
 pub(crate) mod rmpath;
 pub mod sim;
 mod stubbed;

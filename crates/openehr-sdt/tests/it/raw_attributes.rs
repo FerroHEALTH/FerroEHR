@@ -314,7 +314,7 @@ fn a_raw_participation_of_another_class_is_refused() {
     );
     match composition_from_flat(&flat, &wt, NOW) {
         Err(FlatError::InvalidRaw { path, .. }) => {
-            assert_eq!(path, "minimal/context:0/_participation:0");
+            assert_eq!(path, "minimal/context/_participation:0");
         }
         other => panic!("expected InvalidRaw, got {other:?}"),
     }

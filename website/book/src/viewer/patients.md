@@ -502,9 +502,19 @@ fields you change put into it:
   contribution do the same.
 - A value the form cannot carry is shown without a control, with the reason.
   That holds for multimedia, an interval, a duration with a fraction or below
-  zero, a value outside the template's list, and an ordinal or a scale whose
-  template does not number its values. The second of two fields the template has
+  zero, and an ordinal or a scale whose template does not number its values. The second of two fields the template has
   twice is locked as well, since a stored value does not say which one it is.
+- A stored value can be one its template does not allow, such as a code outside
+  the list or of another terminology. The field shows it, says so, and takes a
+  listed value or none. The form never replaces it by itself. The CDR judges the
+  whole composition, so it can refuse a save that leaves such a value, and the
+  form then names the field.
+- A new entry needs what only you can state: the narrative of an instruction,
+  the state of an action, the width of an interval event. The form names the
+  field that is missing.
+- A version that is no draft states the `archetype_details` of each entry. A
+  draft may lack them, and no field asks for them: they follow from the
+  entry's archetype.
 - The form draws the first of what repeats. When an item holds more stored
   values than the form shows, it says how many. They stay as they are.
 - A version the form cannot read entry by entry is not opened for an edit.
