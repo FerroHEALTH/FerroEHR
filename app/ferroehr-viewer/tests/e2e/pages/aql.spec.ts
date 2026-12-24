@@ -28,6 +28,21 @@ test('an AQL query is checked as it is written and runs with its parameters', as
     await expect(page.getByText('4 rows over time.', { exact: false })).toBeVisible();
     await expect(page.locator('.recharts-line-dot')).toHaveCount(4);
     await capture(page, 'query-aql-chart');
+    await page.getByRole('radio', { name: 'Table' }).click();
+    for (const [name, file] of [
+        ['Export CSV', /^query-result-\d{4}-\d{2}-\d{2}\.csv$/],
+        ['Export JSON', /^query-result-\d{4}-\d{2}-\d{2}\.json$/],
+    ] as const) {
+        const saved = page.waitForEvent('download');
+        await page.getByRole('button', { name }).click();
+        expect((await saved).suggestedFilename()).toMatch(file);
+    }
+    await page.route('**/queries/export', (route) =>
+        route.fulfill({ status: 400, contentType: 'application/json', body: '{"kind":"refused","status":400}' }),
+    );
+    await page.getByRole('button', { name: 'Export CSV' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'An export holds every row or none.' })).toBeVisible();
+    await capture(page, 'query-export-refused');
 });
 
 test('an AQL query is saved to the CDR as a stored query', async ({ page }) => {

@@ -28,6 +28,8 @@ export const query = {
     bindHint: 'Values are bound when you run. Quote a number to send it as text.',
     results: 'Results',
     ranMeta: '{rows} · page {page}',
+    exports: { csv: 'Export CSV', json: 'Export JSON' },
+    exportTooLarge: 'An export holds every row or none. If the query selects too many, narrow it or give it a LIMIT.',
     rows: { one: '{count} row', other: '{count} rows' },
     ownWindow: 'the query carries its own LIMIT',
     noRows: 'The query answered no rows.',
