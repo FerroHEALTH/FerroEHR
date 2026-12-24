@@ -290,7 +290,7 @@ impl EditedComposition {
             .into_iter()
             .map(|(key, value)| (key, json_of(value)))
             .collect();
-        let wanted = rm_from_flat(&flat, wt, &self.now).map_err(Unsaved::Flat)?;
+        let wanted = rm_from_flat(&flat, wt, &self.now).map_err(|refusal| self.unread(refusal))?;
         // A reader leaves out a value it cannot build, which is no way to refuse one.
         let read = rm_to_flat(&wanted, wt);
         let holds = |field: &String| {
@@ -304,6 +304,23 @@ impl EditedComposition {
             }));
         }
         Ok(self.stored.next(&self.shown, &wanted, &amended.cleared))
+    }
+
+    /// Why the changed document reads as no composition: the field that asks for
+    /// what it leaves out, where the form has one, such as the narrative of an
+    /// instruction the change brings.
+    fn unread(&self, refusal: FlatError) -> Unsaved {
+        let asks = match &refusal {
+            FlatError::MissingRequiredSuffix { key } => self
+                .form
+                .fields()
+                .find(|field| below(key, &field.key).is_some()),
+            _ => None,
+        };
+        asks.map_or_else(
+            || Unsaved::Flat(refusal),
+            |field| Unsaved::Form(Unwritten::whole(field, Refusal::Required)),
+        )
     }
 
     /// The FLAT document with the changed fields of `values`. A cleared value

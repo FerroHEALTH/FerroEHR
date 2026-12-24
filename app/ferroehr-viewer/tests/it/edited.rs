@@ -375,7 +375,17 @@ fn hold(name: &str, stored: &Value, wt: &WebTemplate, scope: Scope) -> Result<()
             };
             match field.other_kinds.iter().find(holds) {
                 None => {
-                    let next = to_canonical_value(&edited.next(&filled, wt).with_context(at)?);
+                    let next = match edited.next(&filled, wt) {
+                        // The entry the value brings asks for what only its sender can say.
+                        Err(Unsaved::Form(Unwritten::Value {
+                            key,
+                            refusal: Refusal::Required,
+                        })) if is_statement(&key) => {
+                            edited.next(&with_statements(edited.form(), &filled), wt)
+                        }
+                        next => next,
+                    };
+                    let next = to_canonical_value(&next.with_context(at)?);
                     adds_one_value(&before, &next, wt).with_context(at)?;
                 }
                 Some(holder) => {
@@ -789,6 +799,14 @@ fn new_context() -> FlatDocument {
 /// What an entry with a value has to say, by the end of its FLAT key
 /// (Simplified Formats `master05`, `Required: yes`).
 const STATEMENTS: [&str; 3] = ["/narrative", "/ism_transition/current_state", "/width"];
+
+/// Whether the input `key` is one of a statement.
+fn is_statement(key: &str) -> bool {
+    let field = key.split('|').next().unwrap_or_default();
+    STATEMENTS
+        .iter()
+        .any(|statement| field.ends_with(statement))
+}
 
 /// `values`, with a text in each statement of the entries and events they
 /// stand in.

@@ -6,6 +6,13 @@
 //! (`simplified_formats/master06-context_information.adoc` §ID Namespace and
 //! Scheme), which hold for every reference of the document that states none.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "canonical JSON / Simplified Formats operate on the wire value by definition \
+              (ITS-JSON; ITS-REST Simplified Formats) — serde_json::Value IS the subject matter \
+              (#1694)"
+)]
+
 use std::borrow::Cow;
 
 use serde_json::Value;
@@ -34,7 +41,7 @@ impl<'a> RefDefaults<'a> {
     }
 
     /// `node`, a party of the master05 tables, with what it leaves out.
-    pub(crate) fn party<'n>(self, node: &'n SimNode) -> Cow<'n, SimNode> {
+    pub(crate) fn party(self, node: &SimNode) -> Cow<'_, SimNode> {
         if !self.missing(node, PARTY_NAMESPACE) {
             return Cow::Borrowed(node);
         }

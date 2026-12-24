@@ -103,7 +103,8 @@ impl<'v> Places<'v> {
 
     /// The nodes `key` may name, the nearest first: the marked node, the
     /// attribute of a node above, or the nodes around a marked node below it,
-    /// for an event or an activity, whose uid FLAT does not write.
+    /// for an event or an activity, whose uid FLAT does not write. One that
+    /// holds no such node is found by [`Self::left_empty`].
     fn around(&self, key: &str) -> Vec<&'v Value> {
         if key == self.id {
             return vec![self.root];
@@ -119,7 +120,44 @@ impl<'v> Places<'v> {
             below(node, key).filter(|rest| !rest.is_empty())?;
             self.marked(node)
         });
-        below_it.cloned().unwrap_or_default()
+        below_it
+            .cloned()
+            .or_else(|| self.left_empty(key))
+            .unwrap_or_default()
+    }
+
+    /// The event or the activity `key` names once its last element is cleared:
+    /// the only one of its entry the document names nothing in. `None` when
+    /// more of them are empty, since nothing tells which of them `key` is.
+    fn left_empty(&self, key: &str) -> Option<Vec<&'v Value>> {
+        let in_document = |held: &String| below(held, key).is_some_and(|rest| !rest.is_empty());
+        if !self.document.keys().any(in_document) {
+            return None;
+        }
+        let mut above = key;
+        let entry = loop {
+            (above, _) = above.rsplit_once('/')?;
+            if let Some(nodes) = self.marked(above) {
+                break *nodes.first()?;
+            }
+        };
+        let stands_in =
+            |nodes: &[&Value], node: &Value| nodes.iter().any(|held| std::ptr::eq(*held, node));
+        let named: Vec<&Vec<&Value>> = self
+            .document
+            .keys()
+            .filter_map(|held| self.marked(held.strip_suffix("/_uid")?))
+            .collect();
+        let mut empty = self.nodes.values().filter(|nodes| {
+            nodes.first().is_some_and(|node| {
+                let class = node.get("_type").and_then(Value::as_str);
+                class.is_some_and(|class| is_a(class, "EVENT") || class == "ACTIVITY")
+                    && stands_in(nodes, entry)
+                    && !named.iter().any(|named| stands_in(named, node))
+            })
+        });
+        let only = empty.next()?;
+        empty.next().is_none().then(|| only.clone())
     }
 
     /// The value of the RM attribute the last segment of `key` names on a

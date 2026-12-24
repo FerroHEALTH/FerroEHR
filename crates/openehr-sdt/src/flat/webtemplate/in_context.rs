@@ -310,7 +310,7 @@ fn openehr_coded_inputs(group: &str, default: Option<&str>) -> Vec<WebTemplateIn
         })
         .collect();
     input.terminology = Some("openehr".to_owned());
-    input.default_value = default.map(serde_json::Value::from);
+    input.default_value = default.map(super::inputs::default_string);
     vec![input]
 }
 
