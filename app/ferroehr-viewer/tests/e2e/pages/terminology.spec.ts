@@ -55,6 +55,8 @@ test('walking the hierarchy and testing one code under another', async ({ page }
 test('the value sets, a page at a time, and one of them', async ({ page }) => {
     await page.goto('/terminology/value-sets');
     await expect(page.getByText('13 value sets')).toBeVisible();
+    // A phone keeps room for the title beside or below the choice of the terminology.
+    expect((await page.getByLabel('Title starts with').boundingBox())?.width).toBeGreaterThan(150);
     await expect(page.getByText('unknown')).toBeVisible();
     await capture(page, 'value-sets');
     await page.getByRole('button', { name: 'Next page' }).click();

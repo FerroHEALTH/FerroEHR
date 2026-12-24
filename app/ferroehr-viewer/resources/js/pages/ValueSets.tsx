@@ -80,7 +80,7 @@ export default function ValueSetsPage({ sets }: Readonly<{ sets: ValueSets }>) {
                         value={server ? 'server' : 'openehr'}
                         onChange={(value) => visit({ server: value === 'server', title: title.trim() })}
                     />
-                    <Field className="min-w-0 flex-1 sm:max-w-sm sm:min-w-64">
+                    <Field className="min-w-40 flex-1 sm:max-w-sm sm:min-w-64">
                         <FieldLabel htmlFor="title">{t.filter}</FieldLabel>
                         <Input
                             id="title"
