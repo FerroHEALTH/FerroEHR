@@ -424,13 +424,16 @@ export type Performer = {
 /** A list and whether the CDR held more than it read (`views::access::Listing`). */
 export type Listing<T> = { rows: T[]; capped: boolean };
 
+/** Whether a grant or a role holds now, or when it does (`cdr::grants::Standing`). */
+export type Standing = 'inForce' | 'planned' | 'ended' | 'never';
+
 /** One grant of a role (`views::access::GrantView`). */
 export type GrantView = {
     operation: string;
     rubric: string;
     qualifiers: Qualifier[];
     validity: Validity;
-    inForce: boolean;
+    standing: Standing;
 };
 
 /** A purpose of use the CDR accepts (`cdr::purpose::Code`). */

@@ -13,7 +13,7 @@ export const template: typeof en.template = {
     adl14: 'ADL 1.4 operationele template',
     adl2: 'ADL 2 operationele template',
     archetypes: '{count} archetypes',
-    compositions: '{count} composities',
+    compositions: '{count} composities die u mag lezen',
     uploaded: 'geüpload {date}',
     downloadOpt: 'OPT downloaden',
     downloadSource: 'Bron downloaden',
