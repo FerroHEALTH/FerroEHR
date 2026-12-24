@@ -208,6 +208,13 @@ precedence = "override"
 SPDX-FileCopyrightText = ["openEHR Foundation", "Cadasto B.V."]
 SPDX-License-Identifier = "CC-BY-SA-3.0"
 
+# The quickstart's example document, made from the CKM template "Vital signs".
+[[annotations]]
+path = "deploy/quickstart/vital-signs.json"
+precedence = "override"
+SPDX-FileCopyrightText = ["openEHR Foundation", "Cadasto B.V."]
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
 # The default EHR_ACCESS definition of the access_directives scheme and the
 # access log details archetype, stored at boot the same way, are FerroEHR's
 # own work, derived from no CKM archetype.

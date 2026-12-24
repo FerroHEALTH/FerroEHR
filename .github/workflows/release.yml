@@ -340,16 +340,17 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: bash scripts/release/accompanying-documents.sh "$TAG" .
 
-      # On main the quickstart pulls the :main images; the copy this release
-      # attaches pulls the images this tag publishes, and is refused if one
+      # The files the book has a reader download, with a sha256sum file beside
+      # each. On main they pull the :main images; the copies this release
+      # attaches pull the images this tag publishes, and are refused if one
       # FerroEHR image still names :main or another version (#5003).
-      - name: Pin the attached quickstart to this release
+      - name: Stage the quickstart, pinned to this release
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
-          bash scripts/release/quickstart-compose.sh "$VERSION" docker-compose.yml
-          sha256sum docker-compose.yml > docker-compose.yml.sha256sum
+          mkdir quickstart-files
+          bash scripts/release/quickstart-files.sh stage quickstart-files "$VERSION"
 
       # The default demographic definitions of deploy/definitions/ ride along one
       # asset each, with a sha256sum file beside each, so a deployment fetches
@@ -369,20 +370,12 @@ jobs:
           # repository already says whose release it is.
           name: ${{ needs.plan.outputs.version }}
           body_path: release-notes.md
-          # The quickstart compose files ride along as release assets: the base
-          # file pulls the images this tag published, and the two standalone
-          # overlays are downloaded beside it, so a downloader never has to
-          # clone the repo to run the release.
+          # The quickstart rides along as release assets, so a reader never has
+          # to clone the repository to run the release.
           # The default demographic definitions ride along the same way, each
           # with its checksum.
           files: |
-            docker-compose.yml
-            docker-compose.yml.sha256sum
-            docker-compose.keycloak.yml
-            docker-compose.caddy.yml
-            Caddyfile
-            docker-compose.observability.yml
-            docker-compose.db-publish.yml
+            quickstart-files/*
             ferroehr-${{ needs.plan.outputs.tag }}.spdx.json
             definition-assets/*
             ferroehr-${{ needs.plan.outputs.tag }}-information-sheet.md
@@ -592,7 +585,7 @@ jobs:
   # release nobody can add to afterwards.
   finalize-release:
     name: github release (publish)
-    needs: [plan, build-binaries, crate-sboms, vulnerability-record, performance, debug-symbols]
+    needs: [plan, build-binaries, crate-sboms, vulnerability-record, performance, debug-symbols, smoke]
     # A skipped need skips this job unless its condition says otherwise; the
     # one skip accepted is the crate SBOM leg on a pre-release (#7333).
     if: >-
@@ -601,6 +594,7 @@ jobs:
       && needs.build-binaries.result == 'success'
       && needs.vulnerability-record.result == 'success'
       && needs.performance.result == 'success'
+      && needs.smoke.result == 'success'
       && needs.debug-symbols.result == 'success'
       && (needs.crate-sboms.result == 'success'
       || (needs.crate-sboms.result == 'skipped' && needs.plan.outputs.is-release != 'true')) }}
@@ -650,14 +644,17 @@ jobs:
                 || missing="$missing ferroehr-${TAG}-${arch}-unknown-linux-gnu${suffix}"
             done
           done
-          # The release-wide assets: the repository SPDX SBOM, the quickstart
-          # compose files, the accompanying documents, the logging performance
-          # record, the exploitability record (CRA Annex I Part I(2)(a)) and
-          # the scan reports, each with the job that attaches it in
+          # The release-wide assets: the repository SPDX SBOM, the
+          # accompanying documents, the logging performance record, the
+          # exploitability record (CRA Annex I Part I(2)(a)) and the scan reports, each with the job that attaches it in
           # scripts/release/expected-assets.sh.
           while IFS= read -r asset; do
             grep -Fxq "$asset" <<<"$assets" || missing="$missing $asset"
           done < <(bash scripts/release/expected-assets.sh list "$TAG")
+          # Each file of the quickstart and its checksum.
+          while IFS= read -r asset; do
+            grep -Fxq "$asset" <<<"$assets" || missing="$missing $asset"
+          done < <(bash scripts/release/quickstart-files.sh list)
           # Each default demographic definition and its checksum.
           while IFS= read -r asset; do
             grep -Fxq "$asset" <<<"$assets" || missing="$missing $asset"
@@ -1006,9 +1003,9 @@ jobs:
   # image, the sandbox tracks `:latest`, and both exist by construction here.
   scan-and-tag:
     name: scan + tag
-    # vulnerability-record and the performance guard first: a release either
-    # refuses gets no image tags.
-    needs: [app-image, viewer-image, postgres-image, vulnerability-record, performance]
+    # vulnerability-record, the performance guard and the smoke test of the
+    # quickstart first: a release one of them refuses gets no image tags.
+    needs: [app-image, viewer-image, postgres-image, vulnerability-record, performance, smoke]
     permissions:
       contents: read
       packages: write # pull the pushed digests, then tag them
@@ -1099,7 +1096,8 @@ jobs:
         env:
           FERROEHR_IMAGE: ferroehr:smoke
           FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:smoke
-        run: bash docker/smoke-test.sh
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: bash docker/smoke-test.sh "$VERSION"
 
   # ── The performance guard (amd64): the candidate against the previous release ─
   # The image this run pushed and the previous release's published image, each
