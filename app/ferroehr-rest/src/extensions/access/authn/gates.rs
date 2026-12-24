@@ -38,8 +38,9 @@ use ferroehr::telemetry::stage::{self, Stage};
 /// whom the access evaluator confines to the one EHR
 /// ([`crate::extensions::access::delay::acts_for_the_person`],
 /// [`crate::extensions::access::caller::bound_person_alone`]). The read-only
-/// role is refused every write. Both denials are the same `403`, attributed
-/// to the caller. No openEHR spec governs role semantics: our own design.
+/// role is refused every write. Both denials are a `403` attributed to the
+/// caller; it runs before the handler, so it says nothing about a record or a
+/// party the request names. No openEHR spec governs role semantics: our own design.
 pub(super) fn rbac_refusal(
     layer: &AuthLayer,
     req: &Request,
@@ -65,17 +66,17 @@ pub(super) fn rbac_refusal(
         rbac.decide(class, &principal.roles)
     };
     let decision = match gated {
-        RbacDecision::Deny(reason) => RbacDecision::Deny(reason),
+        RbacDecision::Deny(denial) => RbacDecision::Deny(denial),
         RbacDecision::Allow => {
             let is_write = rbac.is_write_for(req.method(), matched.as_deref());
             rbac.decide_readonly(is_write, &principal.roles)
         }
     };
-    let RbacDecision::Deny(reason) = decision else {
+    let RbacDecision::Deny(denial) = decision else {
         return None;
     };
     count_auth_failure(mechanism_label(principal.method), "403");
-    let mut resp = RestError::from(ApiError::Forbidden(reason)).into_response();
+    let mut resp = denial.into_error(&principal.roles).into_response();
     resp.extensions_mut().insert(Arc::new(principal.clone()));
     Some(resp)
 }

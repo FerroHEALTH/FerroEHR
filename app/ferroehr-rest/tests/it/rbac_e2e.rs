@@ -206,6 +206,110 @@ async fn admin_op_forbidden_for_user_role() {
     assert_eq!(s, StatusCode::FORBIDDEN, "USER must not reach an admin op");
 }
 
+/// The answer to `method path` for the credential `authorization`, with `Prefer:
+/// return=representation` when `preferred`, its `instance` left out: the
+/// request id differs for every request.
+async fn refusal(
+    app: &Router,
+    (method, path): (&str, &str),
+    authorization: &str,
+    preferred: bool,
+) -> (StatusCode, Value) {
+    let mut request = common::req(method, common::full(path)).auth(authorization);
+    if preferred {
+        request = request.prefer_representation();
+    }
+    let (status, mut body) = common::send_json(app, request.build()).await;
+    if let Some(members) = body.as_object_mut() {
+        members.remove("instance");
+    }
+    (status, body)
+}
+
+/// An administrative operation refused for want of the role names that role
+/// and the caller's own to a request that prefers the representation, and to
+/// no other; a caller without any role is told an empty list (#8124).
+#[tokio::test]
+async fn a_refusal_for_want_of_a_role_names_it_on_request() {
+    let (_pg, app) = app(true, None).await;
+    let path = format!("/admin/ehr/{EHR_ID}");
+    for (user, roles) in [("user", json!(["USER"])), ("noroles", json!([]))] {
+        let (status, body) = refusal(&app, ("DELETE", &path), &basic(user), true).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{user}: {body}");
+        assert_eq!(body["required_role"], json!("ADMIN"), "{user}: {body}");
+        assert_eq!(body["roles"], roles, "{user}: {body}");
+
+        let (status, body) = refusal(&app, ("DELETE", &path), &basic(user), false).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{user}: {body}");
+        assert_names_no_role(&body);
+    }
+}
+
+/// A site that renamed the administrator's role reads its own name for it.
+#[tokio::test]
+async fn a_refusal_names_the_role_as_the_site_does() {
+    let (_pg, svc) = service(None).await;
+    let mut cfg = AuthzConfig::default();
+    cfg.rbac.admin_role = "Beheerder".to_owned();
+    let mut config = rest_config();
+    config.rbac.admin_role = "Beheerder".to_owned();
+    let authz = AuthzHandle::build(&cfg, &config.api.base_path).map(Arc::new);
+    let app = common::build_full(
+        config,
+        svc,
+        authz,
+        ferroehr_rest::extensions::management::Observability::default(),
+    )
+    .await;
+    let path = format!("/admin/ehr/{EHR_ID}");
+    let (status, body) = refusal(&app, ("DELETE", &path), &basic("user"), true).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["required_role"], json!("Beheerder"), "{body}");
+    assert_eq!(body["roles"], json!(["USER"]), "{body}");
+}
+
+/// Holds that a refusal carries neither role member.
+fn assert_names_no_role(body: &Value) {
+    for member in ["required_role", "roles"] {
+        assert!(body.get(member).is_none(), "{member} is told: {body}");
+    }
+}
+
+/// A refusal about a patient's record or a party names no role, whatever the
+/// request prefers, and one about a party is the same as for a party that
+/// does not exist (#8124).
+#[tokio::test]
+async fn a_refusal_about_a_record_or_a_party_names_no_role() {
+    let (pg, app) = app(true, None).await;
+    let create = common::req("PUT", common::full(&format!("/ehr/{EHR_ID}")))
+        .auth(basic("user"))
+        .build();
+    assert_eq!(status(&app, create).await, StatusCode::CREATED);
+    let person = common::basic_person(&pg.pool(), "user").await.to_string();
+    let exp = jiff::Timestamp::now().as_second() + 3600;
+    // A role the clinical routes admit, and no scope the demographic ones do.
+    let unscoped = common::bearer(&json!({
+        "sub": "svc", "iss": ISSUER, "aud": AUDIENCE, "exp": exp,
+        "roles": ["USER"], "scope": "openid",
+    }));
+    for preferred in [true, false] {
+        let record = format!("/ehr/{EHR_ID}");
+        let (status, body) = refusal(&app, ("GET", &record), &basic("noroles"), preferred).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_names_no_role(&body);
+
+        let mut answers = Vec::new();
+        for id in [person.as_str(), EHR_ID] {
+            let party = format!("/demographic/person/{id}");
+            let (status, body) = refusal(&app, ("GET", &party), &unscoped, preferred).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            assert_names_no_role(&body);
+            answers.push((status, body.to_string().replace(id, "the-id")));
+        }
+        assert_eq!(answers.first(), answers.last(), "held and unknown party");
+    }
+}
+
 #[tokio::test]
 async fn admin_op_passes_gate_for_admin_role() {
     let (_pg, app) = app(true, None).await;
