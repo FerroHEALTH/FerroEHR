@@ -141,7 +141,9 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   one node are not filtered one by one: `COUNT(<links path>)` under a `WHERE`
   on that path counts every link of a row the clause keeps. An aggregate adds
   no rows, so `COUNT(*)` counts the rows the `WHERE` clause keeps whatever
-  other aggregates sit beside it. `COUNT(DISTINCT)` compares numbers by value
+  other aggregates sit beside it. `MIN` and `MAX` over a date or time compare
+  instants and answer the value as it is stored, so `2024-05` stays `2024-05`
+  and an offset stays the one it was written with. `COUNT(DISTINCT)` compares numbers by value
   (`120` and `120.0` are one value), a stored JSON `null` counts as no value,
   and `AVG` returns a decimal mean. `SUM` and `AVG` add numbers and amounts:
   over a whole data value they read the magnitude of a `DV_QUANTITY`,
