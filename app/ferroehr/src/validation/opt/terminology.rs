@@ -72,10 +72,12 @@ pub(super) fn check_node_id(
 
 // ─── VTTBK / VTCBK (binding key validity) ───────────────────────────────────────
 
-/// VTTBK: "terminology term binding key valid. Every term binding must be to
-/// either a defined archetype term ('at-code') or to a path that is valid in the
-/// flat archetype." (`AOM2/master07-terminology_package.adoc` line 77.) Each key is
-/// reported once per terminology, with the binding it stands in.
+/// VTTBK: each term binding key is a defined term or a path of the template.
+///
+/// "Every term binding must be to either a defined archetype term ('at-code') or
+/// to a path that is valid in the flat archetype."
+/// (`AOM2/master07-terminology_package.adoc` line 77.) Each key is reported once
+/// per terminology, with the binding it stands in.
 ///
 /// An `ac` code as a key is not judged here: it is neither of the two, and
 /// constraint bindings have a rule of their own ([`check_constraint_bindings`]).

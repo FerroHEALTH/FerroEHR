@@ -2,9 +2,12 @@
 // SPDX-FileCopyrightText: openEHR Foundation
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Whether a reader takes a document that leaves out a member every published
-//! artefact demands and whose value the rest of the document still implies, or that
-//! says something beside what its type can hold.
+//! Whether a document is a sender's, whose defects a reader refuses, or a
+//! stored one, which it reads.
+//!
+//! A defect is a member left out that every published artefact demands and the
+//! rest of the document still implies, or something said beside what a type can
+//! hold.
 //!
 //! No openEHR specification governs this: our own design. A sender is refused
 //! such a document, and what a store holds already is read, because a record

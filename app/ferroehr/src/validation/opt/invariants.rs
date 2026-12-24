@@ -98,10 +98,12 @@ pub(super) fn check_archetype_id(id: &str, rm_type_name: &str) -> Result<(), Rul
     Ok(())
 }
 
-/// The archetype-identifier shape of an uploaded artefact,
-/// `rm_originator-rm_name-rm_entity.domain_concept.v<version>` (BASE
-/// `base_types` master05 §Syntaxes), wider than the BASE parser's grammar on
-/// two axes that tracked templates use, which is our own design:
+/// The archetype-identifier shape of an uploaded artefact (BASE `base_types`
+/// master05 §Syntaxes).
+///
+/// It is `rm_originator-rm_name-rm_entity.domain_concept.v<version>`, wider than
+/// the BASE parser's grammar on two axes that tracked templates use, which is our
+/// own design:
 ///
 /// - a multi-part numeric version (`v1.0.0`), as in the vendored
 ///   `Request_for_Pancreas_Special_Urgency_Listing` template;
