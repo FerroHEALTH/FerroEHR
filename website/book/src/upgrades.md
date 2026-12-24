@@ -60,15 +60,27 @@ How to move a running deployment to a new release, and how long a release is sup
   long as that transaction lasts. Set `lock_timeout` on the migrator role if
   you need the wait bounded. Each migration file is one transaction, which
   keeps its locks to its end.
-- **Plan for the index builds of v6.0.0-rc16.** Its first start builds four
+- **Plan for the migrations of v6.0.0-rc16.** Its first start builds four
   indexes on the commit audits (clinical migration `0020`), three of them over
   every audit in the store. Until the migration ends, every commit to an EHR
   waits, those of replicas on the earlier release included. Reads go on, and
   those that need the audits wait only at the end, while the old index is
-  dropped. The time grows with the number of versions and has not been
-  measured, so this page gives no figure. Restore a backup into a copy of the
-  database, start the new release against the copy, time it, and choose a
-  quiet moment by what you find.
+  dropped. The clinical migration `0021` and the party migration `0025` correct
+  the commit time of versions an import or an archive load wrote. They hold back
+  a write only to a version they correct, and no read.
+
+  Measured once, on a GitHub Actions runner, over a store of 200,000 versions
+  of one small composition, a hundredth of which had a time to correct:
+
+  | Migration | Took | Holds back |
+  |---|---|---|
+  | `clinical/0020` | 0.11 seconds | every commit to an EHR |
+  | `clinical/0021` | 11.4 seconds | writes to the versions it corrects |
+  | `party/0025`, over the same rows | 0.9 seconds | writes to the versions it corrects |
+
+  The times grow with the number of versions, and your disks and data differ.
+  Restore a backup into a copy of the database, start the new release against
+  the copy, time it, and choose a quiet moment by what you find.
 - **Pin the image.** Deploy an immutable tag or, better, a `@sha256` digest,
   never `latest`; roll back by re-pinning the prior digest, since the schema's
   backward compatibility makes that safe.
