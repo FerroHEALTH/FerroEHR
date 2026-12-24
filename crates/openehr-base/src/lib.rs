@@ -112,6 +112,7 @@ impl std::str::FromStr for Generation {
 // hand-written modules (spec behaviour), auto-declared:
 pub mod containers;
 pub mod nesting;
+pub mod omission;
 pub mod serde_support;
 pub mod validate;
 
