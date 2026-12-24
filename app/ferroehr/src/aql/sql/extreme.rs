@@ -11,7 +11,7 @@
 //! a population read one fragment each. No openEHR spec governs the lowering:
 //! our own design.
 
-use sea_query::{CaseStatement, Expr, ExprTrait as _, Func};
+use sea_query::{Expr, ExprTrait as _, Func};
 
 use crate::aql::error::AqlError;
 use crate::aql::ir::{AggFunc, Coercion, PathTarget, StructureStep};
@@ -65,10 +65,11 @@ impl Builder<'_> {
         let (row, rest, instant) = found;
         let key = [Node::VoId, Node::SysVersion, Node::Num];
         let [vo_id, sys_version, num] = key.map(|column| col(&row, column));
-        let keyed = Expr::from(CaseStatement::new().case(
+        let keyed: Expr = Expr::case(
             instant.clone().is_not_null(),
             Expr::cust_with_exprs("ROW($1, $2, $3, $4)", [instant, vo_id, sys_version, num]),
-        ));
+        )
+        .into();
         let extreme = Expr::from(match func {
             AggFunc::Min => Func::min(keyed),
             _ => Func::max(keyed),
