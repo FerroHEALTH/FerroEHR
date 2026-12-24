@@ -25,6 +25,9 @@ const PATIENTS: &str = "/ferroehr/rest/extensions/v1/admin/patient-list";
 /// The invented record of Jordan Sample.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 
+/// An invented record the clinician may not read.
+const REFUSED: &str = "a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177";
+
 /// A narrowing as the page posts it.
 #[derive(Default, Serialize)]
 struct Posted<'a> {
@@ -82,7 +85,6 @@ async fn signed_in() -> (Viewer, String) {
 /// Serves the patient list's `total`, the composers, a page of rows and the
 /// counts to every query.
 async fn serve(viewer: &Viewer, total: u64) {
-    viewer.serve_subject().await.expect("the CDR answers");
     Mock::given(method("POST"))
         .and(path(PATIENTS))
         .respond_with(patients(total))
@@ -144,6 +146,39 @@ async fn the_tab_lists_the_compositions_with_their_patients() {
         .equals("page.patients.value.0.name", "Jordan Sample")
         .equals("page.patients.value.0.subjectLast", "4821")
         .missing("page.patients.value.0.namespace");
+}
+
+/// A clinician is refused the patient list, which is asked once, and sees the
+/// name of each record they may read: one that refuses them takes no other
+/// name away (#8277).
+#[tokio::test]
+async fn a_clinician_sees_the_patients_of_the_records_they_may_read() {
+    let (viewer, session) = signed_in().await;
+    Mock::given(method("POST"))
+        .and(path(PATIENTS))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/extensions/v1/ehr/{REFUSED}/subject"
+        )))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer.serve_subject().await.expect("the CDR answers");
+    serve(&viewer, 1).await;
+    let page = viewer.app.get(TAB).cookie(SESSION_COOKIE, &session).await;
+    page.assert_ok();
+    page.assert_inertia()
+        .has_count("page.listing.value.rows", 5)
+        .equals("page.patients.state", "read")
+        .has_count("page.patients.value", 3)
+        .equals("page.patients.value.0.name", "Jordan Sample");
 }
 
 #[tokio::test]

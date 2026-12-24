@@ -11,10 +11,10 @@ use std::collections::BTreeMap;
 
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
-use wiremock::matchers::{body_json, body_string, header, method, path, path_regex, query_param};
+use wiremock::matchers::{body_json, body_string, header, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, SUBJECT, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
 /// An invented query over every EHR's weights.
 const WEIGHTS: &str = "SELECT e/ehr_id/value AS ehr, c/context/start_time/value AS time \
@@ -153,10 +153,10 @@ async fn a_run_posts_the_aql_with_its_window_and_names_the_patients() {
         .expect(1)
         .mount(&viewer.cdr)
         .await;
-    Mock::given(method("GET"))
-        .and(path_regex(SUBJECT))
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
-            fixture("record-subject.json").expect("a fixture"),
+            fixture("record.json").expect("a fixture"),
             "application/json",
         ))
         .expect(1)
