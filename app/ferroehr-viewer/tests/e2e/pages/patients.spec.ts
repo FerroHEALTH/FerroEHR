@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { pick } from '../pick';
 
 test('the patient list', async ({ page }) => {
     await page.goto('/');
@@ -28,9 +29,7 @@ test('a patient search', async ({ page }) => {
 
 test('the patient list narrowed to the records that need attention', async ({ page }) => {
     await page.goto('/patients');
-    await page.getByRole('button', { name: 'Status' }).click();
-    await page.getByRole('option', { name: 'Needs attention' }).click();
-    await page.keyboard.press('Escape');
+    await pick(page, 'Status', 'Needs attention');
     await expect(page.getByText('Not queryable').filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText('Jordan Sample')).toHaveCount(0);
     await capture(page, 'patients-attention');

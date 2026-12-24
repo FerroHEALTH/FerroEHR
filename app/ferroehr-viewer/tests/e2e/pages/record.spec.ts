@@ -78,6 +78,8 @@ test('the laboratory results of a record', async ({ page }) => {
     if (newest === null) throw new Error('the chart draws no point');
     await page.mouse.move(newest.x + newest.width / 2, newest.y + newest.height / 2);
     await expect(chart.getByText('4.1 mmol/L', { exact: true })).toBeVisible();
+    // A full page is captured in another size, which takes the pointed value away.
+    await capture(page, 'record-results-pointed', { fullPage: false });
     await capture(page, 'record-results-potassium');
     await page.getByRole('button', { name: /Troponin T/ }).click();
     await expect(page.getByRole('cell', { name: '< 5 ng/L', exact: true })).toBeVisible();

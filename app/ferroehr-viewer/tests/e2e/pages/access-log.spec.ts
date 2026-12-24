@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { pick } from '../pick';
 
 test('the access log of a record and one entry', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/contributions');
@@ -19,9 +20,7 @@ test('the access log of a record and one entry', async ({ page }) => {
     expect((await saved).suggestedFilename()).toMatch(/^access-log-\d{4}-\d{2}-\d{2}\.json$/);
     await page.getByRole('switch', { name: 'Include the person’s own reads' }).click();
     await expect(page.getByText('8 accesses, last 30 days')).toBeVisible();
-    await page.getByRole('button', { name: 'Outcome' }).click();
-    await page.getByRole('option', { name: /Refused/ }).click();
-    await page.keyboard.press('Escape');
+    await pick(page, 'Outcome', /Refused/);
     await expect(page.getByText('1 access, last 30 days')).toBeVisible();
     await capture(page, 'record-access-log-narrowed');
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/access-log');
