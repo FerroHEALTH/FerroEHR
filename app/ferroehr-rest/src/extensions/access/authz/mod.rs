@@ -135,10 +135,13 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
 ///
 /// The accepted purposes of use are what a caller must declare to reach any
 /// record (#6105), and the categories of data in force are what a person names
-/// to restrict their own (#8158). Our own design: no openEHR spec governs role semantics.
+/// to restrict their own (#8158); the reach is the caller's own (#8287). Our own design: no openEHR spec governs role semantics.
 /// Matched by method + path SUFFIX so the configured base path is irrelevant.
-const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] =
-    &[("GET", "/access/categories"), ("GET", "/access/purposes")];
+const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] = &[
+    ("GET", "/access/categories"),
+    ("GET", "/access/purposes"),
+    ("GET", "/access/reach"),
+];
 
 /// Extension routes that are [`OperationClass::Admin`] despite not sitting under
 /// `/admin/` — the destructive half of the shared-definition surface.

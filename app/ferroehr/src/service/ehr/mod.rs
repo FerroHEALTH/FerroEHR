@@ -43,6 +43,7 @@ pub(in crate::service) mod access_cache;
 pub mod access_coverage;
 pub mod access_exclusions;
 mod access_write;
+pub mod barred_templates;
 pub mod care_projection;
 mod composition;
 pub mod composition_read;
