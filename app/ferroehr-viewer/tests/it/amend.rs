@@ -105,8 +105,12 @@ pub(crate) fn untouched(composition: &Value) -> BTreeMap<String, String> {
 pub(crate) fn version_in(state: VersionLifecycleState) -> String {
     let version = fixture("composition-version-1.json").expect("a fixture");
     let mut version: Value = serde_json::from_slice(version.as_ref()).expect("a version");
-    version["lifecycle_state"]["value"] = json!(state.rubric());
-    version["lifecycle_state"]["defining_code"]["code_string"] = json!(state.code());
+    for (at, text) in [
+        ("/lifecycle_state/value", state.rubric()),
+        ("/lifecycle_state/defining_code/code_string", state.code()),
+    ] {
+        *version.pointer_mut(at).expect("the state of the version") = json!(text);
+    }
     version.to_string()
 }
 

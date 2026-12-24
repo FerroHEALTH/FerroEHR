@@ -976,10 +976,11 @@ fn precision_of(
     taken: Option<(i64, i64)>,
 ) -> Result<Option<Value>> {
     let (stored, mut wt) = with_first_element("/quantity_open.opt", |element| {
-        element["value"] = json!({"_type": "DV_QUANTITY", "magnitude": 5.0, "units": "mm[Hg]"});
-        if let Some(stored) = stored {
-            element["value"]["precision"] = json!(stored);
+        let mut value = json!({"_type": "DV_QUANTITY", "magnitude": 5.0, "units": "mm[Hg]"});
+        if let (Some(members), Some(stored)) = (value.as_object_mut(), stored) {
+            members.insert(String::from("precision"), json!(stored));
         }
+        element["value"] = value;
     })?;
     if let Some((min, max)) = taken {
         take_decimals(&mut wt.tree, min, max);
@@ -994,7 +995,8 @@ fn precision_of(
     match edited.next(&values, &wt) {
         Ok(next) => {
             let element = first_element(&to_canonical_value(&next))?;
-            Ok(Some(element["value"]["precision"].clone()))
+            let value = element.get("value").context("the quantity")?;
+            Ok(Some(value.get("precision").cloned().unwrap_or_default()))
         }
         Err(Unsaved::Form(Unwritten::Value {
             key: at,
