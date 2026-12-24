@@ -264,7 +264,7 @@ impl WebFacts {
 
 #[cfg(test)]
 mod tests {
-    use super::{Source, Span, nodes};
+    use super::{Source, Span, Unit, nodes};
     use crate::cdr::template::WebTemplate;
 
     fn template() -> WebTemplate {
