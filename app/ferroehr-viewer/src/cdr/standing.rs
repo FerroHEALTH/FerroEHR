@@ -87,8 +87,10 @@ impl Standing {
     /// failed, so the next reader asks for it again. A refusal is an answer of
     /// a CDR that works, and leaves it.
     pub(super) fn doubt(&self, error: &CdrError) {
-        let failure = error.failure();
-        if failure.status.is_none_or(|status| status >= 500) {
+        if error
+            .refused()
+            .is_none_or(|status| status.is_server_error())
+        {
             self.status
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
