@@ -173,6 +173,15 @@ const shell = {
             '>=': '≥ at least',
             '~': '~ about',
         } as Record<string, string>,
+        fewerDecimals: {
+            one: 'The template expects {count} decimal. This is saved as you type it, without a precision.',
+            other: 'The template expects {count} decimals. This is saved as you type it, without a precision.',
+        },
+        moreDecimals: {
+            one: 'The template takes at most {count} decimal.',
+            other: 'The template takes at most {count} decimals.',
+        },
+        wholeNumber: 'The template takes a whole number.',
         goes: 'A new value drops: {parts}.',
         cleared: 'Will be saved without this value. {entry} itself stays.',
         clearedParts: 'Also goes: {parts}.',

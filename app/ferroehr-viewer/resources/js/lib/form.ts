@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import type { FormField, FormInput, TemplateForm } from '@/types/view';
+import type { FormField, FormInput, Precision, TemplateForm } from '@/types/view';
 
 /** Each input's text, by the FLAT key it writes. */
 export type Values = Record<string, string>;
@@ -32,6 +32,56 @@ export function startingValues(form: TemplateForm, filled: Values = {}): Values 
             if (input && only) values[input.key] = only.value;
         }
     return { ...values, ...filled };
+}
+
+/** The decimals the template takes of the numbers of `field`: those of the unit chosen, or of the number itself. */
+export function takenDecimals(field: FormField, values: Values): Precision | undefined {
+    for (const input of field.inputs) {
+        const chosen = input.choices.find((choice) => choice.value === values[input.key])?.precision;
+        if (chosen) return chosen;
+    }
+    return field.inputs.find((input) => input.precision)?.precision;
+}
+
+/**
+ * The decimals each number of `field` is typed with, `mark` the decimal mark: none for a field whose value
+ * has no precision (RM `DV_QUANTITY` and `DV_PROPORTION`). The denominator of a unitary proportion, 1, and
+ * of a percentage, 2, is fixed and states nothing.
+ */
+function numbersTyped(field: FormField, values: Values, mark: string): number[] {
+    if (field.rmType !== 'DV_QUANTITY' && field.rmType !== 'DV_PROPORTION') return [];
+    const isFixed = ['1', '2'].includes(values[`${field.key}|type`] ?? '');
+    return field.inputs
+        .filter((input) => ['magnitude', 'numerator', ...(isFixed ? [] : ['denominator'])].includes(input.suffix ?? ''))
+        .map((input) => (values[input.key] ?? '').trim())
+        .filter((text) => text !== '')
+        .map((text) => (text.split(mark)[1] ?? '').length);
+}
+
+/** The most decimals the numbers of `field` are typed with, or null for a field without a number. */
+export function typedDecimals(field: FormField, values: Values, mark: string): number | null {
+    const typed = numbersTyped(field, values, mark);
+    return typed.length === 0 ? null : Math.max(...typed);
+}
+
+/**
+ * The precision the server stores with the numbers of `field`, null when it stores none
+ * (`views::form::precision`).
+ */
+export function statedPrecision(field: FormField, values: Values, mark: string): number | null {
+    const typed = typedDecimals(field, values, mark);
+    const taken = takenDecimals(field, values);
+    if (typed === null || (taken?.max != null && typed > taken.max)) return null;
+    // One precision is of both numbers of a proportion.
+    if (numbersTyped(field, values, mark).some((decimals) => decimals !== typed)) return null;
+    if (taken?.max === 0) return typed;
+    return typed > 0 && typed >= (taken?.min ?? 0) ? typed : null;
+}
+
+/** The care setting a new composition starts with: the one its template allows, or empty when a person picks it. */
+export function startingSetting(form: TemplateForm): string {
+    const [only = '', ...others] = form.settings;
+    return others.length === 0 ? only : '';
 }
 
 /** Whether `field` holds no value: the unit or the kind the form chose for it is none. */

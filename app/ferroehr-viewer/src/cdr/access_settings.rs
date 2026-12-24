@@ -16,6 +16,7 @@ use http::{Method, StatusCode};
 use openehr_its::rest::client::Request;
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
+use openehr_term::codes::VersionLifecycleState;
 use uuid::Uuid;
 
 use crate::cdr::status::version_put;
@@ -62,10 +63,13 @@ impl Cdr {
                 .await?,
         )
     }
-    /// Commits `access` as the new version of the `EHR_ACCESS` of the EHR
-    /// `ehr_id`, replacing the version `replaces`, with `audit` as its
-    /// `openehr-audit-details` (`PUT {extensions}ehr/{ehr_id}/ehr_access`, the
-    /// CDR's extension shaped on the `EHR_STATUS` update).
+
+    /// Commits `access` as the new version of the `EHR_ACCESS` of an EHR.
+    ///
+    /// It replaces the version `replaces` of the EHR `ehr_id`, in the lifecycle
+    /// state `state` and with `audit` as its `openehr-audit-details` (`PUT
+    /// {extensions}ehr/{ehr_id}/ehr_access`, the CDR's extension shaped on the
+    /// `EHR_STATUS` update).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `204`: the `412` of a
@@ -78,9 +82,16 @@ impl Cdr {
         ehr_id: Uuid,
         replaces: &str,
         access: &EhrAccess,
+        state: VersionLifecycleState,
         audit: &str,
     ) -> Result<(), CdrError> {
-        let request = version_put(format!("/ehr/{ehr_id}/ehr_access"), replaces, access, audit)?;
+        let request = version_put(
+            format!("/ehr/{ehr_id}/ehr_access"),
+            replaces,
+            access,
+            state,
+            audit,
+        )?;
         self.answer(
             &self.extensions,
             request,

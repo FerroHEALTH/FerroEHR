@@ -16,7 +16,7 @@ use serde::Serialize;
 use wiremock::matchers::{body_json, header, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, CALLER, SESSION_COOKIE, Viewer, fixture};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -30,6 +30,9 @@ const CREATED: &str = "8c1e5a37-2d4f-4b6a-9e0c-1f2a3b4c5d6e::example.cdr::1";
 /// The temperature's magnitude, as the form names it.
 pub(crate) const TEMPERATURE: &str =
     "vital_signs2/body_temperature/any_event:0/temperature|magnitude";
+
+/// The key the decimals of the temperature are written under.
+const PRECISION: &str = "vital_signs2/body_temperature/any_event:0/temperature|precision";
 
 /// The temperature's unit, as the form names it.
 pub(crate) const UNIT: &str = "vital_signs2/body_temperature/any_event:0/temperature|units";
@@ -150,8 +153,7 @@ async fn the_page_lists_the_templates_before_one_is_picked() {
         .has_count("templates.value", 3)
         .equals("templates.value.0", "Example vital signs.v1")
         .equals("template", Option::<String>::None)
-        .equals("form", Option::<String>::None)
-        .equals("settings.chosen", "238");
+        .equals("form", Option::<String>::None);
 }
 
 #[tokio::test]
@@ -170,6 +172,7 @@ async fn a_template_builds_its_form_by_item() {
         .equals("template", TEMPLATE)
         .equals("form.state", "read")
         .equals("form.value.language", "en")
+        .has_count("form.value.settings", 14)
         .equals("form.value.groups.0.name", "Body temperature")
         .equals(
             "form.value.groups.0.archetype",
@@ -218,6 +221,7 @@ async fn a_commit_posts_the_flat_document_with_its_template_and_opens_it() {
     serve_form(&viewer).await;
     let mut expected = context();
     expected.insert(String::from(TEMPERATURE), FlatValue::Decimal(37.5));
+    expected.insert(String::from(PRECISION), FlatValue::Integer(1));
     expected.insert(String::from(UNIT), FlatValue::Text(String::from("Cel")));
     Mock::given(method("POST"))
         .and(path(format!(
@@ -235,6 +239,94 @@ async fn a_commit_posts_the_flat_document_with_its_template_and_opens_it() {
     commit(&viewer, &session, &posted())
         .await
         .assert_redirect_to(format!("/patients/{EHR}/compositions/{CREATED}"));
+}
+
+/// The invented party the CDR knows the signed-in user as, under another
+/// name than their token has.
+pub(crate) const PERSON: &str = r#"{"party":{"_type":"PARTY_IDENTIFIED",
+    "external_ref":{"_type":"PARTY_REF","namespace":"demographic","type":"PERSON",
+        "id":{"_type":"HIER_OBJECT_ID","value":"0190a6b2-0000-7000-8000-000000000001"}},
+    "name":"Dr. Synthetic User",
+    "identifiers":[{"_type":"DV_IDENTIFIER","issuer":"https://login.example","id":"user-1","type":"oauth2"}]}}"#;
+
+/// Mounts the CDR's answer that the signed-in user is [`PERSON`].
+pub(crate) async fn serve_person(viewer: &Viewer) {
+    Mock::given(method("GET"))
+        .and(path(CALLER))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(PERSON, "application/json"))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// The composer is the `PERSON` the CDR knows (RM 1.2.0
+/// `COMPOSITION.composer`), never the name in the token.
+#[tokio::test]
+async fn a_professional_composes_as_the_person_the_cdr_knows() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    serve_person(&viewer).await;
+    viewer
+        .app
+        .get(format!("{}?template=Vital%20signs", page()))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("composer.value", "Dr. Synthetic User");
+
+    let mut expected = context();
+    expected.remove("ctx/composer_name");
+    for (key, text) in [
+        ("|name", "Dr. Synthetic User"),
+        ("|id", "0190a6b2-0000-7000-8000-000000000001"),
+        ("|id_namespace", "demographic"),
+        ("/_identifier:0|id", "user-1"),
+        ("/_identifier:0|issuer", "https://login.example"),
+        ("/_identifier:0|type", "oauth2"),
+    ] {
+        let key = format!("vital_signs2/composer{key}");
+        expected.insert(key, FlatValue::Text(text.to_owned()));
+    }
+    expected.insert(String::from(TEMPERATURE), FlatValue::Decimal(37.5));
+    expected.insert(String::from(PRECISION), FlatValue::Integer(1));
+    expected.insert(String::from(UNIT), FlatValue::Text(String::from("Cel")));
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition"
+        )))
+        .and(body_json(&expected))
+        .respond_with(ResponseTemplate::new(201).insert_header("etag", format!("W/\"{CREATED}\"")))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    commit(&viewer, &session, &posted())
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/compositions/{CREATED}"));
+}
+
+/// Without knowing who writes it, no composition is sent.
+#[tokio::test]
+async fn a_failed_read_of_the_caller_commits_nothing() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    Mock::given(method("GET"))
+        .and(path(CALLER))
+        .respond_with(ResponseTemplate::new(503))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("POST"))
+        .and(path_regex(r"/composition$"))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    commit(&viewer, &session, &posted())
+        .await
+        .assert_invalid_messages(&[("cdr", "refused:503")]);
 }
 
 #[tokio::test]
@@ -322,6 +414,7 @@ async fn a_dutch_commit_writes_a_decimal_comma_as_a_number() {
     serve_form(&viewer).await;
     let mut expected = context();
     expected.insert(String::from(TEMPERATURE), FlatValue::Decimal(37.5));
+    expected.insert(String::from(PRECISION), FlatValue::Integer(1));
     expected.insert(String::from(UNIT), FlatValue::Text(String::from("Cel")));
     Mock::given(method("POST"))
         .and(path(format!(
@@ -371,6 +464,20 @@ async fn a_unit_outside_the_template_list_is_refused() {
     commit(&viewer, &session, &form)
         .await
         .assert_invalid_messages(&[(key.as_str(), "choice")]);
+}
+
+/// The setting is the one a person picked: none is assumed.
+#[tokio::test]
+async fn a_composition_without_a_setting_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    refuse_commits(&viewer, 500).await;
+    let mut form = posted();
+    form.setting = "";
+    commit(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[("setting", "setting")]);
 }
 
 #[tokio::test]

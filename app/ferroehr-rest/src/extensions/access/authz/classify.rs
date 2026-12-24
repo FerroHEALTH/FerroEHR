@@ -18,7 +18,8 @@ pub enum OperationClass {
     /// Any authenticated principal with at least one role.
     Clinical,
     /// Any authenticated principal, with or without a role: a read that
-    /// discloses no personal data, such as the accepted purposes of use.
+    /// discloses no personal data but the caller's own, such as the accepted
+    /// purposes of use.
     Authenticated,
     /// Administrative operations — require `rbac.admin_role`. The management
     /// surface reaches this class through its own per-endpoint guard, which

@@ -269,6 +269,11 @@ impl SmartRoutes {
             // in force name no personal data, so any authenticated caller reads them with no grant.
             return Requirement::Caller;
         }
+        if under("/access/caller") {
+            // NOTE: our own design (#8238), the route tells a caller about themself alone, so
+            // any authenticated caller reads it with no grant.
+            return Requirement::Caller;
+        }
         if under("/ehr") && relative.split('/').any(|segment| segment == "access_log") {
             // NOTE: our own design (#5130), the access log has its own access control apart
             // from any clinical grant (the draft's recording rule 8), which its handler applies.

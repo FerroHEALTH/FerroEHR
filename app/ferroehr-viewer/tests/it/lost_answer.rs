@@ -14,6 +14,7 @@
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use openehr_its::json::{from_canonical_json, to_canonical_value};
 use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
+use openehr_term::codes::VersionLifecycleState;
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, ResponseTemplate};
@@ -106,8 +107,13 @@ async fn lose_the_answer(viewer: &Viewer, verb: &str, at: &str, status: u16) {
 /// The answer to a save that switches updates off, from a sheet at another
 /// address than the page a save opens, over a CDR that loses the first answer,
 /// refuses the repeat with `status`, and then holds `held`, committed by the
-/// login `subject`.
-async fn save(status: u16, subject: &str, held: &Value) -> TestResponse {
+/// login `subject`, in the state `state`.
+async fn save_over(
+    status: u16,
+    subject: &str,
+    held: &Value,
+    state: VersionLifecycleState,
+) -> TestResponse {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     viewer.serve_record().await.expect("the record's reads");
@@ -120,6 +126,14 @@ async fn save(status: u16, subject: &str, held: &Value) -> TestResponse {
         .mount(&viewer.cdr)
         .await;
     serve(&viewer, &at, held).await;
+    for (version, state) in [
+        (REPLACED, VersionLifecycleState::Complete),
+        (COMMITTED, state),
+    ] {
+        let at =
+            format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/versioned_ehr_status/version/{version}");
+        viewer.serve_state(&at, state).await;
+    }
     let history = followed(
         document("ehr-status-history.json"),
         COMMITTED,
@@ -144,6 +158,11 @@ async fn save(status: u16, subject: &str, held: &Value) -> TestResponse {
         .await
 }
 
+/// [`save_over`] with the version it holds complete, as the user saves it.
+async fn save(status: u16, subject: &str, held: &Value) -> TestResponse {
+    save_over(status, subject, held, VersionLifecycleState::Complete).await
+}
+
 #[tokio::test]
 async fn a_save_whose_answer_was_lost_is_saved() {
     for status in [409, 412] {
@@ -165,6 +184,15 @@ async fn other_content_from_the_same_user_is_not_this_save() {
     let mut held = committed();
     held["is_queryable"] = json!(false);
     save(412, USER, &held)
+        .await
+        .assert_invalid_messages(&[("version", "stale")]);
+}
+
+/// A draft and a finished version of one text are two saves, so the page does
+/// not call the one saved when the CDR holds the other.
+#[tokio::test]
+async fn the_same_content_in_another_state_is_not_this_save() {
+    save_over(412, USER, &committed(), VersionLifecycleState::Incomplete)
         .await
         .assert_invalid_messages(&[("version", "stale")]);
 }

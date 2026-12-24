@@ -16,14 +16,20 @@ const rate: FormField = {
 };
 
 /** The words of a card with `field`, its markup left out. */
-function words(field: Partial<FormField>, values: Record<string, string> = {}, group: Partial<FormGroup> = {}): string {
+function words(
+    field: Partial<FormField>,
+    values: Record<string, string> = {},
+    group: Partial<FormGroup> = {},
+    draft = false,
+): string {
     const form = {
         template: 't',
         language: 'en',
+        settings: [],
         groups: [{ name: 'Pulse', archetype: null, fields: [{ ...rate, ...field }], ...group }],
     };
     const markup = renderToStaticMarkup(
-        <TemplateFields form={form} values={values} errors={{}} onChange={() => undefined} />,
+        <TemplateFields form={form} values={values} errors={{}} draft={draft} onChange={() => undefined} />,
     );
     const page = markup
         .replaceAll(/<[^>]*>/g, ' ')
@@ -56,6 +62,13 @@ describe('a field of a stored version', () => {
         });
         expect(required).toContain('This value is required, so it cannot be left empty.');
         expect(required).not.toContain('Will be saved without');
+    });
+
+    it('lets a draft leave a required value out, and no attribute of the reference model', () => {
+        const clearing = { parts: [], clusters: [], stays: 'Pulse' };
+        const element = { required: true, mandatory: true, clearing };
+        expect(words(element, {}, {}, true)).toContain('Will be saved without this value.');
+        expect(words({ mandatory: true }, {}, {}, true)).toContain('This value is required');
     });
 
     it('says when a required value may leave with its group', () => {

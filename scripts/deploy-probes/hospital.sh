@@ -230,6 +230,7 @@ h_call() {
   [[ "$purpose" = ETREAT ]] && args+=(-H "$H_REASON: $H_EMERGENCY_REASON")
   [[ -n "${H_IF_MATCH:-}" ]] && args+=(-H "If-Match: $H_IF_MATCH")
   [[ -n "${H_IF_NONE_MATCH:-}" ]] && args+=(-H "If-None-Match: $H_IF_NONE_MATCH")
+  [[ -n "${H_LIFECYCLE:-}" ]] && args+=(-H "openehr-version: lifecycle_state.code_string=\"$H_LIFECYCLE\"")
   [[ -n "$body" ]] && args+=(-H "Content-Type: $type" --data-binary "$body")
   H_CODE="$(curl "${args[@]}" "$(h_base "$n")$path")"
   H_BODY="$(cat "$PROBE_TMP/h-body" 2>/dev/null)"
@@ -1223,6 +1224,8 @@ probes_hospital() {
   hospital_viewer_build
   hospital_viewer_extensions
   hospital_viewer_terminology
+  hospital_viewer_form
+  hospital_viewer_states
   hospital_log
   hospital_pixm
 
@@ -2311,6 +2314,184 @@ h_viewer_whole() {
   failed="$(jq -r '[.props | paths(objects | select(.state? == "failed")) as $at
     | "\($at | map(tostring) | join(".")): \(getpath($at).failure | tostring)"] | join(", ")' <<<"$H_BODY" 2>/dev/null || echo "no page to read")"
   assert_eq "" "$failed" "$what: the parts the CDR refused or failed"
+}
+
+# Asserts that the page h_viewer_page read is `component`, answered `200`, and
+# that the CDR answered each of its parts `parts`. The header of a record page is
+# none of them: the CDR answers it to an administrator alone (#8277).
+h_viewer_parts() {
+  local component="$1" what="$2" part
+  shift 2
+  assert_eq "200 $component" "$H_CODE $(h_viewer_prop .component)" "$what"
+  for part in "$@"; do
+    assert_eq "$part: read" "$(jq -r --arg p "$part" '.props[$p] | "\($p): \(.state)"
+      + (if .state == "failed" then " \(.failure.kind) \(.failure.status)" else "" end)' <<<"$H_BODY" 2>/dev/null)" "$what"
+  done
+}
+
+# Ends the probe of a signed-in user where an assertion failed, so what follows
+# from the first failure is not told as more of them.
+h_viewer_stop() {
+  [[ "$PROBE_FAILED" -eq 1 ]] || return 1
+  h_viewer_leave
+  probe_done
+}
+
+# Saves the form of the composition version `uid` of the EHR `ehr` in the
+# viewer, in the lifecycle state `state` and with the temperature `magnitude`,
+# every other input as the edit page filled it.
+h_viewer_amend() {
+  local ehr="$1" uid="$2" state="$3" magnitude="$4"
+  h_viewer_page "/patients/$ehr/compositions/$uid/edit"
+  h_viewer_parts Record/CompositionEdit "the edit form of a composition" version form
+  [[ "$PROBE_FAILED" -eq 1 ]] && return 0
+  jq -c --arg s "$state" --arg m "$magnitude" '{changeType: "250", lifecycle: $s, reason: "Synthetic correction",
+    values: (.props.form.value.filled
+      + {"vital_signs2/body_temperature/any_event:0/temperature|magnitude": $m})}' <<<"$H_BODY" > "$HS_JAR.form"
+  h_viewer_send "/patients/$ehr/compositions/$uid" -X PUT -H 'Content-Type: application/json' --data-binary "@$HS_JAR.form"
+}
+
+# The lifecycle state and the first temperature of the composition version
+# `uid` of the EHR `ehr`, as the CDR answers its ORIGINAL_VERSION.
+h_stored_state() {
+  local ehr="$1" uid="$2"
+  h_call 1 p:carla GET "/ehr/$ehr/versioned_composition/${uid%%::*}/version/$uid" "" TREAT
+  jq -r '"\(.lifecycle_state.defining_code.code_string) \([.data.content[]
+    | select(.archetype_node_id == "openEHR-EHR-OBSERVATION.body_temperature.v2") | .data.events[0].data.items[]
+    | select(.archetype_node_id == "at0004") | .value.magnitude + 0][0])"' <<<"$H_BODY" 2>/dev/null
+}
+
+# The precision of each quantity of the composition h_call read, by its unit.
+h_precisions() {
+  jq -r '[.. | objects | select(._type == "DV_QUANTITY") | "\(.units) \(.precision)"] | join(", ")' <<<"$H_BODY" 2>/dev/null
+}
+
+# The composition form of the viewer (#8234): a corrected draft stays a draft
+# until somebody completes it (RM 1.2.0 common, Version Lifecycle; ITS-REST
+# 1.1.0 overview, openehr-version). A new composition holds the care setting a
+# person picked, and as its composer the PERSON of the professional, whose name
+# there is not the one in their token (#8238). The viewer asks for the scopes the
+# FerroSMART overlay gives it.
+hospital_viewer_form() {
+  probe "P-HOSP-VIEWER-FORM" "$PROBE_WORKING" "server" "#8234 #8238 #8179" \
+    "a draft corrected in the viewer stays a draft until it is completed there, and a new composition names the PERSON who wrote it and the decimals they typed"
+  local ehr draft uid
+  ehr="$(hv ehr_objecting)"
+  h_call 1 admin POST /definition/template/adl1.4 @corpus/templates/ckm/vital-signs.opt "" application/xml
+  [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the vital signs template"
+  draft="$(curl -s -u "$BASIC" -H 'Accept: application/json' \
+    "$H1$HB/definition/template/adl1.4/Vital%20signs/example?detail_level=medium")"
+  H_LIFECYCLE=553 h_commit_values c_draft "$ehr" "$draft"
+  uid="$(hv c_draft)"
+  if [[ "$PROBE_FAILED" -eq 1 ]]; then
+    probe_done
+    return 0
+  fi
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_amend "$ehr" "$uid" 553 37.9
+  h_viewer_stop && return 0
+  assert_eq "553 532 801" "$(h_viewer_prop '.props.version.value.nextStates | join(" ")')" "the states a draft may have next"
+  h_viewer_stop && return 0
+  uid="${uid%::*}::2"
+  assert_eq "302 /patients/$ehr/compositions/$uid" "$H_CODE $H_TO" "the viewer saves the corrected draft"
+  h_viewer_stop && return 0
+  assert_eq "553 37.9" "$(h_stored_state "$ehr" "$uid")" "the corrected draft is a draft"
+  h_viewer_stop && return 0
+  h_viewer_amend "$ehr" "$uid" 532 38.1
+  h_viewer_stop && return 0
+  uid="${uid%::*}::3"
+  assert_eq "302 /patients/$ehr/compositions/$uid" "$H_CODE $H_TO" "the viewer completes the draft"
+  h_viewer_stop && return 0
+  assert_eq "532 38.1" "$(h_stored_state "$ehr" "$uid")" "the completed draft is complete"
+  h_viewer_stop && return 0
+
+  h_viewer_page "/patients/$ehr/compositions/new?template=Vital%20signs"
+  h_viewer_parts Record/NewComposition "the form of a new composition" composer templates form
+  h_viewer_stop && return 0
+  assert_eq "Dr. Carla Smit" "$(h_viewer_prop .props.composer.value)" "the composer the form names"
+  h_viewer_stop && return 0
+  jq -nc '{template: "Vital signs", start: "2026-01-05T09:00:00Z", setting: "228", values: {
+    "vital_signs2/body_temperature/any_event:0/temperature|magnitude": "37.0",
+    "vital_signs2/body_temperature/any_event:0/temperature|units": "Cel",
+    "vital_signs2/pulse_heart_beat/any_event:0/rate|magnitude": "72",
+    "vital_signs2/pulse_heart_beat/any_event:0/rate|units": "/min"}}' > "$HS_JAR.form"
+  h_viewer_send "/patients/$ehr/compositions/new" -H 'Content-Type: application/json' --data-binary "@$HS_JAR.form"
+  uid="${H_TO##*/}"
+  assert_eq "302 yes" "$H_CODE $([[ "$uid" == *::*::1 ]] && echo yes || echo no)" "the viewer commits a new composition"
+  h_viewer_stop && return 0
+  h_call 1 p:carla GET "/ehr/$ehr/composition/$uid" "" TREAT
+  assert_eq "200 228 Dr. Carla Smit $(hv person_carla)" "$H_CODE $(jq -r '"\(.context.setting.defining_code.code_string) \(.composer.name) \(.composer.external_ref.id.value)"' <<<"$H_BODY" 2>/dev/null)" \
+    "the composition holds the setting picked and the PERSON as its composer"
+  h_viewer_stop && return 0
+  # RM 1.2.0 DV_QUANTITY.precision: the template takes one decimal of a
+  # temperature and none of a pulse (#8179).
+  assert_eq "Cel 1, /min 0" "$(h_precisions)" "each number is stored with the decimals typed"
+  h_viewer_stop && return 0
+  h_viewer_amend "$ehr" "$uid" 532 38.25
+  h_viewer_stop && return 0
+  assert_eq no "$([[ "$H_TO" == *::2 ]] && echo yes || echo no)" "the viewer refuses more decimals than the template takes"
+  h_viewer_stop && return 0
+  h_viewer_amend "$ehr" "$uid" 532 38
+  h_viewer_stop && return 0
+  uid="${uid%::*}::2"
+  assert_eq "302 /patients/$ehr/compositions/$uid" "$H_CODE $H_TO" "the viewer saves a number of fewer decimals"
+  h_viewer_stop && return 0
+  h_call 1 p:carla GET "/ehr/$ehr/composition/$uid" "" TREAT
+  assert_eq "Cel null, /min 0" "$(h_precisions)" "a number of fewer decimals states no precision"
+  echo "      the draft stayed 553 through a correction and is 532 once completed; the new composition names the PERSON"
+  h_viewer_leave
+  probe_done
+}
+
+# A FOLDER `name` over the folder `below`, a JSON value.
+j_folder() {
+  local name="$1" below="$2"
+  jq -nc --arg n "$name" --argjson f "$below" '{_type: "FOLDER", name: {_type: "DV_TEXT", value: $n},
+    archetype_node_id: "openEHR-EHR-FOLDER.generic.v1"} + (if $f then {folders: [$f]} else {} end)'
+}
+
+# A save of the viewer keeps the lifecycle state of the version it replaces
+# (#8253): a folder of an incomplete directory is renamed, and the directory
+# stays incomplete. ITS-REST 1.1.0 answers no version of a directory, so the
+# viewer reads its state with AQL.
+hospital_viewer_states() {
+  probe "P-HOSP-VIEWER-STATES" "$PROBE_WORKING" "server" "#8253" \
+    "a folder renamed in the viewer leaves an incomplete directory incomplete"
+  local ehr uid
+  ehr="$(hv ehr_objecting)"
+  H_LIFECYCLE=553 h_call 1 p:carla POST "/ehr/$ehr/directory" "$(j_folder root "$(j_folder "Synthetic letters" null)")" TREAT
+  h_assert_code 201 "an incomplete directory"
+  uid="$(h_version)"
+  if [[ "$PROBE_FAILED" -eq 1 ]]; then
+    probe_done
+    return 0
+  fi
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr/directory/edit"
+  h_viewer_parts Record/DirectoryEdit "the directory editor" directory states
+  h_viewer_stop && return 0
+  assert_eq "553" "$(h_viewer_prop .props.states.value.lifecycle)" "the state the editor names"
+  h_viewer_stop && return 0
+  jq -nc --arg v "$uid" '{version: $v, folders: [{key: "0", name: "Synthetic letters renamed", depth: 1}],
+    reason: "Synthetic rename"}' > "$HS_JAR.form"
+  h_viewer_send "/patients/$ehr/directory" -X PUT -H 'Content-Type: application/json' --data-binary "@$HS_JAR.form"
+  assert_eq "302 /patients/$ehr/directory" "$H_CODE $H_TO" "the viewer saves the renamed folder"
+  h_viewer_stop && return 0
+  h_viewer_page "/patients/$ehr/directory/edit"
+  assert_eq "2 553 Synthetic letters renamed" \
+    "$(h_viewer_prop '"\(.props.directory.value.number) \(.props.states.value.lifecycle) \(.props.directory.value.folders[1].name)"')" \
+    "the second version is incomplete and holds the new name"
+  echo "      the directory: version $(h_viewer_prop .props.directory.value.number), state $(h_viewer_prop .props.states.value.lifecycle)"
+  h_viewer_leave
+  probe_done
 }
 
 # The viewer's pages over the routes FerroEHR serves beside the openEHR API,

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { done, fixture, get, problem, put, type Answer } from '../answer.ts';
+import { done, fixture, get, problem, put, read, versionIn, type Answer } from '../answer.ts';
 
 /** An EHR's status, below the root. */
 const EHR_STATUS = /openehr\/v1\/ehr\/([0-9a-f-]+)\/ehr_status/;
@@ -37,5 +37,8 @@ export const answers: Answer[] = [
         return parts[0] === REFUSED_EHR && !admitted ? noCareRelationship : fixture('ehr-status-detailed.json');
     }),
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history/, fixture('ehr-status-history.json')),
+    get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/version\/.+/, () =>
+        versionIn('532', read('ehr-status.json')),
+    ),
     put(EHR_STATUS, done),
 ];
