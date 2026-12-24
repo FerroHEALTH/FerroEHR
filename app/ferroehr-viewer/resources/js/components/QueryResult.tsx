@@ -112,7 +112,7 @@ export function QueryResult({
                 series={chart.series.map((key) => ({ key, label: key }))}
                 summary={[
                     fill(t.chartSummary, { rows: number(chart.points.length), x: chart.x }),
-                    chart.bounded > 0 ? counted(locale, chart.bounded, t.chartBounded, number(chart.bounded)) : '',
+                    chart.summed > 0 ? counted(locale, chart.summed, t.chartSummed, number(chart.summed)) : '',
                     chart.unplaced > 0 ? counted(locale, chart.unplaced, t.chartUnplaced, number(chart.unplaced)) : '',
                 ]
                     .filter(Boolean)

@@ -26,7 +26,8 @@ them together, as "< 5 mg/L" or "72 /min (mean)". In the AQL these are columns
 of their own: `systolic_bound` for `systolic` (`magnitude_status`),
 `systolic_unit` (`units`) and `systolic_function`, what an interval's value is
 (`INTERVAL_EVENT.math_function`), empty for a reading at one moment. The chart
-leaves out a value with a bound or of an interval, and says how many.
+gives a value with a bound a mark of its own, as the Results tab does. It leaves
+out a value of an interval and says how many.
 
 A condition needs its value before the query runs, and a unit where the
 template allows more than one. It compares the magnitude alone, so "< 5" is

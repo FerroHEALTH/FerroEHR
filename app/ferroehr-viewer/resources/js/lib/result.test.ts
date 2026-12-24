@@ -69,7 +69,7 @@ describe('chartOf', () => {
         expect(chartOf(ran(['code', 'n'], codes))).toBeNull();
     });
 
-    it('leaves out a value with a bound, and a column in more than one unit', () => {
+    it('keeps the bound and the unit of a value beside it, and draws no column in more than one unit', () => {
         const columns = ['time', 'crp', 'crp_bound', 'weight', 'weight_unit'];
         const rows = [
             ['2026-12-16T19:40:00Z', 5, '<', 70, 'kg'],
@@ -78,8 +78,12 @@ describe('chartOf', () => {
         ];
         const chart = chartOf(ran(columns, rows));
         expect(chart?.series).toEqual(['crp']);
-        expect(chart?.points.map(({ crp }) => crp)).toEqual([98, 104]);
-        expect(chart?.bounded).toBe(1);
+        expect(chart?.points.map(({ crp, crp_bound }) => [crp, crp_bound])).toEqual([
+            [5, '<'],
+            [98, '='],
+            [104, undefined],
+        ]);
+        expect(chart?.summed).toBe(0);
         expect(chartOf(ran(columns, rows.slice(0, 2)))?.series).toEqual(['crp', 'weight']);
     });
 
@@ -96,10 +100,10 @@ describe('chartOf', () => {
             ),
         );
         expect(chart?.points).toEqual([
-            { time: '2026-12-16T19:40:00.000Z', pulse: 71 },
-            { time: '2026-12-18T10:42:00.000Z', pulse: 74 },
+            { time: '2026-12-16T19:40:00.000Z', pulse: 71, pulse_unit: '/min' },
+            { time: '2026-12-18T10:42:00.000Z', pulse: 74, pulse_unit: '/min' },
         ]);
-        expect(chart?.bounded).toBe(1);
+        expect(chart?.summed).toBe(1);
     });
 
     it('keeps a lone reading of a second series among the points of the first', () => {

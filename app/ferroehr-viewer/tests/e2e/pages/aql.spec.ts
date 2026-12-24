@@ -59,6 +59,25 @@ test('an AQL query is saved to the CDR as a stored query', async ({ page }) => {
     await expect(page).toHaveURL(/\/queries\/stored\/org\.example\.vitals::latest_blood_pressure$/);
 });
 
+test('a value alone in its series has a mark in the chart', async ({ page }) => {
+    await page.goto('/queries/aql');
+    await page
+        .getByRole('textbox', { name: 'AQL', exact: true })
+        .fill(
+            [
+                'SELECT c/context/start_time/value AS time, p/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS pulse,',
+                '  w/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS weight',
+                'FROM EHR e CONTAINS COMPOSITION c',
+                '  CONTAINS (OBSERVATION p[openEHR-EHR-OBSERVATION.pulse.v2] OR OBSERVATION w[openEHR-EHR-OBSERVATION.body_weight.v2])',
+            ].join('\n'),
+        );
+    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await page.getByRole('radio', { name: 'Chart' }).click();
+    await expect(page.locator('.recharts-line-dot')).toHaveCount(4);
+    await capture(page, 'query-chart-lone-value');
+});
+
 test('the pages of a result stay pages of the query that ran', async ({ page }) => {
     await page.goto('/queries/aql');
     const editor = page.getByRole('textbox', { name: 'AQL', exact: true });
