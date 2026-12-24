@@ -384,6 +384,8 @@ enum ValueMode {
     Projection,
     /// A coerced scalar for comparison / ordering / aggregation.
     Value(Coercion),
+    /// A date/time's instant with its text as stored ([`coerce::dated`]).
+    Dated,
     /// A mixed-type (`Raw`) leaf's number: a JSON number, or the magnitude of
     /// a whole numeric `DV_ORDERED` ([`coerce::raw_numeric`]); NULL otherwise.
     RawNumeric,

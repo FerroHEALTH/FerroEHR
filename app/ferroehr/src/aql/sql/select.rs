@@ -556,8 +556,15 @@ pub(super) fn aggregate_mode(func: AggFunc, target: &PathTarget) -> ValueMode {
         // comparison type — "Input values type should be
         // either String, Date, Time, Integer or Real, and it
         // will also determine the return type" (QUERY master03
-        // §MIN, §MAX) — never a forced numeric magnitude.
-        AggFunc::Min | AggFunc::Max => ValueMode::Value(order_coercion(target)),
+        // §MIN, §MAX) — never a forced numeric magnitude. A date/time of the
+        // record is compared by its instant and answered as it is stored.
+        AggFunc::Min | AggFunc::Max => match (order_coercion(target), target) {
+            (coercion, PathTarget::Version { .. } | PathTarget::Ehr { .. }) => {
+                ValueMode::Value(coercion)
+            }
+            (Coercion::Temporal, _) => ValueMode::Dated,
+            (coercion, _) => ValueMode::Value(coercion),
+        },
         // SUM/AVG accept Integer/Real only (§SUM, §AVG); the
         // analyzer rejects a non-numeric leaf, and a mixed-type leaf adds
         // only numbers and amounts, refusing any other value it meets.
@@ -637,7 +644,13 @@ impl Builder<'_> {
     ) -> Result<Expr, AqlError> {
         match arg {
             None => Ok(aggregate_expr(func, None, distinct)),
-            Some(target) => self.aggregate_over(func, target, distinct),
+            Some(target) => {
+                let value = self.aggregate_over(func, target, distinct)?;
+                Ok(match aggregate_mode(func, target) {
+                    ValueMode::Dated => super::coerce::written(value),
+                    _ => value,
+                })
+            }
         }
     }
 

@@ -35,12 +35,43 @@ use uuid::Uuid;
 use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
+use crate::storage::version_repo::meta::VersionMeta;
 use crate::versioning::audit::{AuditInput, OPENEHR};
 use crate::versioning::integrity;
 use crate::versioning::lifecycle::lifecycle_rubric;
 use crate::versioning::object_version_id::{TreeId, VersionIdError, version_id};
 use crate::versioning::read::{VersionRead, WrappedOriginal};
 use crate::versioning::signature::signer::Signer;
+
+/// The `REVISION_HISTORY_ITEM` of the version `row` describes.
+///
+/// "There will always be at least one commit audit … there may also be further
+/// attestations" (RM common master04 §Revision History): the commit audit
+/// first, which makes the `1..*` bound of `audits` hold by construction, then
+/// the version's attestations in commit order.
+///
+/// # Errors
+/// An identifier fault of the version, and [`ServiceError::Unprocessable`]
+/// when a stored audit or attestation is not a canonical `AUDIT_DETAILS`.
+pub(crate) fn revision_history_item(
+    vo_id: VoId,
+    row: &VersionMeta,
+) -> Result<RevisionHistoryItem, ServiceError> {
+    let mut audits = openehr_base::containers::NonEmptyVec::of(
+        AuditInput::from_meta(row)?.typed(&row.time_committed),
+    );
+    for stored in &row.attestations {
+        audits.push(stored_attestation(stored)?);
+    }
+    Ok(RevisionHistoryItem {
+        version_id: version_id(
+            vo_id,
+            &row.creating_system_id,
+            TreeId::from_columns(row.trunk_version, row.branch_number, row.branch_version),
+        )?,
+        audits,
+    })
+}
 
 /// The `REVISION_HISTORY` of a versioned object: one item per version, each with
 /// its version id and the `AUDIT_DETAILS` of the change that produced it plus
@@ -83,29 +114,10 @@ pub(crate) async fn revision_history(
         )));
     }
 
-    let mut items = Vec::with_capacity(rows.len());
-    for row in &rows {
-        // "there will always be at least one commit audit … there may also be
-        // further attestations" — the commit audit first, then the version's
-        // attestations in commit order (master04 §Revision History), folded
-        // into the one meta statement (`VersionMeta::attestations`).
-        // The commit audit makes the `1..*` bound of
-        // `REVISION_HISTORY_ITEM.audits` hold by construction.
-        let mut audits = openehr_base::containers::NonEmptyVec::of(
-            AuditInput::from_meta(row)?.typed(&row.time_committed),
-        );
-        for stored in &row.attestations {
-            audits.push(stored_attestation(stored)?);
-        }
-        items.push(RevisionHistoryItem {
-            version_id: version_id(
-                vo_id,
-                &row.creating_system_id,
-                TreeId::from_columns(row.trunk_version, row.branch_number, row.branch_version),
-            )?,
-            audits,
-        });
-    }
+    let items = rows
+        .iter()
+        .map(|row| revision_history_item(vo_id, row))
+        .collect::<Result<Vec<_>, _>>()?;
     // `REVISION_HISTORY.items` is `1..*`
     // (`docs/specs/openehr/RM/docs/UML/classes/org.openehr.rm.common.revision_history.adoc`
     // §Attributes): a versioned object always has at least one version, so an
