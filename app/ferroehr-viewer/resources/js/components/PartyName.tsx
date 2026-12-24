@@ -5,7 +5,7 @@ import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { useViewerMessages } from '@/lang';
-import { partyHref } from '@/lib/party';
+import { grantHref, partyHref } from '@/lib/party';
 import type { ListedParty, NamedParty } from '@/types/view';
 
 /** What a role is called: the words of what it grants, else its own name, else its type. */
@@ -24,7 +24,7 @@ function Under({ children }: Readonly<{ children: ReactNode }>) {
 
 /**
  * A party in the list's first cell, so that no two read alike: a role by what it grants or what it is and
- * whose it is, any other party by its own name, or by saying that it has none, with its type beneath.
+ * whose it is, a grant opening the page that lists its scopes and until when it holds, any other party by its own name, or by saying that it has none, with its type beneath.
  */
 export function PartyName({ party }: Readonly<{ party: ListedParty }>) {
     const { parties: t, nameUnknown } = useViewerMessages();
@@ -33,7 +33,10 @@ export function PartyName({ party }: Readonly<{ party: ListedParty }>) {
     const untold = party.nameUnknown ? nameUnknown[party.nameUnknown].short : t.unnamed;
     return (
         <>
-            <Link href={partyHref(party.uid)} className="font-medium hover:underline">
+            <Link
+                href={party.grants.length > 0 ? grantHref(party.uid) : partyHref(party.uid)}
+                className="font-medium hover:underline"
+            >
                 {party.kind === 'ROLE'
                     ? roleWords(party)
                     : (party.name ?? <span className="text-muted-foreground">{untold}</span>)}

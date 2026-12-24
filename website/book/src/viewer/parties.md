@@ -17,7 +17,8 @@ Each row shows:
 - **A role** goes by what it is, with whose role it is beneath
   (`ROLE.performer`). One that grants something goes by what it grants, in
   words, and its kind is *Grant*: three people who each hold `hold_scopes`
-  make three rows with three holders. When you may not read the holder, the
+  make three rows, *Sign-in rights* of three holders. It opens the grant's own
+  page, which lists the scopes and until when it holds. When you may not read the holder, the
   row says so.
 - **Kind:** its class, `PERSON`, `ORGANISATION`, `GROUP`, `ROLE` or `AGENT`.
 - **Identifier:** the account it signs in with, when it has one, else the first

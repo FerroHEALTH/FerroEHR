@@ -399,7 +399,7 @@
         "uid": "1f00aa00-0000-4000-8000-000000000023",
         "kind": "PERSON",
         "type": "Healthcare professional",
-        "name": "Cleo Example",
+        "name": "Cleopatra-Wilhelmina van den Bergh-Oosterhuis Example",
         "identifiers": [
           {
             "issuer": "urn:example:basic-user",
@@ -420,7 +420,7 @@
         "uid": "1f00aa00-0000-4000-8000-000000000023",
         "kind": "PERSON",
         "type": "Healthcare professional",
-        "name": "Cleo Example",
+        "name": "Cleopatra-Wilhelmina van den Bergh-Oosterhuis Example",
         "identifiers": [
           {
             "issuer": "urn:example:basic-user",
@@ -437,7 +437,7 @@
       "uid": "1f00aa00-0000-4000-8000-000000000023",
       "kind": "PERSON",
       "type": "Healthcare professional",
-      "name": "Cleo Example",
+      "name": "Cleopatra-Wilhelmina van den Bergh-Oosterhuis Example",
       "identifiers": [
         {
           "issuer": "urn:example:basic-user",

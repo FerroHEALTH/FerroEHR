@@ -19,10 +19,14 @@ test('three grants of three logins read as three', async ({ page }) => {
     await page.goto('/parties');
     await pick(page, 'Kind', 'Role');
     const list = page.locator('#main');
-    await expect(list.getByRole('link', { name: 'Work with access scopes' })).toHaveCount(3);
+    await expect(list.getByRole('link', { name: 'Sign-in rights' })).toHaveCount(3);
+    await expect(list.getByRole('link', { name: 'Sign-in rights' }).first()).toHaveAttribute(
+        'href',
+        /^\/access-policy\/grants\//,
+    );
     await expect(list.getByRole('link', { name: 'Healthcare professional role' })).toHaveCount(3);
     // A holder goes by its own name, and by its login when it has none.
-    for (const holder of ['ada', 'bram', 'Cleo Example'])
+    for (const holder of ['ada', 'bram', 'Cleopatra-Wilhelmina van den Bergh-Oosterhuis Example'])
         await expect(list.getByRole('link', { name: holder, exact: true })).toHaveCount(2);
     await expect(list.getByText('hold_scopes')).toHaveCount(0);
     await capture(page, 'parties-grants');
