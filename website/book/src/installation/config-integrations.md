@@ -243,8 +243,7 @@ What a message does to the patient `PERSON`s:
 **A patient with a pseudonym here gets a `PERSON`.** The pseudonym is an
 identifier whose system is the clinical domain, `[pixm] assigning_authority`:
 the reference by which an EHR names its patient. Under
-`record.subject_index = "local"`
-there is no such domain, and the feed makes no `PERSON`. A patient
+`record.subject_index = "local"` there is no such domain, and the feed makes no `PERSON`. A patient
 announced without one gets none, so FerroEHR keeps a `PERSON` only for
 somebody registered for it. When a `PERSON` nobody else is bound to carries an
 announced identifier already, it takes the pseudonym and none is made. The new

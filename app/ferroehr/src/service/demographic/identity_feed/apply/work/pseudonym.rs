@@ -285,7 +285,7 @@ impl Work<'_> {
     ///
     /// # Errors
     /// [`Refusal::PseudonymHeld`] when the `PERSON` of an unrelated identity, or
-    /// of none, declares it; [`Refusal::NoHolder`] and [`Refusal::Unmapped`]
+    /// of none, or more than one `PERSON` declares it; [`Refusal::NoHolder`] and [`Refusal::Unmapped`]
     /// when `holder` cannot take it.
     pub(super) async fn declare(
         &mut self,
@@ -298,27 +298,28 @@ impl Work<'_> {
         if declarers.contains(&holder) {
             return Ok(());
         }
+        let mut declarers = declarers.into_iter();
+        let declarer = match (declarers.next(), declarers.next()) {
+            (None, _) => return self.put(holder, pseudonym).await,
+            (Some(declarer), None) => declarer,
+            (Some(_), Some(_)) => return Err(ApplyError::Refused(Refusal::PseudonymHeld)),
+        };
         let subject = [reference(pseudonym)];
-        for declarer in declarers {
-            match self.whose(tx, declarer, pix, None).await? {
-                Whose::Merging => return Ok(()),
-                Whose::Survivors => {
-                    self.rehome(declarer, holder, &subject, &subject).await?;
-                    self.forget(tx, pix, &subject).await?;
-                    return Ok(());
-                }
-                Whose::Merged => {
-                    self.rehome(declarer, holder, &subject, &subject).await?;
-                    self.withhold(tx, (declarer, holder), &subject).await?;
-                    Self::remember(tx, declarer, holder, &subject).await?;
-                    return Ok(());
-                }
-                Whose::Nobodys | Whose::Own | Whose::Anothers => {
-                    return Err(ApplyError::Refused(Refusal::PseudonymHeld));
-                }
+        match self.whose(tx, declarer, pix, None).await? {
+            Whose::Merging => Ok(()),
+            Whose::Survivors => {
+                self.rehome(declarer, holder, &subject, &subject).await?;
+                self.forget(tx, pix, &subject).await
+            }
+            Whose::Merged => {
+                self.rehome(declarer, holder, &subject, &subject).await?;
+                self.withhold(tx, (declarer, holder), &subject).await?;
+                Self::remember(tx, declarer, holder, &subject).await
+            }
+            Whose::Nobodys | Whose::Own | Whose::Anothers => {
+                Err(ApplyError::Refused(Refusal::PseudonymHeld))
             }
         }
-        self.put(holder, pseudonym).await
     }
 
     /// Takes `subjects`, which go back to the identity `pix`, off the standing
