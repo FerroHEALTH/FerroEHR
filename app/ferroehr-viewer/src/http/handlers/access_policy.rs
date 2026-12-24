@@ -15,7 +15,8 @@ use laravel::prelude::*;
 use openehr_rm::draft::access_control::access_control::access_policy::AccessPolicy;
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 
-use crate::cdr::{Cdr, CdrError, FailureKind};
+use crate::cdr::Cdr;
+use crate::http::no_access::admitted;
 use crate::views::access_policy::{Policy, PolicyVersion, versions};
 use crate::views::part::Part;
 use crate::views::user::Signed;
@@ -30,29 +31,13 @@ pub fn routes(route: &mut Router) {
     route.get("/access-policy/versions/{number}", version);
 }
 
-/// `history`, unless the CDR refuses the user the policy.
-///
-/// # Errors
-/// A `403`, the no-access page, when the CDR refuses the user the policy.
-pub(super) fn admitted(
-    history: Result<History, CdrError>,
-) -> laravel::Result<Result<History, CdrError>> {
-    // NOTE: the policy is the CDR's admin role's; a refusal of it is the no-access page.
-    if history
-        .as_ref()
-        .is_err_and(|error| error.failure().kind == FailureKind::Forbidden)
-    {
-        laravel::abort!(403);
-    }
-    Ok(history)
-}
-
 /// `GET /access-policy`: the policy in force.
 ///
 /// # Errors
 /// A `403`, the no-access page, when the CDR refuses the user the policy.
 pub async fn index(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Result<Page> {
-    let history = admitted(cdr.access_policy_history(&credential).await)?;
+    let history = cdr.access_policy_history(&credential).await;
+    admitted(&history)?;
     Ok(inertia::render(
         "Access/Policy",
         props! {
@@ -69,7 +54,8 @@ pub async fn index(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Res
 /// # Errors
 /// A `403`, the no-access page, when the CDR refuses the user the policy.
 pub async fn history(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Result<Page> {
-    let history = admitted(cdr.access_policy_history(&credential).await)?;
+    let history = cdr.access_policy_history(&credential).await;
+    admitted(&history)?;
     Ok(inertia::render(
         "Access/PolicyVersions",
         props! {
@@ -89,7 +75,8 @@ pub async fn version(
     Signed(credential): Signed,
     Path(number): Path<u32>,
 ) -> laravel::Result<Page> {
-    let history = admitted(cdr.access_policy_history(&credential).await)?;
+    let history = cdr.access_policy_history(&credential).await;
+    admitted(&history)?;
     if history
         .as_ref()
         .is_ok_and(|history| PolicyVersion::numbered(history, number).is_none())

@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Alert,
+    AlertDescription,
+    AlertTitle,
     DefinitionList,
     OverviewPage,
+    PageHeader,
     StatusBadge,
     type AttentionItem,
     type OverviewStat,
@@ -20,6 +24,7 @@ import { SearchIcon } from 'lucide-react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
+import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
 
@@ -56,6 +61,7 @@ export default function DashboardPage({ dashboard }: Readonly<{ dashboard: Dashb
     const messages = useViewerMessages();
     const t = messages.dashboard;
     const failure = messages.failure;
+    const { records } = useReach();
     const { number } = useFormat();
     const locale = useLocale();
     const { preferences } = usePage().props;
@@ -137,6 +143,20 @@ export default function DashboardPage({ dashboard }: Readonly<{ dashboard: Dashb
             state: t.notUp,
             href: '/help',
         });
+    }
+    if (!records) {
+        return (
+            <>
+                <Head title={t.title} />
+                <div className="flex flex-col gap-6">
+                    <PageHeader title={t.title} />
+                    <Alert>
+                        <AlertTitle>{messages.reach.noRecords}</AlertTitle>
+                        <AlertDescription>{messages.reach.noRecordsLine}</AlertDescription>
+                    </Alert>
+                </div>
+            </>
+        );
     }
     return (
         <>

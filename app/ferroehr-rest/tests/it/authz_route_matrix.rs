@@ -334,6 +334,8 @@ const CLINICAL_READ: &[(&str, &str)] = &[
         "GET",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/{version_uid}",
     ),
+    // Whom the record is about, for whoever may read its status (#8277).
+    ("GET", "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject"),
     // The count of what data scopes cover, a read by `POST` (#8158).
     (
         "POST",
@@ -574,6 +576,10 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
     ("PUT", "/admin/access_policy"),
 ];
 
+/// Who the caller is, which any authenticated caller reads of themself (#8238).
+/// Our own design, spelled at the full extension path.
+const OWN_READ: &[(&str, &str)] = &[("GET", "/ferroehr/rest/extensions/v1/access/caller")];
+
 /// The ITI-81 audit retrieval: the node's security-surveillance record, so the
 /// handler enforces the admin role itself because the coarse gate would class
 /// this FHIR-rooted path `Clinical` (`extensions::fhir::audit_search` and
@@ -586,11 +592,12 @@ const HANDLER_ADMIN_READ: &[(&str, &str)] = &[
 
 /// The reads any authenticated caller makes, a roleless one included: the
 /// accepted purposes of use (#6105) and the categories of data in force
-/// (#8158), which name no personal data. Our own design, spelled at the full
+/// (#8158), which name no personal data, and their own reach (#8287). Our own design, spelled at the full
 /// extension path.
 const AUTHENTICATED_READ: &[(&str, &str)] = &[
     ("GET", "/ferroehr/rest/extensions/v1/access/categories"),
     ("GET", "/ferroehr/rest/extensions/v1/access/purposes"),
+    ("GET", "/ferroehr/rest/extensions/v1/access/reach"),
 ];
 
 /// The declared classification of every mounted route, keyed by
@@ -624,6 +631,7 @@ fn declared() -> BTreeMap<(String, String), (Class, Effect)> {
         Class::Authenticated,
         Effect::Read,
     );
+    rows(OWN_READ, false, Class::Authenticated, Effect::Read);
     out
 }
 

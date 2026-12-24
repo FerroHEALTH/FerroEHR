@@ -23,6 +23,8 @@ export type Asked = {
     accept: string;
     /** The `If-Match` value as it was sent, or empty. */
     ifMatch: string;
+    /** The lifecycle state's code the `openehr-version` header names, or empty. */
+    lifecycle: string;
     /** The purpose of use and the reason the request declares, as they were sent, or empty. */
     purpose: string;
     reason: string;
@@ -38,6 +40,8 @@ export type Reply = { status?: number; type?: string; headers?: Record<string, s
 export type Answer = {
     /** The request in words, for the message when two files answer it. */
     asks: string;
+    /** The method and the path it answers, which `served.test.ts` holds against what the CDR serves. */
+    address: { method: string; path: string | RegExp };
     /** What the path captured when this answers `asked`, or null when it does not. */
     takes: (asked: Asked) => string[] | null;
     reply: Reply | ((asked: Asked) => Reply);
@@ -58,6 +62,32 @@ export function json(value: unknown, status = 200): Reply {
     return { status, body: JSON.stringify(value) };
 }
 
+/** The lifecycle states a version may have, by code, as the openEHR terminology names them. */
+const STATES: Record<string, string> = {
+    '532': 'complete',
+    '553': 'incomplete',
+    '800': 'inactive',
+    '801': 'abandoned',
+};
+
+/** The `lifecycle_state` of a version in the state `code` (RM common, `ORIGINAL_VERSION`). */
+export function lifecycleState(code: string) {
+    return {
+        _type: 'DV_CODED_TEXT',
+        value: STATES[code] ?? code,
+        defining_code: {
+            _type: 'CODE_PHRASE',
+            terminology_id: { _type: 'TERMINOLOGY_ID', value: 'openehr' },
+            code_string: code,
+        },
+    };
+}
+
+/** The version of `data` in the state `code`, as far as a form reads its envelope. */
+export function versionIn(code: string, data: unknown): Reply {
+    return json({ _type: 'ORIGINAL_VERSION', lifecycle_state: lifecycleState(code), data });
+}
+
 /** `members` as the problem body of a refusal (RFC 9457); `cdr.ts` keeps its extension members for a request that asks for them. */
 export function problem(members: { status: number; title: string; [member: string]: unknown }): Reply {
     return { status: members.status, type: 'application/problem+json', body: JSON.stringify(members) };
@@ -70,6 +100,7 @@ export const done: Reply = { status: 204 };
 function on(method: string, path: string | RegExp, reply: Answer['reply']): Answer {
     return {
         asks: `${method} ${String(path)}`,
+        address: { method, path },
         takes: (asked) => {
             if (asked.method !== method) return null;
             if (typeof path === 'string') return asked.below === path ? [] : null;
@@ -90,7 +121,12 @@ export const remove = (path: string | RegExp, reply: Answer['reply']) => on('DEL
  * since two files that keep one query are a failure.
  */
 export function aql(asks: string, when: (q: string) => boolean, reply: Answer['reply']): Answer {
-    return { asks: `the query ${asks}`, takes: (asked) => (asked.aql && when(asked.aql.q) ? [] : null), reply };
+    return {
+        asks: `the query ${asks}`,
+        address: { method: 'POST', path: 'openehr/v1/query/aql' },
+        takes: (asked) => (asked.aql && when(asked.aql.q) ? [] : null),
+        reply,
+    };
 }
 
 /** The page files' answers, each with the file it comes from. */

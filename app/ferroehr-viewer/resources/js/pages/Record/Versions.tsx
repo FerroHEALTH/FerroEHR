@@ -26,6 +26,7 @@ import { Head, Link } from '@inertiajs/react';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
+import { useCommitter } from '@/lib/committer';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { useReadingWords } from '@/lib/reading';
@@ -136,6 +137,7 @@ export default function RecordVersions({
     const locale = useLocale();
     const how = useReadingWords(units);
     const { moment, number } = useFormat();
+    const committerOf = useCommitter();
     const shown = version.state === 'read' ? version.value : null;
     const reading = shown?.document ? readComposition(shown.document, how) : null;
     const list = revisions.state === 'read' ? revisions.value : [];
@@ -213,7 +215,9 @@ export default function RecordVersions({
                                                 <TableCell phone="under" oneLine>
                                                     {revision.commit ? moment(revision.commit.committed) : ''}
                                                 </TableCell>
-                                                <TableCell phone="hide">{revision.commit?.committer ?? ''}</TableCell>
+                                                <TableCell phone="hide">
+                                                    {revision.commit ? committerOf(revision.commit) : ''}
+                                                </TableCell>
                                                 <TableCell phone="hide">{revision.commit?.change ?? ''}</TableCell>
                                                 <TableCell oneLine>
                                                     {n <= 1 ? (
@@ -268,7 +272,7 @@ export default function RecordVersions({
                                         {
                                             id: 'committer',
                                             label: t.committer,
-                                            value: version.value.commit.committer ?? '',
+                                            value: committerOf(version.value.commit),
                                         },
                                         ...(version.value.commit.description
                                             ? [

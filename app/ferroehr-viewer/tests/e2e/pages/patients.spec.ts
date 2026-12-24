@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { pick } from '../pick';
 
 test('the patient list', async ({ page }) => {
     await page.goto('/');
@@ -11,6 +12,7 @@ test('the patient list', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
     await expect(page.getByText('Jordan Sample')).toBeVisible();
     await expect(page.getByText('No demographics')).toBeVisible();
+    await expect(page.getByText('Records under a restriction of processing', { exact: false })).toBeVisible();
     await capture(page, 'patients');
 });
 
@@ -28,12 +30,28 @@ test('a patient search', async ({ page }) => {
 
 test('the patient list narrowed to the records that need attention', async ({ page }) => {
     await page.goto('/patients');
-    await page.getByRole('button', { name: 'Status' }).click();
-    await page.getByRole('option', { name: 'Needs attention' }).click();
-    await page.keyboard.press('Escape');
+    await pick(page, 'Status', 'Needs attention');
     await expect(page.getByText('Not queryable').filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText('Jordan Sample')).toHaveCount(0);
     await capture(page, 'patients-attention');
+});
+
+test('an archived patient is marked in the list, and can be left out', async ({ page }) => {
+    await page.goto('/patients');
+    await page.getByRole('searchbox', { name: 'Name, birth date, subject id or EHR id' }).fill('quinn');
+    await page
+        .getByRole('search', { name: 'Name, birth date, subject id or EHR id' })
+        .getByRole('button', { name: 'Search', exact: true })
+        .click();
+    await expect(page.getByText('Quinn Archive')).toBeVisible();
+    await expect(page.getByText('Archived', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Person archived').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'patients-archived');
+    await page.getByRole('button', { name: 'Status' }).click();
+    await page.getByRole('option', { name: 'Not archived' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('No patient matches this search.')).toBeVisible();
+    await expect(page.getByText('Quinn Archive')).toHaveCount(0);
 });
 
 test('a revealed subject id', async ({ page }) => {
@@ -76,10 +94,20 @@ test('a record is deleted after its id is typed', async ({ page }) => {
     await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('menuitem', { name: 'Delete EHR…' }).click();
     await expect(page.getByRole('alertdialog', { name: 'Delete this EHR?' })).toBeVisible();
+    await expect(page.getByText(/removes the EHR and all 214 compositions/)).toBeVisible();
     await expect(page.getByText('Type the first 8 characters of the EHR id:')).toBeVisible();
     await page.getByRole('alertdialog').getByRole('textbox').fill('7d2f9a1c');
     await capture(page, 'delete-ehr', { fullPage: false });
     await page.getByRole('button', { name: 'Delete EHR', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
     await expect(page.getByText('The CDR deleted the EHR.')).toBeVisible();
+});
+
+test('a record whose patient has no name here says so and shows the subject id', async ({ page }) => {
+    await page.goto('/patients/3e7a9c52-6d18-4b0f-a2c4-9f5b1e8d7063');
+    await expect(page.getByRole('heading', { level: 1, name: 'Name not known here' })).toBeVisible();
+    await expect(page.getByText(/^This CDR shows no personal details of the subject/)).toBeVisible();
+    await expect(page.getByText('example.pseudonym /')).toBeVisible();
+    await expect(page.getByText('7063').first()).toBeVisible();
+    await capture(page, 'record-nameless');
 });

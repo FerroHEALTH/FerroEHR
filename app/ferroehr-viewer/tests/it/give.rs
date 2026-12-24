@@ -146,3 +146,23 @@ async fn a_gift_the_cdr_refuses_comes_back_with_its_status() {
         .await
         .assert_invalid_messages(&[("cdr", "forbidden:403")]);
 }
+
+/// A gift that does not say when it ends is refused; an empty last day leaves
+/// it open (#8309).
+#[tokio::test]
+async fn a_gift_that_leaves_the_last_day_out_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let form: Vec<_> = gift("", "Joins Ward 4")
+        .into_iter()
+        .filter(|(name, _)| *name != "until")
+        .collect();
+    viewer
+        .app
+        .post("/access-policy/grants")
+        .header("referer", "http://localhost/access-policy/grants")
+        .form(form)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid(&["until"]);
+}

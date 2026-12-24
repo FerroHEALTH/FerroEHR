@@ -44,6 +44,8 @@ PROBE_OUT="${PROBE_OUT:-docs/conformance/deployment/compose.json}"
 . scripts/deploy-probes/compose.sh
 # shellcheck source=scripts/deploy-probes/oidc.sh
 . scripts/deploy-probes/oidc.sh
+# shellcheck source=scripts/deploy-probes/caddy.sh
+. scripts/deploy-probes/caddy.sh
 # shellcheck source=scripts/deploy-probes/signing.sh
 . scripts/deploy-probes/signing.sh
 # shellcheck source=scripts/deploy-probes/observability.sh
@@ -170,6 +172,8 @@ run_family replicas && probes_replicas
 # own CI job per provider (deploy-probe-hospital), so only PROBE_ONLY=hospital
 # runs it.
 [[ "${PROBE_ONLY:-}" = hospital ]] && probes_hospital && probes_ferrosmart_shipped
+# The Caddy overlay runs the viewer, whose image that job alone packages.
+[[ "${PROBE_ONLY:-}" = caddy ]] && probes_caddy
 # Last: it deletes the stack's volumes, which is the procedure under test.
 run_family original_state && probes_original_state
 run_family decommission && probes_decommission

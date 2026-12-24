@@ -200,7 +200,7 @@ pub(crate) async fn create(
     let uid = committed.version_uid();
     let meta = commit_meta(ehr_id, uid, &committed);
     let mut resp =
-        composition_write_response(&state, h, &base, ehr_id, meta, created, created).await?;
+        composition_write_response(&state, h, &base, ehr_id, meta, created, created).await;
     item_tags::echo_written(&mut resp, &tags);
     Ok(resp)
 }
@@ -486,7 +486,7 @@ pub(crate) async fn update(
             // returned, the service SHOULD use `204 No Content`" (§"Prefer
             // minimal…"); create stays 201-only (composition_create.yaml).
             let mut resp =
-                composition_write_response(&state, h, &base, ehr_id, meta, no_content, ok).await?;
+                composition_write_response(&state, h, &base, ehr_id, meta, no_content, ok).await;
             item_tags::echo_written(&mut resp, &tags);
             Ok(resp)
         }
@@ -687,12 +687,30 @@ pub(super) fn stored_body(body: ReadBody) -> Result<Value, RestError> {
     })
 }
 
+/// The body of the version a write committed, the one its `ETag` names.
+///
+/// # Errors
+/// The read failures of the service.
+async fn written_composition(
+    state: &AppState,
+    ehr_id: EhrId,
+    meta: &ResourceMeta,
+) -> Result<ReadBody, RestError> {
+    let read = state
+        .backend()
+        .composition_at_version(ehr_id, parse_version_uid(&meta.uid)?)
+        .await?;
+    Ok(read.body)
+}
+
 /// Render a COMPOSITION create/update response: FLAT/STRUCTURED interop bodies
 /// when requested (always the representation), else the canonical
 /// `ETag`/`Last-Modified`/`Location` + `Prefer` write response.
 ///
 /// The version a body renders is read first, so the encode holds no
-/// connection (#5774).
+/// connection (#5774). The write is stored, so a representation that cannot be
+/// read or rendered leaves the answer without one
+/// ([`negotiate::prefer::stored`]).
 async fn composition_write_response(
     state: &AppState,
     h: &http::HeaderMap,
@@ -701,39 +719,46 @@ async fn composition_write_response(
     meta: ResourceMeta,
     minimal: StatusCode,
     repr: StatusCode,
-) -> Result<Response, RestError> {
+) -> Response {
     let simplified =
         match negotiate::resolve_accept(h, COMPOSITION_FORMATS, WireFormat::CanonicalJson) {
             Some(fmt @ (WireFormat::Flat | WireFormat::Structured)) => Some(fmt),
             _ => None,
         };
-    let read = if simplified.is_some()
+    let written = if simplified.is_some()
         || negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation)
     {
-        let ovid = parse_version_uid(&meta.uid)?;
-        state
-            .backend()
-            .composition_at_version(ehr_id, ovid)
-            .await?
-            .body
+        Some(written_composition(state, ehr_id, &meta).await)
     } else {
-        ReadBody::Value(Value::Null)
+        None
     };
+    let (h, read) = negotiate::prefer::stored(h, written);
     ferroehr::db::acquire::release_held();
+    let canonical = |h: &http::HeaderMap, read: Option<ReadBody>| {
+        negotiate::resource::write_read_rm::<Composition>(
+            h,
+            base,
+            (minimal, repr),
+            Some("composition"),
+            &meta,
+            (
+                read.unwrap_or(ReadBody::Value(Value::Null)),
+                state.precompressed(),
+            ),
+            "composition",
+        )
+    };
     let rendered = async {
-        let Some(fmt) = simplified else {
-            return Ok(negotiate::resource::write_read_rm::<Composition>(
-                h,
-                base,
-                (minimal, repr),
-                Some("composition"),
-                &meta,
-                (read, state.precompressed()),
-                "composition",
-            ));
+        let (fmt, read) = match (simplified, read) {
+            (Some(fmt), Some(read)) => (fmt, read),
+            (_, read) => return canonical(&h, read),
         };
-        let mut out =
-            crate::formats::dispatch::composition_simplified_read(state, repr, read, fmt).await?;
+        let simplified =
+            crate::formats::dispatch::composition_simplified_read(state, repr, read, fmt).await;
+        let (h, out) = negotiate::prefer::stored(&h, Some(simplified));
+        let Some(mut out) = out else {
+            return canonical(&h, None);
+        };
         // `Location` is required on a `201` regardless of body form
         // (RFC 7231 §6.3.2), so the simplified representations get the same
         // version-identity headers.
@@ -748,7 +773,7 @@ async fn composition_write_response(
         // form (`Accept` decides, not `Prefer`), so the applied preference is
         // representation (§Representation details negotiation).
         negotiate::prefer::set_preference_applied(&mut out, AppliedPreference::Representation);
-        Ok(out)
+        out
     };
     stage::instrument(Stage::Encode, rendered).await
 }

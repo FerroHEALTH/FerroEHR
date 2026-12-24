@@ -15,6 +15,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { Codes } from '@/components/Codes';
+import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordedTime } from '@/components/RecordedTime';
 import { RecordHeader } from '@/components/RecordHeader';
@@ -211,7 +212,7 @@ export default function RecordCompositions({
                     }
                     empty={
                         listing.state === 'read' ? (
-                            <p className="text-muted-foreground text-sm">{narrowed ? t.noMatch : t.none}</p>
+                            <EmptyList record={record} none={narrowed ? t.noMatch : t.none} />
                         ) : (
                             <FailureNote failure={listing.failure} />
                         )

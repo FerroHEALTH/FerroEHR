@@ -1,0 +1,1 @@
+- The viewer writes its log to standard output in the form the server uses: one line per request with the method, the template of the route, the status, the duration and the request id. No line names the address of a page any more, because an address can name an EHR. The viewer runs on laravel-rust 0.5.0 and exports no OpenTelemetry spans.

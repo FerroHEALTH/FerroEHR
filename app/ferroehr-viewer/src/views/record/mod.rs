@@ -148,6 +148,8 @@ pub struct Cut {
 pub struct Summary {
     /// Which lists the record holds more of than they show.
     pub cut: Cut,
+    /// How many compositions the user may read.
+    pub total: Part<u64>,
     /// The latest compositions.
     pub recent: Part<Vec<Recent>>,
     /// The problems and diagnoses.

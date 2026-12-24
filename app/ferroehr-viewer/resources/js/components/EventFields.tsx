@@ -38,6 +38,7 @@ export function EventFields({
             <CodeSelect
                 id="setting"
                 label={t.setting}
+                placeholder={t.pickSetting}
                 codes={settings}
                 words={t.settings}
                 value={event.setting}

@@ -19,18 +19,20 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use uuid::Uuid;
 
 use crate::cdr::care::{Span, subject_of};
 use crate::cdr::care_edit::{Unwritable, Written, edited, ended};
 use crate::cdr::care_write::CareRole;
+use crate::cdr::composition::VersionUid;
 use crate::cdr::parties::object_id;
 use crate::cdr::party_name::party_name;
+use crate::cdr::stored_relationship::Resource;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::care::period_accepted;
-use crate::http::handlers::lost_answer::{Attempt, Writer, committer};
+use crate::http::handlers::lost_answer::{Attempt, InState, Writer, committer};
 use crate::http::handlers::record::header;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
@@ -104,9 +106,9 @@ pub async fn show(
     Path((ehr_id, uid)): Path<(Uuid, Uuid)>,
 ) -> laravel::Result<Page> {
     let (head, found, history) = futures::join!(
-        cdr.record(&credential, ehr_id),
+        cdr.record_apart(&credential, ehr_id),
         find(&cdr, &credential, ehr_id, uid),
-        cdr.care_relationship_history(&credential, uid),
+        cdr.relationship_history(&credential, Resource::Care, uid),
     );
     let record = header(head)?;
     let relationship = match found {
@@ -146,9 +148,9 @@ pub struct ChangeInput {
     /// The terminology of the care role's code.
     role_terminology: Option<String>,
     /// The first day, open when empty.
-    from: Option<Date>,
+    from: Sometimes<Option<Date>>,
     /// The last day, open when empty.
-    until: Option<Date>,
+    until: Sometimes<Option<Date>>,
 }
 
 impl std::fmt::Debug for ChangeInput {
@@ -170,31 +172,43 @@ impl ChangeInput {
     }
 }
 
-/// Commits `relationship` as the version of the relationship `uid` after the
-/// one `attempt` replaces.
+/// Commits `sent` as the version after `replaces` of a relationship of the
+/// record `ehr_id`, the version `attempt` names.
 ///
 /// # Errors
-/// Returns the errors of [`Cdr::change_care_relationship`], but for a refusal
+/// Returns the errors of [`Cdr::change_relationship`], but for a refusal
 /// of a write the CDR holds already.
 async fn replace(
     cdr: &Cdr,
     credential: &Credential,
-    (ehr_id, uid): (Uuid, Uuid),
+    (ehr_id, replaces): (Uuid, &VersionUid),
     attempt: &Attempt<'_>,
-    relationship: &PartyRelationship,
+    sent: &InState<PartyRelationship>,
 ) -> Result<(), CdrError> {
-    let sent = cdr
-        .change_care_relationship(credential, uid, attempt.replaces, relationship)
+    let uid = replaces.object();
+    let answer = cdr
+        .change_relationship(
+            credential,
+            Resource::Care,
+            replaces,
+            sent.content(),
+            sent.state(),
+        )
         .await;
-    if let Err(error) = sent
+    if let Err(error) = answer
         && attempt
             .landed(
                 &error,
-                relationship,
-                cdr.care_relationship_history(credential, uid),
-                |_| async {
-                    let held = find(cdr, credential, ehr_id, uid).await?;
-                    held.ok_or(CdrError::Shape)
+                sent,
+                cdr.relationship_history(credential, Resource::Care, uid),
+                |version| async move {
+                    let version: VersionUid =
+                        version.parse().map_err(|_no_version_id| CdrError::Shape)?;
+                    let (held, state) = futures::try_join!(
+                        find(cdr, credential, ehr_id, uid),
+                        cdr.relationship_state(credential, Resource::Care, &version),
+                    )?;
+                    InState::held(held.ok_or(CdrError::Shape)?, state)
                 },
             )
             .await
@@ -215,6 +229,17 @@ pub struct VersionInput {
     version: String,
 }
 
+/// The version `text` a page was drawn from, one of the relationship `uid`.
+///
+/// # Errors
+/// Fails validation with `version` for any other text.
+pub(crate) fn version_of(text: &str, uid: Uuid) -> laravel::Result<VersionUid> {
+    match text.parse::<VersionUid>() {
+        Ok(version) if version.object() == uid => Ok(version),
+        _ => invalid!(version => "stale"),
+    }
+}
+
 /// The relationship a write starts from.
 ///
 /// # Errors
@@ -233,6 +258,25 @@ async fn stored(
     }
 }
 
+/// `relationship` in the state of the version `replaces` it is written over.
+///
+/// # Errors
+/// Fails validation with `lifecycle` for a version that is out of use, and
+/// with `cdr` when the CDR refuses or fails the read.
+async fn in_its_state(
+    cdr: &Cdr,
+    credential: &Credential,
+    replaces: &VersionUid,
+    relationship: &PartyRelationship,
+    write: &'static str,
+) -> laravel::Result<InState<PartyRelationship>> {
+    match cdr.kept_state(credential, Resource::Care, replaces).await {
+        Ok(Some(state)) => Ok(InState::sent(relationship, state)),
+        Ok(None) => invalid!(lifecycle => "lifecycle"),
+        Err(error) => version_refused(&error, write),
+    }
+}
+
 /// `PUT /patients/{ehr_id}/care/{uid}`: commits the posted role and period
 /// as the version after the one the sheet was drawn from; a part that is as
 /// stored goes back as stored.
@@ -240,36 +284,45 @@ async fn stored(
 /// # Errors
 /// Fails with a `404` as [`show`] does; fails validation with `until` for a
 /// last day before the first or a period the access policy refuses, `role` for a relationship that holds no role
-/// to replace, `version` when a newer version was saved meanwhile, and `cdr`
-/// for any other refusal or failure of the CDR.
+/// to replace, `version` when a newer version was saved meanwhile, `lifecycle` for
+/// one that is inactive or abandoned, and `cdr` for any other refusal or
+/// failure of the CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
     (Signed(credential), Extension(held), provider): Writer,
     Path(at): Path<(Uuid, Uuid)>,
     Valid(input): Valid<ChangeInput>,
 ) -> laravel::Result<Redirect> {
-    if let (Some(from), Some(until)) = (input.from, input.until)
+    let Sometimes::Present(from) = input.from else {
+        invalid!(from => "missing");
+    };
+    let Sometimes::Present(until) = input.until else {
+        invalid!(until => "missing");
+    };
+    if let (Some(from), Some(until)) = (from, until)
         && until < from
     {
         invalid!(until => "until");
     }
     let written = Written {
         role: input.role(),
-        from: input.from,
-        until: input.until,
+        from,
+        until,
     };
     let Ok(relationship) = edited(stored(&cdr, &credential, at, CHANGE).await?, &written) else {
         invalid!(role => "roleMissing");
     };
+    let version = version_of(&input.version, at.1)?;
+    let sent = in_its_state(&cdr, &credential, &version, &relationship, CHANGE).await?;
     let attempt = Attempt {
         by: committer(&held, &provider),
         replaces: &input.version,
     };
-    let saved = replace(&cdr, &credential, at, &attempt, &relationship).await;
+    let saved = replace(&cdr, &credential, (at.0, &version), &attempt, &sent).await;
     match saved {
         Ok(()) => Ok(back(at, "careChanged")),
         Err(error) => {
-            period_accepted(&error, input.until)?;
+            period_accepted(&error, until)?;
             version_refused(&error, CHANGE)
         }
     }
@@ -281,7 +334,8 @@ pub async fn update(
 /// # Errors
 /// Fails with a `404` as [`show`] does; fails validation with `end` for one
 /// that has not begun, `version` when a newer version was saved meanwhile,
-/// and `cdr` for any other refusal or failure of the CDR.
+/// `lifecycle` for one that is inactive or abandoned, and `cdr` for any other
+/// refusal or failure of the CDR.
 pub async fn end(
     cdr: Inject<Cdr>,
     (Signed(credential), Extension(held), provider): Writer,
@@ -292,11 +346,13 @@ pub async fn end(
         Ok(relationship) => relationship,
         Err(Unwritable::NotBegun | Unwritable::Role) => invalid!(end => "notBegun"),
     };
+    let version = version_of(&input.version, at.1)?;
+    let sent = in_its_state(&cdr, &credential, &version, &relationship, END).await?;
     let attempt = Attempt {
         by: committer(&held, &provider),
         replaces: &input.version,
     };
-    let saved = replace(&cdr, &credential, at, &attempt, &relationship).await;
+    let saved = replace(&cdr, &credential, (at.0, &version), &attempt, &sent).await;
     match saved {
         Ok(()) => Ok(back(at, "careEnded")),
         Err(error) => version_refused(&error, END),
@@ -325,7 +381,10 @@ pub async fn remove(
         .remove_care_relationship(&credential, at.1, &input.version)
         .await
         && !attempt
-            .removed(&error, cdr.care_relationship_history(&credential, at.1))
+            .removed(
+                &error,
+                cdr.relationship_history(&credential, Resource::Care, at.1),
+            )
             .await
     {
         return version_refused(&error, REMOVE);

@@ -1,0 +1,3 @@
+- **Viewer:** a clinician who is no administrator sees whose record is open. The head of each record page was read from the patient list, which the CDR answers to administrators alone, so everyone else saw a refusal where the patient's name belongs.
+- **Viewer:** a record whose patient has no name in this CDR says so and why, and shows the namespace and the last characters of the subject id.
+- **Viewer:** the number of compositions on a record's summary is the number you may read, as on the *Compositions* tab.

@@ -38,7 +38,7 @@ pub struct Product {
 }
 
 /// Whether the CDR answers, as the top bar's pill shows it, read from its
-/// public status document.
+/// public status document, at most [`HELD`](crate::cdr::standing::HELD) old.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase", tag = "state")]
 pub enum CdrState {
@@ -66,11 +66,11 @@ impl CdrState {
     /// The state `cdr` answers to the user holding `credential`; a failure
     /// is logged once, by its kind and status.
     pub async fn of(cdr: &Cdr, credential: &Credential) -> Self {
-        match cdr.status().await {
+        match cdr.standing().await {
             Ok(status) => {
                 let sandbox = match status.deployment.profile {
                     Profile::Sandbox => Some(Sandbox {
-                        open: Self::open(cdr, credential).await,
+                        open: cdr.open_safeguards(credential).await,
                     }),
                     Profile::Production => None,
                 };
@@ -83,20 +83,6 @@ impl CdrState {
                 let failure = error.failure();
                 tracing::warn!(kind = ?failure.kind, status = ?failure.status, "the CDR's status did not read");
                 Self::Down
-            }
-        }
-    }
-
-    /// The count of open safeguards the full status document names.
-    async fn open(cdr: &Cdr, credential: &Credential) -> Option<usize> {
-        // NOTE: no specification governs this: our own design; a management surface that is
-        // off or refuses the user leaves the count legitimately unknown, and the band says so.
-        match cdr.full_status(credential).await {
-            Ok(full) => Some(full.deployment.gaps.len()),
-            Err(error) => {
-                let failure = error.failure();
-                tracing::debug!(kind = ?failure.kind, status = ?failure.status, "the CDR's full status did not read");
-                None
             }
         }
     }
@@ -122,7 +108,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             Some(Held::SignedIn(session)) => Some(session.left()),
             _ => None,
         };
-        let signed = held.and_then(credential);
+        let signed = held.and_then(|held| credential(held, request.ip()));
         let locale = Locale::of(request);
         let preferences = Preferences::of(request);
         let site = self.site.clone();
@@ -144,13 +130,19 @@ impl inertia::Middleware for HandleInertiaRequests {
                     ends: held.ends_at(),
                 })
         });
+        let caller = signed.clone();
         async move {
-            // NOTE: no specification governs this: our own design; only a page behind a live
-            // session reads the CDR's state, so a page without one makes no call to the CDR.
-            let state = match signed {
-                Some(credential) => Some(CdrState::of(&cdr, &credential).await),
+            let reach = match &caller {
+                Some(credential) => cdr.known_reach(credential).await,
                 None => None,
             };
+            // NOTE: laravel-rust 0.5 inertia.md, "Lazy and other props": a lazy prop is read after the
+            // handler, so a call of the page that failed is known to the state beside it. Only a page
+            // behind a live session reads the state: our own design.
+            let state = inertia::lazy(async move || match signed {
+                Some(credential) => Some(CdrState::of(&cdr, &credential).await),
+                None => None,
+            });
             Ok(props! {
                 locale => locale,
                 preferences => preferences,
@@ -164,13 +156,14 @@ impl inertia::Middleware for HandleInertiaRequests {
                 notice => notice,
                 requestId => request_id,
                 cdr => state,
+                reach => reach,
                 launchApps => launch,
                 justification => stated,
             })
         }
     }
 
-    // NOTE: laravel-rust 0.4 inertia.md, "History encryption": a page's props reach the
+    // NOTE: laravel-rust 0.5 inertia.md, "History encryption": a page's props reach the
     // browser's history encrypted, and the sign-out clears the key.
     fn configure(&self, config: inertia::Config) -> inertia::Config {
         config.encrypt_history(true)

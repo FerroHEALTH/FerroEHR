@@ -19,6 +19,7 @@ export const templateCompositions = {
     open: 'Open composition',
     record: 'Open record',
     noCard: 'No demographics',
+    notNamed: 'The CDR does not name this patient to you',
     unnamed: 'Unnamed',
     none: 'No composition uses this template yet.',
     noMatch: 'No composition matches these filters.',

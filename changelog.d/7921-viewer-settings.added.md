@@ -1,0 +1,1 @@
+- The viewer lists the configuration the CDR runs with, redacted, by section and read-only.

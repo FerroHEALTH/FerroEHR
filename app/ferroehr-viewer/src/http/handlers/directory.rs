@@ -23,14 +23,16 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
+use crate::cdr::lifecycle::chosen_or_kept;
 use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::http::handlers::composition::version_uid;
-use crate::http::handlers::lost_answer::{Attempt, Writer, committer};
+use crate::http::handlers::lost_answer::{Attempt, InState, Writer, committer};
 use crate::http::handlers::record::header;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::composition::revisions;
 use crate::views::directory::{Directory, EditError, EditedFolder, edited};
+use crate::views::lifecycle::States;
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
@@ -135,9 +137,10 @@ pub async fn edit(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Page> {
-    let (head, folder) = futures::join!(
+    let (head, folder, state) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.directory(&credential, ehr_id),
+        cdr.directory_state(&credential, ehr_id),
     );
     let record = header(head)?;
     let directory = Part::of("directory", folder, |folder| {
@@ -149,6 +152,9 @@ pub async fn edit(
             ehrId => ehr_id,
             record => record,
             directory => directory,
+            states => Part::of("directory version", state, |found| {
+                States::from(found.map(|(_, state)| state))
+            }),
             now => jiff::Timestamp::now().to_string(),
         },
     ))
@@ -161,9 +167,12 @@ pub struct DirectoryInput {
     /// The version the editor opened, the one the save replaces.
     #[validate(required.message("version"))]
     version: String,
-    /// The folders below the root, in document order.
-    #[serde(default)]
+    /// The folders below the root, in document order. They are always posted,
+    /// since an edit without one removes them all.
     folders: Vec<EditedFolder>,
+    /// The lifecycle state of the new version, a code of the openEHR
+    /// "version lifecycle state" group; empty keeps the one it has.
+    lifecycle: Option<String>,
     /// Why the directory changes, the version's audit description.
     // NOTE: ITS-REST 1.1.0 overview, "openehr-audit-details": the reason travels as a quoted
     // header value, which ends at a double quote and carries visible ASCII as text.
@@ -190,8 +199,8 @@ impl std::fmt::Debug for DirectoryInput {
 /// # Errors
 /// Fails validation with `folders` for a folder without a name or an edit
 /// that does not fit its version, with `version` when a newer version was
-/// saved meanwhile, and with `cdr` for any other refusal or failure of the
-/// CDR.
+/// saved meanwhile, with `lifecycle` for a state the new version cannot
+/// have, and with `cdr` for any other refusal or failure of the CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
     (Signed(credential), Extension(held), provider): Writer,
@@ -215,9 +224,12 @@ pub async fn update(
         by: committer(&held, &provider),
         replaces: &input.version,
     };
-    commit((&cdr, &credential, ehr_id), &attempt, &directory, &audit)
-        .await
-        .map(|back| back.with(NOTICE, "directorySaved"))
+    let how = Commit {
+        chosen: input.lifecycle.as_deref(),
+        audit: &audit,
+        notice: "directorySaved",
+    };
+    commit((&cdr, &credential, ehr_id), &attempt, &directory, how).await
 }
 
 /// The version to restore and the current one it replaces.
@@ -238,7 +250,8 @@ pub struct RestoreInput {
 ///
 /// # Errors
 /// Fails validation with `version` when a newer version was saved meanwhile,
-/// and with `cdr` for any other refusal or failure of the CDR.
+/// with `lifecycle` for a directory whose state no new version keeps, and with
+/// `cdr` for any other refusal or failure of the CDR.
 pub async fn restore(
     cdr: Inject<Cdr>,
     (Signed(credential), Extension(held), provider): Writer,
@@ -264,35 +277,62 @@ pub async fn restore(
         by: committer(&held, &provider),
         replaces: &input.version,
     };
-    commit((&cdr, &credential, ehr_id), &attempt, &directory, &audit)
-        .await
-        .map(|back| back.with(NOTICE, "directoryRestored"))
+    let how = Commit {
+        chosen: None,
+        audit: &audit,
+        notice: "directoryRestored",
+    };
+    commit((&cdr, &credential, ehr_id), &attempt, &directory, how).await
 }
 
-/// Commits `directory` over the version `attempt` replaces and goes back to
-/// the page.
+/// How a version of the directory is committed.
+#[derive(Clone, Copy)]
+struct Commit<'a> {
+    /// The code of the lifecycle state chosen, `None` for the one it has.
+    chosen: Option<&'a str>,
+    /// Its `openehr-audit-details`.
+    audit: &'a str,
+    /// What the shell says once after it.
+    notice: &'static str,
+}
+
+/// Commits `directory` over the version `attempt` replaces as `how` says and
+/// goes back to the page.
 async fn commit(
     (cdr, credential, ehr_id): (&Cdr, &Credential, Uuid),
     attempt: &Attempt<'_>,
     directory: &Folder,
-    audit: &str,
+    how: Commit<'_>,
 ) -> laravel::Result<Redirect> {
     let replaces = version_uid(attempt.replaces)?;
+    let state = match cdr.directory_state(credential, ehr_id).await {
+        Ok(Some((current, state))) if current == replaces.to_string() => Some(state),
+        Ok(_) => invalid!(version => "stale"),
+        Err(error) => return refused(&error),
+    };
+    let Some(state) = chosen_or_kept(state, how.chosen) else {
+        invalid!(lifecycle => "lifecycle");
+    };
     if let Err(error) = cdr
-        .update_directory(credential, ehr_id, &replaces, directory, audit)
+        .update_directory(credential, ehr_id, &replaces, directory, state, how.audit)
         .await
         && attempt
             .landed(
                 &error,
-                directory,
+                &InState::sent(directory, state),
                 async {
                     let history = cdr.directory_history(credential, ehr_id).await?;
                     history.ok_or(CdrError::Shape)
                 },
                 |version| async move {
-                    let version: VersionUid =
+                    let uid: VersionUid =
                         version.parse().map_err(|_no_version_id| CdrError::Shape)?;
-                    cdr.directory_version(credential, ehr_id, &version).await
+                    let (held, latest) = futures::try_join!(
+                        cdr.directory_version(credential, ehr_id, &uid),
+                        cdr.directory_state(credential, ehr_id),
+                    )?;
+                    let latest = latest.filter(|(current, _)| *current == version);
+                    InState::held(held, latest.map(|(_, state)| state))
                 },
             )
             .await
@@ -300,7 +340,7 @@ async fn commit(
     {
         return refused(&error);
     }
-    Ok(Redirect::to(format!("/patients/{ehr_id}/directory")))
+    Ok(Redirect::to(format!("/patients/{ehr_id}/directory")).with(NOTICE, how.notice))
 }
 
 /// The form error for a write the CDR refused: a `412` is a newer version

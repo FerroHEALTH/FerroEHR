@@ -21,11 +21,12 @@
 -- newest range is summarised and not yet full, after a VACUUM; ranges of 16
 -- pages keep that span short.
 --
+-- The builds hold commits back and let reads go on. Dropping an index locks
+-- the table for reads as well until the file ends, so it comes last.
+--
 -- No openEHR spec governs indexes: our own design.
 --
 -- Runs with search_path = clinical, ext, public.
-
-DROP INDEX idx_commit_audit_time_committed;
 
 CREATE INDEX idx_commit_audit_shared ON commit_audit_facts (shared);
 
@@ -39,3 +40,5 @@ CREATE INDEX idx_commit_audit_shared_committer
 CREATE INDEX idx_commit_audit_committer
     ON commit_audit_facts ((committer #>> '{external_ref,id,value}'))
     WHERE committer IS NOT NULL;
+
+DROP INDEX idx_commit_audit_time_committed;

@@ -717,6 +717,13 @@ export function readComposition(document: string, how: ReadingWords): Reading {
     };
 }
 
+/** The lines of the canonical JSON `document` of an `ITEM_STRUCTURE`. */
+export function readStructure(document: string, how: ReadingWords): Line[] {
+    const found: Line[] = [];
+    lines(JSON.parse(document), [], how, found);
+    return found;
+}
+
 /** One row of a comparison: a label with its value before and after, either absent. */
 export type Change = { label: string; before: string | null; after: string | null };
 

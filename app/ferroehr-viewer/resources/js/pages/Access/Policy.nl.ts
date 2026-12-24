@@ -69,6 +69,7 @@ export const accessPolicy: typeof en.accessPolicy = {
     inUnion: 'De verwerkingsverantwoordelijke verklaart dat de EHDS-verordening geldt.',
     undrawnTitle: 'Deze versie bevat meer dan de pagina toont',
     undrawn: 'De CDR past ook deze toe: {members}. Een wijziging laat ze staan.',
+    undrawnPast: 'Ze bevat ook: {members}.',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

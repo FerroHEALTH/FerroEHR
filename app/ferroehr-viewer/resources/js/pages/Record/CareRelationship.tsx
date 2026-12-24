@@ -13,12 +13,8 @@ import {
     CardTitle,
     ConfirmDialog,
     DefinitionList,
-    Field,
-    FieldDescription,
     FieldError,
     FieldGroup,
-    FieldLabel,
-    Input,
     Sheet,
     SheetContent,
     SheetDescription,
@@ -34,6 +30,7 @@ import { useState, type FormEvent } from 'react';
 
 import { CareRoleField, type OfferedRoles } from '@/components/CareRoleField';
 import { FailureNote } from '@/components/FailureNote';
+import { PeriodFields } from '@/components/PeriodFields';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { VersionsCard } from '@/components/VersionsCard';
@@ -126,6 +123,7 @@ function ChangeForm({
             <FieldGroup className="flex-1 overflow-y-auto px-4">
                 <RefusalAlert code={errors.cdr} explain={t.refusals} />
                 {errors.version ? <FieldError>{t.stale}</FieldError> : null}
+                {errors.lifecycle ? <FieldError>{t.outOfUse}</FieldError> : null}
                 <CareRoleField
                     offered={offered}
                     chosen={role}
@@ -144,32 +142,21 @@ function ChangeForm({
                         });
                     }}
                 />
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <Field>
-                        <FieldLabel htmlFor="care-from">{care.from}</FieldLabel>
-                        <Input
-                            id="care-from"
-                            type="date"
-                            value={form.data.from}
-                            onChange={(event) => change({ from: event.target.value })}
-                        />
-                        <FieldDescription>{kept(relationship.from, relationship.fromDay)}</FieldDescription>
-                    </Field>
-                    <Field data-invalid={error('until') ? true : undefined}>
-                        <FieldLabel htmlFor="care-until">{care.until}</FieldLabel>
-                        <Input
-                            id="care-until"
-                            type="date"
-                            value={form.data.until}
-                            onChange={(event) => change({ until: event.target.value })}
-                            aria-invalid={error('until') ? true : undefined}
-                        />
-                        <FieldDescription>
-                            {kept(relationship.until, relationship.untilDay) ?? care.untilLine}
-                        </FieldDescription>
-                        {error('until') ? <FieldError>{error('until')}</FieldError> : null}
-                    </Field>
-                </div>
+                <PeriodFields
+                    id="care"
+                    from={{
+                        label: care.from,
+                        value: form.data.from,
+                        line: kept(relationship.from, relationship.fromDay),
+                    }}
+                    until={{
+                        label: care.until,
+                        value: form.data.until,
+                        line: kept(relationship.until, relationship.untilDay) ?? care.untilLine,
+                        error: error('until'),
+                    }}
+                    onChange={change}
+                />
             </FieldGroup>
             <SheetFooter className="flex-row">
                 <Button type="submit" disabled={form.processing || !form.isDirty}>
@@ -215,7 +202,13 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
     const day = (value: string | null) => (value === null ? care.open : written(value));
     // The header says the CDR refused and with which status; a refused period needs a way on too.
     const refusedPeriod = errors?.cdr?.endsWith(':422') ? t.endRefused : null;
-    const failed = errors?.version ? t.stale : errors?.end ? t.notBegun : refusedPeriod;
+    const failed = errors?.version
+        ? t.stale
+        : errors?.end
+          ? t.notBegun
+          : errors?.lifecycle
+            ? t.outOfUse
+            : refusedPeriod;
     const facts = (one: CareDetail) => [
         {
             id: 'carer',
@@ -315,7 +308,7 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
                         </CardContent>
                     </Card>
                 )}
-                <VersionsCard revisions={revisions} system={t.system} created={t.created} />
+                <VersionsCard revisions={revisions} created={t.created} />
             </div>
             {shown ? (
                 <>

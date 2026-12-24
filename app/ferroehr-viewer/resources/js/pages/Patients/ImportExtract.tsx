@@ -49,6 +49,12 @@ type Row = { id: string; check: string; end: 'passed' | 'failed' | 'unchecked'; 
 const tones: Record<Row['end'], Tone> = { passed: 'ok', failed: 'bad', unchecked: 'neutral' };
 
 /**
+ * Whether the CDR refused the extract and named no composition in it, as it does with a file it cannot
+ * read. It looks the subject up last, so a clash with a record it holds comes after the compositions.
+ */
+const unread = ({ refusal, compositions }: Check) => refusal !== null && refusal !== 'held' && compositions === 0;
+
+/**
  * An EHR Extract import: one file, JSON or XML, which the CDR first checks without writing and
  * then loads as a whole new EHR.
  */
@@ -68,9 +74,6 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
         const pass = { end: 'passed', said: t.checked.pass } as const;
         const unchecked = { end: 'unchecked', said: t.checked.unchecked } as const;
         const fail = (said: string) => ({ end: 'failed', said }) as const;
-        // The CDR looks the subject up last, so any other refusal came before it; a file it could not
-        // read answers no composition, so neither its templates nor their validation were looked at.
-        const unread = refusal !== null && refusal !== 'held' && found.compositions === 0;
         return [
             {
                 id: 'parses',
@@ -91,7 +94,7 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                 check: t.checked.templates,
                 ...(missingTemplates.length > 0
                     ? fail(missingTemplates.map((template) => fill(t.checked.missing, { template })).join(', '))
-                    : unread
+                    : unread(found)
                       ? unchecked
                       : pass),
             },
@@ -102,7 +105,7 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                     ? fail(fill(t.checked.invalid, { count: number(invalid) }))
                     : unvalidated > 0
                       ? { ...unchecked, said: fill(t.checked.unvalidated, { count: number(unvalidated) }) }
-                      : unread
+                      : unread(found)
                         ? unchecked
                         : pass),
             },
@@ -159,12 +162,14 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                                                 onClick={runImport}
                                                 disabled={!importable || form.processing}
                                             >
-                                                {counted(
-                                                    locale,
-                                                    check.compositions,
-                                                    t.importCompositions,
-                                                    number(check.compositions),
-                                                )}
+                                                {unread(check)
+                                                    ? t.importNothing
+                                                    : counted(
+                                                          locale,
+                                                          check.compositions,
+                                                          t.importCompositions,
+                                                          number(check.compositions),
+                                                      )}
                                             </Button>
                                         ) : (
                                             <Button type="submit" disabled={!chosen || form.processing}>
@@ -180,12 +185,14 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                                 <CardHeader>
                                     <CardTitle>{t.checked.title}</CardTitle>
                                     <CardDescription>
-                                        {counted(
-                                            locale,
-                                            check.compositions,
-                                            t.checked.compositions,
-                                            number(check.compositions),
-                                        )}
+                                        {unread(check)
+                                            ? t.checked.unread
+                                            : counted(
+                                                  locale,
+                                                  check.compositions,
+                                                  t.checked.compositions,
+                                                  number(check.compositions),
+                                              )}
                                     </CardDescription>
                                     <CardAction>
                                         <StatusBadge tone={passed === rows.length ? 'ok' : 'warn'}>

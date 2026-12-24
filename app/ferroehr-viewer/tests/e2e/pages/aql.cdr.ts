@@ -6,6 +6,20 @@ import { aql, fixture, json, type Answer } from '../answer.ts';
 /** The run of the query the AQL editor's screen writes. */
 export const answers: Answer[] = [
     aql('the AQL editor writes', (q) => q.startsWith('SELECT e/ehr_id/value AS ehr'), fixture('aql-run.json')),
+    // A weight measured once among three pulses.
+    aql(
+        'of two series',
+        (q) => q.startsWith('SELECT c/context/start_time/value AS time, p/data'),
+        json({
+            q: '',
+            columns: ['time', 'pulse', 'weight'].map((name) => ({ name, path: name })),
+            rows: [
+                ['2026-12-18T10:42:00Z', 72, null],
+                ['2026-12-17T10:42:00Z', 75, 71.5],
+                ['2026-12-16T10:42:00Z', 80, null],
+            ],
+        }),
+    ),
     // Thirty rows, each naming the query it is of, from the row `offset` on.
     aql(
         'of more than one page',

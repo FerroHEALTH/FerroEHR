@@ -4,8 +4,8 @@
 # Laravel for Rust's Agent Skills
 
 - **Source:** `.agents/skills/` and `LICENSE.md` of the starter kit
-  <https://github.com/laravel/rust> at tag `v0.4.0`, commit
-  `7ea488936809e5f708c9a137fec987337a674cbc`, the skills a new application of laravel-rust 0.4.0
+  <https://github.com/laravel/rust> at tag `v0.5.0`, commit
+  `2b825621c61a6118256dcc3186a084f18ef2da4b`, the skills a new application of laravel-rust 0.5.0
   ships. Copied verbatim by `scripts/vendor/laravel-skills.sh`.
 - **Licence:** MIT, Copyright (c) Laravel Holdings Inc., in `LICENSE.md`
   beside the skills.

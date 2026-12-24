@@ -158,6 +158,25 @@ pub async fn ehrs_by_subject_ids(
     .await?)
 }
 
+/// Since when the EHR is archived, whole or in part.
+///
+/// `None` for one that is not, or that does not exist. No openEHR spec governs
+/// storage tiering: our own design.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn archived_at(
+    pool: &PgPool,
+    ehr_id: EhrId,
+) -> Result<Option<jiff::Timestamp>, StorageError> {
+    let since: Option<Option<jiff_sqlx::Timestamp>> =
+        sqlx::query_scalar("SELECT archived_at FROM ehr WHERE id = $1")
+            .bind(ehr_id)
+            .fetch_optional(&mut *acquire(pool).await?)
+            .await?;
+    Ok(since.flatten().map(jiff_sqlx::Timestamp::to_jiff))
+}
+
 /// The promoted subject `(subject_id, subject_namespace)` of an EHR.
 ///
 /// The columns of its current `EHR_STATUS` (RM ehr master04 §EHR Status), or

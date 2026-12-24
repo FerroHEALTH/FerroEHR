@@ -59,15 +59,15 @@ pub(crate) async fn create(
     request.tags = tags.clone();
     let resp = state.backend().party_create(kind, request).await?;
     let statuses = (StatusCode::CREATED, StatusCode::CREATED);
-    respond_written(&state, kind, h, &base, statuses, &tags, resp).await
+    Ok(respond_written(&state, kind, h, &base, statuses, &tags, resp).await)
 }
 
 /// Adds the stable-profile `reverse_relationships` to the representation of a
 /// committed create or update and renders the write response with the minimal and
 /// representation `statuses`, naming the `tags` stored with it.
 ///
-/// # Errors
-/// The index read failures.
+/// The party is stored, so a representation whose relationships cannot be read
+/// is left out ([`negotiate::prefer::stored`]).
 async fn respond_written(
     state: &AppState,
     kind: PartyKind,
@@ -76,13 +76,19 @@ async fn respond_written(
     statuses: (StatusCode, StatusCode),
     tags: &HeaderTags,
     mut resp: ServiceResponse,
-) -> Result<Response, RestError> {
-    let served = written_reverse_relationships(state, h, &mut resp).await?;
-    let held = written_relationships(state, h, &mut resp).await?;
-    let mut out = write_party(state, kind, h, base, statuses, &resp);
+) -> Response {
+    let disclosed = async {
+        let served = written_reverse_relationships(state, h, &mut resp).await?;
+        let held = written_relationships(state, h, &mut resp).await?;
+        Ok::<_, RestError>((served, held))
+    }
+    .await;
+    let (h, disclosed) = negotiate::prefer::stored(h, Some(disclosed));
+    let (served, held) = disclosed.unwrap_or_default();
+    let mut out = write_party(state, kind, &h, base, statuses, &resp);
     item_tags::echo_written(&mut out, tags);
     super::source::audit(&mut out, served, held);
-    Ok(out)
+    out
 }
 
 /// The `update` operation.
@@ -114,7 +120,7 @@ pub(crate) async fn update(
     {
         Ok(resp) => {
             let statuses = (StatusCode::NO_CONTENT, StatusCode::OK);
-            respond_written(&state, kind, h, &base, statuses, &tags, resp).await
+            Ok(respond_written(&state, kind, h, &base, statuses, &tags, resp).await)
         }
         // person_update.yaml: `If-Match` mismatch → 412 + latest version_uid.
         Err(e) if super::is_precondition(&e) => {

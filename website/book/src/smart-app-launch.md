@@ -35,7 +35,7 @@ The three ways an app starts:
 
 `docker-compose.ferrosmart.yml` runs the whole platform from the quickstart
 ([Docker Compose](installation/compose.md#behind-ferrosmart)). FerroSMART's
-own setup is its [architecture](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.22.0/docs/architecture.md), sections 13.17
+own setup is its [architecture](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.24.0/docs/architecture.md), sections 13.17
 (launching an app from an EHR) and 13.21 (a product behind FerroSMART).
 
 <!-- toc -->
@@ -48,7 +48,7 @@ context" (Launch App: EHR Launch, Request). The specification gives the EHR
 no way to hand the authorization server that context, so FerroSMART takes it
 through its own EHR launch API, the `launch_registration_endpoint` its
 discovery document `{issuer}/.well-known/smart-configuration` names
-(FerroSMART's architecture, [§13.17, Launching an app from an EHR](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.22.0/docs/architecture.md)).
+(FerroSMART's architecture, [§13.17, Launching an app from an EHR](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.24.0/docs/architecture.md)).
 
 The viewer is that EHR. With `[oidc]` set and `[launch]` listing apps, a
 patient's record carries an **Open in** item per app in its menu, and a
@@ -148,13 +148,13 @@ route.
 | Routes | Requirement |
 |---|---|
 | COMPOSITION and versioned-composition operations | `composition-<template>` with the operation's permission, the template read from the body or the stored version |
-| EHR, `EHR_STATUS`, `DIRECTORY`, `CONTRIBUTION`, the item tags, the EHR extract (`/message`) | `composition-` with the operation's permission over every template: they are the EHR's data, and the draft names no family of their own |
+| EHR, `EHR_STATUS`, whom the EHR is about, `DIRECTORY`, `CONTRIBUTION`, the item tags, the EHR extract (`/message`) | `composition-` with the operation's permission over every template: they are the EHR's data, and the draft names no family of their own |
 | operational templates, archetypes and artefacts | `template-<template>` with the operation's permission, the template from the `{template_id}` path parameter |
 | query execution | `aql-<query>` with `s`, the query from the `{qualified_query_name}` path parameter |
 | stored-query definitions | `aql-<query>` with the operation's permission |
 | the DEMOGRAPHIC API | a client the CDR grants `access_demographic`, or the `[auth] product_scope`: no SMART on openEHR scope covers demographic data |
 | the ADMIN API | the `[auth] product_scope` |
-| the terminology API, the ITI-81 audit retrieval | an authenticated caller |
+| the terminology API, the ITI-81 audit retrieval, what the caller reaches (`GET /access/reach`) | an authenticated caller |
 
 > [!NOTE]
 > **An unresolved resource id matches only a bare wildcard.** A template upload

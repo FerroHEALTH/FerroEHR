@@ -51,9 +51,9 @@ export const query: typeof en.query = {
     table: 'Tabel',
     chart: 'Grafiek',
     chartSummary: '{rows} rijen over {x}.',
-    chartBounded: {
-        one: '{count} waarde met een grens zoals < 5, of van een interval zoals een gemiddelde, staat alleen in de tabel.',
-        other: '{count} waarden met een grens zoals < 5, of van een interval zoals een gemiddelde, staan alleen in de tabel.',
+    chartSummed: {
+        one: '{count} waarde van een interval, zoals een gemiddelde, staat alleen in de tabel.',
+        other: '{count} waarden van een interval, zoals een gemiddelde, staan alleen in de tabel.',
     },
     chartUnplaced: {
         one: '{count} rij met alleen een datum of een uur staat alleen in de tabel.',

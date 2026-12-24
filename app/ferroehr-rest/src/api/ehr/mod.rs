@@ -28,6 +28,7 @@ pub mod ehr_access;
 pub mod ehr_resource;
 pub mod ehr_status;
 pub mod openapi_routes;
+pub(crate) mod subject;
 pub mod versioned_composition;
 pub mod versioned_ehr_status;
 

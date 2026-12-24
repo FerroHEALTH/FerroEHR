@@ -125,11 +125,11 @@ fn attach_ordered_internal(
     if let Some(child) = single(node, "_normal_range") {
         map.put(
             "normal_range",
-            o(build_interval(child, base, "_normal_range")?),
+            o(build_interval(child, base, "/_normal_range")?),
         )?;
     }
     for range in build_indexed(node, "_other_reference_ranges", |n| {
-        build_reference_range(n, base, "_other_reference_ranges")
+        build_reference_range(n, base, "/_other_reference_ranges")
     })? {
         map.push_obj("other_reference_ranges", range)?;
     }
@@ -277,10 +277,6 @@ fn code_attr(node: &SimNode) -> Option<(&Value, &str)> {
     Some((code, code.as_str().unwrap_or_default()))
 }
 
-fn attr_str<'a>(node: &'a SimNode, key: &str) -> Option<&'a str> {
-    node.attrs.get(key).and_then(Value::as_str)
-}
-
 /// Write each present suffix of `node` into its attribute of `o`.
 fn put_suffixes(
     o: &mut dyn RmObject,
@@ -315,7 +311,8 @@ fn build_coded_text(
     let Some((code, code_str)) = code_attr(node) else {
         return Ok(None);
     };
-    let terminology = attr_str(node, "terminology")
+    let terminology = node
+        .text("terminology")?
         .or_else(|| wt_terminology(wt))
         .unwrap_or("local");
     let mut o = access::construct(ty)?;
@@ -345,7 +342,7 @@ pub(super) fn build_code_phrase(node: &SimNode) -> Result<Option<Obj>, FlatError
     let Some(code) = attr(node, "code") else {
         return Ok(None);
     };
-    let terminology = attr_str(node, "terminology").unwrap_or("local");
+    let terminology = node.text("terminology")?.unwrap_or("local");
     code_phrase_obj(code, terminology, attr(node, "preferred_term")).map(Some)
 }
 
@@ -368,7 +365,7 @@ fn apply_amount_extras(
             ],
         )?;
     }
-    if let Some(code) = attr_str(node, "normal_status") {
+    if let Some(code) = node.text("normal_status")? {
         o.put(
             "normal_status",
             typed::o(typed::code_phrase("openehr_normal_statuses", code)?),
@@ -477,7 +474,7 @@ fn build_ordinal(
     }) else {
         return Ok(None);
     };
-    let terminology = attr_str(node, "terminology").unwrap_or("local");
+    let terminology = node.text("terminology")?.unwrap_or("local");
     let mut symbol = access::construct("DV_CODED_TEXT")?;
     match attr(node, "value") {
         Some(value) => symbol.put_datum("value", value)?,
@@ -530,14 +527,14 @@ fn build_multimedia(node: &SimNode) -> Result<Option<Obj>, FlatError> {
         carries_content = true;
     }
     put_suffixes(&mut *o, node, &[("alternatetext", "alternate_text")])?;
-    if let Some(ca) = attr_str(node, "compression_algorithm") {
+    if let Some(ca) = node.text("compression_algorithm")? {
         o.put(
             "compression_algorithm",
             typed::o(typed::code_phrase("openehr_compression_algorithms", ca)?),
         )?;
     }
     put_suffixes(&mut *o, node, &[("integrity_check", "integrity_check")])?;
-    if let Some(ica) = attr_str(node, "integrity_check_algorithm") {
+    if let Some(ica) = node.text("integrity_check_algorithm")? {
         o.put(
             "integrity_check_algorithm",
             typed::o(typed::code_phrase(
@@ -550,11 +547,12 @@ fn build_multimedia(node: &SimNode) -> Result<Option<Obj>, FlatError> {
         o.put_datum("data", d)?;
         carries_content = true;
     }
-    let size = attr(node, "size")
-        .and_then(Value::as_i64)
-        .or_else(|| attr_str(node, "size").and_then(|s| s.parse().ok()))
-        .unwrap_or(0);
-    o.put("size", RmValue::Integer(size))?;
+    // NOTE: master05 §DV_MULTIMEDIA marks `|size` required and published documents leave it out, so
+    // a missing one reads as 0, our own design; one that is no Integer is refused.
+    match attr(node, "size") {
+        Some(size) => o.put_datum("size", size)?,
+        None => o.put("size", RmValue::Integer(0))?,
+    }
     Ok(carries_content.then_some(o))
 }
 
@@ -585,10 +583,14 @@ fn from_bare(node: &SimNode, ty: &str, attr: &str) -> Result<Option<Obj>, FlatEr
 /// `_mapping:i` family via [`build_indexed`].
 pub(super) fn build_term_mapping(node: &SimNode) -> Result<Obj, FlatError> {
     let mut o = access::construct("TERM_MAPPING")?;
-    match attr(node, "match") {
-        Some(m) if m.is_string() => o.put_datum("match", m)?,
-        _ => o.put("match", RmValue::Character('='))?,
-    }
+    // master05 §TERM_MAPPING: `|match` is `Required: yes`, and RM `term_mapping.adoc` has `?` for a
+    // match nobody knows, so none is assumed.
+    let Some(relation) = attr(node, "match") else {
+        return Err(FlatError::MissingRequiredSuffix {
+            key: "|match".to_owned(),
+        });
+    };
+    o.put_datum("match", relation)?;
     put_code_phrase(&mut *o, node, "target", "target")?;
     if let Some(p) = single(node, "purpose")
         && let Some(purpose) = build_leaf(p, "DV_CODED_TEXT", None)?
@@ -620,42 +622,45 @@ pub(super) fn build_interval(node: &SimNode, t: &str, path: &str) -> Result<Obj,
             iv.put(bound, o(dv))?;
         }
     }
-    let flag = |s: &str, default: bool| attr(node, s).and_then(Value::as_bool).unwrap_or(default);
+    // master05 §DV_INTERVAL: each flag is a BOOLEAN and has the default the table states.
     for (name, default) in [
         ("lower_unbounded", false),
         ("upper_unbounded", false),
         ("lower_included", true),
         ("upper_included", true),
     ] {
-        iv.put(name, RmValue::Boolean(flag(name, default)))?;
+        match attr(node, name) {
+            Some(flag) => iv.put_datum(name, flag)?,
+            None => iv.put(name, RmValue::Boolean(default))?,
+        }
     }
     Ok(iv)
 }
 
 /// master05 §REFERENCE_RANGE: a `range` (DV_INTERVAL`<T>`) + a `meaning` (DV_TEXT,
-/// or DV_CODED_TEXT when coded). `pub(super)` — reused for the
-/// `_other_reference_ranges:i` family in [`super::structures`].
+/// or DV_CODED_TEXT when coded).
+///
+/// `pub(super)`, reused for the `_other_reference_ranges:i` family in [`super::structures`].
+///
+/// # Errors
+/// As [`build_interval`], and [`FlatError::MissingRequiredSuffix`] without a
+/// `/meaning`.
 pub(super) fn build_reference_range(node: &SimNode, t: &str, path: &str) -> Result<Obj, FlatError> {
-    let meaning = match single(node, "meaning") {
-        None => typed::dv_text("")?,
-        Some(m) => {
-            let mty = if m.attrs.contains_key("code") {
-                "DV_CODED_TEXT"
-            } else {
-                "DV_TEXT"
-            };
-            match build_leaf(m, mty, None)? {
-                Some(built) => built,
-                None => typed::dv_text("")?,
-            }
-        }
+    let range = build_interval(node, t, path)?;
+    // master05 §REFERENCE_RANGE: `/meaning` is `Required: yes`.
+    let missing = || FlatError::MissingRequiredSuffix {
+        key: "/meaning".to_owned(),
     };
+    let given = single(node, "meaning").ok_or_else(missing)?;
+    let meaning_type = if given.attrs.contains_key("code") {
+        "DV_CODED_TEXT"
+    } else {
+        "DV_TEXT"
+    };
+    let meaning = build_leaf(given, meaning_type, None)?.ok_or_else(missing)?;
     typed::make(
         "REFERENCE_RANGE",
-        [
-            ("meaning", o(meaning)),
-            ("range", o(build_interval(node, t, path)?)),
-        ],
+        [("meaning", o(meaning)), ("range", o(range))],
     )
 }
 

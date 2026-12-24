@@ -1,0 +1,1 @@
+- **`GET /ferroehr/rest/extensions/v1/access/caller`** answers the party the server writes for the caller as a committer: a professional's `PERSON` with its name and login, or `null` for a caller it knows by their login alone. FerroEHR's own extension; no openEHR specification governs it.

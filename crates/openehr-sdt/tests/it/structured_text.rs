@@ -45,14 +45,19 @@ mod oracle {
             if key == CTX {
                 parse_ctx(value, root.occurrence_mut(CTX, None))?;
             } else {
-                parse_child_property(&mut root, key, value)?;
+                parse_child_property(&mut root, key, value, true)?;
             }
         }
         root.prune_empty();
         Ok(root)
     }
 
-    fn parse_child_property(node: &mut SimNode, key: &str, value: &Value) -> Result<(), FlatError> {
+    fn parse_child_property(
+        node: &mut SimNode,
+        key: &str,
+        value: &Value,
+        is_root: bool,
+    ) -> Result<(), FlatError> {
         if key.is_empty() {
             node.attrs.insert("".into(), value.clone());
             return Ok(());
@@ -99,10 +104,17 @@ mod oracle {
                     parse_occurrence(occ, item)?;
                 }
             }
-            // Lenient: a single occurrence without its array wrapper.
-            other => {
+            other if is_root => {
                 let occ = node.occurrence_mut(&segment.name, segment.index);
                 parse_occurrence(occ, other)?;
+            }
+            _ => {
+                return Err(FlatError::MalformedPath {
+                    path: key.to_owned(),
+                    reason: "a STRUCTURED data value stands in an array, even when it is the only \
+                             one (master04 §Structured format, rule 5)"
+                        .to_owned(),
+                });
             }
         }
         Ok(())
@@ -116,7 +128,7 @@ mod oracle {
                     if !is_present(val) {
                         continue;
                     }
-                    parse_child_property(occ, key, val)?;
+                    parse_child_property(occ, key, val, false)?;
                 }
                 Ok(())
             }
@@ -356,16 +368,16 @@ const CORNER_CASES: &[(&str, &str)] = &[
     ),
     (
         "array holes",
-        r#"{"a": {"b": [null, {}, "", [], {"c": 1}, {"c": null}]}}"#,
+        r#"{"a": {"b": [null, {}, "", [], {"c": [1]}, {"c": null}]}}"#,
     ),
     ("a hole-only array", r#"{"a": {"b": [null, null]}}"#),
     ("one absent element", r#"{"a": {"b": [null]}}"#),
     ("an indexed absent element", r#"{"a": {"b:3": [null]}}"#),
     (
         "an explicit index",
-        r#"{"a": {"b:2": [{"c": 1}, {"c": 2}]}}"#,
+        r#"{"a": {"b:2": [{"c": [1]}, {"c": [2]}]}}"#,
     ),
-    ("an indexed single object", r#"{"a": {"b:1": {"c": 1}}}"#),
+    ("an indexed single object", r#"{"a": {"b:1": {"c": [1]}}}"#),
     (
         "an unwrapped occurrence",
         r#"{"a": {"b": {"c": [{"": "x", "|code": "y"}]}}}"#,
@@ -373,7 +385,7 @@ const CORNER_CASES: &[(&str, &str)] = &[
     ("an unwrapped scalar", r#"{"a": {"b": "x"}}"#),
     (
         "a repeated index",
-        r#"{"a": {"b:0": [{"c": 1}], "b": [{"d": 2}]}}"#,
+        r#"{"a": {"b:0": [{"c": [1]}], "b": [{"d": [2]}]}}"#,
     ),
     (
         "nested arrays as a value",
@@ -409,13 +421,16 @@ const CORNER_CASES: &[(&str, &str)] = &[
     ),
     (
         "repeated keys",
-        r#"{"a": {"b": [{"c": 1}], "b": [{"d": 2}]}, "a": {"e": [3]}}"#,
+        r#"{"a": {"b": [{"c": [1]}], "b": [{"d": [2]}]}, "a": {"e": [3]}}"#,
     ),
     (
         "a repeated key at depth",
-        r#"{"a": {"b": [{"c": 1, "c": null, "d": 2}]}}"#,
+        r#"{"a": {"b": [{"c": [1], "c": null, "d": [2]}]}}"#,
     ),
-    ("a repeating data root", r#"{"a": [{"b": 1}, {"b": 2}]}"#),
+    (
+        "a repeating data root",
+        r#"{"a": [{"b": [1]}, {"b": [2]}]}"#,
+    ),
     (
         "ctx scalars",
         r#"{"ctx": {"language": "en", "territory": "US", "composer_name": ""}}"#,
@@ -475,6 +490,18 @@ const CORNER_CASES: &[(&str, &str)] = &[
     ),
     ("a refusal beside bad JSON", r#"{"a": {"b/c": [1]}, "#),
     ("bad JSON", r#"{"a": [1, }"#),
+    (
+        "a raw part holding a number out of range",
+        r#"{"a": {"b": [{"|raw": {"magnitude": 1e400}}]}}"#,
+    ),
+    (
+        "a raw property inside a datum",
+        r#"{"a": {"b": [{"|value": {"|raw": {"y": [1, null]}, "a": "z"}}]}}"#,
+    ),
+    (
+        "keys out of order, one of them three times",
+        r#"{"z": [1], "b": {"y": [1], "c": [2], "y": [3], "a": [4], "y": [5]}, "a": [6]}"#,
+    ),
     ("trailing text", r#"{"a": 1} x"#),
     ("an empty text", ""),
 ];
@@ -485,4 +512,15 @@ fn the_corner_cases_parse_alike() {
     for (label, text) in CORNER_CASES {
         agree(text.as_bytes(), label);
     }
+}
+
+/// An object of many properties, one of its first keys repeated among the
+/// last and one of the last repeated beside it.
+#[test]
+fn a_large_object_with_repeated_keys_parses_alike() {
+    let mut properties: Vec<String> = (0..80).rev().map(|n| format!(r#""k{n}": [{n}]"#)).collect();
+    properties.push(r#""k79": ["the first again"]"#.to_owned());
+    properties.push(r#""k1": ["a late one again"]"#.to_owned());
+    let text = format!(r#"{{"a": {{{}}}}}"#, properties.join(", "));
+    agree(text.as_bytes(), "a large object");
 }

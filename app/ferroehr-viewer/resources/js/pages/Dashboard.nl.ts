@@ -6,7 +6,7 @@ import type * as en from './Dashboard.en';
 /** The words of `pages/Dashboard.tsx` in Dutch. */
 export const dashboard: typeof en.dashboard = {
     title: 'Overzicht',
-    line: 'Wat het CDR nu bevat.',
+    line: 'EHR’s en composities tellen de dossiers die u mag lezen en die doorzoekbaar zijn.',
     ehrs: 'EHR’s',
     ehrsLine: '+{count} deze week, elk een patiëntdossier',
     compositions: 'Composities',
@@ -18,7 +18,7 @@ export const dashboard: typeof en.dashboard = {
     namespacesLine: { one: '{count} namespace', other: '{count} namespaces' },
     unread: 'Niet gelezen',
     committed: 'Vastgelegde composities per dag',
-    committedLine: 'Alle EHR’s, op tijdstip van vastleggen',
+    committedLine: 'In de dossiers die u mag lezen, op tijdstip van vastleggen',
     committedSeries: 'Vastgelegd',
     committedSummary: '{total} compositieversies vastgelegd in de laatste {days} dagen.',
     committedUnread: 'De vastleggingsgeschiedenis kon niet worden gelezen.',

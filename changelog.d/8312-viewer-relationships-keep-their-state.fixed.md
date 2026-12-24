@@ -1,0 +1,1 @@
+- A change or an end of a care relationship or a membership in the viewer, and a relationship added to a party, keep the lifecycle state of the version they replace. They made it complete, which also brought an abandoned relationship back into use. One that is inactive or abandoned is now refused with the reason.

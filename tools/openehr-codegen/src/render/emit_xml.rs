@@ -675,7 +675,7 @@ fn emit_read_loop(
     children: &ChildRules,
 ) {
     b.push_str("loop { match reader.read()? {\n");
-    b.push_str("crate::xml::runtime::XmlEvent::Start(__c) => match __c.name.as_str() {\n");
+    b.push_str("crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {\n");
     for f in fields {
         let var = acc_var(&f.rust_name);
         let wire = &f.wire_name;
@@ -731,7 +731,7 @@ fn emit_read_loop(
     }
     let _ = writeln!(
         b,
-        "_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild {{ owner: \"{spec}\".to_owned(), child: __c.name.clone() }}),"
+        "_ => return Err(crate::xml::runtime::XmlError::UndeclaredChild {{ owner: \"{spec}\".to_owned(), child: __c.name.clone().into_owned() }}),"
     );
     b.push_str("},\n");
     b.push_str("crate::xml::runtime::XmlEvent::End => break,\n");

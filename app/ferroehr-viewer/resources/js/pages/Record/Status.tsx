@@ -26,16 +26,20 @@ import { Head, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { OtherDetails } from '@/components/OtherDetails';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
+import { StateField } from '@/components/StateField';
 import { StatusFields } from '@/components/StatusFields';
 import { SubjectMask } from '@/components/SubjectMask';
 import { VersionsCard } from '@/components/VersionsCard';
 import { useViewerMessages } from '@/lang';
+import { useCommitter } from '@/lib/committer';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
+import { keptStateOf } from '@/lib/lifecycle';
 import type { FrameProps } from '@/types/global';
-import type { EhrStatusView, Part, PatientRow, Revision } from '@/types/view';
+import type { EhrStatusView, LifecycleStates, Part, PatientRow, Revision } from '@/types/view';
 
 /** The facts of a record's `EHR` (`views::status::EhrFacts`). */
 type EhrFacts = { created: string; system: string };
@@ -45,6 +49,8 @@ type Props = {
     ehrId: string;
     record: Part<PatientRow>;
     status: Part<EhrStatusView>;
+    /** `null` for a status that did not read. */
+    states: Part<LifecycleStates> | null;
     ehr: Part<EhrFacts>;
     revisions: Part<Revision[]>;
     now: string;
@@ -57,9 +63,16 @@ type Props = {
 function EditStatus({
     ehrId,
     status,
+    states,
     open,
     onOpenChange,
-}: Readonly<{ ehrId: string; status: EhrStatusView; open: boolean; onOpenChange: (open: boolean) => void }>) {
+}: Readonly<{
+    ehrId: string;
+    status: EhrStatusView;
+    states: Props['states'];
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+}>) {
     const t = useViewerMessages().ehrStatus;
     const form = useForm({
         version: status.version ?? '',
@@ -67,6 +80,7 @@ function EditStatus({
         modifiable: status.modifiable,
         namespace: status.namespace ?? '',
         subject: '',
+        lifecycle: keptStateOf(states),
         reason: '',
     });
     const errors: Partial<Record<string, string>> = form.errors;
@@ -95,6 +109,12 @@ function EditStatus({
                             hasSubject={status.hasSubject}
                             error={errors.subject}
                             onChange={(change) => form.setData((data) => ({ ...data, ...change }))}
+                        />
+                        <StateField
+                            states={states}
+                            value={form.data.lifecycle}
+                            error={errors.lifecycle}
+                            onChange={(lifecycle) => form.setData('lifecycle', lifecycle)}
                         />
                         <Field data-invalid={reasonError ? true : undefined}>
                             <FieldLabel htmlFor="reason">{t.reason}</FieldLabel>
@@ -126,9 +146,10 @@ function EditStatus({
  * A record's `EHR_STATUS`: whether it is queryable and modifiable, its subject masked, the EHR's id,
  * creation and system, and every version of the status, newest first; Edit status opens the sheet.
  */
-export default function RecordStatus({ ehrId, record, status, ehr, revisions, now }: Readonly<Props>) {
+export default function RecordStatus({ ehrId, record, status, states, ehr, revisions, now }: Readonly<Props>) {
     const t = useViewerMessages().ehrStatus;
     const { moment } = useFormat();
+    const committerOf = useCommitter();
     const [editing, setEditing] = useState(false);
     const shown = status.state === 'read' ? status.value : null;
     const latest = revisions.state === 'read' ? revisions.value[0] : undefined;
@@ -139,11 +160,15 @@ export default function RecordStatus({ ehrId, record, status, ehr, revisions, no
                 {shown?.namespace ? <span className="font-mono">{shown.namespace} /</span> : null}
                 <SubjectMask record={{ ...patient, subjectLast: patient.subjectLast }} />
             </span>
+        ) : shown?.hasSubject ? (
+            // The masked id comes from the patient list, which the CDR gives an administrator alone.
+            <span>
+                {shown.namespace ? <span className="font-mono">{shown.namespace} / </span> : null}
+                {t.subjectUnread}
+            </span>
         ) : (
             t.none
         );
-    // A version the CDR committed itself names no committer, so the page names the system it ran on.
-    const systemName = ehr.state === 'read' ? ehr.value.system : t.system;
     const yesNo = (value: boolean) => (value ? t.yes : t.no);
     return (
         <>
@@ -173,7 +198,7 @@ export default function RecordStatus({ ehrId, record, status, ehr, revisions, no
                                     {fill(t.versionLine, {
                                         number: latest.number ?? '',
                                         date: moment(latest.commit.committed),
-                                        committer: latest.commit.committer ?? systemName,
+                                        committer: committerOf(latest.commit),
                                     })}
                                 </CardDescription>
                             ) : null}
@@ -199,18 +224,23 @@ export default function RecordStatus({ ehrId, record, status, ehr, revisions, no
                                               },
                                           ]
                                         : []),
-                                    { id: 'other', label: t.otherDetails, value: status.value.otherDetails ?? t.none },
+                                    {
+                                        id: 'other',
+                                        label: t.otherDetails,
+                                        value: <OtherDetails document={status.value.otherDetails} />,
+                                    },
                                 ]}
                             />
                             {ehr.state === 'failed' ? <FailureNote failure={ehr.failure} /> : null}
                         </CardContent>
                     </Card>
                 )}
-                <VersionsCard revisions={revisions} system={systemName} />
+                <VersionsCard revisions={revisions} />
             </div>
             {shown ? (
                 <EditStatus
                     key={shown.version ?? ''}
+                    states={states}
                     ehrId={ehrId}
                     status={shown}
                     open={editing}
