@@ -209,6 +209,17 @@ async fn admin_only_401_403_200() {
         status_of(app, get_auth("/management/info")).await,
         StatusCode::FORBIDDEN
     );
+    // The refusal names the role needed and the caller's own on request (#8124).
+    let (_db, app) = app_with(AccessLevel::AdminOnly, &["USER"], true).await;
+    let mut request = get_auth("/management/info");
+    request.headers_mut().insert(
+        "prefer",
+        http::HeaderValue::from_static("return=representation"),
+    );
+    let (status, body) = json_of(app, request).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["required_role"], "ADMIN", "{body}");
+    assert_eq!(body["roles"], serde_json::json!(["USER"]), "{body}");
     // 200 with the admin role.
     let (_db, app) = app_with(AccessLevel::AdminOnly, &["ADMIN"], true).await;
     assert_eq!(

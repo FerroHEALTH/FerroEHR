@@ -30,7 +30,7 @@ extension):
   slot another archetype fills. A bound outside the range is written as
   `< 1000`, a bound within it as `≤ 1000`.
 - **Used by templates:** each template that names the archetype, with the
-  compositions that use the template. A count the CDR does not answer shows
+  compositions you may read that use the template. A count the CDR does not answer shows
   *unknown*, never zero.
 - **Description:** its purpose, author, languages and licence.
 

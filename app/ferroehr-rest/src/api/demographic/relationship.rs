@@ -794,7 +794,7 @@ pub(crate) async fn delete(state: AppState, parts: RequestParts) -> Result<Respo
     let (vo_id, precondition) = super::delete_target(
         &p.uid_based_id,
         "PARTY_RELATIONSHIP",
-        crate::overview::version_id::if_match(h).as_deref(),
+        crate::overview::version_id::if_match(h)?.as_deref(),
     )?;
     match state
         .backend()

@@ -286,7 +286,7 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError::NotFound`] for such a caller; the refusals of
     /// [`Self::ehr_access_view`].
-    async fn object_view(
+    pub(super) async fn object_view(
         &self,
         ehr_id: EhrId,
         object: EhrObject,
@@ -306,7 +306,11 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError::NotFound`] when the EHR has no current `object`;
     /// [`ServiceError::Database`] on a storage failure.
-    async fn object_vo(&self, ehr_id: EhrId, object: EhrObject) -> Result<VoId, ServiceError> {
+    pub(super) async fn object_vo(
+        &self,
+        ehr_id: EhrId,
+        object: EhrObject,
+    ) -> Result<VoId, ServiceError> {
         let (vo_id, _) = self
             .current_vo(ehr_id, object.kind())
             .await?

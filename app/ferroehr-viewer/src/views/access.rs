@@ -16,7 +16,7 @@ use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::common::generic::revision_history_item::RevisionHistoryItem;
 use serde::Serialize;
 
-use crate::cdr::grants::{Grant, Qualifier, RoleGrant, SystemAgent, Validity};
+use crate::cdr::grants::{Grant, Qualifier, RoleGrant, Standing, SystemAgent, Validity};
 use crate::cdr::parties::PartyKind;
 use crate::cdr::registers::{Held, Register};
 use crate::views::composition::Commit;
@@ -44,8 +44,8 @@ pub struct GrantView {
     pub qualifiers: Vec<Qualifier>,
     /// The capability's validity.
     pub validity: Validity,
-    /// Whether it holds now.
-    pub in_force: bool,
+    /// Whether it holds now, or when it does.
+    pub standing: Standing,
 }
 
 impl GrantView {
@@ -56,7 +56,7 @@ impl GrantView {
             rubric: grant.operation.rubric.clone(),
             qualifiers: grant.qualifiers.clone(),
             validity: grant.validity.clone(),
-            in_force: grant.holds(now),
+            standing: grant.standing(now),
         }
     }
 }
@@ -82,6 +82,37 @@ impl fmt::Debug for PerformerView {
     }
 }
 
+/// A qualifier of a role's grants, and the one operation it limits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Condition {
+    /// The operation's code; `None` when it limits every grant of the role.
+    pub operation: Option<String>,
+    /// The qualifier.
+    #[serde(flatten)]
+    pub qualifier: Qualifier,
+}
+
+/// What qualifies `grants`, each once, in order: a qualifier only some of
+/// them have names the operation it limits, so no other looks limited by it.
+fn conditions(grants: &[Grant]) -> Vec<Condition> {
+    let mut found: Vec<Condition> = Vec::new();
+    for grant in grants {
+        for qualifier in &grant.qualifiers {
+            let shared = grants
+                .iter()
+                .all(|other| other.qualifiers.contains(qualifier));
+            let condition = Condition {
+                operation: (!shared).then(|| grant.operation.code.clone()),
+                qualifier: qualifier.clone(),
+            };
+            if !found.contains(&condition) {
+                found.push(condition);
+            }
+        }
+    }
+    found
+}
+
 /// One role of the list.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -95,11 +126,11 @@ pub struct RoleRow {
     /// The operation codes it grants, each once, in order.
     pub operations: Vec<String>,
     /// What qualifies them, each once, in order.
-    pub qualifiers: Vec<Qualifier>,
+    pub qualifiers: Vec<Condition>,
     /// The role's validity.
     pub validity: Validity,
     /// Whether it holds a grant now.
-    pub in_force: bool,
+    pub standing: Standing,
 }
 
 impl fmt::Debug for RoleRow {
@@ -130,20 +161,14 @@ impl RoleRow {
             .map(|grant| grant.operation.code.clone())
             .filter(|code| seen.insert(code.clone()))
             .collect();
-        let mut qualifiers: Vec<Qualifier> = Vec::new();
-        for qualifier in role.grants.iter().flat_map(|grant| &grant.qualifiers) {
-            if !qualifiers.contains(qualifier) {
-                qualifiers.push(qualifier.clone());
-            }
-        }
         Self {
             id: role.id.clone(),
             name: role.name.clone(),
             performer: performer_of(role, names),
             operations,
-            qualifiers,
+            qualifiers: conditions(&role.grants),
             validity: role.validity.clone(),
-            in_force: role.in_force(now),
+            standing: role.standing(now),
         }
     }
 }
@@ -222,7 +247,7 @@ pub struct RoleDetail {
     /// The role's validity.
     pub validity: Validity,
     /// Whether it holds a grant now.
-    pub in_force: bool,
+    pub standing: Standing,
     /// Its versions.
     pub history: Part<History>,
 }
@@ -255,7 +280,7 @@ impl RoleDetail {
                 .collect(),
             performer: performer_of(role, names),
             validity: role.validity.clone(),
-            in_force: role.in_force(now),
+            standing: role.standing(now),
             history,
         }
     }
@@ -283,5 +308,47 @@ impl From<&RevisionHistory> for History {
             created: audit(first),
             changed: audit(last),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::cdr::grants::Code;
+
+    use super::*;
+
+    fn grant(operation: &str, scopes: &[&str]) -> Grant {
+        Grant {
+            operation: Code {
+                code: operation.to_owned(),
+                rubric: operation.to_owned(),
+            },
+            qualifiers: scopes
+                .iter()
+                .map(|scope| Qualifier {
+                    code: String::from("scope"),
+                    text: (*scope).to_owned(),
+                })
+                .collect(),
+            validity: Validity::default(),
+        }
+    }
+
+    #[test]
+    fn a_condition_names_the_operation_it_limits_unless_it_limits_every_grant() {
+        let found = conditions(&[
+            grant("read", &["ward4", "night"]),
+            grant("write", &["ward4"]),
+        ]);
+        let written: Vec<(Option<&str>, &str)> = found
+            .iter()
+            .map(|condition| {
+                (
+                    condition.operation.as_deref(),
+                    condition.qualifier.text.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(written, [(None, "ward4"), (Some("read"), "night")]);
     }
 }

@@ -22,7 +22,7 @@ export const archetype: typeof en.archetype = {
     repeats: 'Herhaalt de knoop op',
     templates: 'Gebruikt door templates',
     template: 'Template',
-    compositions: 'Composities',
+    compositions: 'Composities die u mag lezen',
     unknown: 'onbekend',
     unknownTitle: 'Het CDR beantwoordde deze telling niet.',
     noTemplates: 'Geen template gebruikt dit archetype.',

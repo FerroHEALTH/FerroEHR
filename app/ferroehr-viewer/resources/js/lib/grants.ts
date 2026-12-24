@@ -1,10 +1,15 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+import type { Tone } from '@ferrohealth/ui';
+
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import { useRecorded } from '@/lib/use-recorded';
-import type { Qualifier, Validity } from '@/types/view';
+import type { Qualifier, Standing, Validity } from '@/types/view';
+
+/** The tone each standing of a grant takes. */
+export const standingTone: Record<Standing, Tone> = { inForce: 'ok', planned: 'info', ended: 'neutral', never: 'warn' };
 
 /** A qualifier as the policy writes it: its code, `=`, and its text. */
 export function written(qualifier: Qualifier): string {

@@ -81,6 +81,11 @@ const SECURITY_SCHEME: &str = "openehr_auth";
                        extension. Everything outside the standardised ITS-REST groups is OUR OWN \
                        EXTENSION — no openEHR spec governs it — and every such operation says so \
                        in its own description.\n\n\
+                       **Requests that name two things at once.** A query parameter that takes one \
+                       value is given once: a second pair of the same name is a `400`, also when both \
+                       values agree. `If-Match` is given once and names one `version_uid`, as \
+                       `W/\"…\"` or `\"…\"`: a lower-case `w/` (RFC 9110 §8.8.3 is case-sensitive) and \
+                       a version number without the rest of the `version_uid` are a `400`.\n\n\
                        **Canonical-XML lineage selection (our own extension).** openEHR publishes \
                        canonical XML in two wire lineages that differ only by the document's root \
                        namespace: `http://schemas.openehr.org/v1` (ITS-XML Release-1.0.2, the \
@@ -581,7 +586,8 @@ const FAMILIES: &[(&str, &str, Members)] = &[
         "FerroEHR: Audit",
         "audit",
         // The ITI-81 AuditEvent retrieval under the FHIR root `/fhir/r4`, gated
-        // by the local audit repository, and `/access/purposes` (#6105).
+        // by the local audit repository, `/access/purposes` (#6105) and the category
+        // map in force at `/access/categories` (#8158).
         Members::Tags(&["audit"]),
     ),
     (

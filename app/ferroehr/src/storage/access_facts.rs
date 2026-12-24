@@ -235,6 +235,37 @@ pub async fn of_objects(
         .collect()
 }
 
+/// The facts of every composition `ehr_id` holds, its episodes among them, in
+/// id order.
+///
+/// They are the ones a query lists: without the deleted ones and those under
+/// restriction of processing, and without the ones withheld from the person
+/// when `person_withheld` (EHDS Art. 3(3)).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn compositions_of(
+    conn: &mut sqlx::PgConnection,
+    ehr_id: EhrId,
+    person_withheld: bool,
+) -> Result<Vec<HeadFacts>, StorageError> {
+    let rows = sqlx::query(concat!(
+        "SELECT h.vo_id, ",
+        head_facts!(episodes),
+        " FROM vo_head h WHERE h.ehr_id = $1 AND h.kind = 'COMPOSITION' \
+           AND h.lifecycle_state <> '523' AND h.restricted_at IS NULL \
+           AND NOT ($2 AND coalesce(h.person_withheld_until > now(), false)) \
+         ORDER BY h.vo_id"
+    ))
+    .bind(ehr_id.0)
+    .bind(person_withheld)
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.iter()
+        .map(|row| HeadFacts::read(row, VoId(row.try_get("vo_id")?)))
+        .collect()
+}
+
 /// The objects among `vo_ids` the running request is served: the evaluator
 /// admits them ([`HeadFacts::admitted`]), and none is withheld from the person
 /// when `person_withheld` (EHDS Art. 3(3)).

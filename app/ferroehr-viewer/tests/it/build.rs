@@ -25,27 +25,11 @@ const TEMPLATE: &str = "Example vital signs.v1";
 const OPERATIONAL: &str =
     "/ferroehr/rest/openehr/v1/definition/template/adl1.4/Example%20vital%20signs.v1";
 
-/// The AQL the builder writes for each shape (`resources/js/lib/build.test.ts`).
-const WRITTEN: [&str; 3] = [
-    "SELECT\n  c/context/start_time/value AS time,\n  \
-     o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic,\n  \
-     c/uid/value AS uid\nFROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]\n  \
-     CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]\n\
-     WHERE c/archetype_details/template_id/value = $template\n  \
-     AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $v1\n\
-     ORDER BY c/context/start_time/value DESC\nLIMIT 100",
-    "SELECT\n  COUNT(c/uid/value) AS n\n\
-     FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]\n  \
-     CONTAINS (OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] AND \
-     OBSERVATION o2[openEHR-EHR-OBSERVATION.body_weight.v2])\n\
-     WHERE c/archetype_details/template_id/value = $template\n  \
-     AND (o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude > $v1 OR \
-     (o2/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude > $v2 AND \
-     o2/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/units = $v2_unit))",
-    "SELECT\n  DISTINCT e/ehr_id/value AS ehr_id\n\
-     FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]\n\
-     WHERE c/archetype_details/template_id/value = $template",
-];
+/// The AQL the builder writes for each case of `resources/js/lib/build.test.ts`, by its name.
+fn written() -> BTreeMap<String, String> {
+    serde_json::from_str(include_str!("../fixtures/built-queries.json"))
+        .expect("the queries by their case")
+}
 
 /// A run as the builder posts it.
 #[derive(Serialize)]
@@ -130,7 +114,12 @@ async fn a_picked_template_offers_its_data_points_under_their_roots() {
         .equals("built.value.points.0.id", "temperature")
         .equals("built.value.points.1.id", "systolic")
         .equals("built.value.points.5.units.1", "g")
-        .equals("built.value.points.8.rmType", "DV_CODED_TEXT");
+        .equals("built.value.points.8.rmType", "DV_CODED_TEXT")
+        .equals(
+            "built.value.points.1.root.predicate",
+            "openEHR-EHR-OBSERVATION.blood_pressure.v2",
+        )
+        .equals("built.value.leftOut.DV_PROPORTION", 1);
 }
 
 #[tokio::test]
@@ -178,15 +167,16 @@ async fn a_template_list_the_cdr_refuses_is_drawn_with_its_status() {
 async fn the_aql_each_shape_writes_is_aql_the_cdr_reads() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    for aql in WRITTEN {
+    for (case, aql) in written() {
         let answer = viewer
             .app
             .post("/queries/aql/check")
-            .json(BTreeMap::from([("aql", aql)]))
+            .json(BTreeMap::from([("aql", aql.as_str())]))
             .cookie(SESSION_COOKIE, &session)
             .await;
         answer.assert_ok();
-        answer.assert_json_path("diagnostics", serde_json::json!([]));
+        let diagnostics = answer.json()["diagnostics"].clone();
+        assert_eq!(diagnostics, serde_json::json!([]), "{case}: {aql}");
     }
 }
 
@@ -204,12 +194,15 @@ async fn a_run_posts_the_written_aql_and_keeps_the_template() {
         .expect(1)
         .mount(&viewer.cdr)
         .await;
+    let aql = written()
+        .remove("a value with its meaning, newest first")
+        .expect("the case");
     let page = viewer
         .app
         .post("/queries/build")
         .json(Run {
             template: TEMPLATE,
-            aql: WRITTEN[0],
+            aql: &aql,
             parameters: BTreeMap::from([("template", TEMPLATE), ("v1", "140")]),
             page: 0,
         })

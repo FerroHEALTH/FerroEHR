@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use crate::cdr::subject::of_the_patient;
 use crate::preferences::Locale;
 use crate::views::number::shown;
 
@@ -103,19 +104,6 @@ pub enum Bound {
     Number(String),
 }
 
-/// The entry `alias` is about the patient: the record can hold an entry about
-/// a foetus, a donor or a family member (RM 1.2.0 `ENTRY.subject`), and
-/// `0|self|` is the patient.
-fn of_the_patient(alias: &str) -> String {
-    format!(
-        "(({alias}/subject/relationship/defining_code/code_string = '0' \
-         AND {alias}/subject/relationship/defining_code/terminology_id/value = 'openehr') \
-         OR (NOT EXISTS {alias}/subject/relationship/defining_code/code_string \
-         AND NOT EXISTS {alias}/subject/name \
-         AND NOT EXISTS {alias}/subject/identifiers))"
-    )
-}
-
 /// The count query of `criteria`, with `since` the instant `days` back from
 /// now for each result criterion, by its index.
 #[must_use]
@@ -123,7 +111,7 @@ pub fn counting(criteria: &[Criterion], since: &dyn Fn(u16) -> String) -> Counti
     let mut contained = Vec::new();
     let mut clauses = Vec::new();
     let mut parameters = BTreeMap::new();
-    let mut age_band = None;
+    let mut youngest: Option<u16> = None;
     for (index, criterion) in criteria.iter().enumerate() {
         let n = index.saturating_add(1);
         match criterion {
@@ -174,7 +162,7 @@ pub fn counting(criteria: &[Criterion], since: &dyn Fn(u16) -> String) -> Counti
                 parameters.insert(format!("r{n}_since"), Bound::Text(since(*days)));
             }
             Criterion::Age { years } => {
-                age_band = Some(format!("{years}-{OLDEST}"));
+                youngest = youngest.max(Some(*years));
             }
         }
     }
@@ -194,7 +182,7 @@ pub fn counting(criteria: &[Criterion], since: &dyn Fn(u16) -> String) -> Counti
     Counting {
         aql,
         parameters,
-        age_band,
+        age_band: youngest.map(|years| format!("{years}-{OLDEST}")),
     }
 }
 
@@ -207,19 +195,21 @@ pub enum Counted {
         /// The count.
         n: u64,
     },
-    /// Fewer EHRs than the page or the CDR shows.
+    /// Fewer EHRs than the page shows.
     FewerThan {
         /// The bound.
         n: u64,
     },
+    /// Too few EHRs for the CDR to tell: its small-cell threshold, which the
+    /// answer does not name, withheld the count.
+    Withheld,
 }
 
 impl Counted {
-    /// The count `n`, shown as "fewer than" below [`SMALL`] or when the CDR
-    /// withheld it under its own small-cell threshold.
+    /// The count `n`, shown as "fewer than" below [`SMALL`].
     #[must_use]
-    pub const fn of(n: u64, withheld: bool) -> Self {
-        if withheld || (n > 0 && n < SMALL) {
+    pub const fn of(n: u64) -> Self {
+        if n > 0 && n < SMALL {
             Self::FewerThan { n: SMALL }
         } else {
             Self::Exactly { n }
@@ -284,9 +274,20 @@ mod tests {
 
     #[test]
     fn a_small_count_is_shown_as_fewer_than_ten() {
-        assert_eq!(Counted::of(4, false), Counted::FewerThan { n: 10 });
-        assert_eq!(Counted::of(0, false), Counted::Exactly { n: 0 });
-        assert_eq!(Counted::of(142, false), Counted::Exactly { n: 142 });
-        assert_eq!(Counted::of(0, true), Counted::FewerThan { n: 10 });
+        assert_eq!(Counted::of(4), Counted::FewerThan { n: 10 });
+        assert_eq!(Counted::of(0), Counted::Exactly { n: 0 });
+        assert_eq!(Counted::of(142), Counted::Exactly { n: 142 });
+    }
+
+    #[test]
+    fn two_ages_are_counted_as_both_in_either_order() {
+        for years in [[65, 18], [18, 65]] {
+            let criteria = years.map(|years| Criterion::Age { years });
+            assert_eq!(
+                counting(&criteria, &since).age_band.as_deref(),
+                Some("65-150"),
+                "{years:?}"
+            );
+        }
     }
 }
