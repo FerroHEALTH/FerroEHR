@@ -404,10 +404,13 @@ Content-Type: application/json
 ```
 
 Every member of the body is optional: a part of the name in any case, the
-date of birth as `YYYY-MM-DD`, a whole `subject_id`, an `ehr_id`, the EHRs of
+date of birth as `YYYY-MM-DD`, a whole `subject_id`, the
+`subject_namespace` that issued it, an `ehr_id`, the EHRs of
 the list before the page as `offset`, 0 when absent, and `limit`, 1 to 100
-EHRs, 25 when absent. With none of the first four the page lists every EHR that is
-not restricted. Three more members narrow the list:
+EHRs, 25 when absent. With none of the first five the page lists every EHR that is
+not restricted. Two namespaces may issue the same id, so a `subject_id` alone
+lists the EHR of each; a `subject_namespace` without a `subject_id` is a
+**400**. Three more members narrow the list:
 `needs_attention: true` keeps the EHRs whose current `EHR_STATUS` is not
 queryable or not modifiable, `committed_since`, an RFC 3339 instant, keeps
 the EHRs with a composition committed at or after it, and

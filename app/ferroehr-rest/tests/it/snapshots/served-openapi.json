@@ -3448,7 +3448,7 @@
         "description": "**Our own extension — no ITS-REST operation governs this** (module docs).",
         "operationId": "admin_patient_list",
         "requestBody": {
-          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \"compositions_over\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, an EHR id, `true` for only the EHRs whose `EHR_STATUS` is not queryable or not modifiable, an RFC 3339 instant for only the EHRs with a composition committed since, a count for only the EHRs holding more compositions, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first four the page lists every EHR that is not restricted.",
+          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"subject_namespace\": …, \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \"compositions_over\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, the whole namespace that issued it, without which the id matches in every namespace, an EHR id, `true` for only the EHRs whose `EHR_STATUS` is not queryable or not modifiable, an RFC 3339 instant for only the EHRs with a composition committed since, a count for only the EHRs holding more compositions, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first five the page lists every EHR that is not restricted.",
           "content": {
             "application/json": {
               "schema": {},
@@ -3489,7 +3489,7 @@
             }
           },
           "400": {
-            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `limit` is outside 1 to 100, or the search matches more than 1,000 patients.",
+            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `subject_namespace` comes without a `subject_id`, `limit` is outside 1 to 100, or the search matches more than 1,000 patients.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10147,7 +10147,7 @@
             }
           },
           "400": {
-            "description": "The body is not a well-formed `EXTRACT_SPEC`, an entity names neither `ehr_id` nor `subject_id`, an `extract_type` outside the extract-content-type codes RM ehr_extract `master04-common_package.adoc` names (`openehr-ehr`, `openehr-demographic`, `openehr-synchronisation`, `openehr-generic`, `generic-emr`, plus the catch-all `other`), or a selection this service does not support (`criteria`, an unsupported `commit_time_interval`).",
+            "description": "The body is not a well-formed `EXTRACT_SPEC`, an entity names neither `ehr_id` nor `subject_id`, a `subject_id` more than one EHR names, each in a namespace of its own, an `extract_type` outside the extract-content-type codes RM ehr_extract `master04-common_package.adoc` names (`openehr-ehr`, `openehr-demographic`, `openehr-synchronisation`, `openehr-generic`, `generic-emr`, plus the catch-all `other`), or a selection this service does not support (`criteria`, an unsupported `commit_time_interval`).",
             "content": {
               "application/problem+json": {
                 "schema": {

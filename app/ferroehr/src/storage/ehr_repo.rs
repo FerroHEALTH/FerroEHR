@@ -558,19 +558,19 @@ pub async fn require_processable_ehr<'e>(
     }
 }
 
-/// The EHR whose promoted subject id is `subject_id`, in any namespace, or
-/// `None`.
+/// The EHRs whose promoted subject id is `subject_id`, one for each namespace
+/// that issued it (`uq_ehr_subject`), by EHR id.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
-pub async fn ehr_id_by_subject_id(
+pub async fn ehr_ids_by_subject_id(
     pool: &PgPool,
     subject_id: &str,
-) -> Result<Option<EhrId>, StorageError> {
+) -> Result<Vec<EhrId>, StorageError> {
     Ok(
-        sqlx::query_scalar("SELECT id FROM ehr WHERE subject_id = $1")
+        sqlx::query_scalar("SELECT id FROM ehr WHERE subject_id = $1 ORDER BY id")
             .bind(subject_id)
-            .fetch_optional(&mut *acquire(pool).await?)
+            .fetch_all(&mut *acquire(pool).await?)
             .await?,
     )
 }

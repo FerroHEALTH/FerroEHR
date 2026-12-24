@@ -160,3 +160,30 @@ async fn a_refusal_is_drawn_with_its_status() {
             .equals("set.check.held.failure.status", status);
     }
 }
+
+#[tokio::test]
+async fn a_set_named_by_a_url_is_read_from_the_terminology_server() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path(
+            "/ferroehr/rest/extensions/v1/terminology/fhir/value_set/http:%2F%2Fexample.org%2Fvs",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            r#"{"terminology_id":"http://example.org/vs","terminology_version":null,"terms":{"a":{"code":"a","text":"A","code_system":"http://example.org/cs"}}}"#,
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let page = viewer
+        .app
+        .get("/terminology/value-sets/http%3A%2F%2Fexample.org%2Fvs")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia().equals(
+        "set.codes.value.listing.rows.0.system",
+        "http://example.org/cs",
+    );
+}
