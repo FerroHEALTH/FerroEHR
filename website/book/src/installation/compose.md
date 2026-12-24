@@ -263,8 +263,9 @@ services beside the server:
   carries no key.
 
 The server's `[pixm]` names the endpoint and the grant, and
-`[privacy] subject_namespaces` declares the clinical domain. The server reads
-FerroPIX's `CapabilityStatement` at boot and does not start until it answers.
+`[privacy] subject_namespaces` declares the clinical domain. The server
+starts without FerroPIX and refuses the requests that need it until it answers
+([when the source is down](config-integrations.md#pixm)).
 
 The issuer, FerroPIX and FerroEHR share the issuer's network namespace. A
 server accepts a plain-`http` issuer only on loopback

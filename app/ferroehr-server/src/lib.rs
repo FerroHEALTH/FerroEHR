@@ -865,15 +865,19 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     // logged so an operator sees which identifier took.
     tracing::info!(system_id = %config.api.system_id(), "openEHR system identifier");
 
-    // An IHE patient identity source answers its capabilities read here, so an
-    // unreachable one refuses boot rather than the first request (#3380).
+    // An IHE patient identity source is asked for its capabilities here, so a
+    // wrong address or client refuses boot rather than the first request
+    // (#3380). One that does not answer keeps no record closed (#8336).
     let ehr_index =
         EhrIndexProvider::from_config(config.record.subject_index, config.pixm.as_ref())
             .context("building the [pixm] identity source")?;
-    ehr_index
-        .ready()
+    if let Some(health) = ehr_index
+        .watched()
         .await
-        .context("the [pixm] identity source did not answer its capabilities read")?;
+        .context("the [pixm] identity source refused its capabilities read")?
+    {
+        indicators.push(Arc::new(health));
+    }
     tracing::info!(provider = ehr_index.name(), "EHR index provider");
 
     let audit_enabled = audit_sender.is_some();
