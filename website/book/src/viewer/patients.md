@@ -237,6 +237,10 @@ compositions opens the record's composition list.
 
 [The same page in the dark theme](img/record-summary-dark.png)
 
+![A record whose subject this CDR holds no person for: the header says that the name is not known, why, and the subject's namespace with the last characters of the id](img/record-nameless.png)
+
+[The same page in the dark theme](img/record-nameless-dark.png)
+
 ## Compositions
 
 The **Compositions** tab at `/patients/{ehr_id}/compositions` lists every
