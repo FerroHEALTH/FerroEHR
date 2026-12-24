@@ -13,6 +13,7 @@
 //! subject, so one of another subject is a `404` here. Every write names the
 //! version its page was drawn from. No carer name reaches a log line.
 
+use axum::Extension;
 use axum::extract::Path;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -30,6 +31,7 @@ use crate::cdr::party_name::party_name;
 use crate::cdr::stored_relationship::Resource;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::care::period_accepted;
+use crate::http::handlers::lost_answer::{Attempt, Writer, committer};
 use crate::http::handlers::record::header;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
@@ -169,6 +171,47 @@ impl ChangeInput {
     }
 }
 
+/// Commits `relationship` as the version of the relationship `uid` after the
+/// one `attempt` replaces.
+///
+/// # Errors
+/// Returns the errors of [`Cdr::change_relationship`], but for a refusal
+/// of a write the CDR holds already.
+async fn replace(
+    cdr: &Cdr,
+    credential: &Credential,
+    (ehr_id, uid): (Uuid, Uuid),
+    attempt: &Attempt<'_>,
+    relationship: &PartyRelationship,
+) -> Result<(), CdrError> {
+    let sent = cdr
+        .change_relationship(
+            credential,
+            Resource::Care,
+            uid,
+            attempt.replaces,
+            relationship,
+        )
+        .await;
+    if let Err(error) = sent
+        && attempt
+            .landed(
+                &error,
+                relationship,
+                cdr.relationship_history(credential, Resource::Care, uid),
+                |_| async {
+                    let held = find(cdr, credential, ehr_id, uid).await?;
+                    held.ok_or(CdrError::Shape)
+                },
+            )
+            .await
+            .is_none()
+    {
+        return Err(error);
+    }
+    Ok(())
+}
+
 /// The version an end or a removal replaces.
 #[laravel::input]
 #[derive(Debug)]
@@ -208,7 +251,7 @@ async fn stored(
 /// for any other refusal or failure of the CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
-    Signed(credential): Signed,
+    (Signed(credential), Extension(held), provider): Writer,
     Path(at): Path<(Uuid, Uuid)>,
     Valid(input): Valid<ChangeInput>,
 ) -> laravel::Result<Redirect> {
@@ -225,15 +268,11 @@ pub async fn update(
     let Ok(relationship) = edited(stored(&cdr, &credential, at, CHANGE).await?, &written) else {
         invalid!(role => "roleMissing");
     };
-    let saved = cdr
-        .change_relationship(
-            &credential,
-            Resource::Care,
-            at.1,
-            &input.version,
-            &relationship,
-        )
-        .await;
+    let attempt = Attempt {
+        by: committer(&held, &provider),
+        replaces: &input.version,
+    };
+    let saved = replace(&cdr, &credential, at, &attempt, &relationship).await;
     match saved {
         Ok(()) => Ok(back(at, "careChanged")),
         Err(error) => {
@@ -252,7 +291,7 @@ pub async fn update(
 /// and `cdr` for any other refusal or failure of the CDR.
 pub async fn end(
     cdr: Inject<Cdr>,
-    Signed(credential): Signed,
+    (Signed(credential), Extension(held), provider): Writer,
     Path(at): Path<(Uuid, Uuid)>,
     Valid(input): Valid<VersionInput>,
 ) -> laravel::Result<Redirect> {
@@ -260,15 +299,11 @@ pub async fn end(
         Ok(relationship) => relationship,
         Err(Unwritable::NotBegun | Unwritable::Role) => invalid!(end => "notBegun"),
     };
-    let saved = cdr
-        .change_relationship(
-            &credential,
-            Resource::Care,
-            at.1,
-            &input.version,
-            &relationship,
-        )
-        .await;
+    let attempt = Attempt {
+        by: committer(&held, &provider),
+        replaces: &input.version,
+    };
+    let saved = replace(&cdr, &credential, at, &attempt, &relationship).await;
     match saved {
         Ok(()) => Ok(back(at, "careEnded")),
         Err(error) => version_refused(&error, END),
@@ -284,18 +319,28 @@ pub async fn end(
 /// failure of the CDR.
 pub async fn remove(
     cdr: Inject<Cdr>,
-    Signed(credential): Signed,
+    (Signed(credential), Extension(held), provider): Writer,
     Path(at): Path<(Uuid, Uuid)>,
     Valid(input): Valid<VersionInput>,
 ) -> laravel::Result<Redirect> {
     stored(&cdr, &credential, at, REMOVE).await?;
-    match cdr
+    let attempt = Attempt {
+        by: committer(&held, &provider),
+        replaces: &input.version,
+    };
+    if let Err(error) = cdr
         .remove_care_relationship(&credential, at.1, &input.version)
         .await
+        && !attempt
+            .removed(
+                &error,
+                cdr.relationship_history(&credential, Resource::Care, at.1),
+            )
+            .await
     {
-        Ok(()) => Ok(Redirect::to(format!("/patients/{}/care", at.0)).with(NOTICE, "careRemoved")),
-        Err(error) => version_refused(&error, REMOVE),
+        return version_refused(&error, REMOVE);
     }
+    Ok(Redirect::to(format!("/patients/{}/care", at.0)).with(NOTICE, "careRemoved"))
 }
 
 /// The way back to the page of the relationship, with `notice` said once.
