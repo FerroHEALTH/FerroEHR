@@ -244,21 +244,7 @@ impl FerroEhrService {
                         judged(conn, (kind, vo_id), precondition).await?
                     };
                     self.ensure_party_gate_policy_held().await?;
-                    let tip = target
-                        .placement
-                        .tip
-                        .as_ref()
-                        .ok_or_else(|| missing(kind, vo_id))?;
-                    if tip.lifecycle_state == DELETED {
-                        return Err(ServiceError::precondition(format!(
-                            "{} {vo_id} is already deleted",
-                            kind.as_str()
-                        )));
-                    }
-                    // A stale preceding version is a VERSION MISMATCH: the wire
-                    // arm answers `409` and echoes the latest `version_uid` in
-                    // `ETag` (`responses/409_PERSON_with_uid_based_id.yaml`).
-                    precondition.check_tree(tip)?;
+                    deletable(&target, (kind, vo_id), precondition)?;
                     let audit = self.commit_audit(
                         request.audit.as_ref(),
                         change_type::DELETED,
@@ -310,18 +296,7 @@ impl FerroEhrService {
             })
             .await??;
         self.ensure_party_gate_policy_held().await?;
-        let tip = target
-            .placement
-            .tip
-            .as_ref()
-            .ok_or_else(|| missing(kind, vo_id))?;
-        if tip.lifecycle_state == DELETED {
-            return Err(ServiceError::precondition(format!(
-                "{} {vo_id} is already deleted",
-                kind.as_str()
-            )));
-        }
-        precondition.check_tree(tip)?;
+        let tip = deletable(&target, (kind, vo_id), &precondition)?;
         let tree = crate::versioning::object_version_id::TreeId::from_columns(
             tip.trunk_version,
             tip.branch_number,
@@ -494,6 +469,35 @@ fn live_tip<'t>(
             format!("{} {vo_id} is deleted", kind.as_str()),
         ));
     }
+    Ok(tip)
+}
+
+/// The tip of `target`, the object `vo_id` of `kind`, that a delete under
+/// `precondition` supersedes.
+///
+/// # Errors
+/// The `404` of no such object, the `400` of one already deleted, and
+/// [`ServiceError::VersionConflict`] when the tip is at another version.
+fn deletable<'t>(
+    target: &'t Target,
+    (kind, vo_id): (Kind, VoId),
+    precondition: &Precondition,
+) -> Result<&'t TipRow, ServiceError> {
+    let tip = target
+        .placement
+        .tip
+        .as_ref()
+        .ok_or_else(|| missing(kind, vo_id))?;
+    if tip.lifecycle_state == DELETED {
+        return Err(ServiceError::precondition(format!(
+            "{} {vo_id} is already deleted",
+            kind.as_str()
+        )));
+    }
+    // A stale preceding version is a VERSION MISMATCH: the wire arm answers
+    // `409` and echoes the latest `version_uid` in `ETag`
+    // (`responses/409_PERSON_with_uid_based_id.yaml`).
+    precondition.check_tree(tip)?;
     Ok(tip)
 }
 

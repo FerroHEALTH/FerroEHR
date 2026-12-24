@@ -35,7 +35,7 @@ use crate::storage::version_repo::guarded::{Guard, StatusSync};
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
-use crate::versioning::change::precondition::{ensure_preceding, tip_uid};
+use crate::versioning::change::precondition::{ensure_preceding, take_target};
 use crate::versioning::change::{Change, Write};
 
 impl FerroEhrService {
@@ -219,16 +219,7 @@ fn status_target(
     gate: &mut gate::Gate,
     ehr_id: EhrId,
 ) -> Result<(gate::Target, String), ServiceError> {
-    let found = gate.targets.pop().and_then(|target| {
-        let latest = target
-            .placement
-            .tip
-            .as_ref()
-            .filter(|tip| tip.ehr_id == Some(ehr_id))
-            .map(|tip| tip_uid(target.vo_id, tip))?;
-        Some((target, latest))
-    });
-    found.ok_or_else(|| {
+    take_target(gate, ehr_id).ok_or_else(|| {
         ServiceError::not_found(Missing::Ehr, format!("EHR_STATUS for EHR {ehr_id}"))
     })
 }
