@@ -1,0 +1,2 @@
+SELECT COUNT(e/ehr_id/value) AS records
+FROM EHR e
