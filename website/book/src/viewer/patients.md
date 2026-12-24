@@ -451,6 +451,18 @@ fields you change put into it:
 
 [The same page in the dark theme](img/composition-edit-stale-dark.png)
 
+![A draft edited as a new version: the state stays Incomplete until another is picked](img/composition-edit-draft.png)
+
+[The same page in the dark theme](img/composition-edit-draft-dark.png)
+
+![An inactive version edited: the form asks for the state of the new one](img/composition-edit-inactive.png)
+
+[The same page in the dark theme](img/composition-edit-inactive-dark.png)
+
+![A temperature with two decimals, refused because the template takes one](img/composition-edit-decimals.png)
+
+[The same page in the dark theme](img/composition-edit-decimals-dark.png)
+
 ![A composition drawn as its sections and values](img/composition.png)
 
 [The same page in the dark theme](img/composition-dark.png)
