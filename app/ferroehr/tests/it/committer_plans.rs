@@ -54,7 +54,10 @@ async fn the_versions_of_a_few_committers_are_reached_through_them() {
     let params = Params::default()
         .with("one", ParamValue::Str("a-1".to_owned()))
         .with("two", ParamValue::Str("b-1".to_owned()));
-    for (filter, expected) in [("= $one", 1.0), ("matches {$one, $two}", 2.0)] {
+    for (filter, expected, parties) in [
+        ("= $one", 1.0, &["a-1"][..]),
+        ("matches {$one, $two}", 2.0, &["a-1", "b-1"][..]),
+    ] {
         let aql = format!(
             "SELECT v/commit_audit/time_committed/value, v/contribution/id/value \
              FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
@@ -84,6 +87,16 @@ async fn the_versions_of_a_few_committers_are_reached_through_them() {
                 render(&scans)
             );
         }
+        // The planner is given each party, so it weighs as many probes as there are.
+        let condition = scans
+            .iter()
+            .find(|scan| scan.index.as_deref() == Some("idx_commit_audit_shared_committer"))
+            .and_then(|scan| scan.index_cond.as_deref())
+            .unwrap_or_default();
+        assert!(
+            parties.iter().all(|party| condition.contains(party)),
+            "{filter}: the plan names {parties:?}: {condition}"
+        );
     }
 }
 
