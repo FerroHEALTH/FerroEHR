@@ -19,6 +19,8 @@ use crate::views::patients::Subject;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
+    /// `AuditEvent.id`, which the record's page is read by.
+    pub id: Option<String>,
     /// `AuditEvent.recorded`, an instant.
     pub recorded: String,
     /// Who asked for the access.
@@ -38,6 +40,7 @@ impl Row {
     #[must_use]
     pub fn of(event: &AuditEvent, subject: Subject) -> Self {
         Self {
+            id: event.id.clone(),
             recorded: event.recorded.clone(),
             principal: event.principal().map(str::to_owned),
             operation: event.operation().map(str::to_owned),

@@ -27,3 +27,30 @@ export function initials(name: string | null): string | undefined {
         .map((word) => (Array.from(word)[0] ?? '').toLocaleUpperCase())
         .join('');
 }
+
+/** The units of an ISO 8601 duration, in the order it writes them, by their `Intl` unit names. */
+const PERIOD_UNITS = [
+    ['Y', 'year'],
+    ['M', 'month'],
+    ['W', 'week'],
+    ['D', 'day'],
+    ['H', 'hour'],
+    ['TM', 'minute'],
+    ['S', 'second'],
+] as const;
+
+/**
+ * An ISO 8601 duration such as `P1Y6M` or `PT15M` written in `locale` (`1 year and 6 months`), or
+ * the duration as given when it is not of that form.
+ */
+export function period(locale: string, iso: string): string {
+    const match = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso);
+    if (match === null || iso === 'P' || iso.endsWith('T')) return iso;
+    const parts = PERIOD_UNITS.flatMap(([, unit], index) => {
+        const amount = match[index + 1];
+        return amount === undefined
+            ? []
+            : [new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(Number(amount))];
+    });
+    return new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(parts);
+}

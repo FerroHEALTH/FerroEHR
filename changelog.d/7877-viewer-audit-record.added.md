@@ -1,0 +1,1 @@
+- The viewer shows one audit record at `/audit/{id}`, opened from the audit trail: its event, who took part, the patient and the objects it names, and its stored document with the patient's identifier masked. The trail names a principal the record gives by identifier alone.

@@ -57,6 +57,10 @@ x-hospital-env: &hospital-env
   FERROEHR__AUTH__SMART__DISCOVERY: "true"
   FERROEHR__AUTH__DESCRIBED_ISSUER: ferrosmart
   FERROEHR__SERVER__PUBLIC_BASE_URL: http://localhost:8080
+  # The second instance reads the same terminology server as the first, which
+  # docker-compose.terminology.yml points at it.
+  FERROEHR__API__TERMINOLOGY: "true"
+  FERROEHR__TERMINOLOGY__ENDPOINT__URL: http://ferroterm:8080/r4b
   # ferrohealth-smart logs why it refuses a token at debug, and nowhere else;
   # the telemetry key is set because compose sets it, which outranks RUST_LOG.
   FERROEHR__TELEMETRY__FILTER: info,ferrohealth_smart=debug
@@ -92,10 +96,6 @@ services:
     environment:
       # The access policy requires a purpose of use for every access.
       FERROEHR_VIEWER__CDR__PURPOSE_OF_USE: TREAT
-      # What an administrator does in the viewer: the ADMIN API and the archetypes.
-      # FerroSMART grants each only to a role that holds it (hs_config).
-      FERROEHR_VIEWER__OIDC__SCOPES__4: user/template-*.cruds
-      FERROEHR_VIEWER__OIDC__SCOPES__5: __ferroehr.platform
       FERROEHR_VIEWER__LAUNCH__RESOURCE: $HS_BASE
       FERROEHR_VIEWER__LAUNCH__APP__0__NAME: Hospital app
       FERROEHR_VIEWER__LAUNCH__APP__0__CLIENT_ID: $HS_APP
@@ -136,7 +136,7 @@ YAML
 hospital_files() {
   HOSPITAL_FILES=(-f docker-compose.yml -f docker-compose.ferrosmart.yml
     -f "docker-compose.ferrosmart-$HS_UPSTREAM.yml"
-    -f docker-compose.replicas.yml -f "$HOSPITAL_KEY_OVERLAY"
+    -f docker-compose.terminology.yml -f docker-compose.replicas.yml -f "$HOSPITAL_KEY_OVERLAY"
     -f "$(hospital_overlay "$PROBE_TMP/hospital.yml")")
 }
 
@@ -1191,6 +1191,7 @@ probes_hospital() {
   hospital_self_registered
   hospital_ehr_launch
   hospital_viewer_records
+  hospital_viewer_values
   hospital_viewer_extensions
   hospital_log
   hospital_pixm
@@ -1751,6 +1752,26 @@ hospital_viewer_records() {
   h_viewer_leave
   probe_done
 
+  # The access policy binds no value set of its own for a care role, so the
+  # viewer offers HL7's, which the terminology server beside the CDR holds (#8110).
+  probe "P-HOSP-VIEWER-CARE-ROLES" "$PROBE_WORKING" "server" "#8110" \
+    "the viewer offers HL7's care roles, read through the CDR from the shipped terminology server"
+  local roles
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  roles="$(curl -s -b "$HS_JAR" -c "$HS_JAR" -H 'Accept: application/json' "$(h_viewer)/care-roles")"
+  h_viewer_leave
+  assert_eq null "$(jq -c .failure <<<"$roles" 2>/dev/null)" "the read of the care roles: ${roles:0:300}"
+  assert_eq "ATND CON PART RESP" \
+    "$(jq -r '[.roles[]? | select(.terminology == "HL7_ParticipationType") | .code
+      | select(IN("ATND", "CON", "PART", "RESP"))] | sort | join(" ")' <<<"$roles" 2>/dev/null)" \
+    "HL7's attender, consultant, participation and responsible party are offered"
+  echo "      the viewer offers $(jq '.roles | length' <<<"$roles" 2>/dev/null) care roles"
+  probe_done
+
   probe "P-HOSP-VIEWER-JUSTIFIED" "$PROBE_WORKING" "server" "#8060 #8025" \
     "Dr. Bakker opens a refused record in the viewer on an emergency and a reason, and the access log keeps both"
   local piet reason code entries
@@ -1792,6 +1813,87 @@ hospital_viewer_records() {
     "refused \([.[] | select(code == "refused")] | length), granted \([.[] | select(code == "granted")] | length), of which with ETREAT, the emergency and the stated reason \([.[]
       | select(code == "granted" and any(.purposes[]?; .defining_code.code_string == "ETREAT")
         and any(.authorisations[]?; .kind.defining_code.code_string == "emergency" and .reason == $r))] | length)"' <<<"$entries")"
+  probe_done
+}
+
+# Commits `body` into the EHR `ehr` as Dr. Smit; records its version uid as
+# HV_<name>.
+h_commit_values() {
+  local name="$1" ehr="$2" body="$3"
+  h_call 1 p:carla POST "/ehr/$ehr/composition" "$(h_composed p:carla "$body")" TREAT
+  h_assert_code 201 "the composition $name: $(jq -c '[.message, .validationErrors] | tostring[0:300]' <<<"$H_BODY" 2>/dev/null)"
+  hv_set "$name" "$(h_version)"
+}
+
+# The laboratory result `name` of the results page h_viewer_page read: its
+# bound, its value, its units, its text and the decimals it was stated with. A magnitude is a Real, which the CDR
+# writes as 5.0, so the probe compares the number (RM 1.2.0 DV_QUANTITY).
+h_viewer_result() {
+  local name="$1"
+  jq -r --arg n "$name" '.props.results.value[] | select(.name == $n) | "\(.bound) \(.value | if . then tonumber + 0 else . end) \(.units) \(.text) \(.precision)"' \
+    <<<"$H_BODY" 2>/dev/null
+}
+
+# The recorded values on the viewer's record pages (#8171): a result below its
+# limit of detection keeps its bound (RM 1.2.0 DV_QUANTIFIED.magnitude_status),
+# a result that is a text is that text, and an absent one is its null flavour
+# (ELEMENT.null_flavour), on the results, the summary and the document the
+# reading view reads.
+hospital_viewer_values() {
+  probe "P-HOSP-VIEWER-VALUES" "$PROBE_WORKING" "server" "#8171" \
+    "the viewer shows the bound of a result and of a vital sign, a result that is a text and why one is absent"
+  local ehr file template lab vitals
+  ehr="$(hv ehr_objecting)"
+  for file in crates/openehr-its/tests/fixtures/sdk/laborbefund.opt corpus/templates/ckm/vital-signs.opt; do
+    h_call 1 admin POST /definition/template/adl1.4 "@$file" "" application/xml
+    [[ "$H_CODE" = 201 || "$H_CODE" = 409 ]] || h_fail_call "the template $file"
+  done
+  lab="$(h_example Laborbefund | jq -c '
+    def text($v): {_type:"DV_TEXT",value:$v};
+    def result($name; $is): .items |= map(
+      if .archetype_node_id == "at0024" then .value = text($name)
+      elif .archetype_node_id == "at0001" then del(.value, .null_flavour) + $is
+      else . end);
+    .content[].data.events[].data.items |= [.[]
+      | if .archetype_node_id == "openEHR-EHR-CLUSTER.laboratory_test_analyte.v1" then
+          result("Synthetic bounded"; {value:{_type:"DV_QUANTITY",magnitude_status:"<",magnitude:5,precision:1,units:"mg/L"}}),
+          result("Synthetic text"; {value:text("Positive")}),
+          result("Synthetic absent"; {null_flavour:{_type:"DV_CODED_TEXT",value:"no information",
+            defining_code:{_type:"CODE_PHRASE",terminology_id:{_type:"TERMINOLOGY_ID",value:"openehr"},code_string:"271"}}})
+        else . end]')"
+  h_commit_values c_values_lab "$ehr" "$lab"
+  # The medium example holds every vital sign of the template; a body
+  # temperature below what the thermometer reads.
+  template="$(curl -s -u "$BASIC" -H 'Accept: application/json' \
+    "$H1$HB/definition/template/adl1.4/Vital%20signs/example?detail_level=medium")"
+  vitals="$(jq -c '(.content[] | select(.archetype_node_id == "openEHR-EHR-OBSERVATION.body_temperature.v2")
+      | .data.events[]) |= (.time.value = "2026-01-05T08:00:00Z"
+      | (.data.items[] | select(.archetype_node_id == "at0004") | .value)
+        = {_type:"DV_QUANTITY",magnitude_status:"<",magnitude:35,units:"Cel"})' <<<"$template")"
+  h_commit_values c_values_vitals "$ehr" "$vitals"
+
+  if ! h_viewer_sign_in carla; then
+    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
+    probe_done
+    return 0
+  fi
+  h_viewer_page "/patients/$ehr/results"
+  assert_eq "200 Record/Results" "$H_CODE $(h_viewer_prop .component)" "the results page"
+  assert_eq "< 5 mg/L null 1" "$(h_viewer_result "Synthetic bounded")" "the bounded result"
+  assert_eq "null null null Positive null" "$(h_viewer_result "Synthetic text")" "the text result"
+  assert_eq "null null null no information null" "$(h_viewer_result "Synthetic absent")" "the absent result"
+  h_viewer_page "/patients/$ehr"
+  assert_eq "< 35 Cel" "$(h_viewer_prop '.props.summary.vitals.value[] | select(.vital == "temperature") | "\(.bound) \(.value | tonumber + 0) \(.units)"')" \
+    "the temperature on the summary"
+  h_viewer_page "/patients/$ehr/compositions/$(hv c_values_lab)"
+  assert_eq "200 Record/Composition" "$H_CODE $(h_viewer_prop .component)" "the lab report's page"
+  assert_eq "< 5 mg/L, Positive, no information" "$(h_viewer_prop '.props.composition.value.document | fromjson
+    | [.. | objects | select(.archetype_node_id == "at0001" and ._type == "ELEMENT" and .name.value == "Messwert")
+      | if .null_flavour then .null_flavour.value
+        elif .value.magnitude_status then "\(.value.magnitude_status) \(.value.magnitude + 0) \(.value.units)"
+        else .value.value end] | join(", ")')" "the values the reading view reads"
+  echo "      the results, the summary and the reading view keep the bound, the text and the null flavour"
+  h_viewer_leave
   probe_done
 }
 

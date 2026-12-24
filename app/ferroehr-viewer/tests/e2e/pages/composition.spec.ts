@@ -13,6 +13,7 @@ test('a composition read by template path', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 2, name: 'Vital signs' })).toBeVisible();
     await expect(page.getByText('Rate', { exact: true })).toBeVisible();
     await expect(page.getByText('96 /min')).toBeVisible();
+    await expect(page.getByText('37.2 °C')).toBeVisible();
     await capture(page, 'composition');
     await page.getByRole('tab', { name: 'Document' }).click();
     await page.getByRole('radio', { name: 'XML' }).click();

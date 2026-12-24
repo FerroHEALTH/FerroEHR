@@ -14,6 +14,8 @@ import { expect, test, type Page } from '@playwright/test';
  */
 export async function capture(page: Page, name: string, { fullPage = true }: { fullPage?: boolean } = {}) {
     await page.waitForLoadState('networkidle');
+    // A page left scrolled would draw its sidebar and its sticky headers in the middle of the picture.
+    if (fullPage) await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     const screen = page.viewportSize();
     const tall = await page.evaluate(() => document.documentElement.scrollHeight);
     const stretch =

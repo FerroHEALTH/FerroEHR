@@ -39,9 +39,10 @@ build your own EHR on the CDR.
   template's data points, an AQL editor the CDR's parser checks as you
   write, a cohort count by criteria, and the CDR's stored queries, each
   with its AQL, its runs and its versions.
-- **[Access policy](access.md)**, at `/access-policy/grants` and
-  `/access-policy/registers`: the roles and system agents that hold grants,
-  one role with its grants and versions, and the registers the policy reads.
+- **[Access policy](access.md)**, at `/access-policy`, `/access-policy/grants`
+  and `/access-policy/registers`: the policy in force with its versions and
+  its edit, the roles and system agents that hold grants, one role with its
+  grants and versions, and the registers the policy reads.
 - **[Retention](retention.md)**, at `/retention`: the retention register and
   the EHRs due for disposal.
 - **[Server](server.md)**, at `/server`, `/server/health` and
@@ -168,7 +169,8 @@ client's redirection endpoint at the provider. The
 lists the rest.
 
 The viewer keeps its sessions in its own process, so a restart signs everyone
-out, and more than one replica needs sticky sessions at the ingress.
+out, and more than one replica needs sticky sessions at the ingress. Give every
+replica the same `APP_KEY`.
 
 ## Signing in
 
@@ -224,6 +226,13 @@ Connect sign-in), `/auth/callback` and `/logout`.
 
 [The same page in the dark theme](img/session-expired-dark.png)
 
+When you sign in again within 15 minutes of the end of a session, in the same
+browser tab, you return to the page it ended on. The viewer keeps that page in the
+tab alone, never in an address, and gives it to nobody else: another user, and
+anyone after you signed out, starts on the overview. It tells users apart by a
+mark made with `APP_KEY`, which names nobody. A change you sent after the
+session ended is not sent again.
+
 ![The page shown when a sign-in was stopped](img/sign-in-stopped.png)
 
 [The same page in the dark theme](img/sign-in-stopped-dark.png)
@@ -245,7 +254,7 @@ secret from that file.
 | `site.products` | empty | The other FerroHEALTH products the site runs, `{ id, url }` each, for the product switcher. |
 | `cdr.base_url` | `http://127.0.0.1:8080/ferroehr/rest/` | The CDR's product root. The viewer reads ITS-REST under `openehr/v1/` and the status under `status`. A URL with user information is a startup error. |
 | `cdr.management_base_url` | `/management/` on the origin of `cdr.base_url` | The CDR's management surface, its base path included. Set it when the CDR serves that surface on its own listener (`management.listen`) or under another path (`management.base_path`). The [Server](server.md) pages read it. A URL with user information is a startup error. |
-| `cdr.timeout` | `30s` | How long one call to the CDR may take. Zero is a startup error. |
+| `cdr.timeout` | `20s` | How long one call to the CDR may take. Zero is a startup error, and so is 30 seconds or more: the viewer ends a whole request after 30 seconds. |
 | `cdr.purpose_of_use` | none | The purpose of use every request a user makes declares, a code the CDR accepts (`TREAT`; [`[audit] purpose_codes`](../installation/config-audit.md)). The viewer sends it in the header the CDR names. Without it the viewer declares none, and an access policy that requires a purpose refuses every record. |
 | `cdr.tls` | the platform's roots | `trust_roots_file`, `trust_roots_without_revocation_file`, `client_identity_file` and `min_version` of the connection to the CDR, as every FerroHEALTH client's TLS section. |
 | `sign_in.basic` | `false` | Offer the CDR account form. |

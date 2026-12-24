@@ -173,7 +173,11 @@ with the time of the latest reading and the NEWS2 total score
 A unit is written by the print symbol UCUM gives it (`mm[Hg]` as
 "mm Hg", `Cel` as "°C"), as the CDR's terminology answers it from the
 terminology server; a unit it answers no symbol for, or a CDR whose terminology extension or
-terminology server is off, keeps the UCUM code the CDR stores. **Trends** opens the
+terminology server is off, keeps the UCUM code the CDR stores. A value stored
+as a bound shows it, for example "< 5" (`DV_QUANTIFIED.magnitude_status`). A magnitude has
+the decimals it was stated with (`DV_QUANTITY.precision`): 5 with precision 1 is
+"5.0". Where the record states none, the page adds none, and it never rounds a
+value. **Trends** opens the
 Results tab.
 
 The **Summary** shows the record's four latest compositions with their
@@ -296,6 +300,13 @@ when it carries none, its place against the normal range it carries
 (RM 1.2.0 `DV_ORDERED.normal_range`). Each result's time opens the
 composition that holds it.
 
+A result with a bound shows it, such as "< 5 ng/L", and is flagged from the
+normal range only when every value it can be lies outside it. The chart joins
+measured values of one unit, so a bounded result stands in the table only,
+and the line under the chart counts what it leaves out. A result that is a text, a coded text, an
+ordinal or a proportion shows as that, and an absent one with the reason the
+laboratory gave. A value the tab cannot write reads "In the composition".
+
 ![A record's laboratory results, with C-reactive protein over time against its reference range](img/record-results.png)
 
 [The same page in the dark theme](img/record-results-dark.png)
@@ -312,7 +323,8 @@ latest compositions by month. Its line names the template, the category,
 the start time and "Version 2 of 3". **Reading** shows the context (setting,
 facility, composer, start time, language) and each entry with the values it
 records, labelled by the cluster names that lead to them, then the template
-and archetypes. **Document** shows the composition as canonical JSON, and
+and archetypes. A quantity has its bound and the print symbol of its unit, as on
+the Summary. **Document** shows the composition as canonical JSON, and
 as XML, FLAT or STRUCTURED once you pick one, each read from the CDR in the
 format its `Accept` names. The version is the CDR's `ORIGINAL_VERSION`
 (ITS-REST 1.1.0, `GET /ehr/{ehr_id}/versioned_composition/{uid}/version/{version_uid}`).
@@ -612,7 +624,8 @@ The care roles are the members of the value set the access policy binds for
 `care_role`, else HL7's `v3-ParticipationType`. The CDR reads them from your
 terminology server, so the list needs `FERROEHR__API__TERMINOLOGY=true` and a
 configured server. Without them the sheet offers *Participation* (`PART`)
-only. The CDR checks every role against the bound value set when it commits,
+only, and says at the field which value set an administrator has to load. The
+terminology overlay, the hosted sandbox and the Helm chart load HL7's. The CDR checks every role against the bound value set when it commits,
 and a refusal shows its status with what you entered kept.
 
 A carer's name opens the relationship at `/patients/{ehr_id}/care/{uid}`: the

@@ -8,6 +8,10 @@
 //! `master03-archetyped_package.adoc` §"The `LOCATABLE` class"), and an inlined
 //! OPT2 archetype root through [`WebTemplate::archetype_refs`] (BASE
 //! `master07-referencing.adoc` §Reconstitutability).
+//!
+//! A path is read in one of two ways. [`Navigator::instances`] takes the path of
+//! a template node and gives that node's instances alone. [`Navigator::descend`]
+//! takes any openEHR path and gives every node it selects.
 
 #![expect(
     clippy::disallowed_types,
@@ -19,7 +23,9 @@ use std::collections::BTreeMap;
 use openehr_rm::v1_2::paths::{PathSegment, Predicate, RmPath};
 use serde_json::Value;
 
-use crate::flat::rmpath::{NameFallback, fallback_allowed, name_fallback_from_segments};
+use crate::flat::rmpath::{
+    NameFallback, claimed_names, fallback_allowed, name_fallback_from_segments,
+};
 use crate::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 
 /// Returns the relative path from `parent` down to `child`, `None` when `child`
@@ -41,8 +47,20 @@ pub struct Navigator {
     /// The name-fallback table of each parent, keyed by the parent's template
     /// path rendered with no positions.
     fallbacks: BTreeMap<String, NameFallback>,
+    /// Of each parent, keyed as `fallbacks`, its unnamed steps with the names
+    /// their named siblings claim.
+    claimed: BTreeMap<String, Vec<(PathSegment, Vec<String>)>>,
     /// [`WebTemplate::archetype_refs`].
     references: Option<BTreeMap<String, String>>,
+}
+
+/// Which nodes a step gives where a named sibling claims some of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// The path of a template node: the node's own instances.
+    TemplateNode,
+    /// An openEHR path: every node its predicates select.
+    Path,
 }
 
 /// One step of an [`Instance`]: the template segment it followed, the node it
@@ -182,6 +200,11 @@ impl Navigator {
             register(node, &mut tails);
             stack.extend(node.children.iter().chain(&node.alternatives));
         }
+        let claimed = tails
+            .iter()
+            .map(|(parent, paths)| (parent.clone(), claims(paths)))
+            .filter(|(_, claims)| !claims.is_empty())
+            .collect();
         let fallbacks = tails
             .into_iter()
             .map(|(parent, paths)| {
@@ -191,36 +214,67 @@ impl Navigator {
             .collect();
         Self {
             fallbacks,
+            claimed,
             references: template.archetype_refs.clone(),
         }
     }
 
-    /// Every instance of the template path `path` in `composition`, in document
-    /// order; a positioned segment selects that occurrence alone.
+    /// Every instance of the template node at `path` in `composition`, in
+    /// document order; a positioned segment selects that occurrence alone.
+    ///
+    /// An instance belongs to one template node: where a sibling of the same
+    /// archetype or at-code constrains the name, the node that constrains none
+    /// leaves out the instances that carry it (RM common
+    /// `master03-archetyped_package.adoc` §"The `LOCATABLE` class"; AOM 1.4
+    /// `master04-constraint_model_package.adoc` §`node_id`).
     ///
     /// NOTE: no specification counts the instances of one template node: our own
     /// design ([`InstanceStep::occurrence`]).
     #[must_use]
     pub fn instances<'a>(&self, composition: &'a Value, path: &RmPath) -> Vec<Instance<'a>> {
-        self.descend(&Instance::root(composition), &path.segments)
+        self.walk(
+            &Instance::root(composition),
+            &path.segments,
+            Reading::TemplateNode,
+        )
     }
 
-    /// Every instance `relative` reaches from `from`, in document order, with
-    /// the positions of [`Navigator::instances`].
+    /// Every node the openEHR path `relative` selects from `from`, in document
+    /// order; a positioned segment selects that occurrence alone.
+    ///
+    /// A step without a name selects every child of its archetype or at-code,
+    /// also those a named template node claims (BASE `master11-paths.adoc`
+    /// §"Archetype path Predicate"), as a path written against an archetype
+    /// asks for.
     #[must_use]
     pub fn descend<'a>(&self, from: &Instance<'a>, relative: &[PathSegment]) -> Vec<Instance<'a>> {
+        self.walk(from, relative, Reading::Path)
+    }
+
+    /// The nodes `relative` reaches from `from` under `reading`.
+    fn walk<'a>(
+        &self,
+        from: &Instance<'a>,
+        relative: &[PathSegment],
+        reading: Reading,
+    ) -> Vec<Instance<'a>> {
         let mut current = vec![from.clone()];
         for segment in relative {
             current = current
                 .iter()
-                .flat_map(|instance| self.step(instance, segment))
+                .flat_map(|instance| self.step(instance, segment, reading))
                 .collect();
         }
         current
     }
 
     /// The instances one segment reaches from `instance`.
-    fn step<'a>(&self, instance: &Instance<'a>, segment: &PathSegment) -> Vec<Instance<'a>> {
+    fn step<'a>(
+        &self,
+        instance: &Instance<'a>,
+        segment: &PathSegment,
+        reading: Reading,
+    ) -> Vec<Instance<'a>> {
         let mut identity = segment.clone();
         identity.predicate.position = None;
         let key = render(&instance.template_path().segments);
@@ -234,6 +288,12 @@ impl Navigator {
             let mut id_only = identity.predicate.clone();
             id_only.name_value = None;
             chosen = self.select(&children, &id_only);
+        }
+        if reading == Reading::TemplateNode {
+            let claimed = self.claimed.get(&key).into_iter().flatten();
+            for (_, names) in claimed.filter(|(step, _)| *step == identity) {
+                chosen.retain(|(_, child)| !carries_one(child, names));
+            }
         }
         chosen
             .into_iter()
@@ -304,6 +364,31 @@ fn children<'a>(node: &'a Value, attribute: &str) -> Vec<(Option<usize>, &'a Val
         Some(Value::Null) | None => Vec::new(),
         Some(single) => vec![(None, single)],
     }
+}
+
+/// Whether the name of `node` is one of `names`.
+fn carries_one(node: &Value, names: &[String]) -> bool {
+    node.pointer("/name/value")
+        .and_then(Value::as_str)
+        .is_some_and(|name| names.iter().any(|one| one == name))
+}
+
+/// The unnamed first steps of `paths`, the paths below one parent, each with the
+/// names its named siblings claim.
+fn claims(paths: &[Vec<PathSegment>]) -> Vec<(PathSegment, Vec<String>)> {
+    let mut steps: Vec<Vec<PathSegment>> = Vec::new();
+    for step in paths.iter().filter_map(|path| path.first()) {
+        if !steps.iter().flatten().any(|known| known == step) {
+            steps.push(vec![step.clone()]);
+        }
+    }
+    let names = claimed_names(&steps);
+    steps
+        .into_iter()
+        .flatten()
+        .zip(names.into_iter().flatten())
+        .filter(|(_, names)| !names.is_empty())
+        .collect()
 }
 
 /// Files every tail of `node`'s `aqlPath` under the parent it hangs from.

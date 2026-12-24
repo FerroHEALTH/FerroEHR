@@ -214,6 +214,13 @@ services:
         target: /zitadel/bootstrap
         read_only: true
 
+  # The demo person's FerroSMART subject: base64url of the SHA-256 of the
+  # provider's issuer, a zero octet and the `userId` bootstrap.sh gives the
+  # user (FerroSMART docs/architecture.md §13.6 item 9).
+  ferroehr-provision-demo:
+    environment:
+      DEMO_LOGIN: WK7CHh_lV589lrBuzSuZti3AILX0HiuDj5-udKqgKCA
+
 secrets:
   ferrosmart_zitadel_masterkey:
     file: ${FERROSMART_SECRETS:-./secrets/ferrosmart}/zitadel_masterkey

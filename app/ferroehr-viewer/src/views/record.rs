@@ -205,6 +205,15 @@ pub struct Reading {
     pub units: Option<String>,
     /// The diastolic value of a blood pressure.
     pub second: Option<String>,
+    /// How the value lies to its magnitude, `<` for below it
+    /// (`DV_QUANTIFIED.magnitude_status`, RM 1.2.0); `None` is the point.
+    pub bound: Option<String>,
+    /// The same of the diastolic value.
+    pub second_bound: Option<String>,
+    /// The decimals the value was stated with (`DV_QUANTITY.precision`).
+    pub precision: Option<i32>,
+    /// The same of the diastolic value.
+    pub second_precision: Option<i32>,
 }
 
 impl fmt::Debug for Reading {
@@ -220,17 +229,40 @@ impl Reading {
     #[must_use]
     pub fn of(vital: Vital, entry: Entry) -> Self {
         let mut cells = entry.cells.into_iter();
+        let pressure = vital == Vital::BloodPressure;
+        let mut cell = |selected: bool| {
+            if selected {
+                cells.next().flatten()
+            } else {
+                None
+            }
+        };
         Self {
             vital,
             composition: entry.composition,
-            time: cells.next().flatten(),
-            value: cells.next().flatten(),
-            status: cells.next().flatten(),
-            units: cells.next().flatten(),
-            second: cells.next().flatten(),
+            time: cell(true),
+            value: cell(true),
+            status: cell(true),
+            units: cell(vital != Vital::Spo2),
+            second: cell(pressure),
+            bound: cell(true),
+            second_bound: cell(pressure),
+            precision: cell(true).as_deref().and_then(decimals),
+            second_precision: cell(pressure).as_deref().and_then(decimals),
         }
     }
 }
+
+/// The precision `cell` states; -1 says nothing, as one that is no number.
+// NOTE: RM 1.2.0 DV_QUANTITY.precision: -1 is "any number of decimal places".
+fn decimals(cell: &str) -> Option<i32> {
+    cell.parse().ok().filter(|decimals| *decimals >= 0)
+}
+
+/// `DV_PROPORTION.type` of a proportion over one (RM 1.2.0 `PROPORTION_KIND`).
+const UNITARY: &str = "1";
+/// `DV_PROPORTION.type` of a percentage.
+const PERCENT: &str = "2";
 
 /// A laboratory result for one analyte (`RESULTS`).
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -242,7 +274,7 @@ pub struct Analyte {
     pub test: Option<String>,
     /// The analyte's name.
     pub name: Option<String>,
-    /// Its magnitude.
+    /// Its magnitude, or a proportion's numerator.
     pub value: Option<String>,
     /// The units of the magnitude.
     pub units: Option<String>,
@@ -258,6 +290,20 @@ pub struct Analyte {
     pub time: Option<String>,
     /// The receiving laboratory.
     pub laboratory: Option<String>,
+    /// How the value lies to its magnitude, `<` for below it
+    /// (`DV_QUANTIFIED.magnitude_status`, RM 1.2.0); `None` is the point.
+    pub bound: Option<String>,
+    /// The denominator of a proportion, whose numerator is the value.
+    pub over: Option<String>,
+    /// A result that is no number: its text, its ordinal's value and symbol,
+    /// or why it is absent.
+    pub text: Option<String>,
+    /// The decimals the value was stated with (`DV_QUANTITY.precision`).
+    pub precision: Option<i32>,
+    /// The same of the lower end of the normal range.
+    pub low_precision: Option<i32>,
+    /// The same of its upper end.
+    pub high_precision: Option<i32>,
 }
 
 impl fmt::Debug for Analyte {
@@ -269,7 +315,7 @@ impl fmt::Debug for Analyte {
 impl From<Entry> for Analyte {
     fn from(entry: Entry) -> Self {
         let mut cells = entry.cells.into_iter();
-        Self {
+        let row = Self {
             composition: entry.composition,
             test: cells.next().flatten(),
             name: cells.next().flatten(),
@@ -281,6 +327,142 @@ impl From<Entry> for Analyte {
             guidance: cells.next().flatten(),
             time: cells.next().flatten(),
             laboratory: cells.next().flatten(),
+            bound: cells.next().flatten(),
+            over: None,
+            text: None,
+            precision: None,
+            low_precision: None,
+            high_precision: None,
+        };
+        let mut rest = || cells.next().flatten();
+        let (text, symbol) = (rest(), rest());
+        let (numerator, denominator, kind) = (rest(), rest(), rest());
+        let absent = rest();
+        let mut stated = || rest().as_deref().and_then(decimals);
+        let (precision, low_precision, high_precision) = (stated(), stated(), stated());
+        let text = match (text, symbol) {
+            (Some(value), Some(symbol)) => Some(format!("{value} {symbol}")),
+            (text, symbol) => text.or(symbol),
+        };
+        let (units, over) = match kind.as_deref() {
+            Some(PERCENT) => (Some(String::from("%")), None),
+            Some(UNITARY) => (None, None),
+            _ => (None, denominator),
+        };
+        Self {
+            value: row.value.or(numerator),
+            units: row.units.or(units),
+            over,
+            text: text.or(absent),
+            precision,
+            low_precision,
+            high_precision,
+            ..row
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A result row: the given name, magnitude and units, and the cells after the laboratory.
+    fn result(magnitude: Option<&str>, units: Option<&str>, rest: [Option<&str>; 7]) -> Analyte {
+        let mut cells = vec![None, None, magnitude, units];
+        cells.extend([None; 6]);
+        cells.extend(rest);
+        Analyte::from(Entry {
+            composition: None,
+            cells: cells
+                .into_iter()
+                .map(|cell| cell.map(str::to_owned))
+                .collect(),
+        })
+    }
+
+    #[test]
+    fn a_bounded_result_keeps_its_bound() {
+        let row = result(
+            Some("5"),
+            Some("mg/L"),
+            [Some("<"), None, None, None, None, None, None],
+        );
+        assert_eq!(Some("5"), row.value.as_deref());
+        assert_eq!(Some("<"), row.bound.as_deref());
+        assert_eq!(Some("mg/L"), row.units.as_deref());
+    }
+
+    #[test]
+    fn a_result_that_is_no_quantity_is_its_text() {
+        let text = |rest| result(None, None, rest).text;
+        assert_eq!(
+            Some("Positive"),
+            text([None, Some("Positive"), None, None, None, None, None]).as_deref()
+        );
+        assert_eq!(
+            Some("2 Moderate"),
+            text([None, Some("2"), Some("Moderate"), None, None, None, None]).as_deref()
+        );
+        assert_eq!(
+            Some("not done"),
+            text([None, None, None, None, None, None, Some("not done")]).as_deref()
+        );
+    }
+
+    #[test]
+    fn a_proportion_is_a_percentage_or_a_fraction() {
+        let of = |kind| {
+            let row = result(
+                None,
+                None,
+                [None, None, None, Some("45"), Some("100"), Some(kind), None],
+            );
+            (row.value, row.units, row.over)
+        };
+        let text = |text: &str| Some(text.to_owned());
+        assert_eq!((text("45"), text("%"), None), of(PERCENT));
+        assert_eq!((text("45"), None, None), of(UNITARY));
+        assert_eq!((text("45"), None, text("100")), of("0"));
+    }
+
+    #[test]
+    fn the_precision_a_value_was_stated_in_is_kept() {
+        let entry = |cells: &[&str]| Entry {
+            composition: None,
+            cells: cells.iter().map(|cell| Some((*cell).to_owned())).collect(),
+        };
+        let row = Analyte::from(entry(&[
+            "test", "K", "4.0", "mmol/L", "N", "3.5", "5.0", "text", "time", "lab", "=", "", "",
+            "", "", "", "", "1", "1", "2",
+        ]));
+        assert_eq!(
+            (Some(1), Some(1), Some(2)),
+            (row.precision, row.low_precision, row.high_precision)
+        );
+        let pressure = Reading::of(
+            Vital::BloodPressure,
+            entry(&["t", "120", "N", "mm[Hg]", "80", "=", "=", "0", "-1"]),
+        );
+        assert_eq!(
+            (Some(0), None),
+            (pressure.precision, pressure.second_precision)
+        );
+    }
+
+    #[test]
+    fn each_magnitude_of_a_blood_pressure_has_its_own_bound() {
+        let cells = ["t", "60", "L", "mm[Hg]", "30", "<", "~"];
+        let entry = |cells: &[&str]| Entry {
+            composition: None,
+            cells: cells.iter().map(|cell| Some((*cell).to_owned())).collect(),
+        };
+        let pressure = Reading::of(Vital::BloodPressure, entry(&cells));
+        assert_eq!(Some("30"), pressure.second.as_deref());
+        assert_eq!(Some("<"), pressure.bound.as_deref());
+        assert_eq!(Some("~"), pressure.second_bound.as_deref());
+        let saturation = Reading::of(Vital::Spo2, entry(&["t", "70", "L", "<"]));
+        assert_eq!(None, saturation.units);
+        assert_eq!(None, saturation.precision);
+        assert_eq!(Some("<"), saturation.bound.as_deref());
     }
 }
