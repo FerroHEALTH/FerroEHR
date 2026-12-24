@@ -47,6 +47,7 @@ pub mod episode;
 pub(crate) mod external;
 pub(crate) mod import;
 pub(crate) mod integrity;
+pub(crate) mod latest;
 pub(crate) mod lifecycle;
 pub mod object_version_id;
 pub mod origins;
@@ -123,6 +124,13 @@ impl Kind {
     /// five party roots plus `PARTY_RELATIONSHIP`.
     pub(crate) fn is_demographic(self) -> bool {
         self.is_party() || self == Kind::PartyRelationship
+    }
+
+    /// Whether the head row of an object of this kind points at its latest
+    /// version, on the trunk or a branch, rather than at the latest of the trunk:
+    /// the parties, their relationships and the `EHR_ACCESS`.
+    pub(crate) fn head_is_latest(self) -> bool {
+        !latest::TRUNK_KINDS.contains(&self.as_str())
     }
 
     /// Every versioned-object kind, in declaration order — the domain of

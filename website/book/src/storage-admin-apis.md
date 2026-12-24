@@ -307,6 +307,13 @@ already exists is reported the same way, under its own kind (`PERSON`,
     "error": "an EHR with this id already exists" } ]
 ```
 
+An entry with `dump_status` `true` is a remark on an EHR that did load: its
+access settings name a care role or an organisation type outside the value set
+the access policy binds, or one that could not be checked. The settings are
+restored as the archive holds them, and a directive naming such a code may match
+nobody, so look at that record. Codes in care relationships and representations are
+restored without a remark.
+
 Both directions are lossless: a dump and a load reproduce every record,
 whichever format and container you choose.
 

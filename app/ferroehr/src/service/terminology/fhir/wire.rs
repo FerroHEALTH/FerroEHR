@@ -79,6 +79,17 @@ fn absence(upstream: &UpstreamError) -> Option<Absence> {
     }
 }
 
+/// The question whether the value set at `value_set_url` holds `code` of `system`.
+fn question(value_set_url: &str, system: &str, code: &str) -> Validation {
+    let coded = Coded::Code {
+        system: system.to_owned(),
+        code: code.to_owned(),
+        version: None,
+        display: None,
+    };
+    Validation::new(value_set_url, coded)
+}
+
 impl FhirTerminologyProvider {
     /// The classified absence a failed call states, or the fault it is.
     pub(super) fn absence_or_fault(
@@ -159,17 +170,18 @@ impl FhirTerminologyProvider {
         code: &str,
         at_date: Option<String>,
     ) -> Result<Result<bool, Absence>, ServiceError> {
-        let mut validation = Validation::new(
-            value_set_url,
-            Coded::Code {
-                system: system.to_owned(),
-                code: code.to_owned(),
-                version: None,
-                display: None,
-            },
-        );
+        let mut validation = question(value_set_url, system, code);
         validation.date = at_date;
-        match handoff(self.wire.validate(&validation)).await {
+        let answer = handoff(self.wire.validate(&validation)).await;
+        self.membership_of(answer)
+    }
+
+    /// What a `$validate-code` answer says of the membership.
+    fn membership_of(
+        &self,
+        answer: Result<ValidateOutcome, Error>,
+    ) -> Result<Result<bool, Absence>, ServiceError> {
+        match answer {
             Ok(ValidateOutcome::Valid { .. }) => Ok(Ok(true)),
             Ok(ValidateOutcome::Invalid { .. }) => Ok(Ok(false)),
             Ok(_) => Err(self.provider_fault(
@@ -179,6 +191,38 @@ impl FhirTerminologyProvider {
             Err(e) => self
                 .absence_or_fault(ferrobridge_term::VALIDATE_CODE, &e)
                 .map(Err),
+        }
+    }
+
+    /// [`Self::validate`], with a `false` the server gives for a code system or
+    /// value set it does not know read as that absence.
+    ///
+    /// The `tx-issue-type` code `not-found` is "a code system or value set that was
+    /// not found validating the code(s)"
+    /// (<https://build.fhir.org/ig/FHIR/fhir-tools-ig/CodeSystem-tx-issue-type.html>),
+    /// so such a `false` says nothing of the code. The parameters
+    /// `x-unknown-system` and `x-caused-by-unknown-system` name the system the server
+    /// lacks (<https://hl7.org/fhir/uv/tx-ecosystem/requirements.html>). A plain R4
+    /// server has neither, so its bare `false` reads as a verdict on the code.
+    pub(super) async fn judge(
+        &self,
+        value_set_url: &str,
+        system: &str,
+        code: &str,
+    ) -> Result<Result<bool, Absence>, ServiceError> {
+        let asked = question(value_set_url, system, code);
+        match handoff(self.wire.validate(&asked)).await {
+            Ok(ValidateOutcome::Invalid {
+                outcome, details, ..
+            }) if outcome
+                .as_ref()
+                .is_some_and(|outcome| outcome.has_tx_issue(TX_ISSUE_NOT_FOUND))
+                || !details.unknown_systems.is_empty()
+                || !details.caused_by_unknown_systems.is_empty() =>
+            {
+                Ok(Err(Absence::UnknownSystem))
+            }
+            answer => self.membership_of(answer),
         }
     }
 

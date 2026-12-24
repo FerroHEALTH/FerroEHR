@@ -96,8 +96,8 @@ impl FerroEhrService {
     /// The typed twin of
     /// [`validate_ehr_access_for_commit`](Self::validate_ehr_access_for_commit):
     /// the root rule, the scheme of a present `settings`, the RM pass below the
-    /// root (which leaves the open `settings` slot out) and the parties the
-    /// settings name.
+    /// root (which leaves the open `settings` slot out) and the parties and
+    /// codes the settings name.
     ///
     /// # Errors
     /// As the canonical twin.
@@ -115,7 +115,7 @@ impl FerroEhrService {
         ))?;
         match &settings {
             Some(settings) => {
-                self.check_directive_parties(
+                self.check_settings_in_force(
                     settings,
                     &crate::service::ehr::access_parties::Landing::new(),
                 )

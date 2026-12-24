@@ -28,14 +28,15 @@ use crate::service::demographic::held::Held;
 use crate::service::demographic::mapped_write::clear_mapped_value;
 use crate::service::demographic::provision::ProvisionedUser;
 use crate::service::demographic::template::TemplateFit;
-use crate::service::demographic::types::PartyKind;
 use crate::service::demographic::user_lifecycle::{Transition, transition};
+use crate::service::demographic::user_roles::{RoleChanges, RoleWrite};
 use crate::storage::error::StorageError;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::decoded;
 use crate::versioning::change::{self, Change, CommittedContribution, WriteEnvelope};
 use crate::versioning::lifecycle::state;
+use crate::versioning::object_version_id::TreeId;
 
 /// What a write changes in a User.
 #[derive(Debug, Clone, Default)]
@@ -47,6 +48,8 @@ pub struct UserUpdate {
     pub clear: Vec<(String, Option<(String, String)>)>,
     /// The request's `active`, `None` when it leaves it out.
     pub active: Option<bool>,
+    /// The roles the User holds after the write; `None` leaves them as they are.
+    pub roles: Option<RoleWrite>,
     /// The version the request names as current (`If-Match`).
     pub expected: Option<String>,
 }
@@ -94,7 +97,9 @@ impl FerroEhrService {
     /// returning the User as it stands after, or `None` when the id names no
     /// User of that client.
     ///
-    /// A deactivation deletes the User's Group memberships in the same
+    /// A deactivation adds no role, and is committed without its attribute changes
+    /// when they would refuse it, so nothing in it keeps the User active.
+    /// It deletes the User's Group memberships in the same
     /// CONTRIBUTION, so a reactivated User belongs to no plain Group until
     /// its client adds it again; it keeps every care relationship, which SCIM
     /// never changes, so a reactivated User holds them as before (#5628).
@@ -119,16 +124,73 @@ impl FerroEhrService {
             return Ok(None);
         };
         expect_version(&user, update.expected.as_deref())?;
-        // A deactivation that changes nothing else answers for none of the content.
-        let only_ends =
-            update.active == Some(false) && update.set.is_empty() && update.clear.is_empty();
+        let edits = !(update.set.is_empty() && update.clear.is_empty());
+        if update.active != Some(false) || !edits {
+            return self.write_user(binding_issuer, user, &update, limit).await;
+        }
+        // NOTE: RFC 7644 §3.5.2 makes a PATCH atomic, and this departs from it: an attribute
+        // that would refuse the request never keeps a User active, so it is left out then.
+        match self
+            .write_user(binding_issuer, user.clone(), &update, limit)
+            .await
+        {
+            Err(UserWriteError::Service(refused)) if refuses_an_edit(&refused) => {}
+            answered => return answered,
+        }
+        let left_out: Vec<&str> = update
+            .set
+            .iter()
+            .map(|(path, _)| path.as_str())
+            .chain(update.clear.iter().map(|(path, _)| path.as_str()))
+            .collect();
+        tracing::warn!(
+            party = %id,
+            attributes = ?left_out,
+            "a User was deactivated without the attribute changes of the same request, which \
+             would have refused it"
+        );
+        let alone = UserUpdate {
+            set: Vec::new(),
+            clear: Vec::new(),
+            ..update
+        };
+        self.write_user(binding_issuer, user, &alone, limit).await
+    }
+
+    /// Writes `update` to the User `user`, as it was read, and returns it as it
+    /// stands after.
+    ///
+    /// # Errors
+    /// As [`Self::update_user`].
+    async fn write_user(
+        &self,
+        binding_issuer: &str,
+        user: ProvisionedUser,
+        update: &UserUpdate,
+        limit: Deactivations,
+    ) -> Result<Option<ProvisionedUser>, UserWriteError> {
+        let id = user.row.party;
+        let ending = update.active == Some(false);
+        // A deactivation that edits nothing answers for none of the content.
+        let alone = ending && update.set.is_empty() && update.clear.is_empty();
         let held = Held::new(&user.body, &user.row.lifecycle_state);
-        let (body, fits) = if only_ends {
+        let (mut body, fits) = if alone {
             (user.body.clone(), false)
         } else {
-            self.updated(id, &update, held).await?
+            self.updated(id, update, held).await?
         };
-        let changed = body != user.body;
+        let edited = body != user.body;
+        let roles = match &update.roles {
+            Some(write) => self.role_changes(id, &mut body, write, ending).await?,
+            None => RoleChanges::default(),
+        };
+        let changed = edited || !roles.given.is_empty();
+        if !user.row.professional && !ending {
+            refuse_expired(&user, update.active, changed)?;
+            if roles.ended.is_empty() {
+                return Ok(Some(user));
+            }
+        }
         let outcome = transition(&user.row.lifecycle_state, update.active, changed, fits).map_err(
             |refused| {
                 ServiceError::content_invalid(
@@ -137,42 +199,98 @@ impl FerroEhrService {
             },
         )?;
         let commits: &[&str] = match outcome {
+            // NOTE: RM common master06 §Version Lifecycle draws no update of an inactive or
+            // abandoned version, so a role such a User loses ends with no version of its PERSON.
+            Transition::Unchanged if !roles.ended.is_empty() => {
+                let commit = ScimCommit::new(binding_issuer, change_type::MODIFICATION);
+                self.commit_scim(commit, roles.ended).await?;
+                return Ok(self.provisioned_user(binding_issuer, id).await?);
+            }
             Transition::Unchanged => return Ok(Some(user)),
             Transition::One(lifecycle) => &[lifecycle][..],
             Transition::RetrieveThenComplete => &[state::INCOMPLETE, state::COMPLETE][..],
         };
+        let next = NextVersions {
+            body,
+            held,
+            follows: user.tree,
+            commits,
+            alone,
+            roles,
+        };
+        self.commit_versions(binding_issuer, id, next, limit)
+            .await?;
+        Ok(self.provisioned_user(binding_issuer, id).await?)
+    }
+
+    /// Commits `next`, the versions of the `PERSON` `id`, with the roles that change
+    /// and the memberships a deactivation drops beside the first.
+    ///
+    /// The version read is the one the first commit follows, and each commit the one
+    /// after it follows, so a write that comes between is refused and never undone.
+    ///
+    /// # Errors
+    /// As [`Self::update_user`].
+    async fn commit_versions(
+        &self,
+        binding_issuer: &str,
+        id: VoId,
+        next: NextVersions<'_>,
+        limit: Deactivations,
+    ) -> Result<(), UserWriteError> {
+        let deactivates = |lifecycle| matches!(lifecycle, state::INACTIVE | state::ABANDONED);
+        let mut role_versions = next.roles.ended;
+        role_versions.extend(next.roles.given);
         let mut dropped = Vec::new();
-        if matches!(outcome, Transition::One(state::INACTIVE | state::ABANDONED)) {
+        if next.commits.iter().copied().any(deactivates) {
             // NOTE: RM common master06 §Version Lifecycle draws no update of an inactive or
             // abandoned version, so a deactivation drops memberships, never a care one (#5628).
             dropped = self.plain_memberships(id).await?;
         }
-        for lifecycle in commits {
+        let mut follows = next.follows;
+        for lifecycle in next.commits.iter().copied() {
             // NOTE: RM common master06 §Abandoned and Inactive States, an abandoned
             // item is one that lost relevance while incomplete, so its content is.
-            let incomplete = matches!(*lifecycle, state::INCOMPLETE | state::ABANDONED);
+            let incomplete = matches!(lifecycle, state::INCOMPLETE | state::ABANDONED);
             // The content a deactivation leaves as it is stays the stored value.
-            let typed = decoded(Kind::Person, body.clone(), incomplete || only_ends)?;
-            if !only_ends {
-                self.demographic_change_check(Kind::Person, (id, &typed), held, incomplete)
+            let typed = decoded(Kind::Person, next.body.clone(), incomplete || next.alone)?;
+            if !next.alone {
+                self.demographic_change_check(Kind::Person, (id, &typed), next.held, incomplete)
                     .await?;
             }
-            let tree = self.head_tree(id).await?;
             let envelope = WriteEnvelope {
-                lifecycle_state: Some((*lifecycle).to_owned()),
+                lifecycle_state: Some(lifecycle.to_owned()),
                 ..WriteEnvelope::default()
             };
-            let change = Change::modify(id, Kind::Person, typed, Some(tree), None, envelope);
-            let deactivates = matches!(*lifecycle, state::INACTIVE | state::ABANDONED);
+            let mut set = std::mem::take(&mut role_versions);
+            set.push(Change::modify(
+                id,
+                Kind::Person,
+                typed,
+                Some(follows),
+                None,
+                envelope,
+            ));
+            set.append(&mut dropped);
             let commit = ScimCommit {
-                limit: deactivates.then_some(limit),
+                limit: deactivates(lifecycle).then_some(limit),
                 ..ScimCommit::new(binding_issuer, change_type::MODIFICATION)
             };
-            let mut set = vec![change];
-            set.extend(std::mem::take(&mut dropped));
-            self.commit_scim(commit, set).await?;
+            let committing = self.commit_scim(commit, set);
+            let committed = if next.alone {
+                crate::party_binding::protect::retire::ending(id.0, committing).await?
+            } else {
+                committing.await?
+            };
+            if let Some(version) = committed
+                .versions
+                .iter()
+                .find(|version| version.vo_id == id)
+            {
+                follows = version.tree;
+            }
         }
-        Ok(self.provisioned_user(binding_issuer, id).await?)
+        Ok(())
     }
 
     /// The body `held`, the version of the `PERSON` `id`, has after `update`, and
@@ -228,20 +346,12 @@ impl FerroEhrService {
             return Ok(false);
         };
         expect_version(&user, expected)?;
-        let mut changes = vec![Change::delete(
-            id,
-            Kind::Person,
-            Some(self.head_tree(id).await?),
-        )];
-        for role in self.professional_roles(&user.body).await? {
+        let mut changes = vec![Change::delete(id, Kind::Person, Some(user.tree))];
+        let roles = self.professional_roles(&user.body).await?;
+        for role in self.without_policy(id, roles).await? {
             changes.push(Change::delete(role, Kind::Role, None));
         }
-        changes.extend(
-            self.relationships_sourced(id)
-                .await?
-                .into_iter()
-                .map(|relationship| Change::delete(relationship, Kind::PartyRelationship, None)),
-        );
+        changes.extend(self.relationships_ended(id).await?);
         let commit = ScimCommit {
             limit: Some(limit),
             erase: (contact_erasure_minutes == 0).then_some(id),
@@ -249,7 +359,7 @@ impl FerroEhrService {
         };
         crate::party_binding::protect::retire::retiring(
             vec![id.0],
-            self.commit_scim(commit, changes),
+            crate::party_binding::protect::retire::ending(id.0, self.commit_scim(commit, changes)),
         )
         .await?;
         Ok(true)
@@ -284,18 +394,6 @@ impl FerroEhrService {
             .into_iter()
             .map(|held| held.vo_id)
             .collect())
-    }
-
-    /// The tree id of the head of the `PERSON` `id`.
-    async fn head_tree(
-        &self,
-        id: VoId,
-    ) -> Result<crate::versioning::object_version_id::TreeId, ServiceError> {
-        Ok(self
-            .party_current(PartyKind::Person, id)
-            .await?
-            .ok_or_else(|| ServiceError::exception(format!("the PERSON {id} has no head")))?
-            .tree)
     }
 
     /// Commits `changes` in one demographic CONTRIBUTION as `commit` names
@@ -340,11 +438,14 @@ impl FerroEhrService {
             )
             .await?
         {
+            crate::telemetry::metrics::metrics()
+                .scim_deactivations_refused
+                .add(1, &[]);
             tracing::error!(
                 max = limit.max,
                 window_minutes = limit.window_minutes,
                 "a SCIM client reached max_deactivations: its deactivations and deletions are \
-                 refused until the window ends"
+                 refused until the window ends, so people who left keep their access"
             );
             return Err(UserWriteError::Limited {
                 max: limit.max,
@@ -410,6 +511,63 @@ impl<'a> ScimCommit<'a> {
             member: None,
         }
     }
+}
+
+/// The versions of a `PERSON` one write commits.
+struct NextVersions<'a> {
+    /// The content of each.
+    body: Value,
+    /// The version read.
+    held: Held<'a>,
+    /// Its tree, which the first commit follows.
+    follows: TreeId,
+    /// The lifecycle state of each commit, in order.
+    commits: &'a [&'static str],
+    /// Whether the write is a deactivation and leaves the content as it was.
+    alone: bool,
+    /// The roles that change.
+    roles: RoleChanges,
+}
+
+/// Whether `error` refuses the content of a write, so the same write without its
+/// attribute changes may pass.
+fn refuses_an_edit(error: &ServiceError) -> bool {
+    matches!(
+        error,
+        ServiceError::ValidationFailed(_)
+            | ServiceError::Unprocessable { .. }
+            | ServiceError::BadRequest(_)
+            | ServiceError::Forbidden(_)
+            | ServiceError::Conflict(_)
+    )
+}
+
+/// Refuses a write that gives anything to `user`, whose professional `ROLE` has
+/// ended: `changed` says whether it adds to the User, `active` what it asks for.
+///
+/// Such a User is read, deactivated and deleted, and loses roles. Only an
+/// administrator renews the `ROLE`.
+///
+/// # Errors
+/// [`ServiceError::Unprocessable`] naming `roles`.
+fn refuse_expired(
+    user: &ProvisionedUser,
+    active: Option<bool>,
+    changed: bool,
+) -> Result<(), ServiceError> {
+    let inactive = matches!(
+        user.row.lifecycle_state.as_str(),
+        state::INACTIVE | state::ABANDONED
+    );
+    if changed || (inactive && active == Some(true)) {
+        return Err(ServiceError::content_invalid(
+            Violation::new(
+                "the professional ROLE of the User has ended: an administrator renews it first",
+            )
+            .with_path("roles"),
+        ));
+    }
+    Ok(())
 }
 
 /// Refuses a write naming a version of `user` other than the current one.

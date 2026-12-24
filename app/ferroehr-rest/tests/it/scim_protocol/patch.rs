@@ -8,7 +8,7 @@
 use ferroehr_rest::scim::protocol::error::ScimType;
 use ferroehr_rest::scim::protocol::patch::{PatchOp, PatchRequest};
 use ferroehr_rest::scim::protocol::path::PatchPath;
-use ferroehr_rest::scim::protocol::resource::Resource;
+use ferroehr_rest::scim::protocol::resource::{Container, Resource};
 use serde_json::{Value, json};
 
 use super::filter::unwrap_certificate;
@@ -473,4 +473,25 @@ fn every_figure_8_path_parses() {
     for path in &paths {
         PatchPath::parse(path).unwrap_or_else(|error| panic!("{path}: {error}"));
     }
+}
+
+#[test]
+fn a_held_resource_without_a_required_attribute_still_takes_a_patch() {
+    // Our own design: `userName` is required of a request (RFC 7643 §4.1.1), and a User
+    // the provider holds without one can still be deactivated.
+    let user = held(
+        &json!({ "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+            "id": "2819c223-7f76-453a-919d-413861904646", "active": true }),
+        &user_schema(),
+    );
+    let leave = PatchRequest::parse(&json!({
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{ "op": "replace", "path": "active", "value": false }]
+    }))
+    .expect("a PATCH");
+    let after = leave
+        .apply(&user, &user_schema())
+        .expect("the deactivation applies")
+        .into_resource();
+    assert_eq!(after.get(Container::Core, "active"), Some(&json!(false)));
 }

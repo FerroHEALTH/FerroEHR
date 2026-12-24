@@ -16,7 +16,7 @@
 //! path therefore refuses it with `422`, naming the directive or gate-keeper
 //! and the party: the CONTRIBUTION and the controller's commit
 //! through [`FerroEhrService::validate_for_commit`], an EHR Extract import and
-//! an archive load through [`FerroEhrService::check_directive_parties`] on
+//! an archive load through [`FerroEhrService::check_parties`] on
 //! the head version, the one they put in force. A
 //! `PARTY_SELF` names the EHR's subject, whom `EHR_STATUS.subject`
 //! identifies, so it is not looked up. No openEHR spec governs the scheme or
@@ -66,12 +66,12 @@ struct Named<'a> {
 
 impl FerroEhrService {
     /// Validates an `EHR_ACCESS` about to be committed: its RM structure and
-    /// settings ([`validate_ehr_access`]), then every party its settings
-    /// name ([`Self::check_directive_parties`]).
+    /// settings ([`validate_ehr_access`]), then every party and every
+    /// code its settings name ([`Self::check_settings_in_force`]).
     ///
     /// # Errors
     /// The refusals of [`validate_ehr_access`] and
-    /// [`Self::check_directive_parties`].
+    /// [`Self::check_settings_in_force`].
     pub(in crate::service) async fn validate_ehr_access_for_commit(
         &self,
         data: &Value,
@@ -80,14 +80,14 @@ impl FerroEhrService {
         validate_ehr_access(data, incomplete)?;
         match data.get("settings").filter(|settings| !settings.is_null()) {
             Some(settings) => {
-                self.check_directive_parties(settings, &Landing::new())
+                self.check_settings_in_force(settings, &Landing::new())
                     .await
             }
             None => Ok(()),
         }
     }
 
-    /// Refuses `settings` whose directives or gate-keepers name a party that
+    /// Refuses settings `read` whose directives or gate-keepers name a party that
     /// neither the demographic store nor `landing` holds as a party of the
     /// referenced type. A gate-keeper naming nobody would lock the settings
     /// to nobody, the same defect as a directive naming nobody.
@@ -97,16 +97,13 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::Unprocessable`] (`422`) naming the first such
-    /// directive or gate-keeper, the attribute and the party; a [`ServiceError::BadRequest`]
-    /// for settings that do not read as the scheme; the storage error of a
-    /// party read.
-    pub(in crate::service) async fn check_directive_parties(
+    /// directive or gate-keeper, the attribute and the party; the storage error
+    /// of a party read.
+    pub(in crate::service) async fn check_parties(
         &self,
-        settings: &Value,
+        read: &AccessDirectiveSettings,
         landing: &Landing,
     ) -> Result<(), ServiceError> {
-        let read = serde_json::from_value::<AccessDirectiveSettings>(settings.clone())
-            .map_err(|e| ServiceError::bad_request("EHR_ACCESS.settings do not read", e))?;
         let mut named = Vec::new();
         for (index, keeper) in read
             .gate_keepers
@@ -158,6 +155,17 @@ impl FerroEhrService {
             Err(error) => Err(error),
         }
     }
+}
+
+/// `settings` as the scheme.
+///
+/// # Errors
+/// [`ServiceError::BadRequest`] for settings that do not read as it.
+pub(in crate::service) fn read_scheme(
+    settings: &Value,
+) -> Result<AccessDirectiveSettings, ServiceError> {
+    serde_json::from_value(settings.clone())
+        .map_err(|e| ServiceError::bad_request("EHR_ACCESS.settings do not read", e))
 }
 
 /// Every party reference of `directive` at `path` and of its exceptions.

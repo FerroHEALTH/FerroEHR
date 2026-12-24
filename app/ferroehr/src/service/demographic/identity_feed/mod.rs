@@ -21,7 +21,8 @@
 //!   `replaced-by` link, §2:3.93.4.1.2.4) moves the record subjects of the
 //!   merged identity's `PERSON` onto the survivor's and records them;
 //! - an **unmerge** (a merged identity announced `active` with no
-//!   `replaced-by` link) moves the recorded record subjects back; a message
+//!   `replaced-by` link) moves the recorded record subjects back from the
+//!   `PERSON` later merges took them to; a message
 //!   about a merged identity that states neither is refused, never guessed;
 //! - an **update** or **create** makes the `PERSON`'s patient identifiers the
 //!   ones the Registry announces: an identifier the announcement no longer

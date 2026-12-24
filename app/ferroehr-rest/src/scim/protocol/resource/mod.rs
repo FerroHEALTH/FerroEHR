@@ -231,7 +231,7 @@ impl Resource {
     /// not defined, a value has the wrong type, or a required attribute is missing.
     pub fn from_request(body: &Value, schema: &ResourceSchema) -> Result<Parsed, ScimError> {
         let read = body::read(body, schema, value::Origin::Request)?;
-        body::require(&read.attributes, schema)?;
+        body::require(None, &read.attributes, schema)?;
         Ok(Parsed {
             resource: Self(read.attributes),
             deviations: read.deviations,
@@ -239,15 +239,15 @@ impl Resource {
     }
 
     /// Reads a representation the provider holds, with its `readOnly`
-    /// attributes; it must carry its `id` (RFC 7643 §3.1).
+    /// attributes; it must carry its `id` (RFC 7643 §3.1). A required attribute the
+    /// held resource lacks is no fault of the request that reads it.
     ///
     /// # Errors
     ///
-    /// Returns the refusals of [`Resource::from_request`], and `invalidValue`
-    /// when the representation has no `id`.
+    /// Returns the refusals of [`Resource::from_request`] but those of a missing
+    /// attribute, and `invalidValue` when the representation has no `id`.
     pub fn from_representation(body: &Value, schema: &ResourceSchema) -> Result<Self, ScimError> {
         let read = body::read(body, schema, value::Origin::Representation)?;
-        body::require(&read.attributes, schema)?;
         if read
             .attributes
             .get("id")
@@ -325,7 +325,7 @@ impl Resource {
             }
         }
         body::settle_schemas(&mut attributes, schema);
-        body::require(&attributes, schema)?;
+        body::require(None, &attributes, schema)?;
         Ok(Parsed {
             resource: Self(attributes),
             deviations: read.deviations,
