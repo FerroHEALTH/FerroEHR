@@ -141,7 +141,7 @@ struct Manifest {
     /// The demographic wave's shared entry (`demographic-commons.json`) —
     /// contribution rows + their audits for the ehr-less scope. `null`
     /// for a repository with no standalone demographic content.
-    #[serde(deserialize_with = "dump_repo::present")]
+    #[serde(deserialize_with = "Option::deserialize")]
     demographic_commons: Option<String>,
     /// The demographic wave's per-container segment files, in order. Empty
     /// when the repository holds no ehr-less containers.
