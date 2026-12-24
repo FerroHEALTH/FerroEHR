@@ -201,7 +201,10 @@ function Membership({ uid, membership }: Readonly<{ uid: string; membership: Mem
     const href = membershipHref(uid);
     const { member, team, role, state, provisioned } = membership;
     const names = { member: member.name ?? t.unnamed, team: team.name ?? t.unnamed };
-    const day = (value: string | null) => (value === null ? t.open : date(value));
+    const until = membership.until === null ? t.open : date(membership.until);
+    // A membership an identity provider keeps has no days at all (RFC 7643 names none).
+    const undated = membership.until === null ? t.spanless : fill(t.spanTo, { until });
+    const period = membership.from === null ? undated : fill(t.span, { from: date(membership.from), until });
     const failed = errors?.version ? t.stale : errors?.owner ? t.owned : errors?.end ? t.notBegun : null;
     const change = () => {
         setAsked('change');
@@ -226,11 +229,7 @@ function Membership({ uid, membership }: Readonly<{ uid: string; membership: Mem
                 t.noRole
             ),
         },
-        {
-            id: 'period',
-            label: t.period,
-            value: fill(t.span, { from: day(membership.from), until: day(membership.until) }),
-        },
+        { id: 'period', label: t.period, value: period },
         { id: 'owner', label: t.owner, value: provisioned ? t.ownerProvider : t.ownerCdr },
     ];
     return (

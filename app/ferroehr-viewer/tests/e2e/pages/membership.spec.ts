@@ -76,6 +76,7 @@ test('a membership the identity provider keeps is shown with its owner and not c
     await page.goto('/memberships/6f00ff00-0000-4000-8000-000000000009');
     await expect(page.getByText('The identity provider', { exact: true })).toBeVisible();
     await expect(page.getByText(/^The identity provider keeps this membership\./)).toBeVisible();
+    await expect(page.getByText('No first or last day')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Change…' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'End…' })).toHaveCount(0);
     await capture(page, 'membership-provisioned');

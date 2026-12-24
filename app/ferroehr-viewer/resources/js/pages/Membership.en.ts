@@ -12,6 +12,8 @@ export const membership = {
     noRole: 'No role',
     period: 'Period',
     span: '{from} to {until}',
+    spanTo: 'until {until}',
+    spanless: 'No first or last day',
     open: 'open',
     owner: 'Kept by',
     ownerCdr: 'The CDR',

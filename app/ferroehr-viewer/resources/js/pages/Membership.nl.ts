@@ -14,6 +14,8 @@ export const membership: typeof en.membership = {
     noRole: 'Geen rol',
     period: 'Periode',
     span: '{from} tot en met {until}',
+    spanTo: 'tot en met {until}',
+    spanless: 'Geen eerste of laatste dag',
     open: 'open',
     owner: 'Beheerd door',
     ownerCdr: 'Het CDR',
