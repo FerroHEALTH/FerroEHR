@@ -11557,6 +11557,60 @@
         }
       }
     },
+    "/ferroehr/rest/fhir/r4/AuditEvent/_search": {
+      "post": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "The audit search by `POST` (`POST /fhir/r4/AuditEvent/_search`): the\nsearch of `GET /fhir/r4/AuditEvent`, with its parameters in the body, so\nthat a patient does not stand in the request line. A parameter in the\naddress has the same meaning as one in the body, and one in both is\nrepeated. The access rules, the answer, the refusals and the access\nrecord are those of the `GET`.",
+        "description": "The `self` and `next` links of the Bundle express the search as an\naddress, so they carry its parameters. Page a search by `POST` with\n`_offset` in the body, and the patient stays out of the request line.\n\nOUR OWN EXTENSION as far as openEHR is concerned: no openEHR spec governs\nthis. IHE ITI-81 names the `GET` alone (`RESTful` ATNA §3.81.4.1.2); the\n`POST` is FHIR R4's, whose servers that support search \"SHALL also\nsupport a POST based search\" (`http.html#search`).",
+        "operationId": "audit_event_search_form",
+        "requestBody": {
+          "description": "The search parameters of `GET /fhir/r4/AuditEvent`, form-encoded. At least one `date` is required, here or in the address.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "string"
+              },
+              "example": "date=ge2026-07-01&patient=patient-42"
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A FHIR searchset Bundle of AuditEvent resources.",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "400": {
+            "description": "No `date`, a malformed search parameter or body (`invalid`), or a parameter the local store cannot apply (`not-supported`), as an OperationOutcome.",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "403": {
+            "description": "Caller lacks the admin role, or holds only a `read_subject_audit` grant and named no `patient` (OperationOutcome).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "404": {
+            "description": "The local audit record repository is disabled (OperationOutcome). With authentication enabled, an unauthenticated request to a disabled group is answered `401` first (the group gate sits behind authentication).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          },
+          "415": {
+            "description": "The body is not `application/x-www-form-urlencoded` (OperationOutcome).",
+            "content": {
+              "application/fhir+json": {}
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/fhir/r4/AuditEvent/{id}": {
       "get": {
         "tags": [
