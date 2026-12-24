@@ -20,7 +20,6 @@ pub mod audit;
 pub mod audit_record;
 pub mod caller;
 pub mod care;
-pub mod care_change;
 pub mod care_edit;
 pub mod care_write;
 pub mod carried;
@@ -39,10 +38,12 @@ pub mod identity;
 pub mod integrity;
 pub mod lifecycle;
 pub mod marks;
+pub mod membership;
 pub mod parties;
 pub mod party;
 pub mod party_edit;
 pub mod party_name;
+pub mod party_relate;
 pub mod party_write;
 pub mod patients;
 pub mod purpose;
@@ -57,6 +58,7 @@ pub mod settings;
 pub mod standing;
 pub mod status;
 pub mod stored;
+pub mod stored_relationship;
 pub mod subject;
 pub mod tags;
 pub mod template;
@@ -335,9 +337,22 @@ impl CdrError {
         if let Ok(refused) = serde_json::from_slice::<Refused>(body.raw()) {
             return Some(refused.refusal);
         }
+        self.is_problem(RESTRICTED).then(|| RESTRICTED.to_owned())
+    }
+
+    /// Whether the CDR answered a problem of its own type `slug`, the last
+    /// segment of the type's URI.
+    #[must_use]
+    pub fn is_problem(&self, slug: &str) -> bool {
+        let (Self::Status { body, .. }
+        | Self::Call {
+            source: ClientError::Forbidden { body, .. },
+        }) = self
+        else {
+            return false;
+        };
         body.problem()
-            .is_some_and(|problem| problem.problem_type().ends_with(RESTRICTED))
-            .then(|| RESTRICTED.to_owned())
+            .is_some_and(|problem| problem.problem_type().ends_with(slug))
     }
 
     /// Whether the CDR refused the content sent to it for the node at `path`,

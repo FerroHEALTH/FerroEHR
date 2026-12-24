@@ -1,0 +1,38 @@
+{
+  "_type": "PARTY_RELATIONSHIP",
+  "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.membership.v1",
+  "uid": {
+    "_type": "OBJECT_VERSION_ID",
+    "value": "6f00ff00-0000-4000-8000-000000000009::example.cdr::1"
+  },
+  "name": {
+    "_type": "DV_CODED_TEXT",
+    "value": "member_of",
+    "defining_code": {
+      "_type": "CODE_PHRASE",
+      "terminology_id": {
+        "_type": "TERMINOLOGY_ID",
+        "value": "openehr_access"
+      },
+      "code_string": "member_of"
+    }
+  },
+  "source": {
+    "_type": "PARTY_REF",
+    "namespace": "demographic",
+    "type": "PERSON",
+    "id": {
+      "_type": "HIER_OBJECT_ID",
+      "value": "1f00aa00-0000-4000-8000-000000000007"
+    }
+  },
+  "target": {
+    "_type": "PARTY_REF",
+    "namespace": "demographic",
+    "type": "GROUP",
+    "id": {
+      "_type": "HIER_OBJECT_ID",
+      "value": "1f00aa00-0000-4000-8000-000000000002"
+    }
+  }
+}

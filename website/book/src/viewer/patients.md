@@ -17,14 +17,21 @@ Each row shows:
 - **EHR id:** its first eight characters; the whole id is in the tooltip.
 - **Compositions and Last commit:** the compositions the EHR holds and when
   one was last committed.
-- **Status:** *Queryable*, or *Not queryable* or *Not modifiable* as the
+- **Status:** *Queryable*, or *Not queryable*, *Not modifiable* or both as the
   current `EHR_STATUS` says.
 
 The search box takes a part of a name, a date of birth (`1980-01-31` or
 `31-01-1980`), a whole subject id or an EHR id, alone or together. The
 search travels in a `POST` body, so no name, date of birth or identifier is
 in an address, a browser history or a proxy log. A search that matches more
-than 1,000 patients asks for more of the name or the date of birth.
+than 1,000 patients asks for more of the name or the date of birth. Where the CDR's
+configuration does not say where a name or a date of birth is, the CDR refuses
+the search and the page says so, since "no patient" would not be true.
+
+A record under a restriction of processing (GDPR Art. 18) is in no list and no
+search. A line below the list says so under every list and every search alike, so
+it never tells whether this search met one. A patient you do not find can still
+have a record, so ask before you make a new EHR.
 
 Three filters above the list narrow it: **Status** to *Needs attention*
 (an EHR that is not queryable or not modifiable), **Last commit** to the
@@ -537,7 +544,11 @@ The reads and writes are ITS-REST 1.1.0's `GET` and `PUT` on
 The **Status** tab at `/patients/{ehr_id}/status` shows the record's current
 `EHR_STATUS`: whether it is queryable and modifiable, the subject masked with
 **Reveal**, the EHR id, when and in which system the EHR was created, and
-its other details. Below it, **Versions** lists every version of the status,
+its other details, each by name and value. The masked subject comes from the
+patient list, which the CDR gives an administrator; for anyone else the page says
+that there is a subject and that it is not shown. A version the person committed
+names *The patient*, and one a representative committed *A representative of the
+patient*. Below it, **Versions** lists every version of the status,
 newest first, with its commit time, committer and the reason given for the
 change (ITS-REST 1.1.0, `GET /ehr/{ehr_id}/ehr_status`,
 `.../versioned_ehr_status/revision_history` and `GET /ehr/{ehr_id}`).
@@ -583,7 +594,8 @@ extension (`GET /ehr/{ehr_id}/contribution` below the extensions path), each
 contribution's versions are ITS-REST 1.1.0's
 `GET /ehr/{ehr_id}/contribution/{uid}`, and the composition names are one AQL
 query over the record's versions of the window. A window with more than 200
-contributions lists the newest 200 and says so.
+contributions lists the newest 200, draws its chart from the oldest of those and
+says so.
 
 ![A record's contributions of the last 30 days](img/record-contributions.png)
 

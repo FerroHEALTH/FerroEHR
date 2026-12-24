@@ -80,6 +80,20 @@ fn holds(element: &Element, role: &CareRole) -> bool {
     )
 }
 
+/// Has `element` hold `role`; one that holds its code already stays as it is,
+/// with the mappings no form shows.
+pub(crate) fn take_role(element: &mut Element, role: &CareRole) {
+    if !holds(element, role) {
+        element.value = Some(Box::new(DataValue::DvText(coded(
+            &role.text,
+            &role.code,
+            &role.terminology,
+        ))));
+        element.null_flavour = None;
+        element.null_reason = None;
+    }
+}
+
 /// The period of `relationship`, one with no bounds when it carries none.
 fn period(relationship: &mut PartyRelationship) -> &mut DvInterval<DvDate> {
     relationship.time_validity.get_or_insert_with(|| {
@@ -123,15 +137,7 @@ pub fn edited(
 ) -> Result<PartyRelationship, Unwritable> {
     if let Some(role) = &written.role {
         let element = role_element(&mut relationship.details).ok_or(Unwritable::Role)?;
-        if !holds(element, role) {
-            element.value = Some(Box::new(DataValue::DvText(coded(
-                &role.text,
-                &role.code,
-                &role.terminology,
-            ))));
-            element.null_flavour = None;
-            element.null_reason = None;
-        }
+        take_role(element, role);
     }
     let (from, until) = shown_days(&relationship);
     if written.from != from {

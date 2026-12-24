@@ -84,6 +84,14 @@ describe('a recorded date and time', () => {
         expect(iso.written('20261218T1042')).toBe('2026-12-18 10:42');
     });
 
+    it('writes a day as that day west of Greenwich too, and adds no day to a month or a year', () => {
+        const newYork = recordedWriter('en', 'America/New_York', 'medium', words);
+        expect(newYork.day('2027-03-31')).toBe('31 Mar 2027');
+        expect(newYork.day('2027-03')).toBe('Mar 2027');
+        expect(newYork.day('2027')).toBe('2027');
+        expect(newYork.day('2027-03-31T02:00:00Z')).toBe('30 Mar 2027');
+    });
+
     it('keeps the clock of the record, with its offset where the page has another', () => {
         expect(amsterdam.written('2026-12-18T10:42:00+01:00')).toBe('18 Dec 2026, 10:42');
         expect(amsterdam.written('2026-12-18T10:42:00+00:00')).toBe('18 Dec 2026, 10:42 UTC');

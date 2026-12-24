@@ -170,6 +170,9 @@ fn render(
     let patients = Patients {
         search: term,
         narrowing,
+        unsearchable: read
+            .as_ref()
+            .is_err_and(|error| error.is_problem("search-unmapped")),
         listing: Part::of("patients", read, |list| {
             Listing::of(list, window.index, window.size)
         }),

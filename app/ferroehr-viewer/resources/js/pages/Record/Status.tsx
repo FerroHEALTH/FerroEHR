@@ -26,6 +26,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { OtherDetails } from '@/components/OtherDetails';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { StateField } from '@/components/StateField';
@@ -33,6 +34,7 @@ import { StatusFields } from '@/components/StatusFields';
 import { SubjectMask } from '@/components/SubjectMask';
 import { VersionsCard } from '@/components/VersionsCard';
 import { useViewerMessages } from '@/lang';
+import { useCommitter } from '@/lib/committer';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import { keptStateOf } from '@/lib/lifecycle';
@@ -147,6 +149,7 @@ function EditStatus({
 export default function RecordStatus({ ehrId, record, status, states, ehr, revisions, now }: Readonly<Props>) {
     const t = useViewerMessages().ehrStatus;
     const { moment } = useFormat();
+    const committerOf = useCommitter();
     const [editing, setEditing] = useState(false);
     const shown = status.state === 'read' ? status.value : null;
     const latest = revisions.state === 'read' ? revisions.value[0] : undefined;
@@ -157,11 +160,15 @@ export default function RecordStatus({ ehrId, record, status, states, ehr, revis
                 {shown?.namespace ? <span className="font-mono">{shown.namespace} /</span> : null}
                 <SubjectMask record={{ ...patient, subjectLast: patient.subjectLast }} />
             </span>
+        ) : shown?.hasSubject ? (
+            // The masked id comes from the patient list, which the CDR gives an administrator alone.
+            <span>
+                {shown.namespace ? <span className="font-mono">{shown.namespace} / </span> : null}
+                {t.subjectUnread}
+            </span>
         ) : (
             t.none
         );
-    // A version the CDR committed itself names no committer, so the page names the system it ran on.
-    const systemName = ehr.state === 'read' ? ehr.value.system : t.system;
     const yesNo = (value: boolean) => (value ? t.yes : t.no);
     return (
         <>
@@ -191,7 +198,7 @@ export default function RecordStatus({ ehrId, record, status, states, ehr, revis
                                     {fill(t.versionLine, {
                                         number: latest.number ?? '',
                                         date: moment(latest.commit.committed),
-                                        committer: latest.commit.committer ?? systemName,
+                                        committer: committerOf(latest.commit),
                                     })}
                                 </CardDescription>
                             ) : null}
@@ -217,14 +224,18 @@ export default function RecordStatus({ ehrId, record, status, states, ehr, revis
                                               },
                                           ]
                                         : []),
-                                    { id: 'other', label: t.otherDetails, value: status.value.otherDetails ?? t.none },
+                                    {
+                                        id: 'other',
+                                        label: t.otherDetails,
+                                        value: <OtherDetails document={status.value.otherDetails} />,
+                                    },
                                 ]}
                             />
                             {ehr.state === 'failed' ? <FailureNote failure={ehr.failure} /> : null}
                         </CardContent>
                     </Card>
                 )}
-                <VersionsCard revisions={revisions} system={systemName} />
+                <VersionsCard revisions={revisions} />
             </div>
             {shown ? (
                 <EditStatus

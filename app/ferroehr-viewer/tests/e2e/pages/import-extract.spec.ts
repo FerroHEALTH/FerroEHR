@@ -46,6 +46,8 @@ test('a file the CDR cannot read passes no check', async ({ page }) => {
     await page.getByRole('button', { name: 'Check', exact: true }).click();
     await expect(page.getByText('0 of 4 passed')).toBeVisible();
     await expect(page.getByText('Not checked', { exact: true })).toHaveCount(3);
-    await expect(page.getByRole('button', { name: /^Import / })).toBeDisabled();
+    await expect(page.getByText('The CDR refused the extract and named no composition in it.')).toBeVisible();
+    await expect(page.getByText(/0 composition/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
     await capture(page, 'import-check-refused');
 });

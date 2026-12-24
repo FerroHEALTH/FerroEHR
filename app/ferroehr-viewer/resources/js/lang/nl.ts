@@ -78,6 +78,12 @@ const shell: ShellWords = {
         dashboard: 'Overzicht',
         help: 'Help',
     },
+    committer: {
+        person: 'De patiënt',
+        representative: 'Een vertegenwoordiger van de patiënt',
+        personOrRepresentative: 'De patiënt of een vertegenwoordiger',
+        other: 'Zonder naam',
+    },
     failure: {
         forbidden: 'Het CDR weigerde uw account voor deze lezing.',
         refused: 'Het CDR weigerde deze lezing.',

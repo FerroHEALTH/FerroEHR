@@ -70,9 +70,11 @@ pub fn web(route: &mut Router) {
         handlers::launch::routes(route);
         handlers::logging::routes(route);
         handlers::marks::routes(route);
+        handlers::membership::routes(route);
         handlers::parties::routes(route);
         handlers::party::routes(route);
         handlers::party_form::routes(route);
+        handlers::party_relationship::routes(route);
         handlers::patients::routes(route);
         handlers::preferences::routes(route);
         handlers::record::routes(route);

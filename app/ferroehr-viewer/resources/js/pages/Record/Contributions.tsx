@@ -17,6 +17,8 @@ import { useState } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
+import { useCommitter } from '@/lib/committer';
+import { firstDay, perDay } from '@/lib/contributions-per-day';
 import { recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
@@ -55,25 +57,6 @@ type Props = {
     now: string;
 };
 
-/** The calendar day of an instant, `YYYY-MM-DD` in UTC. */
-function utcDayOf(iso: string): string {
-    return new Date(iso).toISOString().slice(0, 10);
-}
-
-/** The contributions of each day from the window's first day to today, oldest first. */
-function perDay(window: ContributionWindow, now: string): { day: string; count: number }[] {
-    const counts = new Map<string, number>();
-    for (const row of window.rows) counts.set(utcDayOf(row.committed), (counts.get(utcDayOf(row.committed)) ?? 0) + 1);
-    const days: { day: string; count: number }[] = [];
-    const last = utcDayOf(now);
-    for (let at = new Date(`${utcDayOf(window.from)}T00:00:00Z`); ; at.setUTCDate(at.getUTCDate() + 1)) {
-        const day = at.toISOString().slice(0, 10);
-        days.push({ day, count: counts.get(day) ?? 0 });
-        if (day >= last) break;
-    }
-    return days;
-}
-
 /**
  * A record's contributions of the last thirty days, newest first: a chart of them per day, and a
  * table of each one's commit time, committer, change type and the versions it commits, narrowed by
@@ -95,7 +78,9 @@ export default function RecordContributions({ ehrId, record, contributions, now 
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
     const window = contributions.state === 'read' ? contributions.value : null;
     const all = window?.rows ?? [];
-    const committerOf = (row: ContributionRow) => row.committer ?? (row.byPerson ? t.person : t.unnamed);
+    const written = useCommitter();
+    const committerOf = (row: ContributionRow) =>
+        written({ committer: row.committer, by: row.byPerson ? 'personOrRepresentative' : 'other' });
     const named = (version: Committing) =>
         version.kind === 'composition'
             ? (version.name ?? t.composition)
@@ -173,6 +158,13 @@ export default function RecordContributions({ ehrId, record, contributions, now 
                 ) : null,
         },
     ];
+    // A page that does not list the whole window draws from its oldest listed day, and says so.
+    const drawn = window?.capped
+        ? fill(t.since, {
+              count: number(all.length),
+              day: dayMonth.format(new Date(`${firstDay(window)}T12:00:00Z`)),
+          })
+        : counted(locale, all.length, t.lastDays, number(all.length));
     const resetPage = () => setPage({ index: 0, size: page.size });
     return (
         <>
@@ -195,11 +187,15 @@ export default function RecordContributions({ ehrId, record, contributions, now 
                     <>
                         <ChartCard
                             title={t.perDay}
-                            description={counted(locale, all.length, t.lastDays, number(all.length))}
+                            description={drawn}
                             data={perDay(contributions.value, now)}
                             xKey="day"
                             series={[{ key: 'count', label: t.series }]}
-                            summary={fill(t.summary, { count: number(all.length), days: contributions.value.days })}
+                            summary={
+                                contributions.value.capped
+                                    ? drawn
+                                    : fill(t.summary, { count: number(all.length), days: contributions.value.days })
+                            }
                             formatX={(value) => dayMonth.format(new Date(`${value}T12:00:00Z`))}
                         />
                         <DataTable

@@ -27,7 +27,7 @@ import {
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { PencilIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
@@ -35,9 +35,11 @@ import { FailureNote } from '@/components/FailureNote';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { RekeyPerson } from '@/components/RekeyPerson';
 import { useViewerMessages } from '@/lang';
+import { useCommitter } from '@/lib/committer';
+import { RelationshipActions } from '@/components/RelationshipActions';
 import { fill, initials } from '@/lib/format';
 import { useRecorded } from '@/lib/use-recorded';
-import { partyHref, revealIdentifier } from '@/lib/party';
+import { membershipHref, partyHref, revealIdentifier } from '@/lib/party';
 import type { FrameProps } from '@/types/global';
 import type { Part, PartyRow, Revision } from '@/types/view';
 
@@ -62,6 +64,8 @@ type Relationship = {
     direction: 'outgoing' | 'incoming';
     from: string | null;
     to: string | null;
+    /** The id of a person's membership, which has a page of its own. */
+    membership: string | null;
 };
 
 /** A page of them (`views::party::RelationshipList`). */
@@ -170,8 +174,19 @@ function Relationships({ uid, part }: Readonly<{ uid: string; part: Part<Relatio
         {
             id: 'relationship',
             header: t.relationship,
-            cell: ({ row: { original } }) =>
-                (original.code === null ? undefined : t.relationshipCodes[original.code]) ?? original.name,
+            cell: ({ row: { original } }) => {
+                const name = (original.code === null ? undefined : t.relationshipCodes[original.code]) ?? original.name;
+                return original.membership === null ? (
+                    name
+                ) : (
+                    <Link
+                        href={membershipHref(original.membership)}
+                        className="decoration-border underline underline-offset-3 hover:decoration-current"
+                    >
+                        {name}
+                    </Link>
+                );
+            },
         },
         {
             id: 'direction',
@@ -209,6 +224,7 @@ function Relationships({ uid, part }: Readonly<{ uid: string; part: Part<Relatio
 function DetailsTab({ details, person }: Readonly<{ details: Details; person: boolean }>) {
     const t = useViewerMessages().party;
     const { moment } = useFormat();
+    const committerOf = useCommitter();
     const lines = [
         ...details.values,
         ...details.contacts,
@@ -277,7 +293,7 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
                                 rows={details.versions.value.map((revision) => [
                                     revision.number === null ? '' : `v${revision.number}`,
                                     revision.commit ? moment(revision.commit.committed) : '',
-                                    revision.commit?.committer ?? '',
+                                    revision.commit ? committerOf(revision.commit) : '',
                                 ])}
                             />
                         )}
@@ -293,10 +309,11 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
 const ARCHIVED_KINDS = ['ORGANISATION', 'GROUP', 'AGENT'];
 
 /** The header every tab shares: name, kind, identifier with Reveal for a person, and version. */
-function PartyHeader({ header }: Readonly<{ header: Header }>) {
+function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps['tab'] }>) {
     const t = useViewerMessages().party;
     const kinds = useViewerMessages().parties.kinds;
-    const errors: Partial<Record<string, string>> = usePage().props.errors;
+    // The refusal of a move alone: a dialog of the page draws its own, and the page's errors hold either.
+    const [refused, setRefused] = useState<string>();
     const [moving, setMoving] = useState<'archive' | 'restore' | null>(null);
     const [rekeying, setRekeying] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -306,7 +323,11 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
             partyHref(header.uid, 'archive'),
             { way: moving },
             {
-                onStart: () => setProcessing(true),
+                onStart: () => {
+                    setProcessing(true);
+                    setRefused(undefined);
+                },
+                onError: (errors) => setRefused(errors.cdr),
                 onFinish: () => {
                     setProcessing(false);
                     setMoving(null);
@@ -342,13 +363,17 @@ function PartyHeader({ header }: Readonly<{ header: Header }>) {
     );
     return (
         <div className="flex flex-col gap-4">
-            {rekeying ? null : <RefusalAlert code={errors.cdr} />}
+            <RefusalAlert code={refused} />
             <PageHeader
                 title={header.name ?? t.unnamed}
                 avatar={header.kind === 'PERSON' ? initials(header.name) : undefined}
                 description={description}
                 primary={
-                    <Link href={partyHref(header.uid, 'edit')} className={buttonVariants()}>
+                    // The Relationships tab has a main action of its own.
+                    <Link
+                        href={partyHref(header.uid, 'edit')}
+                        className={buttonVariants({ variant: tab === 'relationships' ? 'outline' : 'default' })}
+                    >
                         <PencilIcon aria-hidden="true" />
                         {t.edit}
                     </Link>
@@ -401,7 +426,7 @@ export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
         <>
             <Head title={header.name ?? t.unnamed} />
             <div className="flex flex-col gap-6">
-                <PartyHeader header={header} />
+                <PartyHeader header={header} tab={party.tab} />
                 <PageTabs
                     label={t.views}
                     tabs={[
@@ -418,7 +443,12 @@ export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
                         },
                     ]}
                 />
-                {party.relationships ? <Relationships uid={header.uid} part={party.relationships} /> : null}
+                {party.relationships ? (
+                    <>
+                        <RelationshipActions header={header} />
+                        <Relationships uid={header.uid} part={party.relationships} />
+                    </>
+                ) : null}
                 {party.details ? <DetailsTab details={party.details} person={header.kind === 'PERSON'} /> : null}
                 <LoggedNote>{t.logged}</LoggedNote>
             </div>

@@ -34,6 +34,7 @@ pub mod import;
 pub mod justification;
 pub mod lifecycle;
 pub mod marks;
+pub mod membership;
 pub mod metrics;
 pub(crate) mod number;
 pub mod part;

@@ -34,7 +34,7 @@ export const answers: Answer[] = [
         if (parts[0] === RESTRICTED_EHR) return restricted;
         // The access policy of the invented CDR admits a treatment with a reason, and no emergency.
         const admitted = purpose === 'TREAT' && reason !== '';
-        return parts[0] === REFUSED_EHR && !admitted ? noCareRelationship : fixture('ehr-status.json');
+        return parts[0] === REFUSED_EHR && !admitted ? noCareRelationship : fixture('ehr-status-detailed.json');
     }),
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history/, fixture('ehr-status-history.json')),
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/version\/.+/, () =>

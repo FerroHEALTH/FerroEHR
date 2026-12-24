@@ -35,6 +35,9 @@ export const patients: typeof en.patients = {
     revealRefused: 'Het CDR gaf het subject-id niet vrij.',
     none: 'Het CDR bevat nog geen EHR.',
     noMatch: 'Geen patiënt past bij deze zoekopdracht.',
+    unsearchable:
+        'Dit CDR kan niet op naam of geboortedatum zoeken: de configuratie zegt niet waar die staan. Zoek op subject-id of EHR-id.',
+    restrictedLine: 'Dossiers waarvan de verwerking is beperkt (AVG art. 18) staan hier niet en worden niet gevonden.',
     tooBroad: 'Deze zoekopdracht vindt te veel patiënten. Geef meer van de naam of de geboortedatum.',
     count: { one: '{count} EHR', other: '{count} EHR’s' },
 };

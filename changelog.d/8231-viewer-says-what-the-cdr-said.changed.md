@@ -1,0 +1,1 @@
+- `POST {ext}/admin/patient-list` refuses a search by `name` or `birth_date` with `400` and the problem type `search-unmapped` when `[authz.party_binding.patient]` maps no path for it. It answered an empty list.

@@ -38,7 +38,14 @@ const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
 type Narrowing = { attention: boolean; recent: boolean; large: boolean };
 
 /** The page's props (`views::patients::Patients`). */
-type Patients = { search: string; narrowing: Narrowing; listing: Part<Listing>; now: string };
+type Patients = {
+    search: string;
+    narrowing: Narrowing;
+    /** Whether the CDR has no place to search a name or a date of birth in. */
+    unsearchable: boolean;
+    listing: Part<Listing>;
+    now: string;
+};
 
 /**
  * The patient list: every EHR of the CDR newest first, each with its subject's name, date of birth
@@ -147,12 +154,13 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
             meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) =>
-                !row.original.queryable ? (
-                    <StatusBadge tone="warn">{t.notQueryable}</StatusBadge>
-                ) : !row.original.modifiable ? (
-                    <StatusBadge tone="warn">{t.notModifiable}</StatusBadge>
-                ) : (
+                row.original.queryable && row.original.modifiable ? (
                     <StatusBadge tone="ok">{t.queryable}</StatusBadge>
+                ) : (
+                    <span className="inline-flex flex-wrap gap-1">
+                        {row.original.queryable ? null : <StatusBadge tone="warn">{t.notQueryable}</StatusBadge>}
+                        {row.original.modifiable ? null : <StatusBadge tone="warn">{t.notModifiable}</StatusBadge>}
+                    </span>
                 ),
         },
     ];
@@ -211,18 +219,20 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                             <p className="text-muted-foreground text-sm">{search === '' ? t.none : t.noMatch}</p>
                         ) : search !== '' && listing.failure.status === 400 ? (
                             <p role="alert" className="text-sm">
-                                {t.tooBroad}
+                                {patients.unsearchable ? t.unsearchable : t.tooBroad}
                             </p>
                         ) : (
                             <FailureNote failure={listing.failure} />
                         )
                     }
                 />
-                {listing.state === 'read' ? (
-                    <p className="text-muted-foreground text-sm">
-                        {counted(locale, listing.value.total, t.count, number(listing.value.total))}
-                    </p>
-                ) : null}
+                {/* The line stands under every list and every search alike, so it says nothing of this one. */}
+                <p className="text-muted-foreground text-sm">
+                    {listing.state === 'read'
+                        ? `${counted(locale, listing.value.total, t.count, number(listing.value.total))} · `
+                        : null}
+                    {t.restrictedLine}
+                </p>
             </div>
         </>
     );

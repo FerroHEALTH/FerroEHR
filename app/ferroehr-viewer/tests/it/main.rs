@@ -85,11 +85,15 @@ mod lost_answer;
 #[cfg(test)]
 mod marks;
 #[cfg(test)]
+mod membership;
+#[cfg(test)]
 mod parties;
 #[cfg(test)]
 mod party;
 #[cfg(test)]
 mod party_form;
+#[cfg(test)]
+mod party_relationship;
 #[cfg(test)]
 mod patients;
 #[cfg(test)]
@@ -104,6 +108,8 @@ mod purpose;
 mod record;
 #[cfg(test)]
 mod refused_record;
+#[cfg(test)]
+mod relationship_state;
 #[cfg(test)]
 mod repository;
 #[cfg(test)]

@@ -5,9 +5,10 @@ import { get, json, type Answer } from '../answer.ts';
 
 /**
  * The invented audit records, newest first: minutes before now, principal, ITS-REST operation,
- * action, outcome and the subject id the record names, if any.
+ * action, outcome, the subject id the record names, if any, and the namespace that issued it when it
+ * is not the one of the patient list.
  */
-const AUDITED: [number, string, string, string, string, string | null][] = [
+const AUDITED: [number, string, string, string, string, string | null, string?][] = [
     [3, 'sam@acme.example', 'ehr_status_update', 'U', '0', 'SYN-000-4821'],
     [4, 'sam@acme.example', 'composition_get', 'R', '0', 'SYN-000-4821'],
     [9, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-1177'],
@@ -22,6 +23,7 @@ const AUDITED: [number, string, string, string, string, string | null][] = [
         'SYN-000-5520',
     ],
     [31, 'sam@acme.example', 'ehr_status_get', 'R', '0', 'SYN-000-1177'],
+    [35, 'svc-lab-interface', 'composition_get', 'R', '0', 'SYN-000-4821', 'urn:oid:2.999.7.2'],
     [40, 'unknown-client', 'ehr_get', 'R', '8', null],
     [52, 'svc-lab-interface', 'composition_create', 'C', '0', 'SYN-000-9034'],
     [64, 'casey@acme.example', 'directory_get', 'R', '0', 'SYN-000-5520'],
@@ -35,6 +37,12 @@ const AUDITED: [number, string, string, string, string, string | null][] = [
     ],
 ];
 
+/** The patient entity's subject as the CDR writes it: a namespace that is no URI goes in a detail. */
+const named = (value: string, system?: string) =>
+    system
+        ? { what: { identifier: { system, value } } }
+        : { what: { identifier: { value } }, detail: [{ type: 'namespace', valueString: 'example.mrn' }] };
+
 /** A searchset of the invented audit records the search's `outcome`, `action` and `agent` keep. */
 function auditBundle(search: URLSearchParams) {
     const outcomes = search.get('outcome')?.split(',');
@@ -44,7 +52,7 @@ function auditBundle(search: URLSearchParams) {
     const entry = AUDITED.filter(
         ([, who, , act, outcome]) =>
             (!outcomes || outcomes.includes(outcome)) && (!action || act === action) && (!agent || who === agent),
-    ).map(([minutes, who, operation, act, outcome, subject], index) => ({
+    ).map(([minutes, who, operation, act, outcome, subject, namespace], index) => ({
         resource: {
             resourceType: 'AuditEvent',
             id: `access-log-${4711 - index}`,
@@ -65,7 +73,7 @@ function auditBundle(search: URLSearchParams) {
                           {
                               type: { code: '1' },
                               role: { code: '1' },
-                              what: { identifier: { system: 'urn:oid:2.999.7.1', value: subject } },
+                              ...named(subject, namespace),
                           },
                       ]
                     : []),

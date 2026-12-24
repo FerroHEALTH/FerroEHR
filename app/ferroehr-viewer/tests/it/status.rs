@@ -116,7 +116,9 @@ async fn the_status_page_reads_the_status_its_versions_and_the_ehr() {
             "revisions.value.0.commit.description",
             "Queryable set to yes",
         )
-        .equals("revisions.value.2.commit.committer", Option::<String>::None);
+        .equals("revisions.value.0.commit.by", "other")
+        .equals("revisions.value.2.commit.committer", Option::<String>::None)
+        .equals("revisions.value.2.commit.by", "person");
     let body = page.text();
     assert!(
         !body.contains("SYN-000-4821"),
