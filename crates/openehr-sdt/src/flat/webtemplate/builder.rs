@@ -710,28 +710,16 @@ fn capture_quantity_property(co: &CObject, node: &mut WebTemplateNode) {
 }
 
 /// The `C_CODE_PHRASE` code lists the `inputs` mapping does not carry: the
-/// explicit `local` scoping of `defining_code` and the lists on every other
-/// coded attribute (AOM 1.4 §`C_CODE_PHRASE`; `aom14.c_coded_text.adoc`).
+/// terminologies `defining_code` names and the lists on every other coded
+/// attribute (AOM 1.4 §`C_CODE_PHRASE`; `aom14.c_coded_text.adoc`).
 ///
 /// NOTE: `master04-constraint_model_package.adoc` §Reference Objects resolves a
 /// CONSTRAINT_REF through an external query, so it is not captured here.
 fn capture_code_lists(co: &CObject, node: &mut WebTemplateNode) {
-    let defining_cp = match co {
-        CObject::CCodePhrase(cp) => Some(cp),
-        _ => inputs::attr_children(co, "defining_code").find_map(|c| match c {
-            CObject::CCodePhrase(cp) => Some(cp),
-            _ => None,
-        }),
+    node.coded_terminologies = match co {
+        CObject::CCodePhrase(_) => named_terminologies(std::iter::once(co)),
+        _ => named_terminologies(inputs::attr_children(co, "defining_code")),
     };
-    if let Some(cp) = defining_cp
-        && !cp.code_list.is_empty()
-        && cp
-            .terminology_id
-            .as_ref()
-            .is_some_and(|t| t.value.eq_ignore_ascii_case("local"))
-    {
-        node.coded_terminology_local = true;
-    }
     for attr in inputs::attributes(co) {
         let attr_name = inputs::attribute_name(attr);
         if attr_name == "defining_code" {
@@ -753,6 +741,22 @@ fn capture_code_lists(co: &CObject, node: &mut WebTemplateNode) {
             }
         }
     }
+}
+
+/// The terminologies `alternatives` name, `None` when there is no alternative or
+/// one of them names none.
+fn named_terminologies<'a>(alternatives: impl Iterator<Item = &'a CObject>) -> Option<Vec<String>> {
+    let named = alternatives
+        .map(|alternative| match alternative {
+            CObject::CCodePhrase(cp) => cp
+                .terminology_id
+                .as_ref()
+                .map(|t| t.value.clone())
+                .filter(|t| !t.is_empty()),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (!named.is_empty()).then_some(named)
 }
 
 /// `DV_MULTIMEDIA.size` against a `C_INTEGER.range` (AOM 1.4 §`C_INTEGER`); the

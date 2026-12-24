@@ -58,26 +58,31 @@ fn c_dv_quantity_property_captured() {
     );
 }
 
+/// Whether the constraint of `n` names `terminology`.
+fn names(n: &WebTemplateNode, terminology: &str) -> bool {
+    n.coded_terminologies
+        .as_ref()
+        .is_some_and(|named| named.iter().any(|t| t == terminology))
+}
+
 #[test]
 fn c_code_phrase_explicit_local_captured() {
-    // Only the explicit-local C_CODE_PHRASE flags `coded_terminology_local`.
+    // Every C_CODE_PHRASE that names a terminology is captured with that name.
     let tree = build("dt_coded_text_c_code_phrase.opt");
     let mut coded = Vec::new();
     all_by_rm(&tree, "DV_CODED_TEXT", &mut coded);
     assert!(
-        coded.iter().any(|n| n.coded_terminology_local),
-        "the explicit-local closed C_CODE_PHRASE must set coded_terminology_local, got \
-         {:?}",
+        coded.iter().any(|n| names(n, "local")),
+        "the explicit-local C_CODE_PHRASE names `local`, got {:?}",
         coded
             .iter()
-            .map(|n| (&n.rm_type, n.coded_terminology_local))
+            .map(|n| (&n.rm_type, &n.coded_terminologies))
             .collect::<Vec<_>>()
     );
-    // The openehr-terminology `category` constraint (code_list=[433]) must NOT
-    // be flagged local — its terminology is `openehr`, not `local`.
+    // The `category` constraint (code_list=[433]) names `openehr`.
     assert!(
-        coded.iter().any(|n| !n.coded_terminology_local),
-        "the openehr-terminology C_CODE_PHRASE must not be flagged local"
+        coded.iter().any(|n| names(n, "openehr")),
+        "the category C_CODE_PHRASE names `openehr`"
     );
 }
 
@@ -87,10 +92,10 @@ fn constraint_ref_captures_no_leaf_constraint() {
     let tree = build("dt_coded_text_constraint_ref.opt");
     let mut coded = Vec::new();
     all_by_rm(&tree, "DV_CODED_TEXT", &mut coded);
-    // The content value node behind the CONSTRAINT_REF carries no local-list
-    // flag and no enumerated code input list.
+    // The content value node behind the CONSTRAINT_REF names no terminology and
+    // carries no enumerated code input list.
     assert!(
-        coded.iter().all(|n| !n.coded_terminology_local),
+        coded.iter().all(|n| !names(n, "local")),
         "an unbound CONSTRAINT_REF must not be captured as a local closed list"
     );
 }

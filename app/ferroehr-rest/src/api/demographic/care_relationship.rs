@@ -469,6 +469,7 @@ fn addressed(h: &HeaderMap, body: &Bytes, person: Uuid) -> Result<PartyRelations
         "source".to_owned(),
         openehr_its::json::to_canonical_value(&source),
     );
+    let _sender = openehr_base::omission::from_sender();
     openehr_its::json::from_canonical_value::<PartyRelationship>(&value).map_err(|error| {
         RestError::from(negotiate::decode::canonical_json_refusal(
             &value.to_string(),

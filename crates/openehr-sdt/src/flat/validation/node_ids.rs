@@ -24,7 +24,6 @@ pub(super) fn run<'i, I: Instance<'i>>(
     composition: I,
     wt: &'i WebTemplate,
 ) -> Validator {
-    v.slot_fills_enumerated = wt.archetype_refs.is_some();
     match &wt.archetype_refs {
         Some(refs) => v.walk(Mapped::Node(composition, refs), &wt.tree),
         None => v.walk(composition, &wt.tree),
