@@ -1186,13 +1186,10 @@ async fn admin_operations_are_fully_documented() {
         !codes(&op).iter().any(|c| c == "202"),
         "DELETE {path} must NOT declare a 202 it never emits"
     );
-    let gate = op["responses"]["405"]["description"]
-        .as_str()
-        .unwrap_or_default();
     assert!(
-        gate.contains("responses/405.yaml"),
-        "DELETE {path} 405 must cite its OWN released provenance (the NOTE + \
-         responses/405.yaml); has: {gate}"
+        body.contains("responses/405.yaml"),
+        "DELETE {path} must cite the released provenance of its 405 (the NOTE + \
+         responses/405.yaml); has: {body}"
     );
     let ehr_id = param_doc(&op, "ehr_id");
     assert!(

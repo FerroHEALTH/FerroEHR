@@ -947,3 +947,60 @@ async fn delete_matching(world: &World, caller: &str, uri: &str, version: &str) 
         body,
     }
 }
+
+/// A professional who holds no administrator's role finds their own patients
+/// over the API alone (#8281), as an application for them does: who the caller
+/// is, the relationships that reach them, and of each patient the record and
+/// whom it is about. A patient outside their care is in none of it.
+#[tokio::test]
+async fn a_professional_finds_their_own_patients_over_the_api() {
+    let world = Box::pin(world()).await;
+    let caller = read(&world, "jansen", &format!("{EXT}/access/caller")).await;
+    assert_eq!(caller.status, StatusCode::OK, "{}", caller.body);
+    let known = caller.json();
+    let me = known["party"]["external_ref"]["id"]["value"]
+        .as_str()
+        .expect("the professional's PERSON");
+    assert_eq!(me, world.people["jansen"].person);
+
+    let mine = read(
+        &world,
+        "jansen",
+        &format!("{EXT}/care_relationship?carer={me}"),
+    )
+    .await;
+    assert_eq!(mine.status, StatusCode::OK, "{}", mine.body);
+    assert_eq!(
+        containers(&mine),
+        vec![world.stays["Cardiology"].0.clone()],
+        "the stay in the ward they work on, and no other"
+    );
+    assert_eq!(
+        entries_of(&world, &mine.request_id()).await,
+        vec![world.ehr.clone()],
+        "the list is an access to each record it names"
+    );
+    let listed = mine.json();
+    let patient = &listed[0]["source"]["id"]["value"];
+    assert_eq!(patient, &json!(world.eva));
+
+    let found = read(
+        &world,
+        "jansen",
+        &format!(
+            "{BASE}/ehr?subject_id={}&subject_namespace=demographic",
+            world.eva
+        ),
+    )
+    .await;
+    assert_eq!(found.status, StatusCode::OK, "{}", found.body);
+    assert_eq!(found.json()["ehr_id"]["value"], json!(world.ehr));
+    let about = read(
+        &world,
+        "jansen",
+        &format!("{EXT}/ehr/{}/subject", world.ehr),
+    )
+    .await;
+    assert_eq!(about.status, StatusCode::OK, "{}", about.body);
+    assert_eq!(about.json()["ehr_id"], json!(world.ehr));
+}
