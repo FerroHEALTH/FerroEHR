@@ -6,13 +6,14 @@ import { Link } from '@inertiajs/react';
 import { useViewerMessages } from '@/lang';
 import { recordHref } from '@/lib/ehr';
 import { useRecorded } from '@/lib/use-recorded';
+import type { NamedPatient } from '@/types/view';
 
 /** The patient a record names, as the patient list answers it (`views::audit::Subject`). */
 export type Subject =
     | { state: 'none' }
     | {
           state: 'known';
-          person: { name: string | null; birthDate: string | null; sex: string | null; subjectLast: string | null };
+          person: Omit<NamedPatient, 'ehrId'> & { subjectLast: string | null };
       }
     | { state: 'unlisted'; subjectLast: string | null }
     /** The record names the id and not the namespace that issued it, so it could be another's. */
@@ -24,7 +25,7 @@ export type Subject =
  * The name links to the patient's record when `ehrId` names it.
  */
 export function PatientCell({ subject, ehrId }: Readonly<{ subject: Subject; ehrId?: string | null }>) {
-    const t = useViewerMessages().audit;
+    const { audit: t, nameUnknown } = useViewerMessages();
     const { day: born } = useRecorded();
     switch (subject.state) {
         case 'none':
@@ -44,7 +45,8 @@ export function PatientCell({ subject, ehrId }: Readonly<{ subject: Subject; ehr
             const line = [sex, birthDate ? born(birthDate) : null, subjectLast ? `•••• ${subjectLast}` : null].filter(
                 Boolean,
             );
-            const shown = name ?? t.noCard;
+            const reason = subject.person.nameUnknown;
+            const shown = name ?? (reason ? nameUnknown[reason].short : t.noCard);
             return (
                 <span className="flex flex-col">
                     {ehrId ? (

@@ -17,10 +17,14 @@ export type CdrState = { state: 'up'; version: string; sandbox: Sandbox | null }
 /** The band a `sandbox` CDR raises: the count of open production safeguards, `null` when the user may not read it (`Sandbox`). */
 export type Sandbox = { open: number | null };
 
+/** Why the CDR names nobody for a person who holds a name (`cdr::patients::NameUnknown`). */
+export type NameUnknown = 'several' | 'parts';
+
 /** Whom a record is about, the head of its pages (`views::patients::Head`). */
 export type PatientRow = {
     ehrId: string;
     name: string | null;
+    nameUnknown: NameUnknown | null;
     birthDate: string | null;
     sex: string | null;
     /** The last characters of the subject id; the server sends nothing more. */
@@ -420,7 +424,13 @@ export type TemplateForm = {
 export type OpenedForm = { form: TemplateForm; filled: Record<string, string> };
 
 /** A patient a result names by EHR id (`views::aql::Named`). */
-export type NamedPatient = { ehrId: string; name: string | null; birthDate: string | null; sex: string | null };
+export type NamedPatient = {
+    ehrId: string;
+    name: string | null;
+    nameUnknown: NameUnknown | null;
+    birthDate: string | null;
+    sex: string | null;
+};
 
 /** Where an AQL text leaves its grammar (`views::aql::Diagnostic`). */
 export type AqlDiagnostic = {

@@ -39,7 +39,7 @@ export const patients: typeof en.patients = {
     none: 'Het CDR bevat nog geen EHR.',
     noMatch: 'Geen patiënt past bij deze zoekopdracht.',
     unsearchable:
-        'Dit CDR kan niet op naam of geboortedatum zoeken: de configuratie zegt niet waar die staan. Zoek op subject-id of EHR-id.',
+        'Dit CDR kan niet op geboortedatum zoeken: de configuratie zegt niet waar die staat. Zoek op alleen de naam, het subject-id of het EHR-id.',
     restrictedLine: 'Dossiers waarvan de verwerking is beperkt (AVG art. 18) staan hier niet en worden niet gevonden.',
     closed: 'Open een dossier met zijn EHR-id. Het CDR geeft de lijst van patiënten en het zoeken erin aan zijn beheerder.',
     byIdLine: 'Zoals 7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821. Elk dossier dat u opent wordt vastgelegd.',

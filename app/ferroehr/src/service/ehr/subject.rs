@@ -11,10 +11,10 @@
 //!
 //! The status is read in the clinical store and the `PERSON` in the party
 //! store, one after the other, as the patient list reads them
-//! ([`crate::service::admin::patient_list`]). A subject no `PERSON` of the
-//! patient template stands for answers with no card, and so does one whose
-//! `PERSON` is under a restriction of processing (GDPR Art. 18), with nothing
-//! that tells the two apart. The answer holds no count and no commit time,
+//! ([`crate::service::admin::patient_list`]). A subject no `PERSON` stands
+//! for answers with no card, and so does one whose `PERSON` is under a
+//! restriction of processing (GDPR Art. 18), with nothing that tells the two
+//! apart. The answer holds no count and no commit time,
 //! since either could tell of data a restriction hides (Regulation (EU)
 //! 2025/327, EHDS, Art. 8). It says since when the EHR is archived, which is
 //! the same for every reader and names nothing of what was archived (#8224). No
@@ -42,7 +42,7 @@ pub struct RecordSubject {
     pub subject: Option<EhrSubject>,
     /// The subject's `PERSON`, when the party store holds it.
     pub person: Option<VoId>,
-    /// The subject's card; empty without a `PERSON` of the patient template.
+    /// The subject's card; empty without a `PERSON`.
     pub card: PatientCard,
     /// Since when the EHR is archived, whole or in part, when it is.
     pub archived_at: Option<jiff::Timestamp>,

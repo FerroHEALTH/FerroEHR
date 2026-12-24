@@ -196,6 +196,103 @@ async fn a_search_matches_part_of_the_name_and_the_date_of_birth() {
     assert!(none.entries.is_empty() && none.total == 0);
 }
 
+/// `body` as a `PERSON` of another archetype and of no template, with each
+/// identity of `identities` a purpose and the texts of its structure.
+pub(crate) fn elsewhere(identities: &[(&str, &[&str])]) -> Value {
+    let archetype = "openEHR-DEMOGRAPHIC-PERSON.example_person.v1";
+    let identities: Vec<Value> = identities
+        .iter()
+        .map(|(purpose, texts)| {
+            let items: Vec<Value> = texts
+                .iter()
+                .map(|value| {
+                    json!({ "_type": "ELEMENT", "archetype_node_id": "at0003",
+                        "name": text("Part"), "value": text(value) })
+                })
+                .collect();
+            json!({ "_type": "PARTY_IDENTITY", "archetype_node_id": "at0001",
+                "name": text(purpose),
+                "details": { "_type": "ITEM_TREE", "archetype_node_id": "at0002",
+                    "name": text("Name structure"), "items": items } })
+        })
+        .collect();
+    json!({
+        "_type": "PERSON", "archetype_node_id": archetype,
+        "archetype_details": { "_type": "ARCHETYPED", "rm_version": "1.1.0",
+            "archetype_id": { "_type": "ARCHETYPE_ID", "value": archetype } },
+        "name": text("Person"),
+        "identities": identities
+    })
+}
+
+/// RM demographic `PARTY.identities`: a `PERSON` of any template is listed by
+/// the name its identities hold, and by none when they do not tell it.
+#[tokio::test]
+async fn a_person_of_another_template_is_listed_by_its_identities() {
+    let (_db, svc) = service().await;
+    ehr_of(
+        &svc,
+        &elsewhere(&[("nickname", &["Eef"]), ("alias", &["Eva"])]),
+    )
+    .await;
+    let several: [(&str, &[&str]); 2] = [
+        ("maiden name", &["Cor Proef"]),
+        ("legal name", &["Cor Voorbeeld"]),
+    ];
+    ehr_of(&svc, &elsewhere(&several)).await;
+    let parts: [(&str, &[&str]); 1] = [("Name", &["Bea", "Voorbeeld", "Bea Voorbeeld"])];
+    ehr_of(&svc, &elsewhere(&parts)).await;
+
+    let listed = page(&svc, &request(None, None, 25)).await;
+    assert_eq!(
+        names(&listed),
+        vec![Some("Bea Voorbeeld"), Some("Cor Voorbeeld"), None]
+    );
+    assert!(
+        listed.entries.iter().all(|entry| entry.person.is_some()),
+        "a PERSON whose name is not told is still the subject's"
+    );
+}
+
+/// The shipped patient template's earlier version is another template with the
+/// same identity.
+#[tokio::test]
+async fn a_person_of_an_earlier_patient_template_is_listed_by_name() {
+    let (_db, svc) = service().await;
+    let mut earlier = patient("Ada Voorbeeld", "1971-03-04", FEMALE);
+    let archetype = json!("openEHR-DEMOGRAPHIC-PERSON.patient.v2");
+    earlier["archetype_details"]["archetype_id"]["value"] = archetype.clone();
+    earlier["archetype_node_id"] = archetype;
+    earlier["archetype_details"]["template_id"]["value"] =
+        json!("openEHR-DEMOGRAPHIC-PERSON.patient.v2.0.0");
+    ehr_of(&svc, &earlier).await;
+    let listed = page(&svc, &request(None, None, 25)).await;
+    assert_eq!(names(&listed), vec![Some("Ada Voorbeeld")]);
+}
+
+/// A search by name finds the patients the list names, whatever their
+/// template; one by date of birth finds those whose template places it.
+#[tokio::test]
+async fn a_search_finds_a_person_of_another_template_by_name() {
+    let (_db, svc) = service().await;
+    ehr_of(&svc, &patient("Ada Voorbeeld", "1971-03-04", FEMALE)).await;
+    ehr_of(&svc, &elsewhere(&[("Name", &["Bea Voorbeeld"])])).await;
+    ehr_of(&svc, &elsewhere(&[("Name", &["Cor Proef"])])).await;
+
+    let by_name = page(&svc, &request(Some("VOORB"), None, 25)).await;
+    assert_eq!(
+        names(&by_name),
+        vec![Some("Bea Voorbeeld"), Some("Ada Voorbeeld")]
+    );
+    let by_purpose = page(&svc, &request(Some("part"), None, 25)).await;
+    assert_eq!(
+        by_purpose.total, 0,
+        "the name of a node is no name of a person"
+    );
+    let both = page(&svc, &request(Some("voorb"), Some("1971-03-04"), 25)).await;
+    assert_eq!(names(&both), vec![Some("Ada Voorbeeld")]);
+}
+
 /// A search broader than the cap is refused, never answered in part.
 #[tokio::test]
 async fn a_search_broader_than_the_cap_is_refused() {
@@ -347,16 +444,17 @@ async fn committed_since_keeps_the_ehrs_with_a_commit_at_or_after_the_instant() 
     assert!(none.entries.is_empty() && none.total == 0);
 }
 
-/// A mapping that names no path for a value refuses a search by it: an empty
-/// page would read as "no such patient".
+/// A mapping that names no path for a date of birth refuses a search by it: an
+/// empty page would read as "no such patient". A name needs no path, since the
+/// identities of a `PERSON` hold it.
 #[tokio::test]
 async fn a_search_the_mapping_has_no_path_for_is_refused() {
     let (_db, svc) = service().await;
     ehr_of(&svc, &patient("Ada Voorbeeld", "1971-03-04", FEMALE)).await;
     let unmapped = svc.with_binding_mapping(BindingMapping::default());
     for asked in [
-        request(Some("ada"), None, 25),
         request(None, Some("1971-03-04"), 25),
+        request(Some("ada"), Some("1971-03-04"), 25),
     ] {
         let refused = unmapped
             .admin_patient_list(&asked)
@@ -368,4 +466,6 @@ async fn a_search_the_mapping_has_no_path_for_is_refused() {
         );
     }
     assert_eq!(page(&unmapped, &request(None, None, 25)).await.total, 1);
+    let by_name = page(&unmapped, &request(Some("ada"), None, 25)).await;
+    assert_eq!(by_name.total, 1, "the name is in the identities");
 }

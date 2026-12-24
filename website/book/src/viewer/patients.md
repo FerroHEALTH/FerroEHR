@@ -7,7 +7,9 @@ the overview opens it, as does **Patients** under Records in the sidebar.
 Each row shows:
 
 - **Patient, Born and Sex:** read from the subject's `PERSON` in the CDR's
-  demographic store at the paths of `[authz.party_binding.patient]`. An EHR
+  demographic store at the paths of `[authz.party_binding.patient]`. A person of
+  another template shows a name alone, by the
+  [rules of the patient list](../operations-admin-apis.md#the-patient-list). An EHR
   whose subject has no `PERSON` there, such as one under a pseudonym from an
   identity source, says *No demographics*.
 - **Subject:** the namespace and the subject id with all but its last four
@@ -26,7 +28,7 @@ The search box takes a part of a name, a date of birth (`1980-01-31` or
 search travels in a `POST` body, so no name, date of birth or identifier is
 in an address, a browser history or a proxy log. A search that matches more
 than 1,000 patients asks for more of the name or the date of birth. Where the CDR's
-configuration does not say where a name or a date of birth is, the CDR refuses
+configuration does not say where a date of birth is, the CDR refuses
 the search and the page says so, since "no patient" would not be true.
 
 A record under a restriction of processing (GDPR Art. 18) is in no list and no
@@ -132,7 +134,9 @@ administrator's role
 ([whom the record is about](../using-the-api/resources.md#whom-the-record-is-about)).
 Where the CDR holds no name for the subject, the header says *Name not known
 here* and why, and keeps the namespace and the last characters of the subject
-id. On a record you may not read it names the EHR id and nobody. An
+id. A person with several names of whom the CDR cannot tell the legal one is
+headed *Several names held here*, and one whose name is held in pieces *Name held
+in parts*, each with the reason. On a record you may not read it names the EHR id and nobody. An
 administrator who opens the *Access*, *Access log*, *Care*, *Legal marks* or
 *Status* tab of such a record sees its row of the patient list. Its tabs open the record's views: **Summary**,
 **Compositions**, **Problems**, **Medication**, **Results**, **Directory**,

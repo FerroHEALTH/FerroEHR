@@ -3505,7 +3505,7 @@
         },
         "responses": {
           "200": {
-            "description": "`{ \"patients\": [...], \"total\": … }`: the EHRs newest first, each with its `ehr_id`, `time_created`, `is_queryable` and `is_modifiable`, the subject id masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, and the count of its `compositions` with the `last_committed` instant. An archived EHR carries `archived_at`, and keeps it when a write brought part of it back: AQL answers none of what is archived. `person_archived_at` says the same of the subject's `PERSON`. An EHR whose subject has no such `PERSON` carries none of the three. `total` counts the EHRs of the whole list.",
+            "description": "`{ \"patients\": [...], \"total\": … }`: the EHRs newest first, each with its `ehr_id`, `time_created`, `is_queryable` and `is_modifiable`, the subject id masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, or the `name` alone from the identities of a `PERSON` of another template, and the count of its `compositions` with the `last_committed` instant. An archived EHR carries `archived_at`, and keeps it when a write brought part of it back: AQL answers none of what is archived. `person_archived_at` says the same of the subject's `PERSON`. An EHR whose subject has no `PERSON` carries none of the three; `name_unknown` says why a `PERSON` that holds a name shows none: `several` names and no single legal one, or a name in `parts`. `total` counts the EHRs of the whole list.",
             "content": {
               "application/json": {
                 "schema": {},
@@ -3531,7 +3531,7 @@
             }
           },
           "400": {
-            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `subject_namespace` comes without a `subject_id`, `limit` is outside 1 to 100, the search matches more than 1,000 patients, or the deployment maps no path for the `name` or `birth_date` searched (`search-unmapped`).",
+            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `subject_namespace` comes without a `subject_id`, `limit` is outside 1 to 100, the search matches more than 1,000 patients, or the deployment maps no path for the `birth_date` searched, or for the `name` beside it (`search-unmapped`).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9759,7 +9759,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`is_queryable` and `is_modifiable` of the current EHR_STATUS, the id of its subject masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths. A subject this server shows no such `PERSON` for carries none of the three. `archived_at` says since when the EHR is archived, whole or in part, and is absent when it is not; AQL answers none of what is archived.",
+            "description": "`is_queryable` and `is_modifiable` of the current EHR_STATUS, the id of its subject masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, or the `name` alone from the identities of a `PERSON` of another template. `name_unknown` says why a `PERSON` that holds a name shows none: `several` names and no single legal one, or a name in `parts`. A subject this server shows no `PERSON` for carries none of the four. `archived_at` says since when the EHR is archived, whole or in part, and is absent when it is not; AQL answers none of what is archived.",
             "content": {
               "application/json": {
                 "schema": {},

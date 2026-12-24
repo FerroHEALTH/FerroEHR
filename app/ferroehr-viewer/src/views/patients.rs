@@ -13,7 +13,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::cdr::patients::{Patient, PatientList, PatientQuery};
+use crate::cdr::patients::{NameUnknown, Patient, PatientList, PatientQuery};
 use crate::cdr::record_subject::RecordSubject;
 use crate::views::part::Part;
 
@@ -62,6 +62,8 @@ pub struct Head {
     pub ehr_id: Uuid,
     /// The subject's name.
     pub name: Option<String>,
+    /// Why the CDR names nobody, when its `PERSON` holds a name.
+    pub name_unknown: Option<NameUnknown>,
     /// The subject's date of birth, `YYYY-MM-DD`.
     pub birth_date: Option<String>,
     /// The subject's sex.
@@ -92,6 +94,7 @@ impl From<RecordSubject> for Head {
         Self {
             ehr_id: about.ehr_id,
             name: about.name,
+            name_unknown: about.name_unknown,
             birth_date: about.birth_date,
             sex: about.sex,
             subject_last: about
@@ -257,6 +260,8 @@ fn birth_date(word: &str) -> Option<Date> {
 pub struct Person {
     /// The subject's name.
     pub name: Option<String>,
+    /// Why the CDR names nobody, when its `PERSON` holds a name.
+    pub name_unknown: Option<NameUnknown>,
     /// The subject's date of birth, `YYYY-MM-DD`.
     pub birth_date: Option<String>,
     /// The subject's sex.
@@ -277,6 +282,7 @@ impl From<Patient> for Person {
     fn from(patient: Patient) -> Self {
         Self {
             name: patient.name,
+            name_unknown: patient.name_unknown,
             birth_date: patient.birth_date,
             sex: patient.sex,
             subject_last: patient

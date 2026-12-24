@@ -531,8 +531,38 @@ async fn a_subject_without_a_name_keeps_its_reference() {
     page.assert_ok();
     page.assert_inertia()
         .equals("record.value.name", Option::<String>::None)
+        .equals("record.value.nameUnknown", Option::<String>::None)
         .equals("record.value.namespace", "example.pseudonym")
         .equals("record.value.subjectLast", "3368");
+}
+
+/// A person whose name the CDR holds and cannot tell keeps the CDR's reason.
+#[tokio::test]
+async fn a_name_that_cannot_be_told_keeps_its_reason() {
+    for reason in ["several", "parts"] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        let subject = format!(
+            r#"{{"ehr_id":"{EHR}","is_queryable":true,"is_modifiable":true,
+            "subject_id":"****3368","subject_namespace":"example.mrn","name_unknown":"{reason}"}}"#
+        );
+        Mock::given(method("GET"))
+            .and(path_regex(SUBJECT))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(subject, "application/json"))
+            .with_priority(1)
+            .mount(&viewer.cdr)
+            .await;
+        viewer.serve_record().await.expect("the record's reads");
+        let page = viewer
+            .app
+            .get(format!("/patients/{EHR}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_ok();
+        page.assert_inertia()
+            .equals("record.value.name", Option::<String>::None)
+            .equals("record.value.nameUnknown", reason);
+    }
 }
 
 #[tokio::test]

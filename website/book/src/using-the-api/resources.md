@@ -139,10 +139,13 @@ restriction of processing decide. The subject id shows its last four characters
 only. `name`, `birth_date` and `sex` are read from the subject's `PERSON` at
 the paths of
 [`[authz.party_binding.patient]`](../installation/config-authz.md#the-party-mapping),
-and are left out when this server has none to show. `archived_at` says since when the EHR is
-[archived](../operations-admin-apis.md#archiving), and is absent when it is not: a
-query leaves archived content out, so an empty answer does not mean an empty
-record. The read is in the
+and are left out when this server has none to show. A `PERSON` of another
+template gives its name alone, by the rules of
+[the patient list](../operations-admin-apis.md#the-patient-list), and
+`name_unknown` says why a `PERSON` that holds a name shows none. `archived_at`
+says since when the EHR is [archived](../operations-admin-apis.md#archiving), and
+is absent when it is not: a query leaves archived content out, so an empty answer
+does not mean an empty record. The read is in the
 EHR's access log under the caller, and the `PERSON` it showed has a record of
 its own.
 

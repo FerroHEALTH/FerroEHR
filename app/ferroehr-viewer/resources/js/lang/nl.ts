@@ -116,6 +116,18 @@ const shell: ShellWords = {
             403: 'Uw rol mag geen templates of archetypes opslaan. Vraag het aan de beheerder van het CDR.',
         } as Record<string, string>,
     },
+    nameUnknown: {
+        several: {
+            short: 'Meerdere namen',
+            title: 'Meerdere namen vastgelegd',
+            line: 'Dit CDR bevat meerdere namen van deze persoon en kan niet zien welke de wettelijke naam is. Controleer het persoonsnummer.',
+        },
+        parts: {
+            short: 'Naam in delen',
+            title: 'Naam in delen vastgelegd',
+            line: 'Dit CDR bevat delen van de naam van deze persoon en niet de volledige naam. Controleer het persoonsnummer.',
+        },
+    },
     record: {
         section: 'In “{section}”',
         sectionUnread: 'De sectie kon niet worden gelezen',

@@ -74,6 +74,16 @@ impl fmt::Debug for PatientQuery {
     }
 }
 
+/// Why the CDR shows no name of a subject whose `PERSON` holds one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NameUnknown {
+    /// It holds several names, and not exactly one is marked as the legal one.
+    Several,
+    /// Its name is in parts, and no text holds the whole.
+    Parts,
+}
+
 /// One EHR of the page, as the CDR answers it.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct Patient {
@@ -91,6 +101,8 @@ pub struct Patient {
     pub subject_namespace: Option<String>,
     /// The subject's name.
     pub name: Option<String>,
+    /// Why the CDR names nobody, when its `PERSON` holds a name.
+    pub name_unknown: Option<NameUnknown>,
     /// The subject's date of birth, `YYYY-MM-DD`.
     pub birth_date: Option<String>,
     /// The subject's sex.
