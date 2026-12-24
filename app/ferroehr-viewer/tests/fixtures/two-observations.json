@@ -18,7 +18,8 @@
       "path": "data[at0001]/events[at0002]/data[at0003]/items[at0004]/value",
       "event": "data[at0001]/events[at0002]",
       "compared": "value",
-      "units": []
+      "units": [],
+      "choices": []
     },
     {
       "key": "/content[openEHR-EHR-OBSERVATION.minimal.v1,'Synthetic after exercise']/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value",
@@ -36,7 +37,32 @@
       "path": "data[at0001]/events[at0002]/data[at0003]/items[at0004]/value",
       "event": "data[at0001]/events[at0002]",
       "compared": "value",
-      "units": []
+      "units": [],
+      "choices": []
+    },
+    {
+      "key": "/category",
+      "id": "category",
+      "label": "category",
+      "place": "",
+      "rmType": "DV_CODED_TEXT",
+      "root": {
+        "key": "",
+        "rmType": "",
+        "predicate": "",
+        "within": [],
+        "path": ""
+      },
+      "path": "category",
+      "event": null,
+      "compared": "value",
+      "units": [],
+      "choices": [
+        {
+          "code": "433",
+          "label": "event"
+        }
+      ]
     }
   ],
   "leftOut": {}

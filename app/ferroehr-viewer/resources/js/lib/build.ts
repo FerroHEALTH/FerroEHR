@@ -70,11 +70,30 @@ export function needsUnit(point: BuildPoint): boolean {
     return point.rmType === 'DV_QUANTITY' && point.units.length !== 1;
 }
 
+/** The comparisons a condition on `point` makes: codes have no order. */
+export function operatorsOf(point: BuildPoint | undefined): readonly Operator[] {
+    return point && point.choices.length > 0 ? ['=', '!='] : OPERATORS;
+}
+
+/** A condition on `point` before it is filled in. */
+export function blankOn(point: BuildPoint): Condition {
+    return { key: point.key, op: operatorsOf(point).includes('>=') ? '>=' : '=', value: '', unit: '' };
+}
+
+/** `value` as a parameter of a text: one that reads as a number is quoted, since the CDR would get a number. */
+function asText(value: string): string {
+    return value !== '' && Number.isFinite(Number(value)) ? `"${value}"` : value;
+}
+
+/** Whether a condition on `point` compares numbers. */
+function isNumeric(point: BuildPoint): boolean {
+    return point.compared === 'magnitude' || point.rmType === 'DV_ORDINAL';
+}
+
 /** What a condition on `point` still lacks before it can be asked, or null. */
 export function lacks(condition: Condition, point: BuildPoint | undefined): 'value' | 'number' | 'unit' | null {
     if (!point || condition.value.trim() === '') return 'value';
-    const numeric = point.compared === 'magnitude' || point.rmType === 'DV_ORDINAL';
-    if (numeric && !/^-?\d+(\.\d+)?$/.test(condition.value.trim())) return 'number';
+    if (isNumeric(point) && !/^-?\d+(\.\d+)?$/.test(condition.value.trim())) return 'number';
     return needsUnit(point) && condition.unit.trim() === '' ? 'unit' : null;
 }
 
@@ -197,9 +216,13 @@ export function compose(built: Built, spec: Spec): Composed {
     const clause = ({ condition, point }: Asked) => {
         count += 1;
         const name = `v${String(count)}`;
-        parameters[name] = condition.value.trim();
+        const asked = condition.value.trim();
+        parameters[name] = isNumeric(point) ? asked : asText(asked);
         const value = `${from(point)}/${point.path}`;
-        const tests = [`${value}/${point.compared} ${condition.op} $${name}`];
+        // NOTE: RM 1.2.0 DV_CODED_TEXT.defining_code: the text of a code is in the language of the record, so a
+        // point whose codes are known is compared by its code.
+        const compared = point.choices.length > 0 ? 'defining_code/code_string' : point.compared;
+        const tests = [`${value}/${compared} ${condition.op} $${name}`];
         if (needsUnit(point)) {
             parameters[`${name}_unit`] = condition.unit.trim();
             tests.push(`${value}/units = $${name}_unit`);

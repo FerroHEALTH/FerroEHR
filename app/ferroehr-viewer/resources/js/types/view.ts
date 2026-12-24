@@ -405,6 +405,8 @@ export type BuildPoint = {
     event: string | null;
     compared: string;
     units: string[];
+    /** The codes a coded text takes, when the template lists them all. */
+    choices: { code: string; label: string }[];
 };
 
 /** The template a query is built from (`views::build::Built`). */

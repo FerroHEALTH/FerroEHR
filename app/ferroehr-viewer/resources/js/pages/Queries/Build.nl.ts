@@ -38,6 +38,8 @@ export const build: typeof en.build = {
     openAql: 'Openen in AQL',
     removeCondition: 'De voorwaarde op {label} verwijderen',
     point: 'Datapunt',
+    category: 'Categorie',
+    document: 'het document zelf',
     operator: 'Vergelijking',
     value: 'Waarde',
     unit: 'Eenheid',

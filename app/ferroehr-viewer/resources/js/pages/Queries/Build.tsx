@@ -42,12 +42,13 @@ import { SaveQueryDialog } from '@/components/SaveQueryDialog';
 import { useViewerMessages } from '@/lang';
 import { checkAql } from '@/lib/aql';
 import {
-    OPERATORS,
+    blankOn,
     compose,
     handedOver,
     handOver,
     lacks,
     needsUnit,
+    operatorsOf,
     taken,
     unfinished,
     type Composed,
@@ -96,9 +97,13 @@ function started(built: Built | null): Spec {
     };
 }
 
-/** A data point as the form names it: its name and where it lies. */
-function named(point: BuildPoint): string {
-    return [point.label, point.place].filter(Boolean).join(' · ');
+/** A data point as the form names it: its name and where it lies, the document itself for one outside an entry. */
+function useNamed(): (point: BuildPoint) => string {
+    const t = useViewerMessages().build;
+    return ({ key, label, place, root }) =>
+        [key === '/category' ? t.category : label, place, root.key === '' ? t.document : '']
+            .filter(Boolean)
+            .join(' · ');
 }
 
 /** A data point by its key, offered from `points`. */
@@ -115,6 +120,7 @@ function PointSelect({
     value: string;
     onChange: (key: string) => void;
 }>) {
+    const named = useNamed();
     return (
         <Select
             items={points.map((point) => ({ value: point.key, label: named(point) }))}
@@ -161,7 +167,10 @@ function ConditionRow({
                     label={t.point}
                     points={points}
                     value={condition.key}
-                    onChange={(key) => onChange({ ...condition, key, unit: '' })}
+                    onChange={(key) => {
+                        const picked = points.find((candidate) => candidate.key === key);
+                        if (picked) onChange(blankOn(picked));
+                    }}
                 />
             </div>
             <Select value={condition.op} onValueChange={(picked) => onChange({ ...condition, op: picked as Operator })}>
@@ -169,20 +178,39 @@ function ConditionRow({
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                    {OPERATORS.map((operator) => (
+                    {operatorsOf(point).map((operator) => (
                         <SelectItem key={operator} value={operator} className="font-mono">
                             {operator}
                         </SelectItem>
                     ))}
                 </SelectContent>
             </Select>
-            <Input
-                aria-label={t.value}
-                placeholder={t.value}
-                className="w-32"
-                value={condition.value}
-                onChange={(event) => onChange({ ...condition, value: event.target.value })}
-            />
+            {point && point.choices.length > 0 ? (
+                <Select
+                    items={point.choices.map(({ code, label }) => ({ value: code, label }))}
+                    value={condition.value}
+                    onValueChange={(picked) => onChange({ ...condition, value: String(picked) })}
+                >
+                    <SelectTrigger aria-label={t.value} className="w-40 min-w-0">
+                        <SelectValue placeholder={t.value} className="truncate" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {point.choices.map(({ code, label }) => (
+                            <SelectItem key={code} value={code}>
+                                {label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            ) : (
+                <Input
+                    aria-label={t.value}
+                    placeholder={t.value}
+                    className="w-32"
+                    value={condition.value}
+                    onChange={(event) => onChange({ ...condition, value: event.target.value })}
+                />
+            )}
             {units.length === 1 ? <span className="text-muted-foreground font-mono text-sm">{units[0]}</span> : null}
             {units.length > 1 ? (
                 <Select
@@ -305,7 +333,7 @@ function Conditions({
                         first &&
                         onChange({
                             all,
-                            conditions: [...conditions, { key: first.key, op: '>=', value: '', unit: '' }],
+                            conditions: [...conditions, blankOn(first)],
                         })
                     }
                 >
@@ -449,10 +477,7 @@ function Form({ built, spec, onChange }: Readonly<{ built: Built; spec: Spec; on
                         first &&
                         onChange({
                             ...spec,
-                            groups: [
-                                ...spec.groups,
-                                { all: false, conditions: [{ key: first.key, op: '>=', value: '', unit: '' }] },
-                            ],
+                            groups: [...spec.groups, { all: false, conditions: [blankOn(first)] }],
                         })
                     }
                 >

@@ -36,6 +36,8 @@ export const build = {
     openAql: 'Open in AQL',
     removeCondition: 'Remove the condition on {label}',
     point: 'Data point',
+    category: 'Category',
+    document: 'the document itself',
     operator: 'Comparison',
     value: 'Value',
     unit: 'Unit',

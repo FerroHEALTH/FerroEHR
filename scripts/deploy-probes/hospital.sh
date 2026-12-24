@@ -2179,6 +2179,8 @@ hospital_viewer_build() {
     "the entry at rest: once of both, twice of its own document, none of the donor or of the exercise"
   assert_eq "-/high, low/-, low/-, low/high" "$(h_viewer_built "probe: both entries" '{}' '[.[1], .[3]]')" \
     "both entries, each in its own column"
+  assert_eq "event, event, event, event" "$(h_viewer_built "probe: the kind of the document" '{"v1":"\"433\""}' '[.[1]]')" \
+    "the category of the four documents, asked for by its code"
   assert_eq 3 "$(h_viewer_built "probe: either entry counted" '{"v1":"low","v2":"high"}' '[.[0]]')" \
     "the documents with one of the two entries"
   assert_eq 2 "$(h_viewer_built "probe: one entry counted" '{"v1":"low"}' '[.[0]]')" "the documents with the entry at rest"

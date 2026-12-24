@@ -34,6 +34,7 @@ const point = (id: string, root: BuildRoot, more: Partial<BuildPoint> = {}): Bui
     event: EVENT,
     compared: 'magnitude',
     units: ['mm[Hg]'],
+    choices: [],
     ...more,
 });
 
@@ -78,7 +79,7 @@ const systolic: Condition = { key: 'systolic', op: '>=', value: '140', unit: '' 
 
 /** The data points `views::build` reads from the test template `two-observations.opt`. */
 const twice = JSON.parse(readFileSync('tests/fixtures/two-observations.json', 'utf8')) as Built;
-const [rest = '', exercise = ''] = twice.points.map(({ key }) => key);
+const [rest = '', exercise = '', category = ''] = twice.points.map(({ key }) => key);
 const low: Condition = { key: rest, op: '=', value: 'low', unit: '' };
 const high: Condition = { key: exercise, op: '=', value: 'high', unit: '' };
 
@@ -88,6 +89,11 @@ const probed: Record<string, Spec> = {
     'probe: both entries': { ...spec, points: [rest, exercise] },
     'probe: either entry counted': { ...spec, shape: 'count', all: false, conditions: [low, high] },
     'probe: one entry counted': { ...spec, shape: 'count', conditions: [low] },
+    'probe: the kind of the document': {
+        ...spec,
+        points: [category],
+        conditions: [{ key: category, op: '=', value: '433', unit: '' }],
+    },
     'probe: everyone counted': { ...spec, shape: 'count', conditions: [low], everyone: true },
 };
 
@@ -151,6 +157,19 @@ describe('compose', () => {
             v3: '120',
             v3_unit: 'kg',
         });
+    });
+
+    it('compares a point whose codes are known by its code, sent as text', () => {
+        const composed = compose(twice, probed['probe: the kind of the document'] ?? spec);
+        expect(composed.aql).toContain('c/category/value AS category');
+        expect(composed.aql).toContain('AND c/category/defining_code/code_string = $v1');
+        expect(composed.parameters).toEqual({ template: 'ferroehr_two_observations.v1', v1: '"433"' });
+    });
+
+    it('sends a text that reads as a number as a text', () => {
+        const status = { key: 'status', op: '=' as const, value: '12', unit: '' };
+        expect(compose(built, { ...spec, shape: 'count', conditions: [status] }).parameters['v1']).toBe('"12"');
+        expect(compose(built, { ...spec, shape: 'count', conditions: [systolic] }).parameters['v1']).toBe('140');
     });
 
     it('asks for one of two entries of an archetype by its name, and gives each a column of its own', () => {

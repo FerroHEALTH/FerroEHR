@@ -73,6 +73,16 @@ pub struct Root {
     pub path: String,
 }
 
+/// One code of a coded text whose codes the template lists.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Choice {
+    /// The code.
+    pub code: String,
+    /// Its text in the template's language, else the code.
+    pub label: String,
+}
+
 /// One data point of a template a query can read or compare.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -100,6 +110,8 @@ pub struct Point {
     /// The units a quantity takes, in the template's order; none for a
     /// template that leaves them open.
     pub units: Vec<String>,
+    /// The codes a coded text takes, when the template lists them all.
+    pub choices: Vec<Choice>,
 }
 
 /// The template a query is built from: its id, its root archetype and its
@@ -312,6 +324,20 @@ impl Walk {
                 .iter()
                 .filter(|input| input.suffix.as_deref() == Some("unit"))
                 .flat_map(|input| input.list.iter().map(|listed| listed.value.clone()))
+                .collect(),
+            choices: node
+                .inputs
+                .iter()
+                .filter(|input| {
+                    node.rm_type == "DV_CODED_TEXT"
+                        && input.suffix.as_deref() == Some("code")
+                        && input.list_open != Some(true)
+                })
+                .flat_map(|input| &input.list)
+                .map(|listed| Choice {
+                    code: listed.value.clone(),
+                    label: listed.label.clone().unwrap_or_else(|| listed.value.clone()),
+                })
                 .collect(),
         };
         self.points.push((point, place.sections.clone()));
