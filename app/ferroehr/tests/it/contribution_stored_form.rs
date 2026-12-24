@@ -138,3 +138,59 @@ async fn a_signed_member_keeps_its_received_bytes() {
         "the signed content is the received content"
     );
 }
+
+/// An archive carries every stored version, one whose interval lacks
+/// `lower_unbounded` and `upper_unbounded` included, in both export formats: the
+/// XML one types each version, and a refusal there would end the whole export.
+#[tokio::test]
+async fn a_stored_interval_without_its_flags_is_exported() {
+    use ferroehr::service::admin::types::{ExportFormat, ExportSpec};
+    let (_db, _pool, svc) = crate::admin_fixture::repository().await;
+    let ehr_id = crate::fixtures::create_ehr(&svc).await;
+    let mut sent = composition("interval");
+    let phrase = |terminology: &str, code: &str| {
+        json!({ "_type": "CODE_PHRASE",
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology },
+            "code_string": code })
+    };
+    let limit =
+        |magnitude: f64| json!({ "_type": "DV_QUANTITY", "magnitude": magnitude, "units": "kg" });
+    sent["content"] = json!([{
+        "_type": "ADMIN_ENTRY",
+        "name": { "_type": "DV_TEXT", "value": "Admin" },
+        "archetype_node_id": "openEHR-EHR-ADMIN_ENTRY.admin.v1",
+        "language": phrase("ISO_639-1", "en"),
+        "encoding": phrase("IANA_character-sets", "UTF-8"),
+        "subject": { "_type": "PARTY_SELF" },
+        "data": { "_type": "ITEM_TREE",
+            "name": { "_type": "DV_TEXT", "value": "Tree" },
+            "archetype_node_id": "at0001",
+            "items": [{ "_type": "ELEMENT",
+                "name": { "_type": "DV_TEXT", "value": "Range" },
+                "archetype_node_id": "at0002",
+                "value": { "_type": "DV_INTERVAL", "lower": limit(1.0), "upper": limit(2.0) } }] }
+    }]);
+    let mut incomplete = contribution(&sent, None);
+    incomplete["versions"][0]["lifecycle_state"] = crate::fixtures::lifecycle("553");
+    let resp = svc
+        .create_ehr_contribution(ehr_id, incomplete)
+        .await
+        .expect("an incomplete member commits");
+    let (_, body) = stored(&svc, ehr_id, vo_of(&first_version_uid(&resp.body))).await;
+    assert_eq!(body, sent, "it is stored as it was sent");
+
+    for logical_format in [None, Some(ExportFormat::OpenehrCanonicalXml)] {
+        let dir = crate::admin_fixture::archive_dir();
+        let spec = ExportSpec {
+            logical_format,
+            compression_format: None,
+            segment_split_size: 1024,
+        };
+        let reports = svc.export_ehrs(dir.clone(), spec).await.expect("export");
+        assert!(reports.is_empty(), "{reports:?}");
+        let (_target_db, _target_pool, target) = crate::admin_fixture::repository().await;
+        let reports = target.load_ehrs(dir.clone()).await.expect("load");
+        assert!(reports.is_empty(), "{reports:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

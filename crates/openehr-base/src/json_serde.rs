@@ -2509,8 +2509,8 @@ const _: () = {
             ::core::result::Result::Ok(crate::v1_2::foundation_types::interval::multiplicity_interval::MultiplicityInterval {
 lower: __s0.flatten(),
 upper: __s1.flatten(),
-lower_unbounded: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("lower_unbounded"))?,
-upper_unbounded: __s3.flatten().ok_or_else(|| ::serde::de::Error::missing_field("upper_unbounded"))?,
+lower_unbounded: crate::omission::read(__s2.flatten(), !__present_lower).ok_or_else(|| ::serde::de::Error::missing_field("lower_unbounded"))?,
+upper_unbounded: crate::omission::read(__s3.flatten(), !__present_upper).ok_or_else(|| ::serde::de::Error::missing_field("upper_unbounded"))?,
 lower_included: __s4.flatten().unwrap_or(__present_lower),
 upper_included: __s5.flatten().unwrap_or(__present_upper),
 })
@@ -3736,11 +3736,9 @@ const _: () = {
                 crate::v1_2::foundation_types::interval::proper_interval::ProperIntervalData {
                     lower: __s0.flatten(),
                     upper: __s1.flatten(),
-                    lower_unbounded: __s2
-                        .flatten()
+                    lower_unbounded: crate::omission::read(__s2.flatten(), !__present_lower)
                         .ok_or_else(|| ::serde::de::Error::missing_field("lower_unbounded"))?,
-                    upper_unbounded: __s3
-                        .flatten()
+                    upper_unbounded: crate::omission::read(__s3.flatten(), !__present_upper)
                         .ok_or_else(|| ::serde::de::Error::missing_field("upper_unbounded"))?,
                     lower_included: __s4.flatten().unwrap_or(__present_lower),
                     upper_included: __s5.flatten().unwrap_or(__present_upper),
@@ -8754,8 +8752,8 @@ const _: () = {
             ::core::result::Result::Ok(crate::v1_3::foundation_types::interval::multiplicity_interval::MultiplicityInterval {
 lower: __s0.flatten(),
 upper: __s1.flatten(),
-lower_unbounded: __s2.flatten().ok_or_else(|| ::serde::de::Error::missing_field("lower_unbounded"))?,
-upper_unbounded: __s3.flatten().ok_or_else(|| ::serde::de::Error::missing_field("upper_unbounded"))?,
+lower_unbounded: crate::omission::read(__s2.flatten(), !__present_lower).ok_or_else(|| ::serde::de::Error::missing_field("lower_unbounded"))?,
+upper_unbounded: crate::omission::read(__s3.flatten(), !__present_upper).ok_or_else(|| ::serde::de::Error::missing_field("upper_unbounded"))?,
 lower_included: __s4.flatten().unwrap_or(__present_lower),
 upper_included: __s5.flatten().unwrap_or(__present_upper),
 })
@@ -9981,11 +9979,9 @@ const _: () = {
                 crate::v1_3::foundation_types::interval::proper_interval::ProperIntervalData {
                     lower: __s0.flatten(),
                     upper: __s1.flatten(),
-                    lower_unbounded: __s2
-                        .flatten()
+                    lower_unbounded: crate::omission::read(__s2.flatten(), !__present_lower)
                         .ok_or_else(|| ::serde::de::Error::missing_field("lower_unbounded"))?,
-                    upper_unbounded: __s3
-                        .flatten()
+                    upper_unbounded: crate::omission::read(__s3.flatten(), !__present_upper)
                         .ok_or_else(|| ::serde::de::Error::missing_field("upper_unbounded"))?,
                     lower_included: __s4.flatten().unwrap_or(__present_lower),
                     upper_included: __s5.flatten().unwrap_or(__present_upper),

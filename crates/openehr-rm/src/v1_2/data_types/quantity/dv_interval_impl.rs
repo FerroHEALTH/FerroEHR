@@ -128,7 +128,7 @@ mod tests {
     // BASE interval.adoc (1..1), ITS-JSON DV_INTERVAL.json (required) and ITS-XML
     // BaseTypes.xsd (mandatory) all demand lower_unbounded and upper_unbounded.
     #[test]
-    fn an_omitted_unbounded_flag_is_refused_by_name() {
+    fn a_senders_omitted_unbounded_flag_is_refused_by_name() {
         let q = r#"{"_type": "DV_QUANTITY", "magnitude": 1.0, "units": "kg"}"#;
         for (missing, stated) in [
             ("lower_unbounded", "upper_unbounded"),
@@ -137,9 +137,22 @@ mod tests {
             let json = format!(
                 r#"{{"_type": "DV_INTERVAL", "lower": {q}, "upper": {q}, "{stated}": false, "lower_included": true, "upper_included": true}}"#
             );
+            let sender = openehr_base::omission::from_sender();
             let err = serde_json::from_str::<DvInterval<DvQuantity>>(&json).unwrap_err();
+            drop(sender);
             assert!(err.to_string().contains(missing), "{err}");
         }
+    }
+
+    // What a store holds without the flags still reads, each as its bound implies
+    // (`openehr_base::omission`, our own design).
+    #[test]
+    fn a_stored_interval_without_its_flags_is_read() {
+        let q = r#"{"_type": "DV_QUANTITY", "magnitude": 1.0, "units": "kg"}"#;
+        let lower_only = format!(r#"{{"_type": "DV_INTERVAL", "lower": {q}}}"#);
+        assert_eq!(decoded_flags(&lower_only), (false, true, true, false));
+        let upper_only = format!(r#"{{"_type": "DV_INTERVAL", "upper": {q}}}"#);
+        assert_eq!(decoded_flags(&upper_only), (true, false, false, true));
     }
 
     #[test]

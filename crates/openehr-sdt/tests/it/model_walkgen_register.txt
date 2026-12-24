@@ -15,17 +15,25 @@
 # (`minOccurs="0"`), and left out by the CNF valid data
 # `all_types.contribution-no-multimedia.json`. The codec reads a wire without
 # them, our own design (`plan::overrides::FIELD_DEFAULTS`). `lower_unbounded` and
-# `upper_unbounded` are demanded by every artefact and refused when absent.
+# `upper_unbounded` are demanded by every artefact: a sender's omission is refused
+# and a stored document without them is read (`openehr_base::omission`), which is
+# what this register measures.
 #
 # The four `Point_interval` rows are the BASE schema's own `default` facets
 # (`point_interval.adoc`: `{default = false}`, `{default = true}`).
 DV_INTERVAL.lower_included
+DV_INTERVAL.lower_unbounded
 DV_INTERVAL.upper_included
+DV_INTERVAL.upper_unbounded
 Multiplicity_interval.lower_included
+Multiplicity_interval.lower_unbounded
 Multiplicity_interval.upper_included
+Multiplicity_interval.upper_unbounded
 Point_interval.lower_included
 Point_interval.lower_unbounded
 Point_interval.upper_included
 Point_interval.upper_unbounded
 Proper_interval.lower_included
+Proper_interval.lower_unbounded
 Proper_interval.upper_included
+Proper_interval.upper_unbounded

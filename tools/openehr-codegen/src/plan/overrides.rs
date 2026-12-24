@@ -687,8 +687,8 @@ pub(crate) struct FieldDefault {
 /// ([`INCLUDED_FLAG_CITATION`]), so FerroEHR reads the wire that leaves one out,
 /// a limit that is there as included and one that is not as not included. That
 /// is our own design, over the locals [`crate::render::bound_presence`] binds.
-/// `lower_unbounded` and `upper_unbounded` have no default: every artefact
-/// demands them.
+/// `lower_unbounded` and `upper_unbounded` are demanded by every artefact, so
+/// they carry [`SENDER_STATES`].
 pub(crate) const FIELD_DEFAULTS: &[FieldDefault] = &[
     FieldDefault {
         owner: "Interval",
@@ -704,7 +704,36 @@ pub(crate) const FIELD_DEFAULTS: &[FieldDefault] = &[
         citation: INCLUDED_FLAG_CITATION,
         reason: "An omitted upper_included is true exactly when the upper bound is present.",
     },
+    FieldDefault {
+        owner: "Interval",
+        field: "lower_unbounded",
+        default: "@sender !__present_lower",
+        citation: UNBOUNDED_FLAG_CITATION,
+        reason: "A sender states it; a stored document without it has no lower bound to state.",
+    },
+    FieldDefault {
+        owner: "Interval",
+        field: "upper_unbounded",
+        default: "@sender !__present_upper",
+        citation: UNBOUNDED_FLAG_CITATION,
+        reason: "A sender states it; a stored document without it has no upper bound to state.",
+    },
 ];
+
+/// Marks a default that holds for a stored document alone: a sender states the
+/// member itself (`openehr_base::omission`).
+const SENDER_STATES: &str = "@sender ";
+
+/// What the omission of a member a sender has to state implies, when `default`
+/// says so.
+pub(crate) fn sender_states(default: &str) -> Option<&str> {
+    default.strip_prefix(SENDER_STATES)
+}
+
+/// The artefacts that all demand the two flags.
+const UNBOUNDED_FLAG_CITATION: &str = "BASE docs/UML/classes/org.openehr.base.foundation_types.\
+interval.adoc (1..1), ITS-JSON DV_INTERVAL.json (required) and ITS-XML BaseTypes.xsd (mandatory). \
+No openEHR spec governs a stored document that leaves one out: our own design";
 
 /// Both sides of the contradiction the two defaults settle.
 const INCLUDED_FLAG_CITATION: &str = "BASE docs/UML/classes/org.openehr.base.foundation_types.\

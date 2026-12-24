@@ -12,7 +12,7 @@ use crate::analyze::Model;
 use crate::load::bmm::BmmSchema;
 use crate::load::xsd::XsdModel;
 use crate::plan::construction;
-use crate::plan::overrides::resolve_default;
+use crate::plan::overrides::{resolve_default, sender_states};
 use crate::plan::xml_overrides::{xml_ancestor_shape, xml_value_wrapped};
 use crate::plan::{XmlField, XmlType};
 use crate::render::emit_xml_child_rules::{
@@ -792,6 +792,11 @@ fn element_read_expr(f: &XmlField, spec: &str, door_env: Option<&XmlSchema<'_>>)
     }
     if f.multiple || f.optional {
         return var;
+    }
+    if let Some(implied) = f.default.as_deref().and_then(sender_states) {
+        return format!(
+            "openehr_base::omission::read({var}, {implied}).ok_or_else(|| reader.missing_child(\"{spec}\", \"{wire}\"))?"
+        );
     }
     if let Some(default) = &f.default {
         // A mandatory field a published schema lets a document leave out reads its default.
