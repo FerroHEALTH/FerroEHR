@@ -87,6 +87,7 @@ test('a name in several parts is locked on the edit form', async ({ page }) => {
     await expect(
         page.getByText('This party holds it in a form this page cannot change, so it stays as it is.'),
     ).toBeVisible();
+    await expect(page.getByText('The version you edit is: Incomplete (draft).')).toBeVisible();
     await capture(page, 'party-edit-locked');
 });
 

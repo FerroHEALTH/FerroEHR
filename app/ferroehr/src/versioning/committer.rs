@@ -104,6 +104,15 @@ pub fn current_committer() -> Option<CommitterIdentity> {
     crate::request_scope::read(|scope| scope.committer.clone()).flatten()
 }
 
+/// The party the server writes for the current request's caller
+/// ([`bound::server_committer`]), `None` for one it knows by their login
+/// alone and outside a request.
+#[must_use]
+pub fn known_caller() -> Option<PartyProxy> {
+    crate::request_scope::read(|scope| scope.committer.as_ref().and_then(bound::server_committer))
+        .flatten()
+}
+
 /// Whether the current request's committer is a person writing in their own
 /// EHR ([`CommitterIdentity::person`]); `false` outside a request.
 #[must_use]

@@ -110,6 +110,24 @@ fn an_unknown_route_is_refused() {
     );
 }
 
+/// The accepted purposes of use and the caller's own identity name no other
+/// person's data, so their routes need an authenticated caller and no grant.
+#[test]
+fn the_callers_own_routes_need_a_caller_and_no_grant() {
+    let table = routes();
+    let ext = "/ferroehr/rest/extensions/v1";
+    for template in [
+        format!("{ext}/access/purposes"),
+        format!("{ext}/access/caller"),
+    ] {
+        assert_eq!(
+            table.need(&Method::GET, Some(&template), &template),
+            Need::Now(Requirement::Caller),
+            "{template}"
+        );
+    }
+}
+
 /// The access log has its own access control, which its handler applies,
 /// so its routes need an authenticated caller and no clinical grant.
 #[test]

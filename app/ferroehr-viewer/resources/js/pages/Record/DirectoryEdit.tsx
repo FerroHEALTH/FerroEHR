@@ -26,18 +26,21 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
+import { StateField } from '@/components/StateField';
 import { useViewerMessages } from '@/lang';
 import { added, dropped, editRows, removed, stepped, type EditRow, type Step } from '@/lib/directory';
 import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
+import { keptStateOf } from '@/lib/lifecycle';
 import type { FrameProps } from '@/types/global';
-import type { DirectoryView, Part, PatientRow } from '@/types/view';
+import type { DirectoryView, LifecycleStates, Part, PatientRow } from '@/types/view';
 
 /** The page's props (`handlers::directory::edit`). */
 type Props = {
     ehrId: string;
     record: Part<PatientRow>;
     directory: Part<DirectoryView | null>;
+    states: Part<LifecycleStates>;
     now: string;
 };
 
@@ -45,15 +48,20 @@ type Props = {
 const steps: readonly Step[] = ['up', 'down', 'in', 'out'];
 
 /** The editor over the folders below the root, and the reason the version is saved with. */
-function Editor({ ehrId, directory }: Readonly<{ ehrId: string; directory: DirectoryView }>) {
+function Editor({
+    ehrId,
+    directory,
+    states,
+}: Readonly<{ ehrId: string; directory: DirectoryView; states: Props['states'] }>) {
     const t = useViewerMessages().directory;
     const prefix = useId();
     const next = useRef(0);
     const [dragged, setDragged] = useState<number | null>(null);
     const [over, setOver] = useState<number | null>(null);
-    const form = useForm<{ version: string; folders: EditRow[]; reason: string }>({
+    const form = useForm<{ version: string; folders: EditRow[]; lifecycle: string; reason: string }>({
         version: directory.version ?? '',
         folders: editRows(directory.folders),
+        lifecycle: keptStateOf(states),
         reason: '',
     });
     const rows = form.data.folders;
@@ -219,6 +227,12 @@ function Editor({ ehrId, directory }: Readonly<{ ehrId: string; directory: Direc
                             ]}
                         />
                     )}
+                    <StateField
+                        states={states}
+                        value={form.data.lifecycle}
+                        error={errors.lifecycle}
+                        onChange={(lifecycle) => form.setData('lifecycle', lifecycle)}
+                    />
                     <Field data-invalid={reasonError ? true : undefined}>
                         <FieldLabel htmlFor="directory-reason">{t.reason}</FieldLabel>
                         <Textarea
@@ -248,7 +262,7 @@ function Editor({ ehrId, directory }: Readonly<{ ehrId: string; directory: Direc
 }
 
 /** The editor of a record's directory: its folders by name, order and depth, saved as one new version. */
-export default function RecordDirectoryEdit({ ehrId, record, directory, now }: Readonly<Props>) {
+export default function RecordDirectoryEdit({ ehrId, record, directory, states, now }: Readonly<Props>) {
     const t = useViewerMessages().directory;
     return (
         <>
@@ -267,7 +281,12 @@ export default function RecordDirectoryEdit({ ehrId, record, directory, now }: R
                 ) : directory.value === null ? (
                     <p className="text-muted-foreground text-sm">{t.none}</p>
                 ) : (
-                    <Editor key={directory.value.version ?? ''} ehrId={ehrId} directory={directory.value} />
+                    <Editor
+                        key={directory.value.version ?? ''}
+                        ehrId={ehrId}
+                        directory={directory.value}
+                        states={states}
+                    />
                 )}
             </div>
         </>

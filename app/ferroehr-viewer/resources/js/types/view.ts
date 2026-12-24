@@ -308,8 +308,11 @@ export type EhrStatusView = {
     otherDetails: string | null;
 };
 
+/** The lifecycle state of a version a form edits and those the next may have, by code (`views::lifecycle::States`). */
+export type LifecycleStates = { lifecycle: string | null; nextStates: string[] };
+
 /** A version of a composition a form edits (`handlers::compose::Edited`). */
-export type EditedVersion = {
+export type EditedVersion = LifecycleStates & {
     uid: string;
     number: number | null;
     name: string | null;
@@ -318,6 +321,9 @@ export type EditedVersion = {
 
 /** The numeric bounds a value keeps to, either end open (`views::form::Bounds`). */
 export type Bounds = { min: number | null; max: number | null };
+
+/** The decimals a template takes of a number, either end open (`views::form::precision::Precision`). */
+export type Precision = { min: number | null; max: number | null };
 
 /** The kind of an input's value (Simplified Formats `master04`, "Web Template Metadata"). */
 export type InputKind =
@@ -339,8 +345,9 @@ export type FormInput = {
     key: string;
     suffix: string | null;
     kind: InputKind;
-    choices: { value: string; label: string; bounds?: Bounds }[];
+    choices: { value: string; label: string; bounds?: Bounds; precision?: Precision }[];
     bounds?: Bounds;
+    precision?: Precision;
 };
 
 /** One field of a form (`views::form::Field`). */
@@ -374,7 +381,13 @@ export type FormGroup = {
 };
 
 /** The form a template builds (`views::form::Form`). */
-export type TemplateForm = { template: string; language: string; groups: FormGroup[] };
+export type TemplateForm = {
+    template: string;
+    language: string;
+    /** The codes of the care settings a composition of the template may name. */
+    settings: string[];
+    groups: FormGroup[];
+};
 
 /** The form of a version and the text each of its inputs holds (`handlers::compose::OpenedForm`). */
 export type OpenedForm = { form: TemplateForm; filled: Record<string, string> };

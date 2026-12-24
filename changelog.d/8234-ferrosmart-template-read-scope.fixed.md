@@ -1,0 +1,1 @@
+- **Deployment:** behind the FerroSMART overlay the viewer opens the composition form for a clinician whose role reads templates and stores none. It asked for the wide template scope alone, which FerroSMART leaves out for such a role.

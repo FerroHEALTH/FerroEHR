@@ -11,6 +11,7 @@ export const newComposition = {
     noTemplate: 'Pick a template to build the form from.',
     start: 'Start time',
     setting: 'Setting',
+    pickSetting: 'Pick a setting',
     composer: 'Composer',
     facility: 'Facility',
     language: 'Language',

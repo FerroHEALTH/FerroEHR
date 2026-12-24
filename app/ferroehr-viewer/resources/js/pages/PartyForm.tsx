@@ -23,12 +23,14 @@ import { useState, type FormEvent } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { PartyPicker } from '@/components/PartyPicker';
 import { RefusalAlert } from '@/components/RefusalAlert';
+import { StateField } from '@/components/StateField';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
+import { keptStateOf } from '@/lib/lifecycle';
 import { offersAt } from '@/lib/parties';
 import { partyHref } from '@/lib/party';
 import type { FrameProps } from '@/types/global';
-import type { Part, PartyRow } from '@/types/view';
+import type { LifecycleStates, Part, PartyRow } from '@/types/view';
 
 /** A party's kind. */
 type Kind = NonNullable<PartyRow['kind']>;
@@ -56,6 +58,7 @@ type Props = {
     form: {
         uid: string | null;
         draft: Part<Draft> | null;
+        states: Part<LifecycleStates> | null;
     };
 };
 
@@ -66,7 +69,11 @@ const KINDS: Kind[] = ['PERSON', 'ORGANISATION', 'GROUP', 'ROLE', 'AGENT'];
 const NONE = 'none';
 
 /** The fields of the form. */
-function Fields({ uid, draft }: Readonly<{ uid: string | null; draft: Draft | null }>) {
+function Fields({
+    uid,
+    draft,
+    states,
+}: Readonly<{ uid: string | null; draft: Draft | null; states: Props['form']['states'] }>) {
     const t = useViewerMessages().partyForm;
     const kinds = useViewerMessages().parties.kinds;
     const form = useForm({
@@ -79,6 +86,7 @@ function Fields({ uid, draft }: Readonly<{ uid: string | null; draft: Draft | nu
         partOf: draft?.partOf ?? NONE,
         partOfKind: '',
         version: draft?.version ?? '',
+        lifecycle: keptStateOf(states),
     });
     const errors: Partial<Record<string, string>> = form.errors;
     const role = form.data.kind === 'ROLE';
@@ -176,6 +184,12 @@ function Fields({ uid, draft }: Readonly<{ uid: string | null; draft: Draft | nu
                     onChoose={choose}
                     onClear={role ? undefined : () => choose(null)}
                 />
+                <StateField
+                    states={states}
+                    value={form.data.lifecycle}
+                    error={errors.lifecycle}
+                    onChange={(lifecycle) => form.setData('lifecycle', lifecycle)}
+                />
                 <Field orientation="horizontal">
                     <Button type="submit" disabled={form.processing}>
                         {uid ? fill(t.save, { version: draft?.next ?? '' }) : t.create}
@@ -205,7 +219,7 @@ export default function PartyForm({ form }: Readonly<Props>) {
                 {form.draft?.state === 'failed' ? null : (
                     <Card className="max-w-3xl">
                         <CardContent>
-                            <Fields uid={form.uid} draft={draft} />
+                            <Fields uid={form.uid} draft={draft} states={form.states} />
                         </CardContent>
                     </Card>
                 )}

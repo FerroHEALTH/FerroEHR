@@ -21,6 +21,7 @@ use ferrohealth_session::config::session::SessionSection;
 use ferrohealth_smart::jws::algorithm::Algorithm;
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
+use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
@@ -63,6 +64,9 @@ pub(crate) fn fixture(name: &str) -> Result<String, Box<dyn Error>> {
 struct Query<'a> {
     q: &'a str,
 }
+
+/// The CDR's route for who the signed-in user is to it.
+pub(crate) const CALLER: &str = "/ferroehr/rest/extensions/v1/access/caller";
 
 /// `[sign_in]` with the account form when `basic` says so, and no demo
 /// account.
@@ -431,9 +435,33 @@ impl Viewer {
         Ok(())
     }
 
+    /// Mounts the version at `at` as an `ORIGINAL_VERSION` in the lifecycle
+    /// state `state`.
+    pub(crate) async fn serve_state(&self, at: &str, state: VersionLifecycleState) {
+        let version = format!(
+            r#"{{"_type":"ORIGINAL_VERSION","lifecycle_state":{{"_type":"DV_CODED_TEXT","value":"{}",
+                "defining_code":{{"_type":"CODE_PHRASE","code_string":"{}",
+                    "terminology_id":{{"_type":"TERMINOLOGY_ID","value":"openehr"}}}}}}}}"#,
+            state.rubric(),
+            state.code()
+        );
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(version, "application/json"))
+            .mount(&self.cdr)
+            .await;
+    }
+
     /// Mounts the reads of the record of the invented EHR: its row of the
     /// patient list and each summary query.
     pub(crate) async fn serve_record(&self) -> Result<(), Box<dyn Error>> {
+        Mock::given(method("GET"))
+            .and(path(CALLER))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_raw(r#"{"party":null}"#, "application/json"),
+            )
+            .mount(&self.cdr)
+            .await;
         Mock::given(method("POST"))
             .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
             .respond_with(
