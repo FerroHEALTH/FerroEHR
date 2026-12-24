@@ -1,0 +1,1 @@
+- An unmerge from the patient index (PMIR) gives a person's record subjects back from the `PERSON` that holds them, through every merge that followed. After the upgrade, run `ferroehr pmir list --operator <name>` and retry each message refused as `no-holder` with `ferroehr pmir retry`.

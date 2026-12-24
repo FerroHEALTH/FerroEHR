@@ -26,6 +26,14 @@ use openehr_rm::draft::access_control::terminology::{RecordSubject, TERMINOLOGY_
 /// A record subject reference: its namespace and its id.
 pub(super) type SubjectRef = (String, String);
 
+/// Whether `subjects` holds `subject`: its namespace as written and its id in
+/// any ASCII case.
+pub(super) fn named(subjects: &[SubjectRef], subject: &SubjectRef) -> bool {
+    subjects
+        .iter()
+        .any(|(namespace, id)| *namespace == subject.0 && id.eq_ignore_ascii_case(&subject.1))
+}
+
 /// Whether `node` is an `ELEMENT` named by the record subject code.
 fn is_record_subject(node: &Value) -> bool {
     node.get("name")
@@ -61,15 +69,10 @@ pub(super) fn take_record_subjects(body: &mut Value, subjects: &[SubjectRef]) ->
     let Some(Value::Array(items)) = body.pointer_mut("/details/items") else {
         return Vec::new();
     };
-    let named = |item: &Value| {
-        is_record_subject(item)
-            && reference(item).is_some_and(|(namespace, id)| {
-                subjects
-                    .iter()
-                    .any(|(n, i)| *n == namespace && i.eq_ignore_ascii_case(&id))
-            })
+    let wanted = |item: &Value| {
+        is_record_subject(item) && reference(item).is_some_and(|subject| named(subjects, &subject))
     };
-    let (taken, kept): (Vec<Value>, Vec<Value>) = items.drain(..).partition(|item| named(item));
+    let (taken, kept): (Vec<Value>, Vec<Value>) = items.drain(..).partition(|item| wanted(item));
     *items = kept;
     taken
 }
@@ -78,10 +81,7 @@ pub(super) fn take_record_subjects(body: &mut Value, subjects: &[SubjectRef]) ->
 /// case as [`take_record_subjects`] does.
 pub(super) fn declares(body: &Value, subjects: &[SubjectRef]) -> bool {
     let held = record_subjects(body);
-    subjects.iter().all(|(namespace, id)| {
-        held.iter()
-            .any(|(n, i)| n == namespace && i.eq_ignore_ascii_case(id))
-    })
+    subjects.iter().all(|subject| named(&held, subject))
 }
 
 /// Appends the record subject `elements` to the `details.items` of `body`,
@@ -102,10 +102,7 @@ pub(super) fn put_record_subjects(body: &mut Value, elements: Vec<Value>) {
         return;
     };
     for element in elements {
-        let duplicate = reference(&element).is_some_and(|(namespace, id)| {
-            held.iter()
-                .any(|(n, i)| *n == namespace && i.eq_ignore_ascii_case(&id))
-        });
+        let duplicate = reference(&element).is_some_and(|subject| named(&held, &subject));
         if !duplicate {
             items.push(element);
         }

@@ -197,6 +197,7 @@ mod patient_index;
 mod patient_list;
 mod patient_names;
 mod persistence;
+mod pmir_chain;
 mod pmir_consumer;
 mod pmir_no_holder;
 mod pmir_operator;
