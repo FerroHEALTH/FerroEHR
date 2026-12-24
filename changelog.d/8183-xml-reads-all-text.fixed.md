@@ -1,0 +1,1 @@
+- The XML readers read text in a `CDATA` section. It was left out, so `<value>other<![CDATA[ care]]></value>` was stored as `other`. They also read `<work_flow_id>`, the name the published 1.0.2 schema gives `ENTRY.workflow_id`, which was dropped, and `xsi:type` under any prefix a document binds to the XML Schema instance namespace.

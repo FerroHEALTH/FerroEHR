@@ -82,22 +82,26 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    # rust-cache hashes these into its key, so they are the ones of ci.yml, whose
+    # `test-viewer` entry this job restores.
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: 1
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
-          cache-targets: false
+          # The entry ci.yml's `test-viewer` writes on main: the same crates in the
+          # same profile. No lane writes sccache entries of this profile, so
+          # sccache answered none of its 771 compiles here.
+          cache-shared-key: test-viewer
           cache-save-if: false
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - name: Build the viewer
-        env:
-          SCCACHE_GHA_ENABLED: "true"
-          SCCACHE_GHA_RW_MODE: READ_ONLY
-          RUSTC_WRAPPER: sccache
-          CARGO_INCREMENTAL: "0"
-          SCCACHE_SKIP_CACHE_CHECK: "true"
         run: |
           set -euo pipefail
           cargo build --locked -p ferroehr-viewer --bin ferroehr-viewer

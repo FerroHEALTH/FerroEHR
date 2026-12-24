@@ -169,7 +169,7 @@ jobs:
           load: true
           tags: ferroehr-postgres:deploy-probe
       - name: Install the pinned ferrohealth-sop, which generates the probes' signing keys
-        run: bash scripts/sop.sh install
+        uses: ./.github/actions/sop # zizmor: ignore[self-repository] actionlint 1.7.12 refuses the $/ form (rhysd/actionlint#711)
       - name: Probe the deployment, every family of the default run
         env:
           FERROEHR_IMAGE: ${{ needs.published-images.outputs.server || 'ferroehr:deploy-probe' }}
