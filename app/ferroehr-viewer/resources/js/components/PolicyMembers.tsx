@@ -47,8 +47,11 @@ function Section({
     );
 }
 
-/** The members a version holds that the page does not draw, or nothing when it draws them all. */
-export function UndrawnMembers({ members }: Readonly<{ members: readonly string[] }>) {
+/**
+ * The members a version holds that the page does not draw, or nothing when it draws them all. The CDR
+ * evaluates those of the latest version alone, not those of a `past` one.
+ */
+export function UndrawnMembers({ members, past = false }: Readonly<{ members: readonly string[]; past?: boolean }>) {
     const t = useViewerMessages().accessPolicy;
     const names = useViewerMessages().policyVersions.members;
     if (members.length === 0) return null;
@@ -56,7 +59,9 @@ export function UndrawnMembers({ members }: Readonly<{ members: readonly string[
         <Alert>
             <AlertTitle>{t.undrawnTitle}</AlertTitle>
             <AlertDescription>
-                {fill(t.undrawn, { members: members.map((member) => names[member] ?? member).join(', ') })}
+                {fill(past ? t.undrawnPast : t.undrawn, {
+                    members: members.map((member) => names[member] ?? member).join(', '),
+                })}
             </AlertDescription>
         </Alert>
     );
@@ -67,7 +72,7 @@ export function UndrawnMembers({ members }: Readonly<{ members: readonly string[
  * it, the labels on kinds of data, the controller's directives and what the access log keeps and
  * withholds.
  */
-export function PolicyMembers({ policy: value }: Readonly<{ policy: Policy }>) {
+export function PolicyMembers({ policy: value, past = false }: Readonly<{ policy: Policy; past?: boolean }>) {
     const t = useViewerMessages().accessPolicy;
     const { moment, number } = useFormat();
     const locale = useLocale();
@@ -225,7 +230,7 @@ export function PolicyMembers({ policy: value }: Readonly<{ policy: Policy }>) {
                     : ''}
                 {logRetention?.inUnion ? ` ${t.inUnion}` : ''}
             </p>
-            <UndrawnMembers members={value.undrawn} />
+            <UndrawnMembers members={value.undrawn} past={past} />
         </>
     );
 }
