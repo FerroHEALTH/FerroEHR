@@ -18,6 +18,7 @@ use sqlx::PgPool;
 
 use super::DbError;
 use super::acquire::acquire;
+use super::domain::Domain;
 
 /// The schema the party set creates beside its own: the one function the
 /// clinical roles may run (`party/0009`).
@@ -57,33 +58,59 @@ const BREACH_SQL: &str = "SELECT object, problem FROM (
      ORDER BY object
      LIMIT 1";
 
+/// The functions `$2` of the door schema `$1`, each `name(types)`, that the
+/// database lacks, comma-separated; `NULL` when it has them all.
+const MISSING_SQL: &str = "SELECT string_agg($1 || '.' || wanted.name, ', ' ORDER BY wanted.name)
+     FROM unnest($2::text[]) AS wanted (name)
+     WHERE NOT EXISTS (
+         SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = $1
+           AND p.proname || '(' || oidvectortypes(p.proargtypes) || ')' = wanted.name
+     )";
+
+/// The functions of `party_door`.
+const PARTY_FUNCTIONS: &[&str] = &["party_revisions(pg_snapshot)"];
+
+/// The functions of `clinical_door`.
+const CLINICAL_FUNCTIONS: &[&str] = &[
+    "policy_revisions()",
+    "raise_fences(bytea[], bigint[], xid8[], bigint, bigint)",
+];
+
 /// The exceptions to the grant sweep: the schema `party_door`, which the
 /// clinical roles may enter, holds exactly the function
 /// `party_revisions(pg_snapshot)`, and the schema `clinical_door`, which the
 /// party roles may enter, exactly `policy_revisions()` and
 /// `raise_fences(bytea[], bigint[], xid8[], bigint, bigint)`, each running as its owner with a fixed
-/// `search_path`, and nothing else. A database without a door passes.
+/// `search_path`, and nothing else. The door of a set in `resident`, the
+/// domains this database holds, has to be there: a restored dump can leave its
+/// schema out while the bookkeeping counts its migrations as applied (#8366).
 ///
 /// # Errors
 /// [`DbError::PartyDoorBreached`] or [`DbError::ClinicalDoorBreached`] naming
-/// the object, or [`DbError::Sqlx`] when a catalog read fails.
-pub(super) async fn verify_doors(pool: &PgPool) -> Result<(), DbError> {
-    if let Some((object, problem)) =
-        breach(pool, PARTY_DOOR, &["party_revisions(pg_snapshot)"]).await?
-    {
+/// the object, [`DbError::DoorMissing`] naming the absent functions, or
+/// [`DbError::Sqlx`] when a catalog read fails.
+pub(super) async fn verify_doors(pool: &PgPool, resident: &[Domain]) -> Result<(), DbError> {
+    if let Some((object, problem)) = breach(pool, PARTY_DOOR, PARTY_FUNCTIONS).await? {
         return Err(DbError::PartyDoorBreached { object, problem });
     }
-    if let Some((object, problem)) = breach(
-        pool,
-        CLINICAL_DOOR,
-        &[
-            "policy_revisions()",
-            "raise_fences(bytea[], bigint[], xid8[], bigint, bigint)",
-        ],
-    )
-    .await?
-    {
+    if let Some((object, problem)) = breach(pool, CLINICAL_DOOR, CLINICAL_FUNCTIONS).await? {
         return Err(DbError::ClinicalDoorBreached { object, problem });
+    }
+    for domain in resident {
+        let (schema, functions) = match domain {
+            Domain::Clinical => (CLINICAL_DOOR, CLINICAL_FUNCTIONS),
+            Domain::Party => (PARTY_DOOR, PARTY_FUNCTIONS),
+            Domain::Audit => continue,
+        };
+        let missing: Option<String> = sqlx::query_scalar(MISSING_SQL)
+            .bind(schema)
+            .bind(functions)
+            .fetch_one(&mut *acquire(pool).await?)
+            .await?;
+        if let Some(missing) = missing {
+            return Err(DbError::DoorMissing { schema, missing });
+        }
     }
     Ok(())
 }

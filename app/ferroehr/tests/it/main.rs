@@ -207,6 +207,7 @@ mod pmir_consumer;
 mod pmir_no_holder;
 mod pmir_operator;
 mod pmir_person;
+mod pmir_read_back;
 mod pmir_refusals;
 mod pmir_subscription;
 mod policy_elements;

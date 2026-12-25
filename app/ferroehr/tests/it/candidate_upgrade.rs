@@ -16,11 +16,14 @@ const RC16: i64 = 23;
 
 /// What each clinical migration after [`RC16`] adds, as the statements that take
 /// it away again, newest first.
+///
+/// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
     &[
         "DROP TABLE clinical.event_outbox_withheld",
         "ALTER TABLE clinical.event_outbox DROP COLUMN reader",
     ],
+    &["DROP SCHEMA clinical_door CASCADE"],
     &["DROP TABLE clinical.version_notice"],
 ];
 

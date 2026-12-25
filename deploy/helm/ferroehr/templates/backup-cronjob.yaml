@@ -35,15 +35,15 @@ that lands in the chart-managed Secret beside the others.
             "schedule" .Values.backup.clinical.schedule
             "claim" .Values.backup.clinical.persistentVolumeClaim
             "secret" .Values.backup.clinical.existingSecret
-            "schemas" (ternary (list "clinical" "ext") (list "clinical" "ext" "audit") $auditElsewhere)
-            "claimWhy" "name an EXISTING PersistentVolumeClaim for the clinical dump (schemas clinical and ext, plus audit while the audit domain shares this database). The chart provisions no storage — a dump with nowhere to write is a backup that silently does not exist."
+            "schemas" (ternary (list "clinical" "clinical_door" "ext") (list "clinical" "clinical_door" "ext" "audit") $auditElsewhere)
+            "claimWhy" "name an EXISTING PersistentVolumeClaim for the clinical dump (schemas clinical, clinical_door and ext, plus audit while the audit domain shares this database). The chart provisions no storage — a dump with nowhere to write is a backup that silently does not exist."
             "secretWhy" "name a Secret holding a BACKUP DSN for the clinical domain — a read-only role on the schemas this job dumps. It cannot be the pool's credential: each domain's runtime role is revoked from the others, so a dump taken through it would be silently partial.")
       (dict "name" "party"
             "schedule" .Values.backup.party.schedule
             "claim" .Values.backup.party.persistentVolumeClaim
             "secret" .Values.backup.party.existingSecret
-            "schemas" (list "party")
-            "claimWhy" "name an EXISTING PersistentVolumeClaim for the party dump (schema party). It must be a different volume from every other domain's — that separation is what this feature is for (GDPR Art. 4(5))."
+            "schemas" (list "party" "party_door")
+            "claimWhy" "name an EXISTING PersistentVolumeClaim for the party dump (schemas party and party_door). It must be a different volume from every other domain's — that separation is what this feature is for (GDPR Art. 4(5))."
             "secretWhy" "name a Secret holding a BACKUP DSN for the party domain — a read-only role on party. Give it its own role, not the clinical backup one: a single credential that dumps two domains re-joins in one identity what the split exists to separate (GDPR Art. 4(5)).") }}
 {{- if $auditElsewhere }}
 {{- $domains = append $domains
