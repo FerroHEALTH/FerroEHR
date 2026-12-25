@@ -20,12 +20,10 @@ const SHOWN: &str = "$argon2id$v=19$m=19456,t=2,p=1$…$…";
 /// An Argon2id PHC string of the same parameters.
 const HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYQ";
 
-/// The one TOML block of the book page `page` that sets `first_admin`, with
-/// [`HASH`] for the hash the page leaves out.
+/// The one TOML block that sets `first_admin` on the book page at `page`, a
+/// path from this crate, with [`HASH`] for the hash the page leaves out.
 fn first_admin_block(page: &str) -> String {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../website/book/src")
-        .join(page);
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(page);
     let text = std::fs::read_to_string(path).expect("the book page is readable");
     let mut blocks = text
         .split("\n```toml\n")
@@ -48,7 +46,9 @@ fn first_admin_block(page: &str) -> String {
 /// says how to end it.
 #[test]
 fn the_first_grant_s_block_passes_with_a_warning() {
-    let (ok, text) = config_check(&first_admin_block("operational-policy.md"));
+    let (ok, text) = config_check(&first_admin_block(
+        "../../website/book/src/operational-policy.md",
+    ));
     assert!(ok, "{text}");
     assert!(
         text.contains("warning: the first administrator \"first-admin\" signs in without a PERSON"),
@@ -59,7 +59,9 @@ fn the_first_grant_s_block_passes_with_a_warning() {
 /// The administrator beside a party table is mapped, so nothing is warned of.
 #[test]
 fn the_auth_section_s_block_passes_without_a_warning() {
-    let (ok, text) = config_check(&first_admin_block("installation/config-auth.md"));
+    let (ok, text) = config_check(&first_admin_block(
+        "../../website/book/src/installation/config-auth.md",
+    ));
     assert!(ok, "{text}");
     assert!(!text.contains("warning:"), "{text}");
 }
