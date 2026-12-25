@@ -6,10 +6,11 @@
 //! with nothing written.
 //!
 //! The import replays each `ORIGINAL_VERSION` unmodified (RM common
-//! `master06-change_control_package.adoc` §The Copy Operation) and does not
-//! re-validate it (#2988), so a composition whose template this CDR does not
-//! hold lands unchecked. The dry run reports that before the import runs. No
-//! openEHR specification governs it: our own extension of the message group
+//! `master06-change_control_package.adoc` §The Copy Operation) and refuses
+//! none for its template (#2988), so a composition whose template this CDR does
+//! not hold is stored. The dry run reports that before the import runs, and the
+//! import runs the same check and keeps the finding with the version (#8335).
+//! No openEHR specification governs it: our own extension of the message group
 //! (#7791).
 
 #![expect(
@@ -29,8 +30,18 @@ use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::lifecycle::state;
+use crate::versioning::notice::{ImportNotices, Notice, Violation};
 use openehr_base::validate::InvariantViolation;
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
+
+/// What an import of a whole EHR stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Imported {
+    /// The EHR the clone landed under.
+    pub ehr_id: EhrId,
+    /// The count of what no template checked.
+    pub notices: ImportNotices,
+}
 
 /// What the dry run of an import found.
 #[derive(Debug)]
@@ -183,12 +194,8 @@ impl FerroEhrService {
                     "{}::{}::{}",
                     container.vo_id, version.creating_system_id, version.tree
                 );
-                let template_id = version
-                    .data
-                    .pointer("/archetype_details/template_id/value")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned);
-                let outcome = self
+                let template_id = template_of(&version.data);
+                let (outcome, _) = self
                     .composition_outcome(&version.data, template_id.as_deref(), version)
                     .await?;
                 out.push(CompositionCheck {
@@ -201,39 +208,91 @@ impl FerroEhrService {
         Ok(out)
     }
 
-    /// The finding on one composition version's `data`.
+    /// Checks every composition version of `containers` as the dry run does
+    /// and puts what it finds into the version's notices, which the import
+    /// stores beside it; the count over all of them.
+    ///
+    /// # Errors
+    /// A storage failure, or a held template that cannot be built.
+    pub(super) async fn note_unchecked(
+        &self,
+        containers: &mut [ImportContainer],
+    ) -> Result<ImportNotices, ServiceError> {
+        let mut count = ImportNotices::default();
+        for container in containers
+            .iter_mut()
+            .filter(|container| container.kind == Kind::Composition)
+        {
+            for version in &mut container.versions {
+                let template_id = template_of(&version.data);
+                let (outcome, mut notices) = self
+                    .composition_outcome(&version.data, template_id.as_deref(), version)
+                    .await?;
+                match (outcome, template_id) {
+                    (CompositionOutcome::TemplateMissing, Some(template_id)) => {
+                        notices.push(Notice::TemplateMissing {
+                            counted: true,
+                            template_id,
+                        });
+                    }
+                    (CompositionOutcome::Invalid(violations), template_id) => {
+                        notices.push(Notice::TemplateRefused {
+                            counted: true,
+                            template_id,
+                            violations: violations.into_iter().map(Violation::from).collect(),
+                        });
+                    }
+                    _ => {}
+                }
+                count.add(&notices);
+                version.notices = notices;
+            }
+        }
+        Ok(count)
+    }
+
+    /// The finding on one composition version's `data`, and the codes in it
+    /// nobody could check.
     async fn composition_outcome(
         &self,
         data: &Value,
         template_id: Option<&str>,
         version: &ImportVersion,
-    ) -> Result<CompositionOutcome, ServiceError> {
+    ) -> Result<(CompositionOutcome, Vec<Notice>), ServiceError> {
         if data.is_null() {
-            return Ok(CompositionOutcome::NoData);
+            return Ok((CompositionOutcome::NoData, Vec::new()));
         }
         if let Some(template_id) = template_id
             && !self.registered_templates.holds(template_id).await?
         {
-            return Ok(CompositionOutcome::TemplateMissing);
+            return Ok((CompositionOutcome::TemplateMissing, Vec::new()));
         }
         let incomplete = version.lifecycle_state == state::INCOMPLETE;
         let checked = self
             .validate_composition_for_commit(Submitted::Canonical(data), incomplete, false)
             .await;
         match checked {
-            Ok(_unchecked) => Ok(CompositionOutcome::Valid),
+            Ok(notices) => Ok((CompositionOutcome::Valid, notices)),
             Err(ServiceError::ValidationFailed(violations)) => {
-                Ok(CompositionOutcome::Invalid(violations))
+                Ok((CompositionOutcome::Invalid(violations), Vec::new()))
             }
             Err(ServiceError::Unprocessable { violation, .. }) => {
-                Ok(CompositionOutcome::Invalid(vec![InvariantViolation {
+                let whole = InvariantViolation {
                     path: String::new(),
                     message: violation.to_string(),
-                }]))
+                };
+                Ok((CompositionOutcome::Invalid(vec![whole]), Vec::new()))
             }
             Err(e) => Err(e),
         }
     }
+}
+
+/// The template a composition's `data` names.
+fn template_of(data: &Value) -> Option<String> {
+    data.pointer("/archetype_details/template_id/value")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
 }
 
 /// The subject the head `EHR_STATUS` version of `containers` names, as its

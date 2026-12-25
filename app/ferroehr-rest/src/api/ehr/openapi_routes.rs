@@ -3503,7 +3503,11 @@ guarded_handler! {
                                           the template constrains it to \
                                           (`constrained_to`). Two names can mean one \
                                           terminology (BASE base_types, §\"Equivalence\"), \
-                                          so the code was accepted.",
+                                          so the code was accepted. An imported version \
+                                          can also carry `template-missing`, with the \
+                                          `template_id` this server holds no operational \
+                                          template for, and `template-refused`, with the \
+                                          `violations` a commit would refuse it for.",
              body = super::composition_notices::Notices,
              example = json!({
                  "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1",

@@ -1178,7 +1178,7 @@ async fn an_export_grant_carries_the_access_directives_through_an_import() {
         .await
         .expect("the server imports the extract");
     let settings = target
-        .current_ehr_access_settings(imported)
+        .current_ehr_access_settings(imported.ehr_id)
         .await
         .expect("the settings read");
     let Some(ferroehr::service::ehr::access_settings::EhrAccessSettings::Directives(read)) =
