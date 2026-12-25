@@ -329,35 +329,20 @@ async fn the_seed_records_each_death_and_closes_the_record_of_the_long_ago_one()
     assert_eq!(closed, 1, "exactly one deceased patient's record is closed");
 }
 
-/// Step 10 of the walk: every patient `PERSON` of the world, rendered with
-/// its record subject and with the birth dates that count back from the run,
-/// is created.
+/// Step 5 of the walk: the `PERSON` of every demo EHR, rendered with its record
+/// subject and with the birth dates that count back from the run, is created
+/// before that EHR, and the patient list then shows no EHR without a name.
 #[tokio::test]
-async fn the_seed_patients_are_created() {
+async fn the_seed_names_every_patient_before_the_record() {
     let manifest = manifest();
     let namespace = manifest_str(&manifest, "/subject_namespace");
     // `reseed.sh` counts `__DATE:<days>__` from midnight UTC of the run.
     let today = jiff::civil::date(1970, 1, 1)
         .checked_add(jiff::Span::new().days(jiff::Timestamp::now().as_second().div_euclid(86_400)))
         .expect("today is a date in range");
-    let (_pg, app) = common::app(common::api_config(false)).await;
-    let patients: Vec<&Value> = manifest["world"]["parties"]
-        .as_array()
-        .expect("the world lists its parties")
-        .iter()
-        .filter(|entry| {
-            entry["key"]
-                .as_str()
-                .is_some_and(|key| key.starts_with("patient-"))
-        })
-        .collect();
-    assert!(
-        patients.len() >= 20,
-        "the world carries the launch set's patients: {}",
-        patients.len()
-    );
-    for entry in patients {
-        let file = manifest_str(entry, "/file");
+    let (_pg, app) = common::app(common::api_config(true)).await;
+    for entry in manifest_ehrs(&manifest) {
+        let file = manifest_str(entry, "/person");
         let mut body: Value = serde_json::from_str(&seed_file(file)).expect("a JSON party");
         world_tokens(&mut body, &manifest, namespace, today);
         let (status, _id, response) = send_seed(
@@ -369,6 +354,17 @@ async fn the_seed_patients_are_created() {
         )
         .await;
         assert_eq!(status, StatusCode::CREATED, "patient {file}: {response}");
+
+        let ehr_id = seeded_ehr_at(&app, &manifest, entry).await;
+        let list = common::req("POST", format!("{}/admin/patient-list", common::EXT))
+            .json(serde_json::json!({"ehr_id": ehr_id}).to_string())
+            .build();
+        let (status, page) = common::send_json(&app, list).await;
+        assert_eq!(status, StatusCode::OK, "patient list for {file}: {page}");
+        assert_eq!(
+            page["patients"][0]["name"], body["name"]["value"],
+            "the list names the patient of {file}: {page}"
+        );
     }
 }
 

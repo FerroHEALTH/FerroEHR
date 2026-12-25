@@ -24,6 +24,7 @@ use axum::response::Response;
 use ferroehr::party_binding::card::Untold;
 use ferroehr::party_binding::grants::operation::Operation;
 use ferroehr::party_binding::summary::PartyIdentifier;
+use ferroehr::privacy::masked;
 use ferroehr::service::demographic::party_list::{
     Described, PartyEntry, PartyListRequest, PartyPage,
 };
@@ -33,7 +34,6 @@ use openehr_its::rest::runtime::ApiError;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::admin::patient_list::masked;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;

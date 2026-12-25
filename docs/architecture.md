@@ -2493,6 +2493,13 @@ keeping the `Patient.id` reached. A state that differs is stored as a
 read twice, and dropped when a message about the patient was received in between.
 Patients without an answer are named in one message refused as `unanswered`.
 
+A merge row that was undone is a review (#8332, `identity_feed::undone`): from when
+until when it stood, whose record subjects were whose, and whether a person still
+has to look. The review reads the versions committed to either record in that time
+from the clinical store. The decisions stand there too (`undone_merge_decision`),
+under the merge's id and no person's, so neither domain holds the link of the
+other.
+
 **The PMIR Patient Identity Consumer** (#5693,
 `service::demographic::identity_feed`). Under `[pix]` FerroEHR subscribes to
 the Patient Identity Registry with ITI-94 (PMIR 1.6.0 §2:3.94), criteria

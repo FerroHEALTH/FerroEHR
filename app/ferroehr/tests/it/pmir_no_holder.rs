@@ -56,7 +56,7 @@ pub(crate) async fn known(svc: &FerroEhrService, name: &str, national: &str) -> 
 }
 
 /// The patients A and B, each bound to its identity.
-async fn announced(svc: &FerroEhrService) -> [Known; 2] {
+pub(crate) async fn announced(svc: &FerroEhrService) -> [Known; 2] {
     let both = [
         known(svc, "A", "NAT-A").await,
         known(svc, "B", "NAT-B").await,
@@ -82,7 +82,7 @@ pub(crate) async fn applied(svc: &FerroEhrService) {
 }
 
 /// The merge of `a` into `b` as the Registry sends it.
-async fn receive_merge(svc: &FerroEhrService, a: &Known, b: &Known) {
+pub(crate) async fn receive_merge(svc: &FerroEhrService, a: &Known, b: &Known) {
     receive(
         svc,
         "merge",
@@ -95,7 +95,7 @@ async fn receive_merge(svc: &FerroEhrService, a: &Known, b: &Known) {
 }
 
 /// The revert of the merge of `a` into `b`.
-async fn receive_revert(svc: &FerroEhrService, a: &Known, b: &Known) {
+pub(crate) async fn receive_revert(svc: &FerroEhrService, a: &Known, b: &Known) {
     receive(
         svc,
         "revert",

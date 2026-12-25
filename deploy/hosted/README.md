@@ -414,7 +414,9 @@ the launcher's patient picker lists the same EHRs after every wipe. Patients 9
 to 24 carry the edge cases an app meets (#7502). Every name and date is
 invented. The patient's `PERSON` in the demographic API carries the name, the
 birth date, the sex and the patient identifier (`DEMO-0000nn`, issuer
-`urn:oid:2.999.7.3`); patients 7 and 8 have none. The launcher keeps its
+`urn:oid:2.999.7.3`). It is written before the EHR, so no visitor sees a record
+without its name while the seed runs, and the seed fails when the patient list
+shows one without a name at the end. The launcher keeps its
 own synthetic display data per `ehr_id` in its fixture.
 
 | Patient | `ehr_id` | Hospital identifier (`urn:oid:2.999.1.1`) | The patient | `EHR_STATUS` at the end of the seed |
@@ -425,8 +427,8 @@ own synthetic display data per `ehr_id` in its fixture.
 | 4 | `e98a9dd6-b070-47ee-a3e2-3623c5487ae5` | `sandbox-patient-04` | Milan Smit, born 1972-01-30 | active |
 | 5 | `2c35cf40-1a2f-4e70-8000-9266903068bf` | `sandbox-patient-05` | Noor Mulder, born 2010-09-08 | active |
 | 6 | `ae2f92cf-9c6d-40ae-997f-8945e1f2f544` | `sandbox-patient-06` | Sem de Boer, born 1946-04-17 | active |
-| 7 | `a00d80bb-6181-4ead-8705-d18b6d1f2a37` | `sandbox-patient-07` | no `PERSON` | ends not queryable: AQL leaves it out |
-| 8 | `7c3c2bae-3e73-4ac2-b6b0-400e5253869b` | `sandbox-patient-08` | no `PERSON` | ends not modifiable: a write is refused |
+| 7 | `a00d80bb-6181-4ead-8705-d18b6d1f2a37` | `sandbox-patient-07` | Eva Jansen, born 1988-05-14 | ends not queryable: AQL leaves it out |
+| 8 | `7c3c2bae-3e73-4ac2-b6b0-400e5253869b` | `sandbox-patient-08` | Pieter Bos, born 1963-09-27 | ends not modifiable: a write is refused |
 | 9 | `db0394cf-fc69-49b3-9b5b-c809c40cb000` | `sandbox-patient-09` | Baby girl Bakker, a newborn born 9 days before the run, with a newborn name and no given name | active |
 | 10 | `6c9de875-fa7e-425a-91ae-33f291959c78` | `sandbox-patient-10` | Daan Mulder, an infant born 214 days before the run | active |
 | 11 | `5a1da249-e9eb-4fd8-9cc4-8c3e5346315d` | `sandbox-patient-11` | Fleur Hendriks, a teenager, born 2011-06-03 | active |
@@ -544,15 +546,15 @@ user is a credential alone, so the `ferroehr-hold` service then grants that
 once the one-shot has succeeded; the demo user holds ADMIN and the
 product scope as `[authz.rbac] first_admin`.
 `reseed.sh` waits for the login to bind and hold its scopes before it commits anything, so every
-seeded version names the demo `PERSON`, and it reads the marker's
-`EHR_STATUS` version back to check that its committer references a `PERSON`.
+seeded version names the demo `PERSON`, and it reads the first
+EHR's `EHR_STATUS` version back to check that its committer references a `PERSON`.
 
 ### The patients and FerroPIX
 
 The CDR resolves patients through FerroPIX (`[record] subject_index = "pixm"`),
 so every `EHR_STATUS` names its patient by a pseudonym in the clinical domain
 `urn:oid:2.999.7.1` (`[privacy] subject_namespaces`). The manifest's subjects
-(`sandbox-patient-01` and on, and the marker) are the patients' identifiers in
+(`sandbox-patient-01` and on) are the patients' identifiers in
 the synthetic hospital domain `urn:oid:2.999.1.1`. Before the seed, the
 reseed's `identities` job pipes them over SSH into the deploy script's
 `identities` verb, which runs the compose file's `ferropix-seed` one-shot:
@@ -630,8 +632,8 @@ for the 12 × 15 s retry budget.
 
 Repeats are safe. The definition surfaces answer `409` when the artefact is
 already there and the walker accepts that; the EHRs resolve by subject before
-being created; and a marker EHR (`sandbox-seed-complete`) written last records
-completion, so a second run reports "already seeded" and touches nothing.
+being created; and a marker query (`eu.ferroehr.sandbox::seeded_records`) stored last
+records completion, so a second run reports "already seeded" and touches nothing.
 
 The terminology seed under `docker/terminology/seed/` belongs to the
 conformance lane and stays out of this deployment. Its two synthetic code
