@@ -105,6 +105,40 @@ services:
       - no-new-privileges:true
     restart: unless-stopped
 
+  # FerroSMART's store into ./backups/ferrosmart, as docker-compose.yml's
+  # backup profile saves the others. Its key files are saved beside it by hand
+  # (website/book/src/database-operations.md): the database names the key it
+  # signs with and does not hold it.
+  ferrosmart-backup:
+    profiles: [backup]
+    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+    depends_on:
+      ferrosmart-postgres:
+        condition: service_healthy
+    environment:
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /etc/ferrosmart-db-ca/ca.crt
+    secrets:
+      - ferrosmart_postgres_password
+    user: "${FERROEHR_BACKUP_USER:-0:0}"
+    cap_add: [DAC_OVERRIDE]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        PGPASSWORD="$$(cat /run/secrets/ferrosmart_postgres_password)"
+        pg_dump --host=ferrosmart-postgres --username=ferrosmart --dbname=ferrosmart
+        --format=custom --no-owner
+        --file=/backup/ferrosmart-$$(date -u +%Y%m%dT%H%M%SZ).dump
+    volumes:
+      - ${FERROEHR_BACKUP_FERROSMART_DIR:-./backups/ferrosmart}:/backup
+      - db-ca:/etc/ferrosmart-db-ca:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
   ferrosmart:
     image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.24.0@sha256:dc30c0d7ab87f4c30e57f2385b7af64f64711c7cdc69223d4ea67747a22bdd10}
     network_mode: service:identity-issuer
