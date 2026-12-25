@@ -185,15 +185,23 @@ pub(super) fn read_stored(
     legal: &LegalPurposes,
     body: &str,
 ) -> Result<PatientCard, serde_json::Error> {
-    let body: Value = serde_json::from_str(body)?;
+    Ok(read(mapped, legal, &serde_json::from_str(body)?))
+}
+
+/// The card of `body`, a `PERSON`, as [`read_stored`] reads its text.
+pub(super) fn read(
+    mapped: Option<(&str, &CardPaths)>,
+    legal: &LegalPurposes,
+    body: &Value,
+) -> PatientCard {
     let template = body
         .pointer("/archetype_details/template_id/value")
         .and_then(Value::as_str)
         .map(canonical_key);
-    Ok(match mapped {
-        Some((of, paths)) if template.as_deref() == Some(of) => paths.read(&body, legal),
-        _ => PatientCard::named(name::of_identities(&body, legal)),
-    })
+    match mapped {
+        Some((of, paths)) if template.as_deref() == Some(of) => paths.read(body, legal),
+        _ => PatientCard::named(name::of_identities(body, legal)),
+    }
 }
 
 /// A compiled SQL/JSON path and its variables.

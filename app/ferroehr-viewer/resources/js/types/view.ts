@@ -181,7 +181,36 @@ export type Reading = {
 /** A composition a legal mark's dialog offers (`views::marks::Choice`). */
 export type MarkChoice = { voId: string; name: string; start: string | null };
 
-/** One party of the party list (`views::parties::Row`). */
+/** The identifier a party is shown by: whole in `id`, or the last characters of a masked one in `last` (`views::party_list::Shown`). */
+export type ShownIdentifier = {
+    issuer: string | null;
+    id: string | null;
+    last: string | null;
+};
+
+/** One party as the party list names it (`views::party_list::Named`). */
+export type NamedParty = {
+    uid: string;
+    kind: 'PERSON' | 'ORGANISATION' | 'GROUP' | 'AGENT' | 'ROLE';
+    /** The type of party, null when its name or its kind says the same. */
+    type: string | null;
+    name: string | null;
+    nameUnknown: NameUnknown | null;
+    identifier: ShownIdentifier | null;
+    /** The codes of the operations a role grants. */
+    grants: string[];
+    archived: boolean;
+};
+
+/** One row of the party list (`views::party_list::Row`). */
+export type ListedParty = NamedParty & {
+    /** Who performs a role; null when the user may not read that party. */
+    performer: NamedParty | null;
+    roles: NamedParty[];
+    relationships: number;
+};
+
+/** One party a form offers (`views::parties::Row`). */
 export type PartyRow = {
     uid: string;
     name: string | null;

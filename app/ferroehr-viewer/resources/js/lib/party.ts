@@ -8,6 +8,11 @@ export function partyHref(uid: string, tab?: 'relationships' | 'edit' | 'archive
     return tab ? `/parties/${uid}/${tab}` : `/parties/${uid}`;
 }
 
+/** The address of the role `uid` with what it grants, under which conditions and until when. */
+export function grantHref(uid: string): string {
+    return `/access-policy/grants/${uid}`;
+}
+
 /** The address of the membership `uid`. */
 export function membershipHref(uid: string): string {
     return `/memberships/${uid}`;

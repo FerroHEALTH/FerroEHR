@@ -162,12 +162,12 @@ Run it as the owner or a superuser, connected to another database
 Repeat it for every database `[database.party]` or `[database.audit]` names.
 
 The roles are cluster-wide, so neither command removes them: the migrations
-create `ferroehr_migrator`, `ferroehr_clinical`, `ferroehr_clinical_reader`,
+create `ferroehr_migrator`, `ferroehr_verifier`, `ferroehr_clinical`, `ferroehr_clinical_reader`,
 `ferroehr_party` and `ferroehr_party_reader`, and you created the login roles
 your DSNs use. Drop them when no other database on the cluster uses them:
 
 ```sql
-DROP ROLE ferroehr_clinical, ferroehr_clinical_reader, ferroehr_party,
+DROP ROLE ferroehr_verifier, ferroehr_clinical, ferroehr_clinical_reader, ferroehr_party,
           ferroehr_party_reader, ferroehr_migrator;
 ```
 

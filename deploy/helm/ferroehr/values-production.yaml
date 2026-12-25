@@ -27,8 +27,9 @@
 #                                accept `shared_cluster` by name only as a
 #                                recorded decision. Each cluster is prepared on
 #                                its own migrator: the Job applies the schema
-#                                and the server verifies it on
-#                                database.<domain>.migrateExistingSecret below.
+#                                on database.<domain>.migrateExistingSecret, and
+#                                the server verifies it on a login that only reads
+#                                which migrations ran (verifyExistingSecret below).
 #   open_subject_namespace       made: privacy.subject_namespaces is declared.
 #   audit_off                    made: the audit trail is on.
 #   open_ehr_access_default      made: authz.rbac.ehr_access_default is `restricted`.
@@ -67,22 +68,27 @@ database:
     # Role ferroehr_party: every identity the instance holds.
     existingSecret: ferroehr-db-party
     existingSecretKey: FERROEHR__DATABASE__PARTY__URL
-    # The migrator of the party cluster: the Job prepares it, the server
-    # verifies it. Drop it only when party shares the clinical cluster.
+    # The migrator of the party cluster, for the Job, and the login the server
+    # checks it with. Drop both only when party shares the clinical cluster.
     migrateExistingSecret: ferroehr-db-party-migrate
     migrateExistingSecretKey: FERROEHR__DATABASE__PARTY__MIGRATE_URL
+    verifyExistingSecret: ferroehr-db-party-verify
+    verifyExistingSecretKey: FERROEHR__DATABASE__PARTY__MIGRATE_URL
   audit:
     # The audit repository, kept apart from the system that processes the data.
     existingSecret: ferroehr-db-audit
     existingSecretKey: FERROEHR__DATABASE__AUDIT__URL
-    # The migrator of the audit cluster.
+    # The same two for the audit cluster.
     migrateExistingSecret: ferroehr-db-audit-migrate
     migrateExistingSecretKey: FERROEHR__DATABASE__AUDIT__MIGRATE_URL
-  # The migrator DSN of the clinical cluster (role ferroehr_migrator). The
-  # server opens it, and each domain's migrateExistingSecret above, for the
-  # verify step at boot and holds no pool on any of them.
-  migrateExistingSecret: ferroehr-db-migrate
-  migrateExistingSecretKey: FERROEHR__DATABASE__MIGRATE_URL
+    verifyExistingSecret: ferroehr-db-audit-verify
+    verifyExistingSecretKey: FERROEHR__DATABASE__AUDIT__MIGRATE_URL
+  # What the server checks the clinical cluster with at boot (role
+  # ferroehr_verifier): it reads which migrations ran and nothing else, so no
+  # credential of the serving pod can change a schema. The migrators are in the
+  # Job alone.
+  verifyExistingSecret: ferroehr-db-verify
+  verifyExistingSecretKey: FERROEHR__DATABASE__MIGRATE_URL
 
 # The schema is applied by a pre-install/pre-upgrade Job on the migrator
 # credential; the server itself issues no DDL (config.database.migrations below).

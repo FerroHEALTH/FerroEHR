@@ -4,39 +4,43 @@ The party list, at `/parties`, shows every party of the CDR's demographic
 store, newest first: persons, organisations, groups, roles and agents.
 **Parties** under Records in the sidebar opens it.
 
-![The party list: each party with its kind, identifier, roles and relationships, a search box and the Kind and Has relationships filters](img/parties.png)
+![The party list: each party with its kind, identifier, roles and relationships, a search box and the Kind filter](img/parties.png)
 
 [The same page in the dark theme](img/parties-dark.png)
 
 Each row shows:
 
-- **Party:** the full name, where the CDR's default patient and healthcare
-  professional definitions place one; else the texts of its first identity
-  joined, such as a given and a family name; else the party's own name.
+- **Party:** its own name, the one its identities hold, with the type of party
+  beneath (its `name` attribute, RM `PARTY.type()`). A name held in parts is
+  joined, such as a given and a family name. A party whose identities hold no
+  name says *No name of its own*, and its identifier tells who it is.
+- **A role** goes by what it is, with whose role it is beneath
+  (`ROLE.performer`). One that grants something goes by what it grants, in
+  words, and its kind is *Grant*: three people who each hold `hold_scopes`
+  make three rows, *Sign-in rights* of three holders. It opens the grant's own
+  page, which lists the scopes and until when it holds. When you may not read the holder, the
+  row says so.
 - **Kind:** its class, `PERSON`, `ORGANISATION`, `GROUP`, `ROLE` or `AGENT`.
-- **Identifier:** the first `DV_IDENTIFIER` of its details, with who issued
-  it beneath. A person's identifier shows only its last four characters;
-  **Reveal** reads the person again
-  (`GET /demographic/person/{uid_based_id}`) and masks it again after 15
-  seconds. Another party's identifier is shown whole.
-- **Roles:** the names of the roles it holds (`PARTY.roles`), each read
-  from the Demographic API (`GET /demographic/role/{uid_based_id}`). When
-  the CDR refuses one, the list says so under the table with its status.
-- **Relationships:** how many relationships it holds
+- **Identifier:** the account it signs in with, when it has one, else the first
+  `DV_IDENTIFIER` of its details, with who issued it beneath. A person's
+  other identifier shows only its last four characters; **Reveal** reads the
+  person again (`GET /demographic/person/{uid_based_id}`) and masks it again
+  after 15 seconds. A login name and another party's identifier are shown
+  whole.
+- **Roles:** the roles it lists (`ACTOR.roles`) that you may read.
+- **Relationships:** how many relationships the party itself holds
   (`PARTY.relationships`).
 
+An archived party stays in the list and says that it is archived.
+
 The search box takes a part of a name or a whole identifier. **Kind** keeps
-one kind and **Has relationships** the parties that hold one. A search and
-the filters travel in a `POST` body, and the term reaches the CDR as a query
-parameter, so no name or identifier is in an address, a browser history or
+one kind. A search travels in a `POST` body, here and on to the CDR, so no name or identifier is in an address, a browser history or
 a proxy log.
 
-The Demographic API has no read of a collection, so a page and its count
-are the CDR's AQL over its demographic store (`POST /query/aql`, see
-[demographic AQL](../querying-aql.md)): `SELECT p FROM VERSION v CONTAINS
-PARTY p` ordered by the commit time, or one kind's class for **Kind**. The
-CDR applies its access policy inside the query and writes every page,
-search and reveal to its access log.
+The Demographic API of ITS-REST has no read of a collection, so the page reads
+FerroEHR's own [party list](../using-the-api/resources.md#the-party-list), which
+answers all of the above for any application. The CDR lists only what you may
+read and writes every party a page names to its access log.
 
 ## A party
 
@@ -87,7 +91,7 @@ CDR's status when it refuses.
 
 - **Archive…** moves the party to the CDR's archival storage
   (`POST /admin/archive/parties`). Its page still opens, and its relationships
-  stay where they are. AQL no longer finds it, so lists and pickers no longer
+  stay where they are. AQL no longer finds it, so pickers no longer
   offer it. The patient search still finds a patient whose person is archived.
 - **Restore from archive…** brings it back
   (`POST /admin/archive/parties/restore`). The CDR does not say whether a

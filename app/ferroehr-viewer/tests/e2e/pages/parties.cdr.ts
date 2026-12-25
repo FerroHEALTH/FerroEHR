@@ -17,7 +17,28 @@ function windowed<T>(aql: string, rows: T[]): T[] {
     return limit === undefined ? rows : rows.slice(Number(offset), Number(offset) + Number(limit));
 }
 
-/** The invented parties a party query keeps: its root class, a name part and whether one has a relationship. */
+/** What the viewer asks the party list for. */
+type ListQuery = { search?: string; kind?: string; offset: number; limit: number };
+
+/** One row of the party list, as much of it as the stub reads. */
+type Row = { kind: string; name?: string; name_parts?: string[]; identifiers?: { id: string }[] };
+
+/** The page of the invented party list `query` finds, as the CDR answers it. */
+function listed({ search = '', kind, offset, limit }: ListQuery) {
+    const held = read<{ parties: Row[]; total: number }>('party-list.json');
+    if (search === '' && kind === undefined) return { ...held, parties: held.parties.slice(offset, offset + limit) };
+    const found = held.parties.filter((row) => {
+        const words = row.name ?? (row.name_parts ?? []).join(' ');
+        return (
+            (kind === undefined || row.kind === kind) &&
+            (words.toLowerCase().includes(search.toLowerCase()) ||
+                (row.identifiers ?? []).some(({ id }) => id === search))
+        );
+    });
+    return { parties: found.slice(offset, offset + limit), total: found.length };
+}
+
+/** The invented parties a party query keeps: its root class and a name part. */
 function partyPage(aql: string, parameters: Record<string, string>) {
     const set = read<{
         columns: unknown[];
@@ -46,14 +67,10 @@ function partyPage(aql: string, parameters: Record<string, string>) {
     }
     const rows = set.rows.filter(([party]) => {
         const words = (party.identities[0]?.details.items ?? []).map((item) => item.value?.value ?? '').join(' ');
-        return (
-            (kind === 'PARTY' || party._type === kind) &&
-            (part === '' || words.toLowerCase().includes(part)) &&
-            (!aql.includes('EXISTS p/relationships') || (party.relationships ?? []).length > 0)
-        );
+        return (kind === 'PARTY' || party._type === kind) && (part === '' || words.toLowerCase().includes(part));
     });
     if (aql.startsWith('SELECT COUNT')) {
-        const narrowed = kind !== 'PARTY' || part !== '' || aql.includes('EXISTS');
+        const narrowed = kind !== 'PARTY' || part !== '';
         return { columns: [{ name: 'count' }], rows: [[narrowed ? rows.length : 1206]] };
     }
     return { columns: set.columns, rows };
@@ -95,6 +112,7 @@ const ward = () => demographicParty('group', '1f00aa00-0000-4000-8000-0000000000
  */
 export const answers: Answer[] = [
     post('extensions/v1/admin/party/binding-key', problem({ status: 409, title: 'Conflict' })),
+    post('extensions/v1/demographic/party-list', ({ body }) => json(listed(JSON.parse(body) as ListQuery))),
     aql(
         'of the parties',
         (q) => / (VERSION v CONTAINS|FROM) (PARTY|PERSON|ORGANISATION|GROUP|AGENT|ROLE) p/.test(q),

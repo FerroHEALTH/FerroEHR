@@ -37,7 +37,7 @@ the same configuration (`ferroehr definitions load`).
 - name: FERROEHR__DATABASE__{{ upper $domain }}__URL_FILE
   value: {{ printf "%s/storage.%s.url" (include "ferroehr.secretMountPath" $) $domain | quote }}
 {{- end }}
-{{- if $dsn.migrateExistingSecret }}
+{{- if or $dsn.verifyExistingSecret $dsn.migrateExistingSecret }}
 {{- /* The migration credential of the database this domain lives in,
        when that is not the database the shared migration DSN
        reaches: preparation runs per database, and under
@@ -47,7 +47,7 @@ the same configuration (`ferroehr definitions load`).
   value: {{ printf "%s/storage.migrate.%s.url" (include "ferroehr.secretMountPath" $) $domain | quote }}
 {{- end }}
 {{- end }}
-{{- if or .Values.database.migrateExistingSecret .Values.database.migrateUrl }}
+{{- if or .Values.database.verifyExistingSecret .Values.database.migrateExistingSecret .Values.database.migrateUrl }}
 {{- /* The credential schema preparation runs as, mounted the same
        way and for the same reason. Preparation spans every schema —
        each resident migration set's DDL under migrate=apply, their

@@ -262,6 +262,9 @@ k8s_prod_roles() {
           IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${login}') THEN
             CREATE ROLE ${login} LOGIN PASSWORD '${K8S_PROD_PASSWORD}' IN ROLE $(k8s_prod_group "$domain");
           END IF;
+          IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'probe_verifier') THEN
+            CREATE ROLE probe_verifier LOGIN PASSWORD '${K8S_PROD_PASSWORD}' IN ROLE ferroehr_verifier;
+          END IF;
         END \$\$;" >/dev/null || return 1
     done
   done
@@ -274,8 +277,9 @@ k8s_prod_secret() {
     | kp apply -f - >/dev/null
 }
 
-# k8s_prod_secrets <separate|shared>: the six credentials the overlay names,
-# a runtime login per domain, the clinical cluster's migrator, and the migrator
+# k8s_prod_secrets <separate|shared>: the credentials the overlay names,
+# a runtime login per domain, the login the server verifies each cluster with,
+# the clinical cluster's migrator, and the migrator
 # of each other domain's cluster. `separate` puts each domain on its own
 # cluster; `shared` puts all three on the clinical cluster, each still on its
 # own login role.
@@ -289,7 +293,13 @@ k8s_prod_secrets() {
     [[ "$domain" == clinical ]] && continue
     k8s_prod_secret "probe-db-${domain}-migrate" "$(k8s_prod_owner_dsn "$cluster")" || return 1
   done
-  k8s_prod_secret probe-db-migrate "$(k8s_prod_owner_dsn clinical)"
+  k8s_prod_secret probe-db-migrate "$(k8s_prod_owner_dsn clinical)" || return 1
+  for domain in "${K8S_PROD_DOMAINS[@]}"; do
+    cluster="$domain"
+    [[ "$layout" == shared ]] && cluster=clinical
+    k8s_prod_secret "probe-db-${domain}-verify" \
+      "$(k8s_prod_dsn probe_verifier "$K8S_PROD_PASSWORD" "$cluster")" || return 1
+  done
 }
 
 # The values the probe layers over values-production.yaml: the overlay's
@@ -332,11 +342,13 @@ database:
   existingSecret: probe-db-clinical
   existingSecretKey: dsn
   party: {existingSecret: probe-db-party, existingSecretKey: dsn,
-    migrateExistingSecret: probe-db-party-migrate, migrateExistingSecretKey: dsn}
+    migrateExistingSecret: probe-db-party-migrate, migrateExistingSecretKey: dsn,
+    verifyExistingSecret: probe-db-party-verify, verifyExistingSecretKey: dsn}
   audit: {existingSecret: probe-db-audit, existingSecretKey: dsn,
-    migrateExistingSecret: probe-db-audit-migrate, migrateExistingSecretKey: dsn}
-  migrateExistingSecret: probe-db-migrate
-  migrateExistingSecretKey: dsn
+    migrateExistingSecret: probe-db-audit-migrate, migrateExistingSecretKey: dsn,
+    verifyExistingSecret: probe-db-audit-verify, verifyExistingSecretKey: dsn}
+  verifyExistingSecret: probe-db-clinical-verify
+  verifyExistingSecretKey: dsn
 migrations:
   job:
     existingSecret: probe-db-migrate
@@ -458,6 +470,23 @@ probes_k8s_production() {
   probe_done
   k8s_record_host_users "$K8S_PROD_NS" "$K8S_PROD_RELEASE"
 
+  probe "P-K8S-PROD-VERIFIER" "broken" "chart" "#8391" \
+    "the serving pod holds no credential that can change a schema: it verified on a login that only reads which migrations ran"
+  if [[ "$installed" -eq 0 ]]; then
+    probe_fail "an installed release" "the install failed above"
+  else
+    local mounted
+    mounted="$(kp get deploy "$K8S_PROD_RELEASE" -o json \
+      | jq -r '[.spec.template.spec.volumes[].projected.sources[]?.secret.name // empty] | join(" ")')"
+    assert_contains "$mounted" "probe-db-party-verify" "the pod mounts the verifier of the party cluster"
+    assert_not_contains "$mounted" "-migrate" "no migrator's Secret reaches the serving pod"
+    for domain in "${K8S_PROD_DOMAINS[@]}"; do
+      assert_eq "f f" "$(k8s_prod_psql "$domain" "SELECT concat_ws(' ', has_schema_privilege('probe_verifier', '$domain', 'CREATE'), has_table_privilege('probe_verifier', '$domain._sqlx_migrations', 'INSERT,UPDATE,DELETE'))")" \
+        "the verifier changes nothing on the $domain cluster"
+    done
+  fi
+  probe_done
+
   probe "P-K8S-PROD-SHARED" "broken" "server" "#3692" \
     "with all three domains on one cluster, each on its own role, the production boot refuses and names shared_cluster"
   if [[ "$installed" -eq 0 ]]; then
@@ -518,6 +547,9 @@ render_check() {
     "name: probe-db-audit" \
     "name: probe-db-party-migrate" \
     "name: probe-db-audit-migrate" \
+    "name: probe-db-clinical-verify" \
+    "name: probe-db-party-verify" \
+    "name: probe-db-audit-verify" \
     'value: "/etc/ferroehr-secrets/storage.party.url"' \
     'value: "/etc/ferroehr-secrets/storage.audit.url"' \
     'value: "/etc/ferroehr-secrets/db.migrate_url"' \
@@ -539,9 +571,9 @@ render_check() {
     failed=1
   fi
   [[ "$(grep -c -- '- key: dsn' <<<"$rendered")" -ge 9 ]] \
-    || { red "  fewer than nine projections read the probe's 'dsn' key (the Deployment: three domains, two domain migrators, the migrator; the Job: the migrator and two domain migrators)"; failed=1; }
+    || { red "  fewer than nine projections read the probe's 'dsn' key (the Deployment: three domains and the three it verifies with; the Job: the migrator and two domain migrators)"; failed=1; }
   [[ "$failed" -eq 0 ]] || exit 1
-  green "render-check: the production install wires three domain DSNs, three migrators and the Job to the probe's Secrets"
+  green "render-check: the production install wires three domain DSNs, three verifiers and the migrators of the Job to the probe's Secrets"
 }
 
 if [[ "$RENDER_CHECK" -eq 1 ]]; then

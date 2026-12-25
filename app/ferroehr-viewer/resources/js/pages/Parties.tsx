@@ -19,18 +19,28 @@ import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { IdentifierCell } from '@/components/IdentifierCell';
+import { PartyName, useRoleWords } from '@/components/PartyName';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import { partyHref, revealIdentifier } from '@/lib/party';
 import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
-import type { Failure, Part, PartyRow } from '@/types/view';
+import type { ListedParty, Part } from '@/types/view';
 
-/** A page of the list (`views::parties::Listing`). */
-type Listing = { rows: PartyRow[]; total: number; index: number; size: PageSize; roles: Failure | null };
+/** A page of the list (`views::party_list::Listing`). */
+type Listing = {
+    rows: ListedParty[];
+    total: number;
+    index: number;
+    size: PageSize;
+};
 
-/** The page's props (`views::parties::Parties`). */
-type Parties = { search: string; kind: PartyRow['kind']; related: boolean; listing: Part<Listing> };
+/** The page's props (`views::party_list::Parties`). */
+type Parties = {
+    search: string;
+    kind: ListedParty['kind'] | null;
+    listing: Part<Listing>;
+};
 
 /** The kinds the Kind filter offers, in the order of the RM demographic package. */
 const KINDS = ['PERSON', 'ORGANISATION', 'GROUP', 'ROLE', 'AGENT'] as const;
@@ -39,8 +49,8 @@ const KINDS = ['PERSON', 'ORGANISATION', 'GROUP', 'ROLE', 'AGENT'] as const;
 const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
 
 /**
- * The party list: every party of the CDR's demographic store, newest first, with its name, kind,
- * identifier, roles and relationships, searched by name or identifier in a POST body.
+ * The party list: every party the user may read, newest first, each with what tells it from the next, searched
+ * by name or identifier in a POST body.
  */
 export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>) {
     const t = useViewerMessages().parties;
@@ -48,12 +58,13 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
     const { number } = useFormat();
     const locale = useLocale();
     const [term, setTerm] = useState(parties.search);
-    const { listing, search, kind, related } = parties;
+    const roleWords = useRoleWords();
+    const { listing, search, kind } = parties;
     const read = listing.state === 'read' ? listing.value : null;
 
-    const visit = (q: string, page = 0, size?: PageSize, kept = { kind, related }) => {
-        if (q === '' && kept.kind === null && !kept.related) router.get('/parties', size ? { page, size } : {});
-        else router.post('/parties', { q, page, size, kind: kept.kind ?? undefined, related: kept.related });
+    const visit = (q: string, page = 0, size?: PageSize, kept = kind) => {
+        if (q === '' && kept === null) router.get('/parties', size ? { page, size } : {});
+        else router.post('/parties', { q, page, size, kind: kept ?? undefined });
     };
     const reveal = (uid: string) => async () => {
         const identifier = await revealIdentifier(uid);
@@ -61,23 +72,20 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
         return identifier;
     };
 
-    const columns: DataTableColumn<PartyRow>[] = [
+    const columns: DataTableColumn<ListedParty>[] = [
         {
             id: 'party',
             header: t.party,
             enableSorting: false,
-            cell: ({ row }) => (
-                <Link href={partyHref(row.original.uid)} className="font-medium hover:underline">
-                    {row.original.name ?? <span className="text-muted-foreground">{t.unnamed}</span>}
-                </Link>
-            ),
+            cell: ({ row }) => <PartyName party={row.original} />,
         },
         {
             id: 'kind',
             header: t.kind,
             meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
-            cell: ({ row }) => (row.original.kind ? (t.kinds[row.original.kind] ?? row.original.kind) : ''),
+            cell: ({ row }) =>
+                row.original.grants.length > 0 ? t.grant : (t.kinds[row.original.kind] ?? row.original.kind),
         },
         {
             id: 'identifier',
@@ -85,18 +93,18 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
             meta: { phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => {
-                const { issuer, identifier, identifierLast, uid, name } = row.original;
-                if (identifier === null && identifierLast === null) return '';
+                const { identifier, uid, name } = row.original;
+                if (identifier === null) return '';
                 return (
-                    <IdentifierCell namespace={issuer}>
-                        {identifierLast !== null ? (
+                    <IdentifierCell namespace={identifier.issuer}>
+                        {identifier.last !== null ? (
                             <MaskedIdentifier
-                                last={identifierLast}
+                                last={identifier.last}
                                 label={fill(t.identifierLabel, { name: name ?? t.unnamed })}
                                 reveal={reveal(uid)}
                             />
                         ) : (
-                            <code className="font-mono text-sm">{identifier}</code>
+                            <code className="font-mono text-sm">{identifier.id}</code>
                         )}
                     </IdentifierCell>
                 );
@@ -107,7 +115,7 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
             header: t.roles,
             meta: { phone: 'under' },
             enableSorting: false,
-            cell: ({ row }) => row.original.roles.join(', '),
+            cell: ({ row }) => row.original.roles.map(roleWords).join(', '),
         },
         {
             id: 'relationships',
@@ -149,28 +157,20 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
                         placeholder: t.search,
                     }}
                     filters={
-                        <>
-                            <DataTableFacet
-                                title={t.kind}
-                                options={KINDS.map((value) => ({ value, label: t.kinds[value] ?? value }))}
-                                selected={kind ? [kind] : []}
-                                onChange={(selected) => {
-                                    // One kind roots the query at its class, so the newest choice replaces the last.
-                                    const chosen = selected.find((value) => value !== kind) ?? null;
-                                    visit(search, 0, read?.size, { kind: chosen as PartyRow['kind'], related });
-                                }}
-                                clearLabel={t.clearFilter}
-                            />
-                            <DataTableFacet
-                                title={t.related}
-                                options={[{ value: 'related', label: t.relatedOption }]}
-                                selected={related ? ['related'] : []}
-                                onChange={(selected) =>
-                                    visit(search, 0, read?.size, { kind, related: selected.includes('related') })
-                                }
-                                clearLabel={t.clearFilter}
-                            />
-                        </>
+                        <DataTableFacet
+                            title={t.kind}
+                            options={KINDS.map((value) => ({
+                                value,
+                                label: t.kinds[value] ?? value,
+                            }))}
+                            selected={kind ? [kind] : []}
+                            onChange={(selected) => {
+                                // The CDR keeps one kind, so the newest choice replaces the last.
+                                const chosen = KINDS.find((value) => value !== kind && selected.includes(value));
+                                visit(search, 0, read?.size, chosen ?? null);
+                            }}
+                            clearLabel={t.clearFilter}
+                        />
                     }
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
@@ -183,11 +183,6 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
                         )
                     }
                 />
-                {read?.roles ? (
-                    <p role="alert" className="text-sm">
-                        {fill(t.rolesFailed, { status: read.roles.status ?? '' })}
-                    </p>
-                ) : null}
                 {read ? (
                     <p className="text-muted-foreground text-sm">
                         {counted(locale, read.total, t.count, number(read.total))}

@@ -44,7 +44,7 @@ pub const OPENAPI_FAMILIES: [(&str, &str); 15] = [
     ("contributions", "FerroEHR: Contribution List"),
     ("management", "FerroEHR: Status & Management"),
     ("terminology", "FerroEHR: Terminology"),
-    ("relationships", "FerroEHR: Party Relationships"),
+    ("relationships", "FerroEHR: Parties and Relationships"),
     ("messaging", "FerroEHR: Messaging"),
     ("audit", "FerroEHR: Audit"),
     ("smart", "FerroEHR: SMART Discovery"),

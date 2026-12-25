@@ -1,78 +1,41 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The party list over a `wiremock` CDR: a page and its count are the CDR's
-//! demographic AQL with the user's own credential, each role a page names is
-//! read from the Demographic API, a search term travels as a query
-//! parameter and never in a request line, and a reveal reads the person.
+//! The party list over a `wiremock` CDR: a page is the CDR's party list read
+//! with the user's own credential, a search travels in its body and never in a
+//! request line, and a reveal reads the person.
 
 use std::collections::BTreeMap;
 use std::error::Error;
 
-use app::cdr::parties::{Narrowing, PartyKind};
+use app::cdr::parties::PartyKind;
+use app::cdr::party_list::PartyQuery;
 use laravel::testing::MakesHttpRequests as _;
 use openehr_its::rest::generated::query::ResultSet;
-use openehr_rm::v1_2::demographic::party::Party;
-use wiremock::matchers::{body_partial_json, header, method, path};
+use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
-/// Where the CDR answers an ad hoc query.
-const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
+/// Where the CDR answers its party list.
+const LIST: &str = "/ferroehr/rest/extensions/v1/demographic/party-list";
 
 /// A person of the invented page.
 const PERSON: &str = "1f00aa00-0000-4000-8000-000000000003";
 
-/// The part of an ad hoc query's body a mock matches: its AQL and parameters.
-#[derive(serde::Serialize)]
-struct Asked<'a> {
-    q: &'a str,
-    query_parameters: &'a BTreeMap<String, String>,
-}
-
-/// Answers the page and the count of `narrowing` at `offset` of `limit`.
-async fn serves(
-    viewer: &Viewer,
-    narrowing: &Narrowing,
-    offset: u64,
-    limit: u16,
-) -> Result<(), Box<dyn Error>> {
-    let (page, page_parameters) = narrowing.page(offset, limit);
-    let (count, count_parameters) = narrowing.count();
-    for (aql, parameters, answer) in [
-        (page, page_parameters, "parties.json"),
-        (count, count_parameters, "count-parties.json"),
-    ] {
-        Mock::given(method("POST"))
-            .and(path(AQL))
-            .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
-            .and(body_partial_json(Asked {
-                q: &aql,
-                query_parameters: &parameters,
-            }))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_raw(fixture(answer)?, "application/json"),
-            )
-            .expect(1)
-            .mount(&viewer.cdr)
-            .await;
-    }
-    Ok(())
-}
-
-/// Answers every role of the invented page.
-async fn serves_roles(viewer: &Viewer) -> Result<(), Box<dyn Error>> {
-    let roles: BTreeMap<String, Party> = serde_json::from_str(&fixture("roles.json")?)?;
-    for (id, role) in roles {
-        Mock::given(method("GET"))
-            .and(path(format!(
-                "/ferroehr/rest/openehr/v1/demographic/role/{id}"
-            )))
-            .respond_with(ResponseTemplate::new(200).set_body_json(role))
-            .mount(&viewer.cdr)
-            .await;
-    }
+/// Answers the invented page for `query` alone.
+async fn serves(viewer: &Viewer, query: &PartyQuery) -> Result<(), Box<dyn Error>> {
+    Mock::given(method("POST"))
+        .and(path(LIST))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .and(body_json(query))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(fixture("party-list.json")?, "application/json"),
+        )
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
     Ok(())
 }
 
@@ -90,10 +53,12 @@ async fn the_party_list_is_behind_the_sign_in() {
 async fn the_list_reads_a_page_of_the_demographic_store() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    serves(&viewer, &Narrowing::default(), 50, 50)
-        .await
-        .expect("the CDR answers");
-    serves_roles(&viewer).await.expect("the roles are served");
+    let query = PartyQuery {
+        offset: 50,
+        limit: 50,
+        ..PartyQuery::default()
+    };
+    serves(&viewer, &query).await.expect("the CDR answers");
     let page = viewer
         .app
         .get("/parties?page=1&size=50")
@@ -105,52 +70,44 @@ async fn the_list_reads_a_page_of_the_demographic_store() {
         .equals("parties.listing.state", "read")
         .equals("parties.listing.value.total", 1206)
         .equals("parties.listing.value.index", 1)
-        .has_count("parties.listing.value.rows", 11)
+        .has_count("parties.listing.value.rows", 20)
         .equals("parties.listing.value.rows.0.name", "Acme Hospital")
         .equals("parties.listing.value.rows.0.kind", "ORGANISATION")
-        .equals("parties.listing.value.rows.0.identifier", "AGB-0001")
+        .equals("parties.listing.value.rows.0.identifier.id", "AGB-0001")
         .equals(
-            "parties.listing.value.rows.0.roles.0",
+            "parties.listing.value.rows.0.roles.0.name",
             "Healthcare provider",
         )
         .equals("parties.listing.value.rows.0.relationships", 1)
         .equals("parties.listing.value.rows.2.name", "Dr Pat Example")
-        .equals("parties.listing.value.rows.2.identifierLast", "2210")
+        .equals("parties.listing.value.rows.2.identifier.last", "2210")
         .equals(
-            "parties.listing.value.rows.2.identifier",
+            "parties.listing.value.rows.2.identifier.id",
             Option::<String>::None,
-        )
-        .equals("parties.listing.value.roles", Option::<String>::None);
+        );
 }
 
 #[tokio::test]
-async fn a_search_and_a_kind_travel_as_parameters_and_a_root() {
+async fn a_search_and_a_kind_travel_in_the_body() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    let narrowing = Narrowing {
-        term: Some(String::from("pat")),
+    let query = PartyQuery {
+        search: Some(String::from("pat")),
         kind: Some(PartyKind::Person),
-        related: true,
+        offset: 0,
+        limit: 25,
     };
-    serves(&viewer, &narrowing, 0, 25)
-        .await
-        .expect("the CDR answers");
-    serves_roles(&viewer).await.expect("the roles are served");
+    serves(&viewer, &query).await.expect("the CDR answers");
     let page = viewer
         .app
         .post("/parties")
-        .form(BTreeMap::from([
-            ("q", " pat "),
-            ("kind", "PERSON"),
-            ("related", "true"),
-        ]))
+        .form(BTreeMap::from([("q", " pat "), ("kind", "PERSON")]))
         .cookie(SESSION_COOKIE, &session)
         .await;
     page.assert_ok();
     page.assert_inertia()
         .equals("parties.search", "pat")
         .equals("parties.kind", "PERSON")
-        .equals("parties.related", true)
         .equals("parties.listing.state", "read");
     for request in viewer.cdr.received_requests().await.unwrap_or_default() {
         assert!(
@@ -165,7 +122,7 @@ async fn a_refused_page_is_drawn_with_its_status() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("POST"))
-        .and(path(AQL))
+        .and(path(LIST))
         .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
         .await;
@@ -182,16 +139,14 @@ async fn a_refused_page_is_drawn_with_its_status() {
 }
 
 #[tokio::test]
-async fn a_refused_role_read_keeps_the_page_and_says_so() {
+async fn a_grant_names_its_holder_and_a_nameless_person_shows_its_login() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    serves(&viewer, &Narrowing::default(), 0, 25)
-        .await
-        .expect("the CDR answers");
-    Mock::given(method("GET"))
-        .respond_with(ResponseTemplate::new(500))
-        .mount(&viewer.cdr)
-        .await;
+    let query = PartyQuery {
+        limit: 25,
+        ..PartyQuery::default()
+    };
+    serves(&viewer, &query).await.expect("the CDR answers");
     let page = viewer
         .app
         .get("/parties")
@@ -199,9 +154,21 @@ async fn a_refused_role_read_keeps_the_page_and_says_so() {
         .await;
     page.assert_ok();
     page.assert_inertia()
-        .equals("parties.listing.state", "read")
-        .has_count("parties.listing.value.rows.0.roles", 0)
-        .equals("parties.listing.value.roles.status", 500);
+        .equals("parties.listing.value.rows.11.grants.0", "hold_scopes")
+        .equals(
+            "parties.listing.value.rows.11.performer.identifier.id",
+            "ada",
+        )
+        .equals("parties.listing.value.rows.13.name", Option::<String>::None)
+        .equals(
+            "parties.listing.value.rows.13.type",
+            "Healthcare professional",
+        )
+        .equals("parties.listing.value.rows.13.identifier.id", "ada")
+        .equals(
+            "parties.listing.value.rows.0.performer",
+            Option::<String>::None,
+        );
 }
 
 #[tokio::test]

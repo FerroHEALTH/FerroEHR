@@ -195,6 +195,13 @@ database:
     migrateExistingSecret: ""
     # -- Key WITHIN migrateExistingSecret holding that DSN. Mounted as a file.
     migrateExistingSecretKey: FERROEHR__DATABASE__CLINICAL__MIGRATE_URL
+    # -- Reference an existing Secret holding the DSN the SERVER checks that
+    # database with under `config.database.migrations=verify`: a login of the role
+    # `ferroehr_verifier`, which only reads which migrations ran. The migration
+    # Job keeps `migrateExistingSecret`. Empty: the server uses that one too.
+    verifyExistingSecret: ""
+    # -- Key WITHIN verifyExistingSecret holding that DSN. Mounted as a file.
+    verifyExistingSecretKey: FERROEHR__DATABASE__CLINICAL__MIGRATE_URL
 
   party:
     # -- Reference an existing Secret holding the PARTY-role DSN
@@ -216,6 +223,13 @@ database:
     migrateExistingSecret: ""
     # -- Key WITHIN migrateExistingSecret holding that DSN. Mounted as a file.
     migrateExistingSecretKey: FERROEHR__DATABASE__PARTY__MIGRATE_URL
+    # -- Reference an existing Secret holding the DSN the SERVER checks that
+    # database with under `config.database.migrations=verify`: a login of the role
+    # `ferroehr_verifier`, which only reads which migrations ran. The migration
+    # Job keeps `migrateExistingSecret`. Empty: the server uses that one too.
+    verifyExistingSecret: ""
+    # -- Key WITHIN verifyExistingSecret holding that DSN. Mounted as a file.
+    verifyExistingSecretKey: FERROEHR__DATABASE__PARTY__MIGRATE_URL
 
   audit:
     # -- Reference an existing Secret holding the DSN the audit repository is
@@ -239,6 +253,13 @@ database:
     migrateExistingSecret: ""
     # -- Key WITHIN migrateExistingSecret holding that DSN. Mounted as a file.
     migrateExistingSecretKey: FERROEHR__DATABASE__AUDIT__MIGRATE_URL
+    # -- Reference an existing Secret holding the DSN the SERVER checks that
+    # database with under `config.database.migrations=verify`: a login of the role
+    # `ferroehr_verifier`, which only reads which migrations ran. The migration
+    # Job keeps `migrateExistingSecret`. Empty: the server uses that one too.
+    verifyExistingSecret: ""
+    # -- Key WITHIN verifyExistingSecret holding that DSN. Mounted as a file.
+    verifyExistingSecretKey: FERROEHR__DATABASE__AUDIT__MIGRATE_URL
 
   # ── the credential that prepares the schema ────────────────────────────────
   # No domain DSN above can do it. Preparing spans every schema of a database —
@@ -267,6 +288,15 @@ database:
   # -- Key WITHIN migrateExistingSecret holding that DSN. Mounted as a file;
   # only its PATH reaches the pod's environment.
   migrateExistingSecretKey: FERROEHR__DATABASE__MIGRATE_URL
+  # -- Reference an existing Secret holding the DSN the SERVER checks the schema
+  # with under `config.database.migrations=verify`: a login of the role
+  # `ferroehr_verifier`, which only reads which migrations ran, so that the serving
+  # pod holds no credential that can change the schema. Used in place of
+  # `migrateExistingSecret`; the migration Job has its own
+  # (`migrations.job.existingSecret`).
+  verifyExistingSecret: ""
+  # -- Key WITHIN verifyExistingSecret holding that DSN. Mounted as a file.
+  verifyExistingSecretKey: FERROEHR__DATABASE__MIGRATE_URL
   # -- Inline schema-preparation DSN (DEV/TEST ONLY — lands in a chart-managed
   # Secret). Ignored when migrateExistingSecret is set.
   migrateUrl: ""

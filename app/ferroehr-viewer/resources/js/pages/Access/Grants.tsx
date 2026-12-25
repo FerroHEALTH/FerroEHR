@@ -22,6 +22,7 @@ import { useViewerMessages } from '@/lang';
 import { standingTone, useValidity, written } from '@/lib/grants';
 import { fill } from '@/lib/format';
 import { useReach } from '@/lib/reach';
+import { grantHref } from '@/lib/party';
 import type { FrameProps } from '@/types/global';
 import type { Failure, Listing, Part, Performer, Qualifier, Standing, Validity } from '@/types/view';
 
@@ -123,10 +124,7 @@ export default function Grants({ roles, agents, linksCapped, unnamed }: Readonly
             id: 'role',
             header: t.role,
             cell: ({ row }) => (
-                <Link
-                    href={`/access-policy/grants/${row.original.id}`}
-                    className="font-medium underline-offset-4 hover:underline"
-                >
+                <Link href={grantHref(row.original.id)} className="font-medium underline-offset-4 hover:underline">
                     {row.original.name}
                 </Link>
             ),
