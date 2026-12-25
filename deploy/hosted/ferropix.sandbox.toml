@@ -52,7 +52,7 @@ source_client_id = "sandbox-source"
 [[pseudonym_domain]]
 namespace = "urn:oid:2.999.7.1"
 name = "FerroEHR sandbox clinical domain"
-consumer_client_id = "ferroehr"
+consumer_client_ids = ["ferroehr"]
 
 [usage_report]
 deployment = "compose"

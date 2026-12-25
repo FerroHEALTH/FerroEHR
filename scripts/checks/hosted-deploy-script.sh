@@ -170,7 +170,7 @@ while IFS= read -r subject; do
 done
 EOF
   chmod +x "$work/bin/docker"
-  if ! jq -r '.ehrs[].subject, .marker.subject' scripts/sandbox/seed/manifest.json \
+  if ! jq -r '.ehrs[].subject' scripts/sandbox/seed/manifest.json \
     | SSH_ORIGINAL_COMMAND=identities PATH="$work/bin:$PATH" bash "$work/deploy.sh" > "$work/identities"; then
     echo "::error::the identities verb failed on the stand-in box" >&2
     return 1
