@@ -745,6 +745,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/checks/compose-image-tags.sh
 
+      # ---- yaml-keys ---------------------------------------------------
+      # Two changes that each add a line merge without a conflict, so a doubled
+      # key first exists in the merge group (#8272).
+      - name: yaml-keys / doubled-key guard self-test
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/yaml-keys.sh --self-test
+      - name: yaml-keys / no compose file and no probe names a key twice
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/yaml-keys.sh
+
       # ---- compose-ports -----------------------------------------------
       # The quickstart and its overlays stack on one machine, so no two of
       # their services publish one host port by default (#8338).
@@ -1034,6 +1044,12 @@ jobs:
       - name: migration-numbering / No domain shares a migration number or skips one
         if: ${{ !cancelled() }}
         run: bash scripts/checks/migration-numbering.sh
+      - name: backup-schemas / The left-out-schema detector catches what it claims to
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/backup-schemas.sh --self-test
+      - name: backup-schemas / Every dump takes every schema the migrations make
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/backup-schemas.sh
       - name: spec-citations / The application-path detector catches what it claims to
         if: ${{ !cancelled() }}
         run: bash scripts/checks/crate-tests-read-no-app.sh --self-test
@@ -1549,13 +1565,17 @@ jobs:
       # (FerroUI 0.6), so the workspace lane covers it. `--locked`: CI must
       # fail on new commits only, never on registry drift
       # (https://doc.rust-lang.org/cargo/faq.html#why-have-cargolock-in-version-control).
+      # `-D warnings` makes a finding a compile error, which leaves every crate
+      # above it unchecked. Cargo denies the warnings itself at the end, so one
+      # run names them all (#8274, https://doc.rust-lang.org/cargo/reference/config.html#buildwarnings).
       - name: clippy over the reached packages
         env:
+          CARGO_BUILD_WARNINGS: deny
           PACKAGES: ${{ needs.changes.outputs.all_args }}
         run: |
           set -euo pipefail
           read -r -a packages <<<"$PACKAGES"
-          cargo clippy --locked "${packages[@]}" --all-targets --all-features -- -D warnings
+          cargo clippy --locked "${packages[@]}" --all-targets --all-features --keep-going
 
   # ── The slim server: the optional-integration features, subtracted ──────────
   # The clippy job compiles with --all-features, so this job builds the server
@@ -2543,6 +2563,49 @@ jobs:
           FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:smoke
         run: bash docker/smoke-test.sh
 
+  # The restore as an operator does it by the book (#8340):
+  # docker/restore-test.sh backs up two patients of a hospital, throws the
+  # machine away and restores with the commands of the page, on the images of
+  # the tree. A change of what the quickstart follows, of a page's commands or
+  # of a migration runs it.
+  restore-by-the-book:
+    name: restore by the book
+    needs: [changes, ui-e2e-binary]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.quickstart == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ui-e2e-server-binary
+          path: bin/amd64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Package the app image (COPY-only, seconds)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: runtime-prebuilt
+          load: true
+          tags: ferroehr:smoke
+      - name: Package the postgres image (base + security updates)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker/postgres
+          file: docker/postgres/Dockerfile
+          load: true
+          tags: ferroehr-postgres:smoke
+      - name: Back up, throw away and restore by the book
+        env:
+          FERROEHR_IMAGE: ferroehr:smoke
+          FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:smoke
+        run: bash docker/restore-test.sh
+
   # The viewer binary of the tree, which the hospital scenario packages to
   # launch its app from a record (#7779); the image build adds the bundle.
   hospital-viewer-binary:
@@ -2717,7 +2780,7 @@ jobs:
   # containers.yml stamps github.sha into the published images.
   #
   # Consumers: the `chart-boot` job, the `conformance` job (#4539),
-  # `deploy-probe` (#5271), `deploy-probe-hospital` and `quickstart-smoke`; scripts/checks/binary-consumers.sh
+  # `deploy-probe` (#5271), `deploy-probe-hospital`, `quickstart-smoke` and `restore-by-the-book`; scripts/checks/binary-consumers.sh
   # holds every consumer's lanes here. The job id and name are
   # branch-protection check names. The steps are .github/actions/server-binary,
   # shared with nightly.yml's perf binaries and the scheduled deploy probe under one cache
@@ -3364,6 +3427,7 @@ jobs:
       - hospital-viewer-binary
       - deploy-probe-hospital
       - quickstart-smoke
+      - restore-by-the-book
       - server-image-from-source
       - viewer-image-from-source
       - privacy-boundary

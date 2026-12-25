@@ -2,7 +2,7 @@
 
 Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.1.0 + AQL 1.1). A single static binary that runs as a non-root, read-only-rootfs workload and connects to an EXTERNAL PostgreSQL 18 or 19 as an unprivileged app role, with schema preparation on its own credential. The default NetworkPolicy narrows ingress to the serving ports but admits every source until networkPolicy.ingressFrom is set, and the default-deny egress policy is off (networkPolicy.egress.enabled). The chart refuses to render until config.deployment.profile names the posture: sandbox, which must not hold real patient data, or production (start from values-production.yaml).
 
-![Version: 45.0.0-rc16](https://img.shields.io/badge/Version-45.0.0--rc16-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc16](https://img.shields.io/badge/AppVersion-6.0.0--rc16-informational?style=flat-square&logo=helm)
+![Version: 45.0.0-rc17](https://img.shields.io/badge/Version-45.0.0--rc17-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc16](https://img.shields.io/badge/AppVersion-6.0.0--rc16-informational?style=flat-square&logo=helm)
 
 FerroEHR is a pure-Rust openEHR Clinical Data Repository: ITS-REST 1.1.0 at the
 API, AQL 1.1 as the query language, PostgreSQL 18 and 19 storage, shipped as a
@@ -44,7 +44,7 @@ to add; `helm repo add` does not apply to this chart:
 
 ```console
 helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc16 \
+  --version 45.0.0-rc17 \
   --namespace ferroehr --create-namespace \
   --set config.deployment.profile=sandbox \
   --set database.existingSecret=ferroehr-db \
@@ -62,7 +62,7 @@ They are independent SemVer lines and they move independently:
 
 | What | Set with | This release |
 |---|---|---|
-| the **chart** (templates, defaults, this document) | `--version` | `45.0.0-rc16` |
+| the **chart** (templates, defaults, this document) | `--version` | `45.0.0-rc17` |
 | the **server image** | `image.tag` | `6.0.0-rc16` |
 
 `appVersion` is the image the chart defaults to; pinning `image.tag` explicitly
@@ -74,7 +74,7 @@ The chart carries two keyless Sigstore artifacts, and they answer different
 questions. A **cosign signature:** who signed this:
 
 ```console
-cosign verify ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc16 \
+cosign verify ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc17 \
   --certificate-identity-regexp '^https://github\.com/FerroHEALTH/FerroEHR/\.github/workflows/publish-chart\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -82,7 +82,7 @@ cosign verify ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc16 \
 A **SLSA build provenance attestation:** what source it was built from, and how:
 
 ```console
-gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc16 \
+gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc17 \
   -R FerroHEALTH/FerroEHR
 gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc16 \
   -R FerroHEALTH/FerroEHR
@@ -296,7 +296,7 @@ each one holds.
 | backup.clinical.existingSecret | string | `""` | REQUIRED when enabled: Secret holding the clinical BACKUP DSN — a role read-only on the clinical schemas, and not the pool's credential: each domain's runtime role is revoked from the others, so a dump taken through it would be silently partial. |
 | backup.clinical.existingSecretKey | string | `"FERROEHR__DATABASE__URL"` | Key within `existingSecret` carrying that DSN. |
 | backup.clinical.persistentVolumeClaim | string | `""` | REQUIRED when enabled: the name of an EXISTING PersistentVolumeClaim the clinical dumps are written to, mounted at /backup. The chart creates no claim — its storage class, size, retention and who may read it are yours. |
-| backup.clinical.schedule | string | `"15 1 * * *"` | Cron schedule for the clinical dump (schemas clinical and ext, plus audit while the audit domain shares this database). |
+| backup.clinical.schedule | string | `"15 1 * * *"` | Cron schedule for the clinical dump (schemas clinical, clinical_door and ext, plus audit while the audit domain shares this database). |
 | backup.enabled | bool | `false` | Render the per-domain backup CronJobs: clinical, party, and audit when `database.audit.existingSecret` gives it a database of its own. Each rendered domain then needs its own `persistentVolumeClaim` below, or the render is refused. |
 | backup.image.digest | string | `""` | Image digest (`sha256:…`); wins over `tag` entirely when set. |
 | backup.image.pullPolicy | string | `"IfNotPresent"` | Pull policy. |
@@ -306,7 +306,7 @@ each one holds.
 | backup.party.existingSecret | string | `""` | REQUIRED when enabled: Secret holding the party BACKUP DSN — a read-only role on the party schema, and a DIFFERENT role from the clinical one. This credential reads every identity the instance holds; treat it accordingly. |
 | backup.party.existingSecretKey | string | `"FERROEHR__DATABASE__PARTY__URL"` | Key within `existingSecret` carrying that DSN. |
 | backup.party.persistentVolumeClaim | string | `""` | REQUIRED when enabled: an EXISTING PersistentVolumeClaim for the party dumps, and a DIFFERENT one from every other domain's claim (two domains sharing a claim is refused at render). This is the volume that carries identifying data; give it the narrower audience. |
-| backup.party.schedule | string | `"45 1 * * *"` | Cron schedule for the party dump (schema party). Offset from the clinical one by default so no two dumps read the database in the same minute. |
+| backup.party.schedule | string | `"45 1 * * *"` | Cron schedule for the party dump (schemas party and party_door). Offset from the clinical one by default so no two dumps read the database in the same minute. |
 | backup.podAnnotations | object | `{}` | Extra annotations on the dump pods. |
 | backup.resources | object | `{}` | Resource requests/limits for the dump pods. |
 | backup.startingDeadlineSeconds | int | `3600` | Seconds a dump that missed its scheduled time may still start in; past it the run is skipped and the next schedule stands (https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/). |
