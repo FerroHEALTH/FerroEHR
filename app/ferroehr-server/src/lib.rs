@@ -55,6 +55,7 @@ use ferroehr::telemetry::{self, indicators};
 use ferrohealth_telemetry::request_log::RequestLog;
 pub mod access_log;
 pub mod audit_chain;
+mod config_check;
 pub mod db_cmd;
 pub mod definitions;
 pub mod instances;
@@ -197,7 +198,7 @@ pub(crate) async fn dispatch(cli: Cli) -> anyhow::Result<()> {
         }
         Some(Command::Common(Common::Config {
             command: ConfigCommand::Check,
-        })) => run_config_check(config, set),
+        })) => config_check::run(config, set),
         Some(Command::Db { cmd }) => db_cmd::run(&cmd, config, set).await,
         Some(Command::Definitions { cmd }) => Box::pin(definitions::run(&cmd, config, set)).await,
         Some(Command::AccessLog { cmd }) => Box::pin(access_log::run(&cmd, config, set)).await,
@@ -301,34 +302,6 @@ pub(crate) async fn verify_schema_and_isolation(
             .context("verifying the pseudonymisation domain isolation");
     pools.close().await;
     outcome
-}
-
-/// `ferroehr config check`: loads and validates the configuration, then prints
-/// it with every secret redacted and where each key came from.
-#[expect(
-    clippy::print_stdout,
-    clippy::print_stderr,
-    reason = "the config check subcommand's PURPOSE is console output \
-              (.claude/rules/reliability.md §tools)"
-)]
-fn run_config_check(config: Option<&Path>, set: &[(String, String)]) -> anyhow::Result<()> {
-    let (loaded, cfg) = ferroehr::config::load_with_provenance(config, set)?;
-    cfg.validate()?;
-    ferroehr::config::auth::require_mechanism(&cfg.auth.shared)?;
-    ferroehr_rest::scim::endpoint::check(&AppConfig::from(&cfg))?;
-    let rendered = ferrohealth_config::report::check_report(&loaded)?;
-    print!("{rendered}");
-    // The resolved placement of the four storage domains, so an operator can see whether the
-    // deployment they configured is the one the server would run. It names no DSN.
-    println!("{}", cfg.database.layout().describe());
-    if cfg.database.is_dev_default() {
-        eprintln!(
-            "note: [database] url is the built-in DEVELOPMENT DEFAULT; set it for any \
-             non-dev deployment."
-        );
-    }
-    eprintln!("configuration OK");
-    Ok(())
 }
 
 /// Asks the server `section` configures for its readiness, over the TLS it

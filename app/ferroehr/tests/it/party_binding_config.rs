@@ -260,6 +260,55 @@ fn a_first_admin_beside_a_party_table_is_mapped_or_refused_naming_the_operator_g
     );
 }
 
+/// A configuration of Basic users alone, with no party table: `alice` is
+/// `[authz.rbac] first_admin`, beside the users `others`.
+fn without_a_party_table(others: &[&str]) -> String {
+    let users: String = std::iter::once(&"alice")
+        .chain(others)
+        .map(|user| {
+            format!("[[auth.basic.users]]\nuser = \"{user}\"\npassword_hash = \"{HASH}\"\n\n")
+        })
+        .collect();
+    format!(
+        "[record]\nsubject_index = \"local\"\n\n{users}[authz.rbac]\nfirst_admin = \
+         \"alice\"\n\n[authz.party_binding]\nprovider = {{ issuer = \"urn:oid:2.999.7.9\", id = \
+         \"ward\" }}\n"
+    )
+}
+
+/// With no `[auth.issuer.<name>.party]` table the first administrator is the
+/// one login without a `PERSON`, and the warning says how to end that.
+#[test]
+fn a_first_admin_without_a_party_table_is_admitted_with_a_warning() {
+    let config = assemble(&without_a_party_table(&[])).expect("assembles");
+    config.validate().expect("the first administrator boots");
+    let posture = BindingPosture::of(&config);
+    assert_eq!(posture.personless_admin.as_deref(), Some("alice"));
+    let warning = posture.personless_warning().expect("a warning");
+    assert!(
+        warning.contains("\"alice\"")
+            && warning.contains("[auth.issuer.<name>.party]")
+            && warning.contains("[[authz.party_binding.basic_user]]"),
+        "{warning}"
+    );
+    let mapped = assemble(&bound(&with(
+        "[authz.rbac]\n",
+        "[authz.rbac]\nfirst_admin = \"alice\"\n",
+    )))
+    .expect("assembles");
+    assert_eq!(BindingPosture::of(&mapped).personless_warning(), None);
+}
+
+#[test]
+fn another_basic_user_without_a_party_table_is_refused_naming_the_user() {
+    let text = refusal(&without_a_party_table(&["bob"]));
+    assert!(
+        text.contains("the Basic user \"bob\" maps to no party key"),
+        "{text}"
+    );
+    assert!(!text.contains("\"alice\" maps"), "{text}");
+}
+
 #[test]
 fn a_basic_user_with_no_mapping_is_refused_naming_the_user() {
     let text = refusal(&with(
