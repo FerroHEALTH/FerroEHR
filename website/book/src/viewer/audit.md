@@ -94,3 +94,7 @@ CDR's admin role.
 - **Retry all now** offers every parked record again (`POST .../retry`). A
   record whose retention ended first has nothing left to deliver and stays
   parked.
+
+![The Delivery page: a syslog sink that does not take records, with what it delivered, what waits and the two parked records](img/audit-delivery.png)
+
+[The same page in the dark theme](img/audit-delivery-dark.png)

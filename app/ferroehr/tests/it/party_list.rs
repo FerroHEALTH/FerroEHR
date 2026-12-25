@@ -204,7 +204,7 @@ async fn a_patients_identifier_is_no_account() {
 #[tokio::test]
 async fn a_client_is_told_by_its_client_id() {
     let (_db, svc) = service().await;
-    let (client, _) = granted(&svc, "lab-engine", &[capability("import_ehr", &[])]).await;
+    let (client, _) = granted(&svc, "lab-engine", &[capability("access_demographic", &[])]).await;
     let page = admin_page(&svc, &request(None, Some(PartyKind::Agent))).await;
     let identifiers = &row(&page, client).party.summary.identifiers;
     let first = identifiers.first().expect("the client id");

@@ -23,6 +23,7 @@
 #   scripts/deploy-probe-k8s.sh --bridge-only  # the release and the P-K8S-BRIDGE-* family
 #   scripts/deploy-probe-k8s.sh --ehr-index-only  # the release and the P-K8S-INDEX-* family
 #   scripts/deploy-probe-k8s.sh --lifecycle-only  # the release and the P-K8S-LIFE-* family
+#   scripts/deploy-probe-k8s.sh --backup-only  # the release and the P-K8S-BACKUP-* family
 #   scripts/deploy-probe-k8s.sh --posture-only  # the release and the families only the
 #                                               # full run holds: runtime posture, pod
 #                                               # security, service links, secrets,
@@ -50,6 +51,9 @@
 #                     a licence for. Unset, the three P-K8S-TERM-INDEX-* probes
 #                     are declared not exercised by name rather than run against
 #                     an empty directory, which is not an index.
+#   PROBE_K8S_POSTGRES_IMAGE
+#                     repo:tag of the postgres image the backup jobs and the
+#                     restore run. Defaults to the chart's own (appVersion).
 #   PROBE_K8S_UPGRADE_IMAGE
 #                     repo:tag of a second server image P-K8S-LIFE-UPGRADE
 #                     upgrades the release to. Unset, the upgrade changes a
@@ -81,6 +85,7 @@ PRODUCTION_ONLY=0
 BRIDGE_ONLY=0
 EHR_INDEX_ONLY=0
 LIFECYCLE_ONLY=0
+BACKUP_ONLY=0
 POSTURE_ONLY=0
 for arg in "$@"; do
   case "$arg" in
@@ -90,8 +95,9 @@ for arg in "$@"; do
     --bridge-only) BRIDGE_ONLY=1 ;;
     --ehr-index-only) EHR_INDEX_ONLY=1 ;;
     --lifecycle-only) LIFECYCLE_ONLY=1 ;;
+    --backup-only) BACKUP_ONLY=1 ;;
     --posture-only) POSTURE_ONLY=1 ;;
-    *) echo "usage: $0 [--keep-up] [--production-only | --bridge-only | --ehr-index-only | --lifecycle-only | --posture-only] | --render-check" >&2; exit 2 ;;
+    *) echo "usage: $0 [--keep-up] [--production-only | --bridge-only | --ehr-index-only | --lifecycle-only | --backup-only | --posture-only] | --render-check" >&2; exit 2 ;;
   esac
 done
 
@@ -111,6 +117,8 @@ COMPOSE_PROJECT="ferroehr-probe-k8s"
 . scripts/deploy-probes/kubernetes_ehr_index.sh
 # shellcheck source=scripts/deploy-probes/kubernetes_lifecycle.sh
 . scripts/deploy-probes/kubernetes_lifecycle.sh
+# shellcheck source=scripts/deploy-probes/kubernetes_backup.sh
+. scripts/deploy-probes/kubernetes_backup.sh
 # shellcheck source=scripts/deploy-probes/kubernetes_ca_trust.sh
 . scripts/deploy-probes/kubernetes_ca_trust.sh
 
@@ -546,6 +554,7 @@ cleanup() {
   if [[ "$KEEP_UP" -eq 0 ]]; then
     k8s_prod_teardown
     k8s_teardown
+    k8s_backup_teardown
   else
     k8s_pf_stop
     k8s_term_pf_stop
@@ -662,6 +671,15 @@ if [[ "$LIFECYCLE_ONLY" -eq 1 ]]; then
   probe_report "$PROBE_OUT" "$PROBE_FAMILY"
   exit $?
 fi
+if [[ "$BACKUP_ONLY" -eq 1 ]]; then
+  if probes_k8s_boot; then
+    probes_k8s_backup
+  else
+    uncovered "every backup probe" "the release did not come up, so it held no record to back up"
+  fi
+  probe_report "$PROBE_OUT" "$PROBE_FAMILY"
+  exit $?
+fi
 if [[ "$EHR_INDEX_ONLY" -eq 1 ]]; then
   if probes_k8s_boot; then
     probes_k8s_ehr_index
@@ -692,6 +710,7 @@ if probes_k8s_boot; then
   # First: P-K8S-LIFE-MIGRATE-ONCE reads the pods of the install that met the
   # empty database.
   probes_k8s_lifecycle
+  probes_k8s_backup
   k8s_record_host_users "$K8S_NS" "$K8S_RELEASE"
   probes_k8s_runtime_posture
   probes_k8s_psa

@@ -23,6 +23,10 @@ The accesses to one record are on its own tab:
   accesses, and those a justification or an emergency admitted. They travel
   in the page's address; no patient and no accessor ever does.
 
+![The access log after a check of its chain: how many accesses, emergencies and refusals, and each access with its accessor, patient, ground and outcome](img/access-log-review.png)
+
+[The same page in the dark theme](img/access-log-review-dark.png)
+
 **Verify the chain** asks the CDR to recompute the log's chain and check it
 against its newest signed checkpoint (`POST
 /ferroehr/rest/extensions/v1/admin/access-log/verify`). The page says

@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { capture } from './capture';
+import { choose } from './pick';
 
 test('every page reaches the manufacturer and About', async ({ page }) => {
     await page.goto('/patients');
@@ -143,7 +144,7 @@ test('a page of a closed sidebar group opens the group and marks its own entry',
     await expect(sidebar.getByRole('button', { name: 'Access policy' })).toBeVisible();
     await expect(grants).toBeHidden();
     await page.keyboard.press('ControlOrMeta+k');
-    await page.getByRole('dialog').getByRole('option', { name: 'Roles and grants' }).click();
+    await choose(page.getByRole('dialog').getByRole('option', { name: 'Roles and grants' }));
     await expect(page).toHaveURL(/\/access-policy\/grants$/);
     await expect(grants).toBeVisible();
     await expect(grants).toHaveAttribute('aria-current', 'page');
