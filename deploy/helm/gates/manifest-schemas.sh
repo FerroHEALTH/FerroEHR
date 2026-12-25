@@ -26,12 +26,28 @@ trap 'rm -rf "$work"' EXIT
 CACHE="${KUBECONFORM_CACHE:-$work/schemas}"
 mkdir -p "$CACHE"
 
+# The wait before the next attempt, times the number of the one that failed.
+RETRY_SECONDS=5
+
+# Whether the kubeconform report $1 says that a schema could not be downloaded.
+undelivered() {
+  jq -e 'any(.resources[]?; .status == "statusError" and ((.msg // "") | startswith("failed downloading schema")))' \
+    <<<"$1" >/dev/null 2>&1
+}
+
 check() {
-  local render="$1" documents report read status=0
+  local render="$1" documents report read attempt status=0
   cp "$render" "$work/render.yaml"
   documents="$(yq -o=json -I=0 'select(. != null)' "$work/render.yaml" | grep -c . || true)"
-  report="$(kubeconform -strict -summary -verbose -output json -ignore-missing-schemas \
-    -kubernetes-version "$KUBERNETES" -cache "$CACHE" "$work/render.yaml")" || status=1
+  # A schema that could not be downloaded says nothing about the manifest, so the
+  # gate asks for it again; the schemas it has stay in the cache.
+  for attempt in 1 2 3 4; do
+    status=0
+    report="$(kubeconform -strict -summary -verbose -output json -ignore-missing-schemas \
+      -kubernetes-version "$KUBERNETES" -cache "$CACHE" "$work/render.yaml")" || status=1
+    undelivered "$report" && [[ "$attempt" -lt 4 ]] || break
+    sleep "$((attempt * RETRY_SECONDS))"
+  done
   if ! jq -e '.summary' <<<"$report" >/dev/null 2>&1; then
     echo "  kubeconform gave no report: ${report:0:300}"
     return 1
@@ -79,8 +95,30 @@ YAML
       failures=$((failures + 1))
     fi
   done
+  # A stand-in whose first answer lacks a schema: the gate asks again. One that
+  # never gets it is refused.
+  RETRY_SECONDS=0
+  kubeconform() {
+    local asked
+    asked="$(cat "$work/asked")"
+    echo $((asked + 1)) >"$work/asked"
+    if [[ "$asked" -lt "$UNDELIVERED" ]]; then
+      echo '{"resources":[{"kind":"Service","name":"probe","status":"statusError","msg":"failed downloading schema at x"}],"summary":{"valid":1,"invalid":0,"errors":1,"skipped":0}}'
+      return 1
+    fi
+    echo '{"resources":[],"summary":{"valid":2,"invalid":0,"errors":0,"skipped":0}}'
+  }
+  for case_name in 1:0 9:1; do
+    UNDELIVERED="${case_name%%:*}" want="${case_name##*:}" got=0
+    echo 0 >"$work/asked"
+    check "$work/good" >"$work/answer" 2>&1 || got=1
+    if [[ "$got" != "$want" ]]; then
+      echo "manifest-schemas self-test: $UNDELIVERED failed download(s) gave $got, wanted $want: $(cat "$work/answer")" >&2
+      failures=$((failures + 1))
+    fi
+  done
   [[ "$failures" -eq 0 ]] || return 1
-  echo "manifest-schemas self-test: OK (a good manifest passes; an unknown field, a wrong type and an empty render are refused)"
+  echo "manifest-schemas self-test: OK (a good manifest passes; an unknown field, a wrong type and an empty render are refused; a failed download is asked for again)"
 }
 
 case "${1:-}" in
