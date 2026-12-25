@@ -173,9 +173,10 @@ async fn written_directory(
     ehr_id: EhrId,
     meta: &ResourceMeta,
 ) -> Result<Value, RestError> {
+    let _written = parse_version_uid(&meta.uid)?;
     let read = state
         .backend()
-        .get_directory_at_version(ehr_id, parse_version_uid(&meta.uid)?, None)
+        .get_directory_at_time_raw(ehr_id, None, None)
         .await?;
     super::composition::stored_body(read.body)
 }
