@@ -216,14 +216,15 @@ impl FerroEhrService {
             let template_id = template_of(&version.data);
             let found = match &template_id {
                 None => None,
-                Some(id) => match held.get(id) {
-                    Some(known) => Some(known.clone()),
-                    None => {
+                Some(id) => {
+                    if let Some(known) = held.get(id) {
+                        Some(known.clone())
+                    } else {
                         let read = self.held(id).await?;
                         held.insert(id.clone(), read.clone());
                         Some(read)
                     }
-                },
+                }
             };
             let template = match (template_id, found) {
                 (Some(id), Some(Held::Built(template))) => Some((id, template)),
