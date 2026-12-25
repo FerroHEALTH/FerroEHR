@@ -167,6 +167,10 @@ that party in the meantime the CDR answers `412`, and the dialog keeps what
 you filled in and says to add it again. The search travels in a `POST` body
 and the CDR writes it to its access log.
 
+![The dialog that adds a relationship: the other party, the name, the direction and the period](img/party-relationship.png)
+
+[The same dialog in the dark theme](img/party-relationship-dark.png)
+
 ## A membership of a care team
 
 **Add a membership** on the Relationships tab of a person, a group or an
@@ -189,6 +193,10 @@ as the next version, with `If-Match`; what you leave as it is stays as it is.
 period today. The CDR keeps every version with the name of who wrote it. If
 someone saved the membership in the meantime, the page says so and saves
 nothing.
+
+![A membership: the member, the team, the role, the period, who keeps it, and its versions](img/membership.png)
+
+[The same page in the dark theme](img/membership-dark.png)
 
 A change and an end keep the lifecycle state of the version they replace. The
 access policy counts a complete and an incomplete membership alone, so one

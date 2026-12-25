@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: BUSL-1.1
 # The commands README.md and the book show for the quickstart are the ones CI
 # runs (no specification governs this: our own design). A page marks a fenced
-# block with a `<!-- smoke:<name> -->` line above it, and docker/smoke-test.sh
-# or docker/restore-test.sh runs it with a `follow "$PAGE" <name>` line. This
+# block with a `<!-- smoke:<name> -->` line above it, and docker/smoke-test.sh,
+# docker/restore-test.sh or scripts/deploy-probes/kubernetes_backup.sh runs it
+# with a `follow "$PAGE" <name>` line. This
 # guard refuses a marked block no test runs, a `follow` of a block no page has,
 # a name a page uses twice, and a mark with no block under it. It also refuses a host path
 # docker-compose.yml would read from the repository beyond the backup
@@ -44,7 +45,7 @@ marked() {
 }
 
 # The tests that run the blocks.
-readonly TESTS=(docker/smoke-test.sh docker/restore-test.sh)
+readonly TESTS=(docker/smoke-test.sh docker/restore-test.sh scripts/deploy-probes/kubernetes_backup.sh)
 
 # followed ROOT: "<page> <name>" for each block a test runs. A page is a
 # `readonly NAME=<path>.md` of the test that follows it.
@@ -86,13 +87,14 @@ self_test() {
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' RETURN
   for bad in agree unrun gone twice empty; do
-    mkdir -p "$work/$bad/docker" "$work/$bad/website/book/src"
+    mkdir -p "$work/$bad/docker" "$work/$bad/scripts/deploy-probes" "$work/$bad/website/book/src"
     # shellcheck disable=SC2016 # the script under test holds "$PAGE" itself
     printf '%s\n' 'readonly README=README.md' 'readonly START=website/book/src/a.md' \
       'follow "$README" run' > "$work/$bad/docker/smoke-test.sh"
     # shellcheck disable=SC2016 # as above
     printf '%s\n' 'readonly START=website/book/src/a.md' \
       'follow "$START" run' > "$work/$bad/docker/restore-test.sh"
+    : > "$work/$bad/scripts/deploy-probes/kubernetes_backup.sh"
     printf '%s\n' '<!-- smoke:run -->' '```sh' 'curl -s http://x/' '```' \
       | tee "$work/$bad/README.md" > "$work/$bad/website/book/src/a.md"
   done
