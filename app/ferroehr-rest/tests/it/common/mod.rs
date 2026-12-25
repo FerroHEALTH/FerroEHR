@@ -72,7 +72,6 @@ const EXTENSION_ROOTS: &[&str] = &[
     "/care_relationship",
     "/definition/archetype",
     "/definition/artefact",
-    "/demographic/party",
     "/demographic/party-list",
     "/demographic/party_relationship",
     "/demographic/versioned_party_relationship",

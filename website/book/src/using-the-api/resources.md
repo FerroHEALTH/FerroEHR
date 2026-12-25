@@ -204,10 +204,15 @@ curl -u ferroehr:ferroehr \
 
 - `GET …/ehr_access` (optionally `?version_at_time=`) and
   `…/ehr_access/{version_uid}`: the `EHR_ACCESS` with its settings,
-- `GET …/versioned_ehr_access`: the `VERSIONED_EHR_ACCESS` object,
-- `GET …/versioned_ehr_access/revision_history`: the revision history,
-- `GET …/versioned_ehr_access/version` (optionally `?version_at_time=`) and
-  `…/version/{version_uid}`: a specific version.
+- `GET …/versioned_ehr_access/revision_history`: the revision history.
+
+AQL reads every version with its settings and its commit audit:
+
+```sql
+SELECT v/uid/value, a/settings, v/commit_audit/change_type/defining_code/code_string, v/commit_audit/committer
+FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a
+ORDER BY v/commit_audit/time_committed DESC
+```
 
 The access evaluator judges these reads as it judges any read of the EHR, and
 each writes an access-log entry. Only the administrator, the record's person

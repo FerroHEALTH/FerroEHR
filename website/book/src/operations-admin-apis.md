@@ -135,10 +135,10 @@ Details that decide behaviour:
 
 ## The activity report
 
-Four **read-only** counters over the repository's change history, behind the
+Two **read-only** counters over the repository's change history, behind the
 same switch and role as the deletes.
 
-Every route takes two query parameters:
+Both routes take two query parameters:
 
 | Parameter | Required | Meaning |
 |---|---|---|
@@ -147,21 +147,31 @@ Every route takes two query parameters:
 
 Either bound may be left empty for an open interval
 (`?time_interval=2026-01-01T00:00:00Z/`); an absent parameter reports over all
-time. A service that holds no versioned content reports an empty list or `0`
-rather than failing.
+time. A service that holds no versioned content reports `0` rather than
+failing.
 
 | Route | **200** body |
 |---|---|
-| `GET {ext}/admin/report/contribution` | the matching CONTRIBUTION ids as a JSON array, ordered by commit time then id |
-| `GET {ext}/admin/report/contribution/count` | how many there are, as a bare JSON number |
-| `GET {ext}/admin/report/versioned_composition/count` | how many distinct COMPOSITION version containers had a version committed in the interval |
+| `GET {ext}/admin/report/contribution/count` | how many CONTRIBUTIONs match, as a bare JSON number |
 | `GET {ext}/admin/report/composition_version/count` | how many individual COMPOSITION versions were committed in the interval |
+
+AQL lists the CONTRIBUTIONs of the EHRs and counts their versioned
+COMPOSITIONs:
+
+```sql
+SELECT DISTINCT v/contribution/id/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]
+```
+
+```sql
+SELECT COUNT(DISTINCT vo/uid/value)
+FROM EHR e CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c
+```
 
 **400** covers an absent `a_service`, one that names no known service, a
 `time_interval` that is not `<lower>/<upper>`, a bound that is not a valid ISO
 8601 date-time, and an interval bounded on **both** sides whose lower bound is
 after its upper bound: that is not an interval, and answering it with the
-empty result it would select would hand back a truthful-looking count for a
+`0` it would select would hand back a truthful-looking count for a
 window nobody asked for. Equal bounds are a legitimate single-instant interval
 and are reported normally.
 
@@ -246,7 +256,7 @@ record of its own.
 
 ## The access policy
 
-Four routes behind the same switch, for `admin_role` only, carry the
+Three routes behind the same switch, for `admin_role` only, carry the
 controller's access policy. What it holds is on
 [Operational policy](access-policy.md#the-access-policy).
 
@@ -255,7 +265,6 @@ controller's access policy. What it holds is on
 | `GET {ext}/admin/access_policy` | — | **200**: the newest `ACCESS_POLICY`; the weak `ETag` is its version uid and `Last-Modified` its commit time. **404** while none is committed |
 | `PUT {ext}/admin/access_policy` | `If-Match: <version uid>`, or `If-None-Match: *` for the first version, and the whole `ACCESS_POLICY` | **200** (**201** for the first): the new version with its `ETag`; the next request on every replica runs under it. Needs a policy grant of `write_access_policy` |
 | `GET {ext}/admin/access_policy/history` | — | **200**: every `ORIGINAL_VERSION`, newest first, with its contribution and commit audit |
-| `GET {ext}/admin/access_policy/versioned` | — | **200**: the `VERSIONED_ACCESS_POLICY` |
 
 A write with neither condition is **400**, and one whose condition no longer
 holds is **412**: read the policy again and write over the version it answers.
@@ -287,10 +296,8 @@ anything.
 | `POST {ext}/ehr/{ehr_id}/versioned_composition/{versioned_object_uid}/access-delay/release` | none | **204**: the treating professional's release from the clinical surface, with the checks of a write to that EHR; **403** to a request that may be the person's |
 | `POST {ext}/admin/access-log/erase` | `{"uid": "…", "grounds": [DV_CODED_TEXT, …]}` | **200**: the `ACCESS_LOG_TOMBSTONE` that replaced the access-log entry, for an erasure a law orders before the entry's retention ends; it keeps the entry's uid, `system_id`, `time_recorded` and chain link and names these grounds ([Retention, and who chooses it](ehds-logging.md#retention-and-who-chooses-it)); **409** for a tombstone or while the local audit store is off |
 | `GET {ext}/admin/access-log` | `?ehr_id=…&from=…&to=…&outcome=…&offset=…&fetch=…` and the other filters | **200**: the access log's records across EHRs, newest first, in the full view ([Reading the access log over ITS-REST](access-log.md#reading-the-access-log-over-its-rest)); the read writes its own access-log entry |
-| `GET {ext}/admin/access-log/seals` | `?from_id=…&to_id=…` | **200**: `seals`, each window that covers an entry id of the span, less than 10000 apart, with its `window_no`, `first_id`, `last_id`, `entries`, `previous_digest`, `digest` and `folded`; **400** for a span of 10000 or longer |
 | `GET {ext}/admin/access-log/checkpoint` | `?sequence=…`? | **200**: the newest stored `ACCESS_LOG_CHECKPOINT`, or the one at `sequence`; **404** when none is stored there |
 | `POST {ext}/admin/ehr-access` | `{"ehr_id": "…", "preceding_version_uid": "…", "settings": {…} or null}` | **200** `{"ehr_id", "version_uid"}`: the `EHR_ACCESS` settings are committed on the person's instruction as a new version over `preceding_version_uid`; they hold the EHDS Art. 8 restriction and the Art. 10 opt-out as `restriction` and `opt_out` directives ([Security](access-control.md#restriction-of-access-by-health-professionals-ehds-art-8)); **400** for settings that do not parse; **422** for settings that break an invariant of the draft model, a restricted object id that names no versioned object, or an `opt_out` directive while `[authz.grants] allowed` does not allow `access_service`; **412** when `preceding_version_uid` is not the current version |
-| `GET {ext}/admin/ehr-access` | `?ehr_id=…` | **200** `{"ehr_id", "versions": [{"version_uid", "settings"}]}`: every `EHR_ACCESS` version, newest first, so the person's lifted restrictions and reversed opt-outs stay readable |
 | `POST {ext}/admin/ehr-access/repair` | `{"ehr_id": "…", "settings": {…}}` | **200** `{"ehr_id", "version_uid"}`: the `EHR_ACCESS` of an EHR held closed by settings that do not parse is committed again with these settings, which must parse; **409** for an EHR that is not held |
 
 A body of the wrong shape or a malformed id is **400**, an id that names nothing

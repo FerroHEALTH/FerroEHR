@@ -1,0 +1,13 @@
+- **18 extension operations are gone; use AQL or ITS-REST instead.** An application reaches the record through AQL and ITS-REST, which every openEHR CDR serves. There is no alias and no redirect: each address below `{extensions}` (`/ferroehr/rest/extensions/v1`) answers `404`, or `405` where another method stays.
+  - `GET /admin/ehr-access`, and `GET /ehr/{ehr_id}/versioned_ehr_access` with its two `/version` reads: `SELECT v/uid/value, a/settings, v/commit_audit/change_type/defining_code/code_string, v/commit_audit/committer FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a`. `GET /ehr/{ehr_id}/ehr_access` and `.../versioned_ehr_access/revision_history` stay.
+  - `GET /admin/report/contribution`: `SELECT DISTINCT v/contribution/id/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]`.
+  - `GET /admin/report/versioned_composition/count`: `SELECT COUNT(DISTINCT vo/uid/value) FROM EHR e CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c`.
+  - `GET /demographic/party/{uid_based_id}/reverse_relationships`: `SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party` for the relationships held inside a party, and `SELECT r FROM PARTY_RELATIONSHIP r WHERE r/target/id/value = $party` for those in a container of their own.
+  - `GET /demographic/versioned_party_relationship/{versioned_object_uid}/version`: `SELECT v/uid/value, r FROM VERSION v[ALL_VERSIONS] CONTAINS PARTY_RELATIONSHIP r`, or the read by `version_uid`, which stays.
+  - `GET` and `POST /demographic/person/{uid_based_id}/care_relationship`: the same on `/care_relationship?subject_id=<PERSON uuid>&subject_namespace=demographic`.
+  - `GET /definition/archetype/adl2/count`, `GET /definition/artefact/adl2` and its `/count`: `GET /definition/archetype/adl2` and the ITS-REST `GET /definition/template/adl2`.
+  - `GET /admin/access_policy/versioned`: `GET /admin/access_policy/history`.
+  - `GET /admin/access-log/seals` and `GET /admin/access-log/export`: `ferroehr access-log verify` and `ferroehr access-log export`.
+  - `GET /access/categories`: `GET /admin/registers/audit-categories` for the map a deployment declares.
+  - `POST /ehr/{ehr_id}/ehr_access/coverage`: the `covers-nothing` header of `PUT /ehr/{ehr_id}/ehr_access`.
+- **Three answers of those operations have no full replacement.** No route shows the category map FerroEHR ships, or which stored templates a category covers; the book lists the shipped map. Nothing counts how many compositions a data scope covers before it is written; the `covers-nothing` header names only a directive that covers none. The care relationships of a `PERSON` that does not exist are an empty list, where the removed address answered `404`.

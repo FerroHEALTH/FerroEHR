@@ -160,8 +160,7 @@ own id sequence, holds, seals and tag, unless it names one.
   window follows the SHA-256 of the version tag. A tombstone keeps the content
   digest of the entry it replaced, and a reaped system record leaves its
   position and content digest, so its window verifies after the content is
-  gone. `GET /admin/access-log/seals` answers the access log's seals over a
-  span of entry ids.
+  gone. `ferroehr access-log verify` reads the seals and recomputes them.
 - **The signed checkpoint.** With an OpenPGP key in the version-signing
   keyring, each seal is signed as the `ACCESS_LOG_CHECKPOINT` of the log up
   to the window's last entry id, whose `digest` is the seal's digest, in the
@@ -195,9 +194,8 @@ own id sequence, holds, seals and tag, unless it names one.
   end, the retention run removes the window's entries and records the window
   as folded with the grounds its tombstones named. Its seal stays, so the
   seals still follow one another.
-- **Moving the log with the EHR.** `ferroehr access-log export <ehr_id>` and
-  `POST /admin/access-log/export?ehr_id=…` export one EHR's records as a
-  bundle: each record with its content digest, signed whole by this system's
+- **Moving the log with the EHR.** `ferroehr access-log export <ehr_id>`
+  exports one EHR's records as a bundle: each record with its content digest, signed whole by this system's
   keyring over its RFC 8785 form without its proof. It carries no record or
   digest of another person. `ferroehr access-log import <file>` verifies the
   signature against the certificates in `[audit.access_log]

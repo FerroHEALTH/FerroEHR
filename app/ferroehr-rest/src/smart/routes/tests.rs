@@ -299,14 +299,6 @@ fn the_care_relationship_resources_need_what_the_demographic_api_needs() {
         ),
         (
             Method::GET,
-            format!("{ext}/demographic/person/{{uid_based_id}}/care_relationship"),
-        ),
-        (
-            Method::POST,
-            format!("{ext}/demographic/person/{{uid_based_id}}/care_relationship"),
-        ),
-        (
-            Method::GET,
             format!("{ext}/versioned_care_relationship/{{relationship_uid}}/revision_history"),
         ),
     ] {

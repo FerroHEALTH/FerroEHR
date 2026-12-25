@@ -513,10 +513,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
     from the BMM properties with `additionalProperties: false`, and the 1.2.0
     BMM lists `reverse_relationships` among the functions, so a member in the
     body would be refused by a development reader, FerroEHR's own included,
-    when the document comes back. The evaluated function is served instead on
-    the extension route `GET {extensions}/demographic/party/{uid_based_id}/reverse_relationships`
-    (optional `version_at_time`), under the same pinning rule, in both
-    profiles: a JSON array of `LOCATABLE_REF`s, `[]` when none.
+    when the document comes back. In both profiles AQL answers the question the
+    function asks: `SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party`
+    for the relationships held inside a party, and
+    `SELECT r FROM PARTY_RELATIONSHIP r WHERE r/target/id/value = $party` for
+    those in a container of their own.
 - **Which EHR belongs to which subject** is the `ehr` table's subject columns,
   promoted from `EHR_STATUS.subject.external_ref` on every EHR create and
   `EHR_STATUS` update. A cohort, the AQL demographic join and the EHR index
@@ -1113,8 +1114,9 @@ which is what makes an optional stage safe to disable:
    the whole EHR (RM EHR Extract IM, `X_VERSIONED_EHR_ACCESS`). Who writes and
    reads them is our own design (`service::ehr::access_rule`). Those callers
    read them over the wire through FerroEHR's own extension,
-   `GET {extensions}/ehr/{ehr_id}/ehr_access` and `…/versioned_ehr_access`
-   with its version and revision-history reads, and replace them with
+   `GET {extensions}/ehr/{ehr_id}/ehr_access` and
+   `…/versioned_ehr_access/revision_history`, or every version through AQL
+   (`VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a`), and replace them with
    `PUT {extensions}/ehr/{ehr_id}/ehr_access`, since ITS-REST 1.1.0 has no
    `EHR_ACCESS` operation (#5517). The `PUT` commits the one-version
    CONTRIBUTION the contribution route would, so both writes meet one writer

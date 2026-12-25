@@ -1445,12 +1445,12 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 5,
     },
     NonSpecFamily {
-        // The four statistics calls; the released Admin API is the two EHR
+        // The two statistics calls; the released Admin API is the two EHR
         // deletes alone.
         label: "the ADMIN activity-report extension",
         prefixes: &["/ferroehr/rest/extensions/v1/admin/report/"],
         flag: "no its-rest operation governs this",
-        operations: 4,
+        operations: 2,
     },
     NonSpecFamily {
         // The two archive calls plus the two restore routes; nothing released
@@ -1469,10 +1469,10 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
             "/ferroehr/rest/extensions/v1/definition/artefact/",
         ],
         flag: "no its-rest operation governs this",
-        // 9 + the ADL 1.4 to ADL 2 conversion of a stored archetype (#4655) + the
+        // 6 + the ADL 1.4 to ADL 2 conversion of a stored archetype (#4655) + the
         // two archetype summary lists (#7896) + the ADL 2 archetype upload and read
         // (#7943).
-        operations: 14,
+        operations: 11,
     },
     NonSpecFamily {
         // The ADL 1.4 to ADL 2 conversion of a stored operational template;
