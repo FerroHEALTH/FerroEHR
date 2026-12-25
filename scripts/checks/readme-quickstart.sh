@@ -4,9 +4,9 @@
 # The commands README.md and the book show for the quickstart are the ones CI
 # runs (no specification governs this: our own design). A page marks a fenced
 # block with a `<!-- smoke:<name> -->` line above it, and docker/smoke-test.sh
-# runs it with a `follow "$PAGE" <name>` line. This guard refuses a marked
-# block the test does not run, a `follow` of a block no page has, a name a page
-# uses twice, and a mark with no block under it. It also refuses a host path
+# or docker/restore-test.sh runs it with a `follow "$PAGE" <name>` line. This
+# guard refuses a marked block no test runs, a `follow` of a block no page has,
+# a name a page uses twice, and a mark with no block under it. It also refuses a host path
 # docker-compose.yml would read from the repository beyond the backup
 # directories, since the file a release attaches is the whole quickstart.
 #
@@ -43,12 +43,16 @@ marked() {
   )
 }
 
-# followed ROOT: "<page> <name>" for each block the smoke test runs. A page is
-# a `readonly NAME=<path>.md` of the script.
+# The tests that run the blocks.
+readonly TESTS=(docker/smoke-test.sh docker/restore-test.sh)
+
+# followed ROOT: "<page> <name>" for each block a test runs. A page is a
+# `readonly NAME=<path>.md` of the test that follows it.
 followed() {
+  local -a tests=("${TESTS[@]/#/$1/}")
   awk '
-    /^readonly [A-Z]+=[^ "$]+\.md$/ { split($2, pair, "="); page["\"$" pair[1] "\""] = pair[2] }
-    $1 == "follow" { print (($2 in page) ? page[$2] : $2), $3 }' "$1/docker/smoke-test.sh" | LC_ALL=C sort -u
+    /^readonly [A-Z]+=[^ "$]+\.md$/ { split($2, pair, "="); page[FILENAME, "\"$" pair[1] "\""] = pair[2] }
+    $1 == "follow" { print (((FILENAME, $2) in page) ? page[FILENAME, $2] : $2), $3 }' "${tests[@]}" | LC_ALL=C sort -u
 }
 
 check() {
@@ -56,7 +60,7 @@ check() {
   shown="$(marked "$root")"
   run="$(followed "$root")"
   if [[ -z "$shown" || -z "$run" ]]; then
-    echo "readme-quickstart: no page marks a command, or docker/smoke-test.sh follows none." >&2
+    echo "readme-quickstart: no page marks a command, or no test follows one." >&2
     return 1
   fi
   while read -r page name; do
@@ -64,11 +68,11 @@ check() {
     failed=1
   done < <(uniq -d <<< "$shown")
   while read -r page name; do
-    echo "readme-quickstart: docker/smoke-test.sh does not run the block '$name' of $page." >&2
+    echo "readme-quickstart: no test runs the block '$name' of $page." >&2
     failed=1
   done < <(LC_ALL=C comm -23 <(uniq <<< "$shown") <(printf '%s\n' "$run"))
   while read -r page name; do
-    echo "readme-quickstart: docker/smoke-test.sh follows '$name' of $page, which that page does not mark." >&2
+    echo "readme-quickstart: a test follows '$name' of $page, which that page does not mark." >&2
     failed=1
   done < <(LC_ALL=C comm -13 <(uniq <<< "$shown") <(printf '%s\n' "$run"))
   while read -r page name; do
@@ -85,7 +89,10 @@ self_test() {
     mkdir -p "$work/$bad/docker" "$work/$bad/website/book/src"
     # shellcheck disable=SC2016 # the script under test holds "$PAGE" itself
     printf '%s\n' 'readonly README=README.md' 'readonly START=website/book/src/a.md' \
-      'follow "$README" run' 'follow "$START" run' > "$work/$bad/docker/smoke-test.sh"
+      'follow "$README" run' > "$work/$bad/docker/smoke-test.sh"
+    # shellcheck disable=SC2016 # as above
+    printf '%s\n' 'readonly START=website/book/src/a.md' \
+      'follow "$START" run' > "$work/$bad/docker/restore-test.sh"
     printf '%s\n' '<!-- smoke:run -->' '```sh' 'curl -s http://x/' '```' \
       | tee "$work/$bad/README.md" > "$work/$bad/website/book/src/a.md"
   done
@@ -123,7 +130,7 @@ case "${1:-}" in
       echo "readme-quickstart: docker-compose.yml reads $stray from the repository; inline it as a config." >&2
       exit 1
     fi
-    echo "readme-quickstart: docker/smoke-test.sh runs every command the README and the book mark."
+    echo "readme-quickstart: the tests (${TESTS[*]}) run every command the README and the book mark."
     ;;
   *) echo "usage: $0 [--self-test | --block PAGE NAME]" >&2; exit 2 ;;
 esac

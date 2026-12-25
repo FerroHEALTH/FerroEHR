@@ -27,7 +27,7 @@ Commands:
   access-log     The access log: seal a checkpoint, verify, export and import
   audit-chain    The system chain, the records outside the access log: seal its head and verify it
   party-binding  The party binding side table: `refill` it after a mapping change
-  pmir           The PMIR feed messages the consumer refused: list, retry or settle them
+  pmir           The PMIR feed: list, retry or settle the messages refused, or read the patients back
   report         Write a redacted report of what this deployment runs (build, features, specification pins, migration level, posture, licence, manufacturer and configuration), the file a complaint or an incident report attaches
   help           Print this message or the help of the given subcommand(s)
 
@@ -622,15 +622,16 @@ Options:
 ## `ferroehr pmir`
 
 ```text
-The PMIR feed messages the consumer refused: list, retry or settle them
+The PMIR feed: list, retry or settle the messages refused, or read the patients back
 
 Usage: ferroehr pmir [OPTIONS] <COMMAND>
 
 Commands:
-  list    Print the refused messages still to retry or settle, oldest first, as JSON: each with its refusal code, receipt and refusal time, attempts, the Registry's identities it names and the `PERSON`s it keeps split, as counts. No identifier value is printed
-  retry   Put a refused message back at its arrival position once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added; a running replica applies it next. Refused when a message received after it that names one of its identities has applied
-  settle  Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted
-  help    Print this message or the help of the given subcommand(s)
+  list       Print the refused messages still to retry or settle, oldest first, as JSON: each with its refusal code, receipt and refusal time, attempts, the Registry's identities it names and the `PERSON`s it keeps split, as counts. No identifier value is printed
+  retry      Put a refused message back at its arrival position once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added; a running replica applies it next. Refused when a message received after it that names one of its identities has applied
+  read-back  Read every patient the feed tied to a `PERSON` back from the Registry, for changes the feed cannot tell of: a message passed over at the Registry, or a subscription switched off and on again within a minute. A running replica begins within a minute; `list` says how far it is
+  settle     Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted
+  help       Print this message or the help of the given subcommand(s)
 
 Options:
       --config <PATH>
@@ -674,6 +675,27 @@ Usage: ferroehr pmir retry [OPTIONS] --operator <NAME> <MESSAGE_ID>
 Arguments:
   <MESSAGE_ID>
           The message's `MessageHeader.id`
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --operator <NAME>
+          The operator the access record names
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr pmir read-back`
+
+```text
+Read every patient the feed tied to a `PERSON` back from the Registry, for changes the feed cannot tell of: a message passed over at the Registry, or a subscription switched off and on again within a minute. A running replica begins within a minute; `list` says how far it is
+
+Usage: ferroehr pmir read-back [OPTIONS] --operator <NAME>
 
 Options:
       --config <PATH>
