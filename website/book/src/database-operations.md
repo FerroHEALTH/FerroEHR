@@ -581,11 +581,13 @@ the dumps bring themselves. The first command removes them, and refuses when one
 not empty, so it cannot harm a database in use. The clinical dump goes first: it
 carries the `ext` schema, whose helper functions the other domain depends on.
 `--exit-on-error` matters: without it `pg_restore` goes on after a failed statement,
-and a table can come back with its rows and without a key:
+and a table can come back with its rows and without a key. `identity-issuer` starts
+beside the databases because it holds the network that FerroEHR's containers share
+in this stack; nothing signs in yet:
 
 <!-- smoke:restore-databases -->
 ```shell
-docker compose up --wait ferroehr-postgres ferropix-postgres
+docker compose up --wait ferroehr-postgres ferropix-postgres identity-issuer
 docker compose exec -T ferroehr-postgres psql --username=postgres --dbname=ferroehr -v ON_ERROR_STOP=1 \
   -c "DROP SCHEMA IF EXISTS clinical, ext, audit, party"
 docker compose exec -T ferroehr-postgres pg_restore --username=postgres --dbname=ferroehr \
@@ -645,11 +647,14 @@ there, and that no runtime role can read across the
 domain boundary: a database whose grants came back wrong is one where the
 clinical role can read the identities. The server runs the same check at boot
 and refuses to start from such a database. It reads no constraint, which is what
-`--exit-on-error` is for:
+`--exit-on-error` is for. The check needs PostgreSQL alone, and `--no-deps` keeps
+Compose from starting the patient index and the rest of the stack for it. A dump of
+an earlier release is refused as older than this build: run `db migrate` first, as
+[below](#a-dump-without-the-two-door-schemas):
 
 <!-- smoke:restore-verify -->
 ```shell
-docker compose run --rm ferroehr db verify
+docker compose run --rm --no-deps ferroehr db verify
 ```
 
 **5. The start**, with fresh planner statistics:
@@ -676,11 +681,12 @@ data of such a dump is whole:** the two hold functions and no rows. `pg_restore
 --list` on a dump shows whether it names them.
 
 With FerroEHR 6.0.0-rc17 or later, restore as above, and run this between steps 2
-and 4. It opens both doors again:
+and 4. It opens both doors again, and it brings the schema of a dump of any earlier
+release up to this one:
 
 <!-- smoke:restore-doors -->
 ```shell
-docker compose run --rm ferroehr db migrate
+docker compose run --rm --no-deps ferroehr db migrate
 ```
 
 With 6.0.0-rc16 or earlier, let the server prepare the new, empty database before
