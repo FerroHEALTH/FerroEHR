@@ -6,6 +6,8 @@
 //!
 //! No openEHR spec governs the review of an undone merge: our own design.
 
+use std::collections::BTreeMap;
+
 use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
@@ -41,6 +43,8 @@ pub struct WrittenVersion {
     pub mixed: bool,
     /// The `VERSION.lifecycle_state` code.
     pub lifecycle_state: String,
+    /// Whether the object stands deleted now.
+    pub deleted: bool,
     /// What was decided on the object.
     pub decided: Option<Decision>,
 }
@@ -80,8 +84,8 @@ pub struct Move {
 }
 
 /// The versions committed to one of `ehrs` from `from` until `until`, at most
-/// `limit`: those of objects nobody decided on for the merge `merge` first, and
-/// then by their commit time.
+/// `limit`: those of objects that wait for a decision on the merge `merge` first,
+/// a deleted one after them, and then by their commit time.
 ///
 /// # Errors
 /// [`StorageError`] when no connection is free or the read fails.
@@ -103,13 +107,16 @@ pub async fn written(
                 CASE WHEN v.kind = 'COMPOSITION' THEN v.body END AS body, \
                 EXISTS (SELECT 1 FROM version o WHERE o.vo_id = v.vo_id \
                           AND (o.committed_at < $3 OR o.committed_at >= $4)) AS mixed, \
-                v.lifecycle_state, d.decision, d.reason, d.decided_by, d.decided_at, \
+                v.lifecycle_state, COALESCE(h.lifecycle_state = '523', false) AS deleted, \
+                d.decision, d.reason, d.decided_by, d.decided_at, \
                 d.done_at IS NOT NULL AS done, d.to_ehr_id, d.moved_to, d.despite \
          FROM version v \
          LEFT JOIN commit_audit a ON a.id = v.commit_audit_id \
          LEFT JOIN undone_merge_decision d ON d.merge_id = $1 AND d.vo_id = v.vo_id \
+         LEFT JOIN vo_head h ON h.vo_id = v.vo_id \
          WHERE v.ehr_id = ANY($2) AND v.committed_at >= $3 AND v.committed_at < $4 \
-         ORDER BY d.done_at IS NOT NULL, v.committed_at, v.vo_id, v.sys_version LIMIT $5",
+         ORDER BY d.done_at IS NOT NULL OR (d.merge_id IS NULL AND h.lifecycle_state = '523'), \
+                  v.committed_at, v.vo_id, v.sys_version LIMIT $5",
     )
     .bind(merge)
     .bind(&ids)
@@ -151,6 +158,7 @@ pub async fn written(
                 body: row.try_get("body")?,
                 mixed: row.try_get("mixed")?,
                 lifecycle_state: row.try_get("lifecycle_state")?,
+                deleted: row.try_get("deleted")?,
                 decided,
             })
         })
@@ -294,4 +302,79 @@ pub async fn described_version(
             (vo_id, (trunk, number, version), system)
         }),
     )
+}
+
+/// A deletion by its commit audit.
+///
+/// `Debug` shows the object and never who deleted it or why.
+#[derive(Clone, sqlx::FromRow)]
+pub struct DescribedDeletion {
+    /// The deleted object.
+    pub vo_id: VoId,
+    /// The `AUDIT_DETAILS.description`.
+    pub description: String,
+    /// The `AUDIT_DETAILS.committer`, canonical JSON.
+    pub committer: String,
+    /// The `AUDIT_DETAILS.system_id`.
+    pub system_id: String,
+    /// When it was committed.
+    pub committed_at: jiff_sqlx::Timestamp,
+}
+
+impl std::fmt::Debug for DescribedDeletion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DescribedDeletion")
+            .field("vo_id", &self.vo_id)
+            .field("committed_at", &self.committed_at)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The deletion each of `objects` stands under, where its audit is described by a
+/// text beginning with `described`.
+///
+/// # Errors
+/// [`StorageError`] when no connection is free or the read fails.
+pub async fn deletions_described(
+    pool: &PgPool,
+    objects: &[VoId],
+    described: &str,
+) -> Result<Vec<DescribedDeletion>, StorageError> {
+    let ids: Vec<Uuid> = objects.iter().map(|object| object.0).collect();
+    Ok(sqlx::query_as(
+        "SELECT v.vo_id, a.description ->> 'value' AS description, \
+                a.committer::text AS committer, a.system_id, v.committed_at \
+         FROM vo_head h \
+         JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+             AND v.sys_version = h.trunk_head_sys_version \
+         JOIN commit_audit a ON a.id = v.commit_audit_id \
+         WHERE h.vo_id = ANY($1) AND h.lifecycle_state = '523' \
+           AND starts_with(a.description ->> 'value', $2)",
+    )
+    .bind(&ids)
+    .bind(described)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?)
+}
+
+/// The EHR each of `objects` stands in, but for the deleted ones.
+///
+/// # Errors
+/// [`StorageError`] when no connection is free or the read fails.
+pub async fn holders(
+    pool: &PgPool,
+    objects: &[VoId],
+) -> Result<BTreeMap<Uuid, EhrId>, StorageError> {
+    if objects.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let ids: Vec<Uuid> = objects.iter().map(|object| object.0).collect();
+    let rows: Vec<(Uuid, EhrId)> = sqlx::query_as(
+        "SELECT vo_id, ehr_id FROM vo_head \
+         WHERE vo_id = ANY($1) AND ehr_id IS NOT NULL AND lifecycle_state <> '523'",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?;
+    Ok(rows.into_iter().collect())
 }

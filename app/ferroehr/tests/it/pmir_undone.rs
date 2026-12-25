@@ -11,6 +11,8 @@ use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::undone::moving::{Barrier, Order};
 use ferroehr::service::demographic::identity_feed::undone::{Review, Side, State, Untold};
+use ferroehr::service::ehr::scope::Unscoped;
+use ferroehr::service::version_update::WriteRequest;
 use ferroehr::versioning::committer::with_committer;
 use ihe_iti::pmir::server::notification::Notice;
 use serde_json::json;
@@ -429,6 +431,97 @@ async fn a_move_that_stopped_half_way_is_listed_as_unfinished() {
     assert_eq!(finished.documents[0].what_to_do, None);
     assert_eq!(audits(&db, a.ehr).await.len(), 1, "one copy");
     assert_eq!(audits(&db, b.ehr).await.len(), 2, "one deletion");
+}
+
+/// Deletes the version `uid` in `ehr` with an audit described by `description`.
+async fn delete(svc: &FerroEhrService, ehr: EhrId, uid: &str, description: &str) {
+    let mut request = WriteRequest::new(());
+    request.audit = Some(
+        serde_json::from_value(json!({
+            "change_type": { "_type": "DV_CODED_TEXT", "value": "deleted",
+                "defining_code": { "_type": "CODE_PHRASE", "code_string": "523",
+                    "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" } } },
+            "description": { "_type": "DV_TEXT", "value": description },
+            "committer": { "_type": "PARTY_IDENTIFIED", "name": "The laboratory" }
+        }))
+        .expect("an UPDATE_AUDIT"),
+    );
+    svc.delete_composition(ehr, &uid.parse().expect("a version id"), request, &Unscoped)
+        .await
+        .expect("it is deleted");
+}
+
+/// The system that wrote a document has moved it itself: nobody is asked about it
+/// again, and the review closes by itself. An audit that names no version of the other
+/// record is a deletion like any other.
+#[tokio::test]
+async fn a_document_its_own_system_moved_is_shown_as_moved() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let theirs = write(&svc, b.ehr, "of A").await;
+    let claimed = write(&svc, b.ehr, "claimed").await;
+    undo(&svc, &both).await;
+    assert_eq!(svc.undone_merges_open().await.expect("they are counted"), 1);
+
+    let copy = write(&svc, a.ehr, "of A").await;
+    let audit = format!("Moved after an undone merge to {copy}. It is theirs.");
+    delete(&svc, b.ehr, &theirs, &audit).await;
+    let nowhere = format!("Moved after an undone merge to {claimed}.");
+    delete(&svc, b.ehr, &claimed, &nowhere).await;
+    let open = review(&svc).await;
+    let of = |uid: &str| {
+        open.documents
+            .iter()
+            .find(|d| d.object_id == document(uid))
+            .expect("it is listed")
+    };
+    assert_eq!(open.documents.len(), 2, "the copy asks for no decision");
+    let moved = of(&theirs).decided.as_ref().expect("it is moved");
+    assert_eq!(
+        (
+            moved.decision.as_str(),
+            moved.reason.as_str(),
+            moved.unfinished
+        ),
+        ("move", "It is theirs.", false)
+    );
+    assert_eq!(moved.moved_to.as_deref(), Some(copy.as_str()));
+    assert_eq!(moved.to_ehr_id, Some(a.ehr.0));
+    assert_eq!(of(&claimed).decided, None);
+    assert_eq!(of(&claimed).not_movable, Some(Barrier::Deleted));
+    assert_eq!(open.state, State::Open);
+
+    leave(&svc, &open, &[document(&claimed)], "deleted in error")
+        .await
+        .expect("a person decides on it");
+    assert_eq!(review(&svc).await.state, State::Decided);
+}
+
+/// A system that moves the last document closes the review with no call here.
+#[tokio::test]
+async fn an_open_review_is_looked_into_again() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let theirs = write(&svc, b.ehr, "of A").await;
+    undo(&svc, &both).await;
+    assert_eq!(svc.undone_merges_open().await.expect("they are counted"), 1);
+    let copy = write(&svc, a.ehr, "of A").await;
+    let audit = format!("Moved after an undone merge to {copy}. It is theirs.");
+    delete(&svc, b.ehr, &theirs, &audit).await;
+    assert_eq!(svc.undone_merges_open().await.expect("not yet"), 1);
+    sqlx::query("UPDATE party.pmir_merge SET review_seen_at = now() - interval '11 minutes'")
+        .execute(&db.pool())
+        .await
+        .expect("the time passes");
+    assert_eq!(svc.undone_merges_open().await.expect("they are counted"), 0);
+    let about = svc.record_subject(b.ehr).await.expect("the subject");
+    assert_eq!(about.under_review_since, None);
 }
 
 #[tokio::test]

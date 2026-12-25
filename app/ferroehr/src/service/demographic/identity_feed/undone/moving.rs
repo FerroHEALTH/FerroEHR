@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 use super::super::operator::operator;
 use super::super::plan;
+use super::elsewhere::MOVED_TO;
 use super::{Document, REGISTER, Review, Side, reasoned};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -38,7 +39,6 @@ use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::committer::request_committer;
-use crate::versioning::lifecycle::state;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 
 /// Why a document cannot be moved to the other record.
@@ -51,7 +51,7 @@ pub enum Barrier {
     /// It also has a version from before or after the time the merge stood, so a
     /// part of it is right where it stands.
     Mixed,
-    /// Its last version is a deletion.
+    /// It stands deleted.
     Deleted,
     /// The two persons are one again.
     MergedAgain,
@@ -219,14 +219,10 @@ impl FerroEhrService {
             let other = records.values().any(|side| *side != document.record_of);
             document.not_movable = if document.kind != Kind::Composition.as_str() {
                 Some(Barrier::NotAComposition)
+            } else if document.deleted {
+                Some(Barrier::Deleted)
             } else if document.mixed {
                 Some(Barrier::Mixed)
-            } else if document
-                .versions
-                .last()
-                .is_none_or(|last| last.lifecycle_state == state::DELETED)
-            {
-                Some(Barrier::Deleted)
             } else if one_again {
                 Some(Barrier::MergedAgain)
             } else if !other {
@@ -296,7 +292,7 @@ impl FerroEhrService {
             let mut conn = acquire(&self.pool).await?;
             keep_move(&mut conn, (merge, document.object), &copied, false).await?;
         }
-        let deleted = format!("Moved after an undone merge to {copied}.");
+        let deleted = format!("{MOVED_TO}{copied}.");
         if described_version(&self.pool, document.from, &deleted)
             .await?
             .is_none()

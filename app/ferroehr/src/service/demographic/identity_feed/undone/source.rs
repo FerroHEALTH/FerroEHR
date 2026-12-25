@@ -72,6 +72,13 @@ impl Source {
     }
 }
 
+/// The name `committer`, the canonical `AUDIT_DETAILS.committer`, states.
+pub(super) fn name(committer: &str) -> Option<String> {
+    // NOTE: our own design, a stored committer is canonical JSON the codec wrote; one that states
+    // no name reads as none.
+    serde_json::from_str::<Committer>(committer).ok()?.name
+}
+
 /// The name of the client `committer`, the canonical `AUDIT_DETAILS.committer`,
 /// states: a connected system that wrote for no person. `None` for anybody else.
 pub(super) fn client(committer: &str) -> Option<String> {

@@ -366,6 +366,10 @@ counts the ones that wait. An administrator works it off over the admin API:
   own link to it, so the move belongs there. The review names the system. With
   `"even_if_from_a_system": true` you move it all the same. A later correction from
   that system will then meet a deleted document.
+- Where that system moves the document itself, it deletes the one here with an audit
+  that begins `Moved after an undone merge to <version>. `, the version being the
+  document in the other patient's record. The review then shows it as moved and asks
+  nobody about it; an open review is looked into again every ten minutes.
 - A `mixed` document also has a version from before or after that time, so a part of
   it is right where it stands. Do it by hand: commit a version here that holds what
   belongs to this patient, write what belongs to the other patient into their

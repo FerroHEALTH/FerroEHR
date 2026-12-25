@@ -22,6 +22,9 @@ ALTER TABLE pmir_merge
     -- NULL until an undone merge was looked into; 'open' while a person has to
     -- decide something, 'closed' once nothing is left.
     ADD COLUMN review            text,
+    -- When the server last looked into it: a system that moves its own documents
+    -- closes an open review without anybody calling here.
+    ADD COLUMN review_seen_at    timestamptz,
     -- Who closed a review that names no document to decide on, and why.
     ADD COLUMN review_closed_by  text,
     ADD COLUMN review_reason     text,

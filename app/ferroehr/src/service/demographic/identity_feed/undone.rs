@@ -16,6 +16,7 @@
 //! when the merge was applied. PMIR leaves the Consumer's handling to its
 //! capabilities (PMIR 1.6.0 §2:3.93.4.1.3): our own design.
 
+mod elsewhere;
 pub mod moving;
 mod source;
 
@@ -44,6 +45,9 @@ use crate::versioning::object_version_id::{TreeId, object_version_id};
 /// The most versions one answer names; the undecided come first, so what is
 /// left out shows once those named are decided on.
 const VERSIONS: i64 = 500;
+
+/// How long an open review waits before the server looks into it again.
+const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_mins(10);
 
 /// The most reviews one list names, the undecided first.
 const REVIEWS: i64 = 200;
@@ -231,6 +235,8 @@ pub struct Document {
     /// Whether it also has a version from before that time or from after it, so a
     /// part of it may be right where it stands.
     pub mixed: bool,
+    /// Whether it stands deleted now.
+    pub deleted: bool,
     /// The versions, oldest first.
     pub versions: Vec<Written>,
     /// Why it cannot be moved to the other record; absent when it can.
@@ -466,9 +472,9 @@ impl FerroEhrService {
         Ok(since.map(jiff_sqlx::Timestamp::to_jiff))
     }
 
-    /// Looks into the undone merges nobody has looked into, as the server itself,
-    /// so one with nothing to decide is closed and the others are counted; how
-    /// many are open.
+    /// Looks into the undone merges nobody has looked into, and again into the open
+    /// ones each [`LOOK_AGAIN`], as the server itself, so one with nothing left to
+    /// decide is closed and the others are counted; how many are open.
     ///
     /// # Errors
     /// [`ServiceError`] when a store does not answer.
@@ -476,9 +482,12 @@ impl FerroEhrService {
         let unseen: Vec<Row> = {
             let mut conn = acquire(&self.demographic_pool).await?;
             sqlx::query_as(review_sql!(
-                "WHERE m.review IS NULL ORDER BY m.applied_at LIMIT $1"
+                "WHERE m.review IS NULL OR (m.review = 'open' \
+                   AND m.review_seen_at < now() - make_interval(secs => $2)) \
+                 ORDER BY m.review_seen_at NULLS FIRST, m.applied_at LIMIT $1"
             ))
             .bind(REVIEWS)
+            .bind(LOOK_AGAIN.as_secs_f64())
             .fetch_all(&mut *conn)
             .await
             .map_err(StorageError::from)?
@@ -516,6 +525,7 @@ impl FerroEhrService {
         let truncated = versions.len() > most;
         versions.truncate(most);
         let mut documents = documents(versions, &records);
+        self.note_moves(&records, &mut documents).await?;
         self.bar(&row.survivor_pix, &row.merged_pix, &records, &mut documents)
             .await?;
         let closed = row
@@ -711,7 +721,7 @@ fn reasoned(reason: &str) -> Result<&str, ServiceError> {
 
 /// Sets where the review of the merge `id` stands.
 async fn set_review(conn: &mut PgConnection, id: Uuid, stands: &str) -> Result<(), StorageError> {
-    sqlx::query("UPDATE pmir_merge SET review = $2 WHERE id = $1 AND review IS DISTINCT FROM $2")
+    sqlx::query("UPDATE pmir_merge SET review = $2, review_seen_at = now() WHERE id = $1")
         .bind(id)
         .bind(stands)
         .execute(&mut *conn)
@@ -754,6 +764,7 @@ fn documents(versions: Vec<WrittenVersion>, records: &BTreeMap<EhrId, Side>) -> 
             ehr_id: version.ehr_id.0,
             record_of,
             mixed: version.mixed,
+            deleted: version.deleted,
             versions: vec![written],
             not_movable: None,
             what_to_do: None,
