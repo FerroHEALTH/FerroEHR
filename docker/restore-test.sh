@@ -247,6 +247,7 @@ follow "$BACKUP" restore-databases
 follow "$BACKUP" restore-compare
 [[ ! -s "$ANSWER" ]] || fail "the comparison names a record although the index is the newer one"
 follow "$BACKUP" restore-verify
+[[ -z "$(docker compose ps --all --quiet ferropix identity-issuer-ready)" ]] || fail "the check of the database started the patient index"
 follow "$BACKUP" restore-start
 is_found "$FIRST" "$FIRST_EHR" "after the restore"
 is_found "$SECOND" "$SECOND_EHR" "after the restore"
@@ -325,7 +326,8 @@ cp "$ATTACHED/docker-compose.yml" .
 cp -R "$WORK/saved-older" backups
 follow "$BACKUP" restore-key
 follow "$BACKUP" restore-databases
-if docker compose run --rm ferroehr db verify; then fail "db verify passes the dump of an older release as it is"; fi
+if docker compose run --rm --no-deps ferroehr db verify > "$ANSWER" 2>&1; then fail "db verify passes the dump of an older release as it is"; fi
+grep -qF "a restored dump left the schema" "$ANSWER" || fail "db verify does not say that the older dump left a schema out: $(cat "$ANSWER")"
 follow "$BACKUP" restore-doors
 follow "$BACKUP" restore-verify
 docker compose up --wait ferroehr
