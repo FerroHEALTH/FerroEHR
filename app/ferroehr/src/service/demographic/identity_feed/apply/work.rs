@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 use super::super::body::{self, SubjectRef, named};
 use super::super::plan;
+use super::super::receive::Origin;
 use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use super::{ApplyError, Claimed};
 use crate::db::acquire::acquire;
@@ -332,11 +333,16 @@ impl Work<'_> {
             self.rehome(from, to, &subjects, &subjects).await?;
             self.withhold(tx, (from, to), &subjects).await?;
         }
+        let own = self.own_subjects(survivor_person, &subjects).await?;
         Self::bind(tx, &survivor, survivor_person, None).await?;
         Self::bind(tx, &event.id, merged, Some(&survivor)).await?;
         sqlx::query(
             "INSERT INTO pmir_merge (id, message_id, merged_pix, survivor_pix, merged_person, \
-             survivor_person, subjects) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+             survivor_person, subjects, survivor_subjects, stood_from) \
+             SELECT $1, $2, $3, $4, $5, $6, $7, $8, \
+               CASE WHEN g.origin = $9 THEN COALESCE((SELECT f.behind_from FROM pmir_feed f), \
+                                                     g.received_at) ELSE g.received_at END \
+             FROM pmir_message g WHERE g.message_id = $2",
         )
         .bind(Uuid::now_v7())
         .bind(&self.message.message_id)
@@ -345,9 +351,30 @@ impl Work<'_> {
         .bind(merged)
         .bind(survivor_person)
         .bind(sqlx::types::Json(&subjects))
+        .bind(own.map(sqlx::types::Json))
+        // NOTE: our own design (#8332), a merge read back stood since some moment after the last
+        // check that found the feed whole; the Registry does not say when.
+        .bind(Origin::ReadBack.code())
         .execute(&mut *tx)
         .await?;
         Ok(())
+    }
+
+    /// The record subjects `survivor` declares of its own, without `moved`, which a
+    /// merge brought; `None` without a `PERSON`.
+    async fn own_subjects(
+        &mut self,
+        survivor: Option<Uuid>,
+        moved: &[SubjectRef],
+    ) -> Result<Option<Vec<SubjectRef>>, ApplyError> {
+        let Some(survivor) = survivor else {
+            return Ok(None);
+        };
+        Ok(self.person(survivor).await?.map(|person| {
+            let mut own = body::record_subjects(&person.body);
+            own.retain(|subject| !named(moved, subject));
+            own
+        }))
     }
 
     /// The unmerge of `pix`: the record subjects its standing merge moved go

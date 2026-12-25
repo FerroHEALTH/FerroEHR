@@ -20,13 +20,16 @@ use openehr_base::prelude::MultiplicityInterval;
 use super::catalogue::ValidationCode;
 use super::conformance::effective_occurrences_adl14;
 use super::{ValidationIssue, push_issue};
-use crate::aom::access::{aom_type, child_occurrences, complex_attributes, object_node_id};
+use crate::aom::access::{
+    aom_type, child_occurrences, complex_attributes, object_node_id, object_rm_type,
+};
 use crate::aom::interval::finite_upper;
 use crate::artefact::ArchetypeView;
 use crate::hrid::is_archetype_id;
 use crate::odin::is_delimited_regex;
 use crate::parse::Dialect;
 use crate::paths::child_path;
+use crate::source::ArtefactKind;
 use openehr_am::v2_4::aom2::definitions::adl_code_definitions::AdlCodeDefinitionsData;
 
 /// raises issues; the terminology checks re-derive code usage in a second pass
@@ -35,8 +38,8 @@ struct StructureScan<'a> {
     v: &'a ArchetypeView<'a>,
     dialect: Dialect,
     issues: Vec<ValidationIssue>,
-    /// node id → first path seen (VCOSU uniqueness).
-    seen_node_ids: HashMap<String, String>,
+    /// node id → the path and the type it was first seen with (VCOSU).
+    seen_node_ids: HashMap<String, (String, String)>,
 }
 
 pub(super) fn check_structure(
@@ -83,14 +86,17 @@ impl StructureScan<'_> {
         // sibling-scoped check instead (AOM1.4 master04 §Node_id and Paths).
         if is_identified
             && !nid.is_empty()
-            && !self.v.is_specialised()
+            && self.v.is_own_flat_form()
             && self.dialect == Dialect::Adl2
         {
-            if let Some(first) = self.seen_node_ids.get(nid) {
-                let dup = format!("node id {nid:?} is not unique (also at {first})");
-                push_issue(&mut self.issues, ValidationCode::Vcosu, dup, path);
+            if let Some((first, rm_type)) = self.seen_node_ids.get(nid) {
+                if !self.may_be_inlined_copy(first, rm_type, path, obj) {
+                    let dup = format!("node id {nid:?} is not unique (also at {first})");
+                    push_issue(&mut self.issues, ValidationCode::Vcosu, dup, path);
+                }
             } else {
-                self.seen_node_ids.insert(nid.to_owned(), path.to_owned());
+                let seen = (path.to_owned(), object_rm_type(obj).to_owned());
+                self.seen_node_ids.insert(nid.to_owned(), seen);
             }
         }
         // VCOSU holds within one archetype: below a nested archetype root the
@@ -228,23 +234,37 @@ impl StructureScan<'_> {
         }
     }
 
+    /// Whether the object at `path` may be the second of two copies of one
+    /// structure, whose first stands at `first` with the type `rm_type`.
+    ///
+    /// NOTE: OPT2 master03-opt_raw §Flattening: a `use_node` reference is "replaced by an
+    /// inline copy of the target structure", so an operational template repeats the ids below it.
+    /// A copy has the type of the first, and is neither its sibling nor inside it.
+    fn may_be_inlined_copy(&self, first: &str, rm_type: &str, path: &str, obj: &CObject) -> bool {
+        let owner = |at: &str| at.rsplit_once('[').map(|(owner, _)| owner.to_owned());
+        self.v.kind == ArtefactKind::OperationalTemplate
+            && object_rm_type(obj) == rm_type
+            && owner(first) != owner(path)
+            && !path.starts_with(&format!("{first}/"))
+    }
+
     fn walk_attribute(&mut self, parent_path: &str, attr: &CAttribute) {
         let attr_path = format!("{parent_path}/{}", attr.rm_attribute_name);
 
         // VDIFV: a differential path is only valid in a specialised archetype
         // (master04.5 §`C_ATTRIBUTE`).
-        if attr.differential_path.is_some() && !self.v.is_specialised() {
+        if attr.differential_path.is_some() && self.v.is_own_flat_form() {
             push_issue(
                 &mut self.issues,
                 ValidationCode::Vdifv,
-                "differential path in a non-specialised archetype",
+                "differential path in an archetype that states its own flat form",
                 &attr_path,
             );
         }
 
         // VACMCU/WACMCL against the stated cardinality, for an own-flat-form archetype
         // (master04.5 §`C_ATTRIBUTE`); VACSO runs in [`super::rm`].
-        if !self.v.is_specialised() && attr.is_multiple {
+        if self.v.is_own_flat_form() && attr.is_multiple {
             self.check_container_cardinality(&attr_path, attr);
         }
 

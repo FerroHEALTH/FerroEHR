@@ -111,6 +111,8 @@ crossbeam-epoch.workspace = true
 # clock (#6321): the stage marks, and `clock_gettime(CLOCK_THREAD_CPUTIME_ID)`.
 ferroehr = { path = "../ferroehr", default-features = false, features = ["stage-cpu", "test-probe"] }
 nix = { workspace = true, features = ["time"] }
+# The operational template the ADL 2 upload case prints (#8344).
+openehr-am = { path = "../../crates/openehr-am" }
 openehr-lang = { path = "../../crates/openehr-lang" }
 testkit = { path = "../../tools/testkit" }
 # The policy confirm tests read the run-again counter from an in-memory

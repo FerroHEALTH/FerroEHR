@@ -10,7 +10,7 @@ use openehr_rm::v1_2::access::{RmObject, RmRef};
 use crate::flat::build::{DEFAULT_TIME, is_entry_family};
 use crate::flat::ctx;
 use crate::flat::error::FlatError;
-use crate::flat::typed::{self, Build, o, s};
+use crate::flat::typed::{self, Build, Obj, o, s};
 
 /// Apply the composition-level context (`master06`: language, territory,
 /// composer, and the EVENT_CONTEXT when warranted).
@@ -52,26 +52,26 @@ pub(crate) fn apply_composition_ctx(
     if let Some(facility) = &defaults.health_care_facility {
         context.or_put("health_care_facility", || Ok(o(facility.clone_box())))?;
     }
-    if !defaults.participations.is_empty() && !context.is_set("participations") {
-        for participation in &defaults.participations {
-            context.push_obj("participations", participation.clone_box())?;
+    default_list(context, "participations", &defaults.participations)
+}
+
+/// Fills the list `attribute` of `obj` with `default` where the document states
+/// none of it.
+fn default_list(obj: &mut dyn RmObject, attribute: &str, default: &[Obj]) -> Result<(), FlatError> {
+    if !obj.is_set(attribute) {
+        for value in default {
+            obj.push_obj(attribute, value.clone_box())?;
         }
     }
     Ok(())
 }
 
-/// The `ctx/link` LOCATABLE links on the root (master06 §link); the
-/// per-entry defaults follow in [`crate::flat::build`]'s completion walk.
+/// The `ctx/link` LOCATABLE links on the root (master06 §link).
 pub(crate) fn apply_root_links(
     root: &mut dyn RmObject,
     defaults: &ctx::CtxDefaults,
 ) -> Result<(), FlatError> {
-    if !defaults.links.is_empty() && !root.is_set("links") {
-        for link in &defaults.links {
-            root.push_obj("links", link.clone_box())?;
-        }
-    }
-    Ok(())
+    default_list(root, "links", &defaults.links)
 }
 
 /// The per-node `ctx/` defaults of [`crate::flat::build`]'s completion walk's walk: the ENTRY,
@@ -102,11 +102,8 @@ pub(crate) fn apply_node_defaults(
     }
 }
 
-/// The defaults every ENTRY subtype takes: language, encoding, provider and
-/// workflow id.
-///
-/// NOTE: master05's `_other_participation:i` path form governs
-/// `ENTRY.other_participations`.
+/// The defaults every ENTRY subtype takes: language, encoding, provider,
+/// workflow id and participations.
 fn apply_common_entry_defaults(
     obj: &mut dyn RmObject,
     rm_type: &str,
@@ -129,7 +126,7 @@ fn apply_common_entry_defaults(
     if let Some(wf) = &defaults.work_flow_id {
         obj.or_put("workflow_id", || Ok(o(wf.clone_box())))?;
     }
-    Ok(())
+    default_list(obj, "other_participations", &defaults.participations)
 }
 
 /// The OBSERVATION defaults: the HISTORY origin (`ctx/history_origin`, else
@@ -207,7 +204,6 @@ fn apply_action_defaults(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flat::typed::Obj;
 
     fn event(time: Option<&str>) -> Obj {
         let mut ev = access::construct("POINT_EVENT").unwrap();

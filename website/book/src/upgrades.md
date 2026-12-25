@@ -103,6 +103,116 @@ How to move a running deployment to a new release, and how long a release is sup
   shutdown; the audit records are stored before each response, so a
   replica that stops leaves nothing in memory.
 
+## Compositions that lost content through FLAT
+
+FerroEHR up to 5.7.0 and the candidates up to 6.0.0-rc16 could leave content out
+of a FLAT or STRUCTURED read without saying so. A client that read such a
+document, changed something and wrote it back stored a version without that
+content. It happened to:
+
+- what stands under the `other_context` of a composition, when the template gives
+  `EVENT_CONTEXT` a node id. Its Web Template then has an `aqlPath` that starts
+  with `/context[`;
+- what a sender put in an open archetype slot, which the Web Template has no path
+  for.
+
+Canonical JSON and XML were not affected. If nobody writes compositions as FLAT
+or STRUCTURED, you have nothing to look for.
+
+**Find the versions.** Run the two queries below for each such template, on the
+release you run now or after the upgrade. They answer version ids only, no
+clinical content. The account needs to read every EHR you want to check. Page
+with `fetch` and `offset` until a page comes back short, and save the pages of
+the first as `with.json` and of the second as `without.json`.
+
+```sql
+SELECT e/ehr_id/value, v/uid/value
+FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c
+WHERE c/archetype_details/template_id/value = 'your template id'
+  AND EXISTS c/context/other_context
+ORDER BY v/uid/value
+```
+
+```sql
+SELECT e/ehr_id/value, v/uid/value
+FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c
+WHERE c/archetype_details/template_id/value = 'your template id'
+  AND NOT EXISTS c/context/other_context
+ORDER BY v/uid/value
+```
+
+This prints, for each version that lacks the content while the version before it
+has it, the EHR, that version and the one before:
+
+```bash
+jq -rn --slurpfile with with.json --slurpfile without without.json '
+  def rows($held): .rows[] | {ehr: .[0], uid: .[1], held: $held}
+    | . + (.uid | split("::") | {object: .[0], tree: .[2]})
+    | select(.tree | test("^[0-9]+$"));
+  [($with[] | rows(true)), ($without[] | rows(false))]
+  | group_by(.object)[] | sort_by(.tree | tonumber)
+  | range(1; length) as $i | select(.[$i - 1].held and (.[$i].held | not))
+  | [.[$i].ehr, .[$i].uid, .[$i - 1].uid] | @tsv'
+```
+
+For an open slot, put the archetype path of the attribute the slot stands under in
+the place of `c/context/other_context`. A version whose slot held several nodes
+and lost one is not found this way.
+
+**Look at each one.** A person may have removed the content on purpose. The change
+history of the composition says who committed the version and when.
+
+**What can be put back.** The version before still holds the content, and no
+version is ever changed or removed. Read both versions as canonical JSON, copy the
+content from the earlier into the latest one, and commit that as a new version
+with `If-Match`.
+
+**What cannot.** Under a template of the first kind, the Web Template offered two
+context nodes. When one FLAT or STRUCTURED document filled both, the health care
+facility and the participations given on the first were not stored. They stand in
+no version and no query finds them; only the system that sent the document can
+have them.
+
+### Find the compositions a FLAT read will refuse
+
+From 6.0.0-rc17 on, a FLAT or STRUCTURED read is answered with **406** when the
+composition holds content its Web Template has no path for. A client that reads
+these formats has to handle that answer, and can read canonical JSON or XML
+instead. The usual such content is an archetype in an open slot.
+
+To find it, ask which archetypes stand in the compositions of a template, on the
+release you run now. Run this once for each class a slot of the template takes, so
+for `CLUSTER`, and where a section or the composition itself has a slot also for
+`OBSERVATION`, `EVALUATION`, `INSTRUCTION`, `ACTION`, `ADMIN_ENTRY` and `SECTION`.
+Save each answer as `held-<class>.json`:
+
+```sql
+SELECT DISTINCT k/archetype_node_id
+FROM EHR e CONTAINS COMPOSITION c CONTAINS CLUSTER k
+WHERE c/archetype_details/template_id/value = 'your template id'
+```
+
+Save the Web Template of that template as `web-template.json`: read the template
+with `Accept: application/openehr.wt+json`. This then prints the archetypes that
+stand in compositions and have no node in the Web Template:
+
+```bash
+jq -rn --slurpfile template web-template.json --slurpfile held <(cat held-*.json) '
+  def major: sub("(?<v>[.]v[0-9]+)[.].*$"; "\(.v)");
+  [$template[] | .. | .nodeId? | strings | major] as $known
+  | [$held[].rows[][0] | strings | select(contains("openEHR-")) | major] | unique[]
+  | select(IN($known[]) | not)'
+```
+
+A composition with one of them will be refused. To list them, put the archetype in
+the query, as `CONTAINS CLUSTER k[openEHR-EHR-CLUSTER.example.v1]`, and select
+`c/uid/value`.
+
+This finds the archetypes in slots. It does not find a value of a type the template
+does not offer, a node under a name of its own, or the workflow details of an
+action. After the upgrade, a FLAT read of the composition itself gives the answer
+for all of them.
+
 ## Coming from a 5.x release
 
 v6 is the first stable release, and no 5.x installation is upgraded to it: a

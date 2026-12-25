@@ -39,6 +39,8 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};
 
+use crate::common::pg_message::{cstr, declared};
+
 /// The line the startup exchange of a connection is charged to.
 pub(super) const STARTUP: &str = "(connection startup)";
 
@@ -264,26 +266,9 @@ struct Conn {
     unit: Vec<(String, Tally)>,
 }
 
-/// A NUL-terminated string at the start of `bytes`, and what follows it.
-fn cstr(bytes: &[u8]) -> (String, &[u8]) {
-    let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
-    let rest = bytes.get(end + 1..).unwrap_or_default();
-    (
-        String::from_utf8_lossy(bytes.get(..end).unwrap_or_default()).into_owned(),
-        rest,
-    )
-}
-
 /// `statement` with its whitespace collapsed.
 fn collapsed(statement: &str) -> String {
     statement.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// The length a message header at the start of `buf` declares, from its
-/// four length bytes at `at`, when they have arrived.
-fn declared(buf: &[u8], at: usize) -> Option<usize> {
-    let bytes: [u8; 4] = buf.get(at..at + 4)?.try_into().ok()?;
-    usize::try_from(u32::from_be_bytes(bytes)).ok()
 }
 
 /// The bytes of the statement and portal names the frontend message `kind`

@@ -64,3 +64,4 @@ mod webtemplate;
 mod webtemplate_v2_4;
 mod webtemplate_v2_4_adl14_specialised;
 mod webtemplate_v2_4_siblings;
+mod whole_record;
