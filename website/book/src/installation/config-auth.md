@@ -29,6 +29,9 @@ carries refuses the start, and the refusal lists the names there are.
 [server]
 public_base_url = "https://cdr.example.com"
 
+[record]
+subject_index = "local"                  # or "pixm", with an identity source
+
 [auth]
 enabled = true
 
@@ -37,7 +40,7 @@ issuer = "https://smart.example.com"
 
 [auth.issuer.staff.party]
 identifier_issuer = "urn:example:staff-login"
-identifier_type = "uuid"
+identifier_type = "login"
 
 [[auth.basic.users]]
 user = "clinician"
@@ -46,6 +49,14 @@ password_hash = "$argon2id$v=19$m=19456,t=2,p=1$…$…"   # never a plaintext p
 [authz.rbac]
 first_admin = "clinician"
 role_issuers = ["staff"]
+
+[authz.party_binding]
+provider = { issuer = "urn:oid:2.16.528.1.1007.3.3", id = "12345678" }
+
+[[authz.party_binding.basic_user]]
+user = "clinician"
+key_issuer = "urn:example:staff-login"
+key = "clinician"                        # the binding key the PERSON carries
 ```
 
 The issuer is a SMART App Launch 2.2 authorization server whose access
@@ -71,7 +82,9 @@ the key of its `PERSON` with `[[authz.party_binding.basic_user]]`,
 `first_admin` included; an unmapped one refuses the start. Until that
 `PERSON` exists, the user's requests are refused as unbound. Such a deployment
 starts with the operator grant, never with `first_admin`: see
-[The first grant](../operational-policy.md#the-first-grant).
+[The first grant](../operational-policy.md#the-first-grant). With no party
+table, `first_admin` is the one Basic user that starts unmapped, with a
+warning.
 
 The section keys:
 
@@ -234,7 +247,8 @@ client_secret_file = "/run/secrets/introspection-client"
 `[[auth.basic.users]]` is an array of tables. A Basic user is always a
 person: it maps to the `PERSON` carrying its binding key through
 [`[[authz.party_binding.basic_user]]`](config-authz.md#authzparty_binding), and a Basic user
-with no mapping refuses the start, naming the user. A machine authenticates
+with no mapping refuses the start, naming the user; the one exception is
+`first_admin` while no party table exists. A machine authenticates
 with the client credentials grant (RFC 6749 §4.4), and a `system/` scope on a
 Basic user refuses the start.
 

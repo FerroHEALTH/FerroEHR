@@ -466,7 +466,7 @@ async fn run_report_writes_a_redacted_file_naming_an_unreachable_database() -> a
     clippy::disallowed_methods,
     reason = "the test runner names the built binary in the environment; this is no FerroEHR configuration"
 )]
-fn config_check(toml: &str) -> (bool, String) {
+pub(crate) fn config_check(toml: &str) -> (bool, String) {
     let file = assert_fs::NamedTempFile::new("ferroehr.toml").expect("a temp config path");
     file.write_str(toml).expect("write the config");
     // NOTE: nextest sets CARGO_BIN_EXE_<name> at run time to the binary in an extracted archive

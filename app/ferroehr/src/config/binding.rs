@@ -134,7 +134,7 @@ pub enum BindingError {
     /// A Basic user maps to no key while an `[auth.issuer.<name>.party]` table binds
     /// logins, so the user resolves to no `PERSON`.
     #[error(
-        "beside an party table a Basic user is a person's credential: map it with \
+        "beside a party table a Basic user is a person's credential: map it with \
          [[authz.party_binding.basic_user]] to the key of its PERSON, which SCIM provisions \
          once the operator grant (`ferroehr party-binding grant --operation scim_provision`) \
          admits the SCIM client"
@@ -145,7 +145,8 @@ pub enum BindingError {
 /// Returns the party binding the configuration describes, looking logins up
 /// in `source`.
 ///
-/// Every Basic user of the section must map to a key.
+/// Beside a party table every Basic user of the section must map to a key.
+/// With none, [`errors`] judges the Basic users.
 ///
 /// # Errors
 /// [`BindingError`] naming the table or the Basic user refused;
@@ -160,7 +161,9 @@ pub fn party_binding(
     for user in &binding.basic_user {
         built = built.with_basic_user(&user.user, &user.key_issuer, &user.key)?;
     }
-    if let Some(store) = &resolved.basic {
+    if let Some(store) = &resolved.basic
+        && !resolved.party.is_empty()
+    {
         built
             .check_basic(store)
             .map_err(BindingError::BasicUnmapped)?;
@@ -215,6 +218,14 @@ pub fn errors(authz: &crate::config::authz::AuthzConfig, resolved: &Resolved) ->
             mapping.user
         ));
     }
+    if resolved.party.is_empty() {
+        errors.extend(
+            users
+                .iter()
+                .filter(|user| authz.rbac.first_admin.as_deref() != Some(**user))
+                .map(|user| personless(user)),
+        );
+    }
     key_types(binding, resolved, &mut errors);
     shared_audiences(resolved, &mut errors);
     providers(binding, &mut errors);
@@ -223,6 +234,22 @@ pub fn errors(authz: &crate::config::authz::AuthzConfig, resolved: &Resolved) ->
         errors.push(crate::error::ErrorChain::new(&e).to_string());
     }
     errors
+}
+
+/// The refusal of the Basic user `user` while no `[auth.issuer.<name>.party]`
+/// table binds logins: it can map to no `PERSON`, so it could hold no grant and
+/// its acts would name nobody.
+///
+/// `[authz.rbac] first_admin` is the one exception, because the first policy
+/// party needs an administrator before any `PERSON` exists. No openEHR spec
+/// governs this: our own design.
+fn personless(user: &str) -> String {
+    format!(
+        "authz.party_binding: no [auth.issuer.<name>.party] table binds logins, so the Basic \
+         user {user:?} maps to no party key: only the user [authz.rbac] first_admin names signs \
+         in without a PERSON; add the party table and map {user:?} with \
+         [[authz.party_binding.basic_user]]"
+    )
 }
 
 /// Refuses an `[auth.issuer.<name>.party]` table whose `identifier_type` no person
@@ -382,6 +409,11 @@ pub struct BindingPosture {
     /// on patient data.
     #[serde(skip)]
     pub unassured_basic: Vec<String>,
+    /// The `[authz.rbac] first_admin` while no `[auth.issuer.<name>.party]`
+    /// table binds logins: the one Basic user that signs in without a
+    /// `PERSON`.
+    #[serde(skip)]
+    pub personless_admin: Option<String>,
 }
 
 /// One trusted issuer of the binding posture.
@@ -434,17 +466,38 @@ impl BindingPosture {
         } else {
             Vec::new()
         };
+        let personless_admin = resolved
+            .as_ref()
+            .filter(|resolved| resolved.enabled && resolved.party.is_empty())
+            .and_then(|_| config.authz.rbac.first_admin.clone());
         Self {
             issuers,
             provider: config.authz.party_binding.provider.clone(),
             namespace: config.authz.party_binding.namespace.clone(),
             agreements: Vec::new(),
             unassured_basic,
+            personless_admin,
         }
     }
 
-    /// Logs the posture: one line for the binding and a `warn` while a mapped
-    /// Basic user exists with no assurance minimum. The agreements are
+    /// The warning about [`Self::personless_admin`] and how to end it, or
+    /// `None` while every login is bound.
+    #[must_use]
+    pub fn personless_warning(&self) -> Option<String> {
+        self.personless_admin.as_ref().map(|user| {
+            format!(
+                "the first administrator {user:?} signs in without a PERSON, so what it writes \
+                 names a login and no person: once the staff's PERSONs exist, add the \
+                 [auth.issuer.<name>.party] table and map {user:?} with \
+                 [[authz.party_binding.basic_user]], or remove [authz.rbac] first_admin and its \
+                 [[auth.basic.users]] entry"
+            )
+        })
+    }
+
+    /// Logs the posture: one line for the binding, a `warn` while a mapped
+    /// Basic user exists with no assurance minimum and a `warn` while the
+    /// first administrator signs in without a `PERSON`. The agreements are
     /// logged once the grants are read
     /// ([`crate::party_binding::grants::live::LiveGrants::log_agreements`]).
     pub fn log(&self) {
@@ -473,6 +526,9 @@ impl BindingPosture {
                 "mapped Basic users sign in with no assurance level while \
                  [authz.assurance] minimum is unset"
             );
+        }
+        if let Some(warning) = self.personless_warning() {
+            tracing::warn!("{warning}");
         }
     }
 }
