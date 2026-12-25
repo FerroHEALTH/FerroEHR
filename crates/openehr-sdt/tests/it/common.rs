@@ -72,7 +72,7 @@ pub(crate) fn held_by(
         Err(openehr_sdt::flat::error::FlatError::ContentWithoutPath { paths, .. }) => {
             // From the last to the first, so an index still names its member.
             for path in paths.iter().rev() {
-                take_out(&mut held, path);
+                let _taken = take_out(&mut held, path);
             }
             (held, paths)
         }
@@ -81,42 +81,39 @@ pub(crate) fn held_by(
 }
 
 /// Takes the member at `path` (`/content[1]/items[2]`, counted from 1) out of
-/// `record`, and the `CLUSTER` it leaves empty, whose `items` are mandatory.
-fn take_out(record: &mut serde_json::Value, path: &str) {
-    let (owner, step) = path.rsplit_once('/').expect("a path from the root");
-    let (attribute, index) = step
-        .strip_suffix(']')
-        .and_then(|step| step.split_once('['))
-        .unwrap_or_else(|| panic!("{path} names a member"));
-    let index: usize = index.parse().expect("an index");
-    let mut pointer = String::new();
-    for step in owner.split('/').skip(1) {
-        pointer.push('/');
-        match step.strip_suffix(']').and_then(|step| step.split_once('[')) {
-            Some((name, at)) => {
-                let at: usize = at.parse().expect("an index");
-                pointer.push_str(&format!("{name}/{}", at - 1));
-            }
-            None => pointer.push_str(step),
-        }
+/// `record`, and the `CLUSTER` it leaves empty, whose `items` are mandatory;
+/// `None` for a path the record does not have, so that the next read still
+/// refuses it.
+fn take_out(record: &mut serde_json::Value, path: &str) -> Option<()> {
+    let (owner, step) = path.rsplit_once('/')?;
+    let (attribute, index) = member(step)?;
+    let host = owner
+        .split('/')
+        .skip(1)
+        .try_fold(&mut *record, |node, step| match member(step) {
+            Some((name, index)) => node.get_mut(name)?.get_mut(index),
+            None => node.get_mut(step),
+        })?
+        .as_object_mut()?;
+    let members = host.get_mut(attribute)?.as_array_mut()?;
+    if index >= members.len() {
+        return None;
     }
-    let host = record
-        .pointer_mut(&pointer)
-        .unwrap_or_else(|| panic!("{owner} stands in the record"));
-    let members = host[attribute]
-        .as_array_mut()
-        .unwrap_or_else(|| panic!("{owner} holds {attribute}"));
-    members.remove(index - 1);
+    members.remove(index);
     if !members.is_empty() {
-        return;
+        return Some(());
     }
-    let is_cluster = host["_type"] == "CLUSTER";
-    host.as_object_mut()
-        .map(|host| host.remove(attribute))
-        .expect("an object");
-    if is_cluster {
-        take_out(record, owner);
+    host.remove(attribute);
+    if host.get("_type")? == "CLUSTER" {
+        return take_out(record, owner);
     }
+    Some(())
+}
+
+/// The attribute and the index from 0 of a step such as `items[2]`.
+fn member(step: &str) -> Option<(&str, usize)> {
+    let (name, index) = step.strip_suffix(']')?.split_once('[')?;
+    Some((name, index.parse::<usize>().ok()?.checked_sub(1)?))
 }
 
 // ── Simplified-formats corpus pairing (flat.rs / structured.rs / webtemplate.rs) ──
