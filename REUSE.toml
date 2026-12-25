@@ -454,6 +454,15 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Citation File Format contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
+# ── The Kubernetes JSON schemas the chart is checked against — Apache-2.0 ───
+# Vendored by scripts/vendor/kubernetes-schemas.sh (#8371) for the chart's
+# manifest schema gate; provenance in the tree's PROVENANCE.md.
+[[annotations]]
+path = "deploy/helm/schemas/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["2017 Gareth Rushgrove", "2017 Yanh Hamon", "The Kubernetes Authors"]
+SPDX-License-Identifier = "Apache-2.0"
+
 # ── One vendored file whose NAME contains a newline character ───────────────
 # `docs/specs/openehr/CNF/.../I_EHR_COMPOSITION.get_composition_version-bad_ehr\n.robot`
 # is tracked with a literal U+000A inside its filename — an upstream defect in
@@ -479,6 +488,7 @@ path = [
   "crates/openehr-term/assets/PROVENANCE.md",
   "corpus/fixtures/service/PROVENANCE.md",
   ".github/cff-schema/PROVENANCE.md",
+  "deploy/helm/schemas/PROVENANCE.md",
   "corpus/PROVENANCE.md",
   "corpus/archetypes/adl2/PROVENANCE.md",
   "corpus/archetypes/ckm/PROVENANCE.md",

@@ -1513,7 +1513,6 @@ server_issuer_ca_gate
 SCHEMAS=0
 if command -v kubeconform >/dev/null 2>&1; then
   SCHEMAS=1
-  SCHEMA_CACHE="$(mktemp -d)"
   bash "${SCRIPT_DIR}/gates/manifest-schemas.sh" --self-test || FAIL=1
 elif [[ "${CI:-}" == "true" ]]; then
   red "kubeconform: not installed — CI must install the pinned kubeconform"
@@ -1552,7 +1551,7 @@ for case in "${CASES[@]}"; do
 
   if [[ "$SCHEMAS" -eq 1 ]]; then
     echo "manifest schemas:"
-    KUBECONFORM_CACHE="$SCHEMA_CACHE" bash "${SCRIPT_DIR}/gates/manifest-schemas.sh" "$rendered" || {
+    bash "${SCRIPT_DIR}/gates/manifest-schemas.sh" "$rendered" || {
       red "  the manifest schema gate FAILED for ${label}"
       FAIL=1
     }
