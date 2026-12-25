@@ -521,7 +521,7 @@ async fn reading_a_review_is_recorded_for_both_records() {
     handle.shutdown(std::time::Duration::from_secs(5)).await;
     let mut read: Vec<String> = sqlx::query_scalar(
         "SELECT ehr_id::text FROM audit.access_trail \
-         WHERE action = 'R' AND resource_id = 'hr-wide'",
+         WHERE action = 'R' AND resource_id = 'undone-merge:ehr-wide'",
     )
     .fetch_all(&db.pool())
     .await
