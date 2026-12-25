@@ -8,7 +8,7 @@
 //! general practitioner", "Taken from inherited `name` attribute", and
 //! `PARTY.identities` holds the names of the party. So a party's `name`
 //! attribute is told as its type and only its identities give it a name
-//! ([`super::name`]). Which identifiers sign a person in is the mapping's:
+//! (`super::name`). Which identifiers sign a person in is the mapping's:
 //! the binding key and the SCIM user name of `[authz.party_binding]`. No
 //! openEHR spec governs a list of parties: our own design.
 

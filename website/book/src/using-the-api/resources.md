@@ -85,6 +85,10 @@ folder) is refused with **409 Conflict**, through *every* write path including a
 CONTRIBUTION commit. The EHR_STATUS itself stays writable (so you can set the
 flag back to `true` to reactivate), and reads and queries are unaffected.
 
+A status committed as `553|incomplete|` may leave either flag out. The EHR then
+keeps the flag it has, so a draft never opens an EHR that was closed; a new EHR
+starts with both `true`.
+
 ### Read the current status
 
 ```shell
@@ -233,6 +237,32 @@ validation. A body that constructs but fails **semantic** validation (template
 constraints, RM invariants, terminology bindings) returns **422 Unprocessable
 Entity** with the errors; an unknown EHR, **404**.
 
+#### Codes nobody could check
+
+A template can constrain a code to a terminology by name. The name is compared
+without its case and version, so `SNOMED-CT(2026-07-31)` is `SNOMED-CT`. openEHR
+defines `local` and `openehr` itself, so a code of either where the template
+names another terminology is a **422**, and the other way round. Between two
+other names nothing is certain: `SNOMED-CT` and `SNOMED_CT` mean one terminology,
+`LOINC` and `SNOMED-CT` do not (BASE base types, "Equivalence"). FerroEHR then
+stores the composition and says that nobody checked the code:
+
+```
+ferroehr-notices: not-checked=1
+Link: </ferroehr/rest/extensions/v1/ehr/{ehr_id}/composition/{version_uid}/notices>; rel="https://ferroehr.eu/rel/notices"
+```
+
+The answers of a `POST` and a `PUT` of a composition and of a `POST` of a
+contribution carry them, a contribution with one link per version that has such
+codes. Without any, both headers are absent. The linked list gives for each code
+its archetype path, the code, its terminology and the terminologies the template
+names. It needs the same rights as the version itself, and it is kept with the
+version, in an [archive](../storage-admin-apis.md) too. No openEHR
+specification governs the header or the list: both are FerroEHR's own.
+
+In an ADL 2 template a value set marked `extensible`, `preferred` or `example`
+admits any code, so nothing is refused or reported there.
+
 ### Retrieve a composition
 
 ```shell
@@ -268,7 +298,9 @@ audit, contribution and id, and stores the content once (the new version
 reads its predecessor's rows); a deployment that prefers Cadasto's answer to
 a repeated send turns on `[record.versioning] record.versioning.idempotent_resend`
 ([Authentication & access](../installation/config-auth.md#recordversioning)), and
-the server then answers with the existing version's id and commits nothing. `DELETE` is a *logical*
+the server then answers with the existing version's id and commits nothing. A
+`PUT` that changes the lifecycle state, such as a draft completed as it stands,
+is a new version either way. `DELETE` is a *logical*
 delete (the history is retained), returning **204** with the new deleted
 version's `ETag`; deleting something already deleted returns **400**, and a
 version id that is not the latest returns **409**.
@@ -445,7 +477,10 @@ These things about the payload are worth calling out:
   `audit`, or an audit that omits either one, is refused with a **400**. The
   `change_type` is a `DV_CODED_TEXT` naming a code of the openEHR *audit change
   type* group, such as `249` (creation), `251` (modification), `523` (deleted)
-  or `666` (attestation); a code outside the group is a **422**. The server
+  or `666` (attestation); a code outside the group, a code of another
+  terminology, a rubric in the place of the code, a mapped code and a text that
+  openEHR gives another code of the group ("modification" beside `249`) are a
+  **422**. The version carries the rubric openEHR gives the code. The server
   fills in `time_committed`, and `system_id` when you do not supply one. A
   `system_id` that is not a string is a **400**, and an empty one a **422**.
 - **An audit is sent as `UPDATE_AUDIT`**, `AUDIT_DETAILS` or with no `_type`.
@@ -517,7 +552,7 @@ These things about the payload are worth calling out:
   string or as `{"terminology_id": …, "code_string": …}`, is a **400**, on an
   attestation entry (see below) as well, even though an attestation commits no
   new version. A code outside the openEHR *version lifecycle state* group is a
-  **422**.
+  **422**, under the same rules as a `change_type`.
 - **A version entry may carry members the schema does not declare.** The
   released `UPDATE_VERSION` schema leaves the object open, so an extra member
   that means nothing on a locally created `ORIGINAL_VERSION`, such as `item`
@@ -546,7 +581,8 @@ are part of the version the server signs, and are read back on the version
 envelope, in the revision history, and in exports. A coded `reason` must be a
 member of the openEHR *attestation reason* group, `items`, when present, must
 be non-empty, and the committer follows the same rules as an audit's. An
-attestation without `system_id` gets its version audit's.
+attestation without `system_id` gets its version audit's. Its `change_type` is
+`666`; any other is a **422**.
 
 An **attestation entry** signs or reviews a version that is already stored,
 without committing a new one. Give its `commit_audit` the change type `666`
@@ -556,6 +592,11 @@ attestation entry without any is a **400**. The entry still needs a
 `lifecycle_state`, which the server checks against the *version lifecycle
 state* group (a **422** when it is outside it) but does not store, because no
 new version carries it.
+
+What the entry's own `commit_audit` states is kept in its attestations or in the
+contribution's audit, since no version keeps it. An attestation without a
+`description` takes the entry's. A `committer`, `description` or `system_id` that
+is in neither is a **422**, and so is a `signature`.
 
 `GET /ehr/{ehr_id}/contribution/{contribution_uid}` returns **200** with the
 contribution, or **404**. Add `Prefer: resolve_refs` to get full VERSION objects

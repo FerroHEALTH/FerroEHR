@@ -263,8 +263,9 @@ services beside the server:
   carries no key.
 
 The server's `[pixm]` names the endpoint and the grant, and
-`[privacy] subject_namespaces` declares the clinical domain. The server reads
-FerroPIX's `CapabilityStatement` at boot and does not start until it answers.
+`[privacy] subject_namespaces` declares the clinical domain. The server
+starts without FerroPIX and refuses the requests that need it until it answers
+([when the source is down](config-integrations.md#pixm)).
 
 The issuer, FerroPIX and FerroEHR share the issuer's network namespace. A
 server accepts a plain-`http` issuer only on loopback
@@ -285,6 +286,15 @@ curl -s -X PUT -H "Authorization: Bearer $SRC" \
   'http://localhost:8090/fhir/Patient?identifier=urn:oid:2.999.1.1%7CH-1' \
   -d '{"resourceType":"Patient","identifier":[{"system":"urn:oid:2.999.1.1","value":"H-1"}],"name":[{"family":"Synthetic"}]}'
 ```
+
+> [!IMPORTANT]
+> **The quickstart does not follow FerroPIX's merges.** When two patients are
+> merged there, a lookup in FerroEHR finds the survivor's EHR alone, and a split
+> is not announced either; the server says so in a `WARN` line at every start.
+> Following them takes the [`[pix]`](config-integrations.md#pix) table and HTTPS
+> on both servers
+> ([IHE PMIR ITI-93](https://profiles.ihe.net/ITI/PMIR/ITI-93.html) §2:3.93.5),
+> which this plain-HTTP file has not. Set both up before real patients.
 
 Any conformant PIX Manager can take FerroPIX's place: point `[pixm.endpoint]` url,
 `assigning_authority` and `[pixm.endpoint.credentials.oauth]` at it.
@@ -441,6 +451,7 @@ Set these in your shell (or an `.env` file) to retune without editing anything:
 | `FERROEHR_BIND_HOST` | `127.0.0.1` | Host interface every published port binds. |
 | `FERROEHR_PORT` | `8080` | Host port mapped to the server. |
 | `FERROEHR_VIEWER_PORT` | `3000` | Host port mapped to the viewer. |
+| `FERROEHR_VIEWER_TERRITORY` | `NL` | The country (ISO 3166-1) every composition written in the viewer names as its `territory`. |
 | `FERROEHR_PIX_PORT` | `8090` | Host port mapped to FerroPIX, the patient identity source. |
 | `FERROEHR_ISSUER_PORT` | `8180` | Host port mapped to the development OpenID Provider. |
 | `FERROPIX_POSTGRES_PASSWORD` | `postgres` | FerroPIX's database superuser password (init only). |
@@ -448,6 +459,9 @@ Set these in your shell (or an `.env` file) to retune without editing anything:
 | `FERROEHR_S3_PORT` | `8333` | Host port mapped to the S3 gateway (the `s3` profile). |
 | `FERROEHR_BACKUP_CLINICAL_DIR` | `./backups/clinical` | Host directory the clinical dump job writes to (the `backup` profile). |
 | `FERROEHR_BACKUP_PARTY_DIR` | `./backups/party` | Host directory the party dump job writes to. |
+| `FERROEHR_BACKUP_FERROPIX_DIR` | `./backups/ferropix` | Host directory the dump job of the patient index writes to. |
+| `FERROEHR_BACKUP_FERROPIX_KEY_DIR` | `./backups/ferropix-key` | Host directory the index's sealing key is copied to. Keep it apart from the dumps. |
+| `FERROEHR_BACKUP_FERROSMART_DIR` | `./backups/ferrosmart` | Host directory the dump job of FerroSMART's store writes to (the FerroSMART overlay). |
 | `FERROEHR_BACKUP_USER` | `0:0` (root in the container) | `uid:gid` the dump jobs run as. Set it to `$(id -u):$(id -g)` and the files land owned by you. |
 | `FERROEHR_CPUS` / `FERROEHR_MEM` | `4` / `4G` | Server container resource ceiling. |
 | `FERROEHR_DB_CPUS` / `FERROEHR_DB_MEM` | `4` / `4G` | Database container resource ceiling. 4G holds the quickstart's pool of 10; a larger pool needs more, see [Sizing PostgreSQL's memory](config-server.md#sizing-postgresqls-memory). |
@@ -467,7 +481,7 @@ non-commercial grant and reports which on `GET /management/status`.
 
 The Keycloak overlay adds `KEYCLOAK_PORT` (default `8081`),
 `KEYCLOAK_HOSTNAME`, `KEYCLOAK_ADMIN_USER` and `KEYCLOAK_ADMIN_PASSWORD` (both
-`admin`); the observability overlay adds `GRAFANA_PORT` (default `3000`). The
+`admin`); the observability overlay adds `GRAFANA_PORT` (default `3001`), the terminology overlay `FERROEHR_TERMINOLOGY_PORT` (default `8092`). The
 `FERROEHR__RECORD__MULTIMEDIA__*` set is declared with no defaults on purpose, so an
 unset key reaches the server as absent rather than as an empty string.
 

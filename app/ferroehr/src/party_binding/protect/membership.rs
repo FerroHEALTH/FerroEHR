@@ -26,7 +26,7 @@ use crate::party_binding::grants::capabilities::Capabilities;
 use crate::party_binding::grants::operation::Operation;
 use crate::party_binding::policy_mark;
 use crate::party_binding::store::parsed;
-use crate::storage::version_repo::gate::Prior;
+use crate::storage::version_repo::gate::{Prior, party_statement::body_before};
 use crate::versioning::Kind;
 use crate::versioning::change::Committed;
 
@@ -131,23 +131,12 @@ pub(crate) async fn before(
     if mapping.is_empty() && !mapping.names_policy() {
         return Ok(None);
     }
-    let body: Option<String> = match prior {
-        Some(prior) => prior.last_body.as_ref().map(|(_, _, body)| body.clone()),
-        None => {
-            sqlx::query_scalar(
-                "SELECT v.body FROM version v WHERE v.vo_id = $1 AND v.sys_version < $2 \
-             AND v.body IS NOT NULL ORDER BY v.sys_version DESC LIMIT 1",
-            )
-            .bind(committed.vo_id)
-            .bind(committed.sys_version)
-            .fetch_optional(&mut *tx)
-            .await?
-        }
-    };
-    Ok(match body {
-        Some(body) => Some(parsed(Kind::PartyRelationship, &body, mapping)?),
-        None => None,
-    })
+    Ok(
+        match body_before(tx, (committed.vo_id, committed.sys_version), prior).await? {
+            Some(body) => Some(parsed(Kind::PartyRelationship, &body, mapping)?),
+            None => None,
+        },
+    )
 }
 
 /// The kind of the party `member` and what its last version holding a body

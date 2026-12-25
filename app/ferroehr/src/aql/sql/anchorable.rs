@@ -173,7 +173,7 @@ impl<'a> Builder<'a> {
             )
         };
         let source = match self.ir.sources.get(leaf.source.0) {
-            Some(ir::Source::Rm(source)) => source.archetype.as_ref(),
+            Some(ir::Source::Rm(source)) => source.constraint.archetype.as_ref(),
             _ => None,
         };
         // The node the range reads is the last structure step, or the source itself.

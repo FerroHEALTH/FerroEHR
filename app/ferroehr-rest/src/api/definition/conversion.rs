@@ -21,6 +21,7 @@ use utoipa_axum::routes;
 
 use openehr_adl::adl14::opt::{ConvertedRoot, FillEdge, OptConversion};
 
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;
@@ -150,20 +151,16 @@ guarded_handler! {
                                           `structure`. No openEHR specification \
                                           governs this conversion: our own design.",
              body = Conversion),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal).", body = serde_json::Value),
-            (status = 404, description = "No archetype with that id.",
-             body = serde_json::Value),
+            NoCredential,
+            (status = 404, description = "No archetype with that id."),
             (status = 406, description = "The conversion is served as \
-                                          `application/json` only.",
-             body = serde_json::Value),
+                                          `application/json` only."),
             (status = 422, description = "The stored source no longer converts: it \
                                           does not parse, a specialised archetype's \
                                           parent is not stored, or the result \
                                           carries a node ADL 2 has no syntax for. The same \
                                           status an archetype upload answers for a \
-                                          source it cannot accept.",
-             body = serde_json::Value)
+                                          source it cannot accept.")
         )
     )]
     definition_archetype_adl14_convert => archetype_adl14_convert
@@ -195,17 +192,13 @@ guarded_handler! {
                                           openEHR specification governs this \
                                           conversion: our own design.",
              body = Conversion),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal).", body = serde_json::Value),
-            (status = 404, description = "No operational template with that id.",
-             body = serde_json::Value),
+            NoCredential,
+            (status = 404, description = "No operational template with that id."),
             (status = 406, description = "The conversion is served as \
-                                          `application/json` only.",
-             body = serde_json::Value),
+                                          `application/json` only."),
             (status = 422, description = "The stored template no longer converts: \
                                           it does not parse, or a root does not \
-                                          convert or print as ADL 2.",
-             body = serde_json::Value)
+                                          convert or print as ADL 2.")
         )
     )]
     definition_template_adl14_convert => template_adl14_convert

@@ -1,0 +1,1 @@
+- The viewer's query builder counts an entry whose relationship is coded `0`, "self", as the patient's when two entries are listed side by side, as it did everywhere else.

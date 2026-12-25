@@ -19,9 +19,9 @@ use super::analyze::{
 };
 use super::error::{AnalysisError, AqlError, AqlFeatureError};
 use super::ir::{
-    AggFunc, Bind, Coercion, Contained, ContainsTree, EhrPredicate, EhrSource, Expr, LikePattern,
-    Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn, SelectValue,
-    Source, SourceId, TypeSet, TypedLit, VersionScope, VersionSource,
+    AggFunc, Bind, Coercion, Contained, ContainsTree, EhrConstraint, EhrPredicate, EhrSource, Expr,
+    LikePattern, Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn,
+    SelectValue, Source, SourceId, TypeSet, TypedLit, VersionScope, VersionSource,
 };
 use super::version_path::{last_attestation, resolve_version_predicate};
 use crate::versioning::Kind;
@@ -306,16 +306,14 @@ impl Planner {
         variable: Option<&str>,
         predicate: Option<&openehr_query::ast::PathPredicate>,
     ) -> Result<(), AqlError> {
-        let predicates = predicate
-            .map(Self::lower_ehr_predicate)
-            .transpose()?
-            .into_iter()
-            .flatten()
-            .collect();
+        let mut constraint = EhrConstraint::default();
+        if let Some(predicate) = predicate {
+            Self::lower_ehr_predicate(predicate, &mut constraint)?;
+        }
         self.sources.push(Source::Ehr(EhrSource {
             id,
             var: variable.map(str::to_owned),
-            predicates,
+            constraint,
         }));
         if let Some(v) = variable {
             self.bind(v, id, BindingKind::Ehr)?;
@@ -377,9 +375,7 @@ impl Planner {
             id,
             var: variable.map(str::to_owned),
             rm_type: concrete.clone(),
-            archetype: constraint.archetype,
-            name: constraint.name,
-            standard: constraint.standard,
+            constraint,
             scope,
         }));
         if let Some(v) = variable {
@@ -388,36 +384,56 @@ impl Planner {
         Ok(())
     }
 
-    /// Resolve an EHR class predicate into standard EHR-field predicates. EHR
-    /// predicates are standard predicates (`ehr_id/value=$id`); a node-predicate
-    /// `AND`-tree of them is also accepted.
+    /// Adds what an EHR class predicate asks to `out`: a standard predicate on
+    /// an EHR field (`ehr_id/value=$id`), or an `AND`/`OR` tree of them.
     fn lower_ehr_predicate(
         pred: &openehr_query::ast::PathPredicate,
-    ) -> Result<Vec<EhrPredicate>, AqlError> {
-        use openehr_query::ast::{NodePredicate, PathPredicate};
+        out: &mut EhrConstraint,
+    ) -> Result<(), AqlError> {
+        use openehr_query::ast::PathPredicate;
         match pred {
             PathPredicate::Standard(sp) => {
                 let (field, op, value) = resolve_ehr_predicate(sp)?;
-                Ok(vec![EhrPredicate { field, op, value }])
+                out.predicates.push(EhrPredicate { field, op, value });
+                Ok(())
             }
-            PathPredicate::Node(np) => match np.as_ref() {
-                NodePredicate::Standard(sp) => {
-                    let (field, op, value) = resolve_ehr_predicate(sp)?;
-                    Ok(vec![EhrPredicate { field, op, value }])
-                }
-                NodePredicate::And(a, b) => {
-                    let mut out = Self::lower_ehr_predicate(&PathPredicate::Node(a.clone()))?;
-                    out.extend(Self::lower_ehr_predicate(&PathPredicate::Node(b.clone()))?);
-                    Ok(out)
-                }
-                _ => Err(
-                    AnalysisError::TypeMismatch("unsupported EHR predicate form".to_owned()).into(),
-                ),
-            },
+            PathPredicate::Node(np) => Self::lower_ehr_node(np, out),
             PathPredicate::Archetype(_) => Err(AnalysisError::TypeMismatch(
                 "EHR does not take an archetype predicate".to_owned(),
             )
             .into()),
+        }
+    }
+
+    /// Adds what the node predicate `np` asks of an EHR to `out`.
+    fn lower_ehr_node(
+        np: &openehr_query::ast::NodePredicate,
+        out: &mut EhrConstraint,
+    ) -> Result<(), AqlError> {
+        use openehr_query::ast::NodePredicate;
+        match np {
+            NodePredicate::Standard(sp) => {
+                let (field, op, value) = resolve_ehr_predicate(sp)?;
+                out.predicates.push(EhrPredicate { field, op, value });
+                Ok(())
+            }
+            NodePredicate::And(a, b) => {
+                Self::lower_ehr_node(a, out)?;
+                Self::lower_ehr_node(b, out)
+            }
+            NodePredicate::Or(a, b) => {
+                let mut members = Vec::new();
+                for side in [a, b] {
+                    let mut member = EhrConstraint::default();
+                    Self::lower_ehr_node(side, &mut member)?;
+                    members.push(member);
+                }
+                out.any_of.push(members);
+                Ok(())
+            }
+            _ => {
+                Err(AnalysisError::TypeMismatch("unsupported EHR predicate form".to_owned()).into())
+            }
         }
     }
 

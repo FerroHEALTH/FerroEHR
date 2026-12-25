@@ -40,9 +40,6 @@ use crate::overview::error::RestError;
 use crate::state::AppState;
 use crate::system_log::served::AuditServedParties;
 
-/// The parties a page holds when the request names no `limit`.
-const DEFAULT_LIMIT: u16 = 25;
-
 /// The most parties one page holds.
 const MAX_LIMIT: u16 = 100;
 
@@ -91,9 +88,9 @@ impl From<PartyKind> for Class {
     }
 }
 
-/// The request body.
+/// The request body, every member optional.
 #[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 struct Body {
     /// A part of a name, any case, or a whole identifier.
     search: Option<String>,
@@ -102,9 +99,20 @@ struct Body {
     /// One kind of party.
     kind: Option<Class>,
     /// How many parties of the list come before the page.
-    offset: Option<u32>,
+    offset: u32,
     /// The most parties the page holds.
-    limit: Option<u16>,
+    limit: u16,
+}
+
+impl Default for Body {
+    fn default() -> Self {
+        Self {
+            search: None,
+            kind: None,
+            offset: 0,
+            limit: 25,
+        }
+    }
 }
 
 /// The answer.
@@ -253,8 +261,7 @@ guarded_handler! {
 /// The `party_list` operation.
 async fn list(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
     let body: Body = negotiate::decode::typed_json(&parts.headers, &parts.body, "party list")?;
-    let limit = body.limit.unwrap_or(DEFAULT_LIMIT);
-    if !(1..=MAX_LIMIT).contains(&limit) {
+    if !(1..=MAX_LIMIT).contains(&body.limit) {
         return Err(ApiError::BadRequest("`limit` must be 1 to 100".to_owned()).into());
     }
     let page = state
@@ -266,8 +273,8 @@ async fn list(state: AppState, parts: RequestParts) -> Result<Response, RestErro
                 .filter(|search| !search.is_empty()),
             uid: body.uid,
             kind: body.kind.map(PartyKind::from),
-            offset: body.offset.unwrap_or(0),
-            limit,
+            offset: body.offset,
+            limit: body.limit,
         })
         .await?;
     let disclosed: Vec<String> = page

@@ -186,6 +186,7 @@ fn created_members(
             // design: the generated EHR_ACCESS keeps the default `532|complete|`.
             lifecycle_state,
             attestations: Vec::new(),
+            notices: Vec::new(),
             other_input_version_uids: Vec::new(),
         }),
         member(super::access::initial_ehr_access_change()),

@@ -69,6 +69,7 @@ composition_access_delay_update	false	-	-	Some((Update, Composition))	Update	tru
 composition_create	true	Some(Clinical)	true	Some((Create, Composition))	Create	true	true
 composition_delete	true	Some(Clinical)	true	Some((Delete, Composition))	Delete	true	true
 composition_get	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
+composition_notices	false	-	-	Some((Read, Composition))	Read	true	false
 composition_tags_delete	true	Some(Clinical)	true	Some((Delete, Composition))	Delete	false	false
 composition_tags_get	true	Some(Clinical)	false	Some((Read, Composition))	Read	false	false
 composition_tags_update	true	Some(Clinical)	true	Some((Update, Composition))	Update	false	false

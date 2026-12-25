@@ -101,8 +101,8 @@ traffic fails fast instead of queueing, and pin the image by digest so a
 rollback cannot outrun the schema.
 {{ if .Values.backup.enabled -}}
 Backups: one CronJob per pseudonymisation domain.
-  clinical     {{ .Values.backup.clinical.schedule }}  → claim "{{ .Values.backup.clinical.persistentVolumeClaim }}"  ({{ if .Values.database.audit.existingSecret }}clinical, ext{{ else }}clinical, ext, audit{{ end }})
-  party        {{ .Values.backup.party.schedule }}  → claim "{{ .Values.backup.party.persistentVolumeClaim }}"  (party)
+  clinical     {{ .Values.backup.clinical.schedule }}  → claim "{{ .Values.backup.clinical.persistentVolumeClaim }}"  ({{ if .Values.database.audit.existingSecret }}clinical, clinical_door, ext{{ else }}clinical, clinical_door, ext, audit{{ end }})
+  party        {{ .Values.backup.party.schedule }}  → claim "{{ .Values.backup.party.persistentVolumeClaim }}"  (party, party_door)
 {{ if .Values.database.audit.existingSecret -}}
   audit        {{ .Values.backup.audit.schedule }}  → claim "{{ .Values.backup.audit.persistentVolumeClaim }}"  (audit)
      database.audit names a Secret of its own, so the trail is in another

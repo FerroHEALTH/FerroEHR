@@ -15,7 +15,7 @@ use crate::service::demographic::support;
 use crate::service::demographic::template::demographic_rules;
 use crate::service::demographic::validate::Container;
 use crate::service::response::{RawServiceResponse, ReadBody, ServiceResponse};
-use crate::service::version_update::WriteRequest;
+use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::service::write::Resolved;
 use crate::system_log::event::AuditEvent;
 use crate::versioning::Kind;
@@ -47,7 +47,8 @@ impl FerroEhrService {
 
     /// Commits the party versions `changes` as one CONTRIBUTION under
     /// `audit`, their large media offloaded first, with the access records
-    /// `records` beside the write's own.
+    /// `records` beside the write's own and the item `tags` of the
+    /// request that brought the version of the party they name.
     ///
     /// # Errors
     /// The offload's, the commit engine's and the access record's refusals.
@@ -56,6 +57,7 @@ impl FerroEhrService {
         audit: &AuditInput,
         mut changes: Vec<(AuditInput, Change)>,
         records: Vec<AuditEvent>,
+        tags: Option<(VoId, &HeaderTags)>,
     ) -> Result<CommittedContribution, ServiceError> {
         // The set's large media go to the blob store before a connection is held.
         for (_, change) in &mut changes {
@@ -75,6 +77,12 @@ impl FerroEhrService {
             &self.signing_ctx(),
         )
         .await?;
+        if let Some((vo_id, tags)) = tags {
+            for version in committed.versions.iter().filter(|v| v.vo_id == vo_id) {
+                self.store_header_tags(&mut tx, (None, version), tags)
+                    .await?;
+            }
+        }
         let facts = crate::system_log::recorder::WriteFacts::of_parties(&committed);
         self.commit_recorded(tx, &facts, records).await?;
         Ok(committed)

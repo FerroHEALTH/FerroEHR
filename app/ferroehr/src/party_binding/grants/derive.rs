@@ -23,10 +23,11 @@
 use serde_json::Value;
 
 use crate::party_binding::derive::container;
-use crate::party_binding::grants::caller::{self, CallerFact, FactKind};
+use crate::party_binding::grants::caller::{self, CallerFact, FactKind, FactValue};
 use crate::party_binding::grants::operation::{NOT_AFTER, NOT_BEFORE, Operation, is_qualifier};
 use crate::party_binding::policy_mark::{ACTS_FOR, TERMINOLOGY, carries, client_identifier, coded};
 use crate::versioning::Kind;
+use crate::versioning::episode::EpisodeKey;
 use crate::versioning::tree::{Shape, Tree};
 
 /// A `Not before` or `Not after` bound of a capability's credentials.
@@ -88,6 +89,14 @@ pub(crate) struct GrantFacts {
 }
 
 impl GrantFacts {
+    /// The episodes of care the care relationships among the facts name.
+    pub(crate) fn episodes(&self) -> impl Iterator<Item = EpisodeKey> {
+        self.facts.iter().filter_map(|fact| match &fact.value {
+            FactValue::Care(care) => care.episode.as_ref().map(|episode| episode.key),
+            FactValue::Code(_) | FactValue::Team(_) | FactValue::Kin(_) => None,
+        })
+    }
+
     pub(crate) fn of<'a, T: Tree<'a>>(kind: Kind, body: T) -> Self {
         let mut facts = Self::default();
         match kind {

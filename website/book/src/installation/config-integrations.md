@@ -178,6 +178,7 @@ url = "https://pix.example.org/fhir"
 token_endpoint = "https://idp.example.org/realms/pix/protocol/openid-connect/token"
 client_id = "ferroehr"
 client_secret_file = "/run/secrets/pix-client"
+scope = "system/Subscription.cruds system/Patient.rs"
 scope = "system/Patient.rs"
 ```
 
@@ -199,11 +200,18 @@ How a subject a cohort names is resolved:
 The source is never asked to resolve a pseudonym back to another domain's
 identifier.
 
-**No fallback.** At start the server reads the source's
-`CapabilityStatement` and refuses to start when it does not answer. A request
-the source then fails, refuses or times out on answers with an error that
-carries what the source said, and nothing is answered from the `EHR_STATUS`
-subject instead.
+**When the source is down.** The server starts and serves every request that
+names no patient of another domain: reading and writing records, AQL, and
+finding an EHR by its clinical pseudonym. It reads the source's
+`CapabilityStatement` at start and every 30 seconds; while there is no answer
+the log says so and the [`patient_index`](../operations.md#health-probes)
+indicator reads `DEGRADED`, which leaves the instance in rotation. A source
+that answers and refuses the client, or whose answer is no FHIR R4
+`CapabilityStatement`, is a wrong setting and refuses the start.
+
+**No fallback.** A request the source fails, refuses or times out on answers
+with an error that says the source failed, and nothing is answered from the
+`EHR_STATUS` subject instead.
 An answered pseudonym the `[privacy]` subject rule refuses is refused too.
 
 **FerroEHR does no identity work in either mode.** It matches no patients,
@@ -216,6 +224,9 @@ discard, so asking for it breaks data minimisation
 `$match` is patient matching.
 
 ## `[pix]`
+
+Without this table a server with `record.subject_index = "pixm"` does not hear
+of merges and splits, and says so in a `WARN` line at every start.
 
 **`[pix]` applies FerroPIX's merges, unmerges and links.** FerroEHR becomes
 an IHE PMIR Patient Identity Consumer: it subscribes to the Patient Identity
@@ -281,6 +292,44 @@ a reference the merge moved. Retry the message once the `PERSON` is live again,
 or, for a revert, once it declares the reference itself; otherwise settle it and
 correct the identity at the Registry.
 
+**A feed that stood still is made up for.** A Registry that can deliver no
+longer sets the subscription to `error`. FerroEHR checks the subscription every
+minute. From the last check that found it active, the `pmir_feed` health
+indicator reads `DEGRADED` and says since when, and the
+`pmir_feed_behind_seconds` gauge counts for how long; both stay so until the feed
+is whole. Records are served all the while.
+
+- FerroEHR switches a subscription in `error` on again when the Registry states
+  that it goes on with the first message it could not deliver: a `Subscription`
+  with the extension
+  `https://ferropix.eu/fhir/StructureDefinition/subscription-resumes` of `true`,
+  as FerroPIX 0.0.71 and later answers. Otherwise you switch it on, at the
+  Registry. FerroEHR never switches on a subscription in `off`, which somebody
+  switched off.
+- With that statement nothing is missing once the subscription is active again:
+  the Registry kept every message and sends them in order. An outage of either
+  side costs no more than the wait.
+- In every other case FerroEHR reads each patient it has tied to a `PERSON` back
+  from the Registry, one by one (`GET [base]/Patient/{id}`,
+  [ITI-78](https://profiles.ihe.net/ITI/PDQm/ITI-78.html)): after `off`, during
+  which a Registry keeps no message; after `error`, or more than five minutes
+  without a check, when the Registry states nothing; when it had to make the
+  subscription again; and at the first start with this release. A merge, its revert
+  or an identifier it missed is then applied as a message of the feed is, and the
+  contribution says that it was found by reading back. The indicator says how many
+  are read, and a restart goes on where it was.
+- Two things no check can see: a message somebody passed over at the Registry, and
+  a subscription switched off and on again between two checks. Run `ferroehr pmir
+  read-back --operator <name>` after either, and FerroEHR reads everybody back.
+
+Give the credential of `[pix.endpoint]` the right to read patients
+(`system/Patient.rs`) beside the one to subscribe, and serve ITI-78 at the same
+base address. Set `[pdqm] deprecated` to `inactive`, the default, in FerroPIX:
+with `omit` it answers `404` for a merged patient. No answer proves neither a
+merge nor a removal, so FerroEHR changes nothing for such a patient. One message
+refused as `unanswered` names them all. Look them up at the Registry; a retry of
+that message has every tied patient read back again, and `discard` closes it.
+
 **An operator settles a refused message.** A refused message keeps what it
 split unresolved until an administrator acts on it, through the admin API
 (the Admin class and `[auth] product_scope`, with `[api] admin` on) or the
@@ -288,7 +337,7 @@ CLI:
 
 | Step | Admin API | CLI |
 |---|---|---|
-| List the refused messages: each with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `GET /admin/pmir/messages` | `ferroehr pmir list --operator <name>` |
+| List the refused messages, and since when the feed is not whole: each with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `GET /admin/pmir/messages` | `ferroehr pmir list --operator <name>` |
 | Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next | `POST /admin/pmir/messages/{message_id}/retry` | `ferroehr pmir retry <id> --operator <name>` |
 | Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `POST /admin/pmir/messages/{message_id}/settle` with `{"decision": …, "reason": …}` | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
 
@@ -437,7 +486,7 @@ new token. Its keys:
 token_endpoint = "https://idp.example.org/realms/ts/protocol/openid-connect/token"
 client_id = "ferroehr-cdr"
 client_secret_file = "/run/secrets/ts-client"
-scope = "system/*.read"
+scope = "system/*.read system/Patient.rs"
 ```
 
 ### How an outbound TLS table verifies a peer
@@ -471,8 +520,8 @@ composition must be a member of the value set that query returns.
   the bound query. That is a real constraint violation, not a service failure,
   so `on_error` does not change it.
 - The value set could **not be resolved** (server down, error response, unknown
-  value set) → `on_error` decides: `false` (the default) accepts the
-  commit and logs a warning; `true` rejects it with `422`.
+  value set) → `on_error` decides: `accept` (the default) accepts the
+  commit and logs a warning; `refuse` rejects it with `422`.
 
 With `[terminology]` disabled (the default) no binding is resolved
 and no request is made, so commit behaviour is exactly as if this section did

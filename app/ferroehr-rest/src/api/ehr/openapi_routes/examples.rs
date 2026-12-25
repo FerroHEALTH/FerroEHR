@@ -6,6 +6,8 @@
 
 use serde_json::{Value, json};
 
+use crate::api::example_identity::{object_id, stored, version_id};
+
 /// The object id of the example `EHR_STATUS`.
 pub(super) const EHR_STATUS: &str = "8849182c-82ad-4088-a07f-48ead4180515";
 
@@ -121,24 +123,6 @@ pub(super) fn directory() -> Value {
             "items": [object_ref("COMPOSITION", &version_id(COMPOSITION, 1))]
         }]
     })
-}
-
-/// Returns `resource` as the server stores it in version `trunk` of `object`,
-/// its `uid` behind its `_type`.
-pub(super) fn stored(resource: Value, object: &str, trunk: u32) -> Value {
-    match resource {
-        Value::Object(members) => {
-            let uid = ("uid".to_owned(), version_id(object, trunk));
-            let mut members = members.into_iter();
-            members
-                .next()
-                .into_iter()
-                .chain([uid])
-                .chain(members)
-                .collect()
-        }
-        other => other,
-    }
 }
 
 /// Returns the `ORIGINAL_VERSION` that `committer` made of `resource` as the
@@ -260,19 +244,6 @@ pub(super) fn follow_up_tag(target_path: &str, target: &Value) -> Value {
         "target_path": target_path,
         "target": target,
         "owner_id": object_ref("EHR", &object_id(EHR))
-    })
-}
-
-/// Returns the `HIER_OBJECT_ID` of `object`.
-pub(super) fn object_id(object: &str) -> Value {
-    json!({ "_type": "HIER_OBJECT_ID", "value": object })
-}
-
-/// Returns the `OBJECT_VERSION_ID` of version `trunk` of `object`.
-pub(super) fn version_id(object: &str, trunk: u32) -> Value {
-    json!({
-        "_type": "OBJECT_VERSION_ID",
-        "value": format!("{object}::openEHRSys.example.com::{trunk}")
     })
 }
 

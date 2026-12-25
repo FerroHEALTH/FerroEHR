@@ -67,6 +67,7 @@ mod xml_hostile_input;
 mod xml_locatable_attr;
 mod xml_namespace;
 mod xml_reads_all_text;
+mod xml_refuses_excess;
 mod xml_released_rm;
 mod xml_roundtrip;
 mod xml_smoke;

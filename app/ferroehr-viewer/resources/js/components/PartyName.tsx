@@ -25,7 +25,7 @@ export function Holder({ performer }: Readonly<{ performer: NamedParty | null }>
     return (
         <>
             {t.of}{' '}
-            <Link href={partyHref(performer.uid)} className="hover:underline">
+            <Link href={partyHref(performer.uid)} className="py-1 leading-6 hover:underline">
                 {performer.name ?? performer.identifier?.id ?? performer.type ?? t.unnamed}
             </Link>
         </>
@@ -49,7 +49,7 @@ export function PartyName({ party }: Readonly<{ party: ListedParty }>) {
         <>
             <Link
                 href={party.grants.length > 0 ? grantHref(party.uid) : partyHref(party.uid)}
-                className="font-medium hover:underline"
+                className="inline-flex min-h-6 items-center font-medium hover:underline"
             >
                 {party.name === null && party.kind !== 'ROLE' ? (
                     <span className="text-muted-foreground">{shown}</span>

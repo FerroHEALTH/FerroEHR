@@ -24,6 +24,7 @@ use ferroehr::extensions::outbox::{self, OutboxGate};
 use ferroehr::ids::EhrId;
 use ferroehr::manufacturer::MANUFACTURER;
 use ferroehr::report::Report;
+use ferroehr::service::definition::lineage::ArchetypeLineageHealth;
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
 use ferroehr::storage::ehr_repo::ehr_subject_columns;
 use ferroehr::support::{SupportPeriod, today_utc};
@@ -148,7 +149,7 @@ pub enum Command {
         #[command(subcommand)]
         cmd: party_binding::PartyBindingCmd,
     },
-    /// The PMIR feed messages the consumer refused: list, retry or settle them.
+    /// The PMIR feed: list, retry or settle the messages refused, or read the patients back.
     Pmir {
         /// Which step to run.
         #[command(subcommand)]
@@ -635,6 +636,17 @@ fn warn_boot_postures(config: &ferroehr::config::FerroEhrConfig, unchecked_roots
             "record.subject_index is \"local\": the [pixm] keys are set and not used"
         );
     }
+    if ferroehr::service::ehr_index::config::merges_not_followed(
+        config.record.subject_index,
+        config.pix.as_ref(),
+    ) {
+        tracing::warn!(
+            "record.subject_index is \"pixm\" and there is no [pix] table: this server asks \
+             the patient identity source who a patient is and does not hear of its merges and \
+             splits. After a merge a lookup finds the survivor's EHR alone. Add [pix] to \
+             follow them."
+        );
+    }
 }
 
 /// Wires the opt-in FHIR terminology server (`[terminology]`), the
@@ -854,15 +866,19 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     // logged so an operator sees which identifier took.
     tracing::info!(system_id = %config.api.system_id(), "openEHR system identifier");
 
-    // An IHE patient identity source answers its capabilities read here, so an
-    // unreachable one refuses boot rather than the first request (#3380).
+    // An IHE patient identity source is asked for its capabilities here, so a
+    // wrong address or client refuses boot rather than the first request
+    // (#3380). One that does not answer keeps no record closed (#8336).
     let ehr_index =
         EhrIndexProvider::from_config(config.record.subject_index, config.pixm.as_ref())
             .context("building the [pixm] identity source")?;
-    ehr_index
-        .ready()
+    if let Some(health) = ehr_index
+        .watched()
         .await
-        .context("the [pixm] identity source did not answer its capabilities read")?;
+        .context("the [pixm] identity source refused its capabilities read")?
+    {
+        indicators.push(Arc::new(health));
+    }
     tracing::info!(provider = ehr_index.name(), "EHR index provider");
 
     let audit_enabled = audit_sender.is_some();
@@ -897,6 +913,8 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     if let Some(scim) = &config.auth.scim {
         service.spawn_contact_erasure(scim.erasure_minutes(), Duration::from_secs(60));
     }
+    service.report_unplaced_archetypes().await;
+    indicators.push(Arc::new(ArchetypeLineageHealth::new(Arc::clone(&service))));
     let upkeep = service.spawn_upkeep();
     let fence_copier = service.spawn_fence_copier();
     pmir::start(&service, &config, &mut indicators).context("starting the PMIR consumer")?;

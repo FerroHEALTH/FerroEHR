@@ -7,6 +7,22 @@
 use crate::api::definition::template_adl2;
 use crate::api::guarded_handler;
 
+/// An `Accept` that asks for an ADL2 template as XML.
+#[derive(utoipa::IntoResponses)]
+#[response(
+    status = 406,
+    description = "OUR REASONED BRANCH — `Accept` names only `application/xml`, \
+                   which `parameters/header/Accept_Template_adl2.yaml` \
+                   enumerates but `200_Template_adl2_retrieved.yaml` declares \
+                   no body for. With no XML representation to produce, the \
+                   cross-cutting MUST applies: \"If the service cannot fulfill \
+                   this aspect of the request, it MUST respond with HTTP status \
+                   code `406 Not Acceptable`\" (`Resources.md` §\"XML \
+                   Format\"). The released operation enumerates no `406`; that \
+                   silence is what makes this ours."
+)]
+struct XmlTemplateNotAcceptable;
+
 guarded_handler! {
     /// List the stored ADL 2 templates (`GET /definition/template/adl2`).
     #[utoipa::path(
@@ -119,8 +135,7 @@ guarded_handler! {
                                           with HTTP status code `406 Not \
                                           Acceptable`\"). The released operation does \
                                           not enumerate `406`; the MUST is \
-                                          cross-cutting.",
-             body = serde_json::Value)
+                                          cross-cutting.")
         )
     )]
     definition_template_adl2_list
@@ -256,16 +271,14 @@ description
                                           request with `Prefer: \
                                           return=representation` receives each rule \
                                           code and its detail in the problem's \
-                                          `errors`.",
-             body = serde_json::Value),
+                                          `errors`."),
             (status = 409, description = "The released trigger, verbatim: `409 \
                                           Conflict` \"is returned when a template \
                                           with same `template_id` already exists\" \
                                           (ITS-REST \
                                           `specifications/responses/409_template_already_exists.yaml`) \
                                           — here, an ADL2 artefact already stored \
-                                          under the same `ARCHETYPE_HRID`.",
-             body = serde_json::Value),
+                                          under the same `ARCHETYPE_HRID`."),
             (status = 415, description = "The request DECLARES a payload media type \
                                           the service cannot process as this \
                                           operation's `text/plain` ADL2 source: a \
@@ -280,8 +293,7 @@ description
                                           does not enumerate `415`; the MUST is \
                                           cross-cutting \
                                           (`Requests_and_responses.md` §\"HTTP status \
-                                          codes\", the `415` row).",
-             body = serde_json::Value)
+                                          codes\", the `415` row).")
         )
     )]
     definition_template_adl2_upload
@@ -384,22 +396,8 @@ description
                                           exist\" (ITS-REST \
                                           `specifications/responses/404_unknown_template_id.yaml`) \
                                           — including a partial id that resolves to \
-                                          no stored version.",
-             body = serde_json::Value),
-            (status = 406, description = "OUR REASONED BRANCH — `Accept` names only \
-                                          `application/xml`, which \
-                                          `parameters/header/Accept_Template_adl2.yaml` \
-                                          enumerates but \
-                                          `200_Template_adl2_retrieved.yaml` declares \
-                                          no body for. With no XML representation to \
-                                          produce, the cross-cutting MUST applies: \
-                                          \"If the service cannot fulfill this aspect \
-                                          of the request, it MUST respond with HTTP \
-                                          status code `406 Not Acceptable`\" \
-                                          (`Resources.md` §\"XML Format\"). The \
-                                          released operation enumerates no `406`; \
-                                          that silence is what makes this ours.",
-             body = serde_json::Value)
+                                          no stored version."),
+            XmlTemplateNotAcceptable
         )
     )]
     definition_template_adl2_get
@@ -485,14 +483,12 @@ guarded_handler! {
                                           `responses/400.yaml`. It also answers a template whose \
                                           root is neither a COMPOSITION nor a party class, and a \
                                           party template that constrains no `PARTY_IDENTITY` (RM \
-                                          demographic §PARTY `Identities_valid`).",
-             body = serde_json::Value),
+                                          demographic §PARTY `Identities_valid`)."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when a template with \
                                           the specified `template_id` does not \
                                           exist\" (ITS-REST \
-                                          `specifications/responses/404_unknown_template_id.yaml`).",
-             body = serde_json::Value),
+                                          `specifications/responses/404_unknown_template_id.yaml`)."),
             (status = 406, description = "The released trigger, verbatim: `406 Not \
                                           Acceptable` \"is returned when the service \
                                           cannot produce a response matching `Accept` \
@@ -500,8 +496,7 @@ guarded_handler! {
                                           is not supported\" (ITS-REST \
                                           `specifications/responses/406.yaml`) — an \
                                           `Accept` outside the four \
-                                          `Accept_LOCATABLE` representations.",
-             body = serde_json::Value),
+                                          `Accept_LOCATABLE` representations."),
             (status = 422, description = "OUR WIRE — the stored ADL2 template cannot \
                                           be compiled into the operational template \
                                           the example generator needs. No released \
@@ -510,8 +505,7 @@ guarded_handler! {
                                           \"the request was well-formed but was \
                                           unable to be followed due to semantic \
                                           errors\" (`Requests_and_responses.md` \
-                                          §\"HTTP status codes\").",
-             body = serde_json::Value)
+                                          §\"HTTP status codes\").")
         )
     )]
     definition_template_adl2_example_get
@@ -612,30 +606,15 @@ description
                                           `{major}` or `{major}.{minor}` prefix \
                                           (`parameters/path/version.yaml`): a \
                                           \"syntactically invalid … parameter\" \
-                                          (`specifications/responses/400.yaml`).",
-             body = serde_json::Value),
+                                          (`specifications/responses/400.yaml`)."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when a template with \
                                           the specified `template_id` at given \
                                           `version` does not exist\" (ITS-REST \
                                           `specifications/responses/404_unknown_template_id_or_version.yaml`) \
                                           — the template is unknown, or no stored \
-                                          version matches the exact value or prefix.",
-             body = serde_json::Value),
-            (status = 406, description = "OUR REASONED BRANCH — `Accept` names only \
-                                          `application/xml`, which \
-                                          `parameters/header/Accept_Template_adl2.yaml` \
-                                          enumerates but \
-                                          `200_Template_adl2_retrieved.yaml` declares \
-                                          no body for. With no XML representation to \
-                                          produce, the cross-cutting MUST applies: \
-                                          \"If the service cannot fulfill this aspect \
-                                          of the request, it MUST respond with HTTP \
-                                          status code `406 Not Acceptable`\" \
-                                          (`Resources.md` §\"XML Format\"). The \
-                                          released operation enumerates no `406`; \
-                                          that silence is what makes this ours.",
-             body = serde_json::Value)
+                                          version matches the exact value or prefix."),
+            XmlTemplateNotAcceptable
         )
     )]
     // The Rust `#[deprecated]` attribute is what utoipa reflects into the served

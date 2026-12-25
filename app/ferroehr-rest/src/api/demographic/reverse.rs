@@ -21,6 +21,7 @@ use http::StatusCode;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;
@@ -77,16 +78,11 @@ guarded_handler! {
             (status = 400, description = "The `uid_based_id` is neither an \
                                           OBJECT_VERSION_ID nor a HIER_OBJECT_ID, or \
                                           `version_at_time` is not an extended ISO \
-                                          8601 instant.",
-             body = serde_json::Value),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal).",
-             body = serde_json::Value),
+                                          8601 instant."),
+            NoCredential,
             (status = 404, description = "No party has this id, or it has no version \
-                                          at the requested version or instant.",
-             body = serde_json::Value),
-            (status = 406, description = "The `Accept` header admits no JSON.",
-             body = serde_json::Value)
+                                          at the requested version or instant."),
+            (status = 406, description = "The `Accept` header admits no JSON.")
         )
     )]
     party_reverse_relationships_get => get

@@ -160,6 +160,10 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     ),
     (
         "GET",
+        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/composition/{uid_based_id}/notices",
+    ),
+    (
+        "GET",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_directory/revision_history",
     ),
     ("GET", "/ehr/{ehr_id}/contribution/{contribution_uid}"),

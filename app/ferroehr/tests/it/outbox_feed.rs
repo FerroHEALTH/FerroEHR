@@ -11,7 +11,7 @@
 use std::time::Duration;
 
 use ferroehr::extensions::outbox::{
-    Acknowledged, After, Horizon, OutboxDomain, Reconciled, Replay, acknowledge, horizon, prune,
+    Acknowledged, After, Events, Horizon, OutboxDomain, Reconciled, acknowledge, horizon, prune,
     read, reconcile,
 };
 use ferroehr::service::FerroEhrService;
@@ -71,6 +71,7 @@ async fn boot_registers_the_named_readers_and_deactivates_the_rest() {
         Reconciled {
             registered: names(&["ferrobridge", READER]),
             deactivated: Vec::new(),
+            kept: true,
         }
     );
     let seeded = seed_aged_rows(&pool).await;
@@ -89,6 +90,7 @@ async fn boot_registers_the_named_readers_and_deactivates_the_rest() {
         Reconciled {
             registered: Vec::new(),
             deactivated: names(&[READER]),
+            kept: true,
         }
     );
     assert_eq!(
@@ -114,7 +116,8 @@ async fn boot_registers_the_named_readers_and_deactivates_the_rest() {
     let resumed = read(&pool, OutboxDomain::Clinical, READER, After::Cursor, 100)
         .await
         .expect("read")
-        .expect("an active reader");
+        .expect("an active reader")
+        .expect("no row is pruned");
     assert_eq!(
         resumed.iter().map(|event| event.seq).collect::<Vec<_>>(),
         seeded[2..],
@@ -281,6 +284,7 @@ async fn a_read_waits_for_a_commit_that_drew_a_lower_seq() {
         .await
         .expect("read")
         .expect("an active reader")
+        .expect("no row is pruned")
     });
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(
@@ -337,7 +341,7 @@ async fn the_change_feed_grants_name_the_readers_and_who_reads_them() {
     .await;
     crate::fixtures::create_ehr(&svc).await;
     let ungranted = svc
-        .outbox_events(OutboxDomain::Clinical, READER, 10)
+        .outbox_events(OutboxDomain::Clinical, READER, After::Cursor, 10)
         .await
         .expect_err("no grant names the reader");
     assert!(
@@ -362,18 +366,19 @@ async fn the_change_feed_grants_name_the_readers_and_who_reads_them() {
         "omop-etl",
         with_committer(
             Some(caller("omop-etl")),
-            Box::pin(svc.outbox_events(OutboxDomain::Clinical, READER, 10)),
+            Box::pin(svc.outbox_events(OutboxDomain::Clinical, READER, After::Cursor, 10)),
         ),
     )
     .await
-    .expect("the reader's own client reads it");
+    .expect("the reader's own client reads it")
+    .expect("no row is pruned");
     assert_eq!(events.len(), 1, "the EHR creation");
     let foreign = as_client(
         &svc,
         "other-etl",
         with_committer(
             Some(caller("other-etl")),
-            Box::pin(svc.outbox_events(OutboxDomain::Clinical, READER, 10)),
+            Box::pin(svc.outbox_events(OutboxDomain::Clinical, READER, After::Cursor, 10)),
         ),
     )
     .await
@@ -417,12 +422,13 @@ async fn granted_with_aged_rows(pool: &PgPool) -> (FerroEhrService, Vec<i64>) {
     (svc, seed_aged_rows(pool).await)
 }
 
-/// The `seq`s of a replay that answered events.
-fn replayed(replay: Replay) -> Vec<i64> {
-    match replay {
-        Replay::Events(events) => events.iter().map(|event| event.seq).collect(),
-        Replay::Pruned(horizon) => panic!("the replay found rows pruned: {horizon:?}"),
-    }
+/// The `seq`s of a read that answered events.
+fn replayed(replay: Events) -> Vec<i64> {
+    replay
+        .expect("no row after the position is pruned")
+        .iter()
+        .map(|event| event.seq)
+        .collect()
 }
 
 /// A reader that restored its own position reads again from below its
@@ -437,20 +443,20 @@ async fn a_replay_from_below_the_cursor_serves_the_retained_rows() {
         .expect("acknowledge every row");
 
     let replay = svc
-        .outbox_replay(OutboxDomain::Clinical, READER, seeded[1], 100)
+        .outbox_events(OutboxDomain::Clinical, READER, After::Seq(seeded[1]), 100)
         .await
         .expect("replay");
     assert_eq!(replayed(replay), seeded[2..]);
     let page = svc
-        .outbox_replay(OutboxDomain::Clinical, READER, 0, 2)
+        .outbox_events(OutboxDomain::Clinical, READER, After::Seq(0), 2)
         .await
         .expect("replay a page");
     assert_eq!(replayed(page), seeded[..2]);
     assert_eq!(
-        svc.outbox_events(OutboxDomain::Clinical, READER, 100)
+        svc.outbox_events(OutboxDomain::Clinical, READER, After::Cursor, 100)
             .await
             .expect("read from the cursor"),
-        Vec::new(),
+        Ok(Vec::new()),
         "the cursor did not move back"
     );
     assert_eq!(
@@ -483,18 +489,88 @@ async fn a_replay_from_below_the_pruned_rows_names_what_is_left() {
     };
     for position in [0, seeded[0]] {
         assert_eq!(
-            svc.outbox_replay(OutboxDomain::Clinical, READER, position, 100)
+            svc.outbox_events(OutboxDomain::Clinical, READER, After::Seq(position), 100)
                 .await
                 .expect("replay"),
-            Replay::Pruned(lost),
+            Err(lost),
             "{position}"
         );
     }
     let kept = svc
-        .outbox_replay(OutboxDomain::Clinical, READER, seeded[1], 100)
+        .outbox_events(OutboxDomain::Clinical, READER, After::Seq(seeded[1]), 100)
         .await
         .expect("replay from the horizon");
     assert_eq!(replayed(kept), seeded[2..]);
+}
+
+/// A reader that was inactive while the prune took rows after its cursor is
+/// told so when it is granted again, and acknowledging the highest pruned
+/// row lets it go on (#8243).
+#[tokio::test]
+async fn a_reader_granted_again_is_told_of_the_rows_it_lost() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, seeded) = granted_with_aged_rows(&pool).await;
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, seeded[1])
+        .await
+        .expect("acknowledge two rows");
+    let off = reconcile(&pool, &[]).await.expect("no reader is granted");
+    assert!(off.kept, "the reader would still resume without a loss");
+    assert_eq!(prune(&pool, SEVEN_DAYS).await.expect("prune"), 5);
+    let off = reconcile(&pool, &[]).await.expect("no reader is granted");
+    assert!(
+        !off.kept,
+        "the reader lost rows, which its next read answers"
+    );
+
+    // The read finds the reader inactive and registers it again.
+    let lost = Horizon {
+        pruned_through: seeded[4],
+        oldest_seq: None,
+    };
+    assert_eq!(
+        svc.outbox_events(OutboxDomain::Clinical, READER, After::Cursor, 100)
+            .await
+            .expect("read"),
+        Err(lost)
+    );
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, seeded[4] + 1)
+        .await
+        .expect_err("no row past the highest pruned one was ever written");
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, seeded[4])
+        .await
+        .expect("the reader goes on after the rows it lost");
+    crate::fixtures::create_ehr(&svc).await;
+    let served = svc
+        .outbox_events(OutboxDomain::Clinical, READER, After::Cursor, 100)
+        .await
+        .expect("read");
+    assert_eq!(replayed(served).len(), 1, "the commit after it is served");
+}
+
+/// A reader registered for the first time lost nothing: it starts with the
+/// oldest row the outbox holds (#8243).
+#[tokio::test]
+async fn a_new_reader_starts_at_the_oldest_row_held() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    reconcile(&pool, &names(&["ferrobridge"]))
+        .await
+        .expect("register");
+    let seeded = seed_aged_rows(&pool).await;
+    acknowledge(&pool, "ferrobridge", seeded[1])
+        .await
+        .expect("acknowledge");
+    assert_eq!(prune(&pool, SEVEN_DAYS).await.expect("prune"), 2);
+
+    reconcile(&pool, &names(&["ferrobridge", READER]))
+        .await
+        .expect("register a second reader");
+    let events = read(&pool, OutboxDomain::Clinical, READER, After::Cursor, 100)
+        .await
+        .expect("read")
+        .expect("an active reader");
+    assert_eq!(replayed(events), seeded[2..]);
 }
 
 /// The top-level statements the test's database ran since the count began
@@ -544,10 +620,10 @@ async fn an_empty_read_under_unmoved_grants_writes_no_registry() {
         .expect("the statement counts reset");
     for _ in 0..EMPTY_READS {
         assert_eq!(
-            svc.outbox_events(OutboxDomain::Clinical, READER, 100)
+            svc.outbox_events(OutboxDomain::Clinical, READER, After::Cursor, 100)
                 .await
                 .expect("read"),
-            Vec::new()
+            Ok(Vec::new())
         );
     }
     let registry_writes = statements_like(&pool, "%INSERT INTO event_outbox_reader%").await
@@ -592,9 +668,10 @@ async fn a_reader_deactivated_elsewhere_is_registered_again_on_the_call() {
         .await
         .expect("another replica deactivates the reader");
     let events = svc
-        .outbox_events(OutboxDomain::Clinical, READER, 100)
+        .outbox_events(OutboxDomain::Clinical, READER, After::Cursor, 100)
         .await
-        .expect("the read registers the reader again");
+        .expect("the read registers the reader again")
+        .expect("no row is pruned");
     assert_eq!(events.len(), seeded.len());
     elsewhere()
         .await

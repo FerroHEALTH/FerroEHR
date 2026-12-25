@@ -1,0 +1,68 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A store that a release candidate of 6.0.0 left goes on in this build: the
+//! later migrations run over its data, against a real `PostgreSQL` 18.
+//!
+//! The clinical set of 6.0.0-rc16 ends with `0023_ehr_access_latest_head`, so
+//! every file after it has to apply to a store that stands there. No openEHR
+//! spec governs migrations: our own design.
+
+use ferroehr::service::ehr::object::EhrObject;
+use sqlx::PgPool;
+
+/// The last clinical migration of 6.0.0-rc16.
+const RC16: i64 = 23;
+
+/// What the clinical migrations after [`RC16`] add, as the statements that take
+/// it away again, newest first.
+///
+/// Without its door the store is the one a dump of the candidate restores.
+const ADDED_SINCE: &[&str] = &[
+    "DROP SCHEMA clinical_door CASCADE",
+    "DROP TABLE clinical.version_notice",
+];
+
+/// The clinical migrations `pool`'s store has applied.
+async fn applied(pool: &PgPool) -> Vec<i64> {
+    sqlx::query_scalar("SELECT version FROM clinical._sqlx_migrations ORDER BY version")
+        .fetch_all(pool)
+        .await
+        .expect("the ledger")
+}
+
+#[tokio::test]
+async fn a_store_of_the_last_candidate_takes_the_later_migrations() {
+    let (db, svc) = crate::fixtures::service().await;
+    let pool = db.pool();
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let whole = applied(&pool).await;
+    for statement in ADDED_SINCE {
+        sqlx::query(*statement)
+            .execute(&pool)
+            .await
+            .expect("the store goes back to the candidate's");
+    }
+    let taken_back = sqlx::query("DELETE FROM clinical._sqlx_migrations WHERE version > $1")
+        .bind(RC16)
+        .execute(&pool)
+        .await
+        .expect("the ledger goes back too")
+        .rows_affected();
+    assert_eq!(
+        usize::try_from(taken_back).ok(),
+        Some(ADDED_SINCE.len()),
+        "each migration after the candidate's has its line in ADDED_SINCE"
+    );
+    assert_eq!(applied(&pool).await.last(), Some(&RC16));
+
+    ferroehr::db::run_migrations(&pool)
+        .await
+        .expect("the later migrations apply");
+
+    assert_eq!(applied(&pool).await, whole, "the store holds the whole set");
+    svc.ehr_object(ehr, EhrObject::Status, None)
+        .await
+        .expect("a record of the candidate reads");
+    crate::fixtures::create_ehr(&svc).await;
+}

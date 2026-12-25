@@ -11,10 +11,13 @@ use uuid::Uuid;
 
 use crate::care_writer_scope::{as_client, care_of, person, relate, replica, rostered, ward};
 use crate::policy_fixtures::{
-    CARE_PROVIDER, capability, care_provider, care_writer, create, granted, provider_team,
+    CARE_PROVIDER, as_admin, capability, care_provider, care_writer, create, granted, provider_team,
 };
+use ferroehr::error::ServiceError;
 use ferroehr::ids::VoId;
+use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::service::response::ServiceResponse;
 use ferroehr::service::version_update::WriteRequest;
 
 /// The lifecycle state and CONTRIBUTION of the head of each relationship
@@ -101,5 +104,89 @@ async fn a_party_delete_retires_its_relationships_with_no_grant_of_their_own() {
             .care_teams()
             .is_empty(),
         "no membership fact of the deleted party"
+    );
+}
+
+/// Commits a `PERSON` under the care of a team, with the care relationship
+/// that names it as its source; its container and version uid.
+async fn patient_under_care(svc: &FerroEhrService) -> (VoId, String) {
+    let (adt, _) = granted(svc, "adt", &[care_writer()]).await;
+    let hospital = care_provider(svc, CARE_PROVIDER).await;
+    let (team, _) = provider_team(svc, hospital, &ward("Cardiology")).await;
+    let (patient, uid) = create(svc, PartyKind::Person, &person("Mr E"))
+        .await
+        .expect("the patient commits");
+    relate(svc, ("adt", adt), &care_of(patient, team))
+        .await
+        .expect("the care relationship commits");
+    (patient, uid)
+}
+
+/// Deletes the `PERSON` at its version `uid` as an administrator.
+async fn delete_person(svc: &FerroEhrService, uid: &str) -> Result<ServiceResponse, ServiceError> {
+    as_admin(async {
+        Box::pin(svc.party_delete(
+            PartyKind::Person,
+            crate::fixtures::object(uid),
+            crate::fixtures::delete_precondition(uid, None),
+            WriteRequest::new(()),
+        ))
+        .await
+    })
+    .await
+}
+
+/// ITS-REST `responses/409_PERSON_with_uid_based_id.yaml`: a delete that
+/// names a version other than the latest is refused, and none of the set is
+/// deleted.
+#[tokio::test]
+async fn a_stale_delete_of_a_party_with_relationships_deletes_none_of_them() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = replica(&db).await;
+    let (patient, first) = patient_under_care(&svc).await;
+    let mut write = WriteRequest::new(crate::typed_body::typed(&person("Mr F")));
+    write.lifecycle_state = Some("532".to_owned());
+    as_admin(async {
+        Box::pin(svc.party_update(
+            PartyKind::Person,
+            patient,
+            crate::fixtures::if_match(&first),
+            write,
+        ))
+        .await
+    })
+    .await
+    .expect("the patient's second version commits");
+
+    let refused = delete_person(&svc, &first)
+        .await
+        .expect_err("a delete of the first version");
+
+    assert!(
+        matches!(refused, ServiceError::VersionConflict(_)),
+        "{refused:?}"
+    );
+    let held = heads(&db.pool(), patient).await;
+    assert_eq!(held.len(), 2, "the relationship and the PERSON: {held:?}");
+    assert!(held.iter().all(|(state, _)| state == "532"), "{held:?}");
+}
+
+/// ITS-REST `responses/400_already_deleted.yaml`.
+#[tokio::test]
+async fn a_second_delete_of_a_party_is_refused_as_already_deleted() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = replica(&db).await;
+    let (_, uid) = patient_under_care(&svc).await;
+    delete_person(&svc, &uid)
+        .await
+        .expect("the first delete commits");
+
+    let refused = delete_person(&svc, &uid)
+        .await
+        .expect_err("a delete of a deleted party");
+
+    assert!(
+        matches!(refused, ServiceError::BadRequest(_)),
+        "{refused:?}"
     );
 }

@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 use super::apply::APPLY_LOCK;
 use super::plan::{self, Identity};
+use super::read_back::RECEIPT_LOCK;
 use super::{ChangeKind, FeedEvent, FeedSender, Identifier};
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
@@ -145,9 +146,46 @@ fn events(feed: &Feed, domain: Option<&str>) -> Vec<FeedEvent> {
         .collect()
 }
 
+/// The state `identity` was read back in (ITI-78), as the change that would
+/// announce it.
+///
+/// `None` when it says that the record is not in use and not which one replaced
+/// it: a Supplier need not state that (PDQm 3.2.0 §2:3.78.4.3.3).
+pub(super) fn state(identity: &PatientIdentity, domain: Option<&str>) -> Option<FeedEvent> {
+    let active = identity.active()?;
+    let read = event(ChangeKind::Update, identity, domain);
+    match (active, &read.replaced_by) {
+        (true, _) => Some(read),
+        (false, Some(_)) => Some(FeedEvent {
+            kind: ChangeKind::Merge,
+            ..read
+        }),
+        (false, None) => None,
+    }
+}
+
+/// Where a stored message came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Origin {
+    /// An ITI-93 message.
+    Feed,
+    /// A state read back from the Registry (ITI-78) that differed.
+    ReadBack,
+}
+
+impl Origin {
+    /// The code a stored message carries.
+    pub(super) const fn code(self) -> &'static str {
+        match self {
+            Self::Feed => "feed",
+            Self::ReadBack => "read-back",
+        }
+    }
+}
+
 /// The Registry's `Patient.id`s `events` name, their survivors included,
 /// sorted and once each.
-fn identities(events: &[FeedEvent]) -> Vec<String> {
+pub(super) fn identities(events: &[FeedEvent]) -> Vec<String> {
     let named: std::collections::BTreeSet<&str> = events
         .iter()
         .flat_map(|event| std::iter::once(event.id.as_str()).chain(event.replaced_by.as_deref()))
@@ -211,37 +249,65 @@ impl FerroEhrService {
             .await
             .map_err(ServiceError::from)?;
         let mut tx = conn.begin().await?;
+        // NOTE: our own design, the storing of a state read back holds this lock alone, so it sees
+        // every message that was received while the Registry was asked (#8342).
+        sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
+            .bind(RECEIPT_LOCK)
+            .execute(&mut *tx)
+            .await?;
+        let stored =
+            Self::store_message(&mut tx, sender, (message_id, Origin::Feed), events).await?;
+        self.commit_act_recorded(tx, Vec::new()).await?;
+        tracing::info!(
+            stored,
+            changes = events.len(),
+            "an ITI-93 message is received"
+        );
+        Ok(stored)
+    }
+
+    /// Stores the message `message_id` of `origin` with `events` on `tx`, stops
+    /// what it splits resolving and wakes the appliers; `false` when it was
+    /// stored before.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the store does not answer.
+    pub(super) async fn store_message(
+        tx: &mut PgConnection,
+        sender: &FeedSender,
+        (message_id, origin): (&str, Origin),
+        events: &[FeedEvent],
+    ) -> Result<bool, ServiceError> {
         let stored: Option<i64> = sqlx::query_scalar(
-            "INSERT INTO pmir_message (message_id, issuer, client_id, events, identities) \
-             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (message_id) DO NOTHING RETURNING sequence",
+            "INSERT INTO pmir_message (message_id, issuer, client_id, events, identities, origin) \
+             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (message_id) DO NOTHING \
+             RETURNING sequence",
         )
         .bind(message_id)
         .bind(&sender.issuer)
         .bind(&sender.client_id)
         .bind(sqlx::types::Json(events))
         .bind(identities(events))
+        .bind(origin.code())
         .fetch_optional(&mut *tx)
-        .await?;
+        .await
+        .map_err(StorageError::from)?;
         if stored.is_some() {
             // NOTE: our own design, an apply holds this lock alone, so what a message splits is
             // read from the merges as they stand when it is stored.
             sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
                 .bind(APPLY_LOCK)
                 .execute(&mut *tx)
-                .await?;
-            Self::withhold_splits(&mut tx, message_id, events).await?;
+                .await
+                .map_err(StorageError::from)?;
+            Self::withhold_splits(tx, message_id, events).await?;
             sqlx::query("SELECT pg_notify($1, $2)")
                 .bind(CHANNEL)
                 .bind(message_id)
                 .execute(&mut *tx)
-                .await?;
+                .await
+                .map_err(StorageError::from)?;
         }
-        self.commit_act_recorded(tx, Vec::new()).await?;
-        tracing::info!(
-            stored = stored.is_some(),
-            changes = events.len(),
-            "an ITI-93 message is received"
-        );
         Ok(stored.is_some())
     }
 
@@ -286,7 +352,10 @@ impl FerroEhrService {
         events: &[FeedEvent],
     ) -> Result<Vec<Split>, ServiceError> {
         let mut splits = Vec::new();
-        for event in events {
+        let changes = events
+            .iter()
+            .filter(|event| event.kind != ChangeKind::Unanswered);
+        for event in changes {
             let known = plan::identity(tx, &event.id).await?;
             let merged_into = known
                 .as_ref()
