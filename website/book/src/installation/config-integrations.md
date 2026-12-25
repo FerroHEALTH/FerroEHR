@@ -330,6 +330,54 @@ merge nor a removal, so FerroEHR changes nothing for such a patient. One message
 refused as `unanswered` names them all. Look them up at the Registry; a retry of
 that message has every tied patient read back again, and `discard` closes it.
 
+**Documents written while a merge stood are looked at by a person.** While two
+patients are merged, a lookup of either one arrives at the survivor's record, so
+what is written about the other goes there. When the merge is undone, FerroEHR
+gives the references and identifiers back and moves no document: it cannot know
+whose one is. It opens a review instead, and the `pmir_undone_merges_open` gauge
+counts the ones that wait. An administrator works it off over the admin API:
+
+| Step | Admin API |
+|---|---|
+| List the undone merges, those with something to decide first | `GET /admin/pmir/undone-merges` |
+| Read one: every document of either record with a version from that time, by whom and through which system it was written, and the query of the access log that says who read the record then | `GET /admin/pmir/undone-merges/{merge_id}` |
+| Leave documents where they stand, with a reason | `POST /admin/pmir/undone-merges/{merge_id}/decisions` with `{"decision": "leave", "objects": […], "reason": …}` |
+| Move documents into the other patient's record, with a reason | the same with `"decision": "move"`, and `"to": "<ehr_id>"` where that patient has more than one record |
+
+- The time runs from the receipt of the merge until its undoing was applied here.
+  A merge found by reading back counts from the last check that found the feed
+  whole.
+- FerroEHR does not know under which number somebody looked the record up. Where
+  the document itself names whom its data was received for
+  (`FEEDER_AUDIT_DETAILS.subject`), the review shows it, masked.
+- Reading a review is recorded in the access log of both records.
+- `nothing-written` and `cannot-tell` are two answers. The second says why: a
+  patient who had no `PERSON` here, or a record that is not shown to you. Close
+  such a review with a decision that names no `objects`.
+- openEHR has no operation that moves a document. A move writes the latest version
+  into the other patient's record as a new composition, with content, composer,
+  times and `FEEDER_AUDIT` as they were, and then deletes the one here. Logical
+  deletion is meant for this: "information about a different patient has been
+  incorrectly committed to a record, and has to be removed" (RM Common IM, Logical
+  Deletion). Both histories stay, and each audit names the other version, who
+  ordered the move and why. A move that stops half way leaves the document in both
+  records; the review calls it `unfinished`, and the same decision finishes it.
+- A document a connected system wrote is not moved by default
+  (`written-by-a-connected-system`): the system may still correct it and keeps its
+  own link to it, so the move belongs there. The review names the system. With
+  `"even_if_from_a_system": true` you move it all the same. A later correction from
+  that system will then meet a deleted document.
+- Where that system moves the document itself, it deletes the one here with an audit
+  that begins `Moved after an undone merge to <version>. `, the version being the
+  document in the other patient's record. The review then shows it as moved and asks
+  nobody about it; an open review is looked into again every ten minutes.
+- A `mixed` document also has a version from before or after that time, so a part of
+  it is right where it stands. Do it by hand: commit a version here that holds what
+  belongs to this patient, write what belongs to the other patient into their
+  record, and leave the document with that reason.
+- `what_to_do` says in words what a person can do about a document that cannot be
+  moved, or about a move that stopped half way.
+
 **An operator settles a refused message.** A refused message keeps what it
 split unresolved until an administrator acts on it, through the admin API
 (the Admin class and `[auth] product_scope`, with `[api] admin` on) or the

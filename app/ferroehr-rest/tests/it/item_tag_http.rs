@@ -20,20 +20,14 @@
 //!
 //! Every assertion is strict-spec: where the implementation disagrees the test
 //! is meant to FAIL (the code is fixed, never the test).
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use axum::Router;
 use axum::body::Body;
 use http::{HeaderMap, Request, StatusCode, header};
 use serde_json::{Value, json};
 
 use crate::common;
+use crate::common::held::Held;
 use crate::common::{create_ehr, etag_uid, send};
-
-/// The versioned object `uid` is a version of.
-fn vo_of(uid: &str) -> &str {
-    uid.split("::").next().expect("object id")
-}
 
 const BASE: &str = "/ferroehr/rest/openehr/v1";
 const FOLDER_ARCHETYPE: &str = "openEHR-EHR-FOLDER.directory.v1";
@@ -612,28 +606,20 @@ async fn a_duplicate_identity_pair_in_one_tag_list_is_refused() {
     );
 }
 
-/// Whether a future polled by hand was woken since its last poll.
-struct Woken(AtomicBool);
-
-impl std::task::Wake for Woken {
-    fn wake(self: std::sync::Arc<Self>) {
-        self.0.store(true, Ordering::Release);
-    }
-}
-
 /// `return=representation` carries the version the write committed, the one its
 /// `ETag` names (ITS-REST overview `Requests_and_responses.md` §"`ETag` and
 /// Last-Modified"), when another write lands before the answer is read.
 ///
-/// The first request is polled by hand until its version is committed and no
-/// further, so the second commits before the first reads what it answers.
+/// The first write goes through a server whose database connections pass
+/// [`Held`], so what it reads after its commit runs once the second write has
+/// committed too. A write that reads nothing after its commit answers before the
+/// second is sent, and its answer is held to the same version.
 #[tokio::test]
 async fn a_representation_is_the_version_its_etag_names() {
     let (db, app) = common::test_router().await;
     let ehr = create_ehr(&app).await;
     let (status, _h, body) = create_directory(&app, &ehr, None).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    let pool = db.pool();
 
     for path in ["ehr_status", "directory"] {
         let uri = format!("{BASE}/ehr/{ehr}/{path}");
@@ -652,43 +638,30 @@ async fn a_representation_is_the_version_its_etag_names() {
         let first = write("first", &v1).build();
         let second = write("second", &v2).build();
 
-        let mut first = std::pin::pin!(send(&app, first));
-        // Its waker fires once the answer of the statement it waits on is there. The
-        // wake is read before the version is asked for, so a commit whose answer has
-        // arrived is seen before the write takes the step after it.
-        let woken = std::sync::Arc::new(Woken(AtomicBool::new(true)));
-        let waker = std::task::Waker::from(std::sync::Arc::clone(&woken));
-        let there = "SELECT EXISTS (SELECT 1 FROM version \
-             WHERE vo_id = $1::uuid AND trunk_version = 2)";
-        let committed = async {
-            loop {
-                let answered = woken.0.swap(false, Ordering::AcqRel);
-                if sqlx::query_scalar::<_, bool>(there)
-                    .bind(vo_of(&v1))
-                    .fetch_one(&pool)
-                    .await
-                    .expect("the versions read")
-                {
-                    return;
-                }
-                if answered {
-                    assert!(
-                        first
-                            .as_mut()
-                            .poll(&mut std::task::Context::from_waker(&waker))
-                            .is_pending(),
-                        "{path}: the first write answered before the second was sent"
-                    );
-                }
-            }
+        let held = Held::over(&db.pool()).await;
+        let pools = ferroehr::db::domain::DomainPools::from_shared(&held.pool);
+        let service = std::sync::Arc::new(ferroehr::service::FerroEhrService::new(&pools));
+        let behind = common::unauthenticated_router(service).await;
+        let mut first = tokio::spawn(async move { send(&behind, first).await });
+        let early = tokio::select! {
+            () = held.asked() => None,
+            answered = &mut first => Some(answered),
         };
-        tokio::time::timeout(std::time::Duration::from_secs(30), committed)
-            .await
-            .expect("the first write commits");
+        assert!(
+            held.committed(),
+            "{path}: the first write commits its version: {early:?}"
+        );
         let (status, _h, body) = send(&app, second).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        held.release();
 
-        let (status, h, body) = first.await;
+        let answer = if let Some(answered) = early {
+            println!("{path}: the first write read nothing after its commit, so nothing was held");
+            answered
+        } else {
+            first.await
+        };
+        let (status, h, body) = answer.expect("the first write answers");
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
         assert_eq!(etag_uid(&h), v2, "{path}");
         let answered: Value = serde_json::from_str(&body).expect("the representation");

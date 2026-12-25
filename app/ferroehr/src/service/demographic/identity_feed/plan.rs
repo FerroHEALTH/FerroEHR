@@ -245,6 +245,22 @@ pub(super) async fn carriers(
     Ok(found)
 }
 
+/// The identity `pix` stands for now: the last survivor of the merges it is in, or
+/// itself.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn stands_for(conn: &mut PgConnection, pix: &str) -> Result<String, StorageError> {
+    let mut stands = pix.to_owned();
+    while let Some(survivor) = identity(conn, &stands)
+        .await?
+        .and_then(|identity| identity.merged_into)
+    {
+        stands = survivor;
+    }
+    Ok(stands)
+}
+
 /// The merge of `merged_pix` that stands unreverted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct StandingMerge {

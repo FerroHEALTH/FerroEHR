@@ -455,6 +455,12 @@ async fn applier(service: Arc<FerroEhrService>, replica: Uuid) {
                 "whether the PMIR feed is whole could not be read"
             );
         }
+        if let Err(error) = service.undone_merges_open().await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "the undone merges could not be looked into; they are looked into again"
+            );
+        }
         if let Err(error) = service.pmir_refused_count().await {
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),
