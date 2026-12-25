@@ -818,6 +818,12 @@ fn full_attr_path(base: &str, diff: &str, name: &str) -> String {
 
 /// VACSD: the specialisation depth is one more than the parent's; VASID: the
 /// `specialise` id is the immediate parent's (master03 §Validity Rules).
+///
+/// An operational template may state no parent although its root code is
+/// specialised (OPT2 `master03-opt_raw.adoc` §Artefact Structure: "there is no
+/// specialisation statement"), or state it, as the example of ITS-REST
+/// `definition_template_adl2_upload` does and AOM2 `OPERATIONAL_TEMPLATE`
+/// `Specialisation_validity` asks; a stated one is held to both rules.
 pub(super) fn check_specialisation_depth(
     v: &ArchetypeView<'_>,
     repo: Option<&ArchetypeRepository>,
@@ -826,7 +832,7 @@ pub(super) fn check_specialisation_depth(
     let level = v.specialisation_level();
     let Some(parent_id) = v.parent_archetype_id else {
         // Not specialised — depth must be 0.
-        if level != 0 {
+        if level != 0 && v.kind != crate::source::ArtefactKind::OperationalTemplate {
             out.push(ValidationIssue::new(
                 ValidationCode::Vacsd,
                 format!(
@@ -883,6 +889,37 @@ pub(super) fn check_specialisation_depth(
         out.push(ValidationIssue::new(
             ValidationCode::Vasid,
             format!("stated parent id {stated:?} is not the immediate parent id {actual:?}"),
+        ));
+    }
+}
+
+/// VSONCT for the parent an operational template states: the template's root
+/// type is the class the parent's id names, or inherits from it.
+///
+/// The flat form it states takes no comparison with the parent's nodes, so this
+/// is what tells a parent of another kind, stored or not. The id's class is the
+/// parent's root type (VARDT).
+pub(super) fn check_stated_parent_class(
+    v: &ArchetypeView<'_>,
+    rm: &dyn RmModel,
+    out: &mut Vec<ValidationIssue>,
+) {
+    // NOTE: an id that does not read names no class; the parser refused it already.
+    let Some(parent) = v
+        .parent_archetype_id
+        .and_then(|id| crate::hrid::parse_hrid(id).ok())
+    else {
+        return;
+    };
+    let root = complex_rm_type(v.definition);
+    if super::rm::type_conforms(rm, root, &parent.rm_class) == Some(false) {
+        out.push(ValidationIssue::new(
+            ValidationCode::Vsonct,
+            format!(
+                "an operational template of a {root} cannot specialise the {} the stated parent \
+                 names",
+                parent.rm_class
+            ),
         ));
     }
 }

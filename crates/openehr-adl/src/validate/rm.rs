@@ -336,7 +336,7 @@ pub fn validate_rm_conformance(
         root: v.definition,
         defined: super::scope::defined_codes(v.terminology),
         components: v.components,
-        is_specialised: v.is_specialised(),
+        is_own_flat_form: v.is_own_flat_form(),
         issues: Vec::new(),
     };
     let root_type = complex_rm_type(v.definition);
@@ -371,7 +371,7 @@ struct RmScan<'a> {
     /// The codes defined in scope (interior VATID); a constituent's below its root.
     defined: BTreeSet<&'a str>,
     components: super::scope::Components<'a>,
-    is_specialised: bool,
+    is_own_flat_form: bool,
     issues: Vec<ValidationIssue>,
 }
 
@@ -543,7 +543,7 @@ impl RmScan<'_> {
                 self.check_enumeration(&child_path, child, &en);
             }
 
-            if rm_attr.is_multiple && !self.is_specialised {
+            if rm_attr.is_multiple && self.is_own_flat_form {
                 self.check_interior_node_id(&child_path, child);
             }
 

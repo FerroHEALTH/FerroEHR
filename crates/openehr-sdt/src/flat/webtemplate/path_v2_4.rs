@@ -8,10 +8,12 @@ use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 
 use super::builder_v2_4::{attr_children, cstring_under};
 use super::model::WebTemplateNode;
+use crate::flat::validation::is_locatable;
 
-/// The data path of a node below `parent`; a `DATA_VALUE` is no `LOCATABLE`, so
-/// its step takes no `[idN]` predicate (ADL2 `master05-paths.adoc`; master05
-/// §DV_INTERVAL).
+/// The data path of a node below `parent`. Only a `LOCATABLE` records an
+/// `archetype_node_id` (RM common master03 §LOCATABLE), so the step of any other
+/// class, an `EVENT_CONTEXT` as much as a `DATA_VALUE`, takes no `[idN]`
+/// predicate (ADL2 `master05-paths.adoc`; master05 §§EVENT_CONTEXT, DV_INTERVAL).
 pub(super) fn build_path(
     parent: Option<&WebTemplateNode>,
     attr: Option<&str>,
@@ -23,7 +25,7 @@ pub(super) fn build_path(
         return String::new();
     };
     let path = &parent.aql_path;
-    if id.is_empty() || rm_type.starts_with("DV_") {
+    if id.is_empty() || !is_locatable(rm_type) {
         format!("{path}/{a}")
     } else if let Some(name) = name {
         format!("{path}/{a}[{id},'{name}']")
