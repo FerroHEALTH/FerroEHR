@@ -745,6 +745,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/checks/compose-image-tags.sh
 
+      # ---- yaml-keys ---------------------------------------------------
+      # Two changes that each add a line merge without a conflict, so a doubled
+      # key first exists in the merge group (#8272).
+      - name: yaml-keys / doubled-key guard self-test
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/yaml-keys.sh --self-test
+      - name: yaml-keys / no compose file and no probe names a key twice
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/yaml-keys.sh
+
       # ---- compose-ports -----------------------------------------------
       # The quickstart and its overlays stack on one machine, so no two of
       # their services publish one host port by default (#8338).
@@ -1555,13 +1565,17 @@ jobs:
       # (FerroUI 0.6), so the workspace lane covers it. `--locked`: CI must
       # fail on new commits only, never on registry drift
       # (https://doc.rust-lang.org/cargo/faq.html#why-have-cargolock-in-version-control).
+      # `-D warnings` makes a finding a compile error, which leaves every crate
+      # above it unchecked. Cargo denies the warnings itself at the end, so one
+      # run names them all (#8274, https://doc.rust-lang.org/cargo/reference/config.html#buildwarnings).
       - name: clippy over the reached packages
         env:
+          CARGO_BUILD_WARNINGS: deny
           PACKAGES: ${{ needs.changes.outputs.all_args }}
         run: |
           set -euo pipefail
           read -r -a packages <<<"$PACKAGES"
-          cargo clippy --locked "${packages[@]}" --all-targets --all-features -- -D warnings
+          cargo clippy --locked "${packages[@]}" --all-targets --all-features --keep-going
 
   # ── The slim server: the optional-integration features, subtracted ──────────
   # The clippy job compiles with --all-features, so this job builds the server
