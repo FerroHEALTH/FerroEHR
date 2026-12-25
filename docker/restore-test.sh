@@ -259,6 +259,7 @@ erase "$ERASED_EHR"
 [[ "$(answers "$ERASED_EHR")" == 404 ]] || fail "the erased record is still there"
 
 echo "==> A record goes on after the restore"
+tar -xzf "$ATTACHED/quickstart-examples.tar.gz"
 EHR_ID="$FIRST_EHR"
 follow "$START" composition
 expect '.uid.value' "a restored record takes no new document"
