@@ -387,6 +387,7 @@ of no other, so a privilege cannot arrive through a membership.
 | `ferroehr_clinical_reader` | `SELECT` on `clinical`; `USAGE` on `ext`; read the `audit` repository and verify the chain | `party` |
 | `ferroehr_party` | `party`, archival partitions included, with `SELECT`, `INSERT`, `UPDATE` and `DELETE`, except that `access_fence_mode` is written only through `party.access_fence_set_mode` and an `access_fence_key` row is never changed or removed; `MAINTAIN` on the partitioned `node`, `version` and `vo_attestation`, to keep their planner statistics; where the domains share a database, `clinical_door.raise_fences`, which raises the access fences of party digests and nothing else | `clinical`, revoked explicitly and in both directions |
 | `ferroehr_party_reader` | `SELECT` on `party` | `clinical` |
+| A login of `ferroehr_verifier` (`[database] migrate_url` of a server on `migrations = "verify"`) | `SELECT` on the four `_sqlx_migrations` tables | every other table, and every change. The server refuses to start while the role reaches more |
 | The schema-preparation credential (`[database] migrate_url`, normally a member of `ferroehr_migrator`) | every schema: it issues the DDL of all four migration sets and reads all four `_sqlx_migrations` tables, and it owns the objects it created | nothing. The server opens it for that one boot step and closes it again, so no pool is held on it and no request is served through it |
 
 A schema's `_sqlx_migrations` bookkeeping, the record of which migrations ran

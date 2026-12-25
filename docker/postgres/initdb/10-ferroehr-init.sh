@@ -62,6 +62,10 @@ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_party_reader') THEN
     CREATE ROLE ferroehr_party_reader NOLOGIN NOINHERIT;
   END IF;
+  -- Reads which migrations ran, for a server that verifies its schema (#8391).
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = þrroehr_verifier') THEN
+    CREATE ROLE ferroehr_verifier NOLOGIN NOINHERIT;
+  END IF;
   -- In dev the single app user plays both migrator and writer.
   GRANT ferroehr_migrator TO "${APP_USER}";
   -- ONE login credential, deliberately. This stack demonstrates the SCHEMA

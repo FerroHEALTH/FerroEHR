@@ -144,7 +144,7 @@ creating a Secret of its own.
 {{- $found := false -}}
 {{- range $domain := list "clinical" "party" "audit" -}}
 {{- $dsn := index $.Values.database $domain -}}
-{{- if or $dsn.existingSecret $dsn.migrateExistingSecret -}}
+{{- if or $dsn.existingSecret $dsn.migrateExistingSecret $dsn.verifyExistingSecret -}}
 {{- $found = true -}}
 {{- end -}}
 {{- end -}}
@@ -173,7 +173,7 @@ OWASP Kubernetes Security Cheat Sheet prefers over an environment variable
 (https://cheatsheetseries.owasp.org/cheatsheets/Kubernetes_Security_Cheat_Sheet.html).
 */}}
 {{- define "ferroehr.hasFileSecrets" -}}
-{{- if or (eq (include "ferroehr.hasChartFileSecrets" .) "true") .Values.database.existingSecret (eq (include "ferroehr.hasDomainSecret" .) "true") .Values.database.migrateExistingSecret -}}
+{{- if or (eq (include "ferroehr.hasChartFileSecrets" .) "true") .Values.database.existingSecret (eq (include "ferroehr.hasDomainSecret" .) "true") .Values.database.migrateExistingSecret .Values.database.verifyExistingSecret -}}
 true
 {{- end -}}
 {{- end }}

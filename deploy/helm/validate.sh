@@ -1257,6 +1257,14 @@ migration_job_gate() {
     [[ "$(yq -r "select(.kind == \"Job\") | .spec.template.spec.containers[0].env[] | select(.name == \"FERROEHR__DATABASE__${domain}__MIGRATE_URL_FILE\") | .name" <<<"$rendered")" == "FERROEHR__DATABASE__${domain}__MIGRATE_URL_FILE" ]] \
       || { red "  the Job lacks FERROEHR__DATABASE__${domain}__MIGRATE_URL_FILE: it cannot prepare that domain's cluster"; missing=1; }
   done
+  # The server verifies on logins that only read which migrations ran, so no
+  # Secret of the Job, whose logins change the schema, reaches the pod.
+  local shared
+  shared="$(comm -12 \
+    <(yq -r 'select(.kind == "Job") | .spec.template.spec.volumes[] | .projected.sources[].secret.name | select(. != null)' <<<"$rendered" | sort -u) \
+    <(yq -r 'select(.kind == "Deployment" and .metadata.name == "'"$RELEASE_NAME"'") | .spec.template.spec.volumes[] | .projected.sources[].secret.name | select(. != null)' <<<"$rendered" | sort -u))"
+  [[ -z "$shared" ]] \
+    || { red "  the serving pod mounts a migrator's Secret: ${shared}"; missing=1; }
   [[ "$(yq -r 'select(.kind == "Job") | .spec.template.spec.volumes[] | select(.name == "migrator-secret") | .projected.sources | length' <<<"$rendered")" -eq 3 ]] \
     || { red "  the Job's migrator volume does not project three Secrets (the shared migrator and two domain migrators)"; missing=1; }
   rendered="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$values" \

@@ -361,7 +361,7 @@ judged when the pod starts.
 ## Database roles: who runs migrations
 
 The chart expects a PostgreSQL role model in which the runtime pod is never a
-superuser. Four roles cover the single-domain posture:
+superuser. Five roles cover the single-domain posture:
 
 | Role | Purpose |
 |---|---|
@@ -369,6 +369,7 @@ superuser. Four roles cover the single-domain posture:
 | `ferroehr_migrator` | runs the append-only schema migrations |
 | `ferroehr_clinical` | day-to-day reads and writes; **the running pod connects as this** |
 | `ferroehr_clinical_reader` | read-only, for replicas and reporting |
+| `ferroehr_verifier` | reads which migrations ran, and nothing else; **the check at the pod's start** |
 
 Migrations are DDL, so whoever applies them can rewrite the schema. Two flows,
 and `config.database.migrations` is where you choose:
@@ -381,9 +382,10 @@ and `config.database.migrations` is where you choose:
   migrator DSN, with the pods on a narrow runtime DSN. The server issues no DDL
   at all and refuses to boot against a database that has not been migrated to
   its build, so the two versions cannot race the schema. Recommended for
-  production. It needs `database.migrateExistingSecret` as well, for the reason
-  the paragraph further down gives: `verify` reads all four bookkeeping tables,
-  which a narrow runtime role cannot do.
+  production. It needs a credential for the check as well, for the reason the
+  paragraph further down gives: `verify` reads all four bookkeeping tables,
+  which a serving role cannot do. `database.verifyExistingSecret` names a login of
+  `ferroehr_verifier`, which reads those tables and nothing else.
 
 Set `migrations.job.enabled` and the chart runs (b) for you as a
 `pre-install,pre-upgrade` hook `Job` that runs `ferroehr db migrate`. Helm creates
@@ -395,11 +397,11 @@ authenticates from its **own** Secret (deliberately a different credential from
 ```yaml
 database:
   existingSecret: ferroehr-db                 # postgres://ferroehr_clinical:…
-  migrateExistingSecret: ferroehr-db-migrator # postgres://ferroehr_migrator:…
+  verifyExistingSecret: ferroehr-db-verify    # a login of ferroehr_verifier
 migrations:
   job:
     enabled: true
-    existingSecret: ferroehr-db-migrator      # the same credential, its own Secret mount
+    existingSecret: ferroehr-db-migrator      # postgres://ferroehr_migrator:…, in the Job alone
 config:
   database:
     migrations: verify
@@ -439,6 +441,13 @@ start. It is normally the same credential
 runs before the Deployment exists. Unset, preparation falls back to
 `database.existingSecret`, which is what a single-credential install has
 always done.
+
+**With `verifyExistingSecret` the serving pod holds no credential that can change a
+schema.** The server uses it in place of `migrateExistingSecret`, for the shared
+database and, as `database.<domain>.verifyExistingSecret`, for a domain in a database of
+its own; the migration Job keeps the migrators. It is for `config.database.migrations:
+verify` alone: a server that applies its migrations itself is refused by the database
+on such a login. The production overlay names one for each cluster.
 
 `database.migrateExistingSecret` reaches one database. A domain whose DSN
 reaches another database or cluster is prepared there, on that database's own
