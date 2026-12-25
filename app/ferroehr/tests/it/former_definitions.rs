@@ -212,16 +212,16 @@ async fn two_servers_that_boot_together_replace_the_text_once() {
 #[test]
 fn the_record_of_former_texts_is_the_texts_former_releases_shipped() {
     let record = include_str!("../../../../deploy/definitions/former.sha256");
-    let expected: String = FORMER
+    let expected: Vec<String> = FORMER
         .iter()
         .map(|(_, text)| {
             format!(
-                "{}  {PATIENT}.adls\n",
+                "{}  {PATIENT}.adls",
                 crate::access_log_store::sha256_hex(text)
             )
         })
         .collect();
-    assert_eq!(record, expected);
+    assert_eq!(record.lines().collect::<Vec<_>>(), expected);
     assert!(!record.contains(&crate::access_log_store::sha256_hex(shipped())));
 }
 
