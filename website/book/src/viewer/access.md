@@ -1,10 +1,10 @@
 # Access policy
 
 **Access policy** under Console in the sidebar opens **Policy**, **Roles and
-grants** and **Registers**. Each reads the CDR with your own credential, so
-the CDR decides what you see and logs every read. A page the CDR refuses
-your account shows the no-access page; any other refusal is drawn with its
-status where the read would be.
+grants**, **Registers**, **Audit categories** and **Access delay**. Each reads
+the CDR with your own credential, so the CDR decides what you see and logs every
+read. A page the CDR refuses your account shows the no-access page; any other
+refusal is drawn with its status where the read would be.
 
 ## Policy
 
@@ -43,6 +43,10 @@ of interest or the periods of care relationships. The page then ends with
 their names, since the CDR evaluates them too.
 
 A duration is written in your language, so `P14D` reads as 14 days.
+
+![The access policy: its version, whether a care relationship and a purpose are required, the grounds for access, the classifications and what the access log withholds](img/access-policy.png)
+
+[The same page in the dark theme](img/access-policy-dark.png)
 
 ### Versions
 
@@ -191,3 +195,11 @@ it applies on the next request. The page shows the CDR's own words when it
 refuses the document (`400`) or when someone changed the register first
 (`412`); you then start again from the newest version. Your text stays until
 you do.
+
+![The Audit categories page: the current version with the category of each template and archetype, and its versions](img/audit-categories.png)
+
+[The same page in the dark theme](img/audit-categories-dark.png)
+
+![The Access delay page: the categories a new record is held for, the longest delay, and its versions](img/access-delay.png)
+
+[The same page in the dark theme](img/access-delay-dark.png)
