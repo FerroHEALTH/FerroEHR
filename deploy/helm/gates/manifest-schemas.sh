@@ -9,6 +9,8 @@
 # `.yaml` and the count it reports is held to the number of documents (#8064).
 # A kind with no published schema (a CustomResource such as ServiceMonitor)
 # counts as read and is named.
+# A schema that did not arrive says nothing about the chart, so the gate asks again
+# with growing pauses before it fails, and then names the download (#8382).
 #
 # Usage: deploy/helm/gates/manifest-schemas.sh <rendered-manifests.yaml>
 #        deploy/helm/gates/manifest-schemas.sh --self-test
@@ -25,13 +27,32 @@ trap 'rm -rf "$work"' EXIT
 # One cache for every render of a run, when the caller names it.
 CACHE="${KUBECONFORM_CACHE:-$work/schemas}"
 mkdir -p "$CACHE"
+# The seconds between two attempts to fetch a schema that did not arrive.
+PAUSES=(5 15 45 90)
+
+# kubeconform over the render, asked again while a schema did not arrive.
+judge() {
+  local pause report status
+  for pause in "${PAUSES[@]}" last; do
+    status=0
+    report="$(kubeconform -strict -summary -verbose -output json -ignore-missing-schemas \
+      -kubernetes-version "$KUBERNETES" -cache "$CACHE" "$work/render.yaml")" || status=1
+    if [[ "$report" != *"failed downloading schema"* ]]; then break; fi
+    if [[ "$pause" == last ]]; then
+      echo "  a schema did not arrive after $((${#PAUSES[@]} + 1)) attempts; the chart was not judged" >&2
+      break
+    fi
+    sleep "$pause"
+  done
+  printf "%s" "$report"
+  return "$status"
+}
 
 check() {
   local render="$1" documents report read status=0
   cp "$render" "$work/render.yaml"
   documents="$(yq -o=json -I=0 'select(. != null)' "$work/render.yaml" | grep -c . || true)"
-  report="$(kubeconform -strict -summary -verbose -output json -ignore-missing-schemas \
-    -kubernetes-version "$KUBERNETES" -cache "$CACHE" "$work/render.yaml")" || status=1
+  report="$(judge)" || status=1
   if ! jq -e '.summary' <<<"$report" >/dev/null 2>&1; then
     echo "  kubeconform gave no report: ${report:0:300}"
     return 1
@@ -79,8 +100,31 @@ YAML
       failures=$((failures + 1))
     fi
   done
+  # A stand-in that answers the first $1 calls as a download that failed.
+  for case_name in 2:0 9:1; do
+    want="${case_name##*:}" got=0
+    echo 0 >"$work/calls"
+    (
+      # shellcheck disable=SC2329 # judge calls it
+      kubeconform() {
+        local calls=$(($(cat "$work/calls") + 1))
+        echo "$calls" >"$work/calls"
+        if [[ "$calls" -le "${case_name%%:*}" ]]; then
+          echo '{"resources":[{"kind":"Service","name":"probe","status":"statusError","msg":"failed downloading schema at x"}],"summary":{"valid":1,"invalid":0,"errors":1,"skipped":0}}'
+          return 1
+        fi
+        echo '{"resources":[],"summary":{"valid":2,"invalid":0,"errors":0,"skipped":0}}'
+      }
+      PAUSES=(0 0 0 0)
+      check "$work/good"
+    ) >"$work/answer" 2>&1 || got=1
+    if [[ "$got" != "$want" ]]; then
+      echo "manifest-schemas self-test: a schema missing ${case_name%%:*} times gave $got, wanted $want: $(cat "$work/answer")" >&2
+      failures=$((failures + 1))
+    fi
+  done
   [[ "$failures" -eq 0 ]] || return 1
-  echo "manifest-schemas self-test: OK (a good manifest passes; an unknown field, a wrong type and an empty render are refused)"
+  echo "manifest-schemas self-test: OK (a good manifest passes; an unknown field, a wrong type and an empty render are refused; a schema that arrives late is waited for, one that never does is named)"
 }
 
 case "${1:-}" in

@@ -1514,7 +1514,7 @@ SCHEMAS=0
 if command -v kubeconform >/dev/null 2>&1; then
   SCHEMAS=1
   SCHEMA_CACHE="$(mktemp -d)"
-  bash "${SCRIPT_DIR}/gates/manifest-schemas.sh" --self-test || FAIL=1
+  KUBECONFORM_CACHE="$SCHEMA_CACHE" bash "${SCRIPT_DIR}/gates/manifest-schemas.sh" --self-test || FAIL=1
 elif [[ "${CI:-}" == "true" ]]; then
   red "kubeconform: not installed — CI must install the pinned kubeconform"
   red "(deploy/helm/.tool-versions)"
