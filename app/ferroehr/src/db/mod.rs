@@ -420,6 +420,21 @@ pub enum DbError {
         problem: &'static str,
     },
 
+    /// A database lacks functions of the door its clinical or party set opens,
+    /// as one restored from a dump that left the door's schema out does (#8366).
+    #[error(
+        "the database lacks {missing}, which the server calls. The rows are whole: a restored dump \
+         left the schema `{schema}` out, which holds functions and no data. Remedy: restore a dump \
+         that holds it, or follow \
+         https://ferroehr.eu/docs/database-operations.html#a-dump-without-the-two-door-schemas"
+    )]
+    DoorMissing {
+        /// The door's schema.
+        schema: &'static str,
+        /// The schema-qualified functions that are absent, comma-separated.
+        missing: String,
+    },
+
     /// Another session is still connected to a database an erase would drop
     /// schemas in, so nothing was erased.
     #[error(
@@ -1214,14 +1229,15 @@ async fn verify_recorded_state(conn: &mut PgConnection, domains: &[Domain]) -> R
 /// two separately-configured domains authenticate as one role,
 /// [`DbError::DomainRoleMissing`] under `production`,
 /// [`DbError::PartyDoorBreached`] or [`DbError::ClinicalDoorBreached`] when a
-/// door holds more than its one function, or [`DbError::Sqlx`] when a catalog
+/// door holds more than its functions, [`DbError::DoorMissing`] when a database
+/// lacks one of them, or [`DbError::Sqlx`] when a catalog
 /// read itself fails.
 pub async fn verify_domain_isolation(
     pools: &DomainPools,
     layout: &DomainLayout,
     profile: DeploymentProfile,
 ) -> Result<(), DbError> {
-    let mut swept: Vec<(String, String)> = Vec::new();
+    let mut databases: Vec<((String, String), &PgPool, Vec<Domain>)> = Vec::new();
     for domain in Domain::ALL {
         let pool = pools.get(domain);
         let database: (String, String) = sqlx::query_as(
@@ -1229,12 +1245,14 @@ pub async fn verify_domain_isolation(
         )
         .fetch_one(&mut *acquire(pool).await?)
         .await?;
-        if swept.contains(&database) {
-            continue;
+        match databases.iter_mut().find(|(known, ..)| *known == database) {
+            Some((.., resident)) => resident.push(domain),
+            None => databases.push((database, pool, vec![domain])),
         }
-        swept.push(database);
+    }
+    for (_, pool, resident) in databases {
         verify_role_barriers(pool, profile).await?;
-        door::verify_doors(pool).await?;
+        door::verify_doors(pool, &resident).await?;
     }
     verify_configured_separation(pools, layout).await
 }

@@ -1354,6 +1354,73 @@ async fn a_wiped_party_schema_is_rebuilt_over_the_door_it_left() {
     assert_eq!(door.0, 0, "a rebuilt store starts at revision 0: {door:?}");
 }
 
+/// A dump that left the door schemas out restores every row and neither door,
+/// with the bookkeeping of the migrations that made them (#8366): the check
+/// names what is missing, and the migrations after 6.0.0-rc16 open both doors
+/// as they were, grants included.
+#[tokio::test]
+async fn a_store_restored_without_its_doors_is_refused_and_opened_again() {
+    const DOORS: &str = "SELECT string_agg(pg_get_functiondef(p.oid) || ' ' || p.proacl::text \
+         || ' ' || n.nspacl::text || ' ' || obj_description(p.oid, 'pg_proc'), E'\\n' ORDER BY p.oid::regprocedure::text) \
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
+         WHERE n.nspname IN ('clinical_door', 'party_door')";
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let gate = || async {
+        db::verify_domain_isolation(
+            &crate::fixtures::shared_pools(&pool),
+            &crate::fixtures::shared_layout(),
+            ferroehr::config::deployment::DeploymentProfile::Sandbox,
+        )
+        .await
+    };
+    let made: String = sqlx::query_scalar(DOORS)
+        .fetch_one(&pool)
+        .await
+        .expect("the doors the migrations made");
+    assert_eq!(made.matches("SECURITY DEFINER").count(), 3, "{made}");
+
+    for (schema, functions) in [
+        ("party_door", "party_door.party_revisions(pg_snapshot)"),
+        (
+            "clinical_door",
+            "clinical_door.policy_revisions(), \
+             clinical_door.raise_fences(bytea[], bigint[], xid8[], bigint, bigint)",
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
+            .execute(&pool)
+            .await
+            .expect("leave the door out");
+        let refused = gate()
+            .await
+            .expect_err("a store without its door is refused");
+        assert!(
+            matches!(&refused, db::DbError::DoorMissing { schema: named, missing }
+                if *named == schema && missing == functions),
+            "{schema}: {refused}"
+        );
+        // The bookkeeping of a dump made by 6.0.0-rc16, which ends before the
+        // migrations that open the doors again.
+        sqlx::query(match schema {
+            "party_door" => "DELETE FROM party._sqlx_migrations WHERE version >= 26",
+            _ => "DELETE FROM clinical._sqlx_migrations WHERE version >= 24",
+        })
+        .execute(&pool)
+        .await
+        .expect("the bookkeeping of the older dump");
+        db::run_migrations(&pool)
+            .await
+            .expect("open the door again");
+        gate().await.expect("the store is whole again");
+    }
+    let opened: String = sqlx::query_scalar(DOORS)
+        .fetch_one(&pool)
+        .await
+        .expect("the doors opened again");
+    assert_eq!(opened, made, "the doors are what the migrations made first");
+}
+
 /// A partially wiped database comes back whole (#3298): the sandbox reset drops
 /// the clinical, audit and ext schemas and leaves the party set
 /// applied, so the clinical set has to rebuild everything the write path needs

@@ -446,12 +446,12 @@ CronJob as soon as `database.audit` carries a Secret of its own, and drops
 ```bash
 # The clinical domain
 pg_dump --dbname="$CLINICAL_DSN" --format=custom --no-owner \
-  --schema=clinical --schema=ext --schema=audit \
+  --schema=clinical --schema=clinical_door --schema=ext --schema=audit \
   --file=/backups/clinical/clinical-$(date -u +%Y%m%dT%H%M%SZ).dump
 
 # The identities, into a different directory, owned by a different group
 pg_dump --dbname="$PARTY_DSN" --format=custom --no-owner \
-  --schema=party \
+  --schema=party --schema=party_door \
   --file=/backups/party/party-$(date -u +%Y%m%dT%H%M%SZ).dump
 
 # The audit trail, ONLY when [database.audit] names a database of its own —
@@ -461,6 +461,9 @@ pg_dump --dbname="$AUDIT_DSN" --format=custom --no-owner \
   --schema=audit \
   --file=/backups/audit/audit-$(date -u +%Y%m%dT%H%M%SZ).dump
 ```
+
+`clinical_door` and `party_door` hold the functions one domain may call in the other, and
+no data. The server does not start without them, so each goes with its own domain.
 
 Which EHR belongs to which subject is the EHR's own `EHR_STATUS.subject`, so
 it travels in the clinical dump.
@@ -618,7 +621,8 @@ docker compose exec -T ferroehr-postgres psql --username=postgres --dbname=ferro
 
 **4. The check.** `ferroehr db verify` issues no DDL. It checks that the database
 carries exactly this build's migrations, **all four sets**, so a restore that
-skipped a domain is refused by name, and that no runtime role can read across the
+skipped a domain is refused by name, that the functions of the two door schemas are
+there, and that no runtime role can read across the
 domain boundary: a database whose grants came back wrong is one where the
 clinical role can read the identities. The server runs the same check at boot
 and refuses to start from such a database. It reads no constraint, which is what
@@ -638,8 +642,48 @@ docker compose exec -T ferropix-postgres vacuumdb --username=postgres --dbname=f
 docker compose up --wait
 ```
 
+A restored store voids every access fence raised before it, and that is safe: a fence
+stops a write that was decided before somebody's access ended, and no such write outlives
+the machine it ran on.
+
 Then find a patient by the hospital's own number and open the record, its results
 and its access log, before you let people in.
+
+#### A dump without the two door schemas
+
+The dump commands of 6.0.0-rc16 and earlier leave two schemas out, `clinical_door`
+and `party_door`, and FerroEHR does not start on a database without them. **The
+data of such a dump is whole:** the two hold functions and no rows. `pg_restore
+--list` on a dump shows whether it names them.
+
+With FerroEHR 6.0.0-rc17 or later, restore as above, and run this between steps 2
+and 4. It opens both doors again:
+
+<!-- smoke:restore-doors -->
+```shell
+docker compose run --rm ferroehr db migrate
+```
+
+With 6.0.0-rc16 or earlier, let the server prepare the new, empty database before
+step 2. The second command then takes the empty tables away and leaves the doors.
+It refuses a database that holds a record:
+
+<!-- smoke:restore-doors-same-release -->
+```shell
+docker compose up --wait ferroehr-postgres ferropix-postgres identity-issuer
+docker compose run --rm --no-deps ferroehr db migrate
+docker compose exec -T ferroehr-postgres psql --username=postgres --dbname=ferroehr -v ON_ERROR_STOP=1 <<'SQL'
+DO $$ BEGIN
+  IF EXISTS (SELECT FROM clinical.ehr) OR EXISTS (SELECT FROM party.vo_head) THEN
+    RAISE EXCEPTION 'this database holds records';
+  END IF;
+  DROP SCHEMA clinical, ext, audit, party CASCADE;
+END $$;
+SQL
+```
+
+A dump script of your own that names schemas needs `--schema=clinical_door` beside
+`clinical` and `--schema=party_door` beside `party`.
 
 #### With FerroSMART
 

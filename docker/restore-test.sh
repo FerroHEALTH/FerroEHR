@@ -14,6 +14,9 @@
 #      number, with the measured value and the access log, and the record that
 #      was erased after the backup is erased again.
 #
+# Then a dump that 6.0.0-rc16 made with its own file, images and commands is
+# restored on that release and on the tree (#8366).
+#
 # The last part does the same for FerroSMART's store and keys.
 #
 #   docker/restore-test.sh
@@ -259,6 +262,73 @@ echo "==> A record goes on after the restore"
 EHR_ID="$FIRST_EHR"
 follow "$START" composition
 expect '.uid.value' "a restored record takes no new document"
+
+echo "==> A dump made by 6.0.0-rc16"
+# Its commands left the schemas clinical_door and party_door out (#8366). The
+# release's own file, images and commands make the dump here, and the page's
+# commands restore it on the tree and on that release.
+readonly OLDER=6.0.0-rc16
+BUILT="${FERROEHR_IMAGE:-}" BUILT_POSTGRES="${FERROEHR_POSTGRES_IMAGE:-}"
+readonly BUILT BUILT_POSTGRES
+# The stack of the older release in the directory `$1`.
+older_machine() {
+  mkdir "$WORK/$1"
+  cd "$WORK/$1"
+  unset FERROEHR_IMAGE FERROEHR_POSTGRES_IMAGE
+  cp "$WORK/older.yml" docker-compose.yml
+}
+throw_away
+command curl -fsSL --retry 5 --retry-all-errors -o "$WORK/older.yml" \
+  "https://github.com/FerroHEALTH/FerroEHR/releases/download/v$OLDER/docker-compose.yml"
+older_machine older
+tar -xzf "$ATTACHED/quickstart-examples.tar.gz"
+docker compose up --wait
+follow "$START" template
+OLDER_EHR="$(admit "$FIRST")"
+readonly OLDER_EHR
+EHR_ID="$OLDER_EHR"
+follow "$START" composition
+is_found "$FIRST" "$OLDER_EHR" "before the backup"
+FERROEHR_BACKUP_USER="$(id -u):$(id -g)"
+export FERROEHR_BACKUP_USER
+mkdir -p backups/clinical backups/party
+docker compose --profile backup run --rm ferroehr-backup-clinical
+docker compose --profile backup run --rm ferroehr-backup-party
+docker compose --profile backup run --rm --entrypoint sh ferroehr-backup-clinical \
+  -c 'pg_restore --list /backup/*.dump' > "$ANSWER"
+if grep -qF clinical_door "$ANSWER"; then fail "the dump of $OLDER holds the door schema, so this proves nothing"; fi
+# That release's page saves no patient index and no key, so the test does.
+mkdir backups/ferropix backups/ferropix-key
+docker compose exec -T ferropix-postgres pg_dump --username=postgres --dbname=ferropix --format=custom \
+  > backups/ferropix/ferropix-older.dump
+docker compose run --rm -T --user 65532:65532 --entrypoint cat ferropix-key /key/data-key > backups/ferropix-key/data-key
+cp -R backups "$WORK/saved-older"
+throw_away
+
+echo "==> The dump of $OLDER on that release"
+older_machine older-on-older
+cp -R "$WORK/saved-older" backups
+follow "$BACKUP" restore-key
+follow "$BACKUP" restore-doors-same-release
+follow "$BACKUP" restore-databases
+follow "$BACKUP" restore-verify
+docker compose up --wait ferroehr
+is_found "$FIRST" "$OLDER_EHR" "after the restore on $OLDER"
+throw_away
+
+echo "==> The dump of $OLDER on this release"
+export FERROEHR_IMAGE="$BUILT" FERROEHR_POSTGRES_IMAGE="$BUILT_POSTGRES"
+mkdir "$WORK/older-on-this"
+cd "$WORK/older-on-this"
+cp "$ATTACHED/docker-compose.yml" .
+cp -R "$WORK/saved-older" backups
+follow "$BACKUP" restore-key
+follow "$BACKUP" restore-databases
+if docker compose run --rm ferroehr db verify; then fail "db verify passes the dump of an older release as it is"; fi
+follow "$BACKUP" restore-doors
+follow "$BACKUP" restore-verify
+docker compose up --wait ferroehr
+is_found "$FIRST" "$OLDER_EHR" "after the restore on this release"
 
 echo "==> FerroSMART's store and keys"
 # The overlay runs from a checkout, so this machine gets its files as well.

@@ -762,6 +762,11 @@ probes_backup_restore() {
     return
   fi
 
+  # A record of its own, so the restored server has one to answer.
+  local kept_ehr
+  kept_ehr="$(curl -s -u "$BASIC" -X POST -D - -o /dev/null "$API/ehr" \
+    | tr -d '\r' | awk -F/ 'tolower($1) ~ /^location/ {print $NF}')"
+
   # #3157: the book documents per-schema dumps into separate targets and a
   # restore that the boot self-check gates. Far end: the DUMP FILES the shipped
   # compose profile actually writes, and the server's own verdict on a database
@@ -933,6 +938,56 @@ probes_backup_restore() {
       "create: ${create_log:0:150} || network: '${network}' || restore: $(printf '%s' \
         "$restore_log" | tr '\n' ' ' | tail -c 600)"
   fi
+  probe_done
+
+  # `db verify` is what the runbook asks; what the operator needs is a server
+  # that starts on the restored database and answers a record of it (#8366).
+  probe "P-BACKUP-RESTORE-SERVES" "$PROBE_WORKING" "server" "#8366" \
+    "the server starts on the restored database and answers a record it held"
+  local restored_overlay="$PROBE_TMP/restored.yml" served
+  cat > "$restored_overlay" <<YAML
+services:
+  ferroehr:
+    environment:
+      FERROEHR__DATABASE__URL: "$restored_dsn"
+YAML
+  dc -f docker-compose.yml -f "$restored_overlay" up -d ferroehr >/dev/null 2>&1
+  if ! wait_http "$CDR/health/readiness" 120; then
+    probe_fail "a server that starts on the restored database" \
+      "$(dc logs --tail 5 ferroehr 2>&1 | tail -3)" "a backup nobody can start from is no backup"
+  else
+    served="$(http_code -u "$BASIC" "$API/ehr/$kept_ehr")"
+    if [[ -z "$kept_ehr" || "$served" != 200 ]]; then
+      probe_fail "the record '$kept_ehr' answered with 200" "$served" "the restore lost a record"
+    fi
+  fi
+  probe_done
+  dc -f docker-compose.yml up -d ferroehr >/dev/null 2>&1
+  wait_http "$CDR/health/readiness" 120 || true
+
+  # The self-check has to REFUSE a restore without a door schema: it holds the
+  # functions one domain calls in the other, and the server ends at its start
+  # without them, whatever the bookkeeping counts as applied (#8366).
+  probe "P-BACKUP-DOOR-REFUSED" "$PROBE_BROKEN" "database" "#8366" \
+    "the self-check refuses a restore whose dump left a door schema out"
+  local door door_out
+  for door in clinical_door party_door; do
+    if door_out="$(dc exec -T ferroehr-postgres psql -qtAX -v ON_ERROR_STOP=1 -U "${PG_INIT_USER:-ferroehr}" \
+        -d "$restored" -c "ALTER SCHEMA $door RENAME TO ${door}_away" 2>&1)"; then
+      if door_out="$(dc exec -T -e FERROEHR__DATABASE__URL="$restored_dsn" \
+          -e FERROEHR__DATABASE__MIGRATIONS=verify \
+          ferroehr /usr/local/bin/ferroehr db verify 2>&1)"; then
+        probe_fail "\`ferroehr db verify\` refusing a database without $door" "it accepted one" \
+          "a restore then passes the check of the runbook and the server does not start"
+      else
+        assert_contains "$door_out" "$door." "the refusal must name the functions that are missing"
+      fi
+      dc exec -T ferroehr-postgres psql -qtAX -U "${PG_INIT_USER:-ferroehr}" -d "$restored" \
+        -c "ALTER SCHEMA ${door}_away RENAME TO $door" > /dev/null 2>&1
+    else
+      probe_fail "$door in the restored database" "${door_out:0:300}" "the dump left the schema out"
+    fi
+  done
   probe_done
 
   # The self-check has to REFUSE a restore whose grants came back wrong. A

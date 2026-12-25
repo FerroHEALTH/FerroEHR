@@ -342,7 +342,7 @@ services:
       - >-
         pg_dump --host=ferroehr-postgres --username=postgres
         --dbname=${PG_INIT_DB:-ferroehr} --format=custom --no-owner
-        --strict-names --schema=clinical --schema=ext --schema=audit
+        --strict-names --schema=clinical --schema=clinical_door --schema=ext --schema=audit
         --file=/backup/clinical-$$(date -u +%Y%m%dT%H%M%SZ).dump
     volumes:
       - ${FERROEHR_BACKUP_CLINICAL_DIR:-./backups/clinical}:/backup
@@ -377,7 +377,7 @@ services:
       - >-
         pg_dump --host=ferroehr-postgres --username=postgres
         --dbname=${PG_INIT_DB:-ferroehr} --format=custom --no-owner
-        --strict-names --schema=party
+        --strict-names --schema=party --schema=party_door
         --file=/backup/party-$$(date -u +%Y%m%dT%H%M%SZ).dump
     volumes:
       - ${FERROEHR_BACKUP_PARTY_DIR:-./backups/party}:/backup
