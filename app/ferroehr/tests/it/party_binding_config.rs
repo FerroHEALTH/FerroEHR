@@ -260,19 +260,24 @@ fn a_first_admin_beside_a_party_table_is_mapped_or_refused_naming_the_operator_g
     );
 }
 
-/// A configuration of Basic users alone, with no party table: `alice` is
-/// `[authz.rbac] first_admin`, beside the users `others`.
-fn without_a_party_table(others: &[&str]) -> String {
-    let users: String = std::iter::once(&"alice")
-        .chain(others)
-        .map(|user| {
-            format!("[[auth.basic.users]]\nuser = \"{user}\"\npassword_hash = \"{HASH}\"\n\n")
-        })
-        .collect();
+/// A configuration of one Basic user and no party table: `alice` is
+/// `[authz.rbac] first_admin`.
+fn without_a_party_table() -> String {
     format!(
-        "[record]\nsubject_index = \"local\"\n\n{users}[authz.rbac]\nfirst_admin = \
-         \"alice\"\n\n[authz.party_binding]\nprovider = {{ issuer = \"urn:oid:2.999.7.9\", id = \
-         \"ward\" }}\n"
+        r#"
+[record]
+subject_index = "local"
+
+[[auth.basic.users]]
+user = "alice"
+password_hash = "{HASH}"
+
+[authz.rbac]
+first_admin = "alice"
+
+[authz.party_binding]
+provider = {{ issuer = "urn:oid:2.999.7.9", id = "ward" }}
+"#
     )
 }
 
@@ -280,7 +285,7 @@ fn without_a_party_table(others: &[&str]) -> String {
 /// one login without a `PERSON`, and the warning says how to end that.
 #[test]
 fn a_first_admin_without_a_party_table_is_admitted_with_a_warning() {
-    let config = assemble(&without_a_party_table(&[])).expect("assembles");
+    let config = assemble(&without_a_party_table()).expect("assembles");
     config.validate().expect("the first administrator boots");
     let posture = BindingPosture::of(&config);
     assert_eq!(posture.personless_admin.as_deref(), Some("alice"));
@@ -301,7 +306,10 @@ fn a_first_admin_without_a_party_table_is_admitted_with_a_warning() {
 
 #[test]
 fn another_basic_user_without_a_party_table_is_refused_naming_the_user() {
-    let text = refusal(&without_a_party_table(&["bob"]));
+    let text = refusal(&format!(
+        "{}\n[[auth.basic.users]]\nuser = \"bob\"\npassword_hash = \"{HASH}\"\n",
+        without_a_party_table()
+    ));
     assert!(
         text.contains("the Basic user \"bob\" maps to no party key"),
         "{text}"
