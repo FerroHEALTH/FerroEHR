@@ -2598,7 +2598,9 @@ Beside an `[auth.issuer.<name>.party]` table a Basic user is a person's credenti
 (`ferroehr party-binding grant`, `party_binding::grants::bootstrap`): the
 SCIM client's `scim_provision`, then SCIM provisions the staff and the
 administrator's `PERSON`. No HTTP route grants an operation before an
-administrator exists (#5620). **Our own design.**
+administrator exists (#5620). With no party table no login has a `PERSON`:
+`first_admin` alone is admitted, `BindingPosture::personless_warning` says how
+to end it, and any other Basic user refuses the start. **Our own design.**
 
 **The grant ceiling.** `[authz.grants] allowed` bounds the operations the
 party store may grant, so a compromised administrator account cannot grant

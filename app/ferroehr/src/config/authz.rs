@@ -73,6 +73,8 @@ pub struct RbacConfig {
     /// Beside an `[auth.issuer.<name>.party]` table it is a person's credential, mapped by
     /// `[[authz.party_binding.basic_user]]` to the key of a `PERSON` that SCIM
     /// provisions after the operator grant (`ferroehr party-binding grant`).
+    /// With no such table it is the one Basic user that signs in without a
+    /// `PERSON`, and the server warns of it.
     /// Unset, no Basic user holds `admin_role`. Our own design.
     pub first_admin: Option<String>,
     /// What an EHR carrying no `ACCESS_CONTROL_SETTINGS` admits (default

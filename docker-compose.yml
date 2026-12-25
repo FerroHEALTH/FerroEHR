@@ -361,8 +361,8 @@ services:
       ferroehr-postgres:
         condition: service_healthy
     # This stack runs one login credential for every domain (the init script
-    # says why). A deployment that gives the party domain its own BYPASSRLS
-    # backup role points this job at that one instead, and then the
+    # says why). A deployment that gives the party domain its own
+    # read-only backup role points this job at that one instead, and then the
     # job that can read the identities cannot read the clinical record or the
     # map to it.
     environment:
@@ -485,6 +485,26 @@ services:
       - /tmp
     restart: unless-stopped
 
+  # Ends once the issuer answers. FerroPIX reads the issuer's metadata once at
+  # its start and ends when it cannot, and the issuer's image carries no probe.
+  identity-issuer-ready:
+    image: ${FERROEHR_CURL_IMAGE:-curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777}
+    network_mode: service:identity-issuer
+    depends_on:
+      identity-issuer:
+        condition: service_started
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        for i in $$(seq 1 120); do
+        curl -fsS -o /dev/null http://localhost:8180/quickstart/.well-known/openid-configuration && exit 0;
+        sleep 1; done; echo 'the issuer did not answer in 120 s' >&2; exit 1
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
   # The sealing key of FerroPIX's identifier columns, the base64 of 32 random
   # bytes, written once into its own volume, so this file carries no key.
   ferropix-key:
@@ -549,8 +569,8 @@ services:
     image: ghcr.io/ferrohealth/ferropix:0.0.71@sha256:659df7556e1de5378a772896eb10d3539e5a81f689b32a8ba3280d05d67a06a7
     network_mode: service:identity-issuer
     depends_on:
-      identity-issuer:
-        condition: service_started
+      identity-issuer-ready:
+        condition: service_completed_successfully
       ferropix-key:
         condition: service_completed_successfully
       ferropix-postgres:
