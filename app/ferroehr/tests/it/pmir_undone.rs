@@ -446,7 +446,7 @@ async fn a_move_that_stopped_half_way_is_listed_as_unfinished() {
 async fn delete(svc: &FerroEhrService, ehr: EhrId, uid: &str, description: &str) {
     let mut request = WriteRequest::new(());
     request.audit = Some(
-        serde_json::from_value(json!({
+        openehr_its::json::from_canonical_value(&json!({
             "change_type": { "_type": "DV_CODED_TEXT", "value": "deleted",
                 "defining_code": { "_type": "CODE_PHRASE", "code_string": "523",
                     "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" } } },
