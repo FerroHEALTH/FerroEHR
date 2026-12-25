@@ -7,7 +7,8 @@
 # xml_to_rm ceilings come down to the sibling-count list with jsonschema 0.63
 # (#6909, CI job 142074917465), plus 2%. `template` is the check of the IPS
 # COMPOSITION against its operational template, `flat_to_rm` and `rm_to_flat`
-# its FLAT document read and written, all reported by function (#8200).
+# its FLAT document read and written, `structured_to_rm` its STRUCTURED one
+# read, all reported by function (#8200).
 json_to_rm lab 126661
 rm_to_json lab 46154
 xml_to_rm lab 284556
@@ -18,4 +19,5 @@ xml_to_rm ips 12809309
 rm_to_xml ips 3472544
 template ips report
 flat_to_rm ips report
+structured_to_rm ips report
 rm_to_flat ips report

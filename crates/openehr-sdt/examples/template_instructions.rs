@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The paths of one COMPOSITION that need its template: its check against it
-//! (`template`), and the FLAT document read (`flat_to_rm`) and written
-//! (`rm_to_flat`), each run once for an instruction count under callgrind. The
-//! check can be timed as well (`template-time`).
+//! (`template`), its FLAT document read (`flat_to_rm`) and written
+//! (`rm_to_flat`), and its STRUCTURED one read (`structured_to_rm`), each run
+//! once for an instruction count under callgrind. The check can be timed as well
+//! (`template-time`).
 //!
 //! The timed path prints the median of a check that follows another one, and
 //! of a check a commit makes: the processor's cache holds other data, then the
@@ -17,8 +18,9 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use openehr_rm::v1_2::composition::composition::Composition;
-use openehr_sdt::flat::convert::{rm_to_flat_text, submitted_rm_from_tree};
+use openehr_sdt::flat::convert::{rm_to_flat_text, rm_to_structured_text, submitted_rm_from_tree};
 use openehr_sdt::flat::sim::flat::parse_flat_text;
+use openehr_sdt::flat::sim::structured::parse_structured_text;
 use openehr_sdt::flat::validation::validate_archetype_conformance_typed;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::rm_instance::validate_rm_and_terminology_typed;
@@ -27,7 +29,7 @@ use openehr_sdt::rm_instance::validate_rm_and_terminology_typed;
 /// core of a CI machine reaches.
 const OTHER_DATA: usize = 256 * 1024 * 1024;
 
-/// The instant a FLAT document that states no time is read at.
+/// The instant a document that states no time is read at.
 const NOW: &str = "2026-01-01T00:00:00Z";
 
 /// The checks timed in each state.
@@ -94,6 +96,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             let flat = rm_to_flat_text(&composition, &template)?;
             measured(|| {
                 parse_flat_text(flat.as_bytes())
+                    .map(|tree| tree.and_then(|tree| submitted_rm_from_tree(&tree, &template, NOW)))
+            })??;
+        }
+        "structured_to_rm" => {
+            let structured = rm_to_structured_text(&composition, &template)?;
+            measured(|| {
+                parse_structured_text(structured.as_bytes())
                     .map(|tree| tree.and_then(|tree| submitted_rm_from_tree(&tree, &template, NOW)))
             })??;
         }

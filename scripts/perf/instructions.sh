@@ -4,7 +4,7 @@
 # The CPU instructions of each codec micro-path (#6007): the canonical JSON
 # and XML parse and render of a COMPOSITION, over the lab composition and the
 # IPS composition, the check of the IPS composition against its template, and
-# its FLAT document read and written (#8200), each counted by callgrind in a
+# its FLAT and STRUCTURED documents (#8200), each counted by callgrind in a
 # release build and held to its ceiling in perf/instructions.ceilings.
 #
 # A count is deterministic for one binary on one platform, so the lane runs
@@ -75,7 +75,7 @@ breakdown() {
 }
 
 over=0
-printf '%-11s %-4s %15s %15s\n' path fix instructions ceiling
+printf '%-16s %-4s %15s %15s\n' path fix instructions ceiling
 while read -r path fixture ceiling; do
   [[ -z "$path" || "$path" == \#* ]] && continue
   file="${fixtures[$fixture]:-}"
@@ -84,7 +84,7 @@ while read -r path fixture ceiling; do
     exit 2
   }
   run=("$codec" "$path" "$file")
-  if [[ "$path" == template || "$path" == *flat* ]]; then
+  if [[ "$path" == template || "$path" == *flat* || "$path" == structured* ]]; then
     run=("$template" "$path" "$file" "${templates[$fixture]:?no template for $fixture}")
   fi
   trace="$out/$path-$fixture.out"
@@ -103,7 +103,7 @@ while read -r path fixture ceiling; do
     verdict="  OVER"
     over=1
   fi
-  printf '%-11s %-4s %15s %15s%s\n' "$path" "$fixture" "$count" "$ceiling" "$verdict"
+  printf '%-16s %-4s %15s %15s%s\n' "$path" "$fixture" "$count" "$ceiling" "$verdict"
   if [[ "$ceiling" == "report" && -n "${INSTRUCTIONS_TRACES:-}" ]]; then
     breakdown "$trace"
     if [[ "$path" == template ]]; then
