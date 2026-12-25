@@ -313,6 +313,10 @@ impl Attr {
     }
 }
 
+/// Why a `|raw` beside other content of its node is refused.
+pub(crate) const RAW_STANDS_ALONE: &str =
+    "|raw carries the whole value, so no other suffix or sub-path may stand beside it";
+
 /// The canonical-JSON value `node` carries whole under `|raw` (master04 §Raw
 /// canonical JSON), `None` when it carries none.
 ///
@@ -342,10 +346,7 @@ pub(crate) fn raw_value(
         ))));
     }
     if !node.attrs.is_empty() || !node.children.is_empty() {
-        return Some(Err(invalid(
-            "|raw carries the whole value, so no other suffix or sub-path may stand beside it"
-                .to_owned(),
-        )));
+        return Some(Err(invalid(RAW_STANDS_ALONE.to_owned())));
     }
     Some(typed::raw_object(raw, path))
 }

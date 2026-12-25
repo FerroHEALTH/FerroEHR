@@ -260,6 +260,12 @@ fn run_parent_conformance(
     if issues.iter().any(|i| i.severity == Severity::Error) {
         return;
     }
+    // NOTE: OPT2 master03-opt_raw §Flattening: an operational template holds slots filled,
+    // references copied and nodes removed, so its nodes are no redefinition of the parent's.
+    if view(archetype).kind == crate::source::ArtefactKind::OperationalTemplate {
+        specialisation::check_stated_parent_class(&view(archetype), rm, issues);
+        return;
+    }
     let Some(repo) = repo else {
         return;
     };
@@ -302,18 +308,20 @@ fn run_flat_form_checks(
     if issues.iter().any(|i| i.severity == Severity::Error) {
         return;
     }
-    let flat = repo.and_then(|r| crate::flatten::flat_form(archetype, r).ok());
+    let own = view(archetype).is_own_flat_form();
+    let flat = repo
+        .filter(|_| !own)
+        .and_then(|r| crate::flatten::flat_form(archetype, r).ok());
     let flat_ref = match &flat {
         Some(f) => f,
-        None if view(archetype).parent_archetype_id.is_none() => archetype,
+        None if own => archetype,
         None => return,
     };
     issues.extend(flat::validate_flat_form_structure(flat_ref));
     // The deferred flat-form terminology/structure checks (VATDF / VTVSMD /
-    // VACMCU / WACMCL / VCOSU) run only for a *specialised* archetype: a
-    // non-specialised archetype is its own flat form, so the integrity topic
-    // modules already ran their equivalents (never double-firing here).
-    if view(archetype).is_specialised() {
+    // VACMCU / WACMCL / VCOSU) run only for an archetype whose flat form
+    // is another text. The integrity topic modules judged the others already.
+    if !own {
         issues.extend(flat::validate_flat_form(flat_ref));
     }
 }

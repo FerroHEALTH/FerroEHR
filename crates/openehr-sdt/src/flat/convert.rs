@@ -144,7 +144,8 @@ fn require_input_valid(
 /// Canonical-JSON COMPOSITION → FLAT document.
 ///
 /// # Errors
-/// [`FlatError::Conversion`] when `composition` is not a JSON object.
+/// [`FlatError::Conversion`] when `composition` is not a JSON object, and
+/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches.
 pub fn composition_to_flat(
     composition: &Value,
     wt: &WebTemplate,
@@ -157,15 +158,21 @@ pub fn composition_to_flat(
 /// writes for [`rm_to_flat`].
 ///
 /// # Errors
+/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches, and
 /// [`FlatError::Serialize`], which a FLAT datum never raises.
 pub fn rm_to_flat_text(composition: &Composition, wt: &WebTemplate) -> Result<String, FlatError> {
-    Ok(flat::write_flat(&flatten::flatten_typed(composition, wt))?)
+    Ok(flat::write_flat(&flatten::flatten_typed(composition, wt)?)?)
 }
 
 /// Typed COMPOSITION → FLAT document, read with no canonical-JSON value.
-#[must_use]
-pub fn rm_to_flat(composition: &Composition, wt: &WebTemplate) -> Map<String, Value> {
-    flat::emit_flat(&flatten::flatten_typed(composition, wt))
+///
+/// # Errors
+/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches.
+pub fn rm_to_flat(
+    composition: &Composition,
+    wt: &WebTemplate,
+) -> Result<Map<String, Value>, FlatError> {
+    Ok(flat::emit_flat(&flatten::flatten_typed(composition, wt)?))
 }
 
 /// STRUCTURED document → canonical-JSON COMPOSITION.
@@ -225,7 +232,8 @@ pub fn submitted_rm_from_structured(
 /// Canonical-JSON COMPOSITION → STRUCTURED document.
 ///
 /// # Errors
-/// [`FlatError::Conversion`] when `composition` is not a JSON object.
+/// [`FlatError::Conversion`] when `composition` is not a JSON object, and
+/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches.
 pub fn composition_to_structured(
     composition: &Value,
     wt: &WebTemplate,
@@ -236,15 +244,21 @@ pub fn composition_to_structured(
 
 /// Typed COMPOSITION → STRUCTURED document, read with no canonical-JSON
 /// value.
-#[must_use]
-pub fn rm_to_structured(composition: &Composition, wt: &WebTemplate) -> Value {
-    structured::emit_structured(&flatten::flatten_typed(composition, wt))
+///
+/// # Errors
+/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches.
+pub fn rm_to_structured(composition: &Composition, wt: &WebTemplate) -> Result<Value, FlatError> {
+    Ok(structured::emit_structured(&flatten::flatten_typed(
+        composition,
+        wt,
+    )?))
 }
 
 /// Typed COMPOSITION → STRUCTURED JSON text, the bytes
 /// `serde_json::to_string` writes for [`rm_to_structured`].
 ///
 /// # Errors
+/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches, and
 /// [`FlatError::Serialize`], which a STRUCTURED datum never raises.
 pub fn rm_to_structured_text(
     composition: &Composition,
@@ -253,7 +267,7 @@ pub fn rm_to_structured_text(
     Ok(structured::write_structured(&flatten::flatten_typed(
         composition,
         wt,
-    ))?)
+    )?)?)
 }
 
 /// FLAT document of a party template → canonical-JSON party.
