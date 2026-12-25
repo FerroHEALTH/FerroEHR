@@ -1,0 +1,1 @@
+- Checking a composition against its template reads less memory: a place of the template that the composition leaves empty no longer opens the template's own node, and what the check reads of a place is stored together. Reading a FLAT or STRUCTURED body no longer looks up the declared type of attributes nobody set. What is refused, and in which words, stays the same (#8372).

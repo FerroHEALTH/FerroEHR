@@ -61,7 +61,7 @@ async fn the_hosted_sandbox_shows_its_demo_account() {
         .equals("offer.demo_account.password", "ferroehr")
         .equals(
             "offer.demo_account.note",
-            "Demo data only, reset every night.",
+            "Demo data only. Wiped at midnight UTC and filled again within the hour.",
         )
         .equals("offer.demo_account.links.0.label", "API reference")
         .equals("offer.demo_account.links.1.label", "Documentation");
