@@ -265,7 +265,7 @@ jobs:
           umask 077
           printf '%s\n' "$KEY" > "$dir/key"
           printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
-          jq -r '.ehrs[].subject, .marker.subject' scripts/sandbox/seed/manifest.json \
+          jq -r '.ehrs[].subject, (.marker.subject // empty)' scripts/sandbox/seed/manifest.json \
             | ssh -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
                 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
                 "deploy@$HOST" identities > "$dir/identities"
@@ -283,7 +283,7 @@ jobs:
             echo "::error::the box answered the pseudonym namespace '${namespace}', which the served release's privacy.subject_namespaces does not declare: $(jq -c . <<< "$declared")." >&2
             exit 1
           fi
-          wanted="$(jq -r '.ehrs[].subject, .marker.subject' scripts/sandbox/seed/manifest.json | sort -u)"
+          wanted="$(jq -r '.ehrs[].subject, (.marker.subject // empty)' scripts/sandbox/seed/manifest.json | sort -u)"
           answered="$(grep -E '^subject [A-Za-z0-9._-]+ [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' "$dir/identities" | cut -d' ' -f2 | sort -u || true)"
           if [ "$wanted" != "$answered" ]; then
             echo "::error::the box answered no UUID pseudonym for: $(comm -23 <(printf '%s\n' "$wanted") <(printf '%s\n' "$answered") | paste -sd' ' -)" >&2

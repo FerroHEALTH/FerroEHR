@@ -108,7 +108,7 @@ config:
   pseudonym_domain:
     - namespace: "$K8S_PIX_CLINICAL"
       name: "Probe clinical domain"
-      consumer_client_id: ferroehr
+      consumer_client_ids: [ferroehr]
 extraContainers:
   - name: issuer
     image: $K8S_MACHINES_IMAGE

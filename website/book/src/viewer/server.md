@@ -46,6 +46,10 @@ whole address in `cdr.management_base_url`, such as
 `http://cdr.example.org:9464/management/`. The Helm chart sets it from the
 CDR's own configuration.
 
+![The Server overview: the production safeguards with two open, the readiness, each component with its state, and the build](img/server.png)
+
+[The same page in the dark theme](img/server-dark.png)
+
 ## Health
 
 The health page at `/server/health` shows whether the CDR answers its public
@@ -54,6 +58,10 @@ readiness probe checks (`GET /management/health`) with its state and detail.
 A degraded dependency still passes; a dependency that is down makes the CDR
 not ready, and the CDR then answers `503` with the same document, which the
 page still draws. **Check again** reads both once more.
+
+![The Health page: the CDR answers and is ready, and each dependency has its state and detail](img/server-health.png)
+
+[The same page in the dark theme](img/server-health-dark.png)
 
 ## Repository
 
@@ -85,6 +93,10 @@ first one runs, and a load leaves out what the repository already holds.
 A dump that did not finish leaves no archive that **Load…** would open. A load
 that stopped keeps the EHRs it had finished; run it again for the rest.
 
+![The Repository page: the system id and version id scheme, what the repository holds in numbers, and Dump and Load](img/server-repository.png)
+
+[The same page in the dark theme](img/server-repository-dark.png)
+
 ## Identity feed
 
 The identity feed at `/server/identity` lists the patient identity messages
@@ -94,6 +106,10 @@ it was applied and the identifiers and subjects it keeps split, as counts.
 The CDR answers no identifier value, so the page shows none. Retry applies a
 message again; Settle closes it unapplied, keeping its splits or lifting
 them, with your reason.
+
+![The Identity feed page: two refused messages with their reason, the attempts and what they keep split, each with Retry and Settle](img/server-identity.png)
+
+[The same page in the dark theme](img/server-identity-dark.png)
 
 ## Integrity
 
@@ -108,6 +124,10 @@ is shown as **Stopped**: it says nothing of the versions it did not reach, so ru
 it again. A sweep that read no version, as for an EHR id the CDR does not hold,
 says that there was nothing to check.
 
+![The Integrity page after a sweep that found one version whose two copies disagree](img/server-integrity.png)
+
+[The same page in the dark theme](img/server-integrity-dark.png)
+
 ## API and SMART
 
 The API and SMART page at `/server/api` lists the interfaces the CDR serves,
@@ -117,6 +137,10 @@ document at that address.
 Below them it shows the SMART discovery document
 (`GET /.well-known/smart-configuration`, SMART App Launch 2.2.0): the issuer,
 the grant types, the PKCE methods, the scopes and the capabilities.
+
+![The API and SMART page: the interfaces with their version and path, and the SMART discovery document](img/server-api.png)
+
+[The same page in the dark theme](img/server-api-dark.png)
 
 ## Metrics
 
@@ -130,6 +154,10 @@ follows with its labels and value. The page names the path your
 metrics stack scrapes for the series over time (`GET /management/prometheus`).
 It is no link, because the management surface is usually not public.
 
+![The Metrics page: the requests and errors since the CDR started, the slowest routes and the gauges](img/server-metrics.png)
+
+[The same page in the dark theme](img/server-metrics-dark.png)
+
 ## Logging
 
 The logging page at `/server/logging` shows the level the CDR logs at per
@@ -138,6 +166,10 @@ the filter the CDR started with. Apply replaces the filter
 (`POST /management/loggers`) while you look into a problem, and Reset to
 configured puts the boot filter back (`DELETE /management/loggers`). The log
 lines themselves go to your log stack.
+
+![The Logging page: the level of each module, two of them changed, and the filter](img/server-logging.png)
+
+[The same page in the dark theme](img/server-logging-dark.png)
 
 ## Activity
 
@@ -148,6 +180,10 @@ workers, and the resident memory. A gauge the CDR does not export shows its
 refusal in its place. Sessions and running queries are not listed, because
 the CDR keeps no record of them.
 
+![The Activity page: the requests in flight, the database connections, the runtime tasks and the memory in use](img/server-activity.png)
+
+[The same page in the dark theme](img/server-activity-dark.png)
+
 ## Settings
 
 The Settings page at `/settings` lists the configuration the CDR runs with,
@@ -155,3 +191,7 @@ redacted, one card per section (`GET /admin/config`), each setting under its
 dotted key. Every value carries the From file badge: it comes from
 `ferroehr.toml` or the CDR's environment, so the page shows it read-only, and
 you change one in the file and restart the CDR.
+
+![The Settings page: the redacted configuration, one card for each section, each value from the file](img/settings.png)
+
+[The same page in the dark theme](img/settings-dark.png)
