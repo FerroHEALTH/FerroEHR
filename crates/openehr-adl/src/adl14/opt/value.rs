@@ -10,11 +10,10 @@
 use std::collections::BTreeMap;
 
 use openehr_am::v2_4::aom2::terminology::archetype_term::ArchetypeTerm;
-use openehr_base::prelude::{
-    Cardinality, Interval, MultiplicityInterval, PointInterval, ProperInterval, ProperIntervalData,
-    TerminologyCode,
-};
+use openehr_base::prelude::{Cardinality, Interval, MultiplicityInterval, TerminologyCode};
 use openehr_its::opt14;
+
+use crate::aom::build::{point_interval, proper_interval};
 
 pub(super) fn code_constraint(
     terminology: Option<&str>,
@@ -83,62 +82,46 @@ pub(super) fn enumerated_and_range<T: Copy>(
     range: Option<Interval<T>>,
 ) -> Vec<Interval<T>> {
     list.iter()
-        .map(|&v| {
-            Interval::PointInterval(PointInterval {
-                lower: Some(v),
-                upper: Some(v),
-                lower_unbounded: false,
-                upper_unbounded: false,
-                lower_included: true,
-                upper_included: true,
-            })
-        })
+        .copied()
+        .map(point_interval)
         .chain(range)
         .collect()
 }
 
 pub(super) fn int_interval(iv: &opt14::types::Intervalofinteger) -> Interval<i32> {
-    if iv.lower == iv.upper && iv.lower.is_some() {
-        let v = iv.lower.unwrap_or_default();
-        return Interval::PointInterval(PointInterval {
-            lower: Some(v),
-            upper: Some(v),
-            lower_unbounded: false,
-            upper_unbounded: false,
-            lower_included: true,
-            upper_included: true,
-        });
-    }
-    Interval::ProperInterval(ProperInterval::ProperInterval(ProperIntervalData {
-        lower: iv.lower,
-        upper: iv.upper,
-        lower_unbounded: iv.lower_unbounded,
-        upper_unbounded: iv.upper_unbounded,
-        lower_included: iv.lower_included.unwrap_or(!iv.lower_unbounded),
-        upper_included: iv.upper_included.unwrap_or(!iv.upper_unbounded),
-    }))
+    interval(
+        (iv.lower, iv.lower_unbounded, iv.lower_included),
+        (iv.upper, iv.upper_unbounded, iv.upper_included),
+    )
 }
 
 pub(super) fn real_interval(iv: &opt14::types::Intervalofreal) -> Interval<f64> {
-    if iv.lower == iv.upper && iv.lower.is_some() {
-        let v = iv.lower.unwrap_or_default();
-        return Interval::PointInterval(PointInterval {
-            lower: Some(v),
-            upper: Some(v),
-            lower_unbounded: false,
-            upper_unbounded: false,
-            lower_included: true,
-            upper_included: true,
-        });
+    interval(
+        (iv.lower, iv.lower_unbounded, iv.lower_included),
+        (iv.upper, iv.upper_unbounded, iv.upper_included),
+    )
+}
+
+/// Returns the AOM 2 interval between two OPT bounds, each its value, whether
+/// it is unbounded, and whether it is included.
+///
+/// Two equal bounds are a point; a bound that does not say whether it is
+/// included is, unless it is unbounded.
+fn interval<T: Clone + PartialEq>(
+    (lower, lower_unbounded, lower_included): (Option<T>, bool, Option<bool>),
+    (upper, upper_unbounded, upper_included): (Option<T>, bool, Option<bool>),
+) -> Interval<T> {
+    match lower {
+        Some(value) if upper.as_ref() == Some(&value) => point_interval(value),
+        lower => proper_interval(
+            lower,
+            upper,
+            lower_included.unwrap_or(!lower_unbounded),
+            upper_included.unwrap_or(!upper_unbounded),
+            lower_unbounded,
+            upper_unbounded,
+        ),
     }
-    Interval::ProperInterval(ProperInterval::ProperInterval(ProperIntervalData {
-        lower: iv.lower,
-        upper: iv.upper,
-        lower_unbounded: iv.lower_unbounded,
-        upper_unbounded: iv.upper_unbounded,
-        lower_included: iv.lower_included.unwrap_or(!iv.lower_unbounded),
-        upper_included: iv.upper_included.unwrap_or(!iv.upper_unbounded),
-    }))
 }
 
 pub(super) fn term_code(terminology_id: &str, code: &str) -> TerminologyCode {

@@ -71,11 +71,9 @@ impl FerroEhrService {
     /// - [`ServiceError::Unprocessable`] — a v2-namespace OPT whose ordinal or
     ///   scale constraint uses the Release-1.0.2 `xsi:type` shape (ITS-XML
     ///   SPECPR-492); the REST upload answers it `400`.
-    /// - The structural gate
-    ///   (`crate::validation::validate_opt_structure`) and the
-    ///   AOM2/08 artefact-validity catalogue
+    /// - The AOM2/08 artefact-validity catalogue
     ///   (`crate::validation::validate_opt_artefact`,
-    ///   `AM/docs/AOM2/master08-validation.adoc`) propagate their own
+    ///   `AM/docs/AOM2/master08-validation.adoc`) propagates its own
     ///   typed rejections.
     /// - [`ServiceError::Unprocessable`] — the OPT does not build into a
     ///   Web Template, checked before the insert so such a template is never
@@ -85,9 +83,6 @@ impl FerroEhrService {
     /// - [`ServiceError::Storage`] — the insert itself failed.
     pub(super) async fn store_template(&self, xml: &str) -> Result<Value, ServiceError> {
         let opt = parse_opt(xml)?;
-        // Structural well-formedness the tolerant codec would otherwise accept
-        // (foreign / duplicated top-level elements).
-        crate::validation::structure::validate_opt_structure(xml)?;
         crate::validation::v2_schema::validate_opt_v2_schema(xml, self.spec_profile)?;
 
         // The AOM2/08 standalone-artefact validity catalogue (VCOC/VACMCO,
@@ -460,6 +455,7 @@ pub(super) fn example_or_refusal(
 ///   does not decode as an OPT 1.4 `OPERATIONAL_TEMPLATE` document.
 pub(super) fn parse_opt(xml: &str) -> Result<OperationalTemplate, ServiceError> {
     require_well_formed_xml(xml)?;
+    let _sender = openehr_base::omission::from_sender();
     openehr_its::opt14::from_xml(xml).map_err(|e| {
         // NOTE: no specification names this status token: our own design for a
         // semantically invalid operational template.
@@ -514,7 +510,7 @@ fn require_well_formed_xml(xml: &str) -> Result<(), ServiceError> {
 
 #[cfg(test)]
 mod tests {
-    use super::require_well_formed_xml;
+    use super::{parse_opt, require_well_formed_xml};
     use crate::error::ServiceError;
     use crate::templates::identity;
 
@@ -529,6 +525,80 @@ mod tests {
     #[test]
     fn a_closed_document_passes() {
         require_well_formed_xml("<template><a/><b>x</b></template>").expect("well-formed");
+    }
+
+    /// A file of the CNF test data sets.
+    fn cnf(path: &str) -> String {
+        let sets = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/specs/openehr/CNF/tests/platform/robot/_resources/test_data_sets"
+        );
+        std::fs::read_to_string(format!("{sets}/{path}")).expect("the CNF file reads")
+    }
+
+    /// The valid minimal OPT, holding `more` as its last top-level elements.
+    fn minimal_with(more: &str) -> String {
+        let opt = cnf("valid_templates/minimal/minimal_evaluation.opt");
+        let (body, end) = opt.rsplit_once("</template>").expect("the root closes");
+        format!("{body}{more}</template>{end}")
+    }
+
+    /// The text of the refusal of `xml`, which is well-formed.
+    fn refusal(xml: &str) -> String {
+        match parse_opt(xml) {
+            Err(ServiceError::Unprocessable { violation, .. }) => violation.to_string(),
+            other => panic!("expected a content refusal, got {other:?}"),
+        }
+    }
+
+    /// ITS-XML `Template.xsd` gives `annotations` `maxOccurs="unbounded"`.
+    #[test]
+    fn a_repeated_multi_valued_element_is_read() {
+        let one = |path: &str| {
+            format!("<annotations path=\"{path}\"><items id=\"note\">x</items></annotations>")
+        };
+        let opt = parse_opt(&minimal_with(&format!("{}{}", one("/a"), one("/b"))))
+            .expect("annotations may repeat");
+        assert_eq!(opt.annotations.len(), 2);
+    }
+
+    /// CNF `invalid_templates/alien_tags`.
+    #[test]
+    fn a_foreign_top_level_element_is_refused() {
+        let refused = refusal(&minimal_with("<bullfrog>x</bullfrog>"));
+        assert!(refused.contains("bullfrog"), "{refused}");
+    }
+
+    /// CNF `invalid_templates/multiple_elements`: `concept`, `definition` or
+    /// `template_id` twice.
+    #[test]
+    fn a_repeated_single_valued_top_level_element_is_refused() {
+        for (file, element) in [
+            ("minimal_action_concept_twice_1.opt", "concept"),
+            ("minimal_action_concept_twice_2.opt", "concept"),
+            ("minimal_action_template-id_twice_1.opt", "template_id"),
+            ("minimal_action_template-id_twice_2.opt", "template_id"),
+            ("minimal_action_template-id_twice_3.opt", "template_id"),
+        ] {
+            let refused = refusal(&cnf(&format!("invalid_templates/multiple_elements/{file}")));
+            assert!(
+                refused.contains(&format!("<{element}>")) && refused.contains("occurs again"),
+                "{file}: {refused}"
+            );
+        }
+        let refused = refusal(&cnf(
+            "invalid_templates/multiple_elements/minimal_action_definition_twice.opt",
+        ));
+        assert!(refused.contains("occurs again"), "{refused}");
+    }
+
+    /// A `<template_id>` inside the definition is an attribute of the archetype
+    /// root it stands in, beside the template's own.
+    #[test]
+    fn a_name_used_again_deeper_is_no_repeat() {
+        let opt = minimal_with("");
+        assert!(opt.matches("<template_id>").count() > 1, "the name recurs");
+        parse_opt(&opt).expect("the vendored minimal OPT");
     }
 
     #[test]

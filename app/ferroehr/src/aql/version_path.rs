@@ -54,10 +54,10 @@ pub(super) fn analyze_attestation_path(
         .map(|p| resolve_node_predicate(p, &attestation, profile))
         .transpose()?;
     if let Some(pred) = &predicate {
-        let unmodelled = match (&pred.archetype, &pred.name) {
-            (Some(_), _) => Some("archetype_node_id"),
-            (None, Some(_)) => Some("name"),
-            (None, None) => None,
+        let unmodelled = if pred.any(&|c| c.archetype.is_some()) {
+            Some("archetype_node_id")
+        } else {
+            pred.any(&|c| c.name.is_some()).then_some("name")
         };
         if let Some(attribute) = unmodelled {
             return Err(AnalysisError::UnresolvableAttribute {

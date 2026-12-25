@@ -19,8 +19,8 @@ fn text(inner: &str) -> Result<DvTextData, XmlError> {
     )
 }
 
-/// XML 1.0 §2.7 (CDATA), §2.5 (comments), §2.6 (processing instructions) and
-/// §4.1 (references).
+/// XML 1.0 §2.7 (CDATA), §2.5 (comments), §2.6 (processing instructions), §2.11
+/// (line ends) and §4.1 (references).
 #[test]
 fn a_value_is_all_its_character_data() {
     for (written, read) in [
@@ -33,6 +33,9 @@ fn a_value_is_all_its_character_data() {
         ("Hyper<?tool state?>tension", "Hypertension"),
         ("a &lt; b &amp; c &#62; &#x64;", "a < b & c > d"),
         ("  spaces kept  ", "  spaces kept  "),
+        ("first\r\nsecond\rthird", "first\nsecond\nthird"),
+        ("<![CDATA[first\r\nsecond]]>", "first\nsecond"),
+        ("kept&#13;as written", "kept\ras written"),
     ] {
         let value = text(&format!("<value>{written}</value>")).expect("character data");
         assert_eq!(value.value, read, "{written:?}");

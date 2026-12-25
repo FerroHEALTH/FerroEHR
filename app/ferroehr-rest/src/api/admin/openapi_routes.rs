@@ -27,10 +27,9 @@
 //!
 //! The group is config-gated (`AppConfig::api.admin`, default false), and
 //! while off every route answers `405` with problem details before the
-//! backend is touched. The ground differs per route and each declaration cites
-//! its own: `admin_ehr_delete_all` has released provenance (its own NOTE plus
-//! `responses/405.yaml`), while `admin_ehr_delete` and the four extensions rest
-//! on the cross-cutting "If a method is recognized but not allowed for the
+//! backend is touched. The ground differs per route: `admin_ehr_delete_all` has
+//! released provenance (its own NOTE plus `responses/405.yaml`), while
+//! `admin_ehr_delete` and the four extensions rest on the cross-cutting "If a method is recognized but not allowed for the
 //! target resource, the response SHOULD be `405 Method Not Allowed`"
 //! (`Requests_and_responses.md` §"HTTP Methods"). Because that `405` comes from
 //! a matched handler, axum's allow-header machinery never runs, so the mandatory
@@ -55,6 +54,7 @@
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use super::body::AdminRefusal;
 use crate::api::guarded_handler;
 use crate::state::AppState;
 
@@ -111,47 +111,7 @@ guarded_handler! {
                  "db": { "url": "postgres://***@db:5432/ferroehr", "max_connections": 20 },
                  "admin": { "enabled": true }
              })),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design \
-                                          — the released admin operations carry \
-                                          `security: []` and declare no such branch \
-                                          (see the module docs).",
-             body = serde_json::Value,
-             example = json!({ "error": "Unauthorized", "message": "no credentials supplied" })),
-            (status = 403, description = "Authenticated but not in the Admin class \
-                                          (`OperationClass::Admin`, keyed off the \
-                                          `/admin/` path). Our own authorization \
-                                          design.",
-             body = serde_json::Value,
-             example = json!({ "error": "Forbidden", "message": "operation requires the 'ADMIN' role" })),
-            (status = 405, description = "The admin API is disabled on this server \
-                                          (`AppConfig::api.admin`, default \
-                                          false). This route has no released file, \
-                                          so its ground is the cross-cutting \
-                                          overview rule — \"If a method is \
-                                          recognized but not allowed for the target \
-                                          resource, the response SHOULD be `405 \
-                                          Method Not Allowed` status code\" \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          Methods\") — not the bulk-delete NOTE, \
-                                          which governs only that one operation.",
-             body = serde_json::Value,
-             headers(
-                 ("Allow" = String,
-                  description = "EMPTY. RFC 9110 §15.5.6 makes `Allow` mandatory on \
-                                 every `405`, and this one comes from a MATCHED \
-                                 handler, so axum's method-fallback machinery never \
-                                 supplies it. The empty field value is exactly what \
-                                 RFC 9110 §10.2.1 defines for this case: \"An empty \
-                                 Allow field value indicates that the resource \
-                                 allows no methods, which might occur in a 405 \
-                                 response if the resource has been temporarily \
-                                 disabled by configuration.\"")
-             ),
-             example = json!({
-                 "error": "Method Not Allowed",
-                 "message": "the admin API is disabled on this server"
-             }))
+            AdminRefusal
         )
     )]
     admin_config => |state, _parts| async move {
@@ -180,6 +140,10 @@ guarded_handler! {
     /// asynchronous `202 Accepted` branch is never produced. The generic `404`
     /// (`responses/404.yaml`) is UNREACHABLE: an id that names no EHR deletes
     /// nothing, and a malformed id is a `400` before any deletion runs.
+    ///
+    /// The `405` is the one the NOTE names (`responses/405.yaml`). The `401` and
+    /// the `403` are our own authorization design: the released operation carries
+    /// `security: []` and declares neither.
     #[utoipa::path(
         delete, path = "/admin/ehr/all", tag = "EHR",
         params(
@@ -220,48 +184,8 @@ guarded_handler! {
                                           `400` row — \"malformed request syntax, \
                                           syntactically invalid content\" \
                                           (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\").",
-             body = serde_json::Value,
-             example = json!({ "error": "Bad Request", "message": "invalid EHR id: not-a-uuid" })),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design \
-                                          — the released operation carries \
-                                          `security: []` and declares no such \
-                                          branch (see the module docs).",
-             body = serde_json::Value,
-             example = json!({ "error": "Unauthorized", "message": "no credentials supplied" })),
-            (status = 403, description = "Authenticated but not in the Admin class. \
-                                          Our own authorization design.",
-             body = serde_json::Value,
-             example = json!({ "error": "Forbidden", "message": "operation requires the 'ADMIN' role" })),
-            (status = 405, description = "The admin API is disabled on this server \
-                                          (`AppConfig::api.admin`, default \
-                                          false). This is the ONE route in the \
-                                          group with its own released provenance: \
-                                          the operation's NOTE — \"may be disabled \
-                                          in **production** environments, in which \
-                                          case server may respond with `405 Method \
-                                          Not Allowed`\" — with \
-                                          `responses/405.yaml` enumerated: \"`405 \
-                                          Method Not Allowed` is returned when the \
-                                          service knows the request method, but the \
-                                          target resource doesn't support this \
-                                          method (e.g. due to security \
-                                          concerns).\"",
-             body = serde_json::Value,
-             headers(
-                 ("Allow" = String,
-                  description = "EMPTY — mandatory on every `405` (RFC 9110 \
-                                 §15.5.6) and emitted here explicitly because the \
-                                 status comes from a matched handler; the empty \
-                                 field value is RFC 9110 §10.2.1's own case for a \
-                                 resource \"temporarily disabled by \
-                                 configuration\".")
-             ),
-             example = json!({
-                 "error": "Method Not Allowed",
-                 "message": "the admin API is disabled on this server"
-             }))
+                                          status codes\")."),
+            AdminRefusal
         )
     )]
     admin_ehr_delete_all => |state, parts| {
@@ -284,6 +208,13 @@ guarded_handler! {
     /// This server is SYNCHRONOUS: `204` is the only success, and the released
     /// asynchronous `202 Accepted` branch is never produced. An unknown EHR is
     /// `ehr_id_does_not_exist`.
+    ///
+    /// The released operation enumerates no `405` and carries no NOTE of its own,
+    /// so the `405` follows `Requests_and_responses.md` §"HTTP Methods": "If a
+    /// method is recognized but not allowed for the target resource, the response
+    /// SHOULD be `405 Method Not Allowed` status code". The `401` and the `403`
+    /// are our own authorization design: the released operation carries
+    /// `security: []` and declares neither.
     #[utoipa::path(
         delete, path = "/admin/ehr/{ehr_id}", tag = "EHR",
         params(
@@ -313,59 +244,15 @@ guarded_handler! {
                                           `400` row — \"malformed request syntax, \
                                           syntactically invalid content\" \
                                           (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\").",
-             body = serde_json::Value,
-             example = json!({ "error": "Bad Request", "message": "invalid EHR id: not-a-uuid" })),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design \
-                                          — the released operation carries \
-                                          `security: []` and declares no such \
-                                          branch (see the module docs).",
-             body = serde_json::Value,
-             example = json!({ "error": "Unauthorized", "message": "no credentials supplied" })),
-            (status = 403, description = "Authenticated but not in the Admin class. \
-                                          Our own authorization design.",
-             body = serde_json::Value,
-             example = json!({ "error": "Forbidden", "message": "operation requires the 'ADMIN' role" })),
+                                          status codes\")."),
+            AdminRefusal,
             (status = 404, description = "\"`404 Not Found` is returned when an EHR \
                                           with `ehr_id` does not exist.\" — this \
                                           route's OWN released response file \
                                           (`responses/404_unknown_ehr_id.yaml`), \
                                           distinct from the generic \
                                           `responses/404.yaml` the bulk route \
-                                          binds.",
-             body = serde_json::Value,
-             example = json!({
-                 "error": "Not Found",
-                 "message": "EHR 7d44b88c-4199-4bad-97dc-d78268e01398"
-             })),
-            (status = 405, description = "The admin API is disabled on this server \
-                                          (`AppConfig::api.admin`, default \
-                                          false). The released operation enumerates \
-                                          no `405` and carries no \
-                                          disable-in-production NOTE — that NOTE \
-                                          belongs to `admin_ehr_delete_all` alone — \
-                                          so the ground here is the cross-cutting \
-                                          overview rule: \"If a method is \
-                                          recognized but not allowed for the target \
-                                          resource, the response SHOULD be `405 \
-                                          Method Not Allowed` status code\" \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          Methods\").",
-             body = serde_json::Value,
-             headers(
-                 ("Allow" = String,
-                  description = "EMPTY — mandatory on every `405` (RFC 9110 \
-                                 §15.5.6) and emitted here explicitly because the \
-                                 status comes from a matched handler; the empty \
-                                 field value is RFC 9110 §10.2.1's own case for a \
-                                 resource \"temporarily disabled by \
-                                 configuration\".")
-             ),
-             example = json!({
-                 "error": "Method Not Allowed",
-                 "message": "the admin API is disabled on this server"
-             }))
+                                          binds.")
         )
     )]
     admin_ehr_delete => |state, parts| {
@@ -403,25 +290,13 @@ guarded_handler! {
                                           has nothing to tag, and §\"Deprecated \
                                           headers\" deprecates `Location` on \
                                           `DELETE`."),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design.",
-             body = serde_json::Value,
-             example = json!({ "error": "Unauthorized", "message": "no credentials supplied" })),
-            (status = 403, description = "Authenticated but not in the Admin class. \
-                                          Our own authorization design.",
-             body = serde_json::Value,
-             example = json!({ "error": "Forbidden", "message": "operation requires the 'ADMIN' role" })),
+            AdminRefusal,
             (status = 404, description = "No template with `template_id`. Extension \
                                           route — the status follows the overview \
                                           table's `404` row \
                                           (`Requests_and_responses.md` §\"HTTP \
                                           status codes\"), by convention, not by \
-                                          obligation.",
-             body = serde_json::Value,
-             example = json!({
-                 "error": "Not Found",
-                 "message": "template openEHR-EHR-COMPOSITION.minimal.v1"
-             })),
+                                          obligation."),
             (status = 409, description = "A committed version still references the \
                                           template, so deleting it would orphan \
                                           clinical data. Our own guard — no openEHR \
@@ -430,37 +305,7 @@ guarded_handler! {
                                           that \"might generate a duplicate or a \
                                           conflict\". The message names how many \
                                           committed versions still hold the \
-                                          reference.",
-             body = serde_json::Value,
-             example = json!({
-                 "error": "Conflict",
-                 "message": "template 'openEHR-EHR-COMPOSITION.minimal.v1' is still referenced by 3 committed version(s); delete those compositions before deleting the template"
-             })),
-            (status = 405, description = "The admin API is disabled on this server \
-                                          (`AppConfig::api.admin`, default \
-                                          false). This route has no released file, \
-                                          so its ground is the cross-cutting \
-                                          overview rule — \"If a method is \
-                                          recognized but not allowed for the target \
-                                          resource, the response SHOULD be `405 \
-                                          Method Not Allowed` status code\" \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          Methods\") — not the bulk-delete NOTE, \
-                                          which governs only that one operation.",
-             body = serde_json::Value,
-             headers(
-                 ("Allow" = String,
-                  description = "EMPTY — mandatory on every `405` (RFC 9110 \
-                                 §15.5.6) and emitted here explicitly because the \
-                                 status comes from a matched handler; the empty \
-                                 field value is RFC 9110 §10.2.1's own case for a \
-                                 resource \"temporarily disabled by \
-                                 configuration\".")
-             ),
-             example = json!({
-                 "error": "Method Not Allowed",
-                 "message": "the admin API is disabled on this server"
-             }))
+                                          reference.")
         )
     )]
     admin_template_delete => |state, parts| {
@@ -502,53 +347,15 @@ guarded_handler! {
                                           nothing to tag, and §\"Deprecated \
                                           headers\" deprecates `Location` on \
                                           `DELETE`."),
-            (status = 400, description = "`party_id` is not a UUID.",
-             body = serde_json::Value,
-             example = json!({ "error": "Bad Request", "message": "invalid party id: not-a-uuid" })),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design.",
-             body = serde_json::Value,
-             example = json!({ "error": "Unauthorized", "message": "no credentials supplied" })),
-            (status = 403, description = "Authenticated but not in the Admin class. \
-                                          Our own authorization design.",
-             body = serde_json::Value,
-             example = json!({ "error": "Forbidden", "message": "operation requires the 'ADMIN' role" })),
+            (status = 400, description = "`party_id` is not a UUID."),
+            AdminRefusal,
             (status = 404, description = "No demographic `PARTY` with that id; a \
                                           `PARTY_RELATIONSHIP` id is this failure \
                                           too. The status follows the overview \
                                           table's `404` row \
                                           (`Requests_and_responses.md` §\"HTTP \
                                           status codes\"), by convention, not by \
-                                          obligation.",
-             body = serde_json::Value,
-             example = json!({
-                 "error": "Not Found",
-                 "message": "party aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-             })),
-            (status = 405, description = "The admin API is disabled on this server \
-                                          (`AppConfig::api.admin`, default \
-                                          false). This route has no released file, \
-                                          so its ground is the cross-cutting \
-                                          overview rule — \"If a method is \
-                                          recognized but not allowed for the target \
-                                          resource, the response SHOULD be `405 \
-                                          Method Not Allowed` status code\" \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          Methods\").",
-             body = serde_json::Value,
-             headers(
-                 ("Allow" = String,
-                  description = "EMPTY — mandatory on every `405` (RFC 9110 \
-                                 §15.5.6) and emitted here explicitly because the \
-                                 status comes from a matched handler; the empty \
-                                 field value is RFC 9110 §10.2.1's own case for a \
-                                 resource \"temporarily disabled by \
-                                 configuration\".")
-             ),
-             example = json!({
-                 "error": "Method Not Allowed",
-                 "message": "the admin API is disabled on this server"
-             }))
+                                          obligation.")
         )
     )]
     admin_party_delete => |state, parts| {
@@ -595,20 +402,8 @@ guarded_handler! {
                                           no exact `major.minor.patch` \
                                           (`docs/query/Qualified_query_name.md`). \
                                           Extension route: the status follows the \
-                                          overview table's `400` row.",
-             body = serde_json::Value,
-             example = json!({
-                 "error": "Bad Request",
-                 "message": "path parameter 'version': a stored query version is major.minor.patch, each a number without a leading zero"
-             })),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal). Our own authorization design.",
-             body = serde_json::Value,
-             example = json!({ "error": "Unauthorized", "message": "no credentials supplied" })),
-            (status = 403, description = "Authenticated but not in the Admin class. \
-                                          Our own authorization design.",
-             body = serde_json::Value,
-             example = json!({ "error": "Forbidden", "message": "operation requires the 'ADMIN' role" })),
+                                          overview table's `400` row."),
+            AdminRefusal,
             (status = 404, description = "No stored query at that \
                                           `(name, version)` — an unknown name, or a \
                                           known name with no such version. \
@@ -616,37 +411,7 @@ guarded_handler! {
                                           overview table's `404` row \
                                           (`Requests_and_responses.md` §\"HTTP \
                                           status codes\"), by convention, not by \
-                                          obligation.",
-             body = serde_json::Value,
-             example = json!({
-                 "error": "Not Found",
-                 "message": "stored query org.openehr::compositions at version 1.0.2"
-             })),
-            (status = 405, description = "The admin API is disabled on this server \
-                                          (`AppConfig::api.admin`, default \
-                                          false). This route has no released file, \
-                                          so its ground is the cross-cutting \
-                                          overview rule — \"If a method is \
-                                          recognized but not allowed for the target \
-                                          resource, the response SHOULD be `405 \
-                                          Method Not Allowed` status code\" \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          Methods\") — not the bulk-delete NOTE, \
-                                          which governs only that one operation.",
-             body = serde_json::Value,
-             headers(
-                 ("Allow" = String,
-                  description = "EMPTY — mandatory on every `405` (RFC 9110 \
-                                 §15.5.6) and emitted here explicitly because the \
-                                 status comes from a matched handler; the empty \
-                                 field value is RFC 9110 §10.2.1's own case for a \
-                                 resource \"temporarily disabled by \
-                                 configuration\".")
-             ),
-             example = json!({
-                 "error": "Method Not Allowed",
-                 "message": "the admin API is disabled on this server"
-             }))
+                                          obligation.")
         )
     )]
     admin_query_delete => |state, parts| {

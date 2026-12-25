@@ -265,6 +265,38 @@ these resources and on `/demographic/party_relationship`.
 | `GET /versioned_care_relationship/{relationship_uid}`, `.../revision_history`, `.../version/{version_uid}` | The versioned object, its revision history with the audit details of each version, and one version |
 | `GET /care_relationship?carer={uid}` | The relationships that reach a carer's party, `role=terminology_id\|code` and `path=direct` or `team` to narrow them, `at` as above, paged by `offset` and `fetch` (100 by default, at most 1000) |
 
+#### A professional's own patients
+
+An application shows a professional their patients with the API alone, under the
+professional's own login. The administrator's role is not needed, and
+`POST …/admin/patient-list`, which lists every patient, is not for this. With
+`EXT` the extensions root and `API` the openEHR one:
+
+```sh
+# 1. Who the caller is: their PERSON
+ME=$(curl -sS "$EXT/access/caller" -H "Authorization: Bearer $TOKEN" \
+  | jq -r .party.external_ref.id.value)
+
+# 2. The care relationships that reach them, directly and through their teams
+curl -sS "$EXT/care_relationship?carer=$ME&fetch=100" -H "Authorization: Bearer $TOKEN"
+
+# 3. The record of a patient: the `source` of a relationship is their PERSON
+curl -sS "$API/ehr?subject_id=$SUBJECT&subject_namespace=$NAMESPACE" \
+  -H "Authorization: Bearer $TOKEN"
+
+# 4. Whom that record is about: name, birth date and sex
+curl -sS "$EXT/ehr/$EHR_ID/subject" -H "Authorization: Bearer $TOKEN"
+```
+
+Step 3 takes the reference the `EHR_STATUS` names the patient by. Where that is
+the `PERSON` itself, it is the `source` of step 2. Where a patient index gives the
+pseudonym, it is the record subject the `PERSON` declares, which
+`GET …/demographic/person/{uid}` shows. The list holds only patients whose record
+the caller may read, a page ends when it holds fewer than `fetch`, and each
+patient it names is an entry in the access log of their record. An application
+that signs in with SMART scopes needs the grant `access_demographic` for steps 2
+and 3's `PERSON` read.
+
 That a person is under the care of a given professional or service is data
 concerning health (GDPR Art 4(15), Art 9), so every read is decided per
 subject it reveals. A relationship is served only to a caller who may read

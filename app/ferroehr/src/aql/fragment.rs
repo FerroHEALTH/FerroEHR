@@ -48,15 +48,56 @@ pub(crate) struct PathStep {
     pub(crate) filter: Vec<Condition>,
 }
 
-/// One filter condition: `@.<path> <op> <value>`.
+/// One filter condition.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Condition {
-    /// The member path from the filtered item.
-    pub(crate) path: Vec<String>,
-    /// The comparison.
-    pub(crate) op: CompOp,
-    /// The compared JSON scalar.
-    pub(crate) value: Value,
+pub(crate) enum Condition {
+    /// `@.<path> <op> <value>`.
+    Compare {
+        /// The member path from the filtered item.
+        path: Vec<String>,
+        /// The comparison.
+        op: CompOp,
+        /// The compared JSON scalar.
+        value: Value,
+    },
+    /// An `OR`: every condition of at least one member holds.
+    AnyOf(Vec<Vec<Condition>>),
+}
+
+/// The SQL/JSON filter text of `conditions`, all of which must hold on the
+/// item `@`; every compared value is added to `vars` under the next free name
+/// (`$p0`, `$p1`, …), never written into the text.
+pub(crate) fn conditions_text(
+    conditions: &[Condition],
+    vars: &mut serde_json::Map<String, Value>,
+) -> String {
+    let mut texts = Vec::with_capacity(conditions.len());
+    for condition in conditions {
+        texts.push(match condition {
+            Condition::Compare { path, op, value } => {
+                let name = format!("p{}", vars.len());
+                vars.insert(name.clone(), value.clone());
+                let mut text = String::from("@");
+                for part in path {
+                    let _ = write!(text, ".{part}");
+                }
+                let _ = write!(
+                    text,
+                    " {} ${name}",
+                    crate::aql::sql::jsonpath::jsonpath_op(*op)
+                );
+                text
+            }
+            Condition::AnyOf(members) => {
+                let members: Vec<String> = members
+                    .iter()
+                    .map(|member| format!("({})", conditions_text(member, vars)))
+                    .collect();
+                format!("({})", members.join(" || "))
+            }
+        });
+    }
+    texts.join(" && ")
 }
 
 impl FragmentPath {
@@ -74,20 +115,7 @@ impl FragmentPath {
             if step.filter.is_empty() {
                 continue;
             }
-            let mut conds = Vec::with_capacity(step.filter.len());
-            for cond in &step.filter {
-                let name = format!("p{}", vars.len());
-                vars.insert(name.clone(), cond.value.clone());
-                let mut lhs = String::from("@");
-                for part in &cond.path {
-                    let _ = write!(lhs, ".{part}");
-                }
-                conds.push(format!(
-                    "{lhs} {} ${name}",
-                    crate::aql::sql::jsonpath::jsonpath_op(cond.op)
-                ));
-            }
-            let _ = write!(jp, " ? ({})", conds.join(" && "));
+            let _ = write!(jp, " ? ({})", conditions_text(&step.filter, &mut vars));
         }
         (jp, vars)
     }
@@ -187,7 +215,7 @@ impl FragmentPath {
                 return self.walk(candidate, at + 1, found);
             }
             elements(candidate).any(|next| {
-                step.filter.iter().all(|cond| cond.holds(next, 0)) && self.walk(next, at + 1, found)
+                step.filter.iter().all(|cond| cond.holds(next)) && self.walk(next, at + 1, found)
             })
         };
         if step.multi {
@@ -199,13 +227,24 @@ impl FragmentPath {
 }
 
 impl Condition {
-    /// Whether some item the operand path selects from `item`, from part
-    /// `at` on, compares true with the value.
-    fn holds(&self, item: &Value, at: usize) -> bool {
-        match self.path.get(at) {
-            None => elements(item).any(|left| compare(left, &self.value, self.op)),
-            Some(part) => member(item, part).any(|next| self.holds(next, at + 1)),
+    /// Whether the condition is true of `item`.
+    fn holds(&self, item: &Value) -> bool {
+        match self {
+            Self::Compare { path, op, value } => {
+                some_item(item, path, &|left| compare(left, value, *op))
+            }
+            Self::AnyOf(members) => members
+                .iter()
+                .any(|member| member.iter().all(|condition| condition.holds(item))),
         }
+    }
+}
+
+/// Whether `test` is true of some item `path` selects from `item`.
+fn some_item(item: &Value, path: &[String], test: &impl Fn(&Value) -> bool) -> bool {
+    match path.split_first() {
+        None => elements(item).any(test),
+        Some((part, rest)) => member(item, part).any(|next| some_item(next, rest, test)),
     }
 }
 
@@ -379,7 +418,7 @@ mod tests {
             {"type": {"value": 7}, "target": {"value": "3"}}
         ]});
         let mut p = path(&[("links", true), ("target", false), ("value", false)]);
-        p.steps[0].filter.push(Condition {
+        p.steps[0].filter.push(Condition::Compare {
             path: vec!["type".to_owned(), "value".to_owned()],
             op: CompOp::Ne,
             value: json!("x"),
@@ -388,6 +427,33 @@ mod tests {
         let (text, vars) = p.sql_text();
         assert_eq!(text, "$.links[*] ? (@.type.value != $p0).target.value");
         assert_eq!(vars.get("p0"), Some(&json!("x")));
+    }
+
+    #[test]
+    fn an_or_keeps_an_item_one_member_holds_for() {
+        let doc = json!({"links": [
+            {"a": 1, "b": 1, "id": "both"},
+            {"a": 1, "b": 2, "id": "half"},
+            {"c": true, "id": "other"},
+            {"id": "none"}
+        ]});
+        let is = |name: &str, value: Value| Condition::Compare {
+            path: vec![name.to_owned()],
+            op: CompOp::Eq,
+            value,
+        };
+        let mut p = path(&[("links", true), ("id", false)]);
+        p.steps[0].filter.push(Condition::AnyOf(vec![
+            vec![is("a", json!(1)), is("b", json!(1))],
+            vec![is("c", json!(true))],
+        ]));
+        assert_eq!(p.all(&doc), vec![&json!("both"), &json!("other")]);
+        let (text, vars) = p.sql_text();
+        assert_eq!(
+            text,
+            "$.links[*] ? (((@.a == $p0 && @.b == $p1) || (@.c == $p2))).id"
+        );
+        assert_eq!(vars.len(), 3);
     }
 
     #[test]

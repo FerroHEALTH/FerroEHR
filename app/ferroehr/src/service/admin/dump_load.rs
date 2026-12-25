@@ -56,12 +56,13 @@
               verbatim stored content (RM common master06 §Copying)"
 )]
 
+use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use openehr_its::xml::runtime::{FromXml, Namespace, ToXml};
@@ -85,7 +86,7 @@ use crate::service::admin::types::{
 use crate::storage::dump_repo::write::StoredAudit;
 use crate::storage::dump_repo::{
     self, ArchiveRow, AttestationRow, AuditRow, ContributionRow, EhrRow, FolderRankRow, ItemTagRow,
-    Scope, VersionRecord,
+    NoticeRow, Scope, VersionRecord,
 };
 use crate::storage::error::StorageError;
 use crate::storage::{node_write, version_repo};
@@ -119,6 +120,14 @@ struct Manifest {
     /// ([`ARCHIVE_VERSION_FLOOR`]); `3` and `4` carry the commit instant. The
     /// even member of each pair carries blobs.
     archive_version: u32,
+    /// When the reading of the repository began and ended, by the clock of
+    /// the database.
+    ///
+    /// Each record was read at a moment between the two, so the
+    /// archive is no one moment of a repository in use. An archive of 6.0.0-rc15
+    /// or before does not say.
+    read_from: Option<String>,
+    read_until: Option<String>,
     /// The requested segment split size in kb.
     segment_split_size_kb: i32,
     /// Number of EHR records across all segments.
@@ -126,21 +135,24 @@ struct Manifest {
     /// Segment file names, in order.
     segments: Vec<String>,
     /// Externalized `DV_MULTIMEDIA` blob keys carried in the `blobs/` subdir.
-    /// Empty (and defaulted for pre-blob archives) when externalization is off
-    /// or no version references external media.
-    #[serde(default)]
+    /// Empty when externalization is off or no version references external
+    /// media.
     blobs: Vec<String>,
     /// The demographic wave's shared entry (`demographic-commons.json`) —
-    /// contribution rows + their audits for the ehr-less scope. Absent
-    /// (defaulted) for pre-wave archives and for repositories with no
-    /// standalone demographic content.
-    #[serde(default)]
+    /// contribution rows + their audits for the ehr-less scope. `null`
+    /// for a repository with no standalone demographic content.
+    #[serde(deserialize_with = "Option::deserialize")]
     demographic_commons: Option<String>,
     /// The demographic wave's per-container segment files, in order. Empty
-    /// (and defaulted for pre-wave archives) when the repository holds no
-    /// ehr-less containers.
-    #[serde(default)]
+    /// when the repository holds no ehr-less containers.
     demographic_segments: Vec<String>,
+}
+
+/// What the manifest of every archive version says.
+#[derive(Deserialize)]
+struct Declared {
+    /// As in [`Manifest`].
+    archive_version: u32,
 }
 
 /// The demographic wave's shared rows: the ehr-less contributions and their
@@ -162,12 +174,10 @@ struct DemographicRecord {
     vo_id: VoId,
     kind: String,
     audits: Vec<AuditRow>,
+    #[serde(deserialize_with = "whole_versions")]
     versions: Vec<VersionRecord>,
-    #[serde(default)]
     attestations: Vec<AttestationRow>,
-    #[serde(default)]
     item_tags: Vec<ItemTagRow>,
-    #[serde(default)]
     archives: Vec<ArchiveRow>,
 }
 
@@ -177,43 +187,106 @@ struct EhrRecord {
     ehr: EhrRow,
     audits: Vec<AuditRow>,
     contributions: Vec<ContributionRow>,
+    #[serde(deserialize_with = "whole_versions")]
     versions: Vec<VersionRecord>,
     /// `EHR.folders` membership: (`rank`, `vo_id`) per folder hierarchy (RM ehr
-    /// §EHR Class `Directory_in_folders`; ranks are append-only). `default`
-    /// tolerates pre-folders dumps (no hierarchies → empty).
-    #[serde(default)]
+    /// §EHR Class `Directory_in_folders`; ranks are append-only).
     folder_ranks: Vec<FolderRankRow>,
     item_tags: Vec<ItemTagRow>,
     archives: Vec<ArchiveRow>,
     /// Every `vo_attestation` row of the EHR's versioned objects (RM common
-    /// master06 §Attestation), in commit order. `default` tolerates archives
-    /// dumped before attestations were carried.
-    #[serde(default)]
+    /// master06 §Attestation), in commit order.
     attestations: Vec<AttestationRow>,
+    /// What the commits accepted without anyone checking it (#8189). `default`
+    /// tolerates archives dumped before notices were kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    notices: Vec<NoticeRow>,
 }
 
-/// Plan the segmenting of records with the given serialized byte `sizes` into
-/// contiguous index ranges, each staying at or under `limit_bytes` unless a
-/// single record already exceeds it (then it is its own segment). Records keep
-/// their order; every record lands in exactly one segment.
-fn plan_segments(sizes: &[usize], limit_bytes: usize) -> Vec<std::ops::Range<usize>> {
-    let mut segments = Vec::new();
-    let mut start = 0usize;
-    let mut acc = 0usize;
-    for (i, &size) in sizes.iter().enumerate() {
-        // Close the current (non-empty) segment before adding a record that
-        // would push it past the limit.
-        if i > start && acc + size > limit_bytes {
-            segments.push(start..i);
-            start = i;
-            acc = 0;
-        }
-        acc += size;
+/// Reads the versions of a record, each of which holds its content.
+///
+/// A version that is not logically deleted has it inline or names the entry
+/// that has it (RM common master06 §Logical Deletion); one with neither lost
+/// it, and would load as if it had been deleted.
+fn whole_versions<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<VersionRecord>, D::Error> {
+    let versions = Vec::<VersionRecord>::deserialize(deserializer)?;
+    let without = versions.iter().find(|version| {
+        version.lifecycle_state != DELETED_LIFECYCLE
+            && version.body.is_null()
+            && version.body_entry.is_none()
+    });
+    match without {
+        Some(version) => Err(serde::de::Error::custom(format!(
+            "version {} of {} holds neither its content nor the entry that has it",
+            version.sys_version, version.vo_id
+        ))),
+        None => Ok(versions),
     }
-    if start < sizes.len() {
-        segments.push(start..sizes.len());
+}
+
+/// How far a dump or a load is: what it has written or read so far.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ArchiveProgress {
+    /// The EHRs done, those a load reported and skipped included.
+    pub ehrs: u64,
+    /// The EHRs the repository held when a dump began, or the archive's
+    /// manifest names.
+    pub ehrs_total: Option<u64>,
+    /// The demographic containers done.
+    pub parties: u64,
+}
+
+/// What a running dump or load tells its progress to. It is called between
+/// records, so it must not block.
+pub type OnProgress<'a> = &'a (dyn Fn(ArchiveProgress) + Send + Sync);
+
+/// A dump whose location is open and holds no archive, ready to run
+/// ([`FerroEhrService::run_export`]).
+pub struct PreparedExport {
+    dir: PathBuf,
+    held: std::fs::File,
+    archive: ArchiveWriter,
+    format: ExportFormat,
+    segment_split_size_kb: i32,
+}
+
+impl std::fmt::Debug for PreparedExport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PreparedExport")
+            .field("dir", &self.dir)
+            .field("format", &self.format)
+            .finish_non_exhaustive()
     }
-    segments
+}
+
+/// A load whose archive is open and whose manifest this server reads, ready to
+/// run ([`FerroEhrService::run_load`]).
+pub struct PreparedLoad {
+    dir: PathBuf,
+    held: std::fs::File,
+    archive: ArchiveReader,
+    manifest: Manifest,
+    format: ExportFormat,
+}
+
+impl std::fmt::Debug for PreparedLoad {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PreparedLoad")
+            .field("dir", &self.dir)
+            .field("manifest", &self.manifest)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a finished load did.
+#[derive(Debug, Clone, Default)]
+pub struct Loaded {
+    /// The records done.
+    pub progress: ArchiveProgress,
+    /// One report for each entity that did not load.
+    pub reports: Vec<DumpLoadFailReport>,
 }
 
 /// The wire message of every filesystem-access failure of these operations.
@@ -401,6 +474,36 @@ impl ArchiveWriter {
                     .map_err(|e| sevenz_fault(path, &format!("write entry {name}"), &e))
             }
         }
+    }
+
+    /// Moves the file `source`, written beside the archive, into it as the
+    /// entry `name`.
+    ///
+    /// # Errors
+    /// `file_not_writable`.
+    fn take_file(&mut self, name: &str, source: &Path) -> Result<(), ServiceError> {
+        let open = || std::fs::File::open(source).map_err(|e| file_not_writable(source, &e));
+        match self {
+            Self::Directory { dir } => {
+                let path = dir.join(name);
+                return std::fs::rename(source, &path).map_err(|e| file_not_writable(&path, &e));
+            }
+            Self::Zip { path, zip } => {
+                let options = zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated);
+                zip.start_file(name, options)
+                    .map_err(|e| zip_fault(path, "start entry", &e))?;
+                std::io::copy(&mut open()?, zip.as_mut())
+                    .map_err(|e| file_not_writable(path, &e))?;
+            }
+            Self::SevenZip { path, writer } => {
+                let entry = sevenz_rust2::ArchiveEntry::new_file(name);
+                writer
+                    .push_archive_entry(entry, Some(open()?))
+                    .map_err(|e| sevenz_fault(path, &format!("write entry {name}"), &e))?;
+            }
+        }
+        std::fs::remove_file(source).map_err(|e| file_not_writable(source, &e))
     }
 
     /// Write `manifest` as the last entry, close the container and give the
@@ -806,90 +909,69 @@ fn version_payload(kind: &str, xml: &str) -> Result<Value, VersionPayloadError> 
     }
 }
 
-/// Externalize every version payload of `records` as a canonical-XML
-/// `ORIGINAL_VERSION` entry, replacing the record's inline `body` with the
-/// entry reference. A logically-deleted version stores no content, so it gets
-/// no document (its `body` is already `null` and its `body_entry` stays
-/// `None`).
+impl EhrRecord {
+    /// Moves the content of its versions into documents of `archive`.
+    ///
+    /// # Errors
+    /// As [`externalize_versions`].
+    fn externalize(&mut self, archive: &mut ArchiveWriter) -> Result<(), ServiceError> {
+        let audits = &self.audits;
+        externalize_versions(archive, audits, &self.attestations, &mut self.versions)
+    }
+}
+
+impl DemographicRecord {
+    /// Moves the content of its versions into documents of `archive`.
+    ///
+    /// # Errors
+    /// As [`externalize_versions`].
+    fn externalize(&mut self, archive: &mut ArchiveWriter) -> Result<(), ServiceError> {
+        let audits = &self.audits;
+        externalize_versions(archive, audits, &self.attestations, &mut self.versions)
+    }
+}
+
+/// Writes each payload of `versions` as a canonical-XML `ORIGINAL_VERSION` entry.
+///
+/// The version's inline `body` gives way to the entry reference; `audits` and
+/// `attestations` are those of the record that holds the versions. A
+/// logically-deleted version stores no content, so it gets no document (its
+/// `body` is already `null` and its `body_entry` stays `None`).
 ///
 /// # Errors
 /// [`ServiceError`] `exception` on a codec failure or a version whose commit audit
 /// the record does not carry (a self-inconsistent collection); the container's
 /// own `file_not_writable` when an entry cannot be written.
-fn externalize_version_documents(
+fn externalize_versions(
     archive: &mut ArchiveWriter,
-    records: &mut [EhrRecord],
+    audits: &[AuditRow],
+    attestations: &[AttestationRow],
+    versions: &mut [VersionRecord],
 ) -> Result<(), ServiceError> {
-    for record in records {
-        // Disjoint field borrows: the audit index reads `record.audits` while
-        // the loop below rewrites `record.versions`.
-        let audits: std::collections::HashMap<Uuid, &AuditRow> =
-            record.audits.iter().map(|a| (a.id, a)).collect();
-        let all_attestations = &record.attestations;
-        for v in &mut record.versions {
-            if v.body.is_null() {
-                continue;
-            }
-            let attestation_rows: Vec<&AttestationRow> = all_attestations
-                .iter()
-                .filter(|a| a.vo_id == v.vo_id && a.sys_version == v.sys_version)
-                .collect();
-            let audit = audits.get(&v.commit_audit_id).ok_or_else(|| {
-                tracing::error!(vo_id = %v.vo_id, sys_version = v.sys_version, "dump/load: commit audit missing");
-                ServiceError::fault("a version names a commit audit the exported record does not carry")
-            })?;
-            let envelope = original_version_envelope(v, audit, &attestation_rows)?;
-            let document = version_document(&v.kind, &envelope)?;
-            let name = version_entry_name(&object_version_id(
-                v.vo_id,
-                &v.creating_system_id,
-                TreeId::from_columns(v.trunk_version, v.branch_number, v.branch_version),
-            ))?;
-            archive.write(&name, document.as_bytes())?;
-            v.body_entry = Some(name);
-            v.body = Value::Null;
+    let audits: std::collections::HashMap<Uuid, &AuditRow> =
+        audits.iter().map(|a| (a.id, a)).collect();
+    for v in versions {
+        if v.body.is_null() {
+            continue;
         }
-    }
-    Ok(())
-}
-
-/// [`externalize_version_documents`] for the demographic wave: the same
-/// per-version `ORIGINAL_VERSION` documents, with the commit audits read from
-/// each container's own record.
-///
-/// # Errors
-/// As [`externalize_version_documents`].
-fn externalize_demographic_documents(
-    archive: &mut ArchiveWriter,
-    records: &mut [DemographicRecord],
-) -> Result<(), ServiceError> {
-    for record in records {
-        let audits: std::collections::HashMap<Uuid, &AuditRow> =
-            record.audits.iter().map(|a| (a.id, a)).collect();
-        let all_attestations = &record.attestations;
-        for v in &mut record.versions {
-            if v.body.is_null() {
-                continue;
-            }
-            let attestation_rows: Vec<&AttestationRow> = all_attestations
-                .iter()
-                .filter(|a| a.vo_id == v.vo_id && a.sys_version == v.sys_version)
-                .collect();
-            let audit = audits.get(&v.commit_audit_id).ok_or_else(|| {
-                tracing::error!(vo_id = %v.vo_id, sys_version = v.sys_version, "dump/load: commit audit missing");
-                ServiceError::fault("a version names a commit audit the exported record does not carry")
-            })?;
-            let envelope = original_version_envelope(v, audit, &attestation_rows)?;
-            let document = version_document(&v.kind, &envelope)?;
-            let name = version_entry_name(&object_version_id(
-                v.vo_id,
-                &v.creating_system_id,
-                TreeId::from_columns(v.trunk_version, v.branch_number, v.branch_version),
-            ))?;
-            archive.write(&name, document.as_bytes())?;
-            v.body_entry = Some(name);
-            v.body = Value::Null;
-        }
+        let attestation_rows: Vec<&AttestationRow> = attestations
+            .iter()
+            .filter(|a| a.vo_id == v.vo_id && a.sys_version == v.sys_version)
+            .collect();
+        let audit = audits.get(&v.commit_audit_id).ok_or_else(|| {
+            tracing::error!(vo_id = %v.vo_id, sys_version = v.sys_version, "dump/load: commit audit missing");
+            ServiceError::fault("a version names a commit audit the exported record does not carry")
+        })?;
+        let envelope = original_version_envelope(v, audit, &attestation_rows)?;
+        let document = version_document(&v.kind, &envelope)?;
+        let name = version_entry_name(&object_version_id(
+            v.vo_id,
+            &v.creating_system_id,
+            TreeId::from_columns(v.trunk_version, v.branch_number, v.branch_version),
+        ))?;
+        archive.write(&name, document.as_bytes())?;
+        v.body_entry = Some(name);
+        v.body = Value::Null;
     }
     Ok(())
 }
@@ -979,118 +1061,41 @@ impl FerroEhrService {
         file_sys_loc: String,
         spec: ExportSpec,
     ) -> Result<Vec<DumpLoadFailReport>, ServiceError> {
-        let dir = Path::new(&file_sys_loc);
-        // `EXPORT_SPEC.logical_format` is `[0..1]`; an absent one takes the
-        // translation-free member.
-        let format = spec
-            .logical_format
-            .unwrap_or(ExportFormat::OpenehrCanonicalJson);
+        let prepared = Self::prepare_export(&file_sys_loc, &spec)?;
+        self.run_export(prepared, &|_| {}).await?;
+        // Every EHR dumped successfully → no failure entries.
+        Ok(Vec::new())
+    }
+
+    /// Opens the location of a dump, so a refusal costs no read of the
+    /// repository.
+    ///
+    /// # Errors
+    /// The `400` of a non-positive `segment_split_size`, the `409` of a location
+    /// that holds an archive already, and `file_not_writable`.
+    pub fn prepare_export(
+        file_sys_loc: &str,
+        spec: &ExportSpec,
+    ) -> Result<PreparedExport, ServiceError> {
         if spec.segment_split_size <= 0 {
             return Err(ServiceError::precondition(
                 "segment_split_size must be a positive number of kb",
             ));
         }
-
-        // Opening the container FIRST keeps a refusal from costing a storage
-        // read.
-        let mut archive = ArchiveWriter::create(dir, spec.compression_format)?;
-
-        let mut records = self.collect_ehr_records().await?;
-        // The demographic wave: ehr-less party/relationship containers, so a
-        // whole-repository archive really is the whole repository.
-        let (demographic_commons, mut demographic_records) =
-            self.collect_demographic_wave().await?;
-
-        // Our own extension (no openEHR spec governs multimedia offload): carry
-        // every externalized DV_MULTIMEDIA blob the exported versions reference
-        // as `blobs/<hex>` entries, so a load into an empty target re-populates
-        // the object store. This runs BEFORE the XML externalization below,
-        // which moves the payloads the blob scan reads out of the records.
-        #[cfg(feature = "multimedia")]
-        let blob_keys = self
-            .export_referenced_blobs(&mut archive, &records, &demographic_records)
-            .await?;
-        // Externalization is compiled out of this build, so no record
-        // references a blob and the archive carries none.
-        #[cfg(not(feature = "multimedia"))]
-        let blob_keys: Vec<String> = Vec::new();
-        let archive_version = if blob_keys.is_empty() {
-            ARCHIVE_VERSION_FLOOR
-        } else {
-            ARCHIVE_VERSION_FLOOR + 1
-        };
-
-        if format == ExportFormat::OpenehrCanonicalXml {
-            externalize_version_documents(&mut archive, &mut records)?;
-            externalize_demographic_documents(&mut archive, &mut demographic_records)?;
-        }
-
-        // Serialize each record once; the byte length drives segmenting.
-        let mut serialized = Vec::with_capacity(records.len());
-        for record in &records {
-            serialized.push(serde_json::to_vec(record).map_err(ServiceError::from)?);
-        }
-        let sizes: Vec<usize> = serialized.iter().map(Vec::len).collect();
-        let limit = usize::try_from(spec.segment_split_size.max(0))
-            .unwrap_or(0)
-            .saturating_mul(1024);
-        let ranges = plan_segments(&sizes, limit);
-
-        let mut segment_names = Vec::with_capacity(ranges.len());
-        for (seg_no, range) in ranges.iter().enumerate() {
-            let name = format!("segment-{seg_no:04}.json");
-            // Re-serialize the segment as one JSON array of records. The range
-            // was planned over `sizes`, which has the same length as `records`,
-            // so it is in bounds; fetched rather than indexed so a planner
-            // defect cannot panic the admin route.
-            let slice = records.get(range.clone()).unwrap_or_default();
-            let bytes = serde_json::to_vec(slice).map_err(ServiceError::from)?;
-            archive.write(&name, &bytes)?;
-            segment_names.push(name);
-        }
-
-        // The demographic wave's entries, only when the repository holds any
-        // ehr-less content (an absent wave keeps pre-wave loaders untouched).
-        let mut demographic_commons_entry = None;
-        let mut demographic_segment_names = Vec::new();
-        if !demographic_records.is_empty() {
-            let commons_bytes =
-                serde_json::to_vec(&demographic_commons).map_err(ServiceError::from)?;
-            archive.write(DEMOGRAPHIC_COMMONS_ENTRY, &commons_bytes)?;
-            demographic_commons_entry = Some(DEMOGRAPHIC_COMMONS_ENTRY.to_owned());
-
-            let mut serialized = Vec::with_capacity(demographic_records.len());
-            for record in &demographic_records {
-                serialized.push(serde_json::to_vec(record).map_err(ServiceError::from)?);
-            }
-            let sizes: Vec<usize> = serialized.iter().map(Vec::len).collect();
-            for (seg_no, range) in plan_segments(&sizes, limit).iter().enumerate() {
-                let name = format!("demographic-{seg_no:04}.json");
-                let slice = demographic_records.get(range.clone()).unwrap_or_default();
-                let bytes = serde_json::to_vec(slice).map_err(ServiceError::from)?;
-                archive.write(&name, &bytes)?;
-                demographic_segment_names.push(name);
-            }
-        }
-
-        let manifest = Manifest {
-            format: format.as_str().to_owned(),
-            archive_version,
+        let dir = PathBuf::from(file_sys_loc);
+        let held = one_at_a_time::hold_location(&dir)?;
+        let archive = ArchiveWriter::create(&dir, spec.compression_format)?;
+        Ok(PreparedExport {
+            dir,
+            held,
+            archive,
+            // `EXPORT_SPEC.logical_format` is `[0..1]`; an absent one takes the
+            // translation-free member.
+            format: spec
+                .logical_format
+                .unwrap_or(ExportFormat::OpenehrCanonicalJson),
             segment_split_size_kb: spec.segment_split_size,
-            ehr_count: records.len(),
-            segments: segment_names,
-            blobs: blob_keys,
-            demographic_commons: demographic_commons_entry,
-            demographic_segments: demographic_segment_names,
-        };
-        let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(ServiceError::from)?;
-        archive.finish(&manifest_bytes)?;
-        for record in &records {
-            self.emit_extract_audit(record.ehr.id, EventActionCode::Read, None)
-                .await?;
-        }
-        // Every EHR dumped successfully → no failure entries.
-        Ok(Vec::new())
+        })
     }
 
     /// Populates the repository from an archive under `file_sys_loc`.
@@ -1126,29 +1131,81 @@ impl FerroEhrService {
         &self,
         file_sys_loc: String,
     ) -> Result<Vec<DumpLoadFailReport>, ServiceError> {
-        let dir = Path::new(&file_sys_loc);
-        // `load_ehrs` is passed no format, so the container is detected from
-        // what the location holds (module docs).
-        let mut archive = ArchiveReader::open(dir)?;
+        let prepared = Self::prepare_load(&file_sys_loc)?;
+        Ok(self.run_load(prepared, &|_| {}).await?.reports)
+    }
+
+    /// Opens the archive of a load and reads its manifest.
+    ///
+    /// # Errors
+    /// The refusals of [`Self::load_ehrs`] that need no other entry: no archive,
+    /// a manifest that does not parse, one of an earlier storage, and one that
+    /// names no known format.
+    pub fn prepare_load(file_sys_loc: &str) -> Result<PreparedLoad, ServiceError> {
+        let dir = PathBuf::from(file_sys_loc);
+        // The caller names no format, so the container is detected from what the
+        // location holds (module docs).
+        let mut archive = ArchiveReader::open(&dir)?;
+        let held = one_at_a_time::hold_archive(&match &archive {
+            ArchiveReader::Directory { dir } => dir.join(MANIFEST_ENTRY),
+            ArchiveReader::Zip { path, .. } | ArchiveReader::SevenZip { path, .. } => path.clone(),
+        })?;
         let manifest_bytes = archive.read(MANIFEST_ENTRY)?;
-        let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
-            .map_err(|e| archive_refusal(dir, MANIFEST_ENTRY, e))?;
-        if manifest.archive_version < ARCHIVE_VERSION_FLOOR {
+        let unread = |e| archive_refusal(&dir, MANIFEST_ENTRY, e);
+        // The version first: an older manifest lacks members the present one has.
+        let Declared { archive_version } =
+            serde_json::from_slice(&manifest_bytes).map_err(unread)?;
+        if archive_version < ARCHIVE_VERSION_FLOOR {
             return Err(ServiceError::precondition(format!(
-                "archive declares archive_version {}, which predates the storage rewrite (this \
+                "archive declares archive_version {archive_version}, which predates the storage rewrite (this \
                  server reads {ARCHIVE_VERSION_FLOOR} and above): its version records carry a \
                  validity interval where this server expects the commit instant validity is now \
                  derived from, so there is nothing to load in place. Load the archive into the \
-                 release that wrote it and export it again, or keep it as the record it is.",
-                manifest.archive_version
+                 release that wrote it and export it again, or keep it as the record it is."
             )));
         }
+        let manifest: Manifest = serde_json::from_slice(&manifest_bytes).map_err(unread)?;
 
         // The manifest's format member says which payload form the segments carry.
         let format: ExportFormat = manifest
             .format
             .parse()
-            .map_err(|()| unknown_format(dir, &manifest.format))?;
+            .map_err(|()| unknown_format(&dir, &manifest.format))?;
+        Ok(PreparedLoad {
+            dir,
+            held,
+            archive,
+            manifest,
+            format,
+        })
+    }
+
+    /// Runs the load `prepared` opened, telling `on_progress` after each EHR
+    /// and each demographic container.
+    ///
+    /// An EHR's access record is written once the EHR is stored, before the
+    /// next one is read, so a run that stops has a record of every EHR it stored.
+    ///
+    /// # Errors
+    /// Those of [`Self::load_ehrs`] past the reading of the manifest.
+    pub async fn run_load(
+        &self,
+        prepared: PreparedLoad,
+        on_progress: OnProgress<'_>,
+    ) -> Result<Loaded, ServiceError> {
+        let PreparedLoad {
+            dir,
+            held: _held,
+            mut archive,
+            manifest,
+            format,
+        } = prepared;
+        let dir = dir.as_path();
+        let mut done = ArchiveProgress {
+            ehrs_total: u64::try_from(manifest.ehr_count).ok(),
+            ..ArchiveProgress::default()
+        };
+        on_progress(done);
 
         // Settings that do not parse would hold their EHR closed once stored, and a
         // directive naming no party held would hold for nobody, so the archive is
@@ -1174,6 +1231,7 @@ impl FerroEhrService {
             ));
         }
 
+        let parties = references::archived_parties(&mut archive, dir, &manifest)?;
         let mut reports = Vec::new();
         let mut loaded = Vec::new();
         for segment in &manifest.segments {
@@ -1182,10 +1240,17 @@ impl FerroEhrService {
                 serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
             for record in records {
                 let ehr_id = record.ehr.id;
-                match self.load_ehr_record(&mut archive, record, format).await? {
-                    Some(report) => reports.push(report),
-                    None => loaded.push(ehr_id),
+                let report = self
+                    .load_ehr_record(&mut archive, record, format, &parties)
+                    .await?;
+                if report.as_ref().is_none_or(|report| report.dump_status) {
+                    self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
+                        .await?;
+                    loaded.push(ehr_id);
                 }
+                reports.extend(report);
+                done.ehrs += 1;
+                on_progress(done);
             }
         }
 
@@ -1209,11 +1274,13 @@ impl FerroEhrService {
                 serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
             for record in records {
                 if let Some(report) = self
-                    .load_demographic_record(&mut archive, record, format)
+                    .load_demographic_record(&mut archive, record, format, &parties)
                     .await?
                 {
                     reports.push(report);
                 }
+                done.parties += 1;
+                on_progress(done);
             }
         }
         // NOTE: our own design (#7192), an archive written before holds memberships in their
@@ -1231,15 +1298,17 @@ impl FerroEhrService {
             parent_statistics::report(&parent_statistics::refresh_loaded_store(pool, store).await);
         }
         reports.extend(self.archived_code_remarks(&named, &loaded).await);
-        for ehr_id in loaded {
-            self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
-                .await?;
-        }
-        Ok(reports)
+        Ok(Loaded {
+            progress: done,
+            reports,
+        })
     }
 
     /// Loads one archived EHR record, returning the per-entity failure report
     /// where the record is skipped rather than loaded.
+    ///
+    /// A loaded one is reported too when it names a party that nobody holds;
+    /// `archived` are the parties of the archive.
     ///
     /// A record is skipped — reported, never fatal, so the rest of the archive
     /// still loads — when its EHR id is already taken ("import EHRs with
@@ -1256,6 +1325,7 @@ impl FerroEhrService {
         archive: &mut ArchiveReader,
         mut record: EhrRecord,
         format: ExportFormat,
+        archived: &BTreeSet<Uuid>,
     ) -> Result<Option<DumpLoadFailReport>, ServiceError> {
         let ehr_id = record.ehr.id;
         let report = |error: String| {
@@ -1281,8 +1351,17 @@ impl FerroEhrService {
                 "the archive's canonical-XML version payload is unreadable: {message}"
             ));
         }
+        let named = references::named_parties(
+            &self.grants.namespace(),
+            &record.versions,
+            &record.audits,
+            &record.attestations,
+        );
         match self.load_one_ehr(record).await {
-            Ok(()) => Ok(None),
+            Ok(()) => {
+                self.missing_parties(("EHR", ehr_id.0), &named, archived)
+                    .await
+            }
             Err(ServiceError::Conflict(e)) => report(e.message),
             // The data-minimisation pass refused a body (#3237): that one
             // record is reported and rolled back, the rest of the archive
@@ -1292,75 +1371,29 @@ impl FerroEhrService {
         }
     }
 
-    /// Read every EHR's content into export records (ordered by EHR id for a
-    /// deterministic archive).
-    async fn collect_ehr_records(&self) -> Result<Vec<EhrRecord>, ServiceError> {
-        let ehr_ids = dump_repo::read::ehr_ids(&self.pool).await?;
-        let mut records = Vec::with_capacity(ehr_ids.len());
-        for ehr_id in ehr_ids {
-            records.push(self.collect_one_ehr(ehr_id).await?);
-        }
-        Ok(records)
-    }
-
-    /// Read the demographic wave: the ehr-less contribution commons plus one
-    /// record per standalone container (RM demographic master02 §Versioning
-    /// Semantics), ordered by container id for a deterministic archive.
-    /// NOTE: no openEHR spec governs the archive format — our own
-    /// design/extension; the wave keeps the format's archive ⇒ repository
-    /// identity over the demographic store.
-    async fn collect_demographic_wave(
-        &self,
-    ) -> Result<(DemographicCommons, Vec<DemographicRecord>), ServiceError> {
-        let pool = &self.demographic_pool;
-        let commons = DemographicCommons {
-            audits: dump_repo::read::demographic_contribution_audits(pool).await?,
-            contributions: dump_repo::read::contributions(pool, None).await?,
-        };
-        let containers = dump_repo::read::demographic_containers(pool).await?;
-        let mut records = Vec::with_capacity(containers.len());
-        for (vo_id, kind) in containers {
-            records.push(self.collect_one_demographic(vo_id, kind).await?);
-        }
-        Ok((commons, records))
-    }
-
     /// Read one ehr-less container's versions, per-version audits,
-    /// attestations, tags and archive rows.
+    /// attestations, tags and archive rows, all at one snapshot.
     async fn collect_one_demographic(
         &self,
         vo_id: VoId,
         kind: String,
     ) -> Result<DemographicRecord, ServiceError> {
-        let pool = &self.demographic_pool;
         let scope = Scope::Container(vo_id);
-        Ok(DemographicRecord {
+        let mut held = acquire(&self.demographic_pool).await?;
+        let mut tx = dump_repo::read::snapshot(&mut held).await?;
+        let versions = dump_repo::read::versions(&mut tx, scope).await?;
+        let record = DemographicRecord {
             vo_id,
             kind,
-            audits: dump_repo::read::audits(pool, scope).await?,
-            versions: with_bodies(pool, dump_repo::read::versions(pool, scope).await?).await?,
-            attestations: dump_repo::read::attestations(pool, scope).await?,
-            item_tags: dump_repo::read::item_tags(pool, scope).await?,
-            archives: dump_repo::read::archives(pool, scope).await?,
-        })
-    }
-
-    /// Read one EHR's `ehr`/audit/contribution/version/tag/archive content. The
-    /// per-version canonical body is reassembled through the storage codec
-    /// ([`version_repo::read::stored_body_all`] — the codec's lossless inverse).
-    async fn collect_one_ehr(&self, ehr_id: EhrId) -> Result<EhrRecord, ServiceError> {
-        let pool = &self.pool;
-        let scope = Scope::Ehr(ehr_id);
-        Ok(EhrRecord {
-            ehr: dump_repo::read::ehr_row(pool, ehr_id).await?,
-            audits: dump_repo::read::audits(pool, scope).await?,
-            contributions: dump_repo::read::contributions(pool, Some(ehr_id)).await?,
-            versions: with_bodies(pool, dump_repo::read::versions(pool, scope).await?).await?,
-            folder_ranks: dump_repo::read::folder_ranks(pool, ehr_id).await?,
-            item_tags: dump_repo::read::item_tags(pool, scope).await?,
-            archives: dump_repo::read::archives(pool, scope).await?,
-            attestations: dump_repo::read::attestations(pool, scope).await?,
-        })
+            audits: dump_repo::read::audits(&mut tx, scope).await?,
+            versions: with_bodies(&mut tx, versions).await?,
+            attestations: dump_repo::read::attestations(&mut tx, scope).await?,
+            item_tags: dump_repo::read::item_tags(&mut tx, scope).await?,
+            archives: dump_repo::read::archives(&mut tx, scope).await?,
+        };
+        // NOTE: our own design (#5762), a read-only snapshot that writes nothing.
+        tx.commit().await?;
+        Ok(record)
     }
 
     /// Re-persist one EHR record verbatim in a single transaction: `ehr`, its
@@ -1412,6 +1445,15 @@ impl FerroEhrService {
         // form (RM common master06 §Digital Signature), so a restore without
         // them would break `verify_on_read` on the restored version.
         dump_repo::write::insert_attestations(&mut tx, &record.attestations).await?;
+        for row in &record.notices {
+            crate::storage::version_notice::record(
+                &mut tx,
+                row.vo_id,
+                row.sys_version,
+                &row.notices,
+            )
+            .await?;
+        }
 
         // The EHR_STATUS content is the truth and the promoted `ehr` columns
         // only its cached projection, so they are re-derived from the loaded
@@ -1455,13 +1497,13 @@ impl FerroEhrService {
 /// # Errors
 /// [`ServiceError::Storage`] when a body read fails.
 async fn with_bodies(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     mut versions: Vec<VersionRecord>,
 ) -> Result<Vec<VersionRecord>, ServiceError> {
     for version in &mut versions {
         if version.lifecycle_state != DELETED_LIFECYCLE {
             version.body =
-                version_repo::read::stored_body_all(pool, version.vo_id, version.sys_version)
+                version_repo::read::stored_body_all(conn, version.vo_id, version.sys_version)
                     .await?;
         }
     }
@@ -1560,5 +1602,8 @@ mod archived_episodes;
 #[cfg(feature = "multimedia")]
 mod blobs;
 mod demographic_load;
+mod export;
+mod one_at_a_time;
+mod references;
 #[cfg(test)]
 mod tests;

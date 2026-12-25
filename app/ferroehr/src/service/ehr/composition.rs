@@ -30,7 +30,7 @@ use crate::service::FerroEhrService;
 use crate::service::datetime::parse_at_time;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
-use crate::service::version_update::WriteRequest;
+use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::service::write::{Materials, Resolved, first_attempt};
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape, Target};
 use crate::storage::version_repo::guarded::Guard;
@@ -64,11 +64,12 @@ impl FerroEhrService {
     pub async fn create_composition(
         &self,
         ehr_id: EhrId,
-        request: WriteRequest<Composition>,
+        mut request: WriteRequest<Composition>,
     ) -> Result<Committed, ServiceError> {
+        let tags = std::mem::take(&mut request.tags);
         let Resolved {
             audit,
-            envelope,
+            mut envelope,
             incomplete,
         } = self.resolve_write(&request, change_type::CREATION, "COMPOSITION creation")?;
         let mut composition = Body::composition(request.data);
@@ -77,15 +78,14 @@ impl FerroEhrService {
         // after the EHR gates, in pre-check order. 553|incomplete| relaxes its
         // strictness (master06 §Version Lifecycle). A valid body's large media
         // go to the blob store before a connection is held.
-        let validated = match self
-            .accept_body(Kind::Composition, &mut composition, incomplete)
-            .await?
-        {
-            Ok(()) => self.placement_declared(ehr_id, &composition).await,
-            refused => refused,
-        };
+        let validated = self
+            .accept_placed(ehr_id, &mut composition, &mut envelope, incomplete)
+            .await?;
         let persistent = persistent_template(&composition);
-        let plain = validated.is_ok() && persistent.is_none() && envelope.attestations.is_empty();
+        let plain = validated.is_ok()
+            && persistent.is_none()
+            && envelope.attestations.is_empty()
+            && tags.is_empty();
         let unread = std::sync::Mutex::new(self.judged_unread(ehr_id, plain)?);
         // A create a later attempt judges again could only commit after a
         // double flip of the EHR, so it keeps no copy of its content.
@@ -93,7 +93,7 @@ impl FerroEhrService {
         let validated = std::sync::Mutex::new(Some(validated));
         let (persistent, materials, validated) = (&persistent, &materials, &validated);
         let unread = &unread;
-        self.commit_gated(&self.pool, move || {
+        self.commit_gated(&self.pool, tags, move || {
             async move |conn| {
                 if let Some(judged) = first_attempt(unread) {
                     return Ok(judged.create(ehr_id, materials.take()?));
@@ -399,26 +399,27 @@ impl FerroEhrService {
         &self,
         ehr_id: EhrId,
         vo_id: VoId,
-        request: WriteRequest<Composition>,
+        mut request: WriteRequest<Composition>,
     ) -> Result<Committed, ServiceError> {
+        let tags = std::mem::take(&mut request.tags);
         let preceding = request.preceding.clone();
         // Request resolution and content validation run BEFORE the write
         // transaction — validation may consult the template store and the
         // routed terminology servers, so no pool connection or advisory lock
         // is held across it; both results surface below in pre-check order.
-        let resolved =
+        let mut resolved =
             self.resolve_write(&request, change_type::MODIFICATION, "COMPOSITION update");
         let mut composition = Body::composition(request.data);
         // A valid body's large media go to the blob store before a connection is held.
-        let validated = match &resolved {
+        let validated = match &mut resolved {
             Ok(parts) => Some(
-                match self
-                    .accept_body(Kind::Composition, &mut composition, parts.incomplete)
-                    .await?
-                {
-                    Ok(()) => self.placement_declared(ehr_id, &composition).await,
-                    refused => refused,
-                },
+                self.accept_placed(
+                    ehr_id,
+                    &mut composition,
+                    &mut parts.envelope,
+                    parts.incomplete,
+                )
+                .await?,
             ),
             Err(_) => None,
         };
@@ -434,7 +435,7 @@ impl FerroEhrService {
         let validated = std::sync::Mutex::new(validated);
         let (materials, unresolved, validated) = (&materials, &unresolved, &validated);
         let (preceding, template_id) = (&preceding, &template_id);
-        self.commit_gated(&self.pool, move || {
+        self.commit_gated(&self.pool, tags, move || {
             async move |conn| {
                 // The EHR, the placement and every pre-check column in ONE statement
                 // (thaw riding); the guarded commit requires them unchanged.
@@ -600,7 +601,7 @@ impl FerroEhrService {
     ) -> Result<Committed, ServiceError> {
         let (vo_id, tree) = components(a_version_uid)?;
         let request = &request;
-        self.commit_gated(&self.pool, move || {
+        self.commit_gated(&self.pool, HeaderTags::default(), move || {
             async move |conn| {
                 // The EHR, the tip and the content it deletes in ONE statement, which
                 // the guarded commit requires unchanged. The delete pre-checks need no

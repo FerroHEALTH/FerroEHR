@@ -237,6 +237,39 @@ async fn an_acknowledgement_moves_the_cursor_forward_only() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 }
 
+/// A read from the cursor answers `410` when the prune took a row after it,
+/// naming what to acknowledge to go on (#8243).
+#[tokio::test]
+async fn a_read_from_the_cursor_says_when_rows_after_it_are_pruned() {
+    let (_db, pool, app) = app().await;
+    create_ehrs(&app, 3).await;
+    let held: Vec<i64> = page(&app, "").await.iter().map(seq).collect();
+    sqlx::query(
+        "WITH gone AS (DELETE FROM clinical.event_outbox WHERE seq <= $1) \
+         UPDATE clinical.event_outbox_horizon SET pruned_through = $1",
+    )
+    .bind(held[1])
+    .execute(&pool)
+    .await
+    .expect("prune two rows");
+
+    let req = Request::builder()
+        .uri(feed(READER, ""))
+        .header(header::AUTHORIZATION, credential("bridge"))
+        .header("Prefer", "return=representation")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = common::send_body(&app, req).await;
+    assert_eq!(status, StatusCode::GONE, "{body}");
+    let problem: Value = serde_json::from_str(&body).expect("a problem body");
+    assert_eq!(problem["pruned_through"], json!(held[1]));
+    assert_eq!(problem["oldest_seq"], json!(held[2]));
+
+    assert_eq!(ack(&app, READER, held[1]).await, StatusCode::NO_CONTENT);
+    let rest: Vec<i64> = page(&app, "").await.iter().map(seq).collect();
+    assert_eq!(rest, held[2..], "the reader goes on with what is held");
+}
+
 #[tokio::test]
 async fn an_unknown_or_inactive_reader_is_not_found() {
     let (_db, _pool, app) = app().await;

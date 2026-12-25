@@ -12,10 +12,17 @@ const pages = new URL('../e2e/pages/', import.meta.url);
 test('the stub CDR answers only what the CDR serves', async () => {
     const wrong: string[] = [];
     for (const file of readdirSync(pages).filter((name) => name.endsWith('.cdr.ts'))) {
-        const { answers } = (await import(new URL(file, pages).href)) as { answers: Answer[] };
+        const { answers, controls = [] } = (await import(new URL(file, pages).href)) as {
+            answers: Answer[];
+            controls?: Answer[];
+        };
         wrong.push(
             ...answers
                 .filter(({ address }) => !serves(address.method, address.path))
+                .map(({ asks }) => `${file}: ${asks}`),
+            // What a test asks of the stub itself stands apart, where no CDR has an address.
+            ...controls
+                .filter(({ address }) => typeof address.path !== 'string' || !address.path.startsWith('/stub/'))
                 .map(({ asks }) => `${file}: ${asks}`),
         );
     }

@@ -51,6 +51,7 @@ pub(crate) fn pinned_ehr(ir: &QueryIr, params: &Params) -> Option<String> {
         _ => None,
     };
     let in_predicate = ehr
+        .constraint
         .predicates
         .iter()
         .filter(|p| p.field == EhrField::EhrId && p.op == CompOp::Eq)

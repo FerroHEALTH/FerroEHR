@@ -144,28 +144,27 @@ impl Uses {
     fn source(&mut self, source: &Source) {
         match source {
             Source::Ehr(s) => {
-                for p in &s.predicates {
-                    match (&p.field, &p.value) {
-                        (ir::EhrField::EhrId, Bind::Param(name)) => {
-                            self.ehr_id.insert(name.clone());
-                        }
-                        _ => self.bind(&p.value),
-                    }
-                }
+                self.ehr_constraint(&s.constraint);
             }
             Source::Rm(s) => {
-                if let Some(a) = &s.archetype {
-                    self.archetype(a);
-                }
-                if let Some(n) = &s.name {
-                    self.name(n);
-                }
-                for sp in &s.standard {
-                    self.bind(&sp.value);
-                }
+                self.node_constraint(&s.constraint);
                 self.scope(&s.scope);
             }
             Source::Version(s) => self.scope(&s.scope),
+        }
+    }
+
+    fn ehr_constraint(&mut self, c: &ir::EhrConstraint) {
+        for p in &c.predicates {
+            match (&p.field, &p.value) {
+                (ir::EhrField::EhrId, Bind::Param(name)) => {
+                    self.ehr_id.insert(name.clone());
+                }
+                _ => self.bind(&p.value),
+            }
+        }
+        for member in c.any_of.iter().flatten() {
+            self.ehr_constraint(member);
         }
     }
 
@@ -272,6 +271,9 @@ impl Uses {
         }
         for sp in &c.standard {
             self.bind(&sp.value);
+        }
+        for member in c.any_of.iter().flatten() {
+            self.node_constraint(member);
         }
     }
 

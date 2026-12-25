@@ -97,7 +97,7 @@ fn lookup_error(
     let overloaded = std::iter::successors(Some(error), |e| e.source())
         .filter_map(<dyn std::error::Error>::downcast_ref::<ServiceError>)
         .find_map(|err| match err {
-            ServiceError::Overloaded(curated) => Some(curated.message),
+            ServiceError::Overloaded(curated) => Some(&*curated.message),
             _ => None,
         });
     let mut resp = match overloaded {

@@ -1,0 +1,1 @@
+- **The viewer of the quickstart saves a composition.** Each composition names a country, and the quickstart gave none. `FERROEHR_VIEWER_TERRITORY` sets it, `NL` by default.

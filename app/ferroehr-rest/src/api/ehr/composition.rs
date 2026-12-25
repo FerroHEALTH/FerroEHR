@@ -47,7 +47,7 @@ use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::negotiate::prefer::AppliedPreference;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::Tree;
+use crate::overview::negotiate::resource::{Tree, set_notices};
 use crate::overview::version_id::{
     if_match_field, object_id_uuid, parse_ehr_id, parse_version_uid, require_if_match,
 };
@@ -188,31 +188,20 @@ pub(crate) async fn create(
     let body = decode_composition_body(&state, &parts).await?;
     release_body(&mut parts);
     let h = &parts.headers;
-    let uv = crate::overview::committal::write_request(
+    let mut uv = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
         body,
         None,
     )?;
-    // Tags are judged before the commit, so a defective tag refuses while
-    // nothing is durable; the write itself stays post-commit.
-    let pending_tags = item_tags::pending(h)?;
+    let tags = item_tags::pending(h)?;
+    uv.tags = tags.clone();
     let committed = Box::pin(state.backend().create_composition(ehr_id, uv)).await?;
     let uid = committed.version_uid();
-    let stored_tags = item_tags::persist(
-        &state,
-        item_tags::TagTarget::EhrContent {
-            ehr_id,
-            target_type: "COMPOSITION",
-        },
-        &uid,
-        pending_tags,
-    )
-    .await?;
     let meta = commit_meta(ehr_id, uid, &committed);
     let mut resp =
         composition_write_response(&state, h, &base, ehr_id, meta, created, created).await;
-    stored_tags.echo(&mut resp);
+    item_tags::echo_written(&mut resp, &tags);
     Ok(resp)
 }
 
@@ -477,13 +466,14 @@ pub(crate) async fn update(
             .into());
         }
     }
-    let uv = crate::overview::committal::write_request(
+    let mut uv = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
         body,
         Some(require_if_match(&p.if_match)?),
     )?;
-    let pending_tags = item_tags::pending(h)?;
+    let tags = item_tags::pending(h)?;
+    uv.tags = tags.clone();
     match state
         .backend()
         .update_composition(ehr_id, uid.vo_id, uv)
@@ -491,23 +481,13 @@ pub(crate) async fn update(
     {
         Ok(committed) => {
             let new_uid = committed.version_uid();
-            let stored_tags = item_tags::persist(
-                &state,
-                item_tags::TagTarget::EhrContent {
-                    ehr_id,
-                    target_type: "COMPOSITION",
-                },
-                &new_uid,
-                pending_tags,
-            )
-            .await?;
             let meta = commit_meta(ehr_id, new_uid, &committed);
             // The minimal-preference update is 204: "If no response body is
             // returned, the service SHOULD use `204 No Content`" (§"Prefer
             // minimal…"); create stays 201-only (composition_create.yaml).
             let mut resp =
                 composition_write_response(&state, h, &base, ehr_id, meta, no_content, ok).await;
-            stored_tags.echo(&mut resp);
+            item_tags::echo_written(&mut resp, &tags);
             Ok(resp)
         }
         Err(e @ ferroehr::error::ServiceError::VersionConflict(_)) => {
@@ -694,6 +674,7 @@ fn commit_meta(ehr_id: EhrId, uid: String, committed: &Committed) -> ResourceMet
     ResourceMeta::new(ehr_id.to_string(), uid)
         .with_last_modified(committed.time_committed)
         .with_content(committed.content_ids().into_iter().collect())
+        .with_unchecked([committed])
 }
 
 /// The typed value of a read body; the stored text is our own jsonb
@@ -795,5 +776,7 @@ async fn composition_write_response(
         negotiate::prefer::set_preference_applied(&mut out, AppliedPreference::Representation);
         out
     };
-    stage::instrument(Stage::Encode, rendered).await
+    let mut out = stage::instrument(Stage::Encode, rendered).await;
+    set_notices(&mut out, &state.config().api.extensions_path(), &meta);
+    out
 }

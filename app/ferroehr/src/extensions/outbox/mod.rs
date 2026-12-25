@@ -11,15 +11,17 @@
 //! grants; the registry is reconciled with them at boot and before every
 //! prune, and on a feed call whose granted readers differ from the set this
 //! replica last reconciled it with, or that finds its reader inactive. While a reader is granted, every commit writes one
-//! PHI-free row into its
-//! domain's `event_outbox` in the commit's own transaction. The clinical and
+//! PHI-free row into its domain's `event_outbox` in the commit's own
+//! transaction, and it goes on writing them after the last grant ended until
+//! the prune has removed a row no reader granted before has read. The clinical and
 //! the party domain each keep their own outbox, with their own `seq`, and a
 //! reader keeps one cursor per domain in that domain's `event_outbox_reader`.
 //! A reader reads the rows after its cursor ([`read`]) and moves the cursor by
 //! acknowledging ([`acknowledge`]); delivery onward, to a broker or anywhere
 //! else, is the reader's. A reader that restored its own state from a backup
 //! reads again from a position below its cursor, as long as the prune has
-//! removed no row after it ([`Horizon`]).
+//! removed no row after it ([`Horizon`]). Any read from below a pruned row,
+//! the cursor included, answers with the horizon instead of events.
 //!
 //! A read leaves out the clinical rows of an EHR that carries a legal mark
 //! when it is read: a restriction of processing (GDPR Art. 18(2) leaves only
@@ -135,13 +137,16 @@ pub struct Reconciled {
     pub registered: Vec<String>,
     /// The readers no change-feed grant in force names any more, now inactive.
     pub deactivated: Vec<String>,
+    /// Whether the registry holds a reader the prune has taken no row from:
+    /// one that is active, or that would resume without a loss.
+    pub kept: bool,
 }
 
 /// Register every reader in `readers` as active and mark every other active
 /// reader inactive, in one transaction.
 ///
-/// A new reader starts at cursor `0`; a reader made active again keeps its
-/// cursor.
+/// A new reader starts at the highest `seq` the prune removed, so it reads
+/// every row the outbox holds; a reader made active again keeps its cursor.
 ///
 /// # Errors
 ///
@@ -151,8 +156,9 @@ pub async fn reconcile(pool: &PgPool, readers: &[String]) -> Result<Reconciled, 
     let mut conn = acquire(pool).await?;
     let mut tx = conn.begin().await?;
     let mut registered: Vec<String> = sqlx::query_scalar(
-        "INSERT INTO event_outbox_reader (reader, active) \
-         SELECT name, true FROM unnest($1::text[]) AS name \
+        "INSERT INTO event_outbox_reader (reader, last_seq, active) \
+         SELECT name, h.pruned_through, true \
+         FROM unnest($1::text[]) AS name CROSS JOIN event_outbox_horizon h \
          ON CONFLICT (reader) DO UPDATE SET active = true, updated_at = now() \
             WHERE NOT event_outbox_reader.active \
          RETURNING reader",
@@ -167,6 +173,12 @@ pub async fn reconcile(pool: &PgPool, readers: &[String]) -> Result<Reconciled, 
     .bind(readers)
     .fetch_all(&mut *tx)
     .await?;
+    let kept: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM event_outbox_reader r, event_outbox_horizon h \
+         WHERE r.active OR r.last_seq >= h.pruned_through)",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     // NOTE: our own design (#5762), the outbox delivery, which runs outside any request.
     tx.commit().await?;
     registered.sort_unstable();
@@ -174,6 +186,7 @@ pub async fn reconcile(pool: &PgPool, readers: &[String]) -> Result<Reconciled, 
     Ok(Reconciled {
         registered,
         deactivated,
+        kept,
     })
 }
 
@@ -225,33 +238,47 @@ async fn active_cursor(
         .await
 }
 
-/// The rows after a cursor, without the clinical rows a legal mark withholds;
-/// only the clinical schema has the `ehr` the marks live on.
+/// The highest pruned `seq` beside the rows after a position, in one
+/// snapshot, so no prune comes between the two; the row columns are `NULL`
+/// when no row follows. The clinical rows a legal mark withholds are left
+/// out; only the clinical schema has the `ehr` the marks live on.
 const fn feed_sql(domain: OutboxDomain) -> &'static str {
     match domain {
         OutboxDomain::Clinical => {
-            "SELECT o.seq, o.envelope, o.ehr_id, o.contribution_id FROM event_outbox o \
-             WHERE o.seq > $1 \
-               AND NOT EXISTS (SELECT 1 FROM ehr e WHERE e.id = o.ehr_id \
-                   AND (e.restricted_at IS NOT NULL \
-                        OR (e.research_objected_at IS NOT NULL \
-                            AND e.research_objection_ground IS NULL))) \
-             ORDER BY o.seq LIMIT $2"
+            "SELECT h.pruned_through, f.seq, f.envelope, f.ehr_id, f.contribution_id \
+             FROM event_outbox_horizon h LEFT JOIN LATERAL ( \
+                 SELECT o.seq, o.envelope, o.ehr_id, o.contribution_id FROM event_outbox o \
+                 WHERE o.seq > $1 \
+                   AND NOT EXISTS (SELECT 1 FROM ehr e WHERE e.id = o.ehr_id \
+                       AND (e.restricted_at IS NOT NULL \
+                            OR (e.research_objected_at IS NOT NULL \
+                                AND e.research_objection_ground IS NULL))) \
+                 ORDER BY o.seq LIMIT $2) f ON true \
+             ORDER BY f.seq"
         }
         OutboxDomain::Party => {
-            "SELECT seq, envelope, ehr_id, contribution_id FROM event_outbox \
-             WHERE seq > $1 ORDER BY seq LIMIT $2"
+            "SELECT h.pruned_through, f.seq, f.envelope, f.ehr_id, f.contribution_id \
+             FROM event_outbox_horizon h LEFT JOIN LATERAL ( \
+                 SELECT o.seq, o.envelope, o.ehr_id, o.contribution_id FROM event_outbox o \
+                 WHERE o.seq > $1 ORDER BY o.seq LIMIT $2) f ON true \
+             ORDER BY f.seq"
         }
     }
 }
 
-/// One stored outbox row as the feed reads it.
+/// One row of [`feed_sql`]: the highest pruned `seq`, then the stored outbox
+/// row, all `None` when no row follows the position.
 type FeedRow = (
     i64,
-    Json<Map<String, Value>>,
+    Option<i64>,
+    Option<Json<Map<String, Value>>>,
     Option<uuid::Uuid>,
     Option<uuid::Uuid>,
 );
+
+/// What a read of the feed answers: the events in `seq` order, or the horizon
+/// when the prune removed a row after the position it reads from.
+pub type Events = Result<Vec<FeedEvent>, Horizon>;
 
 /// Where a read of the feed starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -280,11 +307,16 @@ pub struct Horizon {
 /// [`OutboxError::Acquire`] when no connection can be obtained, and
 /// [`OutboxError::Database`] when the outbox cannot be read.
 pub async fn horizon(pool: &PgPool) -> Result<Horizon, OutboxError> {
+    Ok(horizon_on(&mut *acquire(pool).await?).await?)
+}
+
+/// The horizon of the outbox `conn` reads.
+async fn horizon_on(conn: &mut PgConnection) -> Result<Horizon, sqlx::Error> {
     let (pruned_through, oldest_seq) = sqlx::query_as(
         "SELECT h.pruned_through, (SELECT min(seq) FROM event_outbox) \
          FROM event_outbox_horizon h",
     )
-    .fetch_one(&mut *acquire(pool).await?)
+    .fetch_one(conn)
     .await?;
     Ok(Horizon {
         pruned_through,
@@ -293,7 +325,8 @@ pub async fn horizon(pool: &PgPool) -> Result<Horizon, OutboxError> {
 }
 
 /// Up to `limit` rows of `domain`'s outbox after where `after` says, in
-/// `seq` order; `None` when the reader is unknown or inactive.
+/// `seq` order; `None` when the reader is unknown or inactive, and the
+/// horizon when the prune removed a row after that position.
 ///
 /// The rows are not yet judged by the access evaluator: the feed serves them
 /// through [`FerroEhrService::outbox_events`], which leaves out what a
@@ -309,7 +342,7 @@ pub async fn read(
     reader: &str,
     after: After,
     limit: i64,
-) -> Result<Option<Vec<FeedEvent>>, OutboxError> {
+) -> Result<Option<Events>, OutboxError> {
     let mut conn = acquire(pool).await?;
     let mut tx = conn.begin().await?;
     sqlx::query(EXCLUSIVE_LOCK).execute(&mut *tx).await?;
@@ -326,18 +359,26 @@ pub async fn read(
         .bind(limit)
         .fetch_all(&mut *tx)
         .await?;
+    if rows.first().is_some_and(|(pruned, ..)| from < *pruned) {
+        let horizon = horizon_on(&mut tx).await?;
+        tx.rollback().await?;
+        return Ok(Some(Err(horizon)));
+    }
     // NOTE: our own design (#5762), the outbox delivery, which runs outside any request.
     tx.commit().await?;
-    Ok(Some(
-        rows.into_iter()
-            .map(|(seq, Json(envelope), ehr_id, contribution_id)| FeedEvent {
-                seq,
+    let events = rows
+        .into_iter()
+        .filter_map(|(_, seq, envelope, ehr_id, contribution_id)| {
+            let Json(envelope) = envelope?;
+            Some(FeedEvent {
+                seq: seq?,
                 envelope,
                 ehr_id: ehr_id.map(EhrId),
                 contribution_id,
             })
-            .collect(),
-    ))
+        })
+        .collect();
+    Ok(Some(Ok(events)))
 }
 
 /// The answer to an acknowledgement.
@@ -362,7 +403,9 @@ pub enum Acknowledged {
 /// Move the active `reader`'s cursor to `last_seq`.
 ///
 /// Acknowledging the current cursor again is [`Acknowledged::Moved`]; a
-/// `last_seq` below the cursor or above the highest row moves nothing.
+/// `last_seq` below the cursor or above the highest row, held or pruned,
+/// moves nothing. Acknowledging the highest pruned `seq` is how a reader goes
+/// on after it lost rows.
 ///
 /// # Errors
 ///
@@ -384,11 +427,13 @@ pub async fn acknowledge(
         tx.rollback().await?;
         return Ok(Acknowledged::Behind { cursor });
     }
-    let tail: i64 =
-        sqlx::query_scalar("SELECT GREATEST($1, COALESCE(max(seq), 0)) FROM event_outbox")
-            .bind(cursor)
-            .fetch_one(&mut *tx)
-            .await?;
+    let tail: i64 = sqlx::query_scalar(
+        "SELECT GREATEST($1, h.pruned_through, (SELECT max(seq) FROM event_outbox)) \
+         FROM event_outbox_horizon h",
+    )
+    .bind(cursor)
+    .fetch_one(&mut *tx)
+    .await?;
     if last_seq > tail {
         tx.rollback().await?;
         return Ok(Acknowledged::PastTail { tail });
@@ -484,8 +529,9 @@ pub enum OutboxGate {
     /// drops an event.
     #[default]
     Always,
-    /// While a change-feed grant in force names a reader: the binary's gate,
-    /// so the `event_outbox` insert is skipped while no reader will read it.
+    /// While a change-feed grant in force names a reader, or a reader granted
+    /// before would resume without a loss: the binary's gate, so the
+    /// `event_outbox` insert is skipped while no reader will read it.
     WhileGranted,
 }
 
@@ -516,12 +562,18 @@ impl FerroEhrService {
     }
 
     /// Whether a commit now writes its outbox row, under the gate the
-    /// service holds.
+    /// service holds. A reader whose grant ended resumes at its cursor when it
+    /// is granted again, so commits go on writing rows until the prune has
+    /// taken one from every such reader, which its next read then answers.
     pub(crate) fn outbox_written(&self) -> bool {
         match self.outbox_gate {
             OutboxGate::Always => true,
             OutboxGate::WhileGranted => {
-                !granted_readers(self.grants(), jiff::Timestamp::now()).is_empty()
+                let granted = !granted_readers(self.grants(), jiff::Timestamp::now()).is_empty();
+                if granted {
+                    self.outbox_registered.keep();
+                }
+                granted || self.outbox_registered.keeps()
             }
         }
     }
@@ -561,8 +613,10 @@ impl FerroEhrService {
         readers: &[String],
     ) -> Result<(), ServiceError> {
         self.outbox_registered.set(domain, None);
-        log_reconciled(domain, &reconcile(self.outbox_pool(domain), readers).await?);
+        let reconciled = reconcile(self.outbox_pool(domain), readers).await?;
+        log_reconciled(domain, &reconciled);
         self.outbox_registered.set(domain, Some(readers));
+        self.outbox_registered.set_kept(domain, reconciled.kept);
         Ok(())
     }
 
@@ -598,16 +652,18 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// Up to `limit` events of `domain`'s outbox after `reader`'s cursor, in
+    /// Up to `limit` events of `domain`'s outbox from where `after` says, in
     /// `seq` order, leaving out every clinical event the access evaluator
     /// would not let the running request's caller read: a directive that
     /// binds it and denies the data, the access policy it does not meet, or
     /// the default of an EHR with no settings. Each event is judged on the
     /// objects its contribution wrote; an erasure is served to every reader.
-    /// Outside a request nothing is left out.
+    /// Outside a request nothing is left out. A read moves no cursor.
     ///
     /// The rows left out do not shorten the page: the read goes on past them
-    /// until it holds `limit` events or reaches the tail.
+    /// until it holds `limit` events or reaches the tail. It answers the
+    /// [`Horizon`] when the prune removed a row after the position, before or
+    /// during the read: `reader` lost events.
     ///
     /// # Errors
     ///
@@ -619,53 +675,10 @@ impl FerroEhrService {
         &self,
         domain: OutboxDomain,
         reader: &str,
-        limit: i64,
-    ) -> Result<Vec<FeedEvent>, ServiceError> {
-        self.granted_reader(domain, reader, false).await?;
-        self.served(domain, reader, After::Cursor, limit).await
-    }
-
-    /// Up to `limit` events of `domain`'s outbox after `position`, which may
-    /// lie below `reader`'s cursor, judged as [`Self::outbox_events`] judges
-    /// them; [`Replay::Pruned`] when the prune removed a row after it, before
-    /// or during the read. A replay moves no cursor.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::outbox_events`].
-    pub async fn outbox_replay(
-        &self,
-        domain: OutboxDomain,
-        reader: &str,
-        position: i64,
-        limit: i64,
-    ) -> Result<Replay, ServiceError> {
-        self.granted_reader(domain, reader, false).await?;
-        let pool = self.outbox_pool(domain);
-        let before = horizon(pool).await?;
-        if position < before.pruned_through {
-            return Ok(Replay::Pruned(before));
-        }
-        let events = self
-            .served(domain, reader, After::Seq(position), limit)
-            .await?;
-        let after = horizon(pool).await?;
-        Ok(if position < after.pruned_through {
-            Replay::Pruned(after)
-        } else {
-            Replay::Events(events)
-        })
-    }
-
-    /// The events of a granted `reader` from where `after` says, judged and
-    /// paged past what is left out.
-    async fn served(
-        &self,
-        domain: OutboxDomain,
-        reader: &str,
         after: After,
         limit: i64,
-    ) -> Result<Vec<FeedEvent>, ServiceError> {
+    ) -> Result<Events, ServiceError> {
+        self.granted_reader(domain, reader, false).await?;
         let pool = self.outbox_pool(domain);
         let wanted = usize::try_from(limit).unwrap_or(0);
         let mut served = Vec::new();
@@ -680,6 +693,10 @@ impl FerroEhrService {
                 self.granted_reader(domain, reader, true).await?;
                 continue;
             };
+            let page = match page {
+                Ok(page) => page,
+                Err(horizon) => return Ok(Err(horizon)),
+            };
             let full = page.len() >= wanted && wanted > 0;
             if let Some(last) = page.last() {
                 after = After::Seq(last.seq);
@@ -693,7 +710,7 @@ impl FerroEhrService {
             }
         }
         served.truncate(wanted);
-        Ok(served)
+        Ok(Ok(served))
     }
 
     /// Move `reader`'s cursor over `domain`'s outbox to `last_seq`.
@@ -729,15 +746,6 @@ impl FerroEhrService {
             ))),
         }
     }
-}
-
-/// The answer to a replay of the feed from a position.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Replay {
-    /// The events after the position, in `seq` order.
-    Events(Vec<FeedEvent>),
-    /// The prune removed a row after the position.
-    Pruned(Horizon),
 }
 
 /// The `404` of a reader that is unknown or inactive.

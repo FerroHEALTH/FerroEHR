@@ -111,8 +111,18 @@ pub struct EhrSource {
     pub id: SourceId,
     /// The bound variable (`e`), if any.
     pub var: Option<String>,
+    /// What the operand's predicate asks of the EHR.
+    pub constraint: EhrConstraint,
+}
+
+/// A resolved `EHR` class predicate: every predicate, and one member of each
+/// disjunction.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct EhrConstraint {
     /// Standard predicates on EHR metadata (currently `ehr_id/value`).
     pub predicates: Vec<EhrPredicate>,
+    /// The `OR` groups, one member of each of which must hold.
+    pub any_of: Vec<Vec<EhrConstraint>>,
 }
 
 /// A resolved standard predicate on an EHR operand.
@@ -149,12 +159,8 @@ pub struct RmSource {
     /// The resolved concrete RM types this operand may bind (the class name
     /// expanded through the model when abstract).
     pub rm_type: TypeSet,
-    /// An archetype/at-code constraint from the operand's predicate.
-    pub archetype: Option<ArchetypeConstraint>,
-    /// A `name/value` constraint from the operand's predicate.
-    pub name: Option<NameConstraint>,
-    /// General standard predicates on the operand (`[path op value]`).
-    pub standard: Vec<StdPredicate>,
+    /// What the operand's predicate asks of the node.
+    pub constraint: NodeConstraint,
     /// The version scope selecting which versions of this VO participate.
     /// Defaults to [`VersionScope::Latest`]; set by an enclosing VERSION.
     pub scope: VersionScope,
@@ -376,7 +382,8 @@ pub struct FragmentStep {
     pub multi_valued: bool,
 }
 
-/// A resolved node predicate (the analysed form of an AST `PathPredicate`).
+/// A resolved node predicate (the analysed form of an AST `PathPredicate`):
+/// all of its members, and one member of each disjunction, must hold.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NodeConstraint {
     /// An `archetype_node_id` constraint (an at/id code or an archetype HRID).
@@ -385,6 +392,8 @@ pub struct NodeConstraint {
     pub name: Option<NameConstraint>,
     /// General standard sub-predicates (`[path op value]`).
     pub standard: Vec<StdPredicate>,
+    /// The `OR` groups, one member of each of which must hold.
+    pub any_of: Vec<Vec<NodeConstraint>>,
 }
 
 /// An `archetype_node_id` constraint.

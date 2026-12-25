@@ -50,7 +50,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::api::RequestParts;
 use crate::api::guarded_handler;
-use crate::api::refusals::{ResponseMap, SpecProfileConflict, json_responses};
+use crate::api::refusals::{NO_CREDENTIAL, ResponseMap, SpecProfileConflict, json_responses};
 use crate::negotiate;
 use crate::overview::error::RestError;
 use crate::overview::negotiate::resource::Tree;
@@ -70,6 +70,10 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(versioned_ehr_access_version_get_by_id))
 }
 
+/// The `403` of a read of an EHR's access settings.
+const READ_REFUSED: &str = "The access evaluator refuses the caller this EHR, naming its \
+     `refused-*` code, or the role, scope or ABAC layer refuses the read.";
+
 /// The answers every `EHR_ACCESS` read can give besides its `200`, as one
 /// response map for the OpenAPI document.
 struct EhrAccessRefusal;
@@ -82,12 +86,8 @@ impl utoipa::IntoResponses for EhrAccessRefusal {
                 "`ehr_id` is not a UUID, `version_uid` is not an OBJECT_VERSION_ID, or \
                  `version_at_time` is not an extended ISO 8601 date-time.",
             ),
-            (401, "No valid credential."),
-            (
-                403,
-                "The access evaluator refuses the caller this EHR, naming its \
-                 `refused-*` code, or the role, scope or ABAC layer refuses the read.",
-            ),
+            (401, NO_CREDENTIAL),
+            (403, READ_REFUSED),
             (
                 404,
                 "No such EHR, an EHR an EHDS restriction or opt-out hides from the \
@@ -272,12 +272,8 @@ impl utoipa::IntoResponses for CoverageRefusal {
                 400,
                 "`ehr_id` is not a UUID, or the body is no list of ACCESS_DATA_SCOPEs.",
             ),
-            (401, "No valid credential."),
-            (
-                403,
-                "The access evaluator refuses the caller this EHR, naming its \
-                 `refused-*` code, or the role, scope or ABAC layer refuses the read.",
-            ),
+            (401, NO_CREDENTIAL),
+            (403, READ_REFUSED),
             (
                 404,
                 "No such EHR, an EHR an EHDS restriction or opt-out hides from the \
@@ -396,7 +392,7 @@ impl utoipa::IntoResponses for EhrAccessWriteRefusal {
                 "`ehr_id` is not a UUID, `If-Match` is absent or not a version uid, or \
                  the body is not an EHR_ACCESS.",
             ),
-            (401, "No valid credential."),
+            (401, NO_CREDENTIAL),
             (
                 403,
                 "The caller is neither an administrator nor a gate-keeper of the \

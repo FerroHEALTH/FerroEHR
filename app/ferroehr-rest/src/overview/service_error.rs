@@ -64,7 +64,7 @@ pub(crate) fn api_error(e: ServiceError) -> ApiError {
             api_error(e.classified())
         }
         ServiceError::Overloaded(err) | ServiceError::AccessRefreshing(err) => {
-            ApiError::ServiceUnavailable(err.message.to_owned())
+            ApiError::ServiceUnavailable(err.message.into_owned())
         }
         // A malformed payload the server was asked to read is a client defect
         // → `400`, and the body names it (that IS the strict reader's
@@ -81,7 +81,7 @@ pub(crate) fn api_error(e: ServiceError) -> ApiError {
             internal_fault_caused("sign or verify a version", &e)
         }
         ServiceError::Internal(err) => internal_fault_caused("complete the request", &err),
-        ServiceError::Fault(err) => ApiError::Internal(err.message.to_owned()),
+        ServiceError::Fault(err) => ApiError::Internal(err.message.into_owned()),
         // Fail-closed: the result is withheld because its access record was
         // not taken. Our own contract (no openEHR spec governs the audit
         // trail's availability); RFC 9110 §15.6.4 is the HTTP authority for

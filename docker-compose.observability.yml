@@ -25,7 +25,7 @@
 # panel on the dashboard was empty with no error anywhere (#2173).
 #
 # The management surface is enabled on an INTERNAL port (9464) exposed only on
-# the compose network — never published to the host. Grafana (3000) is the only
+# the compose network — never published to the host. Grafana (3001) is the only
 # published port. This overlay is a manual dev convenience, not a CI job.
 services:
   ferroehr:
@@ -92,7 +92,7 @@ services:
         target: /otel-lgtm/grafana/dashboards/ferroehr.json
     ports:
       # Grafana UI only. OTLP (4317/4318) stays on the compose network.
-      - "${FERROEHR_BIND_HOST:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
+      - "${FERROEHR_BIND_HOST:-127.0.0.1}:${GRAFANA_PORT:-3001}:3000"
 
 configs:
   # The provisioned Grafana dashboard — this inline block is its single home
