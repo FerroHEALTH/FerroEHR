@@ -277,45 +277,45 @@ fn message(kind: u8, body: &[u8]) -> Vec<u8> {
 #[test]
 fn a_commit_is_the_idle_answer_to_a_kept_write() {
     let sent = Mutex::new(Sent::default());
-    let send = |kind: u8, body: &[u8]| sent.lock().expect("a lock").read(&message(kind, body));
+    let ask = |kind: u8, body: &[u8]| sent.lock().expect("a lock").read(&message(kind, body));
     let mut transaction = Transaction::default();
     let mut answer = |kind: u8, body: &[u8]| transaction.commits(&message(kind, body), &sent);
     let write = b"s1\0WITH v AS ( INSERT INTO version (vo_id) SELECT 1) SELECT 1\0\0\0";
     assert!(!answer(b'Z', b"I"), "the startup exchange");
 
-    send(b'P', b"s0\0SELECT vo_id FROM version\0\0\0");
-    send(b'B', b"\0s0\0");
-    send(b'S', b"");
+    ask(b'P', b"s0\0SELECT vo_id FROM version\0\0\0");
+    ask(b'B', b"\0s0\0");
+    ask(b'S', b"");
     assert!(!answer(b'Z', b"I"), "a read");
 
-    send(b'P', write);
-    send(b'S', b"");
+    ask(b'P', write);
+    ask(b'S', b"");
     assert!(!answer(b'Z', b"I"), "the preparation of the write");
-    send(b'B', b"\0s1\0");
-    send(b'S', b"");
+    ask(b'B', b"\0s1\0");
+    ask(b'S', b"");
     assert!(!answer(b'C', b"SELECT 1\0"), "its answer");
     assert!(answer(b'Z', b"I"), "its commit");
 
-    send(b'B', b"\0s1\0");
-    send(b'S', b"");
+    ask(b'B', b"\0s1\0");
+    ask(b'S', b"");
     assert!(!answer(b'E', b"SERROR\0\0"), "a refused write");
     assert!(!answer(b'Z', b"I"), "nothing was committed");
 
-    send(b'Q', b"BEGIN\0");
+    ask(b'Q', b"BEGIN\0");
     assert!(!answer(b'Z', b"T"), "a transaction opens");
-    send(b'B', b"\0s1\0");
-    send(b'S', b"");
+    ask(b'B', b"\0s1\0");
+    ask(b'S', b"");
     assert!(!answer(b'Z', b"T"), "a write inside it");
-    send(b'Q', b"COMMIT\0");
+    ask(b'Q', b"COMMIT\0");
     assert!(!answer(b'C', b"COMMIT\0"), "the answer to the commit");
     assert!(answer(b'Z', b"I"), "the commit of the transaction");
 
-    send(b'Q', b"BEGIN\0");
+    ask(b'Q', b"BEGIN\0");
     assert!(!answer(b'Z', b"T"), "a transaction opens");
-    send(b'B', b"\0s1\0");
-    send(b'S', b"");
+    ask(b'B', b"\0s1\0");
+    ask(b'S', b"");
     assert!(!answer(b'Z', b"T"), "a write inside it");
-    send(b'Q', b"ROLLBACK\0");
+    ask(b'Q', b"ROLLBACK\0");
     assert!(!answer(b'C', b"ROLLBACK\0"), "a write rolled back");
     assert!(!answer(b'Z', b"I"), "nothing was committed");
 }
