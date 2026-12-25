@@ -231,12 +231,8 @@ impl NodeWalk {
 
         let mut paths = Compiler::new(&name_fallback);
         for group in &child_groups {
-            let members: Vec<_> = group
-                .members
-                .iter()
-                .filter_map(|&i| node.children.get(i))
-                .collect();
-            paths.group(&group.segments, &child_names, &members);
+            let members = group.members.iter().filter_map(|&i| node.children.get(i));
+            paths.group(&group.segments, &child_names, &members.collect::<Vec<_>>());
         }
         for group in &slot_groups {
             paths.slot(&group.segments, &slot_names);
