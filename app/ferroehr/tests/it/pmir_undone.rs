@@ -500,6 +500,38 @@ async fn a_document_its_own_system_moved_is_shown_as_moved() {
     assert_eq!(review(&svc).await.state, State::Decided);
 }
 
+/// A review shows who wrote what in two records, so each is recorded as read.
+#[tokio::test]
+async fn reading_a_review_is_recorded_for_both_records() {
+    let db = testkit::db().await.expect("testkit database");
+    let audit = ferroehr::system_log::config::AuditConfig {
+        enabled: true,
+        ..Default::default()
+    };
+    let (sender, handle) = ferroehr::system_log::sender::start(audit, None, db.pool())
+        .await
+        .expect("the audit sender");
+    let svc = consumer(&db, true).await.with_audit(sender);
+    let both = announced(&svc).await;
+    merge(&svc, &both).await;
+    write(&svc, both[1].ehr, "of A").await;
+    undo(&svc, &both).await;
+    review(&svc).await;
+    drop(svc);
+    handle.shutdown(std::time::Duration::from_secs(5)).await;
+    let mut read: Vec<String> = sqlx::query_scalar(
+        "SELECT ehr_id::text FROM audit.access_trail \
+         WHERE action = 'R' AND resource_id = 'hr-wide'",
+    )
+    .fetch_all(&db.pool())
+    .await
+    .expect("the trail reads");
+    read.sort();
+    let mut records = both.map(|known| known.ehr.to_string());
+    records.sort();
+    assert_eq!(read, records);
+}
+
 /// A system that moves the last document closes the review with no call here.
 #[tokio::test]
 async fn an_open_review_is_looked_into_again() {

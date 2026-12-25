@@ -393,11 +393,23 @@ impl FerroEhrService {
 
     /// The undone merge `id` with what was written while it stood, of the records
     /// the running request may read.
+    /// Each record it names something of is recorded as read.
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] for no such undone merge, and [`ServiceError`]
     /// when a store does not answer.
     pub async fn undone_merge(&self, id: Uuid) -> Result<Review, ServiceError> {
+        let review = self.review_of(id).await?;
+        for record in &review.records {
+            self.emit_mark_access(EventActionCode::Read, EhrId(record.ehr_id), None, REGISTER)
+                .await?;
+        }
+        Ok(review)
+    }
+
+    /// The undone merge `id` as [`Self::undone_merge`] answers it, for a decision that
+    /// records its own access.
+    async fn review_of(&self, id: Uuid) -> Result<Review, ServiceError> {
         let row: Option<Row> = {
             let mut conn = acquire(&self.demographic_pool).await?;
             sqlx::query_as(review_sql!("WHERE m.id = $1"))
@@ -430,7 +442,7 @@ impl FerroEhrService {
     ) -> Result<Review, ServiceError> {
         let operator = operator()?;
         let reason = reasoned(reason)?;
-        let review = self.undone_merge(id).await?;
+        let review = self.review_of(id).await?;
         if objects.is_empty() {
             if review.state == State::Open {
                 return Err(ServiceError::conflict(
@@ -444,7 +456,7 @@ impl FerroEhrService {
             self.leave_documents(&review, objects, (&operator, reason))
                 .await?;
         }
-        let review = self.undone_merge(id).await?;
+        let review = self.review_of(id).await?;
         self.keep_review(&review).await?;
         self.undone_merge(id).await
     }

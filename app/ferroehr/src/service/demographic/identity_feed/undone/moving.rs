@@ -182,7 +182,7 @@ impl FerroEhrService {
                 "name the documents to move in `objects`".to_owned(),
             ));
         }
-        let review = self.undone_merge(id).await?;
+        let review = self.review_of(id).await?;
         let checked = order
             .objects
             .iter()
@@ -192,7 +192,7 @@ impl FerroEhrService {
             self.move_document(id, document, (&operator, reason))
                 .await?;
         }
-        let review = self.undone_merge(id).await?;
+        let review = self.review_of(id).await?;
         self.keep_review(&review).await?;
         self.undone_merge(id).await
     }

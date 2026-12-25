@@ -350,6 +350,7 @@ counts the ones that wait. An administrator works it off over the admin API:
 - FerroEHR does not know under which number somebody looked the record up. Where
   the document itself names whom its data was received for
   (`FEEDER_AUDIT_DETAILS.subject`), the review shows it, masked.
+- Reading a review is recorded in the access log of both records.
 - `nothing-written` and `cannot-tell` are two answers. The second says why: a
   patient who had no `PERSON` here, or a record that is not shown to you. Close
   such a review with a decision that names no `objects`.
