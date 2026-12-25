@@ -17,6 +17,8 @@ test('a check says how far it is, and that it stopped when its answer is cut off
     const digits = Buffer.from(info.testId).toString('hex');
     const ehr = `00000000-0000-4000-8000-${`${digits}${String(info.retry)}`.padStart(12, '0').slice(-12)}`;
     await page.goto('/server/integrity');
+    // The capture waits for an idle network, which the held answer keeps from coming.
+    await page.waitForLoadState('networkidle');
     await page.getByRole('radio', { name: 'One EHR' }).click();
     await page.getByLabel('EHR id').fill(ehr);
     await page.getByRole('button', { name: 'Verify now' }).click();
