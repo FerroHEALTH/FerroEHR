@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: BUSL-1.1
 # The CPU instructions of each codec micro-path (#6007): the canonical JSON
 # and XML parse and render of a COMPOSITION, over the lab composition and the
-# IPS composition, and the check of the IPS composition against its template
-# (#8200), each counted by callgrind in a release build and held to its
-# ceiling in perf/instructions.ceilings.
+# IPS composition, the check of the IPS composition against its template, and
+# its FLAT document read and written (#8200), each counted by callgrind in a
+# release build and held to its ceiling in perf/instructions.ceilings.
 #
 # A count is deterministic for one binary on one platform, so the lane runs
 # on Linux only, where valgrind runs. Only the path itself is counted:
@@ -36,7 +36,7 @@ declare -A fixtures=(
   [lab]="corpus/templates/ckm/generic-lab-test-result.example.json"
   [ips]="crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/ips_canonical.json"
 )
-# The template each fixture is checked against, for the `template` path.
+# The template of each fixture, for the paths that need one.
 declare -A templates=(
   [ips]="crates/openehr-its/tests/fixtures/sdk/ips.v0.opt"
 )
@@ -84,7 +84,7 @@ while read -r path fixture ceiling; do
     exit 2
   }
   run=("$codec" "$path" "$file")
-  if [[ "$path" == template ]]; then
+  if [[ "$path" == template || "$path" == *flat* ]]; then
     run=("$template" "$path" "$file" "${templates[$fixture]:?no template for $fixture}")
   fi
   trace="$out/$path-$fixture.out"
