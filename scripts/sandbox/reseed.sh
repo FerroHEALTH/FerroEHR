@@ -17,7 +17,7 @@
 # run exits non-zero.
 #
 # Re-runs: the definition surfaces are 409-tolerant and the EHRs resolve by
-# subject, so the seed is safe to repeat. A marker EHR written last records
+# subject, so the seed is safe to repeat. A marker query stored last records
 # completion, and a second run sees it and exits without touching anything.
 #
 # Environment: SANDBOX_BASE (default https://sandbox.ferroehr.eu),
@@ -238,7 +238,28 @@ render() {
   done
 }
 
-# The offline mode: the bodies of steps 5, 6 and 11, and nothing sent.
+# Writes the commit of a world body `$1` (a file under the seed directory),
+# rendered, to `$2` and fails on a token the walker does not know.
+world_body() {
+  local src="$SEED_DIR/$1" dst="$2"
+  [[ -f "$src" ]] || {
+    echo "::error::missing seed body $src" >&2
+    exit 1
+  }
+  jq --slurpfile t "$TOKENS" --argjson today "$TODAY" '
+    def day($d): ($today + ($d | tonumber) * 86400) | strftime("%Y-%m-%d");
+    walk(if type == "string" then
+      (if $t[0][.] != null then $t[0][.] else . end)
+      | gsub("__DATE:(?<d>[+-]?[0-9]+)__"; day(.d))
+      | gsub("__(?<k>[A-Z_]+:[A-Za-z0-9.-]+)__"; $t[0]["__" + .k + "__"] // ("__" + .k + "__"))
+    else . end)' "$src" > "$dst"
+  if grep -qE '__[A-Z_]+(:[A-Za-z0-9.-]+)?__' "$dst"; then
+    echo "::error::$1 carries a token the walker cannot fill: $(grep -oE '__[A-Z_]+(:[A-Za-z0-9.-]+)?__' "$dst" | sort -u | paste -sd' ' -)" >&2
+    exit 1
+  fi
+}
+
+# The offline mode: every EHR_STATUS body, and nothing sent.
 if [[ -n "$RENDER_DIR" ]]; then
   while read -r entry; do
     subject=$(printf '%s' "$entry" | jq -r '.subject')
@@ -251,9 +272,6 @@ if [[ -n "$RENDER_DIR" ]]; then
         "__SUBJECT_ID__=$subject_ref" "__SUBJECT_NS__=$SUBJECT_NS"
     fi
   done < <(manifest_ehrs)
-  marker_ref="$(subject_id "$(mf '.marker.subject')")"
-  render "$SEED_DIR/$(mf '.marker.status')" "$RENDER_DIR/marker.json" \
-    "__SUBJECT_ID__=$marker_ref" "__SUBJECT_NS__=$SUBJECT_NS"
   exit 0
 fi
 
@@ -293,13 +311,13 @@ done
 
 # ── 1. completion marker ─────────────────────────────────────────────────────
 
-MARKER_SUBJECT="$(mf '.marker.subject')"
-MARKER_ID="$(subject_id "$MARKER_SUBJECT")"
-code=$(request "marker lookup" GET \
-  "$BASE/ehr?subject_id=$MARKER_ID&subject_namespace=$SUBJECT_NS")
+# A stored query, which no list of patients shows.
+MARKER_QUERY="$(mf '.marker.name')"
+MARKER_URL="$BASE/definition/query/$MARKER_QUERY/$(mf '.marker.version')"
+code=$(request "marker lookup" GET "$MARKER_URL")
 case "$code" in
   200)
-    echo "==> already seeded (marker EHR $MARKER_SUBJECT present); nothing to do"
+    echo "==> already seeded (marker query $MARKER_QUERY present); nothing to do"
     exit 0
     ;;
   404) ;;
@@ -461,13 +479,22 @@ while read -r rel; do
 done < <(mf '.adl2.templates[].file')
 echo "==> $adl2_artefacts ADL 2 archetypes + $adl2_templates ADL 2 templates of our own"
 
-# ── 5. the EHRs ──────────────────────────────────────────────────────────────
+# ── 5. the patients and their EHRs ───────────────────────────────────────────
+#
+# Each patient's PERSON, with the name and the record subject, goes in before
+# that patient's EHR, so no reader sees a record without its name while the
+# seed runs. A PERSON a stopped run left is found by its record subject.
 #
 # Resolved by subject first: the subject of an EHR_STATUS is unique across the
 # repository, so a re-run reuses what it finds instead of failing on the
 # duplicate. Only a freshly created EHR is filled below. Each is created at the
 # manifest's fixed ehr_id (ITS-REST EHR `PUT /ehr/{ehr_id}`), so the launch
 # set the SMART on openEHR launcher lists is the same after every wipe (#7452).
+
+jq -n --arg q "SELECT p/uid/value, p/details FROM PERSON p" '{q: $q}' > "$WORK/q.json"
+code=$(request "the stored patients" POST "$BASE/query/aql" -H "$CT_JSON" --data-binary @"$WORK/q.json")
+expect "the stored patients" "$code" 200
+cp "$BODY" "$WORK/stored-persons.json"
 
 ehrs=()
 created=()
@@ -479,6 +506,21 @@ while read -r entry; do
   ehr_id=$(printf '%s' "$entry" | jq -r '.ehr_id')
   status_file="$SEED_DIR/$(printf '%s' "$entry" | jq -r '.status')"
   token "__SUBJECT_ID:${index}__" "$subject_ref"
+
+  person_file=$(printf '%s' "$entry" | jq -r '.person')
+  person=$(jq -r --arg ns "$SUBJECT_NS" --arg id "$subject_ref" '[.rows[] | select([.[1].items[]?
+      | select(.name.defining_code.code_string? == "record_subject") | .value
+      | select(.issuer == $ns and .id == $id)] | length > 0)
+      | .[0] | split("::")[0]] | first // empty' "$WORK/stored-persons.json")
+  if [[ -z "$person" ]]; then
+    world_body "$person_file" "$WORK/party.json"
+    code=$(request "patient $subject" POST "$BASE/demographic/person" -H "$CT_JSON" --data-binary @"$WORK/party.json")
+    expect "patient $subject" "$code" 201
+    ovid=$(etag_uid)
+    person="${ovid%%::*}"
+  fi
+  token "__ID:$(basename "$person_file" .json)__" "$person"
+
   code=$(request "ehr lookup $subject" GET \
     "$BASE/ehr?subject_id=$subject_ref&subject_namespace=$SUBJECT_NS")
   case "$code" in
@@ -505,7 +547,7 @@ while read -r entry; do
   : > "$WORK/comps.$index"
   index=$((index + 1))
 done < <(manifest_ehrs)
-echo "==> ${#ehrs[@]} demo EHRs ($reused reused)"
+echo "==> ${#ehrs[@]} patients, each with a PERSON and a demo EHR ($reused EHRs reused)"
 
 # ── 6. compositions ──────────────────────────────────────────────────────────
 
@@ -699,11 +741,10 @@ echo "==> ${#persons[@]} persons, $roles roles, $relationships party relationshi
 
 # ── 10. the world every viewer page reads ────────────────────────────────────
 #
-# The provider, its care teams, a system client, the patients with their
-# record subjects and the grants of the seeding administrator, then the access
-# policy, the care relationships, the EHR access settings, the legal marks,
-# the attestations and the reads that fill the access log. Every body is a
-# file under world/, access/ or records/ whose `__ID:<key>__`, `__SUBJECT_ID:<n>__`,
+# The provider, its care teams, a system client and the grants of the
+# seeding administrator, then the access policy, the care relationships, the
+# EHR access settings, the legal marks, the attestations and the reads that
+# fill the access log. Every body is a file under world/, access/ or records/ whose `__ID:<key>__`, `__SUBJECT_ID:<n>__`,
 # `__LOGIN:<who>__` and `__DATE:<days>__` tokens the walker substitutes.
 
 # The login whose PERSON the token `__ID:<key>__` names: its container id, read
@@ -721,27 +762,6 @@ login_person() {
     exit 1
   }
   token "__ID:${key}__" "$id"
-}
-
-# Writes the commit of a world body `$1` (a file under the seed directory),
-# rendered, to `$2` and fails on a token the walker does not know.
-world_body() {
-  local src="$SEED_DIR/$1" dst="$2"
-  [[ -f "$src" ]] || {
-    echo "::error::missing seed body $src" >&2
-    exit 1
-  }
-  jq --slurpfile t "$TOKENS" --argjson today "$TODAY" '
-    def day($d): ($today + ($d | tonumber) * 86400) | strftime("%Y-%m-%d");
-    walk(if type == "string" then
-      (if $t[0][.] != null then $t[0][.] else . end)
-      | gsub("__DATE:(?<d>[+-]?[0-9]+)__"; day(.d))
-      | gsub("__(?<k>[A-Z_]+:[A-Za-z0-9.-]+)__"; $t[0]["__" + .k + "__"] // ("__" + .k + "__"))
-    else . end)' "$src" > "$dst"
-  if grep -qE '__[A-Z_]+(:[A-Za-z0-9.-]+)?__' "$dst"; then
-    echo "::error::$1 carries a token the walker cannot fill: $(grep -oE '__[A-Z_]+(:[A-Za-z0-9.-]+)?__' "$dst" | sort -u | paste -sd' ' -)" >&2
-    exit 1
-  fi
 }
 
 # The versioned object id of the n-th (1-based) composition committed into EHR slot `$1`.
@@ -1131,28 +1151,39 @@ if [[ -n "$IDS_OUT" ]]; then
   echo "==> the seeded ids are in $IDS_OUT"
 fi
 
-# ── 13. the completion marker ────────────────────────────────────────────────
+# ── 13. the names ────────────────────────────────────────────────────────────
+#
+# The patient list is the first page a visitor opens: every demo EHR stands in
+# it with the name of its patient.
 
-render "$SEED_DIR/$(mf '.marker.status')" "$WORK/marker.json" \
-  "__SUBJECT_ID__=$MARKER_ID" "__SUBJECT_NS__=$SUBJECT_NS"
-code=$(request "marker create" POST "$BASE/ehr" \
-  -H "$CT_JSON" --data-binary @"$WORK/marker.json")
-expect "marker create" "$code" 201 409
+jq -n '{limit: 100}' > "$WORK/list.json"
+code=$(request "patient list" POST "$EXT/admin/patient-list" -H "$CT_JSON" --data-binary @"$WORK/list.json")
+expect "patient list" "$code" 200
+nameless="$(jq -r --slurpfile m "$MANIFEST" '
+  (.patients | map({key: .ehr_id, value: (.name // "")}) | from_entries) as $listed
+  | $m[0].ehrs[] | select(($listed[.ehr_id] // "") == "") | .subject' "$BODY")"
+[[ -z "$nameless" ]] || {
+  echo "::error::the patient list shows no name for: $(paste -sd' ' - <<< "$nameless")" >&2
+  exit 1
+}
+echo "==> the patient list names all ${#ehrs[@]} patients"
+
+# ── 14. the completion marker ────────────────────────────────────────────────
 
 # Every version the seed committed names the demo PERSON: the binding
-# attributes each commit of the bound login to it. The marker's EHR_STATUS
+# attributes each commit of the bound login to it. The first EHR's EHR_STATUS
 # version is read back to show the committer references a PERSON.
-code=$(request "marker read" GET \
-  "$BASE/ehr?subject_id=$MARKER_ID&subject_namespace=$SUBJECT_NS")
-expect "marker read" "$code" 200
-marker_ehr="$(jq -r '.ehr_id.value' "$BODY")"
-code=$(request "marker status version" GET "$BASE/ehr/$marker_ehr/versioned_ehr_status/version")
-expect "marker status version" "$code" 200
+code=$(request "status version" GET "$BASE/ehr/${ehrs[0]}/versioned_ehr_status/version")
+expect "status version" "$code" 200
 committer_class="$(jq -r '.commit_audit.committer.external_ref.type // empty' "$BODY")"
 [[ "$committer_class" == PERSON ]] || {
-  echo "::error::the marker's EHR_STATUS version names no PERSON as its committer" >&2
+  echo "::error::the first EHR's EHR_STATUS version names no PERSON as its committer" >&2
   jq -c '.commit_audit.committer' "$BODY" >&2
   exit 1
 }
+
+code=$(request "marker create" PUT "$MARKER_URL" \
+  -H "$CT_PLAIN" --data-binary @"$SEED_DIR/$(mf '.marker.file')")
+expect "marker create" "$code" 200 201 409
 
 echo "==> seeded ${#ehrs[@]} EHRs, $compositions compositions (+$extra versions), $directories directories, ${#persons[@]} persons, $queries stored queries"
