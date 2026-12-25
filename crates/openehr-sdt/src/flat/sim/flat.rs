@@ -25,7 +25,8 @@ use serde_json::value::RawValue;
 /// skipped.
 ///
 /// # Errors
-/// [`FlatError::MalformedPath`] for a syntactically invalid key.
+/// [`FlatError::MalformedPath`] for a syntactically invalid key, and
+/// [`FlatError::GivenTwice`] for a second key of one place.
 pub fn parse_flat(map: &Map<String, Value>) -> Result<SimDocument, FlatError> {
     let mut root = SimNode::default();
     for (key, value) in map {
@@ -37,7 +38,10 @@ pub fn parse_flat(map: &Map<String, Value>) -> Result<SimDocument, FlatError> {
             Some((segments, suffixes)) => (segments, Some(suffixes)),
             None => (key.as_str(), None),
         };
-        node_at(&mut root, segment_part).put_datum(chain_of(suffix_part), value.clone());
+        let chain = chain_of(suffix_part);
+        let node = node_at(&mut root, segment_part);
+        node.free(&chain, key)?;
+        node.put_datum(chain, value.clone());
     }
     root.prune_empty();
     Ok(root)
@@ -106,7 +110,11 @@ impl<'de> serde::de::Visitor<'de> for FlatVisitor {
                 }
                 match well_formed(&key) {
                     Ok(()) => {
-                        node_at(&mut root, segment_part).raw = Some(RawDatum::Text(raw.to_owned()));
+                        let node = node_at(&mut root, segment_part);
+                        match node.free("raw", &key) {
+                            Ok(()) => node.raw = Some(RawDatum::Text(raw.to_owned())),
+                            Err(e) => refusal = Some(e),
+                        }
                     }
                     Err(e) => refusal = Some(e),
                 }
@@ -120,7 +128,14 @@ impl<'de> serde::de::Visitor<'de> for FlatVisitor {
                 continue;
             }
             match well_formed(&key) {
-                Ok(()) => node_at(&mut root, segment_part).put_datum(chain_of(suffix_part), value),
+                Ok(()) => {
+                    let chain = chain_of(suffix_part);
+                    let node = node_at(&mut root, segment_part);
+                    match node.free(&chain, &key) {
+                        Ok(()) => node.put_datum(chain, value),
+                        Err(e) => refusal = Some(e),
+                    }
+                }
                 Err(e) => refusal = Some(e),
             }
         }
@@ -449,6 +464,39 @@ mod tests {
         let not_an_object = parse_flat_text(b"[1]").unwrap_err();
         let map_reader = serde_json::from_slice::<Map<String, Value>>(b"[1]").unwrap_err();
         assert_eq!(not_an_object.to_string(), map_reader.to_string());
+    }
+
+    /// A key without an index names the first instance, so both readers refuse a
+    /// document that gives it once more with `:0`, and join two parts of one value.
+    #[test]
+    fn one_place_under_two_keys_is_refused_and_two_parts_are_joined() {
+        let twice = [
+            ("root/o/v", "root/o:0/v"),
+            ("root/o/v|magnitude", "root/o:0/v|magnitude"),
+            ("root/o|raw", "root/o:0|raw"),
+        ];
+        for (first, second) in twice {
+            let value = json!({"_type": "DV_TEXT", "value": "synthetic"});
+            let input = doc(&[(first, value.clone()), (second, value)]);
+            let text = serde_json::to_vec(&input).unwrap();
+            for refusal in [parse_flat(&input), parse_flat_text(&text).unwrap()] {
+                match refusal {
+                    Err(e @ FlatError::GivenTwice { .. }) => {
+                        assert!(!e.to_string().contains("synthetic"), "{e}");
+                    }
+                    other => panic!("{first} and {second} are one place: {other:?}"),
+                }
+            }
+        }
+        let parts = doc(&[
+            ("root/o/v|magnitude", json!(1)),
+            ("root/o:0/v|unit", json!("mg")),
+        ]);
+        let joined = doc(&[
+            ("root/o:0/v|magnitude", json!(1)),
+            ("root/o:0/v|unit", json!("mg")),
+        ]);
+        assert_eq!(parse_flat(&parts).unwrap(), parse_flat(&joined).unwrap());
     }
 
     #[test]

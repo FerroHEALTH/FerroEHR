@@ -163,6 +163,28 @@ impl SimNode {
         }
     }
 
+    /// Refuses the datum part `chain` when the node holds one already, `key`
+    /// being what the document calls it.
+    ///
+    /// No openEHR spec governs a place given twice: our own design refuses it, for
+    /// keeping either value loses the other.
+    ///
+    /// # Errors
+    /// [`FlatError::GivenTwice`] when it does.
+    pub(crate) fn free(&self, chain: &str, key: &str) -> Result<(), FlatError> {
+        let held = if chain == "raw" {
+            self.raw.is_some()
+        } else {
+            self.attrs.contains_key(chain)
+        };
+        if held {
+            return Err(FlatError::GivenTwice {
+                path: key.to_owned(),
+            });
+        }
+        Ok(())
+    }
+
     /// The bare (suffix-less) datum, if any.
     #[must_use]
     pub fn bare(&self) -> Option<&Value> {
