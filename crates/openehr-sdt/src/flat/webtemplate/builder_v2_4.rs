@@ -311,7 +311,7 @@ fn create_node(
     } else {
         String::new()
     };
-    let (occ_min, max) = occurrences(co, owner);
+    let (occ_min, max) = occurrences(co, owner, parent.map(|p| p.rm_type.as_str()));
     let min = meet_single_existence(occ_min, owner);
 
     let name = if archetyped {
@@ -1251,7 +1251,7 @@ fn closed_attributes(
         {
             continue;
         }
-        let (allowed, slots) = admissible_children(attr, overlay_parents);
+        let (allowed, slots) = admissible_children(attr, object_rm_type(co), overlay_parents);
         if allowed.is_empty() && slots.is_empty() {
             continue; // Open attribute (no node-id alternatives, no slot).
         }
@@ -1268,17 +1268,20 @@ fn closed_attributes(
 
 /// The admissible child identities of one attribute: its node-identified
 /// LOCATABLE alternatives with their RM types, and its archetype slots.
+/// `owner_type` is the class that has the attribute.
 fn admissible_children(
     attr: &CAttribute,
+    owner_type: &str,
     overlay_parents: &BTreeMap<String, String>,
 ) -> (Vec<(String, String)>, Vec<WebTemplateArchetypeSlot>) {
     let mut allowed: Vec<(String, String)> = Vec::new();
     let mut slots: Vec<WebTemplateArchetypeSlot> = Vec::new();
     for child in attr.children.iter().flatten() {
         match child {
-            CObject::ArchetypeSlot(s) => {
-                slots.push(archetype_slot(s, occurrences(child, Some(attr))))
-            }
+            CObject::ArchetypeSlot(s) => slots.push(archetype_slot(
+                s,
+                occurrences(child, Some(attr), Some(owner_type)),
+            )),
             CObject::CComplexObject(_) => {
                 let id = object_archetype_node_id(child, overlay_parents);
                 if !id.is_empty() {

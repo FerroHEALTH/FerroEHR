@@ -14,6 +14,7 @@ use openehr_adl::artefact::ArchetypeRepository;
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::opt::create_opt;
 use openehr_adl::parse::Dialect;
+use openehr_sdt::flat::convert::composition_to_flat;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
@@ -207,4 +208,38 @@ fn a_second_entry_is_judged_by_the_slot() {
     assert_eq!(too_many(&filled("occurrences matches {0..*} "), &two), 0);
     assert_eq!(too_many(&filled(""), &two), 0);
     assert_eq!(too_many(&filled("occurrences matches {0..1} "), &two), 1);
+}
+
+/// A record stored without the filler of a mandatory slot stays readable, and
+/// the check of a new version names what is missing.
+#[test]
+fn a_record_without_a_mandatory_filler_is_read_and_a_new_version_is_held_to_it() {
+    let wt = filled("occurrences matches {1..1} ");
+    let mut stored: Value = json!({
+        "_type": "COMPOSITION",
+        "name": { "_type": "DV_TEXT", "value": "at0000.1" },
+        "archetype_node_id": "openEHR-EHR-COMPOSITION.summary.v1",
+        "archetype_details": {
+            "_type": "ARCHETYPED",
+            "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.summary.v1" },
+            "template_id": { "_type": "TEMPLATE_ID", "value": "t_summary" },
+            "rm_version": "1.1.0"
+        },
+        "composer": { "_type": "PARTY_SELF" }
+    });
+    let read = composition_to_flat(&stored, &wt).expect("the stored record is written as FLAT");
+    assert!(!read.is_empty(), "{read:?}");
+    let missing = |composition: &Value| {
+        validate_archetype_conformance(composition, &wt)
+            .into_iter()
+            .filter(|m| m.kind == ValidationKind::Required)
+            .count()
+    };
+    assert_eq!(missing(&stored), 1, "a new version needs its section");
+    stored["content"] = json!([{
+        "_type": "SECTION",
+        "name": { "_type": "DV_TEXT", "value": "at0002.1" },
+        "archetype_node_id": "openEHR-EHR-SECTION.adhoc.v1"
+    }]);
+    assert_eq!(missing(&stored), 0);
 }

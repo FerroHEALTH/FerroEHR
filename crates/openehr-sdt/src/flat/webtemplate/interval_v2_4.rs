@@ -19,7 +19,7 @@ use openehr_base::prelude::{Interval, MultiplicityInterval, ProperInterval};
 
 use super::inputs::default_string;
 use super::model::WebTemplateRange;
-use crate::flat::build::is_multiple;
+use openehr_rm::v1_2::access::schema;
 
 fn json_f64(v: f64) -> serde_json::Value {
     serde_json::Number::from_f64(v).map_or(serde_json::Value::Null, serde_json::Value::Number)
@@ -140,35 +140,37 @@ pub(super) fn point_f64(iv: &Interval<f64>) -> Option<f64> {
 }
 
 /// `(min, max)` from the effective occurrences of `object` under the attribute
-/// `owner`.
+/// `owner` of the class `owner_type`.
 ///
 /// AOM2 `master04.5` §Occurrences inferencing rules: a node that states none
 /// has the lower bound 0 and the upper bound of the owning attribute's
-/// cardinality, or else the one the reference model gives the attribute, which
-/// is open for a container and 1 for a single value. A root has no owner and
-/// occurs at most once in its document.
-pub(super) fn occurrences(object: &CObject, owner: Option<&CAttribute>) -> (Option<i32>, i32) {
+/// cardinality, or else the one the reference model gives the attribute: open
+/// for a container and 1 for a single value. A root has no owner and occurs at
+/// most once in its document.
+pub(super) fn occurrences(
+    object: &CObject,
+    owner: Option<&CAttribute>,
+    owner_type: Option<&str>,
+) -> (Option<i32>, i32) {
     let Some(owner) = owner else {
         return object.occurrences().map_or((Some(0), 1), occ);
     };
-    // NOTE: every reference-model container of structure has an open upper bound (RM Release
-    // 1.1.0, Common and Data Structures IM), so the name of the attribute decides.
-    let of_model = |_: &str, attribute: &str| {
-        let single = !owner.is_multiple && !is_multiple(attribute);
+    // NOTE: no class of the RM bounds a container of structure above (RM Release 1.1.0), so an
+    // attribute is open or single; one the model does not declare is what the template says.
+    let of_model = |class: &str, attribute: &str| {
+        let multiple = owner.is_multiple
+            || schema::attribute(class, attribute).is_some_and(|declared| declared.multiple);
         MultiplicityInterval {
             lower: Some(0),
-            upper: single.then_some(1),
+            upper: (!multiple).then_some(1),
             lower_unbounded: false,
-            upper_unbounded: !single,
+            upper_unbounded: multiple,
             lower_included: true,
-            upper_included: single,
+            upper_included: !multiple,
         }
     };
-    occ(&object.effective_occurrences(Some(owner), Some(ANY), &of_model))
+    occ(&object.effective_occurrences(Some(owner), owner_type, &of_model))
 }
-
-/// The owner type handed to the inference, which `of_model` does not read.
-const ANY: &str = "Any";
 
 /// `(min, max)` from a set occurrences, existence or cardinality interval;
 /// an unbounded upper end is `-1`.
