@@ -575,6 +575,27 @@ Every later grant is an administrator's write through the Demographic API.
 sign in with HTTP Basic and no `[auth.issuer.<name>.party]` table binds logins: it holds
 `admin_role` and the product scope before any policy party exists.
 
+```toml
+[record]
+subject_index = "local"                  # or "pixm", with an identity source
+
+[[auth.basic.users]]
+user = "first-admin"
+password_hash = "$argon2id$v=19$m=19456,t=2,p=1$…$…"   # never a plaintext password
+
+[authz.rbac]
+first_admin = "first-admin"
+
+[authz.party_binding]
+provider = { issuer = "urn:oid:2.16.528.1.1007.3.3", id = "12345678" }
+```
+
+It is the one login without a `PERSON`: what it writes names the login and no
+person, so any other Basic user refuses the start here. `ferroehr config check`
+and the server's start warn while it lasts. End it when the staff's `PERSON`s
+exist: add the `[auth.issuer.<name>.party]` table, then map the user with
+`[[authz.party_binding.basic_user]]`, or remove it and `first_admin`.
+
 No HTTP route grants an operation before an administrator exists. A
 deployment whose staff sign in through an issuer bound by an
 `[auth.issuer.<name>.party]` table starts in this order:

@@ -10,9 +10,11 @@
 //! parsing, the extension each `ferroehr definitions load` file is read by,
 //! [`run`](ferroehr_server::process::run) and
 //! [`main`](ferroehr_server::process::main), and the `[privacy]` policy the run
-//! path compiles out of the shipped defaults.
+//! path compiles out of the shipped defaults. The book's blocks for a first
+//! administrator are read by the built `ferroehr config check`.
 
 mod authz_wiring;
+mod book_configuration;
 mod cli_reference;
 mod definitions;
 mod exit_status;
