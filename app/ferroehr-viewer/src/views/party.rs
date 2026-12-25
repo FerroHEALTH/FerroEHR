@@ -23,29 +23,24 @@ use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::Serialize;
 
 use crate::cdr::membership::membership_uid;
-use crate::cdr::parties::{Listed, PartyKind, elements, id_text, object_id, parts, text_of};
+use crate::cdr::parties::{PartyKind, elements, id_text, object_id, parts, text_of};
 use crate::cdr::party::Rows;
+use crate::cdr::party_list::{Entry, Identified};
 use crate::views::composition::Revision;
 use crate::views::part::Part;
 use crate::views::parties::last_of;
+use crate::views::party_list::Named;
 use crate::views::patients::Window;
 
 /// What every tab of a party page shows above it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Header {
-    /// The party's versioned-object id.
-    pub uid: String,
-    /// Its name.
-    pub name: Option<String>,
-    /// Its kind.
-    pub kind: PartyKind,
-    /// Who issued its first identifier.
-    pub issuer: Option<String>,
-    /// The whole first identifier of a party that is no person.
-    pub identifier: Option<String>,
-    /// The last characters of a person's first identifier.
-    pub identifier_last: Option<String>,
+    /// The party, as the list names it.
+    #[serde(flatten)]
+    pub party: Named,
+    /// Who performs a role, when the user may read that party.
+    pub performer: Option<Named>,
     /// The number of the version shown.
     pub version: Option<u32>,
 }
@@ -53,8 +48,7 @@ pub struct Header {
 impl fmt::Debug for Header {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Header")
-            .field("uid", &self.uid)
-            .field("kind", &self.kind)
+            .field("party", &self.party)
             .finish_non_exhaustive()
     }
 }
@@ -121,9 +115,9 @@ impl fmt::Debug for Line {
 pub struct IdentifierRow {
     /// Its type.
     pub kind: Option<String>,
-    /// The whole identifier of a party that is no person.
+    /// The whole identifier: a party's that is no person, or an account.
     pub id: Option<String>,
-    /// The last characters of a person's identifier.
+    /// The last characters of a person's other identifier.
     pub last: Option<String>,
     /// Who issued it.
     pub issuer: Option<String>,
@@ -296,18 +290,29 @@ fn lines(structure: &ItemStructure) -> Vec<Line> {
         .collect()
 }
 
-/// The identifiers of `structure`, a person's masked.
-fn identifiers(structure: &ItemStructure, person: bool) -> Vec<IdentifierRow> {
+/// The identifiers of `structure`, a person's masked but for those `listed`
+/// shows whole, which sign the person in.
+fn identifiers(
+    structure: &ItemStructure,
+    person: bool,
+    listed: &[Identified],
+) -> Vec<IdentifierRow> {
     elements(structure)
         .into_iter()
         .filter_map(|element| match element.value.as_deref()? {
-            DataValue::DvIdentifier(identifier) => Some(IdentifierRow {
-                kind: identifier.r#type.clone(),
-                id: (!person).then(|| identifier.id.clone()),
-                last: person.then(|| last_of(&identifier.id)),
-                issuer: identifier.issuer.clone(),
-                assigner: identifier.assigner.clone(),
-            }),
+            DataValue::DvIdentifier(identifier) => {
+                let whole = !person
+                    || listed.iter().any(|one| {
+                        !one.masked && one.id == identifier.id && one.issuer == identifier.issuer
+                    });
+                Some(IdentifierRow {
+                    kind: identifier.r#type.clone(),
+                    id: whole.then(|| identifier.id.clone()),
+                    last: (!whole).then(|| last_of(&identifier.id)),
+                    issuer: identifier.issuer.clone(),
+                    assigner: identifier.assigner.clone(),
+                })
+            }
             _ => None,
         })
         .collect()
@@ -375,22 +380,13 @@ fn row(relationship: &PartyRelationship, other: &str, direction: Direction) -> R
 }
 
 impl Header {
-    /// The header of `party`.
+    /// The header of `party`, of which the CDR's list says `listed`.
     #[must_use]
-    pub fn of(party: &Party, listed: Listed) -> Self {
-        let held = parts(party);
-        let person = held.class == PartyKind::Person;
-        let (issuer, id) = listed.identifier.map_or((None, None), |identifier| {
-            (identifier.issuer, Some(identifier.id))
-        });
+    pub fn of(party: &Party, listed: Entry) -> Self {
         Self {
-            uid: listed.uid,
-            name: listed.name,
-            kind: held.class,
-            issuer,
-            identifier_last: id.as_deref().filter(|_| person).map(last_of),
-            identifier: id.filter(|_| !person),
-            version: held
+            party: listed.party.into(),
+            performer: listed.performer.map(Named::from),
+            version: parts(party)
                 .uid
                 .and_then(|uid| uid.value().rsplit("::").next()?.parse().ok()),
         }
@@ -521,16 +517,17 @@ pub fn relationships(
 }
 
 impl Details {
-    /// The details of `party`, with `versions`.
+    /// The details of `party`, whose identifiers the CDR's list says as
+    /// `listed`, with `versions`.
     #[must_use]
-    pub fn of(party: &Party, versions: Part<Vec<Revision>>) -> Self {
+    pub fn of(party: &Party, listed: &[Identified], versions: Part<Vec<Revision>>) -> Self {
         let held = parts(party);
         let person = held.class == PartyKind::Person;
         Self {
             values: held.details.map_or_else(Vec::new, lines),
             identifiers: held
                 .details
-                .map_or_else(Vec::new, |details| identifiers(details, person)),
+                .map_or_else(Vec::new, |details| identifiers(details, person, listed)),
             contacts: held
                 .contacts
                 .iter()
@@ -578,8 +575,8 @@ mod tests {
 
     use openehr_its::rest::generated::query::ResultSet;
 
-    use crate::cdr::parties::Listed;
     use crate::cdr::party::parties;
+    use crate::cdr::party_list::{Identified, PartyList};
     use crate::views::part::Part;
 
     use super::{Details, Direction, Header, Rows, Slots, held, own, relationships, targets};
@@ -609,16 +606,35 @@ mod tests {
     #[test]
     fn a_persons_header_masks_the_identifier_and_names_the_version() {
         let person = page().swap_remove(2);
-        let header = Header::of(&person, Listed::of_party(&person).expect("a party"));
-        assert_eq!(header.identifier, None);
-        assert_eq!(header.identifier_last.as_deref(), Some("2210"));
+        let list: PartyList =
+            serde_json::from_str(include_str!("../../tests/fixtures/cdr/party-list.json"))
+                .expect("a party list");
+        let listed = list.parties.into_iter().nth(2).expect("the person");
+        let header = Header::of(&person, listed);
+        let identifier = header.party.identifier.expect("an identifier");
+        assert_eq!(identifier.id, None);
+        assert_eq!(identifier.last.as_deref(), Some("2210"));
         assert_eq!(header.version, Some(2));
+    }
+
+    #[test]
+    fn an_identifier_that_signs_a_person_in_is_shown_whole() {
+        let person = page().swap_remove(2);
+        let account = Identified {
+            issuer: Some(String::from("acme.big")),
+            id: String::from("SYN-BIG-2210"),
+            masked: false,
+        };
+        let details = Details::of(&person, &[account], Part::Read { value: Vec::new() });
+        let identifier = details.identifiers.first().expect("an identifier");
+        assert_eq!(identifier.id.as_deref(), Some("SYN-BIG-2210"));
+        assert_eq!(identifier.last, None);
     }
 
     #[test]
     fn a_persons_details_mask_every_identifier() {
         let person = page().swap_remove(2);
-        let details = Details::of(&person, Part::Read { value: Vec::new() });
+        let details = Details::of(&person, &[], Part::Read { value: Vec::new() });
         let identifier = details.identifiers.first().expect("an identifier");
         assert_eq!(identifier.id, None);
         assert_eq!(identifier.last.as_deref(), Some("2210"));

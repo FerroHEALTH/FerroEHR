@@ -8018,7 +8018,7 @@
         "description": "**Our own extension — no ITS-REST operation governs this** (module docs).",
         "operationId": "party_list",
         "requestBody": {
-          "description": "`{ \"search\": …, \"kind\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of a name in any case or a whole identifier, one kind of party (`PERSON`, `ORGANISATION`, `GROUP`, `AGENT` or `ROLE`), how many parties of the list come before the page, 0 when absent, and the most parties the page holds, 1 to 100, 25 when absent.",
+          "description": "`{ \"search\": …, \"uid\": …, \"kind\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of a name in any case or a whole identifier, the versioned object id of one party, one kind of party (`PERSON`, `ORGANISATION`, `GROUP`, `AGENT` or `ROLE`), how many parties of the list come before the page, 0 when absent, and the most parties the page holds, 1 to 100, 25 when absent.",
           "content": {
             "application/json": {
               "schema": {},

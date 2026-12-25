@@ -7,3 +7,12 @@
 @import '@ferrohealth/ui/flow.css';
 
 @source '../js';
+
+/* On a phone the page's main action stays in a bar at the foot of the screen. A control that takes the
+   focus comes to rest above it (WCAG 2.2 SC 2.4.11), until @ferrohealth/ui sees to that itself
+   (FerroHEALTH/FerroUI#1107). */
+@media (width < 40rem) {
+    html {
+        scroll-padding-block-end: 4.5rem;
+    }
+}

@@ -90,6 +90,7 @@ async fn scopes_of(svc: &FerroEhrService, performer: VoId) -> VoId {
 fn request(search: Option<&str>, kind: Option<PartyKind>) -> PartyListRequest {
     PartyListRequest {
         search: search.map(str::to_owned),
+        uid: None,
         kind,
         offset: 0,
         limit: 25,
@@ -256,6 +257,30 @@ async fn a_search_matches_a_name_part_or_a_whole_identifier() {
             "counted {search}"
         );
     }
+}
+
+/// One party is asked for by its id, and one the caller may not read is not
+/// answered.
+#[tokio::test]
+async fn one_party_is_asked_for_by_its_id() {
+    let (_db, svc) = service().await;
+    let holder = person(&svc, &professional("ada", &[])).await;
+    let grant = scopes_of(&svc, holder).await;
+    let asked = PartyListRequest {
+        uid: Some(grant.0),
+        ..request(None, None)
+    };
+    let page = admin_page(&svc, &asked).await;
+    assert_eq!((page.total, page.entries.len()), (1, 1));
+    let performer = row(&page, grant).performer.as_ref();
+    assert_eq!(performer.map(|party| party.id), Some(holder.0));
+
+    let hidden = as_holding(&["CLINICIAN"], async {
+        Box::pin(svc.party_list(&asked)).await
+    })
+    .await
+    .expect("the list reads");
+    assert_eq!((hidden.total, hidden.entries.len()), (0, 0));
 }
 
 /// The pages follow one another, the newest commit first, and a deleted party
