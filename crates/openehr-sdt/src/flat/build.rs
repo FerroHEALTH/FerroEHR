@@ -1437,9 +1437,10 @@ static MULTIVALUED_ATTRS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
     set
 });
 
-/// Whether `attr` is a multi-valued structural RM attribute — the model-driven
-/// membership test of the FLAT composition builder.
-fn is_multiple(attr: &str) -> bool {
+/// Whether `attr` is a multi-valued structural RM attribute: the model-driven
+/// membership test of the FLAT composition builder and of the occurrences an ADL
+/// 2 template leaves unstated.
+pub(crate) fn is_multiple(attr: &str) -> bool {
     MULTIVALUED_ATTRS.contains(attr)
 }
 
