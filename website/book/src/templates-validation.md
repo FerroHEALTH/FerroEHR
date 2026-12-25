@@ -138,6 +138,14 @@ declares for the upload besides the 409 duplicate:
 - **A source that parses but fails validation** lists the AOM2 validity
   (`V`-prefixed) rule codes in its `errors`: `VARD`, `VCORM`, `VCARM`, `VACSD`
   and friends.
+
+An **operational template** is accepted with and without a `specialize` clause. OPT2
+defines the form without one ("there is no specialisation statement"), although
+the root code of the text is still specialised, such as `id1.1`; the example of
+ITS-REST 1.1.0 names the parent. The parent need not be stored. A stated one is
+held to the rules: of another class it is `VSONCT`, and of another depth, once it
+is stored, `VACSD`. Name the parent if you query by it: AQL finds the compositions
+of a template by the archetype it specialises only through that clause.
 - **A constraint on `property` under `DV_QUANTITY`** fails `VCARM`: no RM
   release defines that attribute, and AOM 2 has no `C_DV_QUANTITY`. It is the
   ADL 1.4 archetype-profile attribute `C_DV_QUANTITY.property`, which some

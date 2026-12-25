@@ -108,6 +108,7 @@ mod controller_rules_http;
 mod credential_separation;
 mod definition_adl2_delete_http;
 mod definition_adl2_http;
+mod definition_adl2_opt2_http;
 mod definition_archetype_http;
 mod definition_archetype_summary_http;
 mod definition_conversion_http;

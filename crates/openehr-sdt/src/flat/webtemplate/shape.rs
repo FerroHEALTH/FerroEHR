@@ -8,6 +8,8 @@
 
 use indexmap::IndexMap;
 
+use crate::flat::validation::is_locatable;
+
 use super::constraint::{
     WebTemplateClosedAttribute, WebTemplateExistence, WebTemplateSlot, WebTemplateStructuralStub,
 };
@@ -194,6 +196,16 @@ fn post_process_observation(node: &mut WebTemplateNode) {
 }
 
 // ── careflow-state merging (master05 §ISM_TRANSITION) ────────────────────────
+
+/// Whether a node of class `rm_type` takes its name, and so its `id`, from the RM
+/// attribute it stands at: an object under a single-valued attribute that has no
+/// `name` and no data value, such as the `EVENT_CONTEXT` at `context`.
+///
+/// NOTE: master05 §EVENT_CONTEXT addresses it as `<composition>/context`, whatever the archetype calls it.
+pub(super) fn is_named_by_attribute(rm_type: &str, single: bool) -> bool {
+    use openehr_rm::v1_2::model::is_a;
+    single && !is_locatable(rm_type) && is_a(rm_type, "PATHABLE")
+}
 
 /// How a front end gives a built node its archetype identity.
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -102,7 +102,8 @@ fn tally_round_trips(
         let Some(wt) = wts.get(tid) else { continue };
         tally.paired += 1;
 
-        let (rm1, instability) = match flat_round_trip(name, tid, comp, wt) {
+        let (comp, _) = crate::common::held_by(comp, wt);
+        let (rm1, instability) = match flat_round_trip(name, tid, &comp, wt) {
             Ok(pair) => pair,
             Err(message) => {
                 tally.failures.push(message);
@@ -140,6 +141,36 @@ fn eprint_diagnostics(label: &str, lines: &[String]) {
     for line in lines {
         eprintln!("  {line}");
     }
+}
+
+/// The vendored records that hold content beside their own template are the
+/// ones a read refuses, with each such content named: an archetype or a node the
+/// template lacks, and a node id written with its brackets.
+#[test]
+fn a_record_beside_its_template_is_refused_with_every_place() {
+    let wts = crate::common::web_templates();
+    let refused: BTreeMap<String, usize> = crate::common::compositions()
+        .into_iter()
+        .filter_map(|(name, tid, comp)| {
+            let (_, paths) = crate::common::held_by(&comp, wts.get(&tid)?);
+            (!paths.is_empty()).then_some((name, paths.len()))
+        })
+        .collect();
+    let expected = [
+        ("compo_with_nested_party_identified.json", 1),
+        ("compo_with_nested_party_related.json", 1),
+        ("compo_with_nested_party_self.json", 1),
+        ("compo_with_nested_provider.json", 1),
+        ("datetime_tests.json", 10),
+        ("duration_tests.json", 3),
+        ("virology_finding_with_specimen.json", 4),
+    ];
+    assert_eq!(
+        refused,
+        expected
+            .map(|(name, places)| (name.to_owned(), places))
+            .into()
+    );
 }
 
 #[test]
@@ -1214,18 +1245,16 @@ fn a_name_discriminated_sibling_set_takes_no_id_only_fallback() {
         .unwrap_or_else(|| panic!("the example carries the Reporting section"));
     renamed["name"]["value"] = Value::String("A name no sibling constrains".into());
 
-    let after = composition_to_flat(&composition, &wt).expect("to_flat");
-    let leaked: Vec<&String> = after
-        .keys()
-        .filter(|k| k.contains("/reporting:") && !k.contains("/first_test"))
-        .collect();
-    assert!(
-        leaked.is_empty(),
-        "no sibling section's content is claimed by the renamed one: {leaked:?}"
+    let (others, unclaimed) = crate::common::held_by(&composition, &wt);
+    assert_eq!(
+        unclaimed.len(),
+        1,
+        "the renamed section is claimed by no name-differentiated sibling: {unclaimed:?}"
     );
+    let after = composition_to_flat(&others, &wt).expect("to_flat");
     assert!(
         !after.keys().any(|k| k.contains("/reporting:")),
-        "and the renamed section is claimed by no name-differentiated sibling at all"
+        "and it is the one the refusal names"
     );
 }
 
@@ -1405,10 +1434,10 @@ fn the_context_end_time_location_and_setting_paths_feed_the_defaults() {
     );
 }
 
-/// With both spellings present, `ctx/time` wins for the defaults, as it does
-/// for the language and composer spellings.
+/// With both present, the stated start time stands and `ctx/time` is the default
+/// of the times nobody stated (master06 §time).
 #[test]
-fn an_explicit_ctx_time_wins_over_the_context_start_time_path() {
+fn a_ctx_time_is_the_default_beside_a_stated_start_time() {
     let wt = named_event_wt();
     let ctx_time = "2023-03-04T05:06:07Z";
     let flat = named_event_flat(&[
@@ -1416,10 +1445,9 @@ fn an_explicit_ctx_time_wins_over_the_context_start_time_path() {
         ("ctx/time", ctx_time),
     ]);
     let rm = composition_from_flat(&flat, &wt, NOW).expect("from_flat");
-    let (_, origin, event) = observation_times(&rm);
     assert_eq!(
-        (origin, event),
-        (Some(ctx_time), Some(ctx_time)),
+        observation_times(&rm),
+        (Some(START_TIME), Some(ctx_time), Some(ctx_time)),
         "the history origin and event time follow ctx/time"
     );
 }
