@@ -20,6 +20,7 @@ pub mod config;
 pub mod ihe;
 pub mod provider;
 pub mod types;
+pub mod watch;
 
 use crate::error::ServiceError;
 

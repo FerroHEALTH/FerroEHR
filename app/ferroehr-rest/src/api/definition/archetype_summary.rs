@@ -18,7 +18,7 @@ use utoipa_axum::routes;
 use ferroehr::service::definition::summary::ArchetypeSummary;
 
 use super::archetype::page;
-use crate::api::refusals::{ResponseMap, json_responses};
+use crate::api::refusals::{NO_CREDENTIAL, ResponseMap, json_responses};
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;
@@ -75,7 +75,7 @@ impl utoipa::IntoResponses for SummaryRefusal {
     fn responses() -> ResponseMap {
         json_responses(&[
             (400, "`offset` or `fetch` is not a non-negative integer."),
-            (401, "Unauthenticated (auth enabled, no valid principal)."),
+            (401, NO_CREDENTIAL),
             (406, "The list is served as `application/json` only."),
         ])
     }

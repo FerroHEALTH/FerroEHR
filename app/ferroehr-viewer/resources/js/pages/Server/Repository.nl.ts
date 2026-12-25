@@ -39,8 +39,11 @@ export const serverRepository: typeof en.serverRepository = {
     format: 'Inhoud',
     compression: 'Verpakking',
     loose: 'Losse bestanden',
-    archiveLimit:
-        'Het CDR stopt dit werk bij zijn eigen limiet voor een verzoek, 30 seconden tenzij de beheerder die verhoogde. Houd deze pagina open tot de uitkomst er staat.',
+    archiveStays:
+        'Houd deze pagina open tot de uitkomst er staat. Ga je weg, dan gaat het CDR door, en staat alleen in zijn log hoe het afliep.',
+    starting: 'Het CDR begint…',
+    atWork: 'EHR’s klaar: {ehrs}. Partijen klaar: {parties}.',
+    atWorkOf: 'EHR’s klaar: {ehrs} van {total}. Partijen klaar: {parties}.',
     archiveRole: 'Vraagt de admin-API van het CDR en de rol ADMIN.',
     dumped: 'Het CDR heeft elk EHR en elke partij gedumpt naar {at}.',
     loaded: 'Het CDR heeft het hele archief op {at} geladen.',
@@ -49,21 +52,23 @@ export const serverRepository: typeof en.serverRepository = {
     entity: 'Onderdeel',
     reason: 'Waarom',
     noReason: 'Het CDR geeft geen reden.',
-    stillRuns:
-        'De viewer kreeg geen antwoord en weet dus niet of dit klaar is. Een archief verschijnt pas op de locatie als een dump compleet is, en laden kan opnieuw.',
+    incomplete: 'Geladen, maar met een partij die het archief noch deze opslag bevat: {count}.',
+    incompleteCaption: 'Wat het CDR laadde zonder een partij die erin genoemd wordt',
+    unknown: {
+        dump: 'De viewer kreeg geen volledig antwoord en weet dus niet hoe de dump afliep. Misschien loopt hij nog. Kijk op de locatie op het CDR: `manifest.json`, `archive.zip` of `archive.7z` staat er alleen als de dump compleet is. Je kunt dezelfde dump opnieuw vragen: het CDR weigert die zolang de eerste loopt, en als die compleet is.',
+        load: 'De viewer kreeg geen volledig antwoord en weet dus niet hoe het laden afliep. Misschien loopt het nog. Herlaad deze pagina: de aantallen onder Inhoud laten zien hoe ver het kwam. Je kunt hetzelfde archief opnieuw laden: het CDR weigert dat zolang de eerste keer loopt, en slaat daarna over wat het al heeft.',
+    },
     refusals: {
         'dump-400': 'Het CDR neemt deze locatie, inhoud of verpakking niet aan.',
         'dump-405': 'De admin-API van dit CDR staat uit.',
-        'dump-409': 'Op deze locatie staat al een archief. Het CDR heeft het zo gelaten: noem een andere locatie.',
+        'dump-409':
+            'Op deze locatie staat al een archief, of een dump erheen loopt nog. Het CDR heeft het zo gelaten: noem een andere locatie, of wacht.',
         'dump-500': 'Het CDR kon niet naar deze locatie schrijven.',
-        'dump-503':
-            'Het CDR stopte de dump bij zijn eigen limiet voor een verzoek. Op deze locatie staat geen archief. Verhoog `server.request_timeout` op het CDR en dump opnieuw.',
         'load-400':
             'Het archief op deze locatie is beschadigd of onvolledig, of bevat media waarvoor dit CDR geen opslag heeft.',
         'load-405': 'De admin-API van dit CDR staat uit.',
+        'load-409': 'Dit archief wordt nog geladen. Wacht tot dat klaar is en laad dan opnieuw voor wat ontbreekt.',
         'load-500': 'Op deze locatie staat geen archief, of het CDR mag het niet lezen.',
-        'load-503':
-            "Het CDR stopte het laden bij zijn eigen limiet voor een verzoek. De EHR's die klaar waren staan in de opslag. Verhoog `server.request_timeout` op het CDR en laad opnieuw voor de rest.",
     } as Record<string, string>,
 };
 

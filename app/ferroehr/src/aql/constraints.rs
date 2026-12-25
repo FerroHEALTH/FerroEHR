@@ -71,14 +71,7 @@ pub fn positive_constraints(ir: &QueryIr, params: &Params) -> QueryConstraints {
                     walk.out.reaches_content = true;
                     content.insert(*id);
                 }
-                let mut bound = false;
-                if let Some(archetype) = &rm.archetype {
-                    bound |= walk.archetype(archetype);
-                }
-                for predicate in &rm.standard {
-                    bound |= walk.standard(predicate);
-                }
-                if bound {
+                if walk.node(&rm.constraint) {
                     walk.bound.insert(*id);
                 }
             }
@@ -177,13 +170,24 @@ impl Walk<'_> {
         false
     }
 
-    fn node(&mut self, constraint: &NodeConstraint) {
+    /// Records every id `constraint` names, returning whether each node it
+    /// admits is bound to one: an `OR` binds only when each member does.
+    fn node(&mut self, constraint: &NodeConstraint) -> bool {
+        let mut bound = false;
         if let Some(archetype) = &constraint.archetype {
-            self.archetype(archetype);
+            bound |= self.archetype(archetype);
         }
         for predicate in &constraint.standard {
-            self.standard(predicate);
+            bound |= self.standard(predicate);
         }
+        for members in &constraint.any_of {
+            let mut each = true;
+            for member in members {
+                each &= self.node(member);
+            }
+            bound |= each;
+        }
+        bound
     }
 
     /// Records the template id `predicate` names, returning whether it named
@@ -323,6 +327,30 @@ mod tests {
         assert!(
             c.every_root_bound,
             "the one positive content operand is bound"
+        );
+    }
+
+    #[test]
+    fn an_or_binds_its_operand_only_when_each_member_does() {
+        let ids = BTreeSet::from([
+            "openEHR-EHR-COMPOSITION.encounter.v1".to_owned(),
+            "openEHR-EHR-COMPOSITION.report.v1".to_owned(),
+        ]);
+        let both = constraints(
+            "SELECT COUNT(*) FROM EHR e CONTAINS COMPOSITION c\
+             [openEHR-EHR-COMPOSITION.report.v1 OR openEHR-EHR-COMPOSITION.encounter.v1]",
+            &Params::default(),
+        );
+        assert_eq!(both.archetype_ids, ids);
+        assert!(both.every_root_bound);
+        let one = constraints(
+            "SELECT COUNT(*) FROM EHR e CONTAINS COMPOSITION c\
+             [openEHR-EHR-COMPOSITION.report.v1 OR name/value = 'Report']",
+            &Params::default(),
+        );
+        assert!(
+            !one.every_root_bound,
+            "a named composition of any archetype"
         );
     }
 

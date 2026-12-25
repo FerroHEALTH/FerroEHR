@@ -417,11 +417,19 @@ The attributes the server merges:
 
 | Header | Attribute | Sub-keys |
 |---|---|---|
-| `openehr-version` | `lifecycle_state` | `code_string` |
-| `openehr-audit-details` | `change_type` | `code_string` |
+| `openehr-version` | `lifecycle_state` | `code_string`, and `value` beside it |
+| `openehr-audit-details` | `change_type` | `code_string`, and `value` beside it |
 | `openehr-audit-details` | `description` | `value` (or a bare value) |
-| `openehr-audit-details` | `committer` | `name`, `external_ref.id`, `external_ref.namespace`, `external_ref.type` (defaults to `PERSON`) |
+| `openehr-audit-details` | `committer` | `name`, `external_ref.id`, `external_ref.namespace` (defaults to `demographic`), `external_ref.type` (defaults to `PERSON`) |
 | `openehr-audit-details` | `system_id` | (bare value) |
+
+Anything else is refused with a **400** and nothing is committed: an attribute
+the header does not have (a misspelt one, `time_committed`, which the server
+sets), one given twice, a `value` without its `code_string`, a reference without
+its `external_ref.id`, and a value that is not closed with a quote. A code that is
+none of its openEHR group is a **422**, and so is a `value` that openEHR gives
+another code of the group, such as "modification" beside `249`. The version
+carries the rubric the openEHR terminology gives the code.
 
 A client-supplied `system_id` is merged into the commit audit, useful when a
 gateway commits on behalf of a source system; when absent, the server stamps its
@@ -450,8 +458,8 @@ CONTRIBUTION endpoint, whose audit states its change type explicitly.
 > (`openEHR-VERSION.lifecycle_state: code_string="553"`,
 > `openEHR-AUDIT_DETAILS.committer: name="John Doe"`, and the bare
 > `openEHR-AUDIT_DETAILS`). The specification keeps them available for backward
-> compatibility and so does this server, so an older client keeps working. If
-> both forms appear, the value-form header above wins.
+> compatibility and so does this server, so an older client keeps working. The
+> forms merge, and where both give one attribute the value-form header above wins.
 
 ## Item tags via headers
 
@@ -472,9 +480,9 @@ openehr-version-item-tag: key="diagnosis",value="confirmed",target_path="/conten
 
 They are accepted on the EHR-group change-controlled writes (composition
 create/update, EHR_STATUS update, directory create/update) and on demographic
-party writes. Sending the header with an **empty value** removes all tags. A
-defective tag refuses the whole request before the content is committed, so a bad
-tag never leaves a half-applied write behind. A tag is identified by its `key`
+party writes. Sending the header with an **empty value** removes all tags. The
+content and its tags are stored together or not at all: a defective tag, or an
+attribute other than these three, refuses the whole request. A tag is identified by its `key`
 and `target_path` together, and a list with one tag twice is a **422**.
 
 The two headers address **different targets**, so the response echo keeps them

@@ -1,0 +1,1 @@
+- **A server that asks a patient index and does not follow its merges says so at start.** With `record.subject_index = "pixm"` and no `[pix]` table it logs a warning, and the book says beside the quickstart what is left out.

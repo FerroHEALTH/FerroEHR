@@ -20,6 +20,10 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use openehr_adl::hrid::{parse_hrid, raw_id_version};
 
+use self::unplaced::Unplaced;
+
+pub mod unplaced;
+
 /// The **interface identity** of an archetype: the namespace, the qualified RM
 /// entity, the domain concept and the major version.
 ///
@@ -214,6 +218,8 @@ pub struct ArchetypeLineage {
     children: BTreeMap<ArchetypeKey, BTreeMap<ArchetypeKey, ChildReleases>>,
     /// Every stored release of each child identity, across all its parents.
     releases: BTreeMap<ArchetypeKey, BTreeSet<Release>>,
+    /// The artefacts whose place in the graph is unknown.
+    unplaced: Vec<Unplaced>,
 }
 
 impl crate::memory::Weigh for ArchetypeKey {
@@ -233,7 +239,10 @@ impl crate::memory::Weigh for ReferenceForm {
 
 impl crate::memory::Weigh for ArchetypeLineage {
     fn heap(&self) -> usize {
-        self.children.heap().saturating_add(self.releases.heap())
+        self.children
+            .heap()
+            .saturating_add(self.releases.heap())
+            .saturating_add(self.unplaced.heap())
     }
 }
 
@@ -243,10 +252,9 @@ impl ArchetypeLineage {
     ///
     /// A parent reference without a namespace names the child's own namespace
     /// (BASE `artefact_identification` master07 §Referencing, a reference
-    /// within a source artefact). A pair whose either side is not a readable
-    /// HRID is skipped: every stored artefact was engine-validated at upload,
-    /// so this is defensive only, and a single unreadable row must never cost
-    /// the whole index.
+    /// within a source artefact). A pair whose either side is no readable HRID
+    /// joins no edge and is kept as [`Unplaced`], which [`Self::in_the_way`]
+    /// reads.
     #[must_use]
     pub fn from_parent_edges<I, C, P>(edges: I) -> Self
     where
@@ -256,11 +264,17 @@ impl ArchetypeLineage {
     {
         let mut index = Self::default();
         for (child, parent) in edges {
-            let (Some(child), Some(parent)) = (
-                decompose_hrid(child.as_ref()),
-                decompose_hrid(parent.as_ref()),
-            ) else {
-                continue;
+            let (artefact, declared) = (child.as_ref(), parent.as_ref());
+            let (child, parent) = match (decompose_hrid(artefact), decompose_hrid(declared)) {
+                (Some(child), Some(parent)) => (child, parent),
+                (child, _) => {
+                    index.unplaced.push(Unplaced {
+                        artefact: artefact.to_owned(),
+                        parent: declared.to_owned(),
+                        key: child.map(|child| child.key),
+                    });
+                    continue;
+                }
             };
             let mut parent_key = parent.key;
             if parent_key.namespace.is_none() {
@@ -606,15 +620,6 @@ mod tests {
             [key("b", 1)].into_iter().collect()
         );
         assert!(every(&lineage, &key("c", 1), ANY).is_empty());
-    }
-
-    /// Unreadable rows are skipped, never fatal; an empty index resolves every
-    /// identifier to itself.
-    #[test]
-    fn unreadable_edges_are_skipped() {
-        let lineage = ArchetypeLineage::from_parent_edges([("not an hrid", "at0001")]);
-        assert!(lineage.is_empty());
-        assert!(every(&lineage, &key("lipid_panel", 1), ANY).is_empty());
     }
 
     /// Two releases of one child declaring different parent releases: a

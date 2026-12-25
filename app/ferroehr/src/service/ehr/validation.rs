@@ -35,6 +35,7 @@ use crate::storage::version_repo::gate::Persistent;
 use crate::telemetry::stage::{self, Stage};
 use crate::validation::category::code;
 use crate::versioning::body::Body;
+use crate::versioning::notice::Notice;
 use crate::versioning::{Kind, lifecycle};
 use openehr_rm::prelude::Composition;
 
@@ -169,7 +170,8 @@ impl FerroEhrService {
     /// (ITS-REST `responses/422.yaml`). `incomplete` relaxes the lower limits to
     /// zero (RM common master06 §Incomplete Content). `party_rule` runs the
     /// identified-party rule in the RM pass ([`crate::privacy`]), whose findings
-    /// refuse first.
+    /// refuse first. A valid COMPOSITION answers with the codes nobody could
+    /// check.
     ///
     /// # Errors
     /// [`ServiceError::ValidationFailed`] carrying every privacy finding, else
@@ -185,7 +187,7 @@ impl FerroEhrService {
         composition: Submitted<'_>,
         incomplete: bool,
         party_rule: bool,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Vec<Notice>, ServiceError> {
         use openehr_sdt::flat::validation;
         use openehr_sdt::rm_instance;
         let hand_off = match composition {
@@ -218,6 +220,7 @@ impl FerroEhrService {
         let rm_terminology_failures = messages.len();
         let mut template_failures = 0;
         let mut binding_failures = 0;
+        let mut notices = Vec::new();
         let template_id = match composition {
             Submitted::Typed(typed) => typed
                 .archetype_details
@@ -230,21 +233,15 @@ impl FerroEhrService {
         };
         if let Some(template_id) = template_id {
             let wt = self.commit_web_template(template_id).await?;
-            messages.extend(run_validation_pass(
-                Stage::Template,
-                hand_off,
-                || match composition {
-                    Submitted::Typed(typed) => {
-                        validation::validate_archetype_conformance_typed(typed, &wt)
-                    }
-                    Submitted::Canonical(value) if incomplete => {
-                        validation::validate_archetype_conformance_incomplete(value, &wt)
-                    }
-                    Submitted::Canonical(value) => {
-                        validation::validate_archetype_conformance(value, &wt)
-                    }
-                },
-            ));
+            let found = run_validation_pass(Stage::Template, hand_off, || match composition {
+                Submitted::Typed(typed) => validation::conformance_typed(typed, &wt),
+                Submitted::Canonical(value) if incomplete => {
+                    validation::conformance_incomplete(value, &wt)
+                }
+                Submitted::Canonical(value) => validation::conformance(value, &wt),
+            });
+            messages.extend(found.violations);
+            notices.extend(found.unchecked.into_iter().map(Notice::from));
             template_failures = messages.len() - rm_terminology_failures;
             // Archetype constraint bindings resolve against the routed
             // terminology servers (BASE `master12-terminology.adoc` §"Binding
@@ -280,7 +277,7 @@ impl FerroEhrService {
                 );
         }
         if messages.is_empty() {
-            return Ok(());
+            return Ok(notices);
         }
         let errors = messages
             .into_iter()
@@ -313,7 +310,7 @@ impl FerroEhrService {
         kind: Kind,
         data: &Value,
         incomplete: bool,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Vec<Notice>, ServiceError> {
         match kind {
             Kind::Composition => {
                 self.privacy.enforce(kind.as_str(), data)?;
@@ -322,25 +319,27 @@ impl FerroEhrService {
             }
             Kind::EhrStatus => {
                 self.privacy.enforce(kind.as_str(), data)?;
-                validate_ehr_status(data, incomplete)
+                validate_ehr_status(data, incomplete).map(|()| Vec::new())
             }
             Kind::EhrAccess => {
                 self.privacy.enforce(kind.as_str(), data)?;
-                self.validate_ehr_access_for_commit(data, incomplete).await
+                self.validate_ehr_access_for_commit(data, incomplete)
+                    .await
+                    .map(|()| Vec::new())
             }
             Kind::Folder => {
                 self.privacy.enforce(kind.as_str(), data)?;
-                validate_folder(data, incomplete)
+                validate_folder(data, incomplete).map(|()| Vec::new())
             }
             Kind::Agent
             | Kind::Group
             | Kind::Organisation
             | Kind::Person
             | Kind::Role
-            | Kind::PartyRelationship => {
-                self.demographic_commit_check(kind, data, incomplete, None)
-                    .await
-            }
+            | Kind::PartyRelationship => self
+                .demographic_commit_check(kind, data, incomplete, None)
+                .await
+                .map(|()| Vec::new()),
         }
     }
 }

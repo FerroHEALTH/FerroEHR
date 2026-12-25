@@ -29,10 +29,11 @@ use super::{Committed, ResolvedWrite};
 use crate::error::ServiceError;
 use crate::storage::render::Decomposed;
 use crate::storage::render::index::Rendered;
+use crate::storage::version_notice;
 use crate::storage::version_repo::commit::FoldedVersion;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::object_version_id::object_version_id;
-use crate::versioning::{SigningCtx, attestation};
+use crate::versioning::{SigningCtx, attestation, notice};
 
 /// A resolved write signed and decomposed: everything its statement binds.
 pub(super) struct Prepared {
@@ -99,6 +100,7 @@ pub(super) fn prepare(
         content_digest: r.content_digest,
         deleted: None,
         subject_moved: false,
+        not_checked: notice::not_checked(&r.notices),
     };
     Ok(Prepared {
         r,
@@ -164,10 +166,10 @@ impl Prepared {
     }
 
     /// Whether the version's statement leaves rows for [`Self::finish`] to
-    /// write: a new FOLDER hierarchy's membership or accompanying
-    /// attestations.
+    /// write: a new FOLDER hierarchy's membership, accompanying
+    /// attestations, or notices.
     pub(super) fn has_more(&self) -> bool {
-        self.r.is_first_folder || !self.attestations.is_empty()
+        self.r.is_first_folder || !self.attestations.is_empty() || !self.r.notices.is_empty()
     }
 
     /// Whether the version writes rows after its statement in the same
@@ -179,7 +181,7 @@ impl Prepared {
 
     /// Write what the version's statement leaves: a newly created FOLDER
     /// hierarchy joins `EHR.folders` (RM ehr master04 §Folders), and the
-    /// accompanying attestations land beside the version.
+    /// accompanying attestations and the notices land beside the version.
     ///
     /// # Errors
     /// The storage errors of either write.
@@ -198,6 +200,7 @@ impl Prepared {
             &self.attestations,
         )
         .await?;
+        version_notice::record(tx, self.r.vo_id, self.r.ordinal, &self.r.notices).await?;
         Ok(())
     }
 }

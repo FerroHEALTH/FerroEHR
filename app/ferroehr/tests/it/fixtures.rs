@@ -140,6 +140,7 @@ impl<T> Envelope<T> for WriteRequest<T> {
             signature: version.signature,
             attestations: version.attestations.unwrap_or_default(),
             preceding: version.preceding_version_uid,
+            tags: ferroehr::service::version_update::HeaderTags::default(),
         }
     }
 }

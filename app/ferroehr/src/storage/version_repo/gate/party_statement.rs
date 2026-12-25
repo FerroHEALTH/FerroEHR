@@ -141,6 +141,32 @@ pub async fn prior(conn: &mut PgConnection, vo_id: VoId) -> Result<super::Prior,
     })
 }
 
+/// The newest body the object `vo_id` held before its version `sys_version`,
+/// off `prior` when the commit carries what its gate read found, else read.
+///
+/// A `prior` without a body is an answer: its statement saw every version
+/// older than the commit, so a second read finds none either.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn body_before(
+    conn: &mut PgConnection,
+    (vo_id, sys_version): (VoId, i32),
+    prior: Option<&super::Prior>,
+) -> Result<Option<String>, StorageError> {
+    if let Some(prior) = prior {
+        return Ok(prior.last_body.as_ref().map(|(_, _, body)| body.clone()));
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT v.body FROM version v WHERE v.vo_id = $1 AND v.sys_version < $2 \
+         AND v.body IS NOT NULL ORDER BY v.sys_version DESC LIMIT 1",
+    )
+    .bind(vo_id)
+    .bind(sys_version)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
 /// The newest version holding a body a [`PARTY`] or [`PRIOR`] row names:
 /// its ordinal, its lifecycle state and the stored body.
 pub(super) fn last_body(

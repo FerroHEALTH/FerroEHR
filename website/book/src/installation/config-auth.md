@@ -531,7 +531,7 @@ answer to a repeated send of the same content.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `record.versioning.idempotent_resend` | bool | `false` | When `true`, a `PUT` whose content equals the current version's commits nothing and answers like a successful update with the existing version: `200` (or `204` under `Prefer: return=minimal`), and that version's `ETag` and `Location`. |
+| `record.versioning.idempotent_resend` | bool | `false` | When `true`, a `PUT` whose content and lifecycle state are the current version's commits nothing and answers like a successful update with the existing version: `200` (or `204` under `Prefer: return=minimal`), and that version's `ETag` and `Location`. |
 
 Turn it on only for the integration that needs it: with the rule on, the
 repeated send leaves no commit audit and no contribution, so the version

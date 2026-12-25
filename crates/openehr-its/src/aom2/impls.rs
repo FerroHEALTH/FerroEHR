@@ -98,28 +98,21 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::ArchetypeTerm {
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __text = None;
         let mut __description = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "text" => {
-                        __text = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "description" => {
-                        __description = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "ARCHETYPE_TERM".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("ARCHETYPE_TERM")? {
+            match &*__c.name {
+                "text" => {
+                    reader.refuse_repeat(__text.is_some(), "ARCHETYPE_TERM")?;
+                    __text = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "description" => {
+                    reader.refuse_repeat(__description.is_some(), "ARCHETYPE_TERM")?;
+                    __description = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "ARCHETYPE_TERM".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -171,25 +164,17 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::Assertion {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __expression = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "expression" => {
-                        __expression = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "ASSERTION".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("ASSERTION")? {
+            match &*__c.name {
+                "expression" => {
+                    reader.refuse_repeat(__expression.is_some(), "ASSERTION")?;
+                    __expression = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "ASSERTION".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -235,25 +220,17 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::AssertionVariable {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __definition = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "definition" => {
-                        __definition = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "ASSERTION_VARIABLE".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("ASSERTION_VARIABLE")? {
+            match &*__c.name {
+                "definition" => {
+                    reader.refuse_repeat(__definition.is_some(), "ASSERTION_VARIABLE")?;
+                    __definition = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "ASSERTION_VARIABLE".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -316,42 +293,36 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::AuthoredResource {
         let mut __translations = Vec::new();
         let mut __uid = None;
         let mut __annotations = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "original_language" => {
-                        __original_language =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "is_controlled" => {
-                        __is_controlled =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "description" => {
-                        __description = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "translations" => {
-                        __translations.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "uid" => {
-                        __uid = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "annotations" => {
-                        __annotations.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "AUTHORED_RESOURCE".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("AUTHORED_RESOURCE")? {
+            match &*__c.name {
+                "original_language" => {
+                    reader.refuse_repeat(__original_language.is_some(), "AUTHORED_RESOURCE")?;
+                    __original_language =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "is_controlled" => {
+                    reader.refuse_repeat(__is_controlled.is_some(), "AUTHORED_RESOURCE")?;
+                    __is_controlled = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "description" => {
+                    reader.refuse_repeat(__description.is_some(), "AUTHORED_RESOURCE")?;
+                    __description = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "translations" => {
+                    __translations.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "uid" => {
+                    reader.refuse_repeat(__uid.is_some(), "AUTHORED_RESOURCE")?;
+                    __uid = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "annotations" => {
+                    __annotations.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "AUTHORED_RESOURCE".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -400,25 +371,16 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::Annotationlangset {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __items = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "items" => {
-                        __items.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "AnnotationLangSet".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("AnnotationLangSet")? {
+            match &*__c.name {
+                "items" => {
+                    __items.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "AnnotationLangSet".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -466,33 +428,28 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::Annotationpathset {
         reader: &mut crate::xml::runtime::XmlReader,
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
-        let mut __items = indexmap::IndexMap::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "items" => {
-                        let __k = __c
-                            .attr("id")
-                            .ok_or_else(|| {
-                                reader.missing_start_attribute("StringDictionaryItem", "id")
-                            })?
-                            .to_string();
-                        let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __items.insert(__k, __v);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "AnnotationPathSet".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        let mut __items = indexmap::IndexMap::<String, String>::new();
+        while let Some(__c) = reader.child("AnnotationPathSet")? {
+            match &*__c.name {
+                "items" => {
+                    let __k = __c
+                        .attr("id")
+                        .ok_or_else(|| {
+                            reader.missing_start_attribute("StringDictionaryItem", "id")
+                        })?
+                        .to_string();
+                    let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
+                    reader.refuse_second_value(
+                        __items.get(&__k).is_some_and(|__held| *__held != __v),
+                        "AnnotationPathSet",
+                    )?;
+                    __items.insert(__k, __v);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "AnnotationPathSet".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -543,25 +500,16 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::Codedefinitionset {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __items = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "items" => {
-                        __items.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "CodeDefinitionSet".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("CodeDefinitionSet")? {
+            match &*__c.name {
+                "items" => {
+                    __items.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "CodeDefinitionSet".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -622,33 +570,25 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::ExprBinaryOperator {
         let mut __operator = None;
         let mut __left_operand = None;
         let mut __right_operand = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "operator" => {
-                        __operator = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "left_operand" => {
-                        __left_operand =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "right_operand" => {
-                        __right_operand =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "EXPR_BINARY_OPERATOR".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("EXPR_BINARY_OPERATOR")? {
+            match &*__c.name {
+                "operator" => {
+                    reader.refuse_repeat(__operator.is_some(), "EXPR_BINARY_OPERATOR")?;
+                    __operator = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "left_operand" => {
+                    reader.refuse_repeat(__left_operand.is_some(), "EXPR_BINARY_OPERATOR")?;
+                    __left_operand = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "right_operand" => {
+                    reader.refuse_repeat(__right_operand.is_some(), "EXPR_BINARY_OPERATOR")?;
+                    __right_operand = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "EXPR_BINARY_OPERATOR".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -748,25 +688,17 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::ExprLeaf {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __item = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "item" => {
-                        __item = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "EXPR_LEAF".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("EXPR_LEAF")? {
+            match &*__c.name {
+                "item" => {
+                    reader.refuse_repeat(__item.is_some(), "EXPR_LEAF")?;
+                    __item = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "EXPR_LEAF".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -867,28 +799,21 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::ExprUnaryOperator {
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __operator = None;
         let mut __operand = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "operator" => {
-                        __operator = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "operand" => {
-                        __operand = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "EXPR_UNARY_OPERATOR".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("EXPR_UNARY_OPERATOR")? {
+            match &*__c.name {
+                "operator" => {
+                    reader.refuse_repeat(__operator.is_some(), "EXPR_UNARY_OPERATOR")?;
+                    __operator = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "operand" => {
+                    reader.refuse_repeat(__operand.is_some(), "EXPR_UNARY_OPERATOR")?;
+                    __operand = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "EXPR_UNARY_OPERATOR".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -951,28 +876,21 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::Intervalofdate {
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __lower = None;
         let mut __upper = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "lower" => {
-                        __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "upper" => {
-                        __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "IntervalOfDate".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("IntervalOfDate")? {
+            match &*__c.name {
+                "lower" => {
+                    reader.refuse_repeat(__lower.is_some(), "IntervalOfDate")?;
+                    __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "upper" => {
+                    reader.refuse_repeat(__upper.is_some(), "IntervalOfDate")?;
+                    __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "IntervalOfDate".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -1035,28 +953,21 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::Intervalofdatetime {
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __lower = None;
         let mut __upper = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "lower" => {
-                        __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "upper" => {
-                        __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "IntervalOfDateTime".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("IntervalOfDateTime")? {
+            match &*__c.name {
+                "lower" => {
+                    reader.refuse_repeat(__lower.is_some(), "IntervalOfDateTime")?;
+                    __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "upper" => {
+                    reader.refuse_repeat(__upper.is_some(), "IntervalOfDateTime")?;
+                    __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "IntervalOfDateTime".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -1119,28 +1030,21 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::Intervalofduration {
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __lower = None;
         let mut __upper = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "lower" => {
-                        __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "upper" => {
-                        __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "IntervalOfDuration".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("IntervalOfDuration")? {
+            match &*__c.name {
+                "lower" => {
+                    reader.refuse_repeat(__lower.is_some(), "IntervalOfDuration")?;
+                    __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "upper" => {
+                    reader.refuse_repeat(__upper.is_some(), "IntervalOfDuration")?;
+                    __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "IntervalOfDuration".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -1203,28 +1107,21 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::Intervalofinteger {
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __lower = None;
         let mut __upper = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "lower" => {
-                        __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "upper" => {
-                        __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "IntervalOfInteger".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("IntervalOfInteger")? {
+            match &*__c.name {
+                "lower" => {
+                    reader.refuse_repeat(__lower.is_some(), "IntervalOfInteger")?;
+                    __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "upper" => {
+                    reader.refuse_repeat(__upper.is_some(), "IntervalOfInteger")?;
+                    __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "IntervalOfInteger".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -1287,28 +1184,21 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::Intervalofreal {
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __lower = None;
         let mut __upper = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "lower" => {
-                        __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "upper" => {
-                        __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "IntervalOfReal".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("IntervalOfReal")? {
+            match &*__c.name {
+                "lower" => {
+                    reader.refuse_repeat(__lower.is_some(), "IntervalOfReal")?;
+                    __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "upper" => {
+                    reader.refuse_repeat(__upper.is_some(), "IntervalOfReal")?;
+                    __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "IntervalOfReal".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -1371,28 +1261,21 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::Intervaloftime {
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __lower = None;
         let mut __upper = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "lower" => {
-                        __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "upper" => {
-                        __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "IntervalOfTime".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("IntervalOfTime")? {
+            match &*__c.name {
+                "lower" => {
+                    reader.refuse_repeat(__lower.is_some(), "IntervalOfTime")?;
+                    __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "upper" => {
+                    reader.refuse_repeat(__upper.is_some(), "IntervalOfTime")?;
+                    __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "IntervalOfTime".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -1455,28 +1338,21 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::Multiplicityinterval {
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __lower = None;
         let mut __upper = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "lower" => {
-                        __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "upper" => {
-                        __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "MultiplicityInterval".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("MultiplicityInterval")? {
+            match &*__c.name {
+                "lower" => {
+                    reader.refuse_repeat(__lower.is_some(), "MultiplicityInterval")?;
+                    __lower = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "upper" => {
+                    reader.refuse_repeat(__upper.is_some(), "MultiplicityInterval")?;
+                    __upper = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "MultiplicityInterval".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -1520,22 +1396,13 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::OperatorKind {
         reader: &mut crate::xml::runtime::XmlReader,
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "OPERATOR_KIND".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("OPERATOR_KIND")? {
+            match &*__c.name {
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "OPERATOR_KIND".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -1598,43 +1465,37 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PArchetype {
         let mut __definition = None;
         let mut __rules = Vec::new();
         let mut __terminology = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "artefact_type" => {
-                        __artefact_type =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "archetype_id" => {
-                        __archetype_id =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "parent_archetype_id" => {
-                        __parent_archetype_id =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "definition" => {
-                        __definition = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "rules" => {
-                        __rules.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "terminology" => {
-                        __terminology = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_ARCHETYPE".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_ARCHETYPE")? {
+            match &*__c.name {
+                "artefact_type" => {
+                    reader.refuse_repeat(__artefact_type.is_some(), "P_ARCHETYPE")?;
+                    __artefact_type = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "archetype_id" => {
+                    reader.refuse_repeat(__archetype_id.is_some(), "P_ARCHETYPE")?;
+                    __archetype_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "parent_archetype_id" => {
+                    reader.refuse_repeat(__parent_archetype_id.is_some(), "P_ARCHETYPE")?;
+                    __parent_archetype_id =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "definition" => {
+                    reader.refuse_repeat(__definition.is_some(), "P_ARCHETYPE")?;
+                    __definition = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "rules" => {
+                    __rules.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "terminology" => {
+                    reader.refuse_repeat(__terminology.is_some(), "P_ARCHETYPE")?;
+                    __terminology = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_ARCHETYPE".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -1861,25 +1722,17 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PArchetypeHrid {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __concept_id = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "concept_id" => {
-                        __concept_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_ARCHETYPE_HRID".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_ARCHETYPE_HRID")? {
+            match &*__c.name {
+                "concept_id" => {
+                    reader.refuse_repeat(__concept_id.is_some(), "P_ARCHETYPE_HRID")?;
+                    __concept_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_ARCHETYPE_HRID".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -1953,31 +1806,22 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PArchetypeSlot {
         let mut __sibling_order = Vec::new();
         let mut __includes = Vec::new();
         let mut __excludes = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "includes" => {
-                        __includes.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "excludes" => {
-                        __excludes.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_ARCHETYPE_SLOT".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_ARCHETYPE_SLOT")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "includes" => {
+                    __includes.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "excludes" => {
+                    __excludes.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_ARCHETYPE_SLOT".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -2041,36 +1885,26 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PArchetypeTerminology 
         let mut __terminology_extracts = Vec::new();
         let mut __term_bindings = Vec::new();
         let mut __value_sets = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "term_definitions" => {
-                        __term_definitions
-                            .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "terminology_extracts" => {
-                        __terminology_extracts
-                            .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "term_bindings" => {
-                        __term_bindings.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "value_sets" => {
-                        __value_sets.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_ARCHETYPE_TERMINOLOGY".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_ARCHETYPE_TERMINOLOGY")? {
+            match &*__c.name {
+                "term_definitions" => {
+                    __term_definitions.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "terminology_extracts" => {
+                    __terminology_extracts
+                        .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "term_bindings" => {
+                    __term_bindings.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "value_sets" => {
+                    __value_sets.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_ARCHETYPE_TERMINOLOGY".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -2168,74 +2002,78 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PAuthoredArchetype {
         let mut __definition = None;
         let mut __rules = Vec::new();
         let mut __terminology = None;
-        let mut __other_metadata = indexmap::IndexMap::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "uid" => {
-                        __uid = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "original_language" => {
-                        __original_language =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "is_controlled" => {
-                        __is_controlled =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "description" => {
-                        __description = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "translations" => {
-                        __translations.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "annotations" => {
-                        __annotations.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "artefact_type" => {
-                        __artefact_type =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "archetype_id" => {
-                        __archetype_id =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "parent_archetype_id" => {
-                        __parent_archetype_id =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "definition" => {
-                        __definition = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "rules" => {
-                        __rules.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "terminology" => {
-                        __terminology = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "other_metadata" => {
-                        let __k = __c
-                            .attr("id")
-                            .ok_or_else(|| {
-                                reader.missing_start_attribute("StringDictionaryItem", "id")
-                            })?
-                            .to_string();
-                        let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __other_metadata.insert(__k, __v);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_AUTHORED_ARCHETYPE".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        let mut __other_metadata = indexmap::IndexMap::<String, String>::new();
+        while let Some(__c) = reader.child("P_AUTHORED_ARCHETYPE")? {
+            match &*__c.name {
+                "uid" => {
+                    reader.refuse_repeat(__uid.is_some(), "P_AUTHORED_ARCHETYPE")?;
+                    __uid = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "original_language" => {
+                    reader.refuse_repeat(__original_language.is_some(), "P_AUTHORED_ARCHETYPE")?;
+                    __original_language =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "is_controlled" => {
+                    reader.refuse_repeat(__is_controlled.is_some(), "P_AUTHORED_ARCHETYPE")?;
+                    __is_controlled = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "description" => {
+                    reader.refuse_repeat(__description.is_some(), "P_AUTHORED_ARCHETYPE")?;
+                    __description = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "translations" => {
+                    __translations.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "annotations" => {
+                    __annotations.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "artefact_type" => {
+                    reader.refuse_repeat(__artefact_type.is_some(), "P_AUTHORED_ARCHETYPE")?;
+                    __artefact_type = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "archetype_id" => {
+                    reader.refuse_repeat(__archetype_id.is_some(), "P_AUTHORED_ARCHETYPE")?;
+                    __archetype_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "parent_archetype_id" => {
+                    reader
+                        .refuse_repeat(__parent_archetype_id.is_some(), "P_AUTHORED_ARCHETYPE")?;
+                    __parent_archetype_id =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "definition" => {
+                    reader.refuse_repeat(__definition.is_some(), "P_AUTHORED_ARCHETYPE")?;
+                    __definition = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "rules" => {
+                    __rules.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "terminology" => {
+                    reader.refuse_repeat(__terminology.is_some(), "P_AUTHORED_ARCHETYPE")?;
+                    __terminology = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "other_metadata" => {
+                    let __k = __c
+                        .attr("id")
+                        .ok_or_else(|| {
+                            reader.missing_start_attribute("StringDictionaryItem", "id")
+                        })?
+                        .to_string();
+                    let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
+                    reader.refuse_second_value(
+                        __other_metadata
+                            .get(&__k)
+                            .is_some_and(|__held| *__held != __v),
+                        "P_AUTHORED_ARCHETYPE",
+                    )?;
+                    __other_metadata.insert(__k, __v);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_AUTHORED_ARCHETYPE".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -2328,36 +2166,26 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCArchetypeRoot {
         let mut __attributes = Vec::new();
         let mut __attribute_tuples = Vec::new();
         let mut __archetype_ref = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "attributes" => {
-                        __attributes.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "attribute_tuples" => {
-                        __attribute_tuples
-                            .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "archetype_ref" => {
-                        __archetype_ref =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_ARCHETYPE_ROOT".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_ARCHETYPE_ROOT")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "attributes" => {
+                    __attributes.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "attribute_tuples" => {
+                    __attribute_tuples.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "archetype_ref" => {
+                    reader.refuse_repeat(__archetype_ref.is_some(), "P_C_ARCHETYPE_ROOT")?;
+                    __archetype_ref = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_ARCHETYPE_ROOT".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -2423,29 +2251,21 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCAttribute {
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __differential_path = None;
         let mut __children = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "differential_path" => {
-                        __differential_path =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "children" => {
-                        __children.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_ATTRIBUTE".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_ATTRIBUTE")? {
+            match &*__c.name {
+                "differential_path" => {
+                    reader.refuse_repeat(__differential_path.is_some(), "P_C_ATTRIBUTE")?;
+                    __differential_path =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "children" => {
+                    __children.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_ATTRIBUTE".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -2492,25 +2312,16 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCAttributeTuple {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __members = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "members" => {
-                        __members.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_ATTRIBUTE_TUPLE".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_ATTRIBUTE_TUPLE")? {
+            match &*__c.name {
+                "members" => {
+                    __members.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_ATTRIBUTE_TUPLE".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -2584,36 +2395,27 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCBoolean {
         let mut __assumed_value = None;
         let mut __constraint = Vec::new();
         let mut __default_value = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "assumed_value" => {
-                        __assumed_value =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "constraint" => {
-                        __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "default_value" => {
-                        __default_value =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_BOOLEAN".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_BOOLEAN")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "assumed_value" => {
+                    reader.refuse_repeat(__assumed_value.is_some(), "P_C_BOOLEAN")?;
+                    __assumed_value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "constraint" => {
+                    __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "default_value" => {
+                    reader.refuse_repeat(__default_value.is_some(), "P_C_BOOLEAN")?;
+                    __default_value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_BOOLEAN".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -2689,32 +2491,22 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCComplexObject {
         let mut __sibling_order = Vec::new();
         let mut __attributes = Vec::new();
         let mut __attribute_tuples = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "attributes" => {
-                        __attributes.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "attribute_tuples" => {
-                        __attribute_tuples
-                            .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_COMPLEX_OBJECT".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_COMPLEX_OBJECT")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "attributes" => {
+                    __attributes.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "attribute_tuples" => {
+                    __attribute_tuples.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_COMPLEX_OBJECT".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -2777,28 +2569,20 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCComplexObjectProxy {
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __sibling_order = Vec::new();
         let mut __target_path = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "target_path" => {
-                        __target_path = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_COMPLEX_OBJECT_PROXY".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_COMPLEX_OBJECT_PROXY")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "target_path" => {
+                    reader.refuse_repeat(__target_path.is_some(), "P_C_COMPLEX_OBJECT_PROXY")?;
+                    __target_path = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_COMPLEX_OBJECT_PROXY".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -2876,32 +2660,24 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCDate {
         let mut __sibling_order = Vec::new();
         let mut __pattern_constraint = None;
         let mut __constraint = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "pattern_constraint" => {
-                        __pattern_constraint =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "constraint" => {
-                        __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_DATE".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_DATE")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "pattern_constraint" => {
+                    reader.refuse_repeat(__pattern_constraint.is_some(), "P_C_DATE")?;
+                    __pattern_constraint =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "constraint" => {
+                    __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_DATE".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -2983,32 +2759,24 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCDateTime {
         let mut __sibling_order = Vec::new();
         let mut __pattern_constraint = None;
         let mut __constraint = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "pattern_constraint" => {
-                        __pattern_constraint =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "constraint" => {
-                        __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_DATE_TIME".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_DATE_TIME")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "pattern_constraint" => {
+                    reader.refuse_repeat(__pattern_constraint.is_some(), "P_C_DATE_TIME")?;
+                    __pattern_constraint =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "constraint" => {
+                    __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_DATE_TIME".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -3075,25 +2843,16 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCDefinedObject {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __sibling_order = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_DEFINED_OBJECT".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_DEFINED_OBJECT")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_DEFINED_OBJECT".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -3170,32 +2929,24 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCDuration {
         let mut __sibling_order = Vec::new();
         let mut __pattern_constraint = None;
         let mut __constraint = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "pattern_constraint" => {
-                        __pattern_constraint =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "constraint" => {
-                        __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_DURATION".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_DURATION")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "pattern_constraint" => {
+                    reader.refuse_repeat(__pattern_constraint.is_some(), "P_C_DURATION")?;
+                    __pattern_constraint =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "constraint" => {
+                    __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_DURATION".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -3281,36 +3032,27 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCInteger {
         let mut __assumed_value = None;
         let mut __constraint = Vec::new();
         let mut __default_value = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "assumed_value" => {
-                        __assumed_value =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "constraint" => {
-                        __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "default_value" => {
-                        __default_value =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_INTEGER".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_INTEGER")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "assumed_value" => {
+                    reader.refuse_repeat(__assumed_value.is_some(), "P_C_INTEGER")?;
+                    __assumed_value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "constraint" => {
+                    __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "default_value" => {
+                    reader.refuse_repeat(__default_value.is_some(), "P_C_INTEGER")?;
+                    __default_value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_INTEGER".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -3499,25 +3241,16 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCPrimitiveObject {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __sibling_order = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_PRIMITIVE_OBJECT".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_PRIMITIVE_OBJECT")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_PRIMITIVE_OBJECT".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -3601,36 +3334,27 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCReal {
         let mut __assumed_value = None;
         let mut __constraint = Vec::new();
         let mut __default_value = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "assumed_value" => {
-                        __assumed_value =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "constraint" => {
-                        __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "default_value" => {
-                        __default_value =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_REAL".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_REAL")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "assumed_value" => {
+                    reader.refuse_repeat(__assumed_value.is_some(), "P_C_REAL")?;
+                    __assumed_value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "constraint" => {
+                    __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "default_value" => {
+                    reader.refuse_repeat(__default_value.is_some(), "P_C_REAL")?;
+                    __default_value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_REAL".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -3717,36 +3441,27 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCString {
         let mut __assumed_value = None;
         let mut __constraint = Vec::new();
         let mut __default_value = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "assumed_value" => {
-                        __assumed_value =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "constraint" => {
-                        __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "default_value" => {
-                        __default_value =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_STRING".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_STRING")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "assumed_value" => {
+                    reader.refuse_repeat(__assumed_value.is_some(), "P_C_STRING")?;
+                    __assumed_value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "constraint" => {
+                    __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "default_value" => {
+                    reader.refuse_repeat(__default_value.is_some(), "P_C_STRING")?;
+                    __default_value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_STRING".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -3821,25 +3536,16 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCTemporal {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __sibling_order = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_TEMPORAL".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_TEMPORAL")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_TEMPORAL".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -3921,36 +3627,28 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCTerminologyCode {
         let mut __assumed_value = None;
         let mut __constraint = None;
         let mut __default_value = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "assumed_value" => {
-                        __assumed_value =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "constraint" => {
-                        __constraint = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "default_value" => {
-                        __default_value =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_TERMINOLOGY_CODE".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_TERMINOLOGY_CODE")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "assumed_value" => {
+                    reader.refuse_repeat(__assumed_value.is_some(), "P_C_TERMINOLOGY_CODE")?;
+                    __assumed_value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "constraint" => {
+                    reader.refuse_repeat(__constraint.is_some(), "P_C_TERMINOLOGY_CODE")?;
+                    __constraint = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "default_value" => {
+                    reader.refuse_repeat(__default_value.is_some(), "P_C_TERMINOLOGY_CODE")?;
+                    __default_value = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_TERMINOLOGY_CODE".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -4034,32 +3732,24 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::PCTime {
         let mut __sibling_order = Vec::new();
         let mut __pattern_constraint = None;
         let mut __constraint = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_order" => {
-                        __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "pattern_constraint" => {
-                        __pattern_constraint =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "constraint" => {
-                        __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "P_C_TIME".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("P_C_TIME")? {
+            match &*__c.name {
+                "sibling_order" => {
+                    __sibling_order.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "pattern_constraint" => {
+                    reader.refuse_repeat(__pattern_constraint.is_some(), "P_C_TIME")?;
+                    __pattern_constraint =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "constraint" => {
+                    __constraint.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "P_C_TIME".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -4157,110 +3847,135 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::ResourceDescription {
         let mut __lifecycle_state = None;
         let mut __custodian_namespace = None;
         let mut __custodian_organisation = None;
-        let mut __original_author = indexmap::IndexMap::new();
+        let mut __original_author = indexmap::IndexMap::<String, String>::new();
         let mut __original_namespace = None;
         let mut __original_publisher = None;
         let mut __other_contributors = Vec::new();
         let mut __copyright = None;
         let mut __licence = None;
-        let mut __ip_acknowledgements = indexmap::IndexMap::new();
+        let mut __ip_acknowledgements = indexmap::IndexMap::<String, String>::new();
         let mut __resource_package_uri = None;
-        let mut __references = indexmap::IndexMap::new();
-        let mut __other_details = indexmap::IndexMap::new();
+        let mut __references = indexmap::IndexMap::<String, String>::new();
+        let mut __other_details = indexmap::IndexMap::<String, String>::new();
         let mut __details = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "lifecycle_state" => {
-                        __lifecycle_state =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "custodian_namespace" => {
-                        __custodian_namespace =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "custodian_organisation" => {
-                        __custodian_organisation =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "original_author" => {
-                        let __k = __c
-                            .attr("id")
-                            .ok_or_else(|| {
-                                reader.missing_start_attribute("StringDictionaryItem", "id")
-                            })?
-                            .to_string();
-                        let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __original_author.insert(__k, __v);
-                    }
-                    "original_namespace" => {
-                        __original_namespace =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "original_publisher" => {
-                        __original_publisher =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "other_contributors" => {
-                        __other_contributors
-                            .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "copyright" => {
-                        __copyright = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "licence" => {
-                        __licence = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "ip_acknowledgements" => {
-                        let __k = __c
-                            .attr("id")
-                            .ok_or_else(|| {
-                                reader.missing_start_attribute("StringDictionaryItem", "id")
-                            })?
-                            .to_string();
-                        let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __ip_acknowledgements.insert(__k, __v);
-                    }
-                    "resource_package_uri" => {
-                        __resource_package_uri =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "references" => {
-                        let __k = __c
-                            .attr("id")
-                            .ok_or_else(|| {
-                                reader.missing_start_attribute("StringDictionaryItem", "id")
-                            })?
-                            .to_string();
-                        let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __references.insert(__k, __v);
-                    }
-                    "other_details" => {
-                        let __k = __c
-                            .attr("id")
-                            .ok_or_else(|| {
-                                reader.missing_start_attribute("StringDictionaryItem", "id")
-                            })?
-                            .to_string();
-                        let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __other_details.insert(__k, __v);
-                    }
-                    "details" => {
-                        __details.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "RESOURCE_DESCRIPTION".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("RESOURCE_DESCRIPTION")? {
+            match &*__c.name {
+                "lifecycle_state" => {
+                    reader.refuse_repeat(__lifecycle_state.is_some(), "RESOURCE_DESCRIPTION")?;
+                    __lifecycle_state = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "custodian_namespace" => {
+                    reader
+                        .refuse_repeat(__custodian_namespace.is_some(), "RESOURCE_DESCRIPTION")?;
+                    __custodian_namespace =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "custodian_organisation" => {
+                    reader.refuse_repeat(
+                        __custodian_organisation.is_some(),
+                        "RESOURCE_DESCRIPTION",
+                    )?;
+                    __custodian_organisation =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "original_author" => {
+                    let __k = __c
+                        .attr("id")
+                        .ok_or_else(|| {
+                            reader.missing_start_attribute("StringDictionaryItem", "id")
+                        })?
+                        .to_string();
+                    let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
+                    reader.refuse_second_value(
+                        __original_author
+                            .get(&__k)
+                            .is_some_and(|__held| *__held != __v),
+                        "RESOURCE_DESCRIPTION",
+                    )?;
+                    __original_author.insert(__k, __v);
+                }
+                "original_namespace" => {
+                    reader.refuse_repeat(__original_namespace.is_some(), "RESOURCE_DESCRIPTION")?;
+                    __original_namespace =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "original_publisher" => {
+                    reader.refuse_repeat(__original_publisher.is_some(), "RESOURCE_DESCRIPTION")?;
+                    __original_publisher =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "other_contributors" => {
+                    __other_contributors
+                        .push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "copyright" => {
+                    reader.refuse_repeat(__copyright.is_some(), "RESOURCE_DESCRIPTION")?;
+                    __copyright = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "licence" => {
+                    reader.refuse_repeat(__licence.is_some(), "RESOURCE_DESCRIPTION")?;
+                    __licence = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "ip_acknowledgements" => {
+                    let __k = __c
+                        .attr("id")
+                        .ok_or_else(|| {
+                            reader.missing_start_attribute("StringDictionaryItem", "id")
+                        })?
+                        .to_string();
+                    let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
+                    reader.refuse_second_value(
+                        __ip_acknowledgements
+                            .get(&__k)
+                            .is_some_and(|__held| *__held != __v),
+                        "RESOURCE_DESCRIPTION",
+                    )?;
+                    __ip_acknowledgements.insert(__k, __v);
+                }
+                "resource_package_uri" => {
+                    reader
+                        .refuse_repeat(__resource_package_uri.is_some(), "RESOURCE_DESCRIPTION")?;
+                    __resource_package_uri =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "references" => {
+                    let __k = __c
+                        .attr("id")
+                        .ok_or_else(|| {
+                            reader.missing_start_attribute("StringDictionaryItem", "id")
+                        })?
+                        .to_string();
+                    let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
+                    reader.refuse_second_value(
+                        __references.get(&__k).is_some_and(|__held| *__held != __v),
+                        "RESOURCE_DESCRIPTION",
+                    )?;
+                    __references.insert(__k, __v);
+                }
+                "other_details" => {
+                    let __k = __c
+                        .attr("id")
+                        .ok_or_else(|| {
+                            reader.missing_start_attribute("StringDictionaryItem", "id")
+                        })?
+                        .to_string();
+                    let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
+                    reader.refuse_second_value(
+                        __other_details
+                            .get(&__k)
+                            .is_some_and(|__held| *__held != __v),
+                        "RESOURCE_DESCRIPTION",
+                    )?;
+                    __other_details.insert(__k, __v);
+                }
+                "details" => {
+                    __details.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "RESOURCE_DESCRIPTION".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -4353,59 +4068,66 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::ResourceDescriptionIte
         let mut __use_ = None;
         let mut __misuse = None;
         let mut __keywords = Vec::new();
-        let mut __original_resource_uri = indexmap::IndexMap::new();
-        let mut __other_details = indexmap::IndexMap::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "language" => {
-                        __language = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "purpose" => {
-                        __purpose = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "use" => {
-                        __use_ = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "misuse" => {
-                        __misuse = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "keywords" => {
-                        __keywords.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "original_resource_uri" => {
-                        let __k = __c
-                            .attr("id")
-                            .ok_or_else(|| {
-                                reader.missing_start_attribute("StringDictionaryItem", "id")
-                            })?
-                            .to_string();
-                        let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __original_resource_uri.insert(__k, __v);
-                    }
-                    "other_details" => {
-                        let __k = __c
-                            .attr("id")
-                            .ok_or_else(|| {
-                                reader.missing_start_attribute("StringDictionaryItem", "id")
-                            })?
-                            .to_string();
-                        let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __other_details.insert(__k, __v);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "RESOURCE_DESCRIPTION_ITEM".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        let mut __original_resource_uri = indexmap::IndexMap::<String, String>::new();
+        let mut __other_details = indexmap::IndexMap::<String, String>::new();
+        while let Some(__c) = reader.child("RESOURCE_DESCRIPTION_ITEM")? {
+            match &*__c.name {
+                "language" => {
+                    reader.refuse_repeat(__language.is_some(), "RESOURCE_DESCRIPTION_ITEM")?;
+                    __language = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "purpose" => {
+                    reader.refuse_repeat(__purpose.is_some(), "RESOURCE_DESCRIPTION_ITEM")?;
+                    __purpose = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "use" => {
+                    reader.refuse_repeat(__use_.is_some(), "RESOURCE_DESCRIPTION_ITEM")?;
+                    __use_ = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "misuse" => {
+                    reader.refuse_repeat(__misuse.is_some(), "RESOURCE_DESCRIPTION_ITEM")?;
+                    __misuse = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "keywords" => {
+                    __keywords.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "original_resource_uri" => {
+                    let __k = __c
+                        .attr("id")
+                        .ok_or_else(|| {
+                            reader.missing_start_attribute("StringDictionaryItem", "id")
+                        })?
+                        .to_string();
+                    let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
+                    reader.refuse_second_value(
+                        __original_resource_uri
+                            .get(&__k)
+                            .is_some_and(|__held| *__held != __v),
+                        "RESOURCE_DESCRIPTION_ITEM",
+                    )?;
+                    __original_resource_uri.insert(__k, __v);
+                }
+                "other_details" => {
+                    let __k = __c
+                        .attr("id")
+                        .ok_or_else(|| {
+                            reader.missing_start_attribute("StringDictionaryItem", "id")
+                        })?
+                        .to_string();
+                    let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
+                    reader.refuse_second_value(
+                        __other_details
+                            .get(&__k)
+                            .is_some_and(|__held| *__held != __v),
+                        "RESOURCE_DESCRIPTION_ITEM",
+                    )?;
+                    __other_details.insert(__k, __v);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "RESOURCE_DESCRIPTION_ITEM".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -4521,22 +4243,13 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::RuleStatement {
         reader: &mut crate::xml::runtime::XmlReader,
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "RULE_STATEMENT".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("RULE_STATEMENT")? {
+            match &*__c.name {
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "RULE_STATEMENT".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -4580,26 +4293,17 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::SiblingOrder {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __sibling_node_id = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "sibling_node_id" => {
-                        __sibling_node_id =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "SIBLING_ORDER".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("SIBLING_ORDER")? {
+            match &*__c.name {
+                "sibling_node_id" => {
+                    reader.refuse_repeat(__sibling_node_id.is_some(), "SIBLING_ORDER")?;
+                    __sibling_node_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "SIBLING_ORDER".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -4644,29 +4348,21 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::TerminologyCode {
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __terminology_id = None;
         let mut __code_string = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "terminology_id" => {
-                        __terminology_id =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "code_string" => {
-                        __code_string = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "TERMINOLOGY_CODE".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("TERMINOLOGY_CODE")? {
+            match &*__c.name {
+                "terminology_id" => {
+                    reader.refuse_repeat(__terminology_id.is_some(), "TERMINOLOGY_CODE")?;
+                    __terminology_id = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "code_string" => {
+                    reader.refuse_repeat(__code_string.is_some(), "TERMINOLOGY_CODE")?;
+                    __code_string = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "TERMINOLOGY_CODE".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -4724,57 +4420,63 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::TranslationDetails {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __language = None;
-        let mut __author = indexmap::IndexMap::new();
+        let mut __author = indexmap::IndexMap::<String, String>::new();
         let mut __accreditation = None;
-        let mut __other_details = indexmap::IndexMap::new();
+        let mut __other_details = indexmap::IndexMap::<String, String>::new();
         let mut __version_last_translated = None;
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "language" => {
-                        __language = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "author" => {
-                        let __k = __c
-                            .attr("id")
-                            .ok_or_else(|| {
-                                reader.missing_start_attribute("StringDictionaryItem", "id")
-                            })?
-                            .to_string();
-                        let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __author.insert(__k, __v);
-                    }
-                    "accreditation" => {
-                        __accreditation =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    "other_details" => {
-                        let __k = __c
-                            .attr("id")
-                            .ok_or_else(|| {
-                                reader.missing_start_attribute("StringDictionaryItem", "id")
-                            })?
-                            .to_string();
-                        let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __other_details.insert(__k, __v);
-                    }
-                    "version_last_translated" => {
-                        __version_last_translated =
-                            Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "TRANSLATION_DETAILS".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("TRANSLATION_DETAILS")? {
+            match &*__c.name {
+                "language" => {
+                    reader.refuse_repeat(__language.is_some(), "TRANSLATION_DETAILS")?;
+                    __language = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "author" => {
+                    let __k = __c
+                        .attr("id")
+                        .ok_or_else(|| {
+                            reader.missing_start_attribute("StringDictionaryItem", "id")
+                        })?
+                        .to_string();
+                    let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
+                    reader.refuse_second_value(
+                        __author.get(&__k).is_some_and(|__held| *__held != __v),
+                        "TRANSLATION_DETAILS",
+                    )?;
+                    __author.insert(__k, __v);
+                }
+                "accreditation" => {
+                    reader.refuse_repeat(__accreditation.is_some(), "TRANSLATION_DETAILS")?;
+                    __accreditation = Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                "other_details" => {
+                    let __k = __c
+                        .attr("id")
+                        .ok_or_else(|| {
+                            reader.missing_start_attribute("StringDictionaryItem", "id")
+                        })?
+                        .to_string();
+                    let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
+                    reader.refuse_second_value(
+                        __other_details
+                            .get(&__k)
+                            .is_some_and(|__held| *__held != __v),
+                        "TRANSLATION_DETAILS",
+                    )?;
+                    __other_details.insert(__k, __v);
+                }
+                "version_last_translated" => {
+                    reader.refuse_repeat(
+                        __version_last_translated.is_some(),
+                        "TRANSLATION_DETAILS",
+                    )?;
+                    __version_last_translated =
+                        Some(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "TRANSLATION_DETAILS".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -4831,33 +4533,28 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::Termbindingset {
         reader: &mut crate::xml::runtime::XmlReader,
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
-        let mut __items = indexmap::IndexMap::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "items" => {
-                        let __k = __c
-                            .attr("id")
-                            .ok_or_else(|| {
-                                reader.missing_start_attribute("StringDictionaryItem", "id")
-                            })?
-                            .to_string();
-                        let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
-                        __items.insert(__k, __v);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "TermBindingSet".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        let mut __items = indexmap::IndexMap::<String, String>::new();
+        while let Some(__c) = reader.child("TermBindingSet")? {
+            match &*__c.name {
+                "items" => {
+                    let __k = __c
+                        .attr("id")
+                        .ok_or_else(|| {
+                            reader.missing_start_attribute("StringDictionaryItem", "id")
+                        })?
+                        .to_string();
+                    let __v: String = crate::xml::runtime::FromXml::from_xml(reader, &__c)?;
+                    reader.refuse_second_value(
+                        __items.get(&__k).is_some_and(|__held| *__held != __v),
+                        "TermBindingSet",
+                    )?;
+                    __items.insert(__k, __v);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "TermBindingSet".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }
@@ -4908,25 +4605,16 @@ impl crate::xml::runtime::FromXml for crate::aom2::types::ValueSet {
         start: &crate::xml::runtime::StartTag,
     ) -> Result<Self, crate::xml::runtime::XmlError> {
         let mut __members = Vec::new();
-        loop {
-            match reader.read()? {
-                crate::xml::runtime::XmlEvent::Start(__c) => match &*__c.name {
-                    "members" => {
-                        __members.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
-                    }
-                    _ => {
-                        return Err(crate::xml::runtime::XmlError::UndeclaredChild {
-                            owner: "VALUE_SET".to_owned(),
-                            child: __c.name.clone().into_owned(),
-                        });
-                    }
-                },
-                crate::xml::runtime::XmlEvent::End => break,
-                crate::xml::runtime::XmlEvent::Text(_) => {}
-                crate::xml::runtime::XmlEvent::Eof => {
-                    return Err(crate::xml::runtime::XmlError::Parse(
-                        "unexpected EOF".into(),
-                    ));
+        while let Some(__c) = reader.child("VALUE_SET")? {
+            match &*__c.name {
+                "members" => {
+                    __members.push(crate::xml::runtime::FromXml::from_xml(reader, &__c)?);
+                }
+                _ => {
+                    return Err(crate::xml::runtime::XmlError::UndeclaredChild {
+                        owner: "VALUE_SET".to_owned(),
+                        child: __c.name.clone().into_owned(),
+                    });
                 }
             }
         }

@@ -22,6 +22,7 @@ use http::StatusCode;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;
@@ -127,7 +128,7 @@ guarded_handler! {
                                           data and the stored templates it covers, and \
                                           the stored templates no entry names.",
              body = CategoriesInForce),
-            (status = 401, description = "No valid credential.", body = serde_json::Value)
+            NoCredential
         )
     )]
     access_categories => |state, parts| async move { run(&state, &parts).await }

@@ -264,7 +264,7 @@ pub(super) struct CompositionNotAcceptable;
 )]
 pub(super) struct CompositionVersionNotAcceptable;
 
-/// An `Accept` the read of a directory cannot satisfy.
+/// An `Accept` a directory cannot satisfy.
 #[derive(utoipa::IntoResponses)]
 #[response(
     status = 406,
@@ -277,20 +277,7 @@ pub(super) struct CompositionVersionNotAcceptable;
                    defined for templated COMPOSITION content, and a FOLDER is \
                    not templated)."
 )]
-pub(super) struct ReadDirectoryNotAcceptable;
-
-/// An `Accept` the answer to a directory write cannot satisfy.
-#[derive(utoipa::IntoResponses)]
-#[response(
-    status = 406,
-    description = "The `Accept` header cannot be satisfied: the DIRECTORY \
-                   resource has only the canonical `application/json` / \
-                   `application/xml` representations (`Resources.md` §\"XML \
-                   Format\"/§\"JSON Format\": an unfulfillable `Accept` MUST be \
-                   `406`; the Simplified Formats are defined for templated \
-                   COMPOSITION content, and a FOLDER is not templated)."
-)]
-pub(super) struct WrittenDirectoryNotAcceptable;
+pub(super) struct DirectoryNotAcceptable;
 
 /// A `FOLDER` body in a format the operation does not read.
 #[derive(utoipa::IntoResponses)]
@@ -398,3 +385,23 @@ pub(super) struct TagListMediaTypeUnsupported;
                    version is committed and the tag simply ceases to exist."
 )]
 pub(super) struct TagsDeleted;
+
+/// An `ehr_id` or a `versioned_object_uid` that names nothing here.
+#[derive(utoipa::IntoResponses)]
+#[response(
+    status = 404,
+    description = "Unknown `ehr_id`, or no VERSIONED_COMPOSITION with \
+                   `versioned_object_uid` in this EHR."
+)]
+pub(super) struct UnknownVersionedComposition;
+
+/// A tag address whose `ehr_id` or `uid_based_id` is no identifier of its kind.
+#[derive(utoipa::IntoResponses)]
+#[response(
+    status = 400,
+    description = "`ehr_id` is not a UUID, or `uid_based_id` is neither a UUID \
+                   nor a well-formed three-part OBJECT_VERSION_ID \
+                   (`Requests_and_responses.md` §\"HTTP status codes\", the \
+                   `400` row)."
+)]
+pub(super) struct MalformedTagAddress;

@@ -199,7 +199,7 @@ impl Builder<'_> {
             .collect();
         let Some((source, r)) = candidates
             .iter()
-            .find(|(_, r)| r.archetype.is_some())
+            .find(|(_, r)| r.constraint.archetype.is_some())
             .or_else(|| candidates.first())
             .cloned()
         else {
@@ -234,7 +234,7 @@ impl Builder<'_> {
         if let Some(cond) = type_cond(&node, &r.rm_type)? {
             select.and_where(cond);
         }
-        if let Some(archetype) = &r.archetype {
+        if let Some(archetype) = &r.constraint.archetype {
             select.and_where(self.archetype_cond(&node, archetype)?);
         }
         if !population {
@@ -277,19 +277,18 @@ impl Builder<'_> {
         let Some(Source::Rm(r)) = self.ir.sources.get(source) else {
             return Ok(None);
         };
-        if r.archetype.is_none() {
+        if r.constraint.archetype.is_none() {
             return Ok(None);
         }
         let r = r.clone();
-        let Some(archetype) = &r.archetype else {
+        let Some(archetype) = &r.constraint.archetype else {
             return Ok(None);
         };
         if self.range_entry != RangeEntry::Leading
             || self.ir.domain != QueryDomain::Clinical
             || !self.ctx.ehr_ids.is_empty()
             || !matches!(r.scope, VersionScope::Latest)
-            || r.name.is_some()
-            || !r.standard.is_empty()
+            || r.constraint.asks_beyond_archetype()
             || !ehr_type_indexed(&r.rm_type)
             || plan.reads_root(self.ir)
         {

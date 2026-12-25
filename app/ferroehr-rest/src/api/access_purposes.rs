@@ -19,6 +19,7 @@ use openehr_its::rest::runtime::ApiError;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;
@@ -45,10 +46,9 @@ guarded_handler! {
                                           text when the terminology server gives one. \
                                           An empty `codes` accepts any code.",
              body = serde_json::Value),
-            (status = 401, description = "No valid credential.", body = serde_json::Value),
+            NoCredential,
             (status = 404, description = "Access logging is off, so no purpose is \
-                                          recorded.",
-             body = serde_json::Value)
+                                          recorded.")
         )
     )]
     access_purposes => |state, parts| async move { run(&state, &parts).await }

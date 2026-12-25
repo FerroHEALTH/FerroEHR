@@ -153,6 +153,7 @@ impl Work<'_> {
         }
         match event.kind {
             ChangeKind::Merge => self.merge(tx, event).await,
+            ChangeKind::Unanswered => Err(ApplyError::Refused(Refusal::Unanswered)),
             ChangeKind::Create | ChangeKind::Update | ChangeKind::Delete => {
                 let known = plan::identity(tx, &event.id).await?;
                 if let Some(survivor) = known.as_ref().and_then(|k| k.merged_into.clone()) {

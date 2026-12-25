@@ -159,8 +159,8 @@ fhir-types = { workspace = true, optional = true }
 # the PIXm Patient Identifier Cross-reference Consumer (ITI-83), authenticated by
 # the `smart` token authorizer under `[ehr_index.oauth]`; and the PMIR Patient
 # Identity Subscriber and Consumer (`service::demographic::identity_feed`,
-# ITI-94 and ITI-93).
-ihe-iti = { workspace = true, features = ["pixm", "pmir"] }
+# ITI-94 and ITI-93), which reads a patient back over PDQm (ITI-78).
+ihe-iti = { workspace = true, features = ["pdqm", "pixm", "pmir"] }
 
 openehr-base = { path = "../../crates/openehr-base" }
 openehr-term = { path = "../../crates/openehr-term" }

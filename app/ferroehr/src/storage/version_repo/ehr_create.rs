@@ -105,8 +105,8 @@ pub(super) fn bind<'q>(
         .bind(new.system_id.as_str())
         .bind(c.subject_id.as_deref())
         .bind(c.subject_namespace.as_deref())
-        .bind(c.is_queryable)
-        .bind(c.is_modifiable)
+        .bind(c.is_queryable.unwrap_or(true))
+        .bind(c.is_modifiable.unwrap_or(true))
         .bind(c.subject_digest.as_deref())
 }
 

@@ -47,6 +47,7 @@ mod access_write;
 pub mod barred_templates;
 pub mod care_projection;
 mod composition;
+mod composition_notices;
 pub mod composition_read;
 mod contributions;
 mod create_commit;

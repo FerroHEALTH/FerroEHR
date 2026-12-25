@@ -16,8 +16,8 @@ use openehr_query::lexer::CompOp;
 
 use super::coerce::temporal_kinds;
 use crate::aql::ir::{
-    Bind, EhrField, Expr, Operand, ParamValue, Params, PathTarget, QueryIr, Source, TypedLit,
-    VersionField, VersionScope,
+    Bind, EhrConstraint, EhrField, Expr, Operand, ParamValue, Params, PathTarget, QueryIr, Source,
+    TypedLit, VersionField, VersionScope,
 };
 use crate::stored_time::comparison;
 
@@ -96,20 +96,10 @@ fn is_stored_time(path: &PathTarget) -> bool {
 fn source(operand: &Source, params: &Params) -> Option<Source> {
     match operand {
         Source::Ehr(ehr) => {
-            let mut changed = None;
-            for (at, predicate) in ehr.predicates.iter().enumerate() {
-                if predicate.field == EhrField::TimeCreated
-                    && let Some((op, value)) = finer_bind(predicate.op, &predicate.value, params)
-                    && let Some(slot) = changed
-                        .get_or_insert_with(|| ehr.clone())
-                        .predicates
-                        .get_mut(at)
-                {
-                    slot.op = op;
-                    slot.value = value;
-                }
-            }
-            changed.map(Source::Ehr)
+            let constraint = ehr_constraint(&ehr.constraint, params)?;
+            let mut ehr = ehr.clone();
+            ehr.constraint = constraint;
+            Some(Source::Ehr(ehr))
         }
         Source::Rm(rm) => {
             let scope = scope(&rm.scope, params)?;
@@ -124,6 +114,38 @@ fn source(operand: &Source, params: &Params) -> Option<Source> {
             Some(Source::Version(version))
         }
     }
+}
+
+/// `constraint` with its predicates exact, those of its `OR` groups too;
+/// `None` when none changes.
+fn ehr_constraint(constraint: &EhrConstraint, params: &Params) -> Option<EhrConstraint> {
+    let mut changed: Option<EhrConstraint> = None;
+    for (at, predicate) in constraint.predicates.iter().enumerate() {
+        if predicate.field == EhrField::TimeCreated
+            && let Some((op, value)) = finer_bind(predicate.op, &predicate.value, params)
+            && let Some(slot) = changed
+                .get_or_insert_with(|| constraint.clone())
+                .predicates
+                .get_mut(at)
+        {
+            slot.op = op;
+            slot.value = value;
+        }
+    }
+    for (at, group) in constraint.any_of.iter().enumerate() {
+        for (member, inner) in group.iter().enumerate() {
+            if let Some(exact) = ehr_constraint(inner, params)
+                && let Some(slot) = changed
+                    .get_or_insert_with(|| constraint.clone())
+                    .any_of
+                    .get_mut(at)
+                    .and_then(|group| group.get_mut(member))
+            {
+                *slot = exact;
+            }
+        }
+    }
+    changed
 }
 
 /// `scope` with its predicate exact; `None` when it does not change.

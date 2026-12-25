@@ -159,6 +159,11 @@ impl Ready {
         }
     }
 
+    /// The owning EHR, or `None` for an ehr-less object.
+    pub(crate) fn ehr_id(&self) -> Option<EhrId> {
+        self.ehr_id
+    }
+
     /// Whether the write writes rows after its statement, which a
     /// transaction then holds with it: a FOLDER membership, accompanying
     /// attestations, blob references, the access-delay hold of a new

@@ -23,6 +23,7 @@ use crate::ids::{AllocatedVoId, EhrId, VoId};
 use crate::storage::render::index::Rendered;
 use crate::telemetry::stage::{self, Stage};
 use crate::versioning::body::Body;
+use crate::versioning::notice::Notice;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 use crate::versioning::{
     Kind, SigningCtx, attestation, committer, external, lifecycle, person, profile, system,
@@ -87,6 +88,7 @@ pub(super) async fn resolve_delete(
         origins: Vec::new(),
         episodes: Vec::new(),
         attestations,
+        notices: Vec::new(),
         is_first_folder: false,
         time_committed: at.known_now.unwrap_or(next.now),
     })
@@ -109,6 +111,7 @@ pub(super) struct Content {
     pub(super) template_id: Option<String>,
     pub(super) signature: Option<String>,
     pub(super) attestations: Vec<attestation::AttestationInput>,
+    pub(super) notices: Vec<Notice>,
     pub(super) other_input_version_uids: Vec<String>,
 }
 
@@ -136,8 +139,7 @@ struct Prepared {
 }
 
 /// Where a create or a modify places its prepared body, and the envelope it
-/// commits it under: the merge inputs, the template id, the client signature
-/// and the attestations.
+/// commits it under.
 struct Placed {
     kind: Kind,
     vo_id: VoId,
@@ -150,19 +152,28 @@ struct Placed {
     preceding: Option<Box<super::Preceding>>,
     is_first_folder: bool,
     time_committed: jiff::Timestamp,
-    envelope: (
-        Vec<String>,
-        Option<String>,
-        Option<String>,
-        Vec<attestation::AttestationInput>,
-    ),
+    envelope: Committal,
+}
+
+/// What a content carries beside its body and lifecycle state.
+struct Committal {
+    other_input_version_uids: Vec<String>,
+    template_id: Option<String>,
+    client_signature: Option<String>,
+    attestations: Vec<attestation::AttestationInput>,
+    notices: Vec<Notice>,
 }
 
 impl Prepared {
     /// The write that stores this body where `placed` puts it.
     fn written(self, placed: Placed) -> ResolvedWrite {
-        let (other_input_version_uids, template_id, client_signature, attestations) =
-            placed.envelope;
+        let Committal {
+            other_input_version_uids,
+            template_id,
+            client_signature,
+            attestations,
+            notices,
+        } = placed.envelope;
         ResolvedWrite {
             kind: placed.kind,
             vo_id: placed.vo_id,
@@ -185,6 +196,7 @@ impl Prepared {
             origins: self.origins,
             episodes: self.episodes,
             attestations,
+            notices,
             is_first_folder: placed.is_first_folder,
             time_committed: placed.time_committed,
         }
@@ -336,12 +348,13 @@ pub(super) async fn resolve_create(
         preceding: None,
         is_first_folder: content.kind == Kind::Folder && at.ehr_id.is_some(),
         time_committed,
-        envelope: (
-            content.other_input_version_uids,
-            content.template_id,
-            content.signature,
-            content.attestations,
-        ),
+        envelope: Committal {
+            other_input_version_uids: content.other_input_version_uids,
+            template_id: content.template_id,
+            client_signature: content.signature,
+            attestations: content.attestations,
+            notices: content.notices,
+        },
     }))
 }
 
@@ -396,12 +409,13 @@ pub(super) async fn resolve_modify(
         preceding: Some(next.preceding),
         is_first_folder: false,
         time_committed: at.known_now.unwrap_or(next.now),
-        envelope: (
-            content.other_input_version_uids,
-            content.template_id,
-            content.signature,
-            content.attestations,
-        ),
+        envelope: Committal {
+            other_input_version_uids: content.other_input_version_uids,
+            template_id: content.template_id,
+            client_signature: content.signature,
+            attestations: content.attestations,
+            notices: content.notices,
+        },
     }))
 }
 

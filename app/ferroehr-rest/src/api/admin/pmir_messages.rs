@@ -63,7 +63,10 @@ guarded_handler! {
                                           `PERSON`s whose identifiers or record subjects \
                                           it keeps split, as counts. No identifier value \
                                           is answered. Each message listed is one access \
-                                          record.",
+                                          record. `feed` says whether the patient identity \
+                                          feed is whole: since when it is stopped, how many \
+                                          tied patients are read back, and the last period \
+                                          it may have missed changes in.",
              body = serde_json::Value,
              example = json!({ "messages": [{
                  "message_id": "0196f1f4-8c3a-7d2e-9b1a-3c5d7e9f1a2b",
@@ -98,11 +101,10 @@ guarded_handler! {
                                           and the applier applies it next under the \
                                           configuration and grants in force.",
              body = serde_json::Value),
-            (status = 404, description = "No such message.", body = serde_json::Value),
+            (status = 404, description = "No such message."),
             (status = 409, description = "The message is not refused, or a message \
                                           received after it that names one of its \
-                                          identities has applied: settle it instead.",
-             body = serde_json::Value),
+                                          identities has applied: settle it instead."),
             AdminRefusal
         )
     )]
@@ -134,14 +136,11 @@ guarded_handler! {
              body = serde_json::Value),
             (status = 400, description = "The decision is neither `discard` nor \
                                           `lift-splits`, or the reason is missing, empty \
-                                          or longer than 1000 characters.",
-             body = serde_json::Value),
-            (status = 404, description = "No such message.", body = serde_json::Value),
+                                          or longer than 1000 characters."),
+            (status = 404, description = "No such message."),
             (status = 409, description = "The message is not refused, and is not a \
-                                          discarded one whose splits are being lifted.",
-             body = serde_json::Value),
-            (status = 415, description = "The body is not `application/json`.",
-             body = serde_json::Value),
+                                          discarded one whose splits are being lifted."),
+            (status = 415, description = "The body is not `application/json`."),
             AdminRefusal
         )
     )]

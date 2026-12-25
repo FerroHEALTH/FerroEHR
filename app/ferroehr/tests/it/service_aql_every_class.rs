@@ -132,3 +132,55 @@ async fn the_scopes_hold_and_a_deleting_version_is_answered() {
     let versions = rows(&svc, of_object, Some(ehr), json!({ "vo": vo_of(&v1) })).await;
     assert_eq!(versions.len(), 2, "both versions: {versions:?}");
 }
+
+/// Every `VERSION` path the book lists ("VERSION paths") answers without a
+/// class what it answers with the class of the object named.
+#[tokio::test]
+async fn every_version_path_answers_as_it_does_below_a_class() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let ehr = create_ehr(&svc).await;
+    let uid = svc
+        .create_composition(ehr, uv(&composition("every path"), "249", None))
+        .await
+        .expect("a composition commits")
+        .version_uid();
+    for path in [
+        "uid/value",
+        "contribution/id/value",
+        "lifecycle_state/value",
+        "lifecycle_state/defining_code/code_string",
+        "lifecycle_state/defining_code/terminology_id/value",
+        "commit_audit/time_committed",
+        "commit_audit/time_committed/value",
+        "commit_audit/system_id",
+        "commit_audit/committer",
+        "commit_audit/committer/name",
+        "commit_audit/committer/external_ref/id/value",
+        "commit_audit/committer/external_ref/namespace",
+        "commit_audit/committer/external_ref/type",
+        "commit_audit/change_type/value",
+        "commit_audit/change_type/defining_code/code_string",
+        "commit_audit/change_type/defining_code/terminology_id/value",
+        "commit_audit/description",
+        "commit_audit/description/value",
+        "commit_audit/description/defining_code/code_string",
+        "commit_audit/description/defining_code/terminology_id/value",
+        "commit_audit/is_pending",
+        "commit_audit/reason",
+        "commit_audit/reason/value",
+        "attestations",
+        "attestations/reason/value",
+    ] {
+        let of = |class: &str| {
+            format!("SELECT v/{path} FROM EHR e CONTAINS VERSION v{class} WHERE v/uid/value = $uid")
+        };
+        let named = json!({ "uid": uid });
+        let bare = rows(&svc, &of(""), Some(ehr), named.clone()).await;
+        assert_eq!(bare.len(), 1, "{path}: {bare:?}");
+        assert_eq!(
+            bare,
+            rows(&svc, &of(" CONTAINS COMPOSITION c"), Some(ehr), named).await,
+            "{path}"
+        );
+    }
+}

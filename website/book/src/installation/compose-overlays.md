@@ -153,11 +153,51 @@ AQL `TERMINOLOGY()` expands through it. It also switches on the read-only
 `/terminology/*` extension API (`FERROEHR__API__TERMINOLOGY`, off by
 default): a term, subsumption or value-set call there for a terminology the
 bundled openEHR terminology does not carry is answered by FerroTERM, while
-listing and describing terminologies stays with the bundle:
+listing and describing terminologies stays with the bundle. Beside the `docker-compose.yml` you have:
 
+<!-- smoke:terminology -->
 ```shell
-docker compose -f docker-compose.yml -f docker-compose.terminology.yml up
-curl 'http://localhost:8090/r4b/metadata?mode=terminology'
+curl -fsSLO https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/docker-compose.terminology.yml
+docker compose -f docker-compose.yml -f docker-compose.terminology.yml up --wait
+```
+
+Ask FerroTERM whether a code is in a value set (HL7 FHIR
+[`ValueSet/$validate-code`](https://hl7.org/fhir/R4B/valueset-operation-validate-code.html)):
+
+<!-- smoke:terminology-code -->
+```shell
+curl --fail-with-body -sS -G 'http://localhost:8092/r4b/ValueSet/$validate-code' \
+  --data-urlencode 'url=http://cnf.example.test/fhir/ValueSet/sct-shaped-disorders' \
+  --data-urlencode 'system=http://cnf.example.test/fhir/CodeSystem/sct-shaped' \
+  --data-urlencode 'code=1000002'
+```
+
+The CDR asks the same when it stores a document. The template `coded-text.opt` of
+`quickstart-examples.tar.gz` ([Getting started](../getting-started.md#1-start-the-stack))
+binds its one field to that value set. With `EHR_ID` an EHR of yours, a document
+with a code of the value set is stored (`201`):
+
+<!-- smoke:terminology-member -->
+```shell
+curl --fail-with-body -u ferroehr:ferroehr \
+  -H 'Content-Type: application/xml' \
+  --data-binary @quickstart-examples/coded-text.opt \
+  http://localhost:8080/ferroehr/rest/openehr/v1/definition/template/adl1.4
+curl --fail-with-body -u ferroehr:ferroehr \
+  -H 'Content-Type: application/json' \
+  -H 'Prefer: return=representation' \
+  --data-binary @quickstart-examples/coded-text.json \
+  http://localhost:8080/ferroehr/rest/openehr/v1/ehr/"$EHR_ID"/composition
+```
+
+One with a code outside it is refused with `422`, and the answer names the field:
+
+<!-- smoke:terminology-refused -->
+```shell
+curl -u ferroehr:ferroehr -w '\n%{http_code}\n' \
+  -H 'Content-Type: application/json' \
+  --data-binary @quickstart-examples/coded-text-not-in-value-set.json \
+  http://localhost:8080/ferroehr/rest/openehr/v1/ehr/"$EHR_ID"/composition
 ```
 
 It is an overlay rather than a profile for the same reason as the Keycloak and
@@ -195,7 +235,7 @@ Three things the operator owns:
   content carries the notice its licence prescribes (clause 8.3.1) and the
   release version and date.
 - **Who can reach the server.** The overlay publishes FerroTERM on the loopback
-  interface at port 8090 (`FERROEHR_TERMINOLOGY_PORT`) so you can query it while
+  interface at port 8092 (`FERROEHR_TERMINOLOGY_PORT`) so you can query it while
   developing. FerroTERM has no authentication and no rate limit of its own; a
   deployment that serves other machines puts a reverse proxy with both in front,
   or removes the `ports:` block and lets the CDR be the only caller, which is
@@ -205,7 +245,7 @@ Three things the operator owns:
   commercial licence. Its README says which is which.
 
 The CDR keeps its shipped fail-open posture: a binding the server cannot resolve
-is accepted. `FERROEHR__TERMINOLOGY__ON_ERROR=true` turns an
+is accepted. `FERROEHR__TERMINOLOGY__ON_ERROR=refuse` turns an
 unreachable server into a `422` refusal instead; the
 [terminology page](../beyond-core/terminology.md#when-the-terminology-server-cannot-answer)
 explains both. A code the server resolves as outside its value set is refused
@@ -354,7 +394,7 @@ downloading it beside `docker-compose.yml` is enough:
 
 ```shell
 docker compose -f docker-compose.yml -f docker-compose.observability.yml up
-# Grafana → http://localhost:3000
+# Grafana → http://localhost:3001
 ```
 
 The overlay reconfigures the server for that stack: it exports **traces and
@@ -362,7 +402,7 @@ metrics** over OTLP/gRPC (`FERROEHR__TELEMETRY__OTLP__ENDPOINT` with
 `FERROEHR__TELEMETRY__OTLP__METRICS=true`), switches stdout to JSON lines
 (`FERROEHR__TELEMETRY__FORMAT=json`), and enables the management surface on its own
 internal port 9464 with `info`, `metrics` and `prometheus` reachable there. That
-port is only published on the Compose network; Grafana's 3000 is the sole
+port is only published on the Compose network; Grafana's 3001 is the sole
 published port.
 
 Metrics are **pushed, not scraped**, and that is a property of the bundled
@@ -375,10 +415,7 @@ push carries every metric family the scrape endpoint would, and
 `/management/prometheus` stays reachable on the Compose network for anyone who
 wants to compare the two.
 
-Grafana's port 3000 is the same one the viewer would use, but the two
-never collide by accident: the viewer only starts when you ask for the
-`viewer` profile. If you want both at once, move one of them
-(`FERROEHR_VIEWER_PORT=3001` or `GRAFANA_PORT=3001`).
+`GRAFANA_PORT` publishes Grafana on another port.
 
 This is the easiest way to see the server's metrics and traces without wiring
 up a collector by hand. See [Operations](../operations.md) for what the server

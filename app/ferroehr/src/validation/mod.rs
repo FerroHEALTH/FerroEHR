@@ -43,7 +43,6 @@
 
 pub(crate) mod category;
 mod opt;
-pub(crate) mod structure;
 pub(crate) mod v2_schema;
 pub(crate) mod versioned;
 
