@@ -31,6 +31,11 @@
 # urn:oid:2.999.7.1 on the first ask. Any conformant PIX Manager can take
 # FerroPIX's place: [pixm] below names an endpoint, never a product.
 #
+# This file does not follow FerroPIX's merges: subscribing to them ([pix]) needs
+# HTTPS on both servers (IHE PMIR ITI-93 §2:3.93.5), and this file serves plain
+# HTTP. After a merge in FerroPIX a lookup finds the surviving patient's EHR
+# alone (https://ferroehr.eu/docs/latest/installation/config-integrations.html#pix).
+#
 # The issuer, FerroPIX and FerroEHR share ONE network namespace, the issuer's.
 # A server accepts a plain-http issuer only on loopback (RFC 8414 §2), and the
 # mock issuer writes the host it was asked on into every token's `iss`, so all
@@ -279,6 +284,11 @@ services:
   # Run one, or both:
   #   docker compose --profile backup run --rm ferroehr-backup-clinical
   #   docker compose --profile backup run --rm ferroehr-backup-party
+  # and then the patient index and the key its identifiers are sealed under:
+  #   docker compose --profile backup run --rm ferropix-backup
+  #   docker compose --profile backup run --rm ferropix-backup-key
+  # The index comes last: an EHR names a pseudonym that existed before it, so
+  # an index saved after the record knows every patient of that record.
   #
   # The two targets are ordinary directories, so they take ordinary
   # permissions: give them different owners, ship them to different buckets,
@@ -332,7 +342,7 @@ services:
       - >-
         pg_dump --host=ferroehr-postgres --username=postgres
         --dbname=${PG_INIT_DB:-ferroehr} --format=custom --no-owner
-        --strict-names --schema=clinical --schema=ext --schema=audit
+        --strict-names --schema=clinical --schema=clinical_door --schema=ext --schema=audit
         --file=/backup/clinical-$$(date -u +%Y%m%dT%H%M%SZ).dump
     volumes:
       - ${FERROEHR_BACKUP_CLINICAL_DIR:-./backups/clinical}:/backup
@@ -367,7 +377,7 @@ services:
       - >-
         pg_dump --host=ferroehr-postgres --username=postgres
         --dbname=${PG_INIT_DB:-ferroehr} --format=custom --no-owner
-        --strict-names --schema=party
+        --strict-names --schema=party --schema=party_door
         --file=/backup/party-$$(date -u +%Y%m%dT%H%M%SZ).dump
     volumes:
       - ${FERROEHR_BACKUP_PARTY_DIR:-./backups/party}:/backup
@@ -378,6 +388,65 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+
+  # The patient index, FerroPIX's whole database: the extensions its tables use
+  # are part of it, and a `pg_dump --schema` leaves extensions out.
+  ferropix-backup:
+    profiles: [backup]
+    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+    depends_on:
+      ferropix-postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${FERROPIX_POSTGRES_PASSWORD:-postgres}
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /etc/ferropix-db-ca/ca.crt
+    # Same reason as ferroehr-backup-clinical.
+    user: "${FERROEHR_BACKUP_USER:-0:0}"
+    cap_add: [DAC_OVERRIDE]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        pg_dump --host=ferropix-postgres --username=postgres --dbname=ferropix
+        --format=custom --no-owner
+        --file=/backup/ferropix-$$(date -u +%Y%m%dT%H%M%SZ).dump
+    volumes:
+      - ${FERROEHR_BACKUP_FERROPIX_DIR:-./backups/ferropix}:/backup
+      - db-ca:/etc/ferropix-db-ca:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  # The sealing key of the index, into a directory of its own: whoever holds
+  # the dump and the key reads every identifier. It runs as root, because only
+  # FerroPIX's own user may read the key, and gives the copy to
+  # FERROEHR_BACKUP_USER.
+  ferropix-backup-key:
+    profiles: [backup]
+    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+    depends_on:
+      ferropix-key:
+        condition: service_completed_successfully
+    network_mode: none
+    environment:
+      KEY_OWNER: ${FERROEHR_BACKUP_USER:-0:0}
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        umask 077; cp /key/data-key /backup/data-key
+        && chown "$$KEY_OWNER" /backup/data-key
+    volumes:
+      - ferropix-key:/key:ro
+      - ${FERROEHR_BACKUP_FERROPIX_KEY_DIR:-./backups/ferropix-key}:/backup
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
 
   # The development OpenID Provider, and the owner of the network namespace
   # FerroPIX and FerroEHR join (the header says why). It signs any client
@@ -823,6 +892,10 @@ services:
       FERROEHR_VIEWER__CDR__BASE_URL: http://ferroehr:8080/ferroehr/rest/
       FERROEHR_VIEWER__CDR__PUBLIC_BASE_URL: http://localhost:${FERROEHR_PORT:-8080}/ferroehr/rest/
       FERROEHR_VIEWER__SIGN_IN__BASIC: "true"
+      # The country every composition written in the viewer names as its territory
+      # (RM ehr COMPOSITION.territory, ISO 3166-1), without which the viewer
+      # saves none. FERROEHR_VIEWER_TERRITORY in your shell names your own.
+      FERROEHR_VIEWER__SITE__TERRITORY: ${FERROEHR_VIEWER_TERRITORY:-NL}
       # The quickstart serves plain HTTP on localhost, so the secure-by-default
       # session cookie flag opts out here; a TLS-fronted deployment (the hosted
       # sandbox, the chart behind an ingress) keeps the default `true`.

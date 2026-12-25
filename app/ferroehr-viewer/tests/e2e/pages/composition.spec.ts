@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { choose } from '../pick';
 
 test('a composition read by template path', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');
@@ -46,7 +47,7 @@ test('the new composition form', async ({ page }) => {
     await page.getByRole('link', { name: 'New composition' }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'New composition' })).toBeVisible();
     await page.getByRole('combobox', { name: 'Template' }).click();
-    await page.getByRole('option', { name: 'Example vital signs.v1' }).click();
+    await choose(page.getByRole('option', { name: 'Example vital signs.v1' }));
     await expect(page.getByText('OBSERVATION.body_temperature.v2')).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Setting' })).toContainText('Pick a setting');
     await expect(page.getByText('Dr. Synthetic Clinician-Example van den Voorbeeldenberg')).toBeVisible();
@@ -62,7 +63,7 @@ test('a new composition is committed and opens', async ({ page }) => {
     await page.getByRole('button', { name: 'Commit composition' }).click();
     await expect(page.getByText('Pick a setting.')).toBeVisible();
     await page.getByRole('combobox', { name: 'Setting' }).click();
-    await page.getByRole('option', { name: 'Secondary medical care' }).click();
+    await choose(page.getByRole('option', { name: 'Secondary medical care' }));
     await page.getByRole('button', { name: 'Commit composition' }).click();
     await expect(page.getByText('The CDR committed the composition.')).toBeVisible();
 });
@@ -72,7 +73,7 @@ test('a composition the template refuses keeps its input', async ({ page }) => {
         '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/new?template=Example%20vital%20signs.v1',
     );
     await page.getByRole('combobox', { name: 'Setting' }).click();
-    await page.getByRole('option', { name: 'Home', exact: true }).click();
+    await choose(page.getByRole('option', { name: 'Home', exact: true }));
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('999');
     await page.getByRole('button', { name: 'Commit composition' }).click();
     await expect(page.getByText('The template refuses the composition: check the fields against it.')).toBeVisible();
@@ -139,7 +140,7 @@ test('a draft stays a draft until somebody completes it', async ({ page }) => {
     await page.goto(edit(3));
     await expect(state).toContainText('Incomplete (draft)');
     await state.click();
-    await page.getByRole('option', { name: 'Complete', exact: true }).click();
+    await choose(page.getByRole('option', { name: 'Complete', exact: true }));
     await save(4);
     await page.goto(edit(4));
     await expect(page.getByText('The version you edit is: Complete.')).toBeVisible();
@@ -185,7 +186,7 @@ test('a value stored as less than 5 stays so through a save that changes nothing
     await page.goto(edit(2));
     await weight.fill('5');
     await status.click();
-    await page.getByRole('option', { name: '< less than' }).click();
+    await choose(page.getByRole('option', { name: '< less than' }));
     await reason.fill('Below what the scale reads');
     await page.getByRole('button', { name: 'Save version 3' }).click();
     await expect(page.getByText('The CDR saved the new version of the composition.')).toBeVisible();

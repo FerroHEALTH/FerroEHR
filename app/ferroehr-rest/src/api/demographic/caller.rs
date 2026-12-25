@@ -40,7 +40,7 @@ guarded_handler! {
                                           caller as the committer of a change, null for a \
                                           caller it knows by their login alone.",
              body = serde_json::Value),
-            (status = 401, description = "No valid credential.", body = serde_json::Value)
+            (status = 401, description = "No valid credential.")
         )
     )]
     access_caller => |_state, parts| async move { Ok(run(&parts)) }

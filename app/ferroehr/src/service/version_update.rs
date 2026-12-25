@@ -33,44 +33,21 @@
 //!   wire-only: `UpdateVersion.yaml` carries it, and it is fed to the version
 //!   signer.
 
-use openehr_base::prelude::{ObjectVersionId, TerminologyId};
-use openehr_its::rest::generated::common::{UpdateAttestation, UpdateAudit};
+use openehr_base::prelude::ObjectVersionId;
+use openehr_its::rest::generated::common::{UpdateAttestation, UpdateAudit, UpdateItemTag};
 use openehr_rm::prelude::{DvCodedText, DvText};
-use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
 use openehr_rm::v1_2::data_types::text::dv_text::DvTextData;
 
-use crate::versioning::audit::OPENEHR;
+use crate::versioning::audit::{change_type_rubric, openehr_coded_text};
+use crate::versioning::coded::{CHANGE_TYPE, LIFECYCLE_STATE};
 use crate::versioning::lifecycle;
-
-/// A `DV_CODED_TEXT` over an openEHR-terminology code, carrying `rubric` as
-/// its `value` — "the rubric of the complete term as provided by the
-/// terminology service" (RM `data_types`
-/// `UML/classes/org.openehr.rm.data_types.dv_coded_text.adoc`
-/// §Attributes).
-fn openehr_coded(rubric: String, code: &str) -> DvCodedText {
-    DvCodedText {
-        value: rubric,
-        hyperlink: None,
-        formatting: None,
-        mappings: None,
-        language: None,
-        encoding: None,
-        defining_code: CodePhrase {
-            terminology_id: TerminologyId {
-                value: OPENEHR.to_owned(),
-            },
-            code_string: code.to_owned(),
-            preferred_term: None,
-        },
-    }
-}
 
 /// The `UPDATE_VERSION.lifecycle_state` value for a `version_lifecycle_state`
 /// group code, with the bundle's rubric (RM common master06 §Version
 /// Lifecycle).
 #[must_use]
 pub fn lifecycle_state_coded(code: &str) -> DvCodedText {
-    openehr_coded(lifecycle::lifecycle_rubric(code), code)
+    openehr_coded_text(code, lifecycle::lifecycle_rubric(code))
 }
 
 /// The `UPDATE_AUDIT.change_type` value for an `audit_change_type` group code,
@@ -78,7 +55,21 @@ pub fn lifecycle_state_coded(code: &str) -> DvCodedText {
 /// `AUDIT_DETAILS.Change_type_valid`).
 #[must_use]
 pub fn change_type_coded(code: &str) -> DvCodedText {
-    openehr_coded(crate::versioning::audit::change_type_rubric(code), code)
+    openehr_coded_text(code, change_type_rubric(code))
+}
+
+/// Why `text` cannot stand beside the `version_lifecycle_state` code `code`:
+/// openEHR gives it to another code of the group, so the two name two states
+/// (RM `data_types`, `DV_CODED_TEXT`).
+#[must_use]
+pub fn lifecycle_state_contradiction(code: &str, text: &str) -> Option<String> {
+    LIFECYCLE_STATE.contradiction(code, text)
+}
+
+/// [`lifecycle_state_contradiction`] for the `audit_change_type` code `code`.
+#[must_use]
+pub fn change_type_contradiction(code: &str, text: &str) -> Option<String> {
+    CHANGE_TYPE.contradiction(code, text)
 }
 
 /// The "the client stated no code" placeholder a **header-derived** envelope
@@ -93,7 +84,7 @@ pub fn change_type_coded(code: &str) -> DvCodedText {
 /// before the commit.
 #[must_use]
 pub fn unstated_code() -> DvCodedText {
-    openehr_coded(String::new(), "")
+    openehr_coded_text("", String::new())
 }
 
 /// A plain (uncoded) `DV_TEXT` — the only `AUDIT_DETAILS.description` form a
@@ -108,6 +99,28 @@ pub fn plain_text(value: &str) -> DvText {
         language: None,
         encoding: None,
     })
+}
+
+/// The item tags a direct write brings in its `openehr-item-tag` and
+/// `openehr-version-item-tag` headers.
+///
+/// Each list replaces the collection of its own target (ITS-REST overview
+/// `Requests_and_responses.md` §"openehr-item-tag and openehr-version-item-tag"):
+/// an empty one clears it, and an absent one leaves it as it stands.
+#[derive(Debug, Clone, Default)]
+pub struct HeaderTags {
+    /// The tags of the `VERSIONED_OBJECT`.
+    pub object: Option<Vec<UpdateItemTag>>,
+    /// The tags of the VERSION the write commits.
+    pub version: Option<Vec<UpdateItemTag>>,
+}
+
+impl HeaderTags {
+    /// Whether the request carried neither header, so no collection is written.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.object.is_none() && self.version.is_none()
+    }
 }
 
 /// The caller's side of one direct write: the content and the commit metadata
@@ -139,6 +152,9 @@ pub struct WriteRequest<T = ()> {
     /// `preceding_version_uid` of `UpdateVersion.yaml`), checked once against
     /// the tip the write locks.
     pub preceding: Option<ObjectVersionId>,
+    /// The item tags the request's headers bring, written in the write's own
+    /// transaction.
+    pub tags: HeaderTags,
 }
 
 impl<T> WriteRequest<T> {
@@ -152,6 +168,7 @@ impl<T> WriteRequest<T> {
             signature: None,
             attestations: Vec::new(),
             preceding: None,
+            tags: HeaderTags::default(),
         }
     }
 
@@ -165,6 +182,7 @@ impl<T> WriteRequest<T> {
             signature: self.signature,
             attestations: self.attestations,
             preceding: self.preceding,
+            tags: self.tags,
         }
     }
 }

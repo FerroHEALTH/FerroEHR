@@ -8,6 +8,7 @@
 //! of `ServiceError` is one HTTP class; a kind exists only where a caller or a
 //! test reads which refusal of that class it got.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// A refusal: what the client reads, which refusal of its class it is, and
@@ -70,19 +71,20 @@ impl<K: std::fmt::Debug> std::error::Error for Refusal<K> {
 /// The payload of a [`Fault`](super::ServiceError::Fault).
 ///
 /// The message of this `500` reaches the response body, so it is curated
-/// text fixed at the raise site and never a cause's `Display`, SQL, a path or
-/// a payload value. The cause rides [`std::error::Error::source`] only.
+/// text of the raise site and never a driver's `Display`, SQL, a path or a
+/// payload value; one that names something names a definition alone
+/// ([`fault_naming`](super::ServiceError::fault_naming)). The cause rides [`std::error::Error::source`] only.
 #[derive(Debug, Clone)]
 pub struct Curated {
     /// The client-visible message.
-    pub message: &'static str,
+    pub message: Cow<'static, str>,
     /// The failure this fault was raised for.
     source: Option<Arc<dyn std::error::Error + Send + Sync>>,
 }
 
 impl std::fmt::Display for Curated {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.message)
+        f.write_str(&self.message)
     }
 }
 
@@ -175,8 +177,21 @@ impl super::ServiceError {
     #[must_use]
     pub fn fault(message: &'static str) -> Self {
         Self::Fault(Curated {
-            message,
+            message: Cow::Borrowed(message),
             source: None,
+        })
+    }
+
+    /// A [`Fault`](super::ServiceError::Fault) whose message names the
+    /// definition that has to be mended, such as a stored archetype.
+    #[must_use]
+    pub fn fault_naming(
+        message: String,
+        source: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        Self::Fault(Curated {
+            message: Cow::Owned(message),
+            source: Some(Arc::new(source)),
         })
     }
 
@@ -188,7 +203,7 @@ impl super::ServiceError {
         source: impl std::error::Error + Send + Sync + 'static,
     ) -> Self {
         Self::Fault(Curated {
-            message,
+            message: Cow::Borrowed(message),
             source: Some(Arc::new(source)),
         })
     }
@@ -202,7 +217,7 @@ impl super::ServiceError {
         source: impl std::error::Error + Send + Sync + 'static,
     ) -> Self {
         Self::Overloaded(Curated {
-            message,
+            message: Cow::Borrowed(message),
             source: Some(Arc::new(source)),
         })
     }
@@ -212,8 +227,10 @@ impl super::ServiceError {
     #[must_use]
     pub fn access_refreshing() -> Self {
         Self::AccessRefreshing(Curated {
-            message: "the access state this replica judges requests by is being refreshed; \
-                      ask again shortly",
+            message: Cow::Borrowed(
+                "the access state this replica judges requests by is being refreshed; \
+                 ask again shortly",
+            ),
             source: None,
         })
     }
@@ -235,7 +252,7 @@ impl super::ServiceError {
             ServiceError::Forbidden(r) => r.message.clone(),
             ServiceError::Fault(f)
             | ServiceError::Overloaded(f)
-            | ServiceError::AccessRefreshing(f) => f.message.to_owned(),
+            | ServiceError::AccessRefreshing(f) => f.message.clone().into_owned(),
             // A server fault's detail is a log record, never client text.
             ServiceError::Internal(_)
             | ServiceError::JsonWrite(_)

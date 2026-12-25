@@ -15,6 +15,10 @@ export const serverIntegrity = {
     notRun: 'No check has run on this page yet.',
     passed: 'Passed',
     failed: 'Mismatches found',
+    running: 'Checking',
+    stopped: 'Stopped',
+    stoppedLine:
+        'The check stopped before its end. It says nothing of the versions it did not reach, so run it again. The log of the CDR may say why.',
     nothing: 'Nothing to check',
     nothingLine: 'The CDR holds no version in this scope. Look at the EHR id again if you gave one.',
     checked: 'Versions checked',

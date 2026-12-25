@@ -7,8 +7,9 @@
 //! **No openEHR spec governs this — our own design/extension.** A field of the
 //! one config tree ([`crate::config::FerroEhrConfig`]); no loader of its own.
 //! Who reads the outbox is policy, read per request from the change-feed
-//! grants ([`crate::extensions::outbox`]); with no reader granted, no commit
-//! writes an outbox row and the feed answers `404` for every name.
+//! grants ([`crate::extensions::outbox`]); with no reader ever
+//! granted, no commit writes an outbox row and the feed answers `404` for every
+//! name.
 
 use ferrohealth_config::units::Duration;
 use serde::{Deserialize, Serialize};

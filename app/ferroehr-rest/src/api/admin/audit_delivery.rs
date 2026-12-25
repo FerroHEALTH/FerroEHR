@@ -76,8 +76,7 @@ guarded_handler! {
                                           `reaped`, `tombstoned`), `parked_at` and \
                                           whether a `retry` is asked.",
              body = serde_json::Value),
-            (status = 409, description = "The local audit store is off.",
-             body = serde_json::Value),
+            (status = 409, description = "The local audit store is off."),
             AdminRefusal
         )
     )]
@@ -148,10 +147,8 @@ guarded_handler! {
                                           sink configured again starts at the last id \
                                           each log has drawn when the server next starts.",
              body = serde_json::Value),
-            (status = 400, description = "The body does not name a sink.",
-             body = serde_json::Value),
-            (status = 409, description = "The local audit store is off.",
-             body = serde_json::Value),
+            (status = 400, description = "The body does not name a sink."),
+            (status = 409, description = "The local audit store is off."),
             AdminRefusal
         )
     )]

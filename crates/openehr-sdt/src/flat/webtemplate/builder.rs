@@ -726,16 +726,18 @@ fn capture_code_lists(co: &CObject, node: &mut WebTemplateNode) {
             continue; // Modelled by the coded-text `inputs`.
         }
         for child in inputs::attribute_children(attr) {
-            if let CObject::CCodePhrase(cp) = child
-                && !cp.code_list.is_empty()
-            {
+            let CObject::CCodePhrase(cp) = child else {
+                continue;
+            };
+            let terminology = cp
+                .terminology_id
+                .as_ref()
+                .map(|t| t.value.clone())
+                .filter(|t| !t.is_empty());
+            if terminology.is_some() || !cp.code_list.is_empty() {
                 node.code_lists.push(WebTemplateCodeList {
                     attr: attr_name.to_owned(),
-                    terminology: cp
-                        .terminology_id
-                        .as_ref()
-                        .map(|t| t.value.clone())
-                        .filter(|t| !t.is_empty()),
+                    terminology,
                     codes: cp.code_list.clone(),
                 });
             }

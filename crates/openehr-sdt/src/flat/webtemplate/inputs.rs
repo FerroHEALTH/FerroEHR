@@ -725,41 +725,45 @@ fn json_f64(v: f64) -> serde_json::Value {
     serde_json::Number::from_f64(v).map_or(serde_json::Value::Null, serde_json::Value::Number)
 }
 
-/// Whether a real interval admits `value`; an absent or unbounded side admits
-/// everything and an absent `*_included` reads as included.
+/// Whether a real interval admits `value`, as [`admits`] reads its bounds.
 fn real_admits(iv: &Intervalofreal, value: f64) -> bool {
-    let above = iv.lower_unbounded
-        || iv.lower.is_none_or(|lower| {
-            if iv.lower_included == Some(false) {
-                value > lower
-            } else {
-                value >= lower
-            }
-        });
-    let below = iv.upper_unbounded
-        || iv.upper.is_none_or(|upper| {
-            if iv.upper_included == Some(false) {
-                value < upper
-            } else {
-                value <= upper
-            }
-        });
-    above && below
+    admits(
+        value,
+        (iv.lower, iv.lower_unbounded, iv.lower_included),
+        (iv.upper, iv.upper_unbounded, iv.upper_included),
+    )
 }
 
-/// Whether an integer interval admits `value`, under the [`real_admits`] reading.
+/// Whether an integer interval admits `value`, as [`admits`] reads its bounds.
 fn int_admits(iv: &Intervalofinteger, value: i32) -> bool {
-    let above = iv.lower_unbounded
-        || iv.lower.is_none_or(|lower| {
-            if iv.lower_included == Some(false) {
+    admits(
+        value,
+        (iv.lower, iv.lower_unbounded, iv.lower_included),
+        (iv.upper, iv.upper_unbounded, iv.upper_included),
+    )
+}
+
+/// Whether `value` lies between two bounds, each its value, whether it is
+/// unbounded, and whether it is included.
+///
+/// An absent or unbounded side admits everything, and an absent `*_included`
+/// reads as included.
+fn admits<T: Copy + PartialOrd>(
+    value: T,
+    (lower, lower_unbounded, lower_included): (Option<T>, bool, Option<bool>),
+    (upper, upper_unbounded, upper_included): (Option<T>, bool, Option<bool>),
+) -> bool {
+    let above = lower_unbounded
+        || lower.is_none_or(|lower| {
+            if lower_included == Some(false) {
                 value > lower
             } else {
                 value >= lower
             }
         });
-    let below = iv.upper_unbounded
-        || iv.upper.is_none_or(|upper| {
-            if iv.upper_included == Some(false) {
+    let below = upper_unbounded
+        || upper.is_none_or(|upper| {
+            if upper_included == Some(false) {
                 value < upper
             } else {
                 value <= upper

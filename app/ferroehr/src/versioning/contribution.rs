@@ -25,6 +25,7 @@
 
 use openehr_base::prelude::{HierObjectId, ObjectVersionId};
 use openehr_its::rest::generated::common::{UpdateAudit, UpdateVersion};
+use openehr_rm::prelude::DvCodedText;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -33,15 +34,12 @@ use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::storage::version_repo::content::ServedContent;
 use crate::versioning::attestation::{AttestationInput, PendingAttest};
-use crate::versioning::audit::{
-    AuditInput, change_type, change_type_code, plain_audit, validate_commit_audit,
-};
+use crate::versioning::audit::{AuditInput, change_type, plain_audit, validate_commit_audit};
 use crate::versioning::change::Change;
 use crate::versioning::change::precondition::Expected;
+use crate::versioning::coded::{CHANGE_TYPE, LIFECYCLE_STATE};
 use crate::versioning::envelope::{Member, MemberData};
-use crate::versioning::lifecycle::{
-    lifecycle_rubric, lifecycle_state_code, resolve_lifecycle, state,
-};
+use crate::versioning::lifecycle::{lifecycle_rubric, state};
 use crate::versioning::object_version_id::{self, TreeId};
 use crate::versioning::signature::signer::Signer;
 use crate::versioning::wire::version_envelope;
@@ -78,11 +76,13 @@ pub(crate) enum Action {
 /// combination the spec forbids (data on `523`/`666`, missing data on a
 /// content commit, missing preceding on a non-creation).
 fn classify(
-    token: &str,
+    change_type: &DvCodedText,
     has_preceding: bool,
     has_data: bool,
 ) -> Result<(Action, String), ServiceError> {
-    let code = resolve_change_type(token)?;
+    // `change_type` is required on every audit (ITS-REST `UpdateAudit.yaml`), so no code is
+    // ever inferred.
+    let code = CHANGE_TYPE.code(change_type)?.to_owned();
     match code.as_str() {
         change_type::CREATION => classify_creation(code, has_preceding, has_data),
         change_type::DELETED => classify_deletion(code, has_preceding, has_data),
@@ -92,28 +92,6 @@ fn classify(
         // version of an existing object; the code is preserved verbatim.
         _ => classify_modification(code, has_preceding, has_data),
     }
-}
-
-/// The canonical numeric `audit_change_type` code of one version.
-///
-/// The token is the client's own: `change_type` is required on every audit
-/// (ITS-REST `schemas/common/UpdateAudit.yaml` `required: [change_type,
-/// committer]`), so the generated envelope refuses a member without one and no
-/// code is ever inferred.
-///
-/// # Errors
-/// [`ServiceError::Unprocessable`] when the supplied token is not a code of
-/// the openEHR `audit_change_type` group.
-fn resolve_change_type(token: &str) -> Result<String, ServiceError> {
-    change_type_code(token).ok_or_else(|| {
-        ServiceError::content_invalid(
-            Violation::new(format!(
-                "{token:?} is not a code in the openEHR audit_change_type group"
-            ))
-            .with_path("change_type")
-            .with_invariant("AUDIT_DETAILS.Change_type_valid"),
-        )
-    })
 }
 
 /// Checks a `249|creation|` version: it commits a NEW `VERSIONED_OBJECT`, so it
@@ -433,16 +411,7 @@ pub(crate) fn parse_contribution_audit(
     system_id: &str,
 ) -> Result<AuditInput, ServiceError> {
     let audit = plain_audit(audit, "CONTRIBUTION.audit")?;
-    let token = &audit.change_type.defining_code.code_string;
-    let code = change_type_code(token).ok_or_else(|| {
-        ServiceError::content_invalid(
-            Violation::new(format!(
-                "{token:?} is not a code in the openEHR audit_change_type group"
-            ))
-            .with_path("contribution audit change_type")
-            .with_invariant("AUDIT_DETAILS.Change_type_valid"),
-        )
-    })?;
+    let code = CHANGE_TYPE.code(&audit.change_type)?.to_owned();
     let mut audit = AuditInput::from_commit_audit(audit, code, system_id);
     validate_commit_audit(&mut audit)?;
     Ok(audit)
@@ -460,7 +429,7 @@ pub(crate) fn parse_contribution_audit(
 /// # Errors
 /// [`ServiceError::Unprocessable`] for an unclassifiable change type, an
 /// unparsable preceding target, an attestation failing its RM invariants, or
-/// (on a `666|attestation|` member) a `lifecycle_state` outside the openEHR
+/// a `lifecycle_state` that is no code of the openEHR
 /// `version_lifecycle_state` group; [`ServiceError::precondition`] for an
 /// member-borne `uid`, `contribution` or foreign `_type` ([`read_undeclared_members`]) or a
 /// `commit_audit` that is an `UPDATE_ATTESTATION` ([`plain_audit`]).
@@ -482,7 +451,7 @@ pub(crate) fn plan_version<D: Into<MemberData>>(
     let member_audit =
         plain_audit(&commit_audit, "commit_audit").map_err(|e| e.for_member(index))?;
     let (action, code) = classify(
-        &member_audit.change_type.defining_code.code_string,
+        &member_audit.change_type,
         preceding_version_uid.is_some(),
         data.is_some(),
     )
@@ -494,7 +463,12 @@ pub(crate) fn plan_version<D: Into<MemberData>>(
         Some(parse_preceding(preceding_version_uid).map_err(|e| e.for_member(index))?)
     };
     let audit = AuditInput::from_commit_audit(member_audit, code, contrib_system_id);
-    let lifecycle_state = lifecycle_state.defining_code.code_string;
+    // NOTE: no openEHR spec governs the meaning of lifecycle_state on a member that creates no
+    // version, so a 666 member's state is checked against its group here and never stored.
+    let lifecycle_state = LIFECYCLE_STATE
+        .code(&lifecycle_state)
+        .map_err(|e| e.for_member(index))?
+        .to_owned();
     if action == Action::Attest && !other_input_version_uids.is_empty() {
         return Err(ServiceError::content_invalid(
             Violation::new("names merge inputs, but a 666|attestation| member commits no version")
@@ -502,19 +476,12 @@ pub(crate) fn plan_version<D: Into<MemberData>>(
         )
         .for_member(index));
     }
-    if action == Action::Attest {
-        // NOTE: no openEHR spec governs the meaning of lifecycle_state on a member
-        // that creates no version, so a 666 member's state is checked against its
-        // group here and never stored.
-        resolve_lifecycle(Some(lifecycle_state.clone())).map_err(|e| e.for_member(index))?;
-    }
     if action == Action::Delete {
-        reject_contradictory_delete_lifecycle(Some(&lifecycle_state))
-            .map_err(|e| e.for_member(index))?;
+        reject_contradictory_delete_lifecycle(&lifecycle_state).map_err(|e| e.for_member(index))?;
     }
     // A `553|incomplete|` version gets relaxed content validation (master06
     // §Incomplete Content).
-    let incomplete = lifecycle_state_code(&lifecycle_state).is_some_and(|c| c == state::INCOMPLETE);
+    let incomplete = lifecycle_state == state::INCOMPLETE;
     // Every supplied attestation is converted — never a `filter_map` that
     // would drop one silently.
     let attestations = attestations
@@ -580,14 +547,16 @@ pub(crate) fn require_kind(
 /// # Errors
 /// [`ServiceError::precondition`] for a missing target or a member with no
 /// attestation to attach; [`ServiceError::Unprocessable`] for a
-/// scope-mismatched kind; [`ServiceError::Internal`] when the plan entry lost
+/// scope-mismatched kind; and for a signature or an
+/// audit nothing would keep ([`keep_member_audit`]); [`ServiceError::Internal`] when the plan entry lost
 /// its parsed target, which [`plan_version`] already required.
 pub(crate) fn plan_attestation(
     kinds: &std::collections::HashMap<VoId, Kind>,
-    v: PlannedVersion,
+    mut v: PlannedVersion,
+    contribution: &AuditInput,
     party_only: bool,
 ) -> Result<Vec<PendingAttest>, ServiceError> {
-    let Some((vo_id, expected)) = v.target else {
+    let Some((vo_id, expected)) = v.target.take() else {
         return Err(ServiceError::exception(
             "attest plan entry lost its parsed preceding target".to_owned(),
         ));
@@ -605,6 +574,7 @@ pub(crate) fn plan_attestation(
             v.index
         )));
     }
+    keep_member_audit(&mut v, contribution).map_err(|e| e.for_member(v.index))?;
     let system_id = v.audit.system_id;
     Ok(v.attestations
         .into_iter()
@@ -616,6 +586,72 @@ pub(crate) fn plan_attestation(
             partial,
         })
         .collect())
+}
+
+/// Holds what the `666|attestation|` member `v` states of its own commit to what
+/// its commit stores: its attestations and the audit `contribution` of its
+/// CONTRIBUTION.
+///
+/// The member commits no version, so nothing keeps a `signature` or a
+/// `commit_audit` of its own (RM common master06 §Contributions: "a new
+/// `ATTESTATION` is added to the attestations list of an existing
+/// `ORIGINAL_VERSION`"). An attestation without a description takes the member's,
+/// and one of several that holds a value keeps it.
+///
+/// NOTE: `UpdateVersion.yaml` requires the `commit_audit` and no text says what it
+/// is for here, so one that states anything else is refused: our own design.
+///
+/// # Errors
+/// [`ServiceError::Unprocessable`] naming the member that would be lost.
+fn keep_member_audit(
+    v: &mut PlannedVersion,
+    contribution: &AuditInput,
+) -> Result<(), ServiceError> {
+    let lost = |member: &'static str| {
+        ServiceError::content_invalid(
+            Violation::new(
+                "would not be stored: a 666|attestation| member commits no version, so what it \
+                 states of its commit is in its attestations or in the CONTRIBUTION's audit",
+            )
+            .with_path(member),
+        )
+    };
+    if v.signature.is_some() {
+        return Err(lost("signature"));
+    }
+    let member = &v.audit;
+    if member.description != contribution.description {
+        for attestation in &mut v.attestations {
+            if attestation.description.is_none() {
+                attestation.description.clone_from(&member.description);
+            }
+        }
+        if member.description.is_some()
+            && v.attestations
+                .iter()
+                .all(|a| a.description != member.description)
+        {
+            return Err(lost("commit_audit.description"));
+        }
+    }
+    if member.committer != contribution.committer
+        && v.attestations
+            .iter()
+            .all(|a| a.committer != member.committer)
+    {
+        return Err(lost("commit_audit.committer"));
+    }
+    // An attestation without a system of its own is stored with the member's.
+    if member.system_id != contribution.system_id
+        && v.attestations.iter().all(|a| {
+            a.system_id
+                .as_ref()
+                .is_some_and(|stated| *stated != member.system_id)
+        })
+    {
+        return Err(lost("commit_audit.system_id"));
+    }
+    Ok(())
 }
 
 /// Resolves a deletion member.
@@ -761,19 +797,12 @@ pub(crate) fn check_kind_scope(kind: Kind, party_only: bool) -> Result<(), Servi
 /// code for `deleted`, so a member pairing change type `523|deleted|` with any
 /// other state asks for two contradictory things. The code is the released
 /// `400_CONTRIBUTION` change-control trigger, "the modification type does not
-/// match the operation" (`responses/400_CONTRIBUTION.yaml`). An absent state is
-/// [`commit_version_set`](crate::service::contribution::commit_version_set)'s business, not this function's.
+/// match the operation" (`responses/400_CONTRIBUTION.yaml`). `code` is of the
+/// group already ([`LIFECYCLE_STATE`]).
 ///
 /// # Errors
-/// [`ServiceError::BadRequest`] when `declared` resolves to a
-/// `version_lifecycle_state` other than `523|deleted|`;
-/// [`ServiceError::Unprocessable`] when it names no member of that group at
-/// all (`ORIGINAL_VERSION.Lifecycle_state_valid`).
-fn reject_contradictory_delete_lifecycle(declared: Option<&str>) -> Result<(), ServiceError> {
-    let Some(declared) = declared else {
-        return Ok(());
-    };
-    let code = resolve_lifecycle(Some(declared.to_owned()))?;
+/// [`ServiceError::BadRequest`] for a state other than `523|deleted|`.
+fn reject_contradictory_delete_lifecycle(code: &str) -> Result<(), ServiceError> {
     if code == state::DELETED {
         return Ok(());
     }
@@ -783,7 +812,7 @@ fn reject_contradictory_delete_lifecycle(declared: Option<&str>) -> Result<(), S
          deleted in one act, so a delete member commits a 523|deleted| version (RM \
          common master06 §Logical Deletion; ITS-REST contribution 400: the \
          modification type does not match the operation)",
-        lifecycle_rubric(&code)
+        lifecycle_rubric(code)
     )))
 }
 

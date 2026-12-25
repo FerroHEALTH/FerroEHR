@@ -79,8 +79,7 @@ guarded_handler! {
                                           settings do not read as an \
                                           `ACCESS_DIRECTIVE_SETTINGS` of the \
                                           `access_directives` scheme. The problem names \
-                                          the first defect.",
-             body = serde_json::Value),
+                                          the first defect."),
             (status = 422, description = "The settings read but break a rule: a broken \
                                           invariant of the draft access control BMM, a \
                                           code outside the terminology its attribute is \
@@ -88,14 +87,11 @@ guarded_handler! {
                                           not hold, or an `opt_out` directive while \
                                           `authz.grants.allowed` does not allow \
                                           `access_service`. The problem names the first \
-                                          defect.",
-             body = serde_json::Value),
-            (status = 404, description = "No such EHR.", body = serde_json::Value),
+                                          defect."),
+            (status = 404, description = "No such EHR."),
             (status = 412, description = "`preceding_version_uid` is not the current \
-                                          `EHR_ACCESS` version.",
-             body = serde_json::Value),
-            (status = 415, description = "The body is not `application/json`.",
-             body = serde_json::Value),
+                                          `EHR_ACCESS` version."),
+            (status = 415, description = "The body is not `application/json`."),
             AdminRefusal
         )
     )]

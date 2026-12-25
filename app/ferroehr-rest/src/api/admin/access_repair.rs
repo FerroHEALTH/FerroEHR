@@ -56,19 +56,15 @@ guarded_handler! {
                                           settings do not read as an \
                                           `ACCESS_DIRECTIVE_SETTINGS` of the \
                                           `access_directives` scheme; the problem names the \
-                                          first defect.",
-             body = serde_json::Value),
+                                          first defect."),
             (status = 422, description = "The settings read but break a rule, such as an \
                                           invariant of the draft access control BMM or a \
                                           code outside the terminology its attribute is \
-                                          bound to; the problem names the first defect.",
-             body = serde_json::Value),
-            (status = 404, description = "No such EHR.", body = serde_json::Value),
+                                          bound to; the problem names the first defect."),
+            (status = 404, description = "No such EHR."),
             (status = 409, description = "The EHR's settings parse, so it is not held: a \
-                                          CONTRIBUTION changes them.",
-             body = serde_json::Value),
-            (status = 415, description = "The body is not `application/json`.",
-             body = serde_json::Value),
+                                          CONTRIBUTION changes them."),
+            (status = 415, description = "The body is not `application/json`."),
             AdminRefusal
         )
     )]

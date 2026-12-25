@@ -32,13 +32,13 @@ use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Query, SelectStatement
 
 use crate::aql::error::{AqlError, AqlFeatureError, SqlError};
 use crate::aql::ir::{
-    Coercion, Contained, ContainsTree, EhrField, EhrPredicate, Link, PathTarget, QueryIr, RmSource,
-    Source, VersionScope,
+    Coercion, Contained, ContainsTree, EhrConstraint, EhrField, EhrPredicate, Link, PathTarget,
+    QueryIr, RmSource, Source, VersionScope,
 };
 use crate::db::iden::{CommitAudit, Ehr, Node, VersionRow};
 
 use super::contained::contained_rows;
-use super::expr::{cast, col, hot, iden, type_cond};
+use super::expr::{any_of, cast, col, hot, iden, type_cond};
 use super::head::{HeadPlacement, bind_head, is_root_only, node_key, trunk_head_version};
 use super::{Builder, VoGroup};
 
@@ -347,13 +347,7 @@ impl Builder<'_> {
         if let Some(cond) = type_cond(alias, &r.rm_type)? {
             out.push(cond);
         }
-        if let Some(a) = &r.archetype {
-            out.push(self.archetype_cond(alias, a)?);
-        }
-        if let Some(n) = &r.name {
-            out.push(self.name_cond(alias, n)?);
-        }
-        out.extend(self.source_std_conds(alias, r)?);
+        out.extend(self.source_conds(alias, r)?);
         Ok(out)
     }
 
@@ -687,9 +681,8 @@ impl Builder<'_> {
                 let alias = format!("e{sid}");
                 self.q.from_as(Ehr::Table, iden(alias.as_str()));
                 self.ehr_alias.insert(sid, alias.clone());
-                let preds = e.predicates.clone();
-                for p in &preds {
-                    self.push_ehr_predicate(&alias, p)?;
+                for cond in self.ehr_conds(&alias, &e.constraint)? {
+                    self.q.and_where(cond);
                 }
                 if let Some(c) = contained {
                     self.contained_edge(c, Some(&alias), None)?;
@@ -1111,12 +1104,35 @@ impl Builder<'_> {
         alias
     }
 
-    pub(super) fn push_ehr_predicate(
-        &mut self,
+    /// The conditions of an `EHR` class predicate on the EHR row `alias`, all
+    /// of which must hold: one for each predicate, and one for each `OR`
+    /// group.
+    ///
+    /// # Errors
+    /// [`SqlError::Unsupported`] for a field no column holds, and
+    /// [`SqlError::UnboundParameter`] for an unbound parameter.
+    pub(super) fn ehr_conds(
+        &self,
         alias: &str,
-        p: &EhrPredicate,
-    ) -> Result<(), AqlError> {
-        let cond = match p.field {
+        constraint: &EhrConstraint,
+    ) -> Result<Vec<Expr>, AqlError> {
+        let mut conds = Vec::with_capacity(constraint.predicates.len());
+        for p in &constraint.predicates {
+            conds.push(self.ehr_cond(alias, p)?);
+        }
+        for members in &constraint.any_of {
+            let members: Vec<Vec<Expr>> = members
+                .iter()
+                .map(|member| self.ehr_conds(alias, member))
+                .collect::<Result<_, _>>()?;
+            conds.push(any_of(members));
+        }
+        Ok(conds)
+    }
+
+    /// One standard predicate on the EHR row `alias`.
+    fn ehr_cond(&self, alias: &str, p: &EhrPredicate) -> Result<Expr, AqlError> {
+        Ok(match p.field {
             EhrField::EhrId => match self.ehr_id_value(&p.value)? {
                 Some(raw) => super::predicate::ehr_id_compare(alias, p.op, &raw),
                 None => cast(col(alias, Ehr::Id), "text").binary(
@@ -1134,9 +1150,7 @@ impl Builder<'_> {
                 )
                 .into());
             }
-        };
-        self.q.and_where(cond);
-        Ok(())
+        })
     }
 }
 

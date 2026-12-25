@@ -29,6 +29,7 @@ use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecor
 use crate::api::access_log_query::{
     EHR_PARAMETERS, log_query, page, record_view, recorded, standing,
 };
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::extensions::access::authn::current_principal;
 use crate::extensions::access::delay;
@@ -90,15 +91,13 @@ guarded_handler! {
                       Our own extension.")),
              body = serde_json::Value),
             (status = 400, description = "A parameter the route does not take, or a value \
-                                          outside its form.", body = serde_json::Value),
-            (status = 401, description = "No valid credential.", body = serde_json::Value),
+                                          outside its form."),
+            NoCredential,
             (status = 403, description = "The caller is neither the subject, their \
-                                          representative nor a reviewer.",
-             body = serde_json::Value),
-            (status = 404, description = "No such EHR, or one the caller may not see.",
-             body = serde_json::Value),
+                                          representative nor a reviewer."),
+            (status = 404, description = "No such EHR, or one the caller may not see."),
             (status = 409, description = "The local audit store, which holds the access \
-                                          log, is off.", body = serde_json::Value)
+                                          log, is off.")
         )
     )]
     ehr_access_log_list => |state, parts| async move { Ok(list(&state, &parts).await) }
@@ -122,17 +121,15 @@ guarded_handler! {
                       the answer is the subject view, `full` when it is the full view. \
                       Our own extension.")),
              body = serde_json::Value),
-            (status = 400, description = "The EHR id is not a UUID.", body = serde_json::Value),
-            (status = 401, description = "No valid credential.", body = serde_json::Value),
+            (status = 400, description = "The EHR id is not a UUID."),
+            NoCredential,
             (status = 403, description = "The caller is neither the subject, their \
-                                          representative nor a reviewer.",
-             body = serde_json::Value),
+                                          representative nor a reviewer."),
             (status = 404, description = "No such EHR, one the caller may not see, or no \
                                           entry of it with this uid. A tombstone keeps no \
-                                          EHR, so it is read through the review.",
-             body = serde_json::Value),
+                                          EHR, so it is read through the review."),
             (status = 409, description = "The local audit store, which holds the access \
-                                          log, is off.", body = serde_json::Value)
+                                          log, is off.")
         )
     )]
     ehr_access_log_get => |state, parts| async move { Ok(get(&state, &parts).await) }

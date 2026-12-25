@@ -11,6 +11,9 @@ pub(super) const PROBLEM_JSON: &str = "application/problem+json";
 /// answer in `doc`, except under the FHIR base, whose errors are
 /// `OperationOutcome` (FHIR R4 `http.html`), and on the health routes, whose
 /// `503` is the health document.
+///
+/// An operation therefore declares an error answer by its status and its
+/// description alone: a body named there never reaches the document.
 pub(super) fn declare_problems(
     doc: &mut utoipa::openapi::OpenApi,
     fhir_base: &str,
@@ -25,6 +28,7 @@ pub(super) fn declare_problems(
                 .schema_from::<crate::overview::problem::ProblemDocument>()
                 .schema_from::<crate::overview::problem::Violation>()
                 .schema_from::<crate::overview::problem::Position>()
+                .schema_from::<crate::overview::problem::ArchiveFault>()
                 .build()
                 .schemas,
         );

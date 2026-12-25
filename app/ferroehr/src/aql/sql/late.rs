@@ -25,7 +25,7 @@ use sea_query::{
 };
 
 use crate::aql::error::SqlError;
-use crate::aql::ir::{PathTarget, RmSource, SelectValue, VersionScope};
+use crate::aql::ir::{NodeConstraint, PathTarget, RmSource, SelectValue, VersionScope};
 use crate::db::iden::{Node, VersionRow};
 use crate::storage::access_projection::POLICY_REVISIONS;
 
@@ -292,9 +292,7 @@ impl Builder<'_> {
         };
         matches!(root.scope, VersionScope::Latest)
             && plan.bare()
-            && root.archetype.is_none()
-            && root.name.is_none()
-            && root.standard.is_empty()
+            && root.constraint == NodeConstraint::default()
             && ehr_type_indexed(&root.rm_type)
             && ir.filter.is_none()
             && !ir.distinct

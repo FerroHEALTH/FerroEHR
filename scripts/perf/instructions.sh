@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: BUSL-1.1
 # The CPU instructions of each codec micro-path (#6007): the canonical JSON
 # and XML parse and render of a COMPOSITION, over the lab composition and the
-# IPS composition, each counted by callgrind in a release build and held to
-# its ceiling in perf/instructions.ceilings.
+# IPS composition, and the check of the IPS composition against its template
+# (#8200), each counted by callgrind in a release build and held to its
+# ceiling in perf/instructions.ceilings.
 #
 # A count is deterministic for one binary on one platform, so the lane runs
 # on Linux only, where valgrind runs. Only the path itself is counted:
@@ -18,17 +19,24 @@
 # With INSTRUCTIONS_TRACES=<dir>, each path's callgrind trace is kept there as
 # <path>-<fixture>.out with its per-function breakdown (callgrind_annotate)
 # beside it as <path>-<fixture>.txt, so a breach can be read by function
-# (#6912). Without it the traces go to a temporary directory and are removed.
+# (#6912). A path measured without a ceiling (`report`) prints the head of its
+# breakdown as well: by function, by function with what it calls, and the
+# callers of the allocator. Without it the traces go to a temporary directory and are removed.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 
 ceilings="perf/instructions.ceilings"
-example="target/release/examples/codec_instructions"
+codec="target/release/examples/codec_instructions"
+template="target/release/examples/template_instructions"
 declare -A fixtures=(
   [lab]="corpus/templates/ckm/generic-lab-test-result.example.json"
   [ips]="crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/ips_canonical.json"
+)
+# The template each fixture is checked against, for the `template` path.
+declare -A templates=(
+  [ips]="crates/openehr-its/tests/fixtures/sdk/ips.v0.opt"
 )
 
 command -v valgrind >/dev/null || {
@@ -37,6 +45,7 @@ command -v valgrind >/dev/null || {
 }
 if [[ "${1:-}" != "--no-build" ]]; then
   cargo build --locked --release -p openehr-its --example codec_instructions
+  cargo build --locked --release -p openehr-sdt --example template_instructions
 fi
 
 if [[ -n "${INSTRUCTIONS_TRACES:-}" ]]; then
@@ -47,6 +56,22 @@ else
   trap 'rm -f -v "$out"/*.out >/dev/null; rmdir "$out"' EXIT
 fi
 
+# The head of a trace's breakdown: each function alone, each with what it
+# calls, and who calls the allocator how often.
+breakdown() {
+  local trace="$1" kind
+  for kind in no yes; do
+    echo "-- instructions by function, inclusive=$kind"
+    callgrind_annotate --inclusive="$kind" --auto=no "$trace" 2>/dev/null \
+      | awk '/^-+$/ { next } /%\)/ && n < 45 { print substr($0, 1, 220); n++ }'
+  done
+  echo "-- callers of the allocator"
+  callgrind_annotate --inclusive=yes --tree=caller --auto=no "$trace" 2>/dev/null \
+    | awk '/ < / { held[++n] = $0; next }
+           / \* .*(malloc|realloc|calloc)/ { for (i = 1; i <= n && shown < 80; i++) { print substr(held[i], 1, 220); shown++ }; print substr($0, 1, 160) }
+           { n = 0 }'
+}
+
 over=0
 printf '%-11s %-4s %15s %15s\n' path fix instructions ceiling
 while read -r path fixture ceiling; do
@@ -56,9 +81,13 @@ while read -r path fixture ceiling; do
     echo "instructions: unknown fixture \`$fixture\`" >&2
     exit 2
   }
+  run=("$codec" "$path" "$file")
+  if [[ "$path" == template ]]; then
+    run=("$template" "$path" "$file" "${templates[$fixture]:?no template for $fixture}")
+  fi
   trace="$out/$path-$fixture.out"
   valgrind --tool=callgrind --toggle-collect='*measured*' \
-    --callgrind-out-file="$trace" "$example" "$path" "$file" 2>/dev/null
+    --callgrind-out-file="$trace" "${run[@]}" 2>/dev/null
   count="$(awk '/^summary:/ { print $2 }' "$trace")"
   if [[ -n "${INSTRUCTIONS_TRACES:-}" ]]; then
     callgrind_annotate --inclusive=no "$trace" >"$out/$path-$fixture.txt" 2>&1 || true
@@ -73,6 +102,9 @@ while read -r path fixture ceiling; do
     over=1
   fi
   printf '%-11s %-4s %15s %15s%s\n' "$path" "$fixture" "$count" "$ceiling" "$verdict"
+  if [[ "$ceiling" == "report" && -n "${INSTRUCTIONS_TRACES:-}" ]]; then
+    breakdown "$trace"
+  fi
 done <"$ceilings"
 
 if [[ "$over" -ne 0 ]]; then

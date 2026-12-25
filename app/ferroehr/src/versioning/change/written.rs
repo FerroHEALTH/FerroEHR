@@ -4,6 +4,7 @@
 //! What a write is about to store, as the access evaluator judges it before
 //! anything is stored (#5626). No openEHR spec governs this: our own design.
 
+use super::ResolvedWrite;
 use crate::access_eval::scope::{Item, Object};
 use crate::error::ServiceError;
 use crate::storage::compact::RootIdentity;
@@ -21,7 +22,7 @@ use crate::versioning::restriction;
 /// The refusal of [`restriction::WriteGate::admit_written`].
 pub(super) fn admit_written(
     gate: Option<&restriction::WriteGate>,
-    resolved: &super::ResolvedWrite,
+    resolved: &ResolvedWrite,
 ) -> Result<(), ServiceError> {
     let Some(gate) = gate.filter(|_| resolved.rendered.is_some()) else {
         return Ok(());

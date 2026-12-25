@@ -19,10 +19,11 @@ confirmed the event
 - **No commit without its event.** Every commit writes its event row into the
   outbox in the *same database transaction* as the change itself. A rolled-back
   commit writes none.
-- **Ordered, without gaps.** Each row gets a sequence number, `seq`. The feed
+- **Ordered, and never a silent gap.** Each row gets a sequence number, `seq`. The feed
   serves the rows after a reader's cursor in `seq` order. A commit that drew a
   lower `seq` and has not ended yet holds a read back until it ends, so a reader
-  never acknowledges past a row that becomes visible later.
+  never acknowledges past a row that becomes visible later. A reader the
+  prune took events from is answered `410`.
 - **At least once.** The cursor moves only when the reader acknowledges. A
   reader that reads, delivers and stops before acknowledging reads the same
   rows again, so a consumer deduplicates on `contribution_id`.
@@ -61,12 +62,16 @@ Demographic API, and it takes effect on the next request with no restart
 ([Operational policy](../operational-policy.md#what-the-grants-decide)).
 `[authz.grants] allowed` must admit `read_change_feed`.
 
-While a reader is granted, every commit writes its outbox row; with none, no
-commit does. The server registers each granted reader and marks every reader
+While a reader is granted, every commit writes its outbox row. With none ever
+granted, no commit does. After the last grant ends, commits go on writing rows
+until the prune has removed one the reader had not read, so a reader granted
+again misses nothing without being told
+([Granting a reader again](#granting-a-reader-again)). The server registers each granted reader and marks every reader
 no grant names any more inactive at boot and before every prune, and on a feed
 call when the granted readers changed since that replica last did so, or when
-the call finds its reader inactive. An inactive reader keeps its cursor, so granting it again resumes where
-it stopped, and it holds the prune back no longer.
+the call finds its reader inactive. An inactive reader keeps its cursor and holds the prune back no longer. A
+reader registered for the first time starts with the oldest event the outbox
+holds.
 
 The retention is configuration, under `[record.change_feed]`:
 
@@ -142,13 +147,34 @@ below the cursor or not. The read moves no cursor, and acknowledging stays the
 only way to move it, so after a replay the reader acknowledges no lower than
 the cursor.
 
-When the prune has removed a row after the position, the rows the reader
-missed are gone and the read answers `410` with a problem whose detail names
-the highest pruned `seq` and the oldest `seq` the outbox still holds; a
-`Prefer: return=representation` request gets the oldest one as the
-`oldest_seq` member, `null` when the outbox is empty. The reader then knows
-what it lost and recovers it another way, such as an AQL query over the
-window. A position that is not a non-negative integer answers `400`.
+A position that is not a non-negative integer answers `400`.
+
+### When events are gone
+
+When the prune has removed a row after the position a read starts from, the
+read answers `410` and serves no event. That holds for `after` and for the
+cursor. The detail names the highest pruned `seq` and the oldest `seq` the
+outbox still holds; a `Prefer: return=representation` request gets them as the
+members `pruned_through` and `oldest_seq` (`null` when the outbox is empty).
+
+The reader may then have missed any commit between its position and now. It
+goes on in this order:
+
+1. Read from the record itself what was committed since the last event it
+   handled, up to now, with an AQL query over that window. The feed no longer
+   says which EHRs or parties were erased in it, so check the ones you hold.
+2. Acknowledge `pruned_through`.
+3. Read the feed as before. It serves some commits the first step already
+   found, so deduplicate on `contribution_id`.
+
+Until it acknowledges, every read from the cursor answers `410`.
+
+### Granting a reader again
+
+A reader granted again resumes at its cursor. Commits wrote their rows while it
+was not granted, so within the `retention` it missed nothing. Once the prune has
+removed a row it had not read, its first read answers `410`, and commits may
+have written no event since; both are covered by the steps above.
 
 ### The two outboxes
 

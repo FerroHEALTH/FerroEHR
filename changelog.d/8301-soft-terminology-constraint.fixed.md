@@ -1,0 +1,1 @@
+- A soft ADL 2 terminology constraint (`extensible`, `preferred`, `example`) admits any code, as ADL 2 says. FerroEHR refused every code outside its value set. The web template marks the list as open.

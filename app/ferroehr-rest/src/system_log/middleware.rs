@@ -306,12 +306,12 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
     };
     let recorder = WriteRecorder::default();
     recorder.prime(crate::system_log::written::builder(&state, &facts));
-    let resp = run_recorded(recorder.clone(), req, next, &facts).await;
+    let (resp, addressed) = run_recorded(recorder.clone(), req, next, &facts).await;
     let status = resp.status();
 
     let op = resp.extensions().get::<AuditOpId>().copied();
     let caller = Caller::of(&resp);
-    let object = resp.extensions().get::<AuditObject>().cloned();
+    let object = touched(&resp, addressed);
 
     let fresh_auth = resp.extensions().get::<FreshAuthentication>().is_some();
     let refusal = crate::system_log::refusals::is_refusal(&resp);
@@ -443,14 +443,24 @@ pub(super) fn operation_record(
     event
 }
 
+/// What the handler said the request touched, with the object it `addressed`
+/// standing in where the response names none, as a refusal does.
+fn touched(resp: &Response, addressed: Option<String>) -> Option<AuditObject> {
+    let mut object = resp.extensions().get::<AuditObject>().cloned();
+    if let Some(addressed) = addressed {
+        object.get_or_insert_default().uid.get_or_insert(addressed);
+    }
+    object
+}
+
 /// Run the rest of the stack under the request's write `recorder`
-/// ([`run_published`]).
+/// ([`run_published`]), with the object a layer inside named.
 async fn run_recorded(
     recorder: WriteRecorder,
     req: Request,
     next: Next,
     facts: &RequestFacts,
-) -> Response {
+) -> (Response, Option<String>) {
     // NOTE: boxed, so the stack below the audit layer carries a pointer, not the request.
     Box::pin(crate::system_log::written::run(
         recorder,
@@ -573,7 +583,7 @@ fn accessed_content(
 /// read, RFC 9110 §15.4), 4xx is `4` minor failure, 5xx is `8` serious failure.
 /// `12` major failure denotes a system-level abnormal termination and is not
 /// inferable from an HTTP status, so it is never emitted here.
-pub(super) fn outcome_from_status(status: StatusCode) -> EventOutcome {
+pub(crate) fn outcome_from_status(status: StatusCode) -> EventOutcome {
     if status.is_informational() || status.is_success() || status.is_redirection() {
         EventOutcome::Success
     } else if status.is_server_error() {
