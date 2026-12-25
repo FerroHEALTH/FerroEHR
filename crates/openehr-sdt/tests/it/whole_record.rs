@@ -493,7 +493,10 @@ fn two_alternatives_of_one_element_are_refused() {
                 .children
                 .iter()
                 .filter_map(|c| Some((c, raw_value(&c.rm_type)?)));
-            let (Some((first, one)), Some((second, two))) = (offered.next(), offered.next()) else {
+            let Some((first, one)) = offered.next() else {
+                return;
+            };
+            let Some((second, two)) = offered.find(|(c, _)| c.aql_path == first.aql_path) else {
                 return;
             };
             pairs += 1;

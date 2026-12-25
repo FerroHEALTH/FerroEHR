@@ -272,9 +272,12 @@ pub(super) fn corpus() -> Vec<Carrier> {
                 .template_id
                 .as_ref()?;
             let template = templates.get(&id.value)?.clone();
+            let canonical = openehr_its::json::to_canonical_value(&composition);
+            let (document, _) = crate::common::held_by(&canonical, &template);
+            let composition = typed(&document)?;
             Some(Carrier {
                 file,
-                document: openehr_its::json::to_canonical_value(&composition),
+                document,
                 read: round_trips(&composition, &template),
                 template,
             })

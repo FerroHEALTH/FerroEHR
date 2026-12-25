@@ -36,7 +36,7 @@ use crate::flat::identity::{
 };
 
 use crate::flat::map;
-use crate::flat::places::{self, Taken};
+use crate::flat::places::{self, Given, Taken};
 use crate::flat::refs::RefDefaults;
 use crate::flat::rmpath;
 use crate::flat::sim::{SimDocument, SimNode};
@@ -690,13 +690,13 @@ fn build_leaf(
 /// # Errors
 /// [`FlatError`] from a child's own build or its placement, and
 /// [`FlatError::TwoValues`] for a second value at one place.
-fn walk_template_children(
-    node: &WebTemplateNode,
+fn walk_template_children<'n>(
+    node: &'n WebTemplateNode,
     sim: &SimNode,
     path: &str,
     ctx: &BuildCtx<'_>,
     obj: &mut dyn RmObject,
-) -> Result<Taken, FlatError> {
+) -> Result<Taken<'n>, FlatError> {
     let mut taken = Taken::default();
     for (index, child) in node.children.iter().enumerate() {
         if !child_is_walked(node, child) {
@@ -718,16 +718,11 @@ fn walk_template_children(
             if occ.is_empty() {
                 continue; // a preserved index hole
             }
-            // NOTE: Simplified Formats master04, "Instance Indexing": a node that can occur more than
-            // once is indexed. A later occurrence of one that cannot still says which it is.
-            let child_path = if child.is_repeating() || i > 0 {
-                format!("{path}/{}:{i}", child.id)
-            } else {
-                format!("{path}/{}", child.id)
-            };
+            let given = Given::new(child, i);
+            let child_path = given.path(path);
             let child_val = build(child, occ, &child_path, ctx)?;
             if own_level(&rel, &types).is_none() {
-                taken.take(&child.aql_path, &child_path)?;
+                taken.take(given, path)?;
             }
             place(obj, &rel, &types, child_val, child, occ, &child_path, ctx)?;
         }
@@ -747,7 +742,7 @@ fn apply_container_attrs(
     node: &WebTemplateNode,
     sim: &SimNode,
     path: &str,
-    (refs, taken): (RefDefaults<'_>, &Taken),
+    (refs, taken): (RefDefaults<'_>, &Taken<'_>),
     obj: &mut dyn RmObject,
     history_origin: &mut Option<String>,
 ) -> Result<(), FlatError> {
@@ -972,7 +967,7 @@ fn direct_rm_path(host: &str, seg: &str) -> Option<DirectPath> {
 /// the refusals of the value's own build.
 fn place_direct_rm_path(
     obj: &mut dyn RmObject,
-    (host, taken): (&WebTemplateNode, &Taken),
+    (host, taken): (&WebTemplateNode, &Taken<'_>),
     seg: &str,
     occurrences: &[SimNode],
     path: &str,
@@ -986,7 +981,7 @@ fn place_direct_rm_path(
     if occ.is_some()
         && let Some(attr) = dp.attribute()
     {
-        taken.refuse_attribute(&host.aql_path, attr, &sub_path)?;
+        taken.refuse_attribute(host, attr, (path, seg))?;
     }
     match dp {
         DirectPath::Leaf { attr, rm_type } => {

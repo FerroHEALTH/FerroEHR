@@ -48,6 +48,7 @@ fn printed() -> String {
 async fn upload(app: &Router, source: &str) -> (StatusCode, String) {
     let req = common::req("POST", format!("{BASE}/definition/template/adl2"))
         .header(header::CONTENT_TYPE, "text/plain")
+        .header("prefer", "return=representation")
         .body(source.to_owned())
         .build();
     let (status, _headers, body) = send(app, req).await;

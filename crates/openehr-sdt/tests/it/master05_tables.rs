@@ -647,8 +647,11 @@ fn event_data() -> Value {
 /// Flatten a composition whose EVENT_CONTEXT carries `extra`. Context keys are
 /// based at [`CONTEXT`].
 fn flat_context(extra: Value) -> Map<String, Value> {
-    let entry = json!({"_type": "EVALUATION"});
-    let mut comp = composition(entry, json!({}));
+    let mut comp = composition(json!({}), json!({}));
+    // The template has the context alone.
+    comp.as_object_mut()
+        .map(|comp| comp.remove("content"))
+        .expect("an object");
     if let Some(context) = comp.get_mut("context") {
         merge(context, extra);
     }
@@ -1033,11 +1036,14 @@ fn master05_evaluation() {
 #[test]
 fn master05_observation() {
     let mut children = entry_in_context("OBSERVATION");
-    children.push(repeating(
-        "POINT_EVENT",
-        &format!("{}/data[at0001]/events[at0002]", entry_aql("OBSERVATION")),
-        "any_event",
+    let event_path = format!("{}/data[at0001]/events[at0002]", entry_aql("OBSERVATION"));
+    let mut event = repeating("POINT_EVENT", &event_path, "any_event");
+    event.children.push(leaf(
+        "DV_QUANTITY",
+        &format!("{event_path}/data[at0003]/items[at0004]/value"),
+        "element",
     ));
+    children.push(event);
     let entry = entry_of(
         "OBSERVATION",
         json!({

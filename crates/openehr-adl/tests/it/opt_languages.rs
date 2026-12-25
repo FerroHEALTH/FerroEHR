@@ -59,8 +59,18 @@ fn authored(languages: &[&str]) -> String {
         .iter()
         .map(|language| {
             format!(
-                "[\"{language}\"] = <\nlanguage = <[ISO_639-1::{language}]>\n\
-                 author = <\n[\"name\"] = <\"Synthetic translator\">\n>\n>\n"
+                "        [\"{language}\"] = <\n            language = <[ISO_639-1::{language}]>\n            \
+                 author = <\n                [\"name\"] = <\"Synthetic translator\">\n            \
+                 >\n        >\n"
+            )
+        })
+        .collect();
+    let details: Vec<String> = languages
+        .iter()
+        .map(|language| {
+            format!(
+                "        [\"{language}\"] = <\n            language = <[ISO_639-1::{language}]>\n            \
+                 purpose = <\"A synthetic part, in {language}.\">\n        >\n"
             )
         })
         .collect();
@@ -72,7 +82,8 @@ fn authored(languages: &[&str]) -> String {
     format!(
         "language\n    original_language = <[ISO_639-1::{original}]>\n{translations}\n\
          description\n    lifecycle_state = <\"unmanaged\">\n    original_author = <\n        \
-         [\"name\"] = <\"Synthetic author\">\n    >\n"
+         [\"name\"] = <\"Synthetic author\">\n    >\n    details = <\n{}    >\n",
+        details.concat()
     )
 }
 

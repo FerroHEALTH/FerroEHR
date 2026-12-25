@@ -15,54 +15,105 @@ use crate::flat::error::FlatError;
 use crate::flat::sim::{SimChild, SimNode};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
-/// The single-valued places of one node a walk filled, each by its archetype
-/// path with the simplified path that filled it.
-#[derive(Debug, Default)]
-pub(crate) struct Taken(Vec<(String, String)>);
+/// How many single-valued places of a node are kept without an allocation;
+/// more than a document states of any RM class but a wide template's.
+const FEW: usize = 8;
 
-impl Taken {
-    /// Takes `place` for the value at the simplified path `path`.
+/// One occurrence of a template child in a document: the child and the index
+/// its path carries.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Given<'n> {
+    child: &'n WebTemplateNode,
+    index: Option<usize>,
+}
+
+impl<'n> Given<'n> {
+    /// Occurrence `at` of `child`.
+    pub(crate) fn new(child: &'n WebTemplateNode, at: usize) -> Self {
+        // NOTE: Simplified Formats master04, "Instance Indexing": a node that can occur more than
+        // once is indexed. A later occurrence of one that cannot still says which it is.
+        let index = (child.is_repeating() || at > 0).then_some(at);
+        Self { child, index }
+    }
+
+    /// Its simplified path below the node at `parent`.
+    pub(crate) fn path(&self, parent: &str) -> String {
+        match self.index {
+            Some(index) => format!("{parent}/{}:{index}", self.child.id),
+            None => format!("{parent}/{}", self.child.id),
+        }
+    }
+}
+
+/// The single-valued places of one node a walk filled, each by the occurrence
+/// that filled it.
+#[derive(Debug, Default)]
+pub(crate) struct Taken<'n> {
+    few: [Option<Given<'n>>; FEW],
+    more: Vec<Given<'n>>,
+}
+
+impl<'n> Taken<'n> {
+    /// Takes the place of `given`, whose node stands at the simplified path
+    /// `parent`.
     ///
     /// # Errors
     /// [`FlatError::TwoValues`] when a value stands there, or below it.
-    pub(crate) fn take(&mut self, place: &str, path: &str) -> Result<(), FlatError> {
-        self.refuse(path, |taken| {
+    pub(crate) fn take(&mut self, given: Given<'n>, parent: &str) -> Result<(), FlatError> {
+        let place = given.child.aql_path.as_str();
+        let met = self.met(|taken| {
             taken
                 .strip_prefix(place)
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        })?;
-        self.0.push((place.to_owned(), path.to_owned()));
+        });
+        if let Some(first) = met {
+            return Err(two_values(first, parent, given.path(parent)));
+        }
+        match self.few.iter_mut().find(|slot| slot.is_none()) {
+            Some(slot) => *slot = Some(given),
+            None => self.more.push(given),
+        }
         Ok(())
     }
 
-    /// Refuses the value at the simplified path `path` when attribute `attr` of
-    /// the node at archetype path `host` is filled.
+    /// Refuses the value `seg` of the node `host`, at the simplified path
+    /// `parent`, when the node's attribute `attr` is filled.
     ///
     /// # Errors
     /// [`FlatError::TwoValues`] naming both paths.
     pub(crate) fn refuse_attribute(
         &self,
-        host: &str,
+        host: &WebTemplateNode,
         attr: &str,
-        path: &str,
+        (parent, seg): (&str, &str),
     ) -> Result<(), FlatError> {
-        self.refuse(path, |taken| {
+        let met = self.met(|taken| {
             taken
-                .strip_prefix(host)
+                .strip_prefix(host.aql_path.as_str())
                 .and_then(|rest| rest.strip_prefix('/')?.strip_prefix(attr))
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '[']))
+        });
+        met.map_or(Ok(()), |first| {
+            Err(two_values(first, parent, format!("{parent}/{seg}")))
         })
     }
 
-    fn refuse(&self, path: &str, meets: impl Fn(&str) -> bool) -> Result<(), FlatError> {
-        match self.0.iter().find(|(place, _)| meets(place)) {
-            None => Ok(()),
-            Some((place, first)) => Err(FlatError::TwoValues {
-                first: first.clone(),
-                second: path.to_owned(),
-                place: place.clone(),
-            }),
-        }
+    /// The first occurrence whose archetype path `meets`.
+    fn met(&self, meets: impl Fn(&str) -> bool) -> Option<&Given<'n>> {
+        self.few
+            .iter()
+            .flatten()
+            .chain(&self.more)
+            .find(|given| meets(&given.child.aql_path))
+    }
+}
+
+/// The refusal of the value at `second` beside `first`, both below `parent`.
+fn two_values(first: &Given<'_>, parent: &str, second: String) -> FlatError {
+    FlatError::TwoValues {
+        first: first.path(parent),
+        second,
+        place: first.child.aql_path.clone(),
     }
 }
 

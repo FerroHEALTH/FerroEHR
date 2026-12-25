@@ -61,6 +61,64 @@ pub(crate) fn twinned(path: &Path) -> PathBuf {
     }
 }
 
+/// `record` with the content its template `wt` has no path for taken out, and
+/// the RM paths of that content, as the refused read names them.
+pub(crate) fn held_by(
+    record: &serde_json::Value,
+    wt: &openehr_sdt::flat::webtemplate::model::WebTemplate,
+) -> (serde_json::Value, Vec<String>) {
+    let mut held = record.clone();
+    match openehr_sdt::flat::convert::composition_to_flat(record, wt) {
+        Err(openehr_sdt::flat::error::FlatError::ContentWithoutPath { paths, .. }) => {
+            // From the last to the first, so an index still names its member.
+            for path in paths.iter().rev() {
+                take_out(&mut held, path);
+            }
+            (held, paths)
+        }
+        _ => (held, Vec::new()),
+    }
+}
+
+/// Takes the member at `path` (`/content[1]/items[2]`, counted from 1) out of
+/// `record`, and the `CLUSTER` it leaves empty, whose `items` are mandatory.
+fn take_out(record: &mut serde_json::Value, path: &str) {
+    let (owner, step) = path.rsplit_once('/').expect("a path from the root");
+    let (attribute, index) = step
+        .strip_suffix(']')
+        .and_then(|step| step.split_once('['))
+        .unwrap_or_else(|| panic!("{path} names a member"));
+    let index: usize = index.parse().expect("an index");
+    let mut pointer = String::new();
+    for step in owner.split('/').skip(1) {
+        pointer.push('/');
+        match step.strip_suffix(']').and_then(|step| step.split_once('[')) {
+            Some((name, at)) => {
+                let at: usize = at.parse().expect("an index");
+                pointer.push_str(&format!("{name}/{}", at - 1));
+            }
+            None => pointer.push_str(step),
+        }
+    }
+    let host = record
+        .pointer_mut(&pointer)
+        .unwrap_or_else(|| panic!("{owner} stands in the record"));
+    let members = host[attribute]
+        .as_array_mut()
+        .unwrap_or_else(|| panic!("{owner} holds {attribute}"));
+    members.remove(index - 1);
+    if !members.is_empty() {
+        return;
+    }
+    let is_cluster = host["_type"] == "CLUSTER";
+    host.as_object_mut()
+        .map(|host| host.remove(attribute))
+        .expect("an object");
+    if is_cluster {
+        take_out(record, owner);
+    }
+}
+
 // ── Simplified-formats corpus pairing (flat.rs / structured.rs / webtemplate.rs) ──
 
 /// The canonical-JSON composition corpus vendored in this crate.
