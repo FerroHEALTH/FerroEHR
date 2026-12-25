@@ -60,8 +60,11 @@ async fn shows(registry: &MockServer, pix: &str, nationals: &[&str], survivor: O
         .iter()
         .map(|value| json!({ "system": NATIONAL, "value": value }))
         .collect();
-    let mut body = json!({ "resourceType": "Patient", "id": pix, "active": survivor.is_none(),
-        "identifier": identifiers });
+    let mut body = json!({ "resourceType": "Patient", "id": pix, "active": survivor.is_none() });
+    // FHIR R4 json.html, "an array can never be empty": one without a value is left out.
+    if !identifiers.is_empty() {
+        body["identifier"] = Value::Array(identifiers);
+    }
     if let Some(survivor) = survivor {
         body["link"] = json!([{ "type": "replaced-by",
             "other": { "reference": format!("Patient/{survivor}") } }]);
