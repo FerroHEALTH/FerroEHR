@@ -348,7 +348,7 @@ its own. Configure three things:
    ```toml
    [auth.issuer.as.party]
    identifier_issuer = "urn:example:staff-login"
-   identifier_type = "uuid"
+   identifier_type = "login"
    ```
 
    An `email`, `phone_number`, `preferred_username` or `name` is never a key.
