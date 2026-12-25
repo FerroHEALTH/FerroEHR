@@ -27,8 +27,9 @@ psql_app() { psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$APP_
 
 echo "ferroehr init: creating role '${APP_USER}' and database '${APP_DB}'"
 
-# 1) Login role (idempotent) — non-superuser by design — plus the six NOLOGIN
-#    group roles: the DDL-only ferroehr_migrator and the five domain roles. The
+# 1) Login role (idempotent) — non-superuser by design — plus the NOLOGIN
+#    group roles: the DDL-only ferroehr_migrator, the read-only
+#    ferroehr_verifier and the four domain roles. The
 #    app role has no CREATEROLE, so the migration sets can only grant to these
 #    roles if they already exist; creating them here gives dev/compose the
 #    same grant topology as a hardened deployment (no "roles absent" NOTICEs).
@@ -63,7 +64,7 @@ BEGIN
     CREATE ROLE ferroehr_party_reader NOLOGIN NOINHERIT;
   END IF;
   -- Reads which migrations ran, for a server that verifies its schema (#8391).
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = �rroehr_verifier') THEN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ferroehr_verifier') THEN
     CREATE ROLE ferroehr_verifier NOLOGIN NOINHERIT;
   END IF;
   -- In dev the single app user plays both migrator and writer.
