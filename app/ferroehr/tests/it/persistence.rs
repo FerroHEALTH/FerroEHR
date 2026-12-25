@@ -141,6 +141,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "stored_query",
             "template_ref",
             "template_store",
+            "undone_merge_decision",
             "usage_report_counter",
             "usage_report_instance",
             "usage_report_window",

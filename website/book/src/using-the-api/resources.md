@@ -168,6 +168,14 @@ reference. FerroEHR knows that two EHRs are of one person by the `PERSON` that
 declares both references as its `record_subject`s, so a store without that
 `PERSON` names none. ITS-REST has no text on this: it is our own design.
 
+`under_review_since` is set after a merge of this patient with another person was
+undone, while nobody has decided yet whose the documents written meanwhile are.
+openEHR has no published mark for it, so this one is our own; it names nobody. Tell a
+clinician who opens the record: "This record was joined with another patient's for a
+while. Documents from that time may belong to someone else. Check them with the
+patient before you rely on them." Show it on every page of the record until the
+member is gone.
+
 ### Status version history
 
 The `versioned_ehr_status` sub-resource exposes the full version history:

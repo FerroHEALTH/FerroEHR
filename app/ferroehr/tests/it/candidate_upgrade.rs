@@ -23,6 +23,7 @@ const ADDED_SINCE: &[&[&str]] = &[
         "DROP TABLE clinical.event_outbox_withheld",
         "ALTER TABLE clinical.event_outbox DROP COLUMN reader",
     ],
+    &["DROP TABLE clinical.undone_merge_decision"],
     &["DROP SCHEMA clinical_door CASCADE"],
     &["DROP TABLE clinical.version_notice"],
 ];
