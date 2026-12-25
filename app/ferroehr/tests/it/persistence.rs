@@ -1404,8 +1404,8 @@ async fn a_store_restored_without_its_doors_is_refused_and_opened_again() {
         // The bookkeeping of a dump made by 6.0.0-rc16, which ends before the
         // migrations that open the doors again.
         sqlx::query(match schema {
-            "party_door" => "DELETE FROM party._sqlx_migrations WHERE version >= 26",
-            _ => "DELETE FROM clinical._sqlx_migrations WHERE version >= 24",
+            "party_door" => "DELETE FROM party._sqlx_migrations WHERE version = 27",
+            _ => "DELETE FROM clinical._sqlx_migrations WHERE version = 25",
         })
         .execute(&pool)
         .await
