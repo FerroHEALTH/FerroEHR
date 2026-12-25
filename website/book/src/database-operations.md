@@ -554,22 +554,26 @@ docker compose run --rm -T --entrypoint sh ferropix-key \
   -c 'umask 077; cat > /key/data-key; chown 65532:65532 /key/data-key' < backups/ferropix-key/data-key
 ```
 
-**2. The databases**, the clinical dump first: it carries the `ext` schema, whose
-helper functions the other domain depends on. `--exit-on-error` matters:
-without it `pg_restore` goes on after a failed statement, and a table can come
-back with its rows and without a key:
+**2. The databases.** A new database holds the empty schemas the image made, which
+the dumps bring themselves. The first command removes them, and refuses when one is
+not empty, so it cannot harm a database in use. The clinical dump goes first: it
+carries the `ext` schema, whose helper functions the other domain depends on.
+`--exit-on-error` matters: without it `pg_restore` goes on after a failed statement,
+and a table can come back with its rows and without a key:
 
 <!-- smoke:restore-databases -->
 ```shell
 docker compose up --wait ferroehr-postgres ferropix-postgres
+docker compose exec -T ferroehr-postgres psql --username=postgres --dbname=ferroehr -v ON_ERROR_STOP=1 \
+  -c "DROP SCHEMA IF EXISTS clinical, ext, audit, party"
 docker compose exec -T ferroehr-postgres pg_restore --username=postgres --dbname=ferroehr \
-  --clean --if-exists --no-owner --role=ferroehr --exit-on-error \
+  --no-owner --role=ferroehr --exit-on-error \
   < "$(ls backups/clinical/clinical-*.dump | tail -n 1)"
 docker compose exec -T ferroehr-postgres pg_restore --username=postgres --dbname=ferroehr \
-  --clean --if-exists --no-owner --role=ferroehr --exit-on-error \
+  --no-owner --role=ferroehr --exit-on-error \
   < "$(ls backups/party/party-*.dump | tail -n 1)"
 docker compose exec -T ferropix-postgres pg_restore --username=postgres --dbname=ferropix \
-  --clean --if-exists --no-owner --role=ferropix --exit-on-error \
+  --no-owner --role=ferropix --exit-on-error \
   < "$(ls backups/ferropix/ferropix-*.dump | tail -n 1)"
 ```
 
@@ -662,11 +666,11 @@ mkdir -p secrets
 cp -R backups/ferrosmart-keys secrets/ferrosmart
 docker compose up --wait ferrosmart-postgres
 docker compose exec -T ferrosmart-postgres pg_restore --username=ferrosmart --dbname=ferrosmart \
-  --clean --if-exists --no-owner --exit-on-error \
+  --no-owner --exit-on-error \
   < "$(ls backups/ferrosmart/ferrosmart-*.dump | tail -n 1)"
 docker compose exec -T ferrosmart-postgres psql --username=ferrosmart --dbname=ferrosmart \
   -v ON_ERROR_STOP=1 -c "DELETE FROM authorization_grant" -c "DELETE FROM consent"
-docker compose up --wait ferrosmart
+docker compose up --wait ferrosmart ferrosmart-keycloak
 ```
 
 An older copy makes access valid again that was withdrawn after it. The two

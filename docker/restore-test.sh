@@ -116,7 +116,15 @@ found_by_number() {
       q: "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]",
       query_parameters: {ehr_id: $ehr}}' \
     | curl -fsS -u ferroehr:ferroehr -H 'Content-Type: application/json' --data-binary @- "$REST/openehr/v1/query/aql" \
-    | jq -c '.rows'
+    | jq -r '.rows[] | "\(.[0]) \(.[1] | floor)"'
+}
+
+# The patient with the hospital number `$1` has the EHR `$2` with the stored
+# value, or the test ends and says so with `$3`.
+is_found() {
+  local number="$1" ehr="$2" when="$3" found
+  found="$(found_by_number "$number")"
+  [[ "$found" == "$ehr 142" ]] || fail "$number is not found $when: expected '$ehr 142', got '$found'"
 }
 
 # How many entries the access log of the EHR `$1` lists.
@@ -169,8 +177,8 @@ EHR_ID="$(admit "$SECOND")"
 readonly SECOND_EHR="$EHR_ID"
 follow "$START" composition
 expect '.uid.value' "the second patient's document carries no version identifier"
-[[ "$(found_by_number "$FIRST")" == "[[\"$FIRST_EHR\",142]]" ]] || fail "the first patient is not found before the backup"
-[[ "$(found_by_number "$SECOND")" == "[[\"$SECOND_EHR\",142]]" ]] || fail "the second patient is not found before the backup"
+is_found "$FIRST" "$FIRST_EHR" "before the backup"
+is_found "$SECOND" "$SECOND_EHR" "before the backup"
 SECOND_PSEUDONYM="$(pseudonym_of "$SECOND")"
 readonly SECOND_PSEUDONYM
 LOGGED="$(logged "$FIRST_EHR")"
@@ -231,8 +239,8 @@ follow "$BACKUP" restore-compare
 [[ ! -s "$ANSWER" ]] || fail "the comparison names a record although the index is the newer one"
 follow "$BACKUP" restore-verify
 follow "$BACKUP" restore-start
-[[ "$(found_by_number "$FIRST")" == "[[\"$FIRST_EHR\",142]]" ]] || fail "the first patient is not found by the hospital's number"
-[[ "$(found_by_number "$SECOND")" == "[[\"$SECOND_EHR\",142]]" ]] || fail "the second patient is not found by the hospital's number"
+is_found "$FIRST" "$FIRST_EHR" "after the restore"
+is_found "$SECOND" "$SECOND_EHR" "after the restore"
 [[ "$(logged "$FIRST_EHR")" -ge "$LOGGED" ]] || fail "the access log lost entries"
 [[ "$(pseudonym_of "$SECOND")" == "$SECOND_PSEUDONYM" ]] || fail "the second patient has another pseudonym"
 
