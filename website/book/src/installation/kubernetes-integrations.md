@@ -148,7 +148,7 @@ ferropix:
     trust:
       issuer: [{issuer: pix, clients: [hospital-source]}]
     pseudonym_domain:
-      - {namespace: urn:oid:2.999.7.1, name: Clinical domain, consumer_client_id: ferroehr}
+      - {namespace: urn:oid:2.999.7.1, name: Clinical domain, consumer_client_ids: [ferroehr]}
 config:
   privacy:
     subject_namespaces: [urn:oid:2.999.7.1]
@@ -171,8 +171,10 @@ Secret you own through `extraEnv` instead. Another PIX Manager:
 `ferropix.enabled: false` and `config.pixm.endpoint.url`. A CDR run on its
 own: `ferropix.enabled: false` and `config.record.subject_index: local`.
 
-The chart pins FerroPIX 0.0.44 by digest (`ferropix.image`) with the
-FerroPIX chart built for it (0.5.6). Since FerroPIX 0.0.40 an
+The chart pins FerroPIX 0.0.71 by digest (`ferropix.image`) with the
+FerroPIX chart built for it (0.6.9). Since FerroPIX 0.0.71 a pseudonymisation domain
+names its clients in the list `consumer_client_ids`, and FerroPIX refuses to start with
+the former `consumer_client_id`. Since FerroPIX 0.0.40 an
 `[auth.issuer.<name>]` entry names its `issuer` and its own `audience`, and
 FerroPIX reads the caller from the standard claims of an RFC
 9068 `at+jwt` access token, and a client credentials token, whose `sub` is
