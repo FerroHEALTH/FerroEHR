@@ -72,7 +72,9 @@ pub(crate) fn held_by(
         Err(openehr_sdt::flat::error::FlatError::ContentWithoutPath { paths, .. }) => {
             // From the last to the first, so an index still names its member.
             for path in paths.iter().rev() {
-                let _taken = take_out(&mut held, path);
+                if take_out(&mut held, path).is_none() {
+                    break;
+                }
             }
             (held, paths)
         }
