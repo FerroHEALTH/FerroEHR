@@ -163,6 +163,14 @@
             "migrateExistingSecretKey": {
               "description": "A key name INSIDE migrateExistingSecret; the chart mounts that key as a file and passes only its path.",
               "type": "string"
+            },
+            "verifyExistingSecret": {
+              "description": "A Secret holding the DSN the server checks that database with under migrations=verify, a login of the role ferroehr_verifier. The migration Job keeps migrateExistingSecret. Unset, the server uses migrateExistingSecret.",
+              "type": "string"
+            },
+            "verifyExistingSecretKey": {
+              "description": "A key name INSIDE verifyExistingSecret; the chart mounts that key as a file and passes only its path.",
+              "type": "string"
             }
           }
         },
@@ -188,6 +196,14 @@
             },
             "migrateExistingSecretKey": {
               "description": "A key name INSIDE migrateExistingSecret; the chart mounts that key as a file and passes only its path.",
+              "type": "string"
+            },
+            "verifyExistingSecret": {
+              "description": "A Secret holding the DSN the server checks that database with under migrations=verify, a login of the role ferroehr_verifier. The migration Job keeps migrateExistingSecret. Unset, the server uses migrateExistingSecret.",
+              "type": "string"
+            },
+            "verifyExistingSecretKey": {
+              "description": "A key name INSIDE verifyExistingSecret; the chart mounts that key as a file and passes only its path.",
               "type": "string"
             }
           }
@@ -215,6 +231,14 @@
             "migrateExistingSecretKey": {
               "description": "A key name INSIDE migrateExistingSecret; the chart mounts that key as a file and passes only its path.",
               "type": "string"
+            },
+            "verifyExistingSecret": {
+              "description": "A Secret holding the DSN the server checks that database with under migrations=verify, a login of the role ferroehr_verifier. The migration Job keeps migrateExistingSecret. Unset, the server uses migrateExistingSecret.",
+              "type": "string"
+            },
+            "verifyExistingSecretKey": {
+              "description": "A key name INSIDE verifyExistingSecret; the chart mounts that key as a file and passes only its path.",
+              "type": "string"
             }
           }
         },
@@ -228,6 +252,14 @@
         },
         "migrateUrl": {
           "description": "Inline schema-preparation DSN (dev/test only). Ignored when migrateExistingSecret is set.",
+          "type": "string"
+        },
+        "verifyExistingSecret": {
+          "description": "A Secret holding the DSN the server checks that database with under migrations=verify, a login of the role ferroehr_verifier. The migration Job keeps migrateExistingSecret. Unset, the server uses migrateExistingSecret.",
+          "type": "string"
+        },
+        "verifyExistingSecretKey": {
+          "description": "A key name INSIDE verifyExistingSecret; the chart mounts that key as a file and passes only its path.",
           "type": "string"
         }
       }
@@ -676,7 +708,10 @@
         "caRevocation": {
           "description": "required names the CA in trust_roots_file, so a chain to it connects only once a CRL or OCSP check cleared it; none names it in trust_roots_without_revocation_file, for a CA that publishes no revocation service.",
           "type": "string",
-          "enum": ["required", "none"]
+          "enum": [
+            "required",
+            "none"
+          ]
         }
       }
     },
@@ -750,7 +785,10 @@
             "caRevocation": {
               "description": "How the viewer's CDR client checks the CA: required names it in trust_roots_file, so a chain to it connects only once a CRL or OCSP check cleared it; none names it in trust_roots_without_revocation_file, for a CA that publishes no revocation service, as a cert-manager CA issuer.",
               "type": "string",
-              "enum": ["required", "none"]
+              "enum": [
+                "required",
+                "none"
+              ]
             }
           }
         }
@@ -1168,7 +1206,10 @@
                 "caRevocation": {
                   "description": "required names the CA in trust_roots_file, so a chain to it connects only once a CRL or OCSP check cleared it; none names it in trust_roots_without_revocation_file, for a CA that publishes no revocation service.",
                   "type": "string",
-                  "enum": ["required", "none"]
+                  "enum": [
+                    "required",
+                    "none"
+                  ]
                 }
               }
             }

@@ -320,3 +320,110 @@ async fn the_access_fences_run_under_the_production_roles() {
         "the door raised the fence in the party change"
     );
 }
+
+/// A server on `verify` starts with its preparation credential on a login that
+/// only reads which migrations ran, and that login reaches nothing else
+/// (#8391).
+#[tokio::test]
+async fn a_login_that_only_reads_the_bookkeeping_is_enough_to_verify() {
+    let db = testkit::db().await.expect("testkit database");
+    let (login, verifier) = login_role(&db, "prepver", "ferroehr_verifier").await;
+    let settings = DbConfig {
+        url: SecretUrl::new(login_role(&db, "prepvclin", "ferroehr_clinical").await.1),
+        migrate_url: Some(SecretUrl::new(verifier.clone())),
+        migrations: MigrationMode::Verify,
+        party: DomainDsn {
+            url: Some(SecretUrl::new(
+                login_role(&db, "prepvparty", "ferroehr_party").await.1,
+            )),
+            ..Default::default()
+        },
+        ..DbConfig::default()
+    };
+    let pools = ferroehr::db::connect_domains(&settings)
+        .await
+        .expect("the domain pools connect");
+    ferroehr::db::prepare(&settings, &pools, DeploymentProfile::Sandbox)
+        .await
+        .expect("a login that reads the bookkeeping verifies the schema");
+
+    let applying = DbConfig {
+        migrations: MigrationMode::Apply,
+        ..settings.clone()
+    };
+    ferroehr::db::apply_schema(&applying)
+        .await
+        .expect_err("the same login changes no schema");
+
+    let mut conn = <sqlx::PgConnection as sqlx::Connection>::connect(&verifier)
+        .await
+        .expect("the login connects");
+    for statement in [
+        "SELECT count(*) FROM clinical.ehr",
+        "SELECT count(*) FROM party.vo_head",
+        "SELECT count(*) FROM audit.audit_event",
+        "DELETE FROM clinical._sqlx_migrations",
+        "UPDATE ext._sqlx_migrations SET success = true",
+        "CREATE TABLE clinical.probe (id int)",
+        "ALTER TABLE clinical.ehr DISABLE TRIGGER ALL",
+    ] {
+        let refused = sqlx::query(statement)
+            .execute(&mut conn)
+            .await
+            .expect_err("the login only reads which migrations ran");
+        assert_eq!(
+            refused
+                .as_database_error()
+                .and_then(sqlx::error::DatabaseError::code)
+                .as_deref(),
+            Some(SQLSTATE_INSUFFICIENT_PRIVILEGE),
+            "{login}: {statement}: {refused}"
+        );
+    }
+}
+
+/// The boot check refuses a verifier role that reaches more than the
+/// bookkeeping, and names what it reaches.
+#[tokio::test]
+async fn a_verifier_that_reaches_more_is_refused_at_the_start() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    for (grant, revoke, reached) in [
+        (
+            "GRANT SELECT ON clinical.ehr TO ferroehr_verifier",
+            "REVOKE SELECT ON clinical.ehr FROM ferroehr_verifier",
+            "clinical.ehr",
+        ),
+        (
+            "GRANT DELETE ON party._sqlx_migrations TO ferroehr_verifier",
+            "REVOKE DELETE ON party._sqlx_migrations FROM ferroehr_verifier",
+            "party._sqlx_migrations",
+        ),
+    ] {
+        sqlx::query(grant)
+            .execute(&pool)
+            .await
+            .expect("widen the role");
+        let gate = ferroehr::db::verify_domain_isolation(
+            &crate::fixtures::shared_pools(&pool),
+            &crate::fixtures::shared_layout(),
+            DeploymentProfile::Sandbox,
+        )
+        .await;
+        match gate {
+            Err(DbError::VerifierReachesMore { relation }) => assert_eq!(relation, reached),
+            other => panic!("{grant}: {other:?}"),
+        }
+        sqlx::query(revoke)
+            .execute(&pool)
+            .await
+            .expect("narrow the role again");
+    }
+    ferroehr::db::verify_domain_isolation(
+        &crate::fixtures::shared_pools(&pool),
+        &crate::fixtures::shared_layout(),
+        DeploymentProfile::Sandbox,
+    )
+    .await
+    .expect("the role as the preparation leaves it passes");
+}

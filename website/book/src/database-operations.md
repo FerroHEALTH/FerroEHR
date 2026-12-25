@@ -152,6 +152,23 @@ served through it. Left unset it falls back to `url`, which is exactly what a
 single-credential deployment has always run; its behaviour is unchanged by
 this key existing.
 
+**A server that only verifies needs less.** Under `migrations = "verify"` it reads which
+migrations ran and changes nothing, so give `migrate_url` a login of the role
+`ferroehr_verifier` there, and keep the migrator's login for the step that runs
+`ferroehr db migrate`. The role reads the `_sqlx_migrations` table of each schema and no
+other table, and the running server then holds no credential that can change a schema:
+
+```toml
+[database]
+migrations = "verify"
+url = "postgres://ferroehr_clinical:***@pg:5432/ferroehr"
+migrate_url = "postgres://a_verifier:***@pg:5432/ferroehr"
+```
+
+`ferroehr db migrate` grants the role its reads each time it runs, so a role you make
+later gets them with the next one. The server refuses to start when the role reaches
+anything else, and names it.
+
 A credential that cannot read a set is told which schema and which role, so
 the fix is visible from the message:
 
@@ -188,7 +205,7 @@ database:
 Leave a domain's block unset and that pool uses the shared DSN, which is the
 schema-only posture.
 
-Provisioning the four roles is yours in both cases. The migrations create them
+Provisioning the roles is yours in both cases. The migrations create them
 only when the migrator holds `CREATEROLE` and skip them with a `NOTICE`
 otherwise, so on a managed database (where the migrator usually does not)
 create them before the first deploy:
@@ -198,9 +215,11 @@ CREATE ROLE ferroehr_clinical NOLOGIN NOINHERIT;
 CREATE ROLE ferroehr_party NOLOGIN NOINHERIT;
 CREATE ROLE ferroehr_clinical_reader NOLOGIN NOINHERIT;
 CREATE ROLE ferroehr_party_reader NOLOGIN NOINHERIT;
+CREATE ROLE ferroehr_verifier NOLOGIN NOINHERIT;
 ```
 
-then give each login role membership of exactly one of them.
+then give each login role membership of exactly one of them. The last one is for a
+server that verifies its schema, as above.
 `ferroehr db verify` tells you whether the boundary holds afterwards.
 
 The local Audit Record Repository is written on its own pool

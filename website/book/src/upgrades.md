@@ -81,6 +81,19 @@ How to move a running deployment to a new release, and how long a release is sup
   The times grow with the number of versions, and your disks and data differ.
   Restore a backup into a copy of the database, start the new release against
   the copy, time it, and choose a quiet moment by what you find.
+- **The chart's production overlay asks for a new Secret per cluster from
+  v6.0.0-rc17 on.** The serving pod checks the schema on a login of its own, so that it
+  no longer holds the migrator's. Before you upgrade with `values-production.yaml`,
+  make the role and a login on each PostgreSQL cluster, and put its DSN in the Secrets
+  `ferroehr-db-verify`, `ferroehr-db-party-verify` and `ferroehr-db-audit-verify`:
+
+  ```sql
+  CREATE ROLE ferroehr_verifier NOLOGIN NOINHERIT;
+  CREATE ROLE a_verifier LOGIN PASSWORD '…' IN ROLE ferroehr_verifier;
+  ```
+
+  The migration Job of the upgrade gives the role its reads before the new pods start.
+  Your own values file without `verifyExistingSecret` works as before.
 - **Pin the image.** Deploy an immutable tag or, better, a `@sha256` digest,
   never `latest`; roll back by re-pinning the prior digest, since the schema's
   backward compatibility makes that safe.

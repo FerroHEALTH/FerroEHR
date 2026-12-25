@@ -700,9 +700,10 @@ spec:
                   items:
                     - key: FERROEHR__DATABASE__PARTY__URL
                       path: storage.party.url
-              # The migration credential of the database this domain lives in.
+              # What the server checks the schema of this domain's database with:
+              # a login that only reads which migrations ran, else the migrator.
               - secret:
-                  name: ferroehr-db-party-migrate
+                  name: ferroehr-db-party-verify
                   items:
                     - key: FERROEHR__DATABASE__PARTY__MIGRATE_URL
                       path: storage.migrate.party.url
@@ -713,17 +714,18 @@ spec:
                   items:
                     - key: FERROEHR__DATABASE__AUDIT__URL
                       path: storage.audit.url
-              # The migration credential of the database this domain lives in.
+              # What the server checks the schema of this domain's database with:
+              # a login that only reads which migrations ran, else the migrator.
               - secret:
-                  name: ferroehr-db-audit-migrate
+                  name: ferroehr-db-audit-verify
                   items:
                     - key: FERROEHR__DATABASE__AUDIT__MIGRATE_URL
                       path: storage.migrate.audit.url
-              # The schema-preparation Secret — usually the same credential the
-              # migration Job carries, which is why it is a third source rather
-              # than a key of either runtime one.
+              # What the server prepares or checks the schema with: the verifier's
+              # Secret when one is named, else the migrator's, which the migration
+              # Job carries as well.
               - secret:
-                  name: ferroehr-db-migrate
+                  name: ferroehr-db-verify
                   items:
                     - key: FERROEHR__DATABASE__MIGRATE_URL
                       path: db.migrate_url
