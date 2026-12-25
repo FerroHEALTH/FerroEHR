@@ -26,8 +26,15 @@ its usage (#7503). The demographic IM gives a `PARTY` a list of identities,
 `PARTY`, `identities`), and the CKM name archetype asks for one
 `PARTY_IDENTITY` per usage. Widening a constraint keeps every patient
 committed before valid (AM Identification §4.4.3, "Minor version
-changes"); nothing FerroEHR ships is in production, so the definition
-changes in place under v3.0.0 with its digest updated.
+changes"), so the definition changes in place under v3.0.0 with its digest
+updated.
+
+v3.0.0 has a place for a death, `CLUSTER[id67]` in `details` (FerroEHR#8399):
+whether the patient died (`id68`, mandatory in it), the date with or without a
+time (`id69`) and who told of it (`id70`, coded `at54` to `at58`). It adds to
+v3.0.0 and changes nothing else, so every patient under it stays valid. The
+texts former releases shipped are in `../former.sha256`, and boot replaces
+them.
 
 Removing a node makes data valid under the former version invalid, a
 breaking change, so the major version moves each time (AM Overview,
@@ -67,6 +74,7 @@ names each with its CKM citeable id and its modification time:
 | `openEHR-DEMOGRAPHIC-CLUSTER.person_identifier.v0` | 1013.1.470, 2018-12-20 | the patient identifiers, as `DV_IDENTIFIER`s |
 | `openEHR-DEMOGRAPHIC-CLUSTER.person_birth_data_iso.v0` | 1013.1.491, 2025-09-02 | the birth date |
 | `openEHR-DEMOGRAPHIC-CLUSTER.person_additional_data_iso.v0` | 1013.1.503, 2019-08-12 | the sex, coded `at10` to `at13` (male, female, intersex or indeterminate, not declared) |
+| `openEHR-DEMOGRAPHIC-CLUSTER.person_death_data_iso.v0` | 1013.1.492, 2019-08-12 | the death: its date and the source of the notification, coded `at54` to `at58` (registry, healthcare provider, relative, other, unknown) |
 | `openEHR-DEMOGRAPHIC-PARTY_IDENTITY.person_name.v0` | 1013.1.477, 2019-08-09 | the names, and the name's usage as the name of the `PARTY_IDENTITY`, coded `at20` to `at25` (reporting, newborn, professional or business, maiden, legal, other) |
 | `openEHR-DEMOGRAPHIC-ADDRESS.address.v0` | 1013.1.484, 2019-08-08 | the postal address, its type as its name, coded `at30` to `at35` |
 | `openEHR-DEMOGRAPHIC-ADDRESS.electronic_communication.v0` | 1013.1.486, 2019-08-08 | the electronic address, its type as its name, coded `at40` to `at45` (telephone, fax, mobile, pager, e-mail, URL), and its usage, coded `at50` to `at53` |
@@ -94,6 +102,10 @@ one licence.
   openEHR access terminology `openehr_access`, holding an `EHR_STATUS` subject reference the
   `PERSON` stands for, such as a pseudonym. An identifier another
   organisation issued belongs in `PARTY.details` (RM Demographic IM §2.1.3).
+- The death takes "Deceased", a `DV_BOOLEAN`, which the CKM source does not
+  have, and its date is optional and may state a time. The source asks for a
+  `DV_DATE`, and so cannot say that a patient died when nobody knows when.
+  Its slot for country-specific data is dropped.
 - A care relationship (`id32`) is added, which the CKM source does not
   have: the patient's relationship to a care team or unit, whose one
   mandatory element is the coded `under_care_of` of the draft openEHR access

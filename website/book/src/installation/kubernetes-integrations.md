@@ -171,8 +171,8 @@ Secret you own through `extraEnv` instead. Another PIX Manager:
 `ferropix.enabled: false` and `config.pixm.endpoint.url`. A CDR run on its
 own: `ferropix.enabled: false` and `config.record.subject_index: local`.
 
-The chart pins FerroPIX 0.0.71 by digest (`ferropix.image`) with the
-FerroPIX chart built for it (0.6.9). Since FerroPIX 0.0.71 a pseudonymisation domain
+The chart pins FerroPIX 0.0.73 by digest (`ferropix.image`) with the
+FerroPIX chart built for it (0.6.11). Since FerroPIX 0.0.71 a pseudonymisation domain
 names its clients in the list `consumer_client_ids`, and FerroPIX refuses to start with
 the former `consumer_client_id`. Since FerroPIX 0.0.40 an
 `[auth.issuer.<name>]` entry names its `issuer` and its own `audience`, and

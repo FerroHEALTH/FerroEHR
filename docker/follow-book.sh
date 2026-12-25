@@ -17,9 +17,39 @@
 
 readonly RELEASE_URL="https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/"
 
+# What the test runs now, and whether it ended with a reason of its own.
+STEP="the start"
+SAID=""
+
+# Ends the test with the reason `$1`, on the one line an annotation shows.
 fail() {
+  SAID=1
   echo "::error::$1"
   exit 1
+}
+
+# says TEXT WHAT: the last answer holds TEXT, or the test ends with WHAT, after
+# both are printed.
+says() {
+  local text="$1" what="$2"
+  if grep -qF -- "$text" "$ANSWER"; then return 0; fi
+  echo "expected: $text"
+  echo "got:"
+  cat "$ANSWER"
+  fail "$what"
+}
+
+# stopped STATUS: names the step and the last answer of a test that ended by a
+# command of its own. The EXIT trap of each test calls it first.
+stopped() {
+  local status="$1"
+  if [[ "$status" -eq 0 || -n "$SAID" ]]; then return 0; fi
+  if [[ -s "${ANSWER:-}" ]]; then
+    echo "the last answer:"
+    head -c 4000 "$ANSWER"
+    echo
+  fi
+  echo "::error::a command failed with exit code $status in: $STEP"
 }
 
 # The commands of the pages call this in place of curl.
@@ -37,7 +67,8 @@ curl() {
 follow() {
   local page="$1" name="$2" commands
   commands="$(bash "$ROOT_DIR/scripts/checks/readme-quickstart.sh" --block "$ROOT_DIR/$page" "$name")"
-  echo "==> $page: $name"
+  STEP="$page: $name"
+  echo "==> $STEP"
   printf '%s\n' "$commands"
   eval "$commands" > "$ANSWER"
   head -c 2000 "$ANSWER"
@@ -46,5 +77,10 @@ follow() {
 
 # expect FILTER WHAT: the last answer is JSON for which FILTER holds.
 expect() {
-  jq -e "$1" "$ANSWER" > /dev/null || fail "$2"
+  if jq -e "$1" "$ANSWER" > /dev/null; then return 0; fi
+  echo "expected: $1"
+  echo "got:"
+  head -c 4000 "$ANSWER"
+  echo
+  fail "$2"
 }

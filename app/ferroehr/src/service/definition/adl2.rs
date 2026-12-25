@@ -103,6 +103,36 @@ impl FerroEhrService {
         self.adl2_validate_and_store(&archetype, source).await
     }
 
+    /// Replaces the source stored under `an_id` by `source`, a text this server
+    /// carries, when the stored one is a text it carried before (`former`, SHA-256
+    /// digests). `false` leaves the store as it was.
+    ///
+    /// The digest is compared in the statement that writes, so of two servers that
+    /// start together one replaces the text and the other finds it replaced. The
+    /// write moves `definition_revision`, so every server drops what it compiled of
+    /// the former text.
+    ///
+    /// # Errors
+    ///
+    /// A database failure (`500`).
+    pub(crate) async fn adl2_replace_former(
+        &self,
+        an_id: &str,
+        source: &str,
+        former: &[&str],
+    ) -> Result<bool, ServiceError> {
+        let mut conn = self.recorded_conn(&self.pool).await?;
+        let mut tx = conn.begin().await?;
+        adl2_repo::write_lock(&mut tx).await?;
+        if !adl2_repo::replace_former(&mut tx, an_id, source, former).await? {
+            return Ok(false);
+        }
+        let revision = template_repo::definition_revision(&mut tx).await?;
+        self.commit_definition(tx).await?;
+        self.definitions.confirm(revision);
+        Ok(true)
+    }
+
     /// Parse one uploaded ADL2 source on the engine stack.
     ///
     /// # Errors

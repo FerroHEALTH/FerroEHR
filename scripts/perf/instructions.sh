@@ -21,9 +21,11 @@
 # beside it as <path>-<fixture>.txt, so a breach can be read by function
 # (#6912). A path measured without a ceiling (`report`) prints the head of its
 # breakdown as well: by function, by function with what it calls, and the
-# callers of the allocator. The template check is also timed, to tell what it
-# computes from what it waits for (#8372). Without it the traces go to a
-# temporary directory and are removed.
+# callers of the allocator. The template check is also timed, and its
+# cache misses are counted in the state a commit makes it in, to tell what it
+# computes from what it waits for (#8372). The misses are those of a simulated
+# cache of a fixed size, so they compare between machines; the times do not.
+# Without it the traces go to a temporary directory and are removed.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -74,6 +76,18 @@ breakdown() {
            { n = 0 }'
 }
 
+# The cache misses of the template check as in a commit: 32 KiB beside 1 MiB, the
+# first two levels of the CI machines' cores.
+misses() {
+  local trace="$out/template-in-commit.out"
+  valgrind --tool=callgrind --toggle-collect='*measured*' --cache-sim=yes \
+    --I1=32768,8,64 --D1=32768,8,64 --LL=1048576,16,64 \
+    --callgrind-out-file="$trace" "$template" template-in-commit "$@" 2>/dev/null
+  awk '/^events:/ { for (i = 2; i <= NF; i++) at[$i] = i }
+       /^summary:/ { printf "template check as in a commit: %d data reads, %d missed 32 KiB, %d missed 1 MiB\n",
+                       $at["Dr"], $at["D1mr"], $at["DLmr"] }' "$trace"
+}
+
 over=0
 printf '%-16s %-4s %15s %15s\n' path fix instructions ceiling
 while read -r path fixture ceiling; do
@@ -107,6 +121,8 @@ while read -r path fixture ceiling; do
   if [[ "$ceiling" == "report" && -n "${INSTRUCTIONS_TRACES:-}" ]]; then
     breakdown "$trace"
     if [[ "$path" == template ]]; then
+      misses "$file" "${templates[$fixture]}"
+      sed -n 's/^model name[[:space:]]*: /timed on /p' /proc/cpuinfo | sed -n 1p
       "$template" template-time "$file" "${templates[$fixture]}"
     fi
   fi

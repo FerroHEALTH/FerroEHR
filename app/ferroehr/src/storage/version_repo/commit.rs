@@ -745,10 +745,10 @@ pub fn outbox_envelope(
 /// The PHI-free entries come from `Committed::envelope_entry`, wrapped as
 /// `{contribution_id, ehr_id, committed_at, versions[]}`. The insert holds
 /// the outbox lock shared to the commit's end ([`crate::extensions::outbox`]).
-/// It writes nothing for an EHR that is restricted (GDPR Art. 18(2)) or
-/// carries an unoverridden research objection (Art. 21(6)), read in the same
-/// statement (`docs/law/eu/gdpr/text.html`); `ehr_id IS NULL` is a
-/// demographic commit. No openEHR spec governs eventing: our own extension.
+/// The row of an EHR under a restriction (GDPR Art. 18) or a research
+/// objection (Art. 21(6)) is stored and served to nobody while the mark
+/// stands, so its readers learn of the commit once it is lifted; `ehr_id IS
+/// NULL` is a demographic commit. No openEHR spec governs eventing: our own extension.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver/insert failure.
@@ -760,30 +760,17 @@ pub async fn write_outbox(
     versions: Vec<Value>,
 ) -> Result<(), StorageError> {
     let envelope = outbox_envelope(contribution_id, ehr_id, committed_at, &versions);
-    // The party domain carries no `ehr` relation, and a demographic commit has
-    // no EHR to mark, so the marked-EHR filter is on the clinical statement
-    // alone: naming `ehr` in the party domain would fail at parse time.
-    let sql = if ehr_id.is_some() {
+    sqlx::query(
         "WITH gate AS (SELECT pg_advisory_xact_lock_shared( \
              hashtext(current_schema() || '.event_outbox'), 0)) \
          INSERT INTO event_outbox (contribution_id, ehr_id, envelope, committed_at) \
-         SELECT $1, $2, $3, $4::timestamptz FROM gate \
-         WHERE NOT EXISTS (SELECT 1 FROM ehr e WHERE e.id = $2 \
-             AND (e.restricted_at IS NOT NULL \
-                  OR (e.research_objected_at IS NOT NULL \
-                      AND e.research_objection_ground IS NULL)))"
-    } else {
-        "WITH gate AS (SELECT pg_advisory_xact_lock_shared( \
-             hashtext(current_schema() || '.event_outbox'), 0)) \
-         INSERT INTO event_outbox (contribution_id, ehr_id, envelope, committed_at) \
-         SELECT $1, $2, $3, $4::timestamptz FROM gate"
-    };
-    sqlx::query(sql)
-        .bind(contribution_id)
-        .bind(ehr_id)
-        .bind(&envelope)
-        .bind(committed_at.to_string())
-        .execute(&mut *tx)
-        .await?;
+         SELECT $1, $2, $3, $4::timestamptz FROM gate",
+    )
+    .bind(contribution_id)
+    .bind(ehr_id)
+    .bind(&envelope)
+    .bind(committed_at.to_string())
+    .execute(&mut *tx)
+    .await?;
     Ok(())
 }

@@ -24,7 +24,7 @@ HP_CLINICAL="urn:oid:2.999.7.1"
 # ITI-93 sender (FerroPIX #655), states every Patient's `active` and links
 # (FerroPIX #656) and keeps each message until its subscriber takes it, which it
 # states of the subscription (FerroPIX #1264).
-HP_FERROPIX_IMAGE="ghcr.io/ferrohealth/ferropix:0.0.71@sha256:659df7556e1de5378a772896eb10d3539e5a81f689b32a8ba3280d05d67a06a7"
+HP_FERROPIX_IMAGE="ghcr.io/ferrohealth/ferropix:0.0.73@sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322"
 
 # Writes once per run, under `dir`, a test CA and the certificate both
 # instances serve their listener with (`localhost`, `127.0.0.1`): ITI-93 needs

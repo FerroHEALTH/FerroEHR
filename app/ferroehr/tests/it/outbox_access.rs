@@ -32,7 +32,7 @@ use crate::fixtures::{composition_by, uv};
 use crate::policy_fixtures::{capability, granted, scope};
 
 /// The reader the feed is granted to.
-const READER: &str = "ferrobridge";
+pub(crate) const READER: &str = "ferrobridge";
 /// The controller the test access policy names.
 const CONTROLLER: &str = "0190b3a2-5a3e-7c1d-9e2f-3b4c5d6e7f84";
 /// The purpose of use the permitted reader declares.
@@ -78,7 +78,7 @@ pub(crate) fn settings(directives: &[Value]) -> Value {
 }
 
 /// A data scope naming the versioned object `vo_id`.
-fn object_scope(vo_id: uuid::Uuid) -> Value {
+pub(crate) fn object_scope(vo_id: uuid::Uuid) -> Value {
     json!({ "data": [{ "objects": [{ "_type": "OBJECT_REF", "namespace": "local",
         "type": "VERSIONED_COMPOSITION",
         "id": { "_type": "HIER_OBJECT_ID", "value": vo_id.to_string() } }] }] })
@@ -145,6 +145,14 @@ impl Reader {
         }
     }
 
+    /// This reader under the server default `server_default`.
+    pub(crate) fn under(self, server_default: AccessDefault) -> Self {
+        Self {
+            server_default,
+            ..self
+        }
+    }
+
     /// The evaluator of the request this reader reads the feed in.
     pub(crate) fn access(&self) -> Arc<RequestAccess> {
         let caller = Caller {
@@ -189,8 +197,32 @@ pub(crate) async fn commit_settings(svc: &FerroEhrService, ehr: EhrId, settings:
 }
 
 /// The `seq` and `contribution_id` of every event `reader` is served after
-/// the cursor, up to `limit`.
-async fn served(svc: &FerroEhrService, reader: &Reader, limit: i64) -> Vec<(i64, Value)> {
+/// the cursor, up to `limit`; every one of them announces a commit.
+pub(crate) async fn served(
+    svc: &FerroEhrService,
+    reader: &Reader,
+    limit: i64,
+) -> Vec<(i64, Value)> {
+    envelopes(svc, reader, limit)
+        .await
+        .into_iter()
+        .map(|(seq, envelope)| {
+            let contribution = envelope
+                .get("contribution_id")
+                .cloned()
+                .unwrap_or_else(|| panic!("event {seq} announces no commit: {envelope}"));
+            (seq, contribution)
+        })
+        .collect()
+}
+
+/// The `seq` and envelope of every event `reader` is served after the cursor,
+/// up to `limit`, the tombstone of an erasure included.
+pub(crate) async fn envelopes(
+    svc: &FerroEhrService,
+    reader: &Reader,
+    limit: i64,
+) -> Vec<(i64, Value)> {
     Box::pin(with_request_access(
         reader.access(),
         svc.outbox_events(OutboxDomain::Clinical, READER, After::Cursor, limit),
@@ -199,15 +231,12 @@ async fn served(svc: &FerroEhrService, reader: &Reader, limit: i64) -> Vec<(i64,
     .expect("read the feed")
     .expect("no row is pruned")
     .into_iter()
-    .map(|event| {
-        let contribution = event.envelope["contribution_id"].clone();
-        (event.seq, contribution)
-    })
+    .map(|event| (event.seq, Value::Object(event.envelope)))
     .collect()
 }
 
 /// The contribution of the outbox row announcing the composition `vo_id`.
-async fn contribution_of(pool: &sqlx::PgPool, vo_id: uuid::Uuid) -> Value {
+pub(crate) async fn contribution_of(pool: &sqlx::PgPool, vo_id: uuid::Uuid) -> Value {
     let contribution: uuid::Uuid =
         sqlx::query_scalar("SELECT contribution_id FROM clinical.version WHERE vo_id = $1 LIMIT 1")
             .bind(vo_id)
@@ -219,7 +248,7 @@ async fn contribution_of(pool: &sqlx::PgPool, vo_id: uuid::Uuid) -> Value {
 
 /// A service whose change feed is granted to [`READER`] through a client
 /// `AGENT`, whose id it returns.
-async fn granted_feed(pool: &sqlx::PgPool) -> (FerroEhrService, String) {
+pub(crate) async fn granted_feed(pool: &sqlx::PgPool) -> (FerroEhrService, String) {
     let svc = crate::policy_fixtures::granting(FerroEhrService::new(
         &ferroehr::db::domain::DomainPools::from_shared(pool),
     ))

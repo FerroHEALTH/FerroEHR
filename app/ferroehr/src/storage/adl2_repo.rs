@@ -163,6 +163,31 @@ pub async fn insert(
     Ok(true)
 }
 
+/// Replaces the source stored under `hrid` by `adl` when the SHA-256 of the stored
+/// one, in lower-case hex, is one of `former`; `false`, with nothing written, when
+/// it is another text or none is stored.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn replace_former(
+    tx: &mut PgConnection,
+    hrid: &str,
+    adl: &str,
+    former: &[&str],
+) -> Result<bool, StorageError> {
+    let replaced = sqlx::query(
+        "UPDATE adl2_artefact SET adl = $2 \
+         WHERE lower(hrid) = lower($1) \
+           AND encode(sha256(convert_to(adl, 'UTF8')), 'hex') = ANY($3)",
+    )
+    .bind(hrid)
+    .bind(adl)
+    .bind(former)
+    .execute(tx)
+    .await?;
+    Ok(replaced.rows_affected() > 0)
+}
+
 /// Delete the artefact stored under exactly `hrid`.
 ///
 /// # Errors

@@ -213,9 +213,9 @@ the party's `vo_id`), and a `versions` list of entries whose `change_type` is
 
 ### What the feed leaves out
 
-A commit to an EHR that carries a restriction (GDPR Art. 18) or an
-unoverridden research objection (Art. 21(6)) writes no event. A read also leaves
-out the rows of an EHR that carries such a mark at the moment it is read.
+A read leaves out the events of an EHR that carries a restriction (GDPR
+Art. 18) or an unoverridden research objection (Art. 21(6)) at the moment it is
+read. The rows are stored, and no reader is told of them.
 
 The feed then serves only the events its reader may read, judged as any
 read of that EHR's data is judged: the reader's kind, its party binding, roles,
@@ -230,7 +230,22 @@ admitted. An erasure tombstone is served to every reader whatever the erased
 EHR's settings were, since the controller tells each recipient of an erasure
 (GDPR Art. 19).
 
-A row left out is served once the mark is lifted or the directive no longer
-denies it, as long as the reader's cursor has not passed it. A page is never
+**An event left out arrives later.** The server remembers for each reader what it
+was not served. Once the mark is lifted, or the directive or the policy no longer
+denies the data, the event is in the feed for that reader, also when its cursor
+has passed the first row. The feed says nothing of it before. A consumer handles
+it as any other event, with three things to know:
+
+- It has a new, higher `seq`, and `committed_at` is still the time of the commit.
+- It can arrive after the event of a later version of the same object. Compare
+  `sys_version` with what you hold, and do not take the last event for the newest
+  version.
+- A read judges up to 100 withheld events again, so a reader with more of them
+  receives them over several reads.
+
+What is withheld from a reader is kept until it is served or its EHR is erased,
+beyond the `retention` of the outbox.
+
+A page is never
 cut short by what it leaves out: the read goes on past those rows until it
 holds the page or reaches the tail.

@@ -1,0 +1,1 @@
+- The restore page checks a restored database with PostgreSQL alone. Its `db verify` step, and the `db migrate` step for a dump of 6.0.0-rc16 or earlier, made Compose start FerroPIX first, and stopped with "dependency ferropix is unhealthy" when FerroPIX came up before the sign-in server answered. The changed commands work with the compose files of earlier 6.0.0 candidates too.

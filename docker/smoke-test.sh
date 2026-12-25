@@ -40,6 +40,8 @@ compose() {
 }
 
 cleanup() {
+  local status="$?"
+  if declare -F stopped > /dev/null; then stopped "$status"; fi
   cd "$HERE"
   if [[ -f docker-compose.yml ]]; then
     echo "::group::container states and server logs"

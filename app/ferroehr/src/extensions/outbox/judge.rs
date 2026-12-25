@@ -19,7 +19,7 @@
 //! tells each recipient of an erasure (GDPR Art. 19,
 //! `docs/law/eu/gdpr/text.html`). Settings that do not read hold the EHR
 //! closed.
-//! Outside a request nothing is withheld, as everywhere the evaluator reads
+//! Outside a request the evaluator withholds nothing, as everywhere it reads
 //! ([`crate::access_eval::condition`]). The judgement of a contribution as a
 //! whole and the paging past what is left out are our own design (#5587).
 
@@ -45,15 +45,17 @@ const UNANSWERED: &str = "the EHR access settings of the outbox events could not
 
 impl FerroEhrService {
     /// The events of `events` the access evaluator lets the running request's
-    /// caller read, in their order; every event outside a request.
+    /// caller read, in their order, none of an EHR that carries a legal mark;
+    /// outside a request the marks alone withhold.
     ///
     /// # Errors
     /// `service_overloaded` (`503`) when the access settings cannot be read,
     /// and the storage error of the objects' read.
     pub(super) async fn publishable(
         &self,
-        events: Vec<FeedEvent>,
+        mut events: Vec<FeedEvent>,
     ) -> Result<Vec<FeedEvent>, ServiceError> {
+        events.retain(|event| !event.marked);
         let ehr_ids: Vec<EhrId> = events
             .iter()
             .filter(|event| event.contribution_id.is_some())
