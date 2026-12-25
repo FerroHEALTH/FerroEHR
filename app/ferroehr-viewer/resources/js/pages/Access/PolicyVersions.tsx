@@ -76,7 +76,7 @@ export default function PolicyVersions({ versions }: Readonly<{ versions: Part<V
                                             <span className="flex items-center gap-2">
                                                 <Link
                                                     href={`${POLICY}/versions/${row.number}`}
-                                                    className="font-medium whitespace-nowrap tabular-nums hover:underline"
+                                                    className="font-medium tabular-nums hover:underline"
                                                 >
                                                     {fill(t.numbered, { number: number(row.number ?? 0) })}
                                                 </Link>
