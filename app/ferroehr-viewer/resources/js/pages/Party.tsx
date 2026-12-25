@@ -28,7 +28,7 @@ import {
 } from '@ferrohealth/ui';
 import { Head, Link, router } from '@inertiajs/react';
 import { PencilIcon } from 'lucide-react';
-import { Fragment, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { PageHeader } from '@/components/PageHeader';
@@ -380,10 +380,11 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
     const description = (
         <span className="text-muted-foreground inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
             {lines.map(({ id, line }, at) => (
-                <Fragment key={id}>
-                    {at > 0 ? <span>·</span> : null}
+                // The dot stays with the part before it, so no line begins with one.
+                <span key={id}>
                     <span>{line}</span>
-                </Fragment>
+                    {at < lines.length - 1 ? <span>{'\u00a0·'}</span> : null}
+                </span>
             ))}
         </span>
     );
