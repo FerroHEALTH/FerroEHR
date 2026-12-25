@@ -1061,24 +1061,13 @@ async fn set_level(
     migrator: &Migrator,
 ) -> Result<SetLevel, DbError> {
     let embedded = migrator.iter().map(|migration| migration.version).max();
-    // The schema name is one of the `domain_migrator` literals, never input,
-    // and both statements classify a privilege refusal as `verify_set` does.
-    let bookkeeping = format!("{schema}._sqlx_migrations");
-    let present: bool = match sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL")
-        .bind(&bookkeeping)
-        .fetch_one(&mut *conn)
-        .await
-    {
-        Ok(present) => present,
-        Err(error) => return Err(unreadable_bookkeeping(&mut *conn, schema, error).await),
-    };
-    if !present {
+    let Some(bookkeeping) = bookkeeping_of(&mut *conn, schema).await? else {
         return Ok(SetLevel {
             schema,
             applied: None,
             embedded,
         });
-    }
+    };
     let query = format!("SELECT max(version) FROM {bookkeeping} WHERE success");
     let applied: Option<i64> = match sqlx::query_scalar(sqlx::AssertSqlSafe(query))
         .fetch_one(&mut *conn)
@@ -1469,31 +1458,38 @@ async fn unreadable_bookkeeping(
     }
 }
 
+/// Returns the name of the migration bookkeeping table of `schema`, or `None`
+/// when the database holds none.
+///
+/// `schema` is one of the literals of the migration sets, never input.
+///
+/// # Errors
+/// What [`unreadable_bookkeeping`] makes of a failed read: `to_regclass` answers
+/// NULL for a missing relation (PostgreSQL 18 docs, "System Information
+/// Functions"), and still raises 42501 for a schema this credential may not enter.
+async fn bookkeeping_of(conn: &mut PgConnection, schema: &str) -> Result<Option<String>, DbError> {
+    let bookkeeping = format!("{schema}._sqlx_migrations");
+    match sqlx::query_scalar::<_, bool>("SELECT to_regclass($1) IS NOT NULL")
+        .bind(&bookkeeping)
+        .fetch_one(&mut *conn)
+        .await
+    {
+        Ok(present) => Ok(present.then_some(bookkeeping)),
+        Err(error) => Err(unreadable_bookkeeping(&mut *conn, schema, error).await),
+    }
+}
+
 /// Compare one migration set's bookkeeping table against its embedded source.
 async fn verify_set(
     conn: &mut PgConnection,
     schema: &str,
     migrator: &Migrator,
 ) -> Result<(), DbError> {
-    // The schema name is one of the literals in `MIGRATION_SETS`, never
-    // input: `to_regclass` answers NULL for a missing relation rather than
-    // failing (PostgreSQL 18 docs, "System Information Functions") — but it
-    // still raises 42501 for a schema this credential may not enter, which is
-    // why both statements here classify their failure.
-    let bookkeeping = format!("{schema}._sqlx_migrations");
-    let present: bool = match sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL")
-        .bind(&bookkeeping)
-        .fetch_one(&mut *conn)
-        .await
-    {
-        Ok(present) => present,
-        Err(error) => return Err(unreadable_bookkeeping(&mut *conn, schema, error).await),
-    };
-    if !present {
+    let Some(bookkeeping) = bookkeeping_of(&mut *conn, schema).await? else {
         return Err(DbError::SchemaNotReady(SchemaMismatch::NeverMigrated {
             schema: schema.to_owned(),
         }));
-    }
+    };
 
     let query = format!("SELECT version, success, checksum FROM {bookkeeping} ORDER BY version");
     let applied: Vec<(i64, bool, Vec<u8>)> = match sqlx::query_as(sqlx::AssertSqlSafe(query))
@@ -1648,7 +1644,7 @@ pub struct DatabaseErasure {
 /// holds, and the stored instance id.
 ///
 /// No openEHR spec governs this — our own design.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct EraseReport {
     /// One entry per database, in preparation order.
     pub databases: Vec<DatabaseErasure>,
@@ -1657,6 +1653,21 @@ pub struct EraseReport {
 }
 
 impl EraseReport {
+    /// Adds what one database, in which `domains` live, answered: its name, its
+    /// schemas of this build, and the instance id if it stores one.
+    fn add(
+        &mut self,
+        domains: Vec<Domain>,
+        (database, schemas, instance_id): (String, Vec<&'static str>, Option<uuid::Uuid>),
+    ) {
+        self.instance_id = self.instance_id.or(instance_id);
+        self.databases.push(DatabaseErasure {
+            database,
+            domains,
+            schemas,
+        });
+    }
+
     /// Whether no database holds a schema of this build.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -1777,10 +1788,7 @@ async fn stored_instance_id(conn: &mut PgConnection) -> Result<Option<uuid::Uuid
 /// and its runtime DSN reach different databases, and [`DbError::Sqlx`] when a
 /// connection or a catalog read fails.
 pub async fn erase_inventory(settings: &DbConfig) -> Result<EraseReport, DbError> {
-    let mut report = EraseReport {
-        databases: Vec::new(),
-        instance_id: None,
-    };
+    let mut report = EraseReport::default();
     for group in preparation_plan(settings).await? {
         let mut conn = migration_connection(&group.dsn).await?;
         let outcome = async {
@@ -1797,13 +1805,7 @@ pub async fn erase_inventory(settings: &DbConfig) -> Result<EraseReport, DbError
         }
         .await;
         close_quietly(conn).await;
-        let (database, schemas, instance_id) = outcome?;
-        report.instance_id = report.instance_id.or(instance_id);
-        report.databases.push(DatabaseErasure {
-            database,
-            domains: group.domains,
-            schemas,
-        });
+        report.add(group.domains, outcome?);
     }
     Ok(report)
 }
@@ -1829,21 +1831,12 @@ pub async fn erase_inventory(settings: &DbConfig) -> Result<EraseReport, DbError
 /// schema, or a lock is not granted within 30 seconds. A database already
 /// erased stays erased; the failing one is rolled back.
 pub async fn erase_schema(settings: &DbConfig) -> Result<EraseReport, DbError> {
-    let mut report = EraseReport {
-        databases: Vec::new(),
-        instance_id: None,
-    };
+    let mut report = EraseReport::default();
     for group in preparation_plan(settings).await? {
         let mut conn = migration_connection(&group.dsn).await?;
         let outcome = drop_owned_schemas(&mut conn, &group.domains).await;
         close_quietly(conn).await;
-        let (database, schemas, instance_id) = outcome?;
-        report.instance_id = report.instance_id.or(instance_id);
-        report.databases.push(DatabaseErasure {
-            database,
-            domains: group.domains,
-            schemas,
-        });
+        report.add(group.domains, outcome?);
     }
     Ok(report)
 }

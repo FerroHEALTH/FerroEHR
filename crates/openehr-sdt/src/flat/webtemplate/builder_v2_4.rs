@@ -42,6 +42,7 @@ use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTermino
 use openehr_am::v2_4::beom::core::assertion::Assertion;
 use openehr_am::v2_4::beom::core::expression::Expression;
 use openehr_base::prelude::MultiplicityInterval;
+use openehr_base::v1_3::base_types::definitions::definitions_impl::LOCAL_TERMINOLOGY_ID;
 use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
 
 use super::binding_v2_4::{bound_codes, split_operational, term_bindings_of};
@@ -429,6 +430,8 @@ fn build_children(
         let (built, ptypes) = build_inputs(ctx, term, &node.rm_type, co);
         node.inputs = built;
         node.proportion_types = ptypes;
+        node.coded_terminologies =
+            coded_constraint(&node.rm_type, co).and_then(|ctc| named_terminologies(term, ctc));
     }
 
     node.cardinalities = cardinalities(co, &node.aql_path);
@@ -562,7 +565,7 @@ fn coded_text_inputs(
         // §"Attribute Suffixes": `code`/`value`).
         return external_coded_inputs();
     };
-    coded_inputs_from(ctx, term, ctc)
+    coded_inputs(ctx, term, ctc)
 }
 
 /// The `code` input among a coded constraint's inputs.
@@ -579,9 +582,54 @@ fn code_phrase_inputs(
 ) -> Vec<WebTemplateInput> {
     // A CODE_PHRASE leaf is itself a `C_TERMINOLOGY_CODE`.
     match co {
-        CObject::CTerminologyCode(ctc) => coded_inputs_from(ctx, term, ctc),
+        CObject::CTerminologyCode(ctc) => coded_inputs(ctx, term, ctc),
         _ => external_coded_inputs(),
     }
+}
+
+/// The inputs of a `C_TERMINOLOGY_CODE`, its list open under a status that is
+/// not `required`.
+///
+/// NOTE: ADL2 `master04.5-cadl_primitive_types.adoc` §"Soft Terminology Constraint":
+/// `extensible`, `preferred` and `example` are met "by supplying _any terminology code_".
+fn coded_inputs(
+    ctx: &Ctx,
+    term: &ArchetypeTerminology,
+    ctc: &CTerminologyCode,
+) -> Vec<WebTemplateInput> {
+    let mut inputs = coded_inputs_from(ctx, term, ctc);
+    if !ctc.constraint_required() {
+        for input in inputs.iter_mut().filter(|input| !input.list.is_empty()) {
+            input.list_open = Some(true);
+        }
+    }
+    inputs
+}
+
+/// The terminologies a code under `ctc` may be of, `None` where the
+/// constraint leaves them open: a soft one, and a value set defined elsewhere.
+///
+/// A required constraint takes the at-codes of the archetype, or the external
+/// codes its bindings resolve them to (AOM2 `c_terminology_code.adoc`,
+/// `value_set_expanded` and `value_set_resolved`).
+fn named_terminologies(term: &ArchetypeTerminology, ctc: &CTerminologyCode) -> Option<Vec<String>> {
+    if !ctc.constraint_required() {
+        return None;
+    }
+    if let Some(qualified) = Adl14Qualified::parse(&ctc.constraint) {
+        return (!qualified.terminology.is_empty()).then(|| vec![qualified.terminology.to_owned()]);
+    }
+    let codes = expand_codes(term, split_operational(&ctc.constraint).0);
+    if codes.is_empty() {
+        return None;
+    }
+    let mut named = vec![LOCAL_TERMINOLOGY_ID.to_owned()];
+    for (terminology, targets) in term.term_bindings.iter().flatten() {
+        if codes.iter().any(|code| targets.contains_key(code)) {
+            named.push(terminology.clone());
+        }
+    }
+    Some(named)
 }
 
 /// Build the `code` coded input from a `C_TERMINOLOGY_CODE` (an at-code, or an
@@ -1423,6 +1471,16 @@ fn cboolean_under<'a>(co: &'a CObject, name: &str) -> Option<&'a CBoolean> {
         CObject::CBoolean(cb) => Some(cb),
         _ => None,
     })
+}
+
+/// The code constraint of a coded leaf `co` of `rm_type`: that of its
+/// `defining_code`, or the leaf itself when it is a code.
+fn coded_constraint<'a>(rm_type: &str, co: &'a CObject) -> Option<&'a CTerminologyCode> {
+    match co {
+        CObject::CTerminologyCode(ctc) => Some(ctc),
+        _ if rm_type == "DV_CODED_TEXT" => terminology_code_under(co, "defining_code"),
+        _ => None,
+    }
 }
 
 fn terminology_code_under<'a>(co: &'a CObject, name: &str) -> Option<&'a CTerminologyCode> {

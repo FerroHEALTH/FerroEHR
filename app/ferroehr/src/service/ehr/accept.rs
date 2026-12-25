@@ -18,6 +18,7 @@ use crate::error::{ServiceError, Violation};
 use crate::service::FerroEhrService;
 use crate::versioning::Kind;
 use crate::versioning::body::Body;
+use crate::versioning::notice::Notice;
 
 impl FerroEhrService {
     /// Validates a commit body and, when it is valid, externalizes its large
@@ -25,7 +26,7 @@ impl FerroEhrService {
     ///
     /// The outer error is the offload's, which refuses the write at once; the
     /// inner result is the validation's, which the caller surfaces after its
-    /// own gates.
+    /// own gates: a refusal, or what nobody could check.
     ///
     /// # Errors
     /// The offload's [`ServiceError`].
@@ -34,7 +35,7 @@ impl FerroEhrService {
         kind: Kind,
         body: &mut Body,
         incomplete: bool,
-    ) -> Result<Result<(), ServiceError>, ServiceError> {
+    ) -> Result<Result<Vec<Notice>, ServiceError>, ServiceError> {
         let validated = self.validate_body(kind, body, incomplete).await;
         if validated.is_ok() {
             self.externalize_body(body).await?;
@@ -51,7 +52,7 @@ impl FerroEhrService {
         kind: Kind,
         body: &Body,
         incomplete: bool,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Vec<Notice>, ServiceError> {
         match body {
             Body::Canonical(data) => self.validate_for_commit(kind, data, incomplete).await,
             // NOTE: a `553|incomplete|` commit keeps the canonical-JSON passes by
@@ -68,7 +69,11 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// As [`Self::validate_for_commit`].
-    async fn validate_typed_for_commit(&self, kind: Kind, body: &Body) -> Result<(), ServiceError> {
+    async fn validate_typed_for_commit(
+        &self,
+        kind: Kind,
+        body: &Body,
+    ) -> Result<Vec<Notice>, ServiceError> {
         let privacy = !kind.is_demographic() && self.privacy.applies_to(kind.as_str());
         // A COMPOSITION meets the data-minimisation pass in its RM pass's walk.
         if privacy
@@ -83,9 +88,9 @@ impl FerroEhrService {
                 self.validate_composition_for_commit(Submitted::Typed(rm), false, privacy)
                     .await
             }
-            Body::EhrStatus(rm) => validate_ehr_status(rm),
-            Body::EhrAccess(rm) => self.validate_ehr_access(rm).await,
-            Body::Folder(rm) => validate_folder(rm),
+            Body::EhrStatus(rm) => validate_ehr_status(rm).map(|()| Vec::new()),
+            Body::EhrAccess(rm) => self.validate_ehr_access(rm).await.map(|()| Vec::new()),
+            Body::Folder(rm) => validate_folder(rm).map(|()| Vec::new()),
             other => {
                 let view = openehr_its::json::to_canonical_value(other);
                 self.validate_for_commit(kind, &view, false).await

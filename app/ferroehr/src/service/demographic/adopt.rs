@@ -171,7 +171,7 @@ impl FerroEhrService {
             .map(|adopted| self.adoption_record(admin, adopted))
             .collect();
         let committed = self
-            .commit_party_set(&modification, changes, records)
+            .commit_party_set(&modification, changes, records, None)
             .await?;
         report.contribution = Some(committed.id);
         Ok(report)

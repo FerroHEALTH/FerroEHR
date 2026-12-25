@@ -393,6 +393,51 @@ fn a_union_of_ranges_admits_a_value_inside_one_of_them() {
     }
 }
 
+/// A soft status admits any coded term, and `required`, stated or not, keeps
+/// to the value set (ADL2 `master04.5-cadl_primitive_types.adoc` §"Soft
+/// Terminology Constraint"; AOM2 `c_terminology_code.adoc`).
+#[test]
+fn a_soft_terminology_constraint_admits_any_code() {
+    let accepted = "adl2-dv_coded_text-validate_value_set-accepted";
+    let case = cases()
+        .into_iter()
+        .find(|c| c.workflow == accepted)
+        .expect(accepted);
+    let sources = sources();
+    let source = sources.get(&case.template).expect("the case's template");
+    for (constraint, soft) in [
+        ("[ac1]", false),
+        ("required [ac1]", false),
+        ("extensible [ac1]", true),
+        ("preferred [ac1]", true),
+        ("example [ac1]", true),
+    ] {
+        let wt = web_template(
+            &case.template,
+            &source.replace(
+                "defining_code matches {[ac1]}",
+                &format!("defining_code matches {{{constraint}}}"),
+            ),
+        );
+        for (terminology, code) in [("local", "at999"), ("SNOMED-CT", "73211009")] {
+            let mut body = case.body.clone();
+            let held = body
+                .pointer_mut("/content/0/data/events/0/data/items/0/value/defining_code")
+                .expect("the ELEMENT's code");
+            held["terminology_id"]["value"] = Value::from(terminology);
+            held["code_string"] = Value::from(code);
+            let findings = validate_archetype_conformance(&body, &wt);
+            assert_eq!(
+                findings.is_empty(),
+                soft,
+                "{terminology}::{code} against {constraint}: {findings:?}"
+            );
+        }
+        let findings = validate_archetype_conformance(&case.body, &wt);
+        assert!(findings.is_empty(), "{constraint}: {findings:?}");
+    }
+}
+
 /// An archetype root the template did not inline is refused (AM OPT2
 /// `master03-opt_raw.adoc` §Flattening).
 #[test]

@@ -17,6 +17,7 @@ use std::collections::BTreeSet;
 use openehr_base::v1_3::base_types::definitions::definitions_impl::LOCAL_TERMINOLOGY_ID;
 use serde_json::Value;
 
+use super::unchecked::{Standing, same_terminology, standing};
 use super::{ValidationKind, Validator};
 use crate::flat::instance::Instance;
 use crate::flat::webtemplate::constraint::pattern_matches;
@@ -100,8 +101,8 @@ fn check_numeric_lists<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: 
     }
 }
 
-/// `C_CODE_PHRASE` code-list membership on a coded RM attribute the `inputs` do
-/// not model (AOM 1.4 §`C_CODE_PHRASE`), only when the terminologies match.
+/// The `C_CODE_PHRASE` of a coded RM attribute the `inputs` do not model: its
+/// terminology, then its code list (AOM 1.4 §`C_CODE_PHRASE`).
 fn check_code_lists<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebTemplateNode) {
     for cl in &wt.code_lists {
         let Some(cp) = instance.attr(&cl.attr) else {
@@ -113,10 +114,15 @@ fn check_code_lists<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &We
             .and_then(|t| t.attr("value"))
             .and_then(Instance::as_str);
         let Some(code) = code else { continue };
-        if !terminology_matches(cl.terminology.as_deref(), term) {
+        if let (Some(named), Some(term)) = (&cl.terminology, term)
+            && !v.is_of(&wt.aql_path, std::slice::from_ref(named), (code, term))
+        {
             continue;
         }
-        if !cl.codes.iter().any(|c| c == code) {
+        if terminology_matches(cl.terminology.as_deref(), term)
+            && !cl.codes.is_empty()
+            && !cl.codes.iter().any(|c| c == code)
+        {
             v.push(
                 &wt.aql_path,
                 format!(
@@ -138,30 +144,6 @@ pub(super) fn terminology_matches(constraint: Option<&str>, instance: Option<&st
         }
         Some(t) => instance.is_some_and(|i| same_terminology(t, i)),
     }
-}
-
-/// Whether two terminology ids name one terminology: the same name, whatever its
-/// case and version (BASE `master05-identification_package.adoc` §Terminology
-/// Identifiers).
-fn same_terminology(a: &str, b: &str) -> bool {
-    fn name(id: &str) -> &str {
-        id.split_once('(').map_or(id, |(name, _)| name).trim_end()
-    }
-    name(a).eq_ignore_ascii_case(name(b))
-}
-
-/// Whether `instance` is a terminology none of the `named` can be.
-///
-/// openEHR defines `local` (BASE `openehr_definitions.adoc`) and `openehr`
-/// itself, so neither is ever another terminology. Two external names that
-/// differ may be one terminology in two spellings, so they exclude nothing: no
-/// openEHR spec governs that, our own design.
-fn excluded_terminology(named: &[String], instance: &str) -> bool {
-    let openehrs_own =
-        |id: &str| same_terminology(id, LOCAL_TERMINOLOGY_ID) || same_terminology(id, "openehr");
-    named.iter().all(|name| {
-        !same_terminology(name, instance) && (openehrs_own(name) || openehrs_own(instance))
-    })
 }
 
 // ── coded text / code phrase / ordinal ─────────────────────────────────────────
@@ -235,6 +217,13 @@ fn check_ordinal<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebTe
         })
         .collect();
     if same_symbol.is_empty() {
+        let named = listed_terminologies(input);
+        if let Some(terminology) = terminology
+            && standing(named.iter().map(String::as_str), terminology) == Standing::Unknown
+        {
+            v.unjudged(&wt.aql_path, &named, (code, terminology));
+            return;
+        }
         let shown = terminology.map_or_else(|| code.to_owned(), |t| format!("{t}::{code}"));
         v.push(
             &wt.aql_path,
@@ -271,6 +260,22 @@ fn check_ordinal<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebTe
             ValidationKind::CodedValue,
         );
     }
+}
+
+/// The terminologies the entries of `input` are of, each once.
+fn listed_terminologies(input: &WebTemplateInput) -> Vec<String> {
+    let mut named: Vec<String> = Vec::new();
+    for cv in &input.list {
+        let listed = cv
+            .terminology
+            .as_deref()
+            .or(input.terminology.as_deref())
+            .unwrap_or(LOCAL_TERMINOLOGY_ID);
+        if !named.iter().any(|held| held == listed) {
+            named.push(listed.to_owned());
+        }
+    }
+    named
 }
 
 /// The instance's ordinal symbol as its terminology id and code string
@@ -323,17 +328,8 @@ pub(super) fn check_code_membership(
     }
     let Some(code) = code else { return };
     if let (Some(named), Some(terminology)) = (named, terminology)
-        && excluded_terminology(named, terminology)
+        && !v.is_of(path, named, (code, terminology))
     {
-        v.push(
-            path,
-            format!(
-                "coded value '{code}' is of terminology '{terminology}', and the template \
-                 constrains it to {}",
-                named.join(" or ")
-            ),
-            ValidationKind::CodedValue,
-        );
         return;
     }
     if !input.list.is_empty()

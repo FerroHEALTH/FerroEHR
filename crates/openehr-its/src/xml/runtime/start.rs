@@ -7,7 +7,7 @@
 
 use std::borrow::Cow;
 
-use quick_xml::escape::unescape;
+use quick_xml::XmlVersion;
 use quick_xml::events::BytesStart;
 use quick_xml::events::attributes::Attributes;
 
@@ -103,13 +103,12 @@ fn start_tag(written: &str, qualified: usize) -> Result<(StartTag<'_>, bool), Xm
     let mut foreign = false;
     for a in Attributes::new(written, qualified) {
         let a = a.map_err(|e| XmlError::parse_source("reading a start-tag attribute", e))?;
+        // NOTE: XML 1.0 §3.3.3, white space written as itself reads as a space.
+        let value = a
+            .normalized_value(XmlVersion::Implicit1_0)
+            .map_err(|e| XmlError::parse_source("reading an attribute value", e))?;
         let key = a.key.into_inner();
         foreign |= key.contains(':') && !USUAL_PREFIXES.iter().any(|usual| key.starts_with(usual));
-        let value = match a.value {
-            Cow::Borrowed(value) => unescape(value),
-            Cow::Owned(value) => unescape(&value).map(|read| Cow::Owned(read.into_owned())),
-        }
-        .map_err(|e| XmlError::parse_source("unescaping an attribute value", e))?;
         attrs.push((Cow::Borrowed(key), value));
     }
     Ok((

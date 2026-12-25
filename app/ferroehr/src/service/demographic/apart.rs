@@ -187,6 +187,7 @@ impl FerroEhrService {
         if changes.is_empty() {
             return Ok(Err(request));
         }
+        let tags = std::mem::take(&mut request.tags);
         let resolved = self
             .demographic_write_checks(
                 kind,
@@ -207,7 +208,7 @@ impl FerroEhrService {
         let mut set = vec![(resolved.audit.clone(), update)];
         set.extend(self.relationship_set(request.audit.as_ref(), changes)?);
         let committed = self
-            .commit_party_set(&resolved.audit, set, Vec::new())
+            .commit_party_set(&resolved.audit, set, Vec::new(), Some((vo_id, &tags)))
             .await?;
         let version = committed
             .versions

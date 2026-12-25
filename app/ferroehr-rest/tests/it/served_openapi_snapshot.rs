@@ -54,12 +54,48 @@ async fn snapshot_text() -> String {
     pretty
 }
 
+/// The most differences one failure lists.
+const LISTED: usize = 60;
+
+/// Adds to `out` where `served` differs from `snapshot`, each as a JSON pointer
+/// with both values.
+fn differences(at: &str, snapshot: &Value, served: &Value, out: &mut Vec<String>) {
+    match (snapshot, served) {
+        (Value::Object(old), Value::Object(new)) => {
+            for (key, value) in old {
+                let at = format!("{at}/{}", key.replace('~', "~0").replace('/', "~1"));
+                match new.get(key) {
+                    Some(other) => differences(&at, value, other, out),
+                    None => out.push(format!("{at}: only in the snapshot: {value}")),
+                }
+            }
+            for (key, value) in new.iter().filter(|(key, _)| !old.contains_key(*key)) {
+                out.push(format!("{at}/{key}: only served: {value}"));
+            }
+        }
+        (Value::Array(old), Value::Array(new)) if old.len() == new.len() => {
+            for (index, (old, new)) in old.iter().zip(new).enumerate() {
+                differences(&format!("{at}/{index}"), old, new, out);
+            }
+        }
+        (old, new) if old == new => {}
+        (old, new) => out.push(format!("{at}:\n    snapshot: {old}\n    served:   {new}")),
+    }
+}
+
 /// The served document is byte-identical to the committed snapshot.
 #[tokio::test]
 async fn the_served_document_matches_its_snapshot() {
     let served = snapshot_text().await;
     let path = snapshot_path();
     let committed = std::fs::read_to_string(&path).expect("read the committed snapshot");
+    let mut found = Vec::new();
+    differences(
+        "",
+        &serde_json::from_str(&committed).expect("the snapshot is JSON"),
+        &serde_json::from_str(&served).expect("the served document is JSON"),
+        &mut found,
+    );
     let line = committed
         .lines()
         .zip(served.lines())
@@ -68,11 +104,19 @@ async fn the_served_document_matches_its_snapshot() {
     assert!(
         committed == served,
         "the served OpenAPI document differs from {} from line {}:\n  snapshot: {}\n  served:   {}\n\
+         {} places, none when only the order differs:\n{}\n\
          rewrite it with write_the_served_openapi_snapshot only for a deliberate surface change",
         path.display(),
         line + 1,
         committed.lines().nth(line).unwrap_or("<end of file>"),
         served.lines().nth(line).unwrap_or("<end of file>"),
+        found.len(),
+        found
+            .iter()
+            .take(LISTED)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n"),
     );
 }
 

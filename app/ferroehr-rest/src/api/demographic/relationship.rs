@@ -37,6 +37,7 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_its::xml::LOCATABLE_ROOT;
 use openehr_rm::prelude::PartyRelationship;
 
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::negotiate::body::respond_rm;
@@ -214,10 +215,7 @@ guarded_handler! {
                                           (`Requests_and_responses.md` §\"HTTP status \
                                           codes\").",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal): refused before the request \
-                                          reaches the resource.",
-             body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The authenticated principal holds the \
                                           configured read-only role: this route \
                                           creates a version, so it is refused before \
@@ -336,10 +334,7 @@ guarded_handler! {
                                           (`Requests_and_responses.md` §\"HTTP status \
                                           codes\").",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal): refused before the request \
-                                          reaches the resource.",
-             body = serde_json::Value),
+            NoCredential,
             (status = 404, description = "No such relationship or version, or a care \
                                           relationship the caller may not read: the \
                                           overview table's `404` row, \"The origin \
@@ -496,10 +491,7 @@ guarded_handler! {
                                           Request`\" (`Requests_and_responses.md` \
                                           §\"If-Match and accidental overwrites\").",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal): refused before the request \
-                                          reaches the resource.",
-             body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The authenticated principal holds the \
                                           configured read-only role: this route \
                                           creates a version, so it is refused before \
@@ -624,10 +616,7 @@ guarded_handler! {
                                           (`specifications/responses/400_already_deleted.yaml`), \
                                           followed here by convention.",
              body = serde_json::Value),
-            (status = 401, description = "Unauthenticated (auth enabled, no valid \
-                                          principal): refused before the request \
-                                          reaches the resource.",
-             body = serde_json::Value),
+            NoCredential,
             (status = 403, description = "The authenticated principal holds the \
                                           configured read-only role: this route \
                                           commits a deletion version, so it is refused before \

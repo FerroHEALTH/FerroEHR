@@ -1,0 +1,3 @@
+- **A dump says between which two moments it read the repository.** Its `manifest.json` holds `read_from` and `read_until`, since a dump of a repository in use is no one moment of it. For one moment of everything the book describes a dump of a restored copy.
+- **A load reports a record that names a party nobody holds**, as one that was removed while the dump ran. The record is loaded, and its report has `dump_status` `true` with the parties in `error`.
+- **One dump into a location and one load of an archive at a time.** A second one is refused with `409` while the first runs, so an operator who lost the answer can ask again.

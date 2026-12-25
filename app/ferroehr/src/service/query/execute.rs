@@ -670,6 +670,9 @@ fn map_exec_error(e: AqlError) -> ServiceError {
         AqlError::Exec(e @ ExecError::MissingColumnAlias { .. }) => {
             ServiceError::internal("bind a RESULT_SET column to its generated SQL alias", e)
         }
+        AqlError::Exec(e @ ExecError::UnreadableParent { .. }) => {
+            ServiceError::fault_naming(e.to_string(), e)
+        }
         AqlError::Exec(e @ ExecError::UnrenderedType { .. }) => {
             ServiceError::internal("render a RESULT_SET column from its SQL type", e)
         }

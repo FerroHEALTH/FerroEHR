@@ -23,6 +23,8 @@ use std::collections::BTreeMap;
 
 use indexmap::IndexMap;
 
+use crate::v1_1::bmm::core::bmm_type_impl::split_type;
+use crate::v1_1::bmm_persistence::error::PBmmReadError;
 use crate::v1_1::bmm_persistence::p_bmm_base_type::PBmmBaseType;
 use crate::v1_1::bmm_persistence::p_bmm_class::PBmmClass;
 use crate::v1_1::bmm_persistence::p_bmm_constant::PBmmConstant;
@@ -58,6 +60,34 @@ macro_rules! class_leaf {
             PBmmClass::PBmmInterface(_) => $absent,
         }
     };
+}
+
+impl PBmmClass {
+    /// Refuses a class whose type name has an empty generic parameter, in its
+    /// own name or among its formal generic parameters.
+    ///
+    /// # Errors
+    /// [`PBmmReadError::EmptyGenericParameter`] for such a class.
+    pub(super) fn check_type_name(&self) -> Result<(), PBmmReadError> {
+        let formals: Vec<&str> = self
+            .generic_parameter_defs()
+            .into_iter()
+            .flat_map(IndexMap::values)
+            .map(|parameter| parameter.name.as_str())
+            .collect();
+        let type_name = if formals.is_empty() {
+            self.name().to_owned()
+        } else {
+            format!("{}<{}>", self.name(), formals.join(","))
+        };
+        if split_type(&type_name).is_some() {
+            return Ok(());
+        }
+        Err(PBmmReadError::EmptyGenericParameter {
+            class: self.name().to_owned(),
+            type_name,
+        })
+    }
 }
 
 impl PBmmClass {
