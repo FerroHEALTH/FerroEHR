@@ -65,7 +65,7 @@ status 1:
 $ ferroehr db erase
 `ferroehr db erase --confirm` would permanently delete:
   12 multimedia blob(s) in bucket `openehr-multimedia`
-  database `ferroehr`: schemas audit, party, clinical, ext
+  database `ferroehr`: schemas audit, party_door, party, clinical_door, clinical, ext
 instance id: 0b5e3c1e-6f4a-4d1b-9a43-2b7c5f1d8e90
 to erase, run: ferroehr db erase --confirm 0b5e3c1e-6f4a-4d1b-9a43-2b7c5f1d8e90
 Error: dry run: nothing was erased
