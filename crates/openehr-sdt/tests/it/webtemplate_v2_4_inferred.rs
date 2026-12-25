@@ -24,14 +24,15 @@ use serde_json::{Value, json};
 /// The head of a synthetic archetype `id`, whose definition is `definition`
 /// and whose codes are `codes`.
 fn archetype(id: &str, definition: &str, codes: &[&str]) -> String {
-    let terms: String = codes
+    let terms = codes
         .iter()
         .map(|code| {
             format!(
                 "            [\"{code}\"] = < text = <\"{code}\"> description = <\"{code}\"> >\n"
             )
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     format!(
         "archetype (adl_version=2.4.0; rm_release=1.1.0)
     {id}
