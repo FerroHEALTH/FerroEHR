@@ -10,6 +10,7 @@
 //! acknowledgement, which then reconciles and tries once more. No openEHR
 //! spec governs eventing: our own design.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
@@ -28,6 +29,9 @@ pub(crate) struct Registered {
     clinical_kept: AtomicBool,
     /// The party registry's, as `clinical_kept`.
     party_kept: AtomicBool,
+    /// Where the next judgement of the events withheld from each reader
+    /// starts, for a reader with more of them than one read judges.
+    withheld_after: Mutex<BTreeMap<String, i64>>,
 }
 
 impl Registered {
@@ -55,6 +59,30 @@ impl Registered {
             .of(domain)
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = readers.map(<[String]>::to_vec);
+    }
+
+    /// The `seq` after which `reader`'s withheld events are judged next.
+    pub(crate) fn withheld_after(&self, reader: &str) -> i64 {
+        self.withheld_after
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(reader)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// Records that `reader`'s withheld events up to `seq` were judged; `0`
+    /// starts over.
+    pub(crate) fn set_withheld_after(&self, reader: &str, seq: i64) {
+        let mut after = self
+            .withheld_after
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if seq == 0 {
+            after.remove(reader);
+        } else {
+            after.insert(reader.to_owned(), seq);
+        }
     }
 
     /// Records whether `domain`'s registry keeps a reader that would resume

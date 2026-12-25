@@ -129,6 +129,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "event_outbox",
             "event_outbox_horizon",
             "event_outbox_reader",
+            "event_outbox_withheld",
             "instance",
             "item_tag",
             "node",
