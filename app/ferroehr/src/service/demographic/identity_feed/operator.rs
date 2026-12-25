@@ -23,8 +23,10 @@
 use serde::Serialize;
 use uuid::Uuid;
 
+use super::Refusal;
 use super::apply::APPLY_LOCK;
 use super::receive::CHANNEL;
+use super::standing::Standing;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
@@ -103,6 +105,9 @@ impl Decision {
 pub struct RefusedList {
     /// The refused messages still to settle, oldest first.
     pub messages: Vec<RefusedMessage>,
+    /// Whether the feed is whole, and the last period it was not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub feed: Option<Standing>,
 }
 
 /// What a retry did: the message is back in the queue.
@@ -189,7 +194,11 @@ impl FerroEhrService {
                 splits,
             });
         }
-        Ok(RefusedList { messages: listed })
+        drop(conn);
+        Ok(RefusedList {
+            messages: listed,
+            feed: self.pmir_standing().await?,
+        })
     }
 
     /// The number of refused messages still to settle.
@@ -248,10 +257,15 @@ impl FerroEhrService {
         }
         let superseding: Option<String> = sqlx::query_scalar(
             "SELECT message_id FROM pmir_message WHERE state = 'applied' AND sequence > $1 \
-               AND identities && $2 ORDER BY sequence LIMIT 1",
+               AND identities && $2 \
+               AND NOT EXISTS (SELECT 1 FROM pmir_message own WHERE own.message_id = $3 \
+                 AND own.reason = $4) \
+             ORDER BY sequence LIMIT 1",
         )
         .bind(sequence)
         .bind(&identities)
+        .bind(message_id)
+        .bind(Refusal::Unanswered.code())
         .fetch_optional(&mut *tx)
         .await
         .map_err(StorageError::from)?;
@@ -287,6 +301,25 @@ impl FerroEhrService {
             message_id: message_id.to_owned(),
             state: "received",
         })
+    }
+
+    /// Has every tied patient read back from the Registry once the feed is found
+    /// active, for what no check can see: a message an operator of the Registry
+    /// passed over, or a subscription switched off and on between two checks.
+    ///
+    /// # Errors
+    /// [`ServiceError::BadRequest`] outside a request naming its operator, and
+    /// [`ServiceError`] when the store or the audit trail refuses.
+    pub async fn pmir_read_back(&self) -> Result<Option<Standing>, ServiceError> {
+        let operator = operator()?;
+        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
+        let mut tx = conn.begin().await.map_err(StorageError::from)?;
+        super::standing::read_again(&mut tx).await?;
+        let record = self.party_record(EventActionCode::Update, FEED.to_owned(), None);
+        self.commit_act_recorded(tx, vec![record]).await?;
+        tracing::info!(operator, "every tied patient is to be read back");
+        drop(conn);
+        self.pmir_standing().await
     }
 
     /// Settles the refused message `message_id` by `decision` for `reason`,
@@ -383,6 +416,8 @@ impl FerroEhrService {
 /// The prefix of the object id an operator's act on a message is recorded
 /// under.
 pub const OBJECT: &str = "pmir-message";
+/// What the access record of a reading back names.
+const FEED: &str = "pmir-feed";
 /// The operation of a list of the refused messages.
 const LIST: &str = "admin_pmir_messages_list";
 /// The operation of a retry.
@@ -397,7 +432,7 @@ fn operator() -> Result<String, ServiceError> {
         .filter(|subject| !subject.trim().is_empty())
         .ok_or_else(|| {
             ServiceError::precondition(
-                "a retry or settlement of an ITI-93 message names its operator: authenticate the \
+                "an act on the patient identity feed names its operator: authenticate the \
                  request, or give the CLI --operator",
             )
         })

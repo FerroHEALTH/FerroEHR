@@ -63,7 +63,10 @@ guarded_handler! {
                                           `PERSON`s whose identifiers or record subjects \
                                           it keeps split, as counts. No identifier value \
                                           is answered. Each message listed is one access \
-                                          record.",
+                                          record. `feed` says whether the patient identity \
+                                          feed is whole: since when it is stopped, how many \
+                                          tied patients are read back, and the last period \
+                                          it may have missed changes in.",
              body = serde_json::Value,
              example = json!({ "messages": [{
                  "message_id": "0196f1f4-8c3a-7d2e-9b1a-3c5d7e9f1a2b",

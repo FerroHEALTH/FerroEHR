@@ -149,7 +149,7 @@ pub enum Command {
         #[command(subcommand)]
         cmd: party_binding::PartyBindingCmd,
     },
-    /// The PMIR feed messages the consumer refused: list, retry or settle them.
+    /// The PMIR feed: list, retry or settle the messages refused, or read the patients back.
     Pmir {
         /// Which step to run.
         #[command(subcommand)]

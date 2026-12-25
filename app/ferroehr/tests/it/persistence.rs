@@ -185,6 +185,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "node",
             "party_pending_step",
             "party_relationship_target",
+            "pmir_feed",
             "pmir_identity",
             "pmir_merge",
             "pmir_message",
