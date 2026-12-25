@@ -7,13 +7,12 @@
 # unknown field. kubeconform reads only a file whose name ends in a manifest
 # suffix and answers 0 for one it did not read, so the render is handed over as
 # `.yaml` and the count it reports is held to the number of documents (#8064).
-# A kind with no published schema (a CustomResource such as ServiceMonitor)
-# counts as read and is named.
+# The schemas are vendored (schemas/PROVENANCE.md), so a run asks the network for
+# nothing. A custom resource, whose schema Kubernetes does not publish, is named in CUSTOM; any other kind without a vendored schema is refused.
 #
 # Usage: deploy/helm/gates/manifest-schemas.sh <rendered-manifests.yaml>
 #        deploy/helm/gates/manifest-schemas.sh --self-test
-# Needs kubeconform, yq and jq, and the network for the schemas. No
-# specification governs this gate: our own design.
+# Needs kubeconform, yq and jq. No specification governs this gate: our own design.
 set -euo pipefail
 
 HELM_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,19 +21,24 @@ KUBERNETES="$(sed -nE 's/^kubeVersion: *">=([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "${H
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-# One cache for every render of a run, when the caller names it.
-CACHE="${KUBECONFORM_CACHE:-$work/schemas}"
-mkdir -p "$CACHE"
+# The vendored schemas, by the name upstream gives each file.
+SCHEMAS="${HELM_DIR}/schemas/v${KUBERNETES}-standalone-strict"
+# The custom resources the chart renders, as kubeconform names a kind to skip.
+CUSTOM="monitoring.coreos.com/v1/ServiceMonitor"
 
 check() {
   local render="$1" documents report read status=0
   cp "$render" "$work/render.yaml"
   documents="$(yq -o=json -I=0 'select(. != null)' "$work/render.yaml" | grep -c . || true)"
-  report="$(kubeconform -strict -summary -verbose -output json -ignore-missing-schemas \
-    -kubernetes-version "$KUBERNETES" -cache "$CACHE" "$work/render.yaml")" || status=1
+  report="$(kubeconform -strict -summary -verbose -output json -skip "$CUSTOM" \
+    -kubernetes-version "$KUBERNETES" \
+    -schema-location "$SCHEMAS/{{.ResourceKind}}{{.KindSuffix}}.json" "$work/render.yaml")" || status=1
   if ! jq -e '.summary' <<<"$report" >/dev/null 2>&1; then
     echo "  kubeconform gave no report: ${report:0:300}"
     return 1
+  fi
+  if grep -q "could not find schema" <<<"$report"; then
+    echo "  a kind has no vendored schema: name it in scripts/vendor/kubernetes-schemas.sh and run that"
   fi
   jq -r '.resources[] | select(.status == "statusInvalid" or .status == "statusError")
     | "  \(.kind) \(.name): \(.msg)"' <<<"$report"
@@ -70,8 +74,9 @@ spec:
 YAML
   sed 's/^spec:$/specification: {}\nspec:/' "$work/good" >"$work/unknown-field"
   sed 's/port: 80/port: eighty/' "$work/good" >"$work/wrong-type"
+  sed 's/^kind: Service$/kind: Endpoints/' "$work/good" >"$work/no-schema"
   printf '# no document\n' >"$work/empty"
-  for case_name in good:0 unknown-field:1 wrong-type:1 empty:1; do
+  for case_name in good:0 unknown-field:1 wrong-type:1 no-schema:1 empty:1; do
     want="${case_name##*:}" got=0
     check "$work/${case_name%%:*}" >"$work/answer" 2>&1 || got=1
     if [[ "$got" != "$want" ]]; then
@@ -80,7 +85,7 @@ YAML
     fi
   done
   [[ "$failures" -eq 0 ]] || return 1
-  echo "manifest-schemas self-test: OK (a good manifest passes; an unknown field, a wrong type and an empty render are refused)"
+  echo "manifest-schemas self-test: OK (a good manifest passes; an unknown field, a wrong type, a kind without a schema and an empty render are refused)"
 }
 
 case "${1:-}" in

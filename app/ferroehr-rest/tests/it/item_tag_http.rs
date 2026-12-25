@@ -20,6 +20,8 @@
 //!
 //! Every assertion is strict-spec: where the implementation disagrees the test
 //! is meant to FAIL (the code is fixed, never the test).
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use axum::Router;
 use axum::body::Body;
 use http::{HeaderMap, Request, StatusCode, header};
@@ -610,6 +612,15 @@ async fn a_duplicate_identity_pair_in_one_tag_list_is_refused() {
     );
 }
 
+/// Whether a future polled by hand was woken since its last poll.
+struct Woken(AtomicBool);
+
+impl std::task::Wake for Woken {
+    fn wake(self: std::sync::Arc<Self>) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
 /// `return=representation` carries the version the write committed, the one its
 /// `ETag` names (ITS-REST overview `Requests_and_responses.md` §"`ETag` and
 /// Last-Modified"), when another write lands before the answer is read.
@@ -642,31 +653,32 @@ async fn a_representation_is_the_version_its_etag_names() {
         let second = write("second", &v2).build();
 
         let mut first = std::pin::pin!(send(&app, first));
-        // Whether every statement sent so far has run, and whether version 2 is there.
-        let state = "SELECT NOT EXISTS (SELECT 1 FROM pg_stat_activity \
-               WHERE datname = current_database() AND state = 'active' \
-                 AND pid <> pg_backend_pid()), \
-             EXISTS (SELECT 1 FROM version WHERE vo_id = $1::uuid AND trunk_version = 2)";
+        // Its waker fires once the answer of the statement it waits on is there. The
+        // wake is read before the version is asked for, so a commit whose answer has
+        // arrived is seen before the write takes the step after it.
+        let woken = std::sync::Arc::new(Woken(AtomicBool::new(true)));
+        let waker = std::task::Waker::from(std::sync::Arc::clone(&woken));
+        let there = "SELECT EXISTS (SELECT 1 FROM version \
+             WHERE vo_id = $1::uuid AND trunk_version = 2)";
         let committed = async {
             loop {
-                let polled =
-                    std::future::poll_fn(|cx| std::task::Poll::Ready(first.as_mut().poll(cx)));
-                assert!(
-                    polled.await.is_pending(),
-                    "{path}: the first write answered before the second was sent"
-                );
-                loop {
-                    let (idle, there): (bool, bool) = sqlx::query_as(state)
-                        .bind(vo_of(&v1))
-                        .fetch_one(&pool)
-                        .await
-                        .expect("the versions read");
-                    if there {
-                        return;
-                    }
-                    if idle {
-                        break;
-                    }
+                let answered = woken.0.swap(false, Ordering::AcqRel);
+                if sqlx::query_scalar::<_, bool>(there)
+                    .bind(vo_of(&v1))
+                    .fetch_one(&pool)
+                    .await
+                    .expect("the versions read")
+                {
+                    return;
+                }
+                if answered {
+                    assert!(
+                        first
+                            .as_mut()
+                            .poll(&mut std::task::Context::from_waker(&waker))
+                            .is_pending(),
+                        "{path}: the first write answered before the second was sent"
+                    );
                 }
             }
         };

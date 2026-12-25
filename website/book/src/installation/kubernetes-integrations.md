@@ -148,7 +148,7 @@ ferropix:
     trust:
       issuer: [{issuer: pix, clients: [hospital-source]}]
     pseudonym_domain:
-      - {namespace: urn:oid:2.999.7.1, name: Clinical domain, consumer_client_id: ferroehr}
+      - {namespace: urn:oid:2.999.7.1, name: Clinical domain, consumer_client_ids: [ferroehr]}
 config:
   privacy:
     subject_namespaces: [urn:oid:2.999.7.1]
@@ -171,8 +171,10 @@ Secret you own through `extraEnv` instead. Another PIX Manager:
 `ferropix.enabled: false` and `config.pixm.endpoint.url`. A CDR run on its
 own: `ferropix.enabled: false` and `config.record.subject_index: local`.
 
-The chart pins FerroPIX 0.0.44 by digest (`ferropix.image`) with the
-FerroPIX chart built for it (0.5.6). Since FerroPIX 0.0.40 an
+The chart pins FerroPIX 0.0.71 by digest (`ferropix.image`) with the
+FerroPIX chart built for it (0.6.9). Since FerroPIX 0.0.71 a pseudonymisation domain
+names its clients in the list `consumer_client_ids`, and FerroPIX refuses to start with
+the former `consumer_client_id`. Since FerroPIX 0.0.40 an
 `[auth.issuer.<name>]` entry names its `issuer` and its own `audience`, and
 FerroPIX reads the caller from the standard claims of an RFC
 9068 `at+jwt` access token, and a client credentials token, whose `sub` is
@@ -501,7 +503,112 @@ one would be silently partial. Give each domain a read-only role on that
 domain's schema alone. Every job reads its DSN from a mounted file, never an
 environment variable.
 
+Create the two backup roles with a superuser's DSN in `DATABASE`. They log in and own
+nothing:
+
+<!-- smoke:backup-roles -->
+```shell
+psql "$DATABASE" -v ON_ERROR_STOP=1 -v clinical="$CLINICAL_PASSWORD" -v party="$PARTY_PASSWORD" <<'SQL'
+CREATE ROLE ferroehr_backup_clinical LOGIN PASSWORD :'clinical';
+CREATE ROLE ferroehr_backup_party LOGIN PASSWORD :'party';
+SQL
+```
+
+Then let each read its own domain, the tables a later release adds included.
+`ferroehr` is the role your migrations run as. A database of its own for the party or
+the audit domain takes the lines of that domain there:
+
+<!-- smoke:backup-grants -->
+```shell
+psql "$DATABASE" -v ON_ERROR_STOP=1 <<'SQL'
+GRANT USAGE ON SCHEMA clinical, clinical_door, ext, audit TO ferroehr_backup_clinical;
+GRANT SELECT ON ALL TABLES IN SCHEMA clinical, ext, audit TO ferroehr_backup_clinical;
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA clinical, ext, audit TO ferroehr_backup_clinical;
+ALTER DEFAULT PRIVILEGES FOR ROLE ferroehr IN SCHEMA clinical, ext, audit
+  GRANT SELECT ON TABLES TO ferroehr_backup_clinical;
+ALTER DEFAULT PRIVILEGES FOR ROLE ferroehr IN SCHEMA clinical, ext, audit
+  GRANT SELECT ON SEQUENCES TO ferroehr_backup_clinical;
+
+GRANT USAGE ON SCHEMA party, party_door TO ferroehr_backup_party;
+GRANT SELECT ON ALL TABLES IN SCHEMA party TO ferroehr_backup_party;
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA party TO ferroehr_backup_party;
+ALTER DEFAULT PRIVILEGES FOR ROLE ferroehr IN SCHEMA party
+  GRANT SELECT ON TABLES TO ferroehr_backup_party;
+ALTER DEFAULT PRIVILEGES FOR ROLE ferroehr IN SCHEMA party
+  GRANT SELECT ON SEQUENCES TO ferroehr_backup_party;
+SQL
+```
+
 The chart provisions no storage. Create the claims yourself, and give them
-different access control; that part no chart can do for you. The restore
-procedure, and the `ferroehr db verify` gate that judges it, are on the
-[Operating](../operations.md) page.
+different access control; that part no chart can do for you.
+
+**Take a backup now**, without waiting for the schedule, and look whether it completes:
+
+<!-- smoke:backup-now -->
+```shell
+kubectl create job --from=cronjob/ferroehr-backup-clinical backup-clinical-now
+kubectl create job --from=cronjob/ferroehr-backup-party backup-party-now
+kubectl wait --for=condition=complete --timeout=600s job/backup-clinical-now job/backup-party-now
+```
+
+**Restore** into a new, empty database. A dump carries the grants to the backup roles,
+so a new PostgreSQL cluster needs those roles first: run the first block above against
+it, beside the roles the [database page](../database-operations.md) asks for. Put the
+DSN of the role that owns the new database in the Secret `ferroehr-db-restored`, under
+the key `FERROEHR__DATABASE__URL`, and its CA certificate in the ConfigMap
+`ferroehr-db-ca`. `RESTORE_IMAGE` is the image the backup jobs use:
+
+<!-- smoke:restore-job -->
+```shell
+kubectl apply -f - <<YAML
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ferroehr-restore
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: pg-restore
+          image: $RESTORE_IMAGE
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              dsn="\$(cat /etc/ferroehr-secrets/FERROEHR__DATABASE__URL)"
+              psql "\$dsn" -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS clinical, ext, audit, party'
+              for domain in clinical party; do
+                pg_restore --dbname="\$dsn" --no-owner --exit-on-error "\$(ls /backup/\$domain/*.dump | tail -n 1)"
+              done
+          volumeMounts:
+            - { name: dsn, mountPath: /etc/ferroehr-secrets, readOnly: true }
+            - { name: ca, mountPath: /etc/ferroehr-db-ca, readOnly: true }
+            - { name: clinical, mountPath: /backup/clinical, readOnly: true }
+            - { name: party, mountPath: /backup/party, readOnly: true }
+      volumes:
+        - { name: dsn, secret: { secretName: ferroehr-db-restored, defaultMode: 0440 } }
+        - { name: ca, configMap: { name: ferroehr-db-ca, optional: true } }
+        - { name: clinical, persistentVolumeClaim: { claimName: ferroehr-backup-clinical } }
+        - { name: party, persistentVolumeClaim: { claimName: ferroehr-backup-party } }
+YAML
+kubectl wait --for=condition=complete --timeout=600s job/ferroehr-restore
+```
+
+Then point the release at the restored database: `helm upgrade` with
+`database.existingSecret=ferroehr-db-restored` and
+`database.caConfigMap=ferroehr-db-ca`. The server runs `ferroehr db verify`'s checks
+at its start and refuses a database that lacks a part. A deployment with FerroPIX has
+its database and its sealing key to restore as well, and a record has more to check
+before you let people in: [Restoring](../database-operations.md#restoring) says what,
+in which order, and what was withdrawn after the dump and has to be withdrawn again.
