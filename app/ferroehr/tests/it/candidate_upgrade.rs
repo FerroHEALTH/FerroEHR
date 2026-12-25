@@ -16,7 +16,12 @@ const RC16: i64 = 23;
 
 /// What the clinical migrations after [`RC16`] add, as the statements that take
 /// it away again, newest first.
-const ADDED_SINCE: &[&str] = &["DROP TABLE clinical.version_notice"];
+///
+/// Without its door the store is the one a dump of the candidate restores.
+const ADDED_SINCE: &[&str] = &[
+    "DROP SCHEMA clinical_door CASCADE",
+    "DROP TABLE clinical.version_notice",
+];
 
 /// The clinical migrations `pool`'s store has applied.
 async fn applied(pool: &PgPool) -> Vec<i64> {

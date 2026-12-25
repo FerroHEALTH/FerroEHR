@@ -446,12 +446,12 @@ CronJob as soon as `database.audit` carries a Secret of its own, and drops
 ```bash
 # The clinical domain
 pg_dump --dbname="$CLINICAL_DSN" --format=custom --no-owner \
-  --schema=clinical --schema=ext --schema=audit \
+  --schema=clinical --schema=clinical_door --schema=ext --schema=audit \
   --file=/backups/clinical/clinical-$(date -u +%Y%m%dT%H%M%SZ).dump
 
 # The identities, into a different directory, owned by a different group
 pg_dump --dbname="$PARTY_DSN" --format=custom --no-owner \
-  --schema=party \
+  --schema=party --schema=party_door \
   --file=/backups/party/party-$(date -u +%Y%m%dT%H%M%SZ).dump
 
 # The audit trail, ONLY when [database.audit] names a database of its own —
@@ -462,21 +462,37 @@ pg_dump --dbname="$AUDIT_DSN" --format=custom --no-owner \
   --file=/backups/audit/audit-$(date -u +%Y%m%dT%H%M%SZ).dump
 ```
 
+`clinical_door` and `party_door` hold the functions one domain may call in the other, and
+no data. The server does not start without them, so each goes with its own domain.
+
 Which EHR belongs to which subject is the EHR's own `EHR_STATUS.subject`, so
 it travels in the clinical dump.
 
-The clinical and party examples ship. In Compose they are the opt-in `backup`
-profile:
+The dumps ship as jobs. In Compose they are the opt-in `backup` profile, together
+with the patient index and the key its identifiers are sealed under:
 
-```bash
+<!-- smoke:backup -->
+```shell
+export FERROEHR_BACKUP_USER="$(id -u):$(id -g)"
+mkdir -p backups/clinical backups/party backups/ferropix backups/ferropix-key
 docker compose --profile backup run --rm ferroehr-backup-clinical
 docker compose --profile backup run --rm ferroehr-backup-party
+docker compose --profile backup run --rm ferropix-backup
+docker compose --profile backup run --rm ferropix-backup-key
 ```
 
-Set `FERROEHR_BACKUP_CLINICAL_DIR` and `FERROEHR_BACKUP_PARTY_DIR` to the two
-targets; they default to `./backups/clinical` and `./backups/party`.
-Run it as yourself (`FERROEHR_BACKUP_USER="$(id -u):$(id -g)"`) and the dump
-lands owned by you. Left unset, the job runs as root inside the container and
+**The index comes last.** An EHR names its patient by the pseudonym
+[FerroPIX](https://ferropix.eu/docs/) made, and by nothing else. An index saved
+after the record knows every patient of that record; one saved before it does
+not ([Restoring](#restoring)). Keep the key away from the dumps: whoever holds
+both reads every identifier of the index. A new key is made only by a rotation, so
+one copy of it lasts until then.
+
+Set `FERROEHR_BACKUP_CLINICAL_DIR`, `FERROEHR_BACKUP_PARTY_DIR`,
+`FERROEHR_BACKUP_FERROPIX_DIR` and `FERROEHR_BACKUP_FERROPIX_KEY_DIR` to the four
+targets; they default to the directories above.
+With `FERROEHR_BACKUP_USER` the files land owned by you. Left unset, the job runs
+as root inside the container and
 keeps one capability, `DAC_OVERRIDE`, because that is what writing a directory
 it does not own actually requires: the container drops every other capability,
 and without this one uid 0 is just another user against your directory's
@@ -506,37 +522,292 @@ them.
 
 ### Restoring
 
-A restore is not finished when `pg_restore` exits. The grants are the
-boundary: a database whose roles came back wrong is a database where the
-clinical role can read the identities, so re-apply the role grants before the
-server starts, then let the server check them:
+A restore is tried before it is needed. CI runs the commands below as they
+stand, with the files of a release: it gives two patients a record, throws the
+machine away and restores in an empty directory. They are written for the
+Compose stack; on your own servers the same steps hold with your own host names
+and credentials.
 
-```bash
-createdb ferroehr_restored
-pg_restore --dbname=ferroehr_restored --no-owner clinical-….dump
-pg_restore --dbname=ferroehr_restored --no-owner party-….dump
-# then, before anything serves traffic:
-ferroehr db verify
+**What you need**
+
+- the four dumps and the key: `clinical`, `party`, `ferropix` and `data-key`
+- the configuration of all products as it was: the same
+  [`system_id`](installation/config-server.md#system_id-the-data-authoring-identity),
+  the same `[privacy] subject_namespaces`, and the versions that wrote the
+  dumps
+- FerroEHR's signing key and its passphrase, when `[record.signing]` signs
+- the object store, when multimedia is kept outside the database
+
+> [!WARNING]
+> **The patient index must not be older than the record.** An EHR names its
+> patient by a pseudonym alone. An index saved before a patient was registered
+> does not know that pseudonym, and when the patient is registered again it makes
+> a new one. The old record then stays behind without its patient, and the
+> patient gets a second one. An index that is *newer* than the record does no
+> harm here: it knows patients who have no record yet. That is why the backup
+> saves the index last.
+
+**1. The key of the index**, before FerroPIX starts for the first time. A start
+without it makes a new key, and FerroPIX refuses a store that was sealed under
+another one:
+
+<!-- smoke:restore-key -->
+```shell
+docker compose run --rm -T --entrypoint sh ferropix-key \
+  -c 'umask 077; cat > /key/data-key; chown 65532:65532 /key/data-key' < backups/ferropix-key/data-key
 ```
 
-Restore the clinical dump first. It is the one carrying the `ext` schema, whose
-helper functions the other domains' relations depend on.
+**2. The databases.** A new database holds the empty schemas the image made, which
+the dumps bring themselves. The first command removes them, and refuses when one is
+not empty, so it cannot harm a database in use. The clinical dump goes first: it
+carries the `ext` schema, whose helper functions the other domain depends on.
+`--exit-on-error` matters: without it `pg_restore` goes on after a failed statement,
+and a table can come back with its rows and without a key:
 
-`ferroehr db verify` issues no DDL. It checks that the database carries exactly
-this build's migrations, **all four sets**, so a restore that skipped a domain
-is refused by name, and that no runtime role can read across the domain
-boundary, exiting non-zero when either is untrue. It is the same check the
-server runs at boot, which is why a server pointed at a badly restored database
-refuses to start rather than serving from it.
+<!-- smoke:restore-databases -->
+```shell
+docker compose up --wait ferroehr-postgres ferropix-postgres
+docker compose exec -T ferroehr-postgres psql --username=postgres --dbname=ferroehr -v ON_ERROR_STOP=1 \
+  -c "DROP SCHEMA IF EXISTS clinical, ext, audit, party"
+docker compose exec -T ferroehr-postgres pg_restore --username=postgres --dbname=ferroehr \
+  --no-owner --role=ferroehr --exit-on-error \
+  < "$(ls backups/clinical/clinical-*.dump | tail -n 1)"
+docker compose exec -T ferroehr-postgres pg_restore --username=postgres --dbname=ferroehr \
+  --no-owner --role=ferroehr --exit-on-error \
+  < "$(ls backups/party/party-*.dump | tail -n 1)"
+docker compose exec -T ferropix-postgres pg_restore --username=postgres --dbname=ferropix \
+  --no-owner --role=ferropix --exit-on-error \
+  < "$(ls backups/ferropix/ferropix-*.dump | tail -n 1)"
+```
 
-What it does **not** read is a constraint. `pg_restore` ignores a failed
-statement unless you pass `--exit-on-error`, so a table can come back with its
-rows and without a key while every check above stays green. Read the restore's
-own output.
+**3. The comparison.** This lists each pseudonym a record names and the index
+does not know. It has to print nothing before anybody is let in:
 
-Restoring only one domain is a supported outcome, not a mistake: a demographic
-dump restored on its own gives a database with identities and no clinical
-record, which is what a rehearsal of the identity domain's recovery looks like.
-Such a database is not one the server will serve from: `ferroehr db verify`
-refuses it for the domains that are missing, which is the correct answer for a
-rehearsal target.
+<!-- smoke:restore-compare -->
+```shell
+docker compose exec -T ferroehr-postgres psql --username=postgres --dbname=ferroehr -tA \
+  -c "SELECT subject_id FROM clinical.ehr WHERE subject_namespace = 'urn:oid:2.999.7.1'" | LC_ALL=C sort > record.txt
+docker compose exec -T ferropix-postgres psql --username=postgres --dbname=ferropix -tA \
+  -c "SELECT value FROM pix.pseudonym" | LC_ALL=C sort > index.txt
+LC_ALL=C comm -23 record.txt index.txt | tee missing.txt
+```
+
+`urn:oid:2.999.7.1` is the quickstart's pseudonym namespace; yours is
+[`pixm.assigning_authority`](installation/config-integrations.md).
+
+When it prints a pseudonym, stop. This says who the patient is, from the
+identifiers FerroEHR's own party store holds beside the pseudonym:
+
+<!-- smoke:restore-lost -->
+```shell
+docker compose exec -T ferroehr-postgres psql --username=postgres --dbname=ferroehr -tA -F ' ' -c "
+  SELECT DISTINCT r.subject_id, i.x ->> 'issuer', i.x ->> 'id'
+  FROM party.binding_record_subject r
+  JOIN party.vo_head h ON h.vo_id = r.holder_id
+  JOIN party.version v ON v.tier = h.tier AND v.vo_id = h.vo_id AND v.sys_version = h.trunk_head_sys_version
+  CROSS JOIN LATERAL jsonb_path_query(v.body::jsonb, '\$.details.** ? (@._type == \"DV_IDENTIFIER\")') AS i (x)
+  WHERE i.x ->> 'id' <> r.subject_id" | { grep -F -f missing.txt || true; }
+```
+
+- Let no system feed the index and register nobody: each new registration can
+  give a patient a second record.
+- Restore a newer backup of the index, or its write-ahead log up to a moment
+  after the record.
+- When there is none, keep the list. FerroPIX cannot give a patient the old
+  pseudonym back today
+  ([FerroPIX #1280](https://github.com/FerroHEALTH/FerroPIX/issues/1280)). A
+  pseudonym the second command does not name has no `PERSON` in the party store,
+  and only somebody who recognises the record can say whose it is.
+
+**4. The check.** `ferroehr db verify` issues no DDL. It checks that the database
+carries exactly this build's migrations, **all four sets**, so a restore that
+skipped a domain is refused by name, that the functions of the two door schemas are
+there, and that no runtime role can read across the
+domain boundary: a database whose grants came back wrong is one where the
+clinical role can read the identities. The server runs the same check at boot
+and refuses to start from such a database. It reads no constraint, which is what
+`--exit-on-error` is for:
+
+<!-- smoke:restore-verify -->
+```shell
+docker compose run --rm ferroehr db verify
+```
+
+**5. The start**, with fresh planner statistics:
+
+<!-- smoke:restore-start -->
+```shell
+docker compose exec -T ferroehr-postgres vacuumdb --username=postgres --dbname=ferroehr --analyze-only
+docker compose exec -T ferropix-postgres vacuumdb --username=postgres --dbname=ferropix --analyze-only
+docker compose up --wait
+```
+
+A restored store voids every access fence raised before it, and that is safe: a fence
+stops a write that was decided before somebody's access ended, and no such write outlives
+the machine it ran on.
+
+Then find a patient by the hospital's own number and open the record, its results
+and its access log, before you let people in.
+
+#### A dump without the two door schemas
+
+The dump commands of 6.0.0-rc16 and earlier leave two schemas out, `clinical_door`
+and `party_door`, and FerroEHR does not start on a database without them. **The
+data of such a dump is whole:** the two hold functions and no rows. `pg_restore
+--list` on a dump shows whether it names them.
+
+With FerroEHR 6.0.0-rc17 or later, restore as above, and run this between steps 2
+and 4. It opens both doors again:
+
+<!-- smoke:restore-doors -->
+```shell
+docker compose run --rm ferroehr db migrate
+```
+
+With 6.0.0-rc16 or earlier, let the server prepare the new, empty database before
+step 2. The second command then takes the empty tables away and leaves the doors.
+It refuses a database that holds a record:
+
+<!-- smoke:restore-doors-same-release -->
+```shell
+docker compose up --wait ferroehr-postgres ferropix-postgres identity-issuer
+docker compose run --rm --no-deps ferroehr db migrate
+docker compose exec -T ferroehr-postgres psql --username=postgres --dbname=ferroehr -v ON_ERROR_STOP=1 <<'SQL'
+DO $$ BEGIN
+  IF EXISTS (SELECT FROM clinical.ehr) OR EXISTS (SELECT FROM party.vo_head) THEN
+    RAISE EXCEPTION 'this database holds records';
+  END IF;
+  DROP SCHEMA clinical, ext, audit, party CASCADE;
+END $$;
+SQL
+```
+
+A dump script of your own that names schemas needs `--schema=clinical_door` beside
+`clinical` and `--schema=party_door` beside `party`.
+
+#### With FerroSMART
+
+FerroSMART's database holds the registered apps, the consents and the logins, and
+its keys are files. The database names the key it signs with, so the two belong
+together. In the Compose stack with the FerroSMART overlay:
+
+<!-- smoke:backup-logins -->
+```shell
+export FERROEHR_BACKUP_USER="$(id -u):$(id -g)"
+export COMPOSE_FILE=docker-compose.yml:docker-compose.ferrosmart.yml:docker-compose.ferrosmart-keycloak.yml
+mkdir -p backups/ferrosmart
+docker compose --profile backup run --rm ferrosmart-backup
+cp -R secrets/ferrosmart backups/ferrosmart-keys
+```
+
+Keep `ferrosmart-keys` apart from the dump. On the clean machine, before FerroSMART
+starts:
+
+<!-- smoke:restore-logins -->
+```shell
+export COMPOSE_FILE=docker-compose.yml:docker-compose.ferrosmart.yml:docker-compose.ferrosmart-keycloak.yml
+mkdir -p secrets
+cp -R backups/ferrosmart-keys secrets/ferrosmart
+docker compose up --wait ferrosmart-postgres
+docker compose exec -T ferrosmart-postgres pg_restore --username=ferrosmart --dbname=ferrosmart \
+  --no-owner --exit-on-error \
+  < "$(ls backups/ferrosmart/ferrosmart-*.dump | tail -n 1)"
+docker compose exec -T ferrosmart-postgres psql --username=ferrosmart --dbname=ferrosmart \
+  -v ON_ERROR_STOP=1 -c "DELETE FROM authorization_grant" -c "DELETE FROM consent"
+docker compose up --wait ferrosmart ferrosmart-keycloak
+```
+
+An older copy makes access valid again that was withdrawn after it. The two
+deletions end that: everybody logs in again, and each app asks for consent again.
+They do not cover the apps themselves. One that was disabled, removed or given a new
+secret after the backup is back in its old state, so look through them before you let
+people in. An access token issued earlier stays valid until it ends, at most one hour,
+at a server that checks its signature alone.
+
+#### What was withdrawn is back
+
+A restore also brings back what was withdrawn after the backup: a record you
+erased for a patient (GDPR Art. 17), a restriction or an opt-out, an ended
+grant. **Do each of them again before you let people in.** A record that was
+erased may not live on because of a restore.
+
+FerroEHR's own log of these acts is in the database you lost. An external audit
+repository has them, when you run one ([Sinks](audit.md#sinks)): it receives a
+record of each act as it happens. With `REPOSITORY` its FHIR address and `SINCE`
+the moment of the backup, such as `2026-12-24T01:00:00Z`, this lists them with the
+time, the act and the ids the record names, a patient by the pseudonym:
+
+<!-- smoke:restore-withdrawn -->
+```shell
+for acts in \
+  "entity.identifier=ehr-delete:ehr-wide,ehr-access:ehr-wide,restriction:ehr-wide,research-objection:ehr-wide" \
+  "subtype=admin_ehr_delete,admin_party_delete,admin_restrict_processing,role_update,role_delete,person_update,scim_user_delete,scim_user_patch,scim_user_replace"; do
+  curl --fail-with-body -sS -G "$REPOSITORY/AuditEvent" \
+    --data-urlencode "date=ge$SINCE" --data-urlencode "$acts" -d outcome=0 -d _count=1000
+done | jq -r '.entry[]?.resource
+  | [.recorded, (.subtype[]?.code), (.entity[]?.what | .identifier.value? // .reference? // empty)] | @tsv'
+```
+
+- **An erased record or party** is erased again with
+  `DELETE /ferroehr/rest/openehr/v1/admin/ehr/{ehr_id}` or
+  `DELETE /ferroehr/rest/extensions/v1/admin/party/{party_id}`.
+- **An opt-out or another access setting** (`ehr-access`), **a restriction and an
+  objection:** the repository says for which patient and when, and not what the
+  patient asked for. Take that from the request you keep, and set it again
+  ([Legal marks](operations-admin-apis.md#legal-marks-restriction-objection-and-retention)).
+  A restriction of one document shows as `admin_restrict_processing` alone; the
+  record of the same moment in the repository names the patient and the document.
+- **An ended grant or role** is a change of a role, a person or a user. Look at each
+  one listed and end it again.
+- **FerroPIX** keeps its own list of merges, and FerroSMART its own audit records.
+
+> [!WARNING]
+> **Without an external audit repository nothing outside the lost database knows
+> of these acts**, and the only list is the one you keep yourself. FerroEHR does
+> not close this gap yet
+> ([#8361](https://github.com/FerroHEALTH/FerroEHR/issues/8361)). Until it does,
+> run a repository, or recover to the moment of the failure with the write-ahead
+> log, which loses none of them.
+
+#### What does not come back
+
+- **Everything after the backup.** Tell the systems that send you documents from
+  which moment on they have to send again.
+- **Merges between the two dumps.** The index knows a merge the record does not.
+  FerroPIX's steward console lists the merges since the backup of the record.
+- **The place of each reader of the [change feed](beyond-core/outbox-feed.md).**
+  A reader that had gone further than the backup has to start again from the
+  restored record.
+
+#### One moment for all of it
+
+Three dumps are three moments. A site that wants the record, the index and the
+logins of the *same* moment has two ways.
+
+**Point-in-time recovery** of each database to one moment. For the index any later
+moment will do as well, never an earlier one.
+
+**A snapshot of all volumes together** serves better than the dumps when you can
+meet every one of these conditions:
+
+- The data and the write-ahead log of all three databases are frozen in one atomic
+  step. Snapshots one after another are not one moment. PostgreSQL recovers from
+  such a snapshot as it does from a crash
+  ([PostgreSQL 19, File System Level Backup](https://www.postgresql.org/docs/19/backup-file.html)).
+  A plain copy of the files of a running database is no backup.
+- It is restored under the same PostgreSQL major version on the same kind of
+  machine.
+- It holds the record, the identities and the index together, so whoever reads it
+  can name every patient. Encrypt it, let few people open it, and keep FerroPIX's
+  key out of it.
+
+Keep the dumps beside it. A snapshot carries a damaged database along unseen, and
+another major version cannot read it.
+
+#### Restoring one domain
+
+Restoring only one domain is a supported outcome: a party dump restored on its own
+gives a database with identities and no clinical record, which is what a rehearsal
+of the identity domain's recovery looks like. The server will not serve from it:
+`ferroehr db verify` refuses it for the domains that are missing, which is the
+correct answer for a rehearsal target.
