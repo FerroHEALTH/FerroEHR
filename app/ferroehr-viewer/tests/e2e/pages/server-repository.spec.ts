@@ -25,6 +25,8 @@ test('the repository dumps to a location on the CDR after a confirmation', async
 test('a dump says how far it is until the CDR is done', async ({ page, request }, info) => {
     const location = `/srv/ferroehr/held-${info.project.name}-${info.retry}`;
     await page.goto('/server/repository');
+    // The capture waits for an idle network, which the held answer keeps from coming.
+    await page.waitForLoadState('networkidle');
     await page.getByRole('button', { name: 'Dump…' }).click();
     await page.getByLabel('Location on the CDR').fill(location);
     await page.getByRole('button', { name: 'Dump repository', exact: true }).click();
