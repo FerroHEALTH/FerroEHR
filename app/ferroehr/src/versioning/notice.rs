@@ -8,8 +8,12 @@
 //! governs either: our own design (#8189).
 
 use openehr_base::validate::InvariantViolation;
+use openehr_sdt::flat::validation::ConstraintBindingCheck;
 use openehr_sdt::flat::validation::unchecked::UncheckedCode;
 use serde::{Deserialize, Serialize};
+
+use crate::ids::VoId;
+use crate::versioning::object_version_id::TreeId;
 
 /// One thing a commit accepted without anyone checking it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +89,9 @@ pub enum Unchecked {
     /// may mean one terminology (BASE `master05-identification_package.adoc`
     /// §Equivalence).
     OtherTerminologyName,
+    /// Its value set is a terminology server's, which an import does not ask:
+    /// the import would hold its transaction open while the server answers.
+    ServerNotAsked,
 }
 
 impl std::fmt::Debug for Notice {
@@ -125,6 +132,33 @@ impl From<UncheckedCode> for Notice {
     }
 }
 
+impl From<ConstraintBindingCheck> for Notice {
+    fn from(bound: ConstraintBindingCheck) -> Self {
+        Self::NotChecked {
+            counted: true,
+            path: bound.path,
+            terminology: bound.instance_terminology,
+            code: bound.instance_code,
+            constrained_to: vec![bound.query_uri],
+            reason: Unchecked::ServerNotAsked,
+        }
+    }
+}
+
+/// The notices of one version an import stores, by the identity the version
+/// came with.
+#[derive(Debug)]
+pub(crate) struct NoticedVersion {
+    /// The versioned object.
+    pub(crate) vo_id: VoId,
+    /// The system that created the version.
+    pub(crate) creating_system_id: String,
+    /// Its place in the version tree.
+    pub(crate) tree: TreeId,
+    /// What nobody checked in it.
+    pub(crate) notices: Vec<Notice>,
+}
+
 /// How many notices of `notices` a commit's answer counts as not checked.
 #[must_use]
 pub fn not_checked(notices: &[Notice]) -> usize {
@@ -146,15 +180,19 @@ pub struct ImportNotices {
 }
 
 impl ImportNotices {
-    /// Adds the notices of one version.
-    pub(crate) fn add(&mut self, notices: &[Notice]) {
-        self.not_checked += not_checked(notices);
-        for notice in notices {
-            match notice {
-                Notice::TemplateMissing { .. } => self.template_missing += 1,
-                Notice::TemplateRefused { .. } => self.template_refused += 1,
-                Notice::NotChecked { .. } => {}
+    /// The count over `versions`.
+    pub(crate) fn of(versions: &[NoticedVersion]) -> Self {
+        let mut count = Self::default();
+        for version in versions {
+            count.not_checked += not_checked(&version.notices);
+            for notice in &version.notices {
+                match notice {
+                    Notice::TemplateMissing { .. } => count.template_missing += 1,
+                    Notice::TemplateRefused { .. } => count.template_refused += 1,
+                    Notice::NotChecked { .. } => {}
+                }
             }
         }
+        count
     }
 }

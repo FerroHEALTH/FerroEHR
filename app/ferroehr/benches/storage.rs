@@ -62,6 +62,7 @@ use ferroehr::service::version_update::{WriteRequest, change_type_coded};
 use openehr_base::prelude::ObjectVersionId;
 use openehr_its::rest::generated::common::{UpdateAudit, UpdateAuditData};
 use openehr_rm::prelude::{Composition, PartyProxy};
+use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 
 /// The vendored CKM template the seed commits against: an encounter carrying
 /// eight OBSERVATION archetypes, so a CONTAINS chain has a real ENTRY to find.
@@ -973,6 +974,78 @@ where
     group.bench_function(name, body);
     let database = rt.block_on(facts(pool, &before));
     operation(group_name, name, &database)
+}
+
+/// The compositions of `exported` as an extract of new versioned objects,
+/// each naming `template` in place of its own when one is given.
+fn import_of(exported: &Value, template: Option<&str>) -> Extract {
+    let mut extract = exported.clone();
+    for chapter in extract["chapters"].as_array_mut().expect("chapters") {
+        let Some(items) = chapter["items"].as_array_mut() else {
+            continue;
+        };
+        items.retain(|item| item["item"]["_type"] == "X_VERSIONED_COMPOSITION");
+        for item in items {
+            if let Some(template) = template {
+                for version in item["item"]["versions"].as_array_mut().expect("versions") {
+                    version["data"]["archetype_details"]["template_id"]["value"] = json!(template);
+                }
+            }
+            let object = item["item"]["uid"]["value"]
+                .as_str()
+                .expect("the versioned object's uid")
+                .to_owned();
+            let renewed = item
+                .to_string()
+                .replace(&object, &uuid::Uuid::now_v7().to_string());
+            *item = serde_json::from_str(&renewed).expect("the item reads back");
+        }
+    }
+    openehr_its::json::from_canonical_value(&extract).expect("an EXTRACT")
+}
+
+/// The import of one EHR's compositions into another: checked against their
+/// template beside the import, and with a template this server lacks, which
+/// leaves nothing to check. The distance between the two is what the check
+/// costs an import (#8335).
+fn bench_import(
+    c: &mut Criterion,
+    rt: &Runtime,
+    svc: &FerroEhrService,
+    pool: &PgPool,
+    corpus: &Corpus,
+) -> Vec<Value> {
+    const GROUP: &str = "storage_import";
+    let source = *corpus.ehrs.first().expect("the corpus holds an EHR");
+    let target = *corpus.ehrs.last().expect("the corpus holds an EHR");
+    let exported = rt
+        .block_on(svc.export_ehr(source))
+        .expect("export the source EHR");
+    let mut group = c.benchmark_group(GROUP);
+    configure(&mut group);
+    let mut ops = Vec::new();
+    for (name, template) in [
+        ("import_checked", None),
+        ("import_without_a_template", Some("Invented.Absent.v1")),
+    ] {
+        ops.push(measured(rt, pool, &mut group, GROUP, name, |b| {
+            b.iter_custom(|iters| {
+                let extracts: Vec<Extract> =
+                    (0..iters).map(|_| import_of(&exported, template)).collect();
+                rt.block_on(async {
+                    let start = Instant::now();
+                    for extract in extracts {
+                        svc.import_ehr_extract(target, extract)
+                            .await
+                            .expect("import the compositions");
+                    }
+                    start.elapsed()
+                })
+            });
+        }));
+    }
+    group.finish();
+    ops
 }
 
 /// The write path: a first version, a blind supersession, and a supersession
@@ -2052,6 +2125,9 @@ fn storage(c: &mut Criterion) {
                 "operations": bench_aql(c, &rt, &svc, &pool, &corpus) }),
         json!({ "name": "storage_lifecycle",
                 "operations": bench_lifecycle(c, &rt, &svc, &pool, &corpus) }),
+        // Last, since it adds compositions to the store the others measure.
+        json!({ "name": "storage_import",
+                "operations": bench_import(c, &rt, &svc, &pool, &corpus) }),
     ];
     let operations: Vec<&Value> = groups
         .iter()

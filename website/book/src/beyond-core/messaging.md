@@ -80,7 +80,7 @@ the import as far as its admission and validates every composition against its
 template, writing nothing: it answers whether the import would be refused and
 how each composition fares.
 
-**What an import says of them.** The import runs the same check and refuses
+**What an import says of them.** The import runs the check too and refuses
 nothing for it. Its answer counts what it found, and leaves the header out when
 there is nothing:
 
@@ -92,7 +92,15 @@ ferroehr-notices: template-missing=2, template-refused=1, not-checked=1
 |---|---|
 | `template-missing` | a composition whose operational template this CDR does not hold |
 | `template-refused` | a composition a commit would refuse; its list names each violation |
-| `not-checked` | a code [nobody could check](../using-the-api/resources.md#codes-nobody-could-check) |
+| `not-checked` | a code [nobody could check](../using-the-api/resources.md#codes-nobody-could-check), or one whose value set only your terminology server knows |
+
+**The import asks no terminology server.** It stores everything in one transaction, and
+a slow server would hold that open. So a code of a value set that only the server knows
+gets the reason `server-not-asked`. `import-check` writes nothing and does ask, so run it
+first when you want those codes judged.
+
+The check runs beside the import and uses at most half the processor cores, for all
+imports together. The answer waits until it is done.
 
 The finding is kept with the version. Whoever reads the version finds it at
 `GET {ext}/ehr/{ehr_id}/composition/{version_uid}/notices`, later too, and in an

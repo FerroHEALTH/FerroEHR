@@ -120,16 +120,14 @@ pub(crate) struct ImportVersion {
     /// The wrapped original's `commit_audit`, preserved verbatim as the
     /// canonical `AUDIT_DETAILS` fragment received.
     pub(crate) commit_audit: Value,
-    /// The version data (`Value::Null` for a `523|deleted|` version — no nodes).
-    pub(crate) data: Value,
+    /// The version data (`Value::Null` for a `523|deleted|` version — no nodes),
+    /// shared with the check that runs beside the import.
+    pub(crate) data: std::sync::Arc<Value>,
     /// The wrapped original's `VERSION.signature` (preserved, never re-signed).
     pub(crate) signature: Option<String>,
     /// The wrapped original's `ATTESTATION`s (already full RM objects),
     /// preserved.
     pub(crate) attestations: Vec<Value>,
-    /// What a commit of this version would have checked and nobody did, kept
-    /// with the stored version (#8335).
-    pub(crate) notices: Vec<crate::versioning::notice::Notice>,
 }
 
 /// The `version.wrapped_original` fragment for one received original: its
@@ -571,7 +569,7 @@ async fn import_one_version(
     let served = if version.data.is_null() {
         Value::Null
     } else {
-        reassembly_order(version.data.clone())?
+        reassembly_order(Value::clone(&version.data))?
     };
     let item = crate::versioning::wire::build_original_version(
         crate::versioning::wire::OriginalVersionParts {
@@ -625,7 +623,6 @@ async fn import_one_version(
     .await?;
     // A `523|deleted|` version stores no node rows (data is Void).
     write_nodes(tx, cursor.vo_id, ordinal, act.ehr_id, &stored).await?;
-    crate::storage::version_notice::record(tx, cursor.vo_id, ordinal, &version.notices).await?;
     for attestation in &version.attestations {
         crate::storage::version_repo::attestation::insert_attestation(
             tx,

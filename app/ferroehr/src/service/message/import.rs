@@ -34,9 +34,9 @@
 //! target through the DEFINITION API (master06 §Copying, the rule the admin
 //! dump/load path follows too).
 //!
-//! What a commit would have refused or could not check is found before the
+//! What a commit would have refused or could not check is found beside the
 //! replay and kept with the version as a notice, and the answer counts it
-//! ([`super::import_check`], #8335). It never refuses the import.
+//! (`import_beside`, #8335). It never refuses the import.
 //!
 //! Re-validation on import is nowhere required (adjudicated on #2988):
 //! master06 §The Copy Operation keeps the wrapped original "a faithful copy of
@@ -63,6 +63,7 @@
 )]
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::Value;
 
@@ -119,7 +120,7 @@ impl FerroEhrService {
         an_ehr_id: Option<EhrId>,
         an_extract: Extract,
     ) -> Result<Imported, ServiceError> {
-        let (mut containers, parties) = self.admitted(&an_extract, Operation::ImportEhr).await?;
+        let (containers, parties) = self.admitted(&an_extract, Operation::ImportEhr).await?;
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
         super::import_policy::require_ehr_status(&containers)?;
@@ -128,7 +129,7 @@ impl FerroEhrService {
             Some(id) => id,
             None => source_ehr_id(&an_extract)?,
         };
-        let notices = self.note_unchecked(&mut containers).await?;
+        let checking = self.check_beside(&containers).await?;
 
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
         let signing = self.signing_ctx();
@@ -173,13 +174,18 @@ impl FerroEhrService {
         if touches_ehr_access {
             crate::service::ehr::access_projection::project_current(&mut tx, ehr_id).await?;
         }
+        let found = checking.found().await?;
+        crate::storage::version_notice::record_imported(&mut tx, &found).await?;
         let records = self.import_record(&mut tx, ehr_id, &landed).await;
         self.commit_act_recorded(tx, records).await?;
         // NOTE: our own design (#5879), the connection goes back before the next read, which
         // would otherwise wait for a second one while every connection is held so.
         drop(conn);
         self.invalidate_ehr_access(ehr_id).await;
-        Ok(Imported { ehr_id, notices })
+        Ok(Imported {
+            ehr_id,
+            notices: ImportNotices::of(&found),
+        })
     }
 
     /// `import_ehr_extract(an_ehr_id, an_extract)` — land versioned objects
@@ -208,12 +214,12 @@ impl FerroEhrService {
         an_extract: Extract,
     ) -> Result<ImportNotices, ServiceError> {
         self.admit_import_target(an_ehr_id).await?;
-        let (mut containers, parties) = self
+        let (containers, parties) = self
             .admitted(&an_extract, Operation::ImportEhrExtract)
             .await?;
         self.check_imported_episodes(&containers, &parties, Some(an_ehr_id))
             .await?;
-        let notices = self.note_unchecked(&mut containers).await?;
+        let checking = self.check_beside(&containers).await?;
 
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::from)?;
@@ -257,12 +263,14 @@ impl FerroEhrService {
         if touches_ehr_access {
             crate::service::ehr::access_projection::project_current(&mut tx, an_ehr_id).await?;
         }
+        let found = checking.found().await?;
+        crate::storage::version_notice::record_imported(&mut tx, &found).await?;
         let records = self.import_record(&mut tx, an_ehr_id, &landed).await;
         self.commit_act_recorded(tx, records).await?;
         if touches_ehr_access {
             self.invalidate_ehr_access(an_ehr_id).await;
         }
-        Ok(notices)
+        Ok(ImportNotices::of(&found))
     }
 
     /// Replay the extract's demographics chapter into the demographic domain,
@@ -803,10 +811,9 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
             lifecycle_state,
             contribution,
             commit_audit,
-            data,
+            data: Arc::new(data),
             signature,
             attestations,
-            notices: Vec::new(),
         },
     ))
 }

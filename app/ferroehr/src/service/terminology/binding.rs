@@ -138,7 +138,7 @@ async fn resolve_binding(
     clippy::disallowed_types,
     reason = "the tests state the bindings over canonical COMPOSITION fragments"
 )]
-mod tests {
+pub(in crate::service) mod tests {
     use std::sync::Arc;
 
     use openehr_sdt::flat::webtemplate::constraint::WebTemplateConstraintBinding;
@@ -160,7 +160,7 @@ mod tests {
     /// constraint binding, and the matching instance value. The walk-matching
     /// machinery itself is covered in `openehr-its`; here the node IS the root
     /// so the test isolates the resolution semantics.
-    fn bound_template() -> WebTemplate {
+    pub(in crate::service) fn bound_template() -> WebTemplate {
         let mut node = WebTemplateNode::new(
             "DV_CODED_TEXT".to_owned(),
             "/content[at0001]/value".to_owned(),
@@ -184,7 +184,7 @@ mod tests {
         }
     }
 
-    fn coded_instance(code: &str) -> Value {
+    pub(in crate::service) fn coded_instance(code: &str) -> Value {
         json!({
             "_type": "DV_CODED_TEXT",
             "value": "A positive",

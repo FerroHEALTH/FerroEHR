@@ -219,14 +219,17 @@ and says so.
 
 ### Operations
 
-One entry per benched operation, in six groups: `storage_commit` (a first
+One entry per benched operation, in seven groups: `storage_commit` (a first
 version, a blind supersession, and the `If-Match` supersession that states the
 version it replaces), `storage_read` (by version uid, by versioned-object uid,
 `version_at_time`, the revision history), `storage_query` (the CONTAINS chain
 over one EHR and over the population), `storage_paths` (two and three sibling
 leaves under a repeated EVENT, in the flat and the streaming FROM shape),
-`storage_aql` (the AQL hot paths below), and `storage_lifecycle` (archive and
-restore of one EHR, and one retention prune).
+`storage_aql` (the AQL hot paths below), `storage_lifecycle` (archive and
+restore of one EHR, and one retention prune), and `storage_import` (the
+compositions of one EHR imported into another, once checked against their
+template beside the import and once naming a template the server lacks, so the
+distance between the two is what the check costs an import).
 
 The seed commits two vendored CKM templates in turn over every EHR: the vital
 signs (`template_id`), which the write benches commit too, and a GP data set

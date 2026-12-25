@@ -3503,7 +3503,12 @@ guarded_handler! {
                                           the template constrains it to \
                                           (`constrained_to`). Two names can mean one \
                                           terminology (BASE base_types, §\"Equivalence\"), \
-                                          so the code was accepted. An imported version \
+                                          so the code was accepted. Of an imported \
+                                          version, the reason `server-not-asked` marks a \
+                                          code whose value set, named in \
+                                          `constrained_to`, only a terminology server \
+                                          knows: an import does not ask it. An imported \
+                                          version \
                                           can also carry `template-missing`, with the \
                                           `template_id` this server holds no operational \
                                           template for, and `template-refused`, with the \
