@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { choose } from '../pick';
 
 test('the stored queries', async ({ page }) => {
     await page.goto('/queries/stored');
@@ -16,7 +17,7 @@ test('the stored queries', async ({ page }) => {
 test('a stored query version is deleted after its version is typed', async ({ page }) => {
     await page.goto('/queries/stored');
     await page.getByRole('button', { name: 'Row actions' }).nth(2).click();
-    await page.getByRole('menuitem', { name: 'Delete this version…' }).click();
+    await choose(page.getByRole('menuitem', { name: 'Delete this version…' }));
     await expect(
         page.getByRole('alertdialog', { name: 'Delete org.example.vitals::latest_blood_pressure 1.1.0?' }),
     ).toBeVisible();
@@ -56,12 +57,12 @@ test('the versions of a stored query compared', async ({ page }) => {
 test('the stored queries that take one parameter, and one opened in Query', async ({ page }) => {
     await page.goto('/queries/stored');
     await page.getByRole('button', { name: 'Parameters', exact: true }).click();
-    await page.getByRole('option', { name: /\$since/ }).click();
+    await choose(page.getByRole('option', { name: /\$since/ }));
     await page.keyboard.press('Escape');
     await expect(page.getByRole('link', { name: 'latest_blood_pressure', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Row actions' }).first().click();
     await capture(page, 'stored-queries-menu', { fullPage: false });
-    await page.getByRole('menuitem', { name: 'Open in Query' }).click();
+    await choose(page.getByRole('menuitem', { name: 'Open in Query' }));
     await expect(page).toHaveURL(/\/queries\/aql\?from=/);
     await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
 });

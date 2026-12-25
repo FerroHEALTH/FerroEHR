@@ -61,6 +61,68 @@ pub(crate) fn twinned(path: &Path) -> PathBuf {
     }
 }
 
+/// `record` with the content its template `wt` has no path for taken out, and
+/// the RM paths of that content, as the refused read names them.
+pub(crate) fn held_by(
+    record: &serde_json::Value,
+    wt: &openehr_sdt::flat::webtemplate::model::WebTemplate,
+) -> (serde_json::Value, Vec<String>) {
+    let mut held = record.clone();
+    match openehr_sdt::flat::convert::composition_to_flat(record, wt) {
+        Err(openehr_sdt::flat::error::FlatError::ContentWithoutPath { paths, .. }) => {
+            // From the last to the first, so an index still names its member.
+            for path in paths.iter().rev() {
+                if take_out(&mut held, path).is_none() {
+                    break;
+                }
+            }
+            (held, paths)
+        }
+        _ => (held, Vec::new()),
+    }
+}
+
+/// Takes what stands at `path` (`/content[1]/items[2]`, counted from 1) out of
+/// `record`, and with it each object that loses a mandatory attribute; `None`
+/// for a path the record does not have, so that the next read still refuses it.
+fn take_out(record: &mut serde_json::Value, path: &str) -> Option<()> {
+    let (owner, step) = path.rsplit_once('/')?;
+    let host = owner
+        .split('/')
+        .skip(1)
+        .try_fold(&mut *record, |node, step| match member(step) {
+            Some((name, index)) => node.get_mut(name)?.get_mut(index),
+            None => node.get_mut(step),
+        })?
+        .as_object_mut()?;
+    let attribute = match member(step) {
+        Some((name, index)) => {
+            let members = host.get_mut(name)?.as_array_mut()?;
+            if index >= members.len() {
+                return None;
+            }
+            members.remove(index);
+            if !members.is_empty() {
+                return Some(());
+            }
+            name
+        }
+        None => step,
+    };
+    host.remove(attribute)?;
+    let class = host.get("_type")?.as_str()?;
+    if openehr_rm::v1_2::access::schema::attribute(class, attribute)?.mandatory {
+        return take_out(record, owner);
+    }
+    Some(())
+}
+
+/// The attribute and the index from 0 of a step such as `items[2]`.
+fn member(step: &str) -> Option<(&str, usize)> {
+    let (name, index) = step.strip_suffix(']')?.split_once('[')?;
+    Some((name, index.parse::<usize>().ok()?.checked_sub(1)?))
+}
+
 // ── Simplified-formats corpus pairing (flat.rs / structured.rs / webtemplate.rs) ──
 
 /// The canonical-JSON composition corpus vendored in this crate.
