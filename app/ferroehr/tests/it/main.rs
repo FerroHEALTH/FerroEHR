@@ -194,6 +194,7 @@ mod party_commit_contention;
 mod party_delete_retires;
 mod party_inline_relationships;
 mod party_key_spaces;
+mod party_list;
 mod party_mapping;
 mod party_mapping_templates;
 mod party_reverse_paths;
