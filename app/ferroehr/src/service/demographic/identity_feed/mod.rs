@@ -40,6 +40,10 @@
 //! identity's `PERSON` declares refuses the message and is never moved, but by
 //! a merge and its undoing.
 //!
+//! A feed that stood still is made up for by reading every tied patient back
+//! ([`read_back`], ITI-78): a state that differs is stored as a message and
+//! applied as every other one, and [`standing`] says how far it is (#8342).
+//!
 //! The Registry is the authority on identity; FerroEHR keeps its clinical
 //! records and the record subjects that link them. PMIR leaves the Consumer's
 //! handling to "its application capabilities" (§2:3.93.4.1.3), so every rule
@@ -49,7 +53,9 @@ pub mod apply;
 pub mod config;
 pub mod health;
 pub mod operator;
+pub mod read_back;
 pub mod receive;
+pub mod standing;
 pub mod subscribe;
 
 mod body;
@@ -102,6 +108,8 @@ pub(crate) enum ChangeKind {
     Delete,
     /// It was merged into another (§2:3.93.4.1.2.4).
     Merge,
+    /// No change: the Registry had no answer when it was read back (ITI-78).
+    Unanswered,
 }
 
 /// One business identifier: its assigning authority and its value.
@@ -145,6 +153,20 @@ pub(crate) struct FeedEvent {
     pub(crate) active: Option<bool>,
     /// The surviving `Patient.id` a `replaced-by` link names.
     pub(crate) replaced_by: Option<String>,
+}
+
+impl FeedEvent {
+    /// The mark that the Registry had no answer for the patient `id`.
+    pub(crate) fn unanswered(id: String) -> Self {
+        Self {
+            kind: ChangeKind::Unanswered,
+            id,
+            identifiers: Vec::new(),
+            pseudonyms: Vec::new(),
+            active: None,
+            replaced_by: None,
+        }
+    }
 }
 
 impl fmt::Debug for FeedEvent {
@@ -201,6 +223,10 @@ pub enum Refusal {
     /// The patient mapping names no place for a pseudonym in the `PERSON`.
     #[error("[authz.party_binding.patient] names no record_subject path the PERSON has")]
     Unmapped,
+    /// The Registry had no answer for the patients the message names when they
+    /// were read back, which proves neither a merge nor a removal.
+    #[error("the Patient Identity Registry had no answer for a tied patient")]
+    Unanswered,
     /// The contribution the message makes does not commit.
     #[error("the contribution the message makes is refused by the commit checks")]
     Commit,
@@ -220,6 +246,7 @@ impl Refusal {
             Self::NotPseudonymous => "not-pseudonymous",
             Self::PseudonymHeld => "pseudonym-held",
             Self::Unmapped => "unmapped",
+            Self::Unanswered => "unanswered",
             Self::Commit => "commit",
         }
     }
