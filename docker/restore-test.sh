@@ -199,7 +199,13 @@ jq -nc --arg ehr "$FIRST_EHR" '{ehr_id: $ehr, objected: true}' | curl -fsS -o /d
 # that receives the same documents.
 # shellcheck disable=SC2034 # the block of the page reads both
 REPOSITORY="${REST/http:\/\//http://ferroehr:ferroehr@}/fhir/r4"
-follow "$BACKUP" restore-withdrawn
+# FerroEHR releases the record of a write into the trail once the write's
+# commit is confirmed, a moment after the answer.
+for _ in {1..30}; do
+  follow "$BACKUP" restore-withdrawn
+  if grep -qF "$ERASED_EHR" "$ANSWER" && grep -qF research-objection "$ANSWER"; then break; fi
+  sleep 1
+done
 grep -qF "$ERASED_EHR" "$ANSWER" || fail "the list of withdrawals does not name the erased record"
 grep -F research-objection "$ANSWER" | grep -cF "$(pseudonym_of "$FIRST")" > /dev/null || fail "the list of withdrawals does not name the patient who objected"
 echo "==> The machine is gone"
