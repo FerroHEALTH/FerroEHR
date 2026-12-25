@@ -118,6 +118,9 @@ impl Job {
     }
 }
 
+/// The step a check that never ended leaves in the log.
+const UNFINISHED: &str = "checking the imported versions";
+
 /// Runs `job` once it has its turn among the imports and in the CPU pool.
 async fn check(job: Job) -> Result<NoticedVersion, CpuPoolError> {
     // NOTE: our own design, the semaphore is never closed; a check without a turn would still
@@ -166,9 +169,9 @@ impl Checking {
     async fn found(mut self) -> Result<Vec<NoticedVersion>, ServiceError> {
         while let Some(ended) = self.task.join_next().await {
             let found = match ended {
-                Ok(found) => found.map_err(|e| ServiceError::exception(e.to_string()))?,
+                Ok(found) => found.map_err(|e| ServiceError::internal(UNFINISHED, e))?,
                 Err(failed) if failed.is_panic() => std::panic::resume_unwind(failed.into_panic()),
-                Err(failed) => return Err(ServiceError::exception(failed.to_string())),
+                Err(failed) => return Err(ServiceError::internal(UNFINISHED, failed)),
             };
             self.noted.extend(found);
         }
