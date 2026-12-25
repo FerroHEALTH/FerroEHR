@@ -22,9 +22,9 @@ working:
 The policy definitions of [Operational policy](../operational-policy.md#the-policy-parties) are
 not in this set, and are stored at boot the same way.
 
-A stored definition is never overwritten: a definition stored under one of
-these ids before the first boot, with its own text, is kept, and so is every
-later version uploaded through the definition API. These are defaults. A
+A definition of your own is never overwritten: one stored under one of these
+ids before the first boot, with its own text, is kept, and so is every later
+version uploaded through the definition API. These are defaults. A
 deployment may load its own templates instead, or beside them, and set the
 `[authz.party_binding]` sections that name them; the server stores nothing
 under its ids.
@@ -34,10 +34,12 @@ under its ids.
 Each file is in the repository under `deploy/definitions/` and is attached to
 every release as an asset of its own, with a `.sha256sum` file beside it.
 
-Boot stores a definition only when its id is absent, so a deployment keeps
-the text it stored under an id. `deploy/definitions/published.sha256` records
-the content of every definition the binary carries, and a test refuses a
-change under a recorded id that does not update its digest.
+Boot stores a definition when its id is absent. A stored one stays as it is,
+unless its text is exactly one that an earlier release shipped under that id:
+then boot replaces it by the one this release ships, and the log names it. Such
+a change only adds to a definition, so every record under it stays valid.
+`deploy/definitions/former.sha256` lists the texts boot replaces, and
+`published.sha256` the content of every definition the binary carries.
 
 | File | What it is for | The key that names it |
 |---|---|---|
@@ -52,7 +54,7 @@ change under a recorded id that does not update its digest.
 | [`openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.representation.v2.0.0.adls`](https://github.com/FerroHEALTH/FerroEHR/releases/download/v{{version:ferroehr}}/openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.representation.v2.0.0.adls) | An example representation of its own, written at `/demographic/party_relationship`, from a representative's `PERSON` to the subject's, with the period of the representation as its `time_validity`, named `openehr_access::represents`, whose details carry its `basis` and `provider` (1..1), an optional `evidence` and an optional openEHR `subject_relationship` code. FerroEHR recognises it by those codes in any archetype. | none |
 | [`openEHR-DEMOGRAPHIC-PERSON.patient.v1.0.0.adls`](https://github.com/FerroHEALTH/FerroEHR/releases/download/v{{version:ferroehr}}/openEHR-DEMOGRAPHIC-PERSON.patient.v1.0.0.adls) | The former patient `PERSON`, which also held care relationships (`id32`) in its `relationships`. FerroEHR refuses that form; the definition stays published under its id, and a `PERSON` committed against it still validates. | none |
 | [`openEHR-DEMOGRAPHIC-PERSON.patient.v2.0.0.adls`](https://github.com/FerroHEALTH/FerroEHR/releases/download/v{{version:ferroehr}}/openEHR-DEMOGRAPHIC-PERSON.patient.v2.0.0.adls) | The former patient `PERSON`, which also held a slot (`id37`) for a representation in its `relationships`, of the former representation archetype. FerroEHR refuses that form, since a representation is written as one of its own; the definition stays published under its id, and a `PERSON` committed against it still validates. | none |
-| [`openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0.adls`](https://github.com/FerroHEALTH/FerroEHR/releases/download/v{{version:ferroehr}}/openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0.adls) | The patient's `PERSON`, the subject of an EHR, and a representative's own `PERSON`: its patient identifiers, date of birth, sex and the EHR subject references it stands for in `details`, its names (any number, each named by its usage, such as a legal name and a maiden name), a postal and an electronic address, and its personal, payer and provider relationships. Its care relationships and representations are written as `PARTY_RELATIONSHIP`s of their own. | `[authz.party_binding.patient] template_id`, as `openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0` |
+| [`openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0.adls`](https://github.com/FerroHEALTH/FerroEHR/releases/download/v{{version:ferroehr}}/openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0.adls) | The patient's `PERSON`, the subject of an EHR, and a representative's own `PERSON`: its patient identifiers, date of birth, sex, the EHR subject references it stands for and its death (`/details[id2]/items[id67]`: whether the patient died, when, and who told of it) in `details`, its names (any number, each named by its usage, such as a legal name and a maiden name), a postal and an electronic address, and its personal, payer and provider relationships. Its care relationships and representations are written as `PARTY_RELATIONSHIP`s of their own. | `[authz.party_binding.patient] template_id`, as `openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0` |
 | [`openEHR-DEMOGRAPHIC-ORGANISATION.healthcare_provider.v1.0.0.adls`](https://github.com/FerroHEALTH/FerroEHR/releases/download/v{{version:ferroehr}}/openEHR-DEMOGRAPHIC-ORGANISATION.healthcare_provider.v1.0.0.adls) | A healthcare provider's `ORGANISATION`: its provider identifiers in `details` (`/details[id2]/items[id3]`, such as the Dutch URA, mandatory), its names named by their usage, and a postal and an electronic address. The acts-for relationship targets it, and a federation partner is one. | none |
 
 The links above fetch the copy attached to the release this book documents. To fetch the copy of a

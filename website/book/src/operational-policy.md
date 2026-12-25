@@ -802,8 +802,10 @@ The privileged `ROLE` also ships as `1.0.1`, which adds the kind `Compose for`
 (`at12`), which grants nothing; `1.0.0` stays as published, and a `ROLE`
 committed against it still validates.
 At boot FerroEHR stores each one through the normal definition path only
-when no definition of its id is stored. It never overwrites a stored
-definition, never refuses one you changed, and never seeds over your change.
+when no definition of its id is stored. It never refuses a definition you
+changed, and never seeds over your change. A text an earlier release shipped
+[gives way](installation/default-demographic-definitions.md#the-files) to the
+present one when that only adds to it.
 After that they are ordinary definitions: upload a new version, a renamed or
 a specialised template through the definition API, as for any other. The
 [default demographic definitions](installation/default-demographic-definitions.md)

@@ -1796,8 +1796,10 @@ are examples that carry those codes; `PolicyKind::of` names them only so a
 party of one is validated against its own template. The binary carries
 a default template of each (`party_binding::policy::DEFINITIONS`, from `app/ferroehr/assets/definitions/policy/`); each boot stores one
 through the normal definition path only when no definition of its id is
-stored, never overwriting, never refusing a deployment's change and never
-re-seeding over it (`seed_default_definitions`). After that they are ordinary
+stored, never refusing a deployment's change and never re-seeding over it. It
+replaces one stored text only: one a former release shipped under that id, whose
+digest `deploy/definitions/former.sha256` records, by the present one, which only
+adds to it (`seed_default_definitions`). After that they are ordinary
 definitions, versioned and replaced through the definition API, and every
 write of a policy party is validated against its own template. The
 recognition runs with or without a party mapping and enters no mapping
