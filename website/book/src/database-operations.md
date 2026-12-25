@@ -629,7 +629,9 @@ domain boundary: a database whose grants came back wrong is one where the
 clinical role can read the identities. The server runs the same check at boot
 and refuses to start from such a database. It reads no constraint, which is what
 `--exit-on-error` is for. The check needs PostgreSQL alone, and `--no-deps` keeps
-Compose from starting the patient index and the rest of the stack for it:
+Compose from starting the patient index and the rest of the stack for it. A dump of
+an earlier release is refused as older than this build: run `db migrate` first, as
+[below](#a-dump-without-the-two-door-schemas):
 
 <!-- smoke:restore-verify -->
 ```shell
@@ -660,7 +662,8 @@ data of such a dump is whole:** the two hold functions and no rows. `pg_restore
 --list` on a dump shows whether it names them.
 
 With FerroEHR 6.0.0-rc17 or later, restore as above, and run this between steps 2
-and 4. It opens both doors again:
+and 4. It opens both doors again, and it brings the schema of a dump of any earlier
+release up to this one:
 
 <!-- smoke:restore-doors -->
 ```shell
