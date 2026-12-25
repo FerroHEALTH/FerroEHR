@@ -1,0 +1,455 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The feed that stood still (#8342): it is told, it is switched on where the
+//! Registry goes on by itself, and every tied patient is read back (ITI-78)
+//! before it counts as whole. PMIR 1.6.0 §2:3.94 leaves the schedule and the
+//! recovery to the subscriber: our own design.
+
+use std::sync::Arc;
+
+use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::identity_feed::Refusal;
+use ferroehr::service::demographic::identity_feed::apply::Applied;
+use ferroehr::service::demographic::identity_feed::health::FeedHealth;
+use ferroehr::service::demographic::identity_feed::read_back::ReadBack;
+use ferroehr::service::demographic::identity_feed::standing::Standing;
+use ferroehr::service::demographic::identity_feed::subscribe::{
+    RESUMES, SubscribeOutcome, Subscription,
+};
+use ferrohealth_health::document::State;
+use ferrohealth_health::registry::HealthIndicator as _;
+use ihe_iti::pmir::server::notification::Notice;
+use ihe_iti::pmir::subscription::SubscriptionStatus;
+use serde_json::{Value, json};
+use stub_server::MockServer;
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockGuard, ResponseTemplate};
+
+use crate::patient_index::{NATIONAL, sorted};
+use crate::pmir_no_holder::{Known, applied, known};
+use crate::pmir_refusals::{FEED, apply, consumer, national, receive, trc};
+use crate::pmir_subscription::{created, subscription};
+
+const JSON: &str = "application/fhir+json";
+
+/// The `Subscription` in `status`, with whether the Registry states that it goes
+/// on where it stopped.
+async fn held(registry: &MockServer, status: &str, resumes: bool) -> MockGuard {
+    let mut body = json!({ "resourceType": "Subscription", "id": "sub-1", "status": status,
+        "reason": "feed", "criteria": "Patient",
+        "channel": { "type": "message", "endpoint": FEED, "payload": JSON } });
+    if resumes {
+        body["extension"] = json!([{ "url": RESUMES, "valueBoolean": true }]);
+    }
+    Mock::given(method("GET"))
+        .and(path("/fhir/Subscription/sub-1"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", JSON)
+                .set_body_json(body),
+        )
+        .mount_as_scoped(registry)
+        .await
+}
+
+/// The Registry's `Patient` `pix` with `nationals`, merged into `survivor` when
+/// it names one.
+async fn shows(registry: &MockServer, pix: &str, nationals: &[&str], survivor: Option<&str>) {
+    let identifiers: Vec<Value> = nationals
+        .iter()
+        .map(|value| json!({ "system": NATIONAL, "value": value }))
+        .collect();
+    let mut body = json!({ "resourceType": "Patient", "id": pix, "active": survivor.is_none() });
+    // FHIR R4 json.html, "an array can never be empty": one without a value is left out.
+    if !identifiers.is_empty() {
+        body["identifier"] = Value::Array(identifiers);
+    }
+    if let Some(survivor) = survivor {
+        body["link"] = json!([{ "type": "replaced-by",
+            "other": { "reference": format!("Patient/{survivor}") } }]);
+    }
+    Mock::given(method("GET"))
+        .and(path(format!("/fhir/Patient/{pix}")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", JSON)
+                .set_body_json(body),
+        )
+        .mount(registry)
+        .await;
+}
+
+/// A deployment whose feed is subscribed and tied two patients, A and B.
+struct Fed {
+    db: testkit::TestDb,
+    svc: FerroEhrService,
+    registry: MockServer,
+    subscription: Subscription,
+    a: Known,
+    b: Known,
+}
+
+async fn fed() -> Fed {
+    let registry = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/fhir/Subscription"))
+        .respond_with(created(&registry))
+        .mount(&registry)
+        .await;
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let subscription = subscription(&registry);
+    check(&svc, &subscription).await;
+    let active = held(&registry, "active", false).await;
+    check(&svc, &subscription).await;
+    assert_eq!(
+        step(&svc, &subscription).await,
+        ReadBack::Idle,
+        "nobody yet"
+    );
+    drop(active);
+    let (a, b) = (
+        known(&svc, "A", "NAT-A").await,
+        known(&svc, "B", "NAT-B").await,
+    );
+    let both = [
+        Notice::Updated(Box::new(national(&a.pix, &["NAT-A"]))),
+        Notice::Updated(Box::new(national(&b.pix, &["NAT-B"]))),
+    ];
+    receive(&svc, "known", &both).await;
+    applied(&svc).await;
+    Fed {
+        db,
+        svc,
+        registry,
+        subscription,
+        a,
+        b,
+    }
+}
+
+async fn check(svc: &FerroEhrService, subscription: &Subscription) -> SubscribeOutcome {
+    svc.pmir_subscribe(subscription)
+        .await
+        .expect("the check runs")
+}
+
+async fn step(svc: &FerroEhrService, subscription: &Subscription) -> ReadBack {
+    Box::pin(svc.pmir_read_back_next(subscription))
+        .await
+        .expect("the step runs")
+}
+
+/// Reads until nobody is left. A step that failed gives its lock back once its
+/// connection has rolled back, so one after it may find the lock held.
+async fn read_all(svc: &FerroEhrService, subscription: &Subscription) {
+    while step(svc, subscription).await != ReadBack::Idle {}
+}
+
+async fn standing(svc: &FerroEhrService) -> Standing {
+    svc.pmir_standing()
+        .await
+        .expect("the standing reads")
+        .expect("a check ran")
+}
+
+/// The state and the detail the `pmir_feed` indicator answers.
+async fn health(svc: FerroEhrService) -> (State, String) {
+    let told = FeedHealth::new(Arc::new(svc)).check().await;
+    (told.state(), told.detail().unwrap_or_default().to_owned())
+}
+
+impl Fed {
+    /// Stops the feed at the Registry and has it active again.
+    async fn stopped_and_active(&self) -> MockGuard {
+        let stopped = held(&self.registry, "error", false).await;
+        check(&self.svc, &self.subscription).await;
+        drop(stopped);
+        let active = held(&self.registry, "active", false).await;
+        check(&self.svc, &self.subscription).await;
+        active
+    }
+}
+
+#[tokio::test]
+async fn a_merge_missed_while_the_feed_stood_still_is_read_back_and_worked_in() {
+    let fed = fed().await;
+    let outcome = {
+        let _stopped = held(&fed.registry, "error", false).await;
+        check(&fed.svc, &fed.subscription).await
+    };
+    assert_eq!(outcome, SubscribeOutcome::Held(SubscriptionStatus::Error));
+    let stopped = standing(&fed.svc).await;
+    assert!(stopped.stopped_since.is_some(), "{stopped:?}");
+    let other = consumer(&fed.db, false).await;
+    let (state, detail) = health(other).await;
+    assert_eq!(state, State::Degraded);
+    assert!(
+        detail.contains("switch the subscription on there"),
+        "{detail}"
+    );
+
+    shows(&fed.registry, &fed.a.pix, &[], Some(&fed.b.pix)).await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B", "NAT-A"], None).await;
+    let _active = held(&fed.registry, "active", false).await;
+    check(&fed.svc, &fed.subscription).await;
+    let begun = standing(&fed.svc).await;
+    assert_eq!((begun.patients_read, begun.patients_total), (0, 2));
+    assert_eq!(begun.behind_since(), stopped.stopped_since);
+
+    // Another replica goes on where the first one stopped.
+    assert_eq!(step(&fed.svc, &fed.subscription).await, ReadBack::Read);
+    let two = consumer(&fed.db, false).await;
+    let (state, detail) = health(consumer(&fed.db, false).await).await;
+    assert_eq!(state, State::Degraded);
+    assert!(detail.starts_with("catching up: 1 of 2"), "{detail}");
+    assert_eq!(step(&two, &fed.subscription).await, ReadBack::Read);
+    assert_eq!(step(&two, &fed.subscription).await, ReadBack::Idle);
+    while let Some(turn) = apply(&fed.svc).await {
+        assert!(matches!(turn, Applied::Applied(_)), "{turn:?}");
+    }
+    assert_eq!(
+        trc(&fed.svc, NATIONAL, "NAT-A").await,
+        sorted(vec![fed.a.ehr, fed.b.ehr]),
+        "the merge holds"
+    );
+    let whole = standing(&fed.svc).await;
+    assert_eq!(whole.behind_since(), None);
+    assert!(whole.behind_until.is_some(), "the last period stays told");
+    assert_eq!(health(two).await.0, State::Up);
+
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT origin FROM party.pmir_message WHERE state = 'applied' ORDER BY sequence",
+    )
+    .fetch_all(&fed.db.pool())
+    .await
+    .expect("the messages read");
+    assert_eq!(told.first().map(String::as_str), Some("feed"));
+    assert!(told.iter().skip(1).all(|origin| origin == "read-back"));
+    let asked = fed.registry.received_requests().await.expect("recorded");
+    assert!(
+        asked
+            .iter()
+            .filter(|request| request.url.path().contains("/Patient"))
+            .all(|request| request.method.as_str() == "GET"),
+        "nothing is written at the Registry"
+    );
+}
+
+#[tokio::test]
+async fn an_undoing_missed_while_the_feed_stood_still_separates_the_records() {
+    let fed = fed().await;
+    let merge = [
+        Notice::Merged(Box::new(crate::pmir_refusals::merged(
+            &fed.a.pix, &fed.b.pix,
+        ))),
+        Notice::Updated(Box::new(national(&fed.b.pix, &["NAT-B", "NAT-A"]))),
+    ];
+    receive(&fed.svc, "merge", &merge).await;
+    applied(&fed.svc).await;
+    shows(&fed.registry, &fed.a.pix, &["NAT-A"], None).await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
+    let _active = fed.stopped_and_active().await;
+    read_all(&fed.svc, &fed.subscription).await;
+    while let Some(turn) = apply(&fed.svc).await {
+        assert!(matches!(turn, Applied::Applied(_)), "{turn:?}");
+    }
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-A").await, [fed.a.ehr]);
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-B").await, [fed.b.ehr]);
+}
+
+#[tokio::test]
+async fn a_patient_who_is_as_the_store_has_them_changes_nothing() {
+    let fed = fed().await;
+    shows(&fed.registry, &fed.a.pix, &["NAT-A"], None).await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
+    let _active = fed.stopped_and_active().await;
+    read_all(&fed.svc, &fed.subscription).await;
+    assert_eq!(apply(&fed.svc).await, None, "no message is made");
+    assert_eq!(standing(&fed.svc).await.behind_since(), None);
+}
+
+/// A Supplier may leave a merged patient out, so no answer proves nothing.
+#[tokio::test]
+async fn a_patient_without_an_answer_is_named_and_a_retry_reads_everybody_again() {
+    let fed = fed().await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
+    Mock::given(method("GET"))
+        .and(path(format!("/fhir/Patient/{}", fed.a.pix)))
+        .respond_with(
+            ResponseTemplate::new(404)
+                .insert_header("content-type", JSON)
+                .set_body_json(json!({ "resourceType": "OperationOutcome",
+                    "issue": [{ "severity": "error", "code": "not-found" }] })),
+        )
+        .up_to_n_times(1)
+        .mount(&fed.registry)
+        .await;
+    let _active = fed.stopped_and_active().await;
+    read_all(&fed.svc, &fed.subscription).await;
+    let turn = apply(&fed.svc).await;
+    let Some(Applied::Refused(message, Refusal::Unanswered)) = turn else {
+        panic!("one message names the patient: {turn:?}");
+    };
+    let named: Vec<String> =
+        sqlx::query_scalar("SELECT identities FROM party.pmir_message WHERE message_id = $1")
+            .bind(&message)
+            .fetch_one(&fed.db.pool())
+            .await
+            .expect("the message reads");
+    assert_eq!(named, std::slice::from_ref(&fed.a.pix));
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-A").await, [fed.a.ehr]);
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-B").await, [fed.b.ehr]);
+
+    shows(&fed.registry, &fed.a.pix, &["NAT-A"], None).await;
+    crate::pmir_operator::retry(&fed.svc, &message)
+        .await
+        .expect("the operator retries");
+    applied(&fed.svc).await;
+    check(&fed.svc, &fed.subscription).await;
+    assert_eq!(standing(&fed.svc).await.patients_total, 2, "all of them");
+    read_all(&fed.svc, &fed.subscription).await;
+    assert_eq!(apply(&fed.svc).await, None);
+    assert_eq!(standing(&fed.svc).await.behind_since(), None);
+}
+
+#[tokio::test]
+async fn a_feed_in_error_is_switched_on_only_where_the_registry_goes_on_by_itself() {
+    let fed = fed().await;
+    let switched = Mock::given(method("PUT"))
+        .and(path("/fhir/Subscription/sub-1"))
+        .respond_with(created(&fed.registry).insert_header("content-type", JSON))
+        .expect(0)
+        .mount_as_scoped(&fed.registry)
+        .await;
+    for (status, resumes) in [("error", false), ("off", true)] {
+        let _held = held(&fed.registry, status, resumes).await;
+        let outcome = check(&fed.svc, &fed.subscription).await;
+        assert!(matches!(outcome, SubscribeOutcome::Held(_)), "{status}");
+    }
+    drop(switched);
+    let _error = held(&fed.registry, "error", true).await;
+    let refused = Mock::given(method("PUT"))
+        .and(path("/fhir/Subscription/sub-1"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount_as_scoped(&fed.registry)
+        .await;
+    fed.svc
+        .pmir_subscribe(&fed.subscription)
+        .await
+        .expect_err("the Registry does not take it");
+    assert!(standing(&fed.svc).await.resumes, "what was found is kept");
+    drop(refused);
+    Mock::given(method("PUT"))
+        .and(path("/fhir/Subscription/sub-1"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", JSON)
+                .set_body_json(json!({ "resourceType": "Subscription", "status": "active",
+                    "reason": "feed", "criteria": "Patient",
+                    "channel": { "type": "message", "endpoint": FEED } })),
+        )
+        .expect(1)
+        .mount(&fed.registry)
+        .await;
+    assert_eq!(
+        check(&fed.svc, &fed.subscription).await,
+        SubscribeOutcome::Resumed
+    );
+    assert!(standing(&fed.svc).await.stopped_since.is_some());
+}
+
+/// A merged patient whose Registry does not say into whom proves no more than one
+/// it does not answer for, and a request that went astray is no answer at all.
+#[tokio::test]
+async fn a_patient_merged_into_nobody_named_is_named_and_a_request_astray_is_repeated() {
+    let fed = fed().await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
+    let _active = fed.stopped_and_active().await;
+    // Nothing answers for A yet, so the step fails and stays where it is.
+    if fed.b.pix < fed.a.pix {
+        assert_eq!(step(&fed.svc, &fed.subscription).await, ReadBack::Read);
+    }
+    Box::pin(fed.svc.pmir_read_back_next(&fed.subscription))
+        .await
+        .expect_err("a bare 404 says nothing about a patient");
+    Mock::given(method("GET"))
+        .and(path(format!("/fhir/Patient/{}", fed.a.pix)))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", JSON)
+                .set_body_json(json!({ "resourceType": "Patient", "id": fed.a.pix,
+                                       "active": false })),
+        )
+        .mount(&fed.registry)
+        .await;
+    read_all(&fed.svc, &fed.subscription).await;
+    let turn = apply(&fed.svc).await;
+    assert!(
+        matches!(turn, Some(Applied::Refused(_, Refusal::Unanswered))),
+        "{turn:?}"
+    );
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-A").await, [fed.a.ehr]);
+}
+
+/// A check that comes long after the one before cannot tell whether the feed
+/// stopped in between, but the Registry can: where it states that it goes on where
+/// it stopped, it kept every message.
+#[tokio::test]
+async fn a_long_time_without_a_check_costs_nothing_where_the_registry_kept_every_message() {
+    let fed = fed().await;
+    for resumes in [true, false] {
+        let _active = held(&fed.registry, "active", resumes).await;
+        sqlx::query("UPDATE party.pmir_subscription SET checked_at = now() - interval '1 hour'")
+            .execute(&fed.db.pool())
+            .await
+            .expect("an hour passes");
+        check(&fed.svc, &fed.subscription).await;
+        let told = standing(&fed.svc).await;
+        assert_eq!(told.reading_since.is_none(), resumes, "{told:?}");
+        assert_eq!(told.behind_since().is_none(), resumes, "{told:?}");
+    }
+}
+
+/// After an `error` the feed is whole as soon as it is active where the Registry
+/// kept every message; after `off`, during which none is kept, it is not.
+#[tokio::test]
+async fn a_feed_switched_off_is_read_back_whatever_the_registry_states() {
+    let fed = fed().await;
+    Mock::given(method("PUT"))
+        .and(path("/fhir/Subscription/sub-1"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&fed.registry)
+        .await;
+    for (status, read) in [("error", false), ("off", true)] {
+        let stopped = held(&fed.registry, status, true).await;
+        // The Registry sets the feed to active by itself; the switch does not matter.
+        let _outcome = fed.svc.pmir_subscribe(&fed.subscription).await;
+        assert!(standing(&fed.svc).await.stopped_since.is_some(), "{status}");
+        drop(stopped);
+        let _active = held(&fed.registry, "active", true).await;
+        check(&fed.svc, &fed.subscription).await;
+        let told = standing(&fed.svc).await;
+        assert_eq!(told.stopped_since, None, "{status}");
+        assert_eq!(told.reading_since.is_some(), read, "{status}: {told:?}");
+        assert!(told.behind_from.is_some(), "the period stays told");
+    }
+}
+
+/// What no check can see, an operator says.
+#[tokio::test]
+async fn an_operator_has_everybody_read_back() {
+    let fed = fed().await;
+    let _active = held(&fed.registry, "active", true).await;
+    check(&fed.svc, &fed.subscription).await;
+    fed.svc
+        .pmir_read_back()
+        .await
+        .expect_err("an act names its operator");
+    crate::pmir_operator::read_back(&fed.svc).await;
+    check(&fed.svc, &fed.subscription).await;
+    let told = standing(&fed.svc).await;
+    assert!(told.reading_since.is_some(), "{told:?}");
+    assert_eq!(told.patients_total, 2);
+}
