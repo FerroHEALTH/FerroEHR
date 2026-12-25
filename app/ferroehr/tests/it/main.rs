@@ -157,6 +157,7 @@ mod external_callers;
 mod federation_agreements;
 mod federation_node;
 mod fixtures;
+mod former_definitions;
 mod gate_plans;
 mod header_tags;
 mod import_concurrency;

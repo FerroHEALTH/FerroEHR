@@ -14,13 +14,13 @@ description
         ["en"] = <
             language = <[ISO_639-1::en]>
             purpose = <"A patient's PERSON: the subject of an EHR, and the target of a representation relationship.">
-            use = <"Its patient identifiers, date of birth, sex and the EHR subject references it stands for in details, its names in identities named by their usage, a postal and an electronic address, and its relationships to personal contacts, third-party payers and healthcare providers, each payer and provider with the patient identifiers it issues. Its care relationships and its representations are PARTY_RELATIONSHIPs of their own, never held here. Adapted from the openEHR CKM archetypes the derived_from entry names.">
+            use = <"Its patient identifiers, date of birth, sex, the EHR subject references it stands for and its death in details, its names in identities named by their usage, a postal and an electronic address, and its relationships to personal contacts, third-party payers and healthcare providers, each payer and provider with the patient identifiers it issues. Its care relationships and its representations are PARTY_RELATIONSHIPs of their own, never held here. Adapted from the openEHR CKM archetypes the derived_from entry names.">
             copyright = <"© openEHR Foundation">
         >
     >
     other_details = <
         ["licence"] = <"This work is licensed under the Creative Commons Attribution-ShareAlike 3.0 License. To view a copy of this license, visit http://creativecommons.org/licenses/by-sa/3.0/.">
-        ["derived_from"] = <"openEHR-DEMOGRAPHIC-PERSON.person-patient.v0 (openEHR CKM 1013.1.821, modified 2019-08-09), openEHR-DEMOGRAPHIC-PERSON.person.v0 (openEHR CKM 1013.1.479, modified 2022-01-20), openEHR-DEMOGRAPHIC-CLUSTER.person_identifier.v0 (openEHR CKM 1013.1.470, modified 2018-12-20), openEHR-DEMOGRAPHIC-CLUSTER.person_birth_data_iso.v0 (openEHR CKM 1013.1.491, modified 2025-09-02), openEHR-DEMOGRAPHIC-CLUSTER.person_additional_data_iso.v0 (openEHR CKM 1013.1.503, modified 2019-08-12), openEHR-DEMOGRAPHIC-PARTY_IDENTITY.person_name.v0 (openEHR CKM 1013.1.477, modified 2019-08-09), openEHR-DEMOGRAPHIC-ADDRESS.address.v0 (openEHR CKM 1013.1.484, modified 2019-08-08), openEHR-DEMOGRAPHIC-ADDRESS.electronic_communication.v0 (openEHR CKM 1013.1.486, modified 2019-08-08)">
+        ["derived_from"] = <"openEHR-DEMOGRAPHIC-PERSON.person-patient.v0 (openEHR CKM 1013.1.821, modified 2019-08-09), openEHR-DEMOGRAPHIC-PERSON.person.v0 (openEHR CKM 1013.1.479, modified 2022-01-20), openEHR-DEMOGRAPHIC-CLUSTER.person_identifier.v0 (openEHR CKM 1013.1.470, modified 2018-12-20), openEHR-DEMOGRAPHIC-CLUSTER.person_birth_data_iso.v0 (openEHR CKM 1013.1.491, modified 2025-09-02), openEHR-DEMOGRAPHIC-CLUSTER.person_additional_data_iso.v0 (openEHR CKM 1013.1.503, modified 2019-08-12), openEHR-DEMOGRAPHIC-PARTY_IDENTITY.person_name.v0 (openEHR CKM 1013.1.477, modified 2019-08-09), openEHR-DEMOGRAPHIC-ADDRESS.address.v0 (openEHR CKM 1013.1.484, modified 2019-08-08), openEHR-DEMOGRAPHIC-ADDRESS.electronic_communication.v0 (openEHR CKM 1013.1.486, modified 2019-08-08), openEHR-DEMOGRAPHIC-CLUSTER.person_death_data_iso.v0 (openEHR CKM 1013.1.492, modified 2019-08-12)">
     >
 
 definition
@@ -44,6 +44,26 @@ definition
                     ELEMENT[id36] occurrences matches {0..*} matches {
                         name matches { DV_CODED_TEXT[id65] }
                         value matches { DV_IDENTIFIER[id66] }
+                    }
+                    CLUSTER[id67] occurrences matches {0..1} matches {
+                        items matches {
+                            ELEMENT[id68] occurrences matches {1} matches {
+                                value matches { DV_BOOLEAN[id71] }
+                            }
+                            ELEMENT[id69] occurrences matches {0..1} matches {
+                                value matches {
+                                    DV_DATE[id72]
+                                    DV_DATE_TIME[id73]
+                                }
+                            }
+                            ELEMENT[id70] occurrences matches {0..1} matches {
+                                value matches {
+                                    DV_CODED_TEXT[id74] matches {
+                                        defining_code matches {[ac6]}
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -205,11 +225,16 @@ terminology
             ["id30"] = <text = <"Provider details"> description = <"The details of the relationship to the provider.">>
             ["id31"] = <text = <"Provider patient identifier"> description = <"An identifier the provider issued to the patient.">>
             ["id36"] = <text = <"Record subject"> description = <"An EHR_STATUS subject reference this PERSON stands for, such as the pseudonym an identity source issued in a clinical domain: its name is the code record_subject of the draft openEHR access terminology openehr_access, its issuer the reference's namespace and its id the reference's id. Written in the same contribution as the PERSON by the registering system, under a write_care_relationship grant.">>
+            ["id67"] = <text = <"Death data"> description = <"What is recorded of the death of the patient.">>
+            ["id68"] = <text = <"Deceased"> description = <"Whether the patient has died. True with no date when it is known that the patient died and not when.">>
+            ["id69"] = <text = <"Death date"> description = <"The date the patient died, with the time when it is known.">>
+            ["id70"] = <text = <"Source of notification"> description = <"Who told of the death, an indication of how certain it is.">>
             ["ac1"] = <text = <"Sexes"> description = <"The sexes a patient is recorded with.">>
             ["ac2"] = <text = <"Name usages"> description = <"The usages of a person's name.">>
             ["ac3"] = <text = <"Address types"> description = <"The types of a postal address.">>
             ["ac4"] = <text = <"Electronic address types"> description = <"The types of an electronic address.">>
             ["ac5"] = <text = <"Address usages"> description = <"What an address is used for.">>
+            ["ac6"] = <text = <"Sources of notification"> description = <"Who told of a death.">>
             ["at10"] = <text = <"Male"> description = <"Male.">>
             ["at11"] = <text = <"Female"> description = <"Female.">>
             ["at12"] = <text = <"Intersex or indeterminate"> description = <"Intersex or indeterminate.">>
@@ -236,6 +261,11 @@ terminology
             ["at51"] = <text = <"Business"> description = <"For business use.">>
             ["at52"] = <text = <"Personal/Business"> description = <"For personal and business use.">>
             ["at53"] = <text = <"Other use"> description = <"For another use.">>
+            ["at54"] = <text = <"Registry"> description = <"A registry told of the death.">>
+            ["at55"] = <text = <"Healthcare provider"> description = <"A healthcare provider told of the death.">>
+            ["at56"] = <text = <"Relative"> description = <"A relative told of the death.">>
+            ["at57"] = <text = <"Other"> description = <"Another source told of the death.">>
+            ["at58"] = <text = <"Unknown"> description = <"It is not known who told of the death.">>
         >
     >
     value_sets = <
@@ -258,5 +288,9 @@ terminology
         ["ac5"] = <
             id = <"ac5">
             members = <"at50", "at51", "at52", "at53">
+        >
+        ["ac6"] = <
+            id = <"ac6">
+            members = <"at54", "at55", "at56", "at57", "at58">
         >
     >

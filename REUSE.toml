@@ -203,7 +203,7 @@ SPDX-License-Identifier = "MIT AND CC-BY-SA-3.0"
 # holders. The PROVENANCE.md beside each names every source archetype and
 # every change.
 [[annotations]]
-path = ["deploy/definitions/*/*.adls", "app/ferroehr/assets/definitions/policy/*.adls"]
+path = ["deploy/definitions/*/*.adls", "app/ferroehr/assets/definitions/policy/*.adls", "app/ferroehr/tests/it/former_definitions/*.adls"]
 precedence = "override"
 SPDX-FileCopyrightText = ["openEHR Foundation", "Cadasto B.V."]
 SPDX-License-Identifier = "CC-BY-SA-3.0"
