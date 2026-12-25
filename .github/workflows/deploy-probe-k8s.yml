@@ -9,6 +9,9 @@
 #               (P-K8S-BOOT) and what an operator does to a release (#6744): the
 #               migrations applied once, the openEHR round trip, every pod
 #               deleted, a rolling restart under commits, `helm upgrade`.
+#   backup      each backup CronJob of the chart run once under a read-only role
+#               of its domain, the dumps restored into a second, empty
+#               PostgreSQL cluster, and the release started on it (#8370).
 #   ehr-index   P-K8S-INDEX-LOCAL, the `helm upgrade` that once answered
 #               `POST /ehr` with 500 (#5109), and the other index modes.
 #   bridge      the P-K8S-BRIDGE-* family.
@@ -38,6 +41,7 @@ on:
       - scripts/deploy-probe-k8s.sh
       - scripts/deploy-probes/kubernetes*.sh
       - scripts/deploy-probes/lib.sh
+      - website/book/src/installation/kubernetes-integrations.md
       - .github/workflows/deploy-probe-k8s.yml
       - app/ferroehr-viewer/**
   schedule:
@@ -145,7 +149,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        family: [lifecycle, ehr-index, bridge, posture, production]
+        family: [lifecycle, backup, ehr-index, bridge, posture, production]
     env:
       KIND_CLUSTER: ferroehr-probe
       FAMILY: ${{ matrix.family }}
@@ -204,6 +208,7 @@ jobs:
           kind create cluster --name "$KIND_CLUSTER" --wait 120s
           kind load docker-image ferroehr:deploy-probe --name "$KIND_CLUSTER"
           kind load docker-image ferroehr-viewer:deploy-probe --name "$KIND_CLUSTER"
+          kind load docker-image ferroehr-postgres:deploy-probe --name "$KIND_CLUSTER"
           kubectl cluster-info
       # A pod reaches the host databases through the gateway of the kind
       # network, where compose publishes them on 0.0.0.0. A kind node on the
@@ -217,6 +222,7 @@ jobs:
           PROBE_K8S_IMAGE: ferroehr:deploy-probe
           PROBE_K8S_VIEWER_IMAGE: ferroehr-viewer:deploy-probe
           FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:deploy-probe
+          PROBE_K8S_POSTGRES_IMAGE: ferroehr-postgres:deploy-probe
           FERROEHR__USAGE_REPORT__ENABLED: "false"
           PROBE_OUT: docs/conformance/deployment/kubernetes-${{ matrix.family }}.json
         run: |
