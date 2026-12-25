@@ -37,7 +37,7 @@ test('a person without a name says so and shows its login', async ({ page }) => 
     await pick(page, 'Kind', 'Person');
     const list = page.locator('#main');
     await expect(list.getByRole('link', { name: 'No name of its own' })).toHaveCount(2);
-    await expect(list.getByText('ada', { exact: true })).toBeVisible();
+    await expect(list.getByText('ada', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(list.getByText('SYN-BIG-2210')).toHaveCount(0);
     await capture(page, 'parties-persons');
 });

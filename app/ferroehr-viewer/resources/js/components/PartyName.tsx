@@ -35,7 +35,7 @@ export function PartyName({ party }: Readonly<{ party: ListedParty }>) {
         <>
             <Link
                 href={party.grants.length > 0 ? grantHref(party.uid) : partyHref(party.uid)}
-                className="font-medium hover:underline"
+                className="inline-flex min-h-6 items-center font-medium hover:underline"
             >
                 {party.kind === 'ROLE'
                     ? roleWords(party)
@@ -48,7 +48,7 @@ export function PartyName({ party }: Readonly<{ party: ListedParty }>) {
             ) : performer ? (
                 <Under>
                     {t.of}{' '}
-                    <Link href={partyHref(performer.uid)} className="hover:underline">
+                    <Link href={partyHref(performer.uid)} className="inline-flex min-h-6 items-center hover:underline">
                         {performer.name ?? performer.identifier?.id ?? performer.type ?? t.unnamed}
                     </Link>
                 </Under>
