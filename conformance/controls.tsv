@@ -14,6 +14,7 @@ issue	by	path	name
 3156	product	app/ferroehr-rest/tests/it/audit_e2e.rs	aql_execute_emits_one_access_record_per_served_ehr
 3157	product	scripts/deploy-probes/compose.sh	P-BACKUP-SPLIT
 3157	product	scripts/deploy-probes/compose.sh	P-BACKUP-DISJOINT
+3157	product	scripts/deploy-probes/kubernetes_backup.sh	P-K8S-BACKUP-CREDENTIAL
 3158	product	app/ferroehr/tests/it/pseudonymisation_boundary.rs	each_runtime_role_is_refused_every_relation_in_the_other_domain
 3158	product	app/ferroehr/tests/it/cohort_query.rs	every_execution_is_recorded_as_a_linkage_access
 3159	product	app/ferroehr/tests/it/cohort_query.rs	a_city_predicate_selects_only_the_linked_ehrs
