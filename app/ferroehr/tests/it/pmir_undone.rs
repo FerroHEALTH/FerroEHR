@@ -633,6 +633,51 @@ async fn what_cannot_be_moved_is_refused_with_why() {
     assert!(refusal.message.contains("merged-again"));
 }
 
+/// Two subscriptions of one client send every change twice, each under an id of its
+/// own: the second of each has no effect, on the records, the review or a decision.
+#[tokio::test]
+async fn a_change_that_arrives_under_two_ids_is_reviewed_and_moved_once() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    let persons = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM party.version WHERE kind = 'PERSON'")
+            .fetch_one(&db.pool())
+            .await
+            .expect("the versions count")
+    };
+    merge(&svc, &both).await;
+    let merged_once = persons().await;
+    merge_again(&svc, &both).await;
+    assert_eq!(persons().await, merged_once, "one merge");
+    let written = write(&svc, b.ehr, "of A").await;
+    undo(&svc, &both).await;
+    let undone_once = persons().await;
+    let open = review(&svc).await;
+    relocate(&svc, &open, &[document(&written)], false)
+        .await
+        .expect("it is moved");
+
+    let undoing = [
+        Notice::Updated(Box::new(national(&a.pix, &["NAT-A"]))),
+        Notice::Updated(Box::new(national(&b.pix, &["NAT-B"]))),
+    ];
+    receive(&svc, "revert-again", &undoing).await;
+    applied(&svc).await;
+    assert_eq!(persons().await, undone_once, "one undoing");
+    assert_eq!(svc.undone_merges_open().await.expect("they are counted"), 0);
+    let after = review(&svc).await;
+    assert_eq!(
+        after.state,
+        State::Decided,
+        "one review, and it stays decided"
+    );
+    assert_eq!(after.merge.until, open.merge.until);
+    assert_eq!(audits(&db, a.ehr).await.len(), 1, "one copy");
+    assert_eq!(audits(&db, b.ehr).await.len(), 2, "one deletion");
+}
+
 /// Merges the two once more, under a message id of its own.
 async fn merge_again(svc: &FerroEhrService, [a, b]: &[Known; 2]) {
     let merging = [
