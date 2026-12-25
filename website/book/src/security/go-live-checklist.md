@@ -173,7 +173,11 @@ dumps, and no network policy of ours selects the dump pods.
 - [ ] Two dumps, two credentials, two volumes, and a third set for the audit
   domain when it has a database of its own.
 - [ ] The demographic volume has the narrower audience.
-- [ ] A restore has been rehearsed, and the rehearsal is recorded.
+- [ ] With FerroPIX: its database is saved too, always after the clinical dump, and its
+  sealing key lies somewhere else than the dumps
+  ([why the order matters](../database-operations.md#restoring)).
+- [ ] A restore has been rehearsed on a clean machine, up to a patient found by the
+  hospital's own number, and the rehearsal is recorded.
 - [ ] Retention and pruning of the dumps is somebody's job, and they know it.
 
 ## 5. The audit trail is on, durable, and kept long enough
