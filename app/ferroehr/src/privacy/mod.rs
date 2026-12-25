@@ -383,7 +383,7 @@ fn is_uuid(value: &str) -> bool {
 /// The characters of an id a masked one shows.
 const SHOWN: usize = 4;
 
-/// `id` with every character but its last [`SHOWN`] replaced by `*`, and
+/// `id` with every character but its last four replaced by `*`, and
 /// wholly masked when it has no more than that.
 #[must_use]
 pub fn masked(id: &str) -> String {

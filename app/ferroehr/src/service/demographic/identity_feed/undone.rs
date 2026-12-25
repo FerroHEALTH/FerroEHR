@@ -485,7 +485,7 @@ impl FerroEhrService {
     }
 
     /// Looks into the undone merges nobody has looked into, and again into the open
-    /// ones each [`LOOK_AGAIN`], as the server itself, so one with nothing left to
+    /// ones every ten minutes, as the server itself, so one with nothing left to
     /// decide is closed and the others are counted; how many are open.
     ///
     /// # Errors
