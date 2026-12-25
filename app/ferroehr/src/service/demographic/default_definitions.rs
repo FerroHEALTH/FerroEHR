@@ -15,8 +15,9 @@
 //! stored.
 //!
 //! A stored one stays as it is, with one exception: a text a former release
-//! shipped under the same id ([`FORMER`]) gives way to the one this release ships,
-//! which only adds to it. A deployment's own text is never touched. After that
+//! shipped under the same id, on record in `deploy/definitions/former.sha256`,
+//! gives way to the one this release ships, which only adds to it. A
+//! deployment's own text is never touched. After that
 //! they are ordinary definitions, uploaded, versioned and replaced through the
 //! definition API. No openEHR spec governs seeding definitions: our own design.
 
