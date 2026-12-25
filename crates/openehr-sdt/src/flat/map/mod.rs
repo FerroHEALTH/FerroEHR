@@ -110,12 +110,7 @@ pub(crate) fn build_datum(
     }
 
     let built = data_values::build_datum(node, rm_type, wt_node)
-        .map_err(|error| match error {
-            FlatError::MissingRequiredSuffix { key } => FlatError::MissingRequiredSuffix {
-                key: format!("{path}{key}"),
-            },
-            other => other,
-        })?
+        .map_err(|e| e.under(|| path.to_owned()))?
         .ok_or_else(|| FlatError::InvalidValue {
             path: path.to_owned(),
             reason: format!("the datum parts do not form a valid {base}"),
@@ -132,7 +127,8 @@ pub(crate) fn build_datum(
 pub(crate) fn build_leaf(node: &SimNode, rm_type: &str, path: &str) -> Result<Obj, FlatError> {
     let mut built = build_datum(node, rm_type, None, path)?;
     if node.raw.is_none() && !node.attrs.contains_key("other") {
-        data_values::attach_value_internal(&mut *built, base_name(rm_type), node)?;
+        data_values::attach_value_internal(&mut *built, base_name(rm_type), node)
+            .map_err(|e| e.under(|| path.to_owned()))?;
     }
     Ok(built)
 }
@@ -261,6 +257,7 @@ pub(crate) fn build_rm_attr(
     path: &str,
 ) -> Result<Option<(&'static str, Attr)>, FlatError> {
     structures::build_rm_attr(seg, occurrences, base_name(host_rm_type), path)
+        .map_err(|e| e.under(|| format!("{path}/{seg}")))
 }
 
 /// The value one `_`-segment family writes into its RM attribute.

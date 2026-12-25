@@ -514,7 +514,7 @@ server starts, then let the server check them:
 ```bash
 createdb ferroehr_restored
 pg_restore --dbname=ferroehr_restored --no-owner clinical-….dump
-pg_restore --dbname=ferroehr_restored --no-owner demographic-….dump
+pg_restore --dbname=ferroehr_restored --no-owner party-….dump
 # then, before anything serves traffic:
 ferroehr db verify
 ```

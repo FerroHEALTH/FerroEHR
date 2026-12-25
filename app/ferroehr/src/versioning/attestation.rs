@@ -47,6 +47,7 @@ use crate::versioning::audit::{
 };
 use crate::versioning::change::Committed;
 use crate::versioning::change::precondition::Expected;
+use crate::versioning::coded::CHANGE_TYPE;
 
 /// A `666|attestation|` of an **existing** `ORIGINAL_VERSION` committed within a
 /// CONTRIBUTION (master06 §Contributions — adds no new version). Carried
@@ -157,6 +158,7 @@ pub(crate) async fn attest(
         content_digest: None,
         deleted: None,
         subject_moved: false,
+        not_checked: 0,
     })
 }
 
@@ -366,7 +368,7 @@ impl AttestationParts {
 /// ITS-REST `schemas/common/UpdateAttestation.yaml` through its `allOf` over
 /// `UpdateAudit.yaml`), `description` (0..1) and `system_id` (optional on the
 /// wire: "when omitted the server sets its own value", `UpdateAudit.yaml`).
-/// `time_committed` and `change_type` are the server's.
+/// `time_committed` is the server's and `change_type` is `666|attestation|`.
 #[derive(Debug, Clone)]
 pub(crate) struct AttestationInput {
     /// The `ATTESTATION`-declared attributes.
@@ -389,7 +391,8 @@ impl AttestationInput {
     /// unrepresentable.
     ///
     /// # Errors
-    /// [`ServiceError::Unprocessable`] for a coded `reason` outside the openEHR
+    /// [`ServiceError::Unprocessable`] for a `change_type` other than
+    /// `666|attestation|`, a coded `reason` outside the openEHR
     /// `attestation reason` group (`ATTESTATION.Reason_valid`) or a
     /// present-but-empty `items` list (`ATTESTATION.Items_valid`) — RM common
     /// `UML/classes/org.openehr.rm.common.attestation.adoc` §Invariants —, an
@@ -398,6 +401,15 @@ impl AttestationInput {
     pub(crate) fn from_update(
         update: &openehr_its::rest::generated::common::UpdateAttestation,
     ) -> Result<Self, ServiceError> {
+        // RM common master06 §Contributions: an attestation's "change_type is set to the code
+        // 666|attestation|", so another one is refused and never replaced.
+        if CHANGE_TYPE.code(&update.change_type)? != change_type::ATTESTATION {
+            return Err(ServiceError::content_invalid(
+                Violation::new("is not 666|attestation|, the change type of an attestation")
+                    .with_path("ATTESTATION.change_type")
+                    .with_invariant("RM change_control §Contributions"),
+            ));
+        }
         reason_valid(&update.reason)?;
         if update.items.as_ref().is_some_and(Vec::is_empty) {
             return Err(items_valid_violation());

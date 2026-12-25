@@ -13,7 +13,7 @@
 
 use sea_query::{Expr, ExprTrait};
 
-use crate::aql::error::{AqlError, SqlError};
+use crate::aql::error::{AqlError, ExecError, SqlError};
 use crate::aql::ir::{
     ArchetypeConstraint, Bind, Coercion, EhrField, LikePattern, NameConstraint, NodeConstraint,
     Operand, PathTarget, RmSource, SUBJECT_IS_SELF, StdPredicate, TypedLit,
@@ -25,7 +25,7 @@ use openehr_query::lexer::CompOp;
 use super::archetype::archetype_predicate;
 use super::coerce::{RawPartner, coerce_rhs, coerce_value, numeric_value, raw_key, target_types};
 use super::compact::{subject_is_self, version_uid_text};
-use super::expr::{aql_like_to_sql, binoper, cast, col, fragment_source, jsonb_path};
+use super::expr::{any_of, aql_like_to_sql, binoper, cast, col, fragment_source, jsonb_path};
 use super::from::is_vo_root_type;
 use super::jsonpath::jsonpath;
 use super::{Builder, ValueMode};
@@ -382,6 +382,13 @@ impl Builder<'_> {
 
     // ── source / node predicates ───────────────────────────────────────────────
 
+    /// The predicate that selects the data of the archetype `a` and of its
+    /// specialisations on the node `node`.
+    ///
+    /// # Errors
+    /// [`ExecError::UnreadableParent`] when a stored artefact may specialise
+    /// `a` and nobody knows whether it does, and [`SqlError::UnboundParameter`]
+    /// for an unbound parameter.
     pub(super) fn archetype_cond(
         &self,
         node: &str,
@@ -391,11 +398,15 @@ impl Builder<'_> {
             ArchetypeConstraint::NodeCode(c) | ArchetypeConstraint::Archetype(c) => c.clone(),
             ArchetypeConstraint::Param(p) => self.param_str(p)?,
         };
-        Ok(archetype_predicate(
-            node,
-            &value,
-            &self.ctx.archetype_lineage,
-        ))
+        let lineage = &self.ctx.archetype_lineage;
+        if let Some(unplaced) = lineage.in_the_way(&value) {
+            return Err(ExecError::UnreadableParent {
+                archetype: value,
+                artefact: unplaced.artefact.clone(),
+            }
+            .into());
+        }
+        Ok(archetype_predicate(node, &value, lineage))
     }
 
     pub(super) fn name_cond(&self, node: &str, n: &NameConstraint) -> Result<Expr, AqlError> {
@@ -451,37 +462,36 @@ impl Builder<'_> {
         Ok(lhs.binary(binoper(sp.op), coerce_rhs(value, sp.coercion)?))
     }
 
-    /// The standard predicates of an RM source's class expression on its node
-    /// `alias` ([`Self::std_cond`]).
+    /// The conditions of an RM source's class predicate on its node `alias`
+    /// ([`Self::node_constraint_conds`]).
     ///
     /// # Errors
     /// [`SqlError::Unsupported`] for a `uid` predicate on a versioned object
     /// no version is bound beside (an `OR` or `NOT CONTAINS` operand), and
     /// [`SqlError::UnboundParameter`] for an unbound parameter.
-    pub(super) fn source_std_conds(
-        &self,
-        alias: &str,
-        r: &RmSource,
-    ) -> Result<Vec<Expr>, AqlError> {
-        let mut out = Vec::with_capacity(r.standard.len());
-        for sp in &r.standard {
-            // NOTE: RM common master06 §Version Identification gives a versioned object's root its
-            // `uid` from the version, so only a bound version answers the predicate on it.
-            if is_version_uid(&sp.path)
-                && r.rm_type.names().iter().all(|t| is_vo_root_type(t))
-                && self.root_version_alias(alias).is_none()
-            {
-                return Err(SqlError::Unsupported(
-                    "a uid predicate on a versioned object reached through OR or NOT CONTAINS"
-                        .to_owned(),
-                )
-                .into());
-            }
-            out.push(self.std_cond(alias, sp)?);
+    pub(super) fn source_conds(&self, alias: &str, r: &RmSource) -> Result<Vec<Expr>, AqlError> {
+        // NOTE: RM common master06 §Version Identification gives a versioned object's root its
+        // `uid` from the version, so only a bound version answers the predicate on it.
+        let names_uid = |c: &NodeConstraint| c.standard.iter().any(|sp| is_version_uid(&sp.path));
+        if r.constraint.any(&names_uid)
+            && r.rm_type.names().iter().all(|t| is_vo_root_type(t))
+            && self.root_version_alias(alias).is_none()
+        {
+            return Err(SqlError::Unsupported(
+                "a uid predicate on a versioned object reached through OR or NOT CONTAINS"
+                    .to_owned(),
+            )
+            .into());
         }
-        Ok(out)
+        self.node_constraint_conds(alias, &r.constraint)
     }
 
+    /// The conditions of a node predicate on the node `node`, all of which
+    /// must hold: one for each member, and one for each `OR` group.
+    ///
+    /// # Errors
+    /// [`SqlError::UnboundParameter`] for an unbound parameter, and the
+    /// [`Self::std_cond`] refusals.
     pub(super) fn node_constraint_conds(
         &self,
         node: &str,
@@ -496,6 +506,13 @@ impl Builder<'_> {
         }
         for sp in &c.standard {
             conds.push(self.std_cond(node, sp)?);
+        }
+        for members in &c.any_of {
+            let members: Vec<Vec<Expr>> = members
+                .iter()
+                .map(|member| self.node_constraint_conds(node, member))
+                .collect::<Result<_, _>>()?;
+            conds.push(any_of(members));
         }
         Ok(conds)
     }

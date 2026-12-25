@@ -18,11 +18,8 @@ use super::{
     ArchiveReader, DemographicRecord, EhrRecord, Manifest, archive_refusal,
     resolve_demographic_documents, resolve_version_documents,
 };
-use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::EhrId;
-use crate::party_binding::grants::caller::{FactValue, store};
-use crate::party_binding::grants::care::care_of;
 use crate::party_binding::grants::derive::GrantFacts;
 use crate::service::FerroEhrService;
 use crate::service::admin::types::ExportFormat;
@@ -58,21 +55,8 @@ impl FerroEhrService {
         }
         let archived = archived_episodes(archive, dir, &manifest.demographic_segments, format)?;
         for (ehr_id, subject, keys) in placed {
-            let person = match subject {
-                Some(subject) => self.grants.person_of(&subject).await?,
-                None => None,
-            };
-            let mut declared = BTreeSet::new();
+            let (person, mut declared) = self.stored_episodes_of(subject).await?;
             if let Some(person) = person {
-                let rows = {
-                    let mut conn = acquire(&self.demographic_pool).await?;
-                    store::care_of_subject(&mut conn, person).await?
-                };
-                declared.extend(
-                    care_of(&rows)
-                        .iter()
-                        .filter_map(|care| care.episode().map(|episode| episode.key)),
-                );
                 declared.extend(archived.get(&person).into_iter().flatten().copied());
             }
             episode::declared(&keys, &declared).map_err(|e| for_archived_ehr(e, ehr_id))?;
@@ -173,13 +157,7 @@ fn archived_episodes(
                 let Some(person) = facts.care_source else {
                     continue;
                 };
-                episodes
-                    .entry(person)
-                    .or_default()
-                    .extend(facts.facts.iter().filter_map(|fact| match &fact.value {
-                        FactValue::Care(care) => care.episode.as_ref().map(|episode| episode.key),
-                        FactValue::Code(_) | FactValue::Team(_) | FactValue::Kin(_) => None,
-                    }));
+                episodes.entry(person).or_default().extend(facts.episodes());
             }
         }
     }

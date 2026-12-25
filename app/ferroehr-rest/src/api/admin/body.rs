@@ -16,7 +16,7 @@ use axum::response::Response;
 use openehr_its::rest::runtime::ApiError;
 
 use crate::api::RequestParts;
-use crate::api::refusals::{ResponseMap, json_responses};
+use crate::api::refusals::{NO_CREDENTIAL, ResponseMap, json_responses};
 use crate::overview::error::RestError;
 use crate::state::AppState;
 
@@ -89,51 +89,34 @@ impl utoipa::IntoResponses for RegisterReadRefusal {
     }
 }
 
-/// The refusals every admin register route answers before it reads its
-/// request, as one response map for the OpenAPI document; the authentication
-/// layer and the admin gate build the refusals.
+/// The refusals every admin route answers before it reads its request, as one
+/// response map for the OpenAPI document; the authentication layer and the
+/// admin gate build the refusals.
 pub(super) struct AdminRefusal;
 
 impl utoipa::IntoResponses for AdminRefusal {
     fn responses() -> ResponseMap {
-        json_responses(&[
-            (401, "Unauthenticated."),
-            (403, "Not in the Admin class."),
-            (405, "The admin API is disabled on this server."),
-        ])
+        let mut refusals = json_responses(&[
+            (401, NO_CREDENTIAL),
+            (403, "The caller is not in the Admin class."),
+        ]);
+        refusals.extend(<AdminDisabled as utoipa::IntoResponses>::responses());
+        refusals
     }
 }
 
-/// An admin route's unauthenticated refusal, with the released operations' `security: []` named.
-#[derive(utoipa::IntoResponses)]
-#[response(
-    status = 401,
-    description = "Unauthenticated (auth enabled, no valid \
-                  principal). Our own authorization design \
-                  — the released admin operations carry \
-                  `security: []` and declare no such \
-                  branch."
-)]
-pub(super) struct AdminUnauthenticated;
-
-/// An admin route's refusal of a caller outside the Admin class.
-#[derive(utoipa::IntoResponses)]
-#[response(
-    status = 403,
-    description = "Authenticated but not in the Admin class \
-                  (`OperationClass::Admin`, keyed off the \
-                  `/admin/` path). Our own authorization \
-                  design."
-)]
-pub(super) struct NotAdminClass;
-
-/// An admin route's refusal while the admin API is disabled.
+/// An admin route's refusal while the admin API is off, with its `Allow`.
 #[derive(utoipa::IntoResponses)]
 #[response(
     status = 405,
-    description = "The admin API is disabled on this server \
-                  (`AppConfig::api.admin`, default \
-                  false), answered with an empty `Allow` \
-                  per RFC 9110 §10.2.1."
+    description = "The admin API is disabled on this server.",
+    headers(
+        ("Allow" = String,
+         description = "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and \
+                        emitted here explicitly because the status comes from a \
+                        matched handler; the empty field value is RFC 9110 \
+                        §10.2.1's own case for a resource \"temporarily disabled \
+                        by configuration\".")
+    )
 )]
 pub(super) struct AdminDisabled;

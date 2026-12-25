@@ -28,6 +28,7 @@ pub(crate) mod node_ids;
 pub(crate) mod plan;
 mod presence;
 pub(crate) mod subtype;
+pub mod unchecked;
 mod unique;
 
 use indexmap::IndexMap;
@@ -42,6 +43,54 @@ use crate::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 use compiled::{Compiled, Frame, GroupPlan, Members, Selector};
 use declared::rm_declares_attribute;
 use plan::{ChildGroup, NodeWalk};
+use unchecked::UncheckedCode;
+
+/// What the archetype-conformance pass says of an instance.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Conformance {
+    /// What the template refuses.
+    pub violations: Vec<ValidationMessage>,
+    /// The codes nobody could judge, which refuse nothing.
+    pub unchecked: Vec<UncheckedCode>,
+}
+
+impl Conformance {
+    /// What `v` found, as the pass leaves it.
+    fn of(v: Validator) -> Self {
+        Self {
+            violations: v.out,
+            unchecked: v.unchecked,
+        }
+    }
+}
+
+/// [`validate_archetype_conformance`], with the codes nobody could judge.
+#[must_use]
+pub fn conformance(composition: &Value, wt: &WebTemplate) -> Conformance {
+    Conformance::of(node_ids::run(Validator::default(), composition, wt))
+}
+
+/// [`validate_archetype_conformance_typed`], with the codes nobody could judge.
+#[must_use]
+pub fn conformance_typed<T: openehr_rm::v1_2::access::AsRm + ?Sized>(
+    root: &T,
+    wt: &WebTemplate,
+) -> Conformance {
+    let root =
+        openehr_rm::v1_2::access::RmRef::Object(openehr_rm::v1_2::access::as_rm_object(root));
+    Conformance::of(node_ids::run(Validator::default(), root, wt))
+}
+
+/// [`validate_archetype_conformance_incomplete`], with the codes nobody could
+/// judge.
+#[must_use]
+pub fn conformance_incomplete(composition: &Value, wt: &WebTemplate) -> Conformance {
+    let v = Validator {
+        relax_lower_bounds: true,
+        ..Validator::default()
+    };
+    Conformance::of(node_ids::run(v, composition, wt))
+}
 
 /// Validate only the archetype-conformance pass against a resolved
 /// [`WebTemplate`].
@@ -50,7 +99,7 @@ pub fn validate_archetype_conformance(
     composition: &Value,
     wt: &WebTemplate,
 ) -> Vec<ValidationMessage> {
-    node_ids::run(Validator::default(), composition, wt).out
+    conformance(composition, wt).violations
 }
 
 /// [`validate_archetype_conformance`] over a typed RM resource.
@@ -59,9 +108,7 @@ pub fn validate_archetype_conformance_typed<T: openehr_rm::v1_2::access::AsRm + 
     root: &T,
     wt: &WebTemplate,
 ) -> Vec<ValidationMessage> {
-    let root =
-        openehr_rm::v1_2::access::RmRef::Object(openehr_rm::v1_2::access::as_rm_object(root));
-    node_ids::run(Validator::default(), root, wt).out
+    conformance_typed(root, wt).violations
 }
 
 /// Archetype-conformance pass for a `553|incomplete|` commit.
@@ -74,11 +121,18 @@ pub fn validate_archetype_conformance_incomplete(
     composition: &Value,
     wt: &WebTemplate,
 ) -> Vec<ValidationMessage> {
-    let v = Validator {
-        relax_lower_bounds: true,
-        ..Validator::default()
-    };
-    node_ids::run(v, composition, wt).out
+    conformance_incomplete(composition, wt).violations
+}
+
+/// What `node` refuses of `value`, one data value of an instance.
+///
+/// It is the check [`validate_archetype_conformance`] makes of that value, for a
+/// client that has to say which of its fields the template refuses.
+#[must_use]
+pub fn validate_datum(value: &Value, node: &WebTemplateNode) -> Vec<ValidationMessage> {
+    let mut validator = Validator::default();
+    validator.walk(value, node);
+    validator.out
 }
 
 /// One terminology-server question the template's archetype constraint
@@ -380,6 +434,8 @@ struct Validator {
     /// The collected constraint-binding checks (empty unless
     /// [`Self::collect_bindings`]).
     bindings: Vec<ConstraintBindingCheck>,
+    /// The codes nobody can judge by the names of their terminologies.
+    unchecked: Vec<UncheckedCode>,
 }
 
 /// Why a template constraint cannot be evaluated against any instance.
@@ -895,13 +951,24 @@ impl Validator {
         trailing: &[Selector],
         members: &[&WebTemplateNode],
     ) {
+        // Most groups end at their own node, which needs no list of one.
+        if trailing.is_empty() {
+            self.visit(node, members);
+            return;
+        }
         let mut targets = Vec::new();
         compiled::reach(node, trailing, &mut targets);
         for target in targets {
-            match members {
-                [only] => self.walk(target, only),
-                _ => self.visit_choice(target, members),
-            }
+            self.visit(target, members);
+        }
+    }
+
+    /// Validates `target` against the one constraint of its group, or against
+    /// its alternatives.
+    fn visit<'i, I: Instance<'i>>(&mut self, target: I, members: &[&WebTemplateNode]) {
+        match members {
+            [only] => self.walk(target, only),
+            _ => self.visit_choice(target, members),
         }
     }
 
@@ -940,22 +1007,31 @@ impl Validator {
             );
             return;
         }
-        let mut refusals: Vec<(Vec<ValidationMessage>, Vec<ConstraintBindingCheck>)> = Vec::new();
+        let mut refusals = Vec::new();
+        // An alternative that judges every code wins over one that cannot.
+        let mut unjudged = None;
         for alt in &conforming {
-            let mark = self.out.len();
-            let bindings_mark = self.bindings.len();
+            let mark = (self.out.len(), self.bindings.len(), self.unchecked.len());
             self.walk_node(target, alt);
-            if self.out.len() == mark {
+            if (self.out.len(), self.unchecked.len()) == (mark.0, mark.2) {
                 return;
             }
-            refusals.push((
-                self.out.split_off(mark),
-                self.bindings.split_off(bindings_mark),
-            ));
+            let found = (
+                self.out.split_off(mark.0),
+                self.bindings.split_off(mark.1),
+                self.unchecked.split_off(mark.2),
+            );
+            if found.0.is_empty() {
+                unjudged.get_or_insert(found);
+            } else {
+                refusals.push(found);
+            }
         }
-        if let [(findings, bindings)] = refusals.as_mut_slice() {
-            self.out.append(findings);
-            self.bindings.append(bindings);
+        let only = (refusals.len() == 1).then(|| refusals.pop()).flatten();
+        if let Some((mut findings, mut bindings, mut unchecked)) = unjudged.or(only) {
+            self.out.append(&mut findings);
+            self.bindings.append(&mut bindings);
+            self.unchecked.append(&mut unchecked);
             return;
         }
         self.push(
@@ -966,7 +1042,7 @@ impl Validator {
             ),
             ValidationKind::WrongType,
         );
-        for (alt, (findings, _)) in conforming.iter().zip(refusals) {
+        for (alt, (findings, ..)) in conforming.iter().zip(refusals) {
             for finding in findings {
                 self.push(
                     finding.path,

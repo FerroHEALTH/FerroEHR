@@ -13,7 +13,7 @@ use sqlx::{PgPool, Row};
 use crate::fixtures::commit_audit;
 use crate::fixtures::{committer, composition_by, uv};
 use crate::typed_body::typed;
-use ferroehr::extensions::outbox::{OutboxDomain, OutboxGate};
+use ferroehr::extensions::outbox::{After, OutboxDomain, OutboxGate};
 use ferroehr::service::FerroEhrService;
 
 // ── fixtures ─────────────────────────────────────────────────────────────────
@@ -256,6 +256,65 @@ async fn a_change_feed_grant_turns_the_outbox_on() {
     );
 }
 
+/// The last grant's end leaves no hole in the feed: commits write their rows
+/// until the prune has taken one from the reader, which its next read then
+/// answers, and from then on they write none (#8243).
+#[tokio::test]
+async fn commits_write_rows_until_a_reader_that_was_granted_lost_one() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = crate::policy_fixtures::granting(
+        FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
+            .with_outbox_gate(OutboxGate::WhileGranted),
+    )
+    .await;
+    let (_, role) = crate::policy_fixtures::granted(
+        &svc,
+        "ferrobridge",
+        &[crate::policy_fixtures::capability(
+            "read_change_feed",
+            &[crate::policy_fixtures::scope("reader", "ferrobridge")],
+        )],
+    )
+    .await;
+    svc.reconcile_change_feed().await.expect("registered");
+    crate::policy_fixtures::delete(
+        &svc,
+        ferroehr::service::demographic::types::PartyKind::Role,
+        &role,
+    )
+    .await;
+    svc.reconcile_change_feed().await.expect("deactivated");
+    assert_eq!(
+        svc.change_feed_readers().await.expect("the grants read"),
+        Vec::<String>::new()
+    );
+    crate::fixtures::create_ehr(&svc).await;
+    assert_eq!(
+        total_count(&pool).await,
+        1,
+        "the reader would read it if it were granted again"
+    );
+
+    // The retention prunes a row past the reader's cursor in each outbox.
+    for schema in ["clinical", "party"] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {schema}.event_outbox_horizon \
+             SET pruned_through = (SELECT max(seq) FROM {schema}.event_outbox)"
+        )))
+        .execute(&pool)
+        .await
+        .expect("raise the horizon as the prune does");
+    }
+    svc.reconcile_change_feed().await.expect("reconciled");
+    crate::fixtures::create_ehr(&svc).await;
+    assert_eq!(
+        total_count(&pool).await,
+        1,
+        "no reader would resume without a loss, so the commit writes no row"
+    );
+}
+
 #[tokio::test]
 async fn rolled_back_commit_writes_no_outbox_row() {
     let db = testkit::db().await.expect("testkit database");
@@ -329,9 +388,10 @@ async fn the_feed_serves_every_committed_row_in_seq_order_until_acknowledged() {
     assert_eq!(total_count(&pool).await, 3);
 
     let events = svc
-        .outbox_events(OutboxDomain::Clinical, "ferrobridge", 100)
+        .outbox_events(OutboxDomain::Clinical, "ferrobridge", After::Cursor, 100)
         .await
-        .expect("read the feed");
+        .expect("read the feed")
+        .expect("no row is pruned");
     assert_eq!(events.len(), 3, "every committed row is served");
     let mut last = 0;
     for event in &events {
@@ -352,18 +412,20 @@ async fn the_feed_serves_every_committed_row_in_seq_order_until_acknowledged() {
 
     // Reading again without an acknowledgement serves the same rows.
     let again = svc
-        .outbox_events(OutboxDomain::Clinical, "ferrobridge", 100)
+        .outbox_events(OutboxDomain::Clinical, "ferrobridge", After::Cursor, 100)
         .await
-        .expect("read the feed again");
+        .expect("read the feed again")
+        .expect("no row is pruned");
     assert_eq!(again, events, "a read moves no cursor");
 
     svc.outbox_acknowledge(OutboxDomain::Clinical, "ferrobridge", last)
         .await
         .expect("acknowledge the page");
     let after = svc
-        .outbox_events(OutboxDomain::Clinical, "ferrobridge", 100)
+        .outbox_events(OutboxDomain::Clinical, "ferrobridge", After::Cursor, 100)
         .await
-        .expect("read after the acknowledgement");
+        .expect("read after the acknowledgement")
+        .expect("no row is pruned");
     assert!(after.is_empty(), "an acknowledged row is not served again");
 }
 

@@ -154,6 +154,7 @@ fn pmir_subcommands_parse_and_name_their_operator() -> Result<(), clap::Error> {
     assert!(format!("{retry:?}").contains("Retry"), "not the retry step");
     for args in [
         &["ferroehr", "pmir", "list"][..],
+        &["ferroehr", "pmir", "read-back"][..],
         &["ferroehr", "pmir", "retry", "m-1"][..],
         &[
             "ferroehr",

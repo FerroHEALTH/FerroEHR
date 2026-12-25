@@ -1,0 +1,2 @@
+- A SCIM change of a Group that leaves a fault of its stored `GROUP` in place reports it, as one of a User does: the log names the party and the places, never a value, and `validation_failures` counts it with `pass = "held"`.
+- The served OpenAPI document declares the schema `ArchiveFault`, which the problem document of a refused archive refers to.

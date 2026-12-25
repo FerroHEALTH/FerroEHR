@@ -24,6 +24,7 @@ use crate::service::ehr_index::IndexError;
 use crate::service::ehr_index::config::{PixmConfig, SubjectIndex};
 use crate::service::ehr_index::ihe::{IdentitySourceError, IheIdentitySource};
 use crate::service::ehr_index::types::SubjectRef;
+use crate::service::ehr_index::watch::{PatientIndexHealth, SourceWatch};
 
 /// Who holds the subject-to-EHR cross-reference.
 #[derive(Debug, Clone, Default)]
@@ -63,18 +64,42 @@ impl EhrIndexProvider {
         }
     }
 
-    /// The boot check: an identity source answers its capabilities read, so an
-    /// unreachable one refuses the start rather than the first request. The
-    /// local map needs no check.
+    /// The domain whose identifiers are the pseudonyms this store's EHRs name
+    /// their patients by: `[pixm] assigning_authority`. `None` without an
+    /// identity source, which hands out no pseudonym.
+    #[must_use]
+    pub fn pseudonym_domain(&self) -> Option<&str> {
+        match self {
+            Self::Ihe(source) => Some(source.domain()),
+            Self::Local | Self::Unconfigured => None,
+        }
+    }
+
+    /// The boot check: asks an identity source for its capabilities, keeps
+    /// asking in the background, and gives the health indicator that reports
+    /// the answer. A source that does not answer now is logged and does not
+    /// refuse the start. The local map has nothing to ask.
     ///
     /// # Errors
-    /// [`IdentitySourceError`] when the identity source does not answer as a
-    /// FHIR server.
-    pub async fn ready(&self) -> Result<(), IdentitySourceError> {
-        match self {
-            Self::Ihe(source) => source.probe().await,
-            Self::Local | Self::Unconfigured => Ok(()),
+    /// [`IdentitySourceError`] when what the source answers is wrong for good
+    /// ([`IdentitySourceError::may_pass`]).
+    pub async fn watched(&self) -> Result<Option<PatientIndexHealth>, IdentitySourceError> {
+        let Self::Ihe(source) = self else {
+            return Ok(None);
+        };
+        let (watch, health) = SourceWatch::new(Arc::clone(source));
+        if let Err(error) = watch.look().await {
+            if !error.may_pass() {
+                return Err(error);
+            }
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "the patient identity source does not answer: the server starts, and a request \
+                 that names a patient of another domain is refused until it does"
+            );
         }
+        tokio::spawn(watch.run());
+        Ok(Some(health))
     }
 
     /// A short name for the boot line: `ihe`, `local` or `unconfigured`.
@@ -107,47 +132,49 @@ impl FerroEhrService {
         &self.ehr_index
     }
 
-    /// The subject as `EHR_STATUS` names it in the clinical domain, or `None`
-    /// when the identity source knows no clinical identifier for it.
+    /// The subject as an `EHR_STATUS` can name it in the clinical domain; none
+    /// when the identity source knows no clinical identifier for it, and several
+    /// for a patient merged there.
     ///
     /// Under [`EhrIndexProvider::Local`] the subject names itself. Under
     /// [`EhrIndexProvider::Ihe`] a subject already in the clinical domain names
-    /// itself, and any other is cross-referenced by the PIX Manager; the
+    /// itself, and any other is cross-referenced by the PIX Manager; each
     /// identifier it answers must be one the `[privacy]` subject rule admits,
-    /// because it is the pseudonym `EHR_STATUS` carries.
+    /// because it is the pseudonym an `EHR_STATUS` carries.
     ///
     /// # Errors
     /// [`IndexError::Unconfigured`] with no provider installed,
     /// [`IndexError::IdentitySource`] when the source fails, and
     /// [`IndexError::NotPseudonymous`] for an answered identifier the subject
     /// rule refuses.
-    pub(in crate::service) async fn clinical_subject(
+    pub(in crate::service) async fn clinical_subjects(
         &self,
         subject: &SubjectRef,
-    ) -> Result<Option<SubjectRef>, IndexError> {
+    ) -> Result<Vec<SubjectRef>, IndexError> {
         match &self.ehr_index {
             EhrIndexProvider::Unconfigured => Err(IndexError::Unconfigured),
-            EhrIndexProvider::Local => Ok(Some(subject.clone())),
+            EhrIndexProvider::Local => Ok(vec![subject.clone()]),
             EhrIndexProvider::Ihe(source) => {
                 if subject.namespace == source.domain() {
-                    return Ok(Some(subject.clone()));
+                    return Ok(vec![subject.clone()]);
                 }
-                let Some(clinical) = source
-                    .clinical_identifier(&subject.namespace, &subject.id)
+                source
+                    .clinical_identifiers(&subject.namespace, &subject.id)
                     .await
                     .map_err(IndexError::IdentitySource)?
-                else {
-                    return Ok(None);
-                };
-                let id = secrecy::ExposeSecret::expose_secret(&clinical).to_owned();
-                if !self.privacy.admits_subject(source.domain(), &id) {
-                    return Err(IndexError::NotPseudonymous);
-                }
-                Ok(Some(SubjectRef {
-                    id,
-                    namespace: source.domain().to_owned(),
-                    r#type: subject.r#type.clone(),
-                }))
+                    .iter()
+                    .map(|clinical| {
+                        let id = secrecy::ExposeSecret::expose_secret(clinical).to_owned();
+                        if !self.privacy.admits_subject(source.domain(), &id) {
+                            return Err(IndexError::NotPseudonymous);
+                        }
+                        Ok(SubjectRef {
+                            id,
+                            namespace: source.domain().to_owned(),
+                            r#type: subject.r#type.clone(),
+                        })
+                    })
+                    .collect()
             }
         }
     }
@@ -160,8 +187,9 @@ impl FerroEhrService {
     ///
     /// Under [`EhrIndexProvider::Ihe`] a subject outside the clinical domain is
     /// cross-referenced by the PIX Manager, which answers the survivor for a
-    /// merged identifier (PIXm 3.1.0 §2:3.83.4.2.2.5; PMIR 1.6.0 §2:3.93.4.1.3):
-    /// our own design (#5649).
+    /// merged identifier (PIXm 3.1.0 §2:3.83.4.2.2.5; PMIR 1.6.0 §2:3.93.4.1.3),
+    /// and the EHRs of every identifier it answers are the patient's: our own
+    /// design (#5649, #8330).
     ///
     /// # Errors
     /// [`IndexError::Unconfigured`] with no provider installed,
@@ -169,12 +197,18 @@ impl FerroEhrService {
     /// [`IndexError::NotPseudonymous`] for an answered identifier the subject
     /// rule refuses, and [`IndexError::Service`] on a storage fault.
     pub async fn subject_ehrs(&self, subject: &SubjectRef) -> Result<Vec<EhrId>, IndexError> {
-        let Some(clinical) = self.clinical_subject(subject).await? else {
-            return Ok(Vec::new());
-        };
-        Ok(self
-            .ehr_ids_for_person(&clinical.id, &clinical.namespace)
-            .await?)
+        let mut found = Vec::new();
+        for clinical in self.clinical_subjects(subject).await? {
+            for ehr_id in self
+                .ehr_ids_for_person(&clinical.id, &clinical.namespace)
+                .await?
+            {
+                if !found.contains(&ehr_id) {
+                    found.push(ehr_id);
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// The EHRs of the patient a treatment relationship confirmation names by

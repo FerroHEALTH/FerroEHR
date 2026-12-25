@@ -56,7 +56,7 @@ guarded_handler! {
                                           writing on every record. None depends on a \
                                           record, and each request is still judged.",
              body = serde_json::Value),
-            (status = 401, description = "No valid credential.", body = serde_json::Value)
+            (status = 401, description = "No valid credential.")
         )
     )]
     access_reach => |state, parts| async move { run(&state, &parts).await }

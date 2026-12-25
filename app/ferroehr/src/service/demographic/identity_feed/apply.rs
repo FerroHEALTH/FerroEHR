@@ -23,7 +23,8 @@ use std::time::Duration;
 use uuid::Uuid;
 
 use super::plan::Resolved;
-use super::{ChangeKind, FeedEvent, FeedSender, Refusal};
+use super::receive::Origin;
+use super::{ChangeKind, FeedEvent, FeedSender, Refusal, standing};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::party_binding::grants::capabilities::{Actor, with_capabilities};
@@ -32,7 +33,7 @@ use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
 use crate::system_log::event::EventActionCode;
 use crate::versioning::audit::change_type;
-use crate::versioning::change;
+use crate::versioning::change::{self, Change};
 use crate::versioning::committer::{CommitterIdentity, with_committer};
 use work::Work;
 
@@ -109,6 +110,8 @@ impl From<ServiceError> for ApplyError {
 type ClaimRow = (
     String,
     i64,
+    i32,
+    String,
     String,
     String,
     sqlx::types::Json<Vec<FeedEvent>>,
@@ -120,9 +123,39 @@ pub(super) struct Claimed {
     /// Its `MessageHeader.id`.
     pub(super) message_id: String,
     sequence: i64,
+    /// How many attempts ended before this one.
+    attempts: i32,
+    /// Whether it was found by reading back.
+    read_back: bool,
     sender: FeedSender,
     /// Its changes, in history order.
     pub(super) events: Vec<FeedEvent>,
+}
+
+impl Claimed {
+    /// What the contribution it makes is described as.
+    fn description(&self) -> String {
+        if self.read_back {
+            format!(
+                "Found by reading back from the Patient Identity Registry (ITI-78): {}",
+                self.message_id
+            )
+        } else {
+            format!(
+                "PMIR ITI-93 message {} from the Patient Identity Registry",
+                self.message_id
+            )
+        }
+    }
+
+    /// Whether an operator retries the patients the Registry had no answer for.
+    fn reads_again(&self) -> bool {
+        self.attempts > 0
+            && self
+                .events
+                .iter()
+                .any(|event| event.kind == ChangeKind::Unanswered)
+    }
 }
 
 impl FerroEhrService {
@@ -200,7 +233,7 @@ impl FerroEhrService {
                  WHERE m.message_id = (SELECT message_id FROM pmir_message \
                      WHERE state = 'received' ORDER BY sequence LIMIT 1) \
                    AND (m.leased_until IS NULL OR m.leased_until < now() OR m.leased_by = $1) \
-                 RETURNING m.message_id, m.sequence, m.issuer, m.client_id, m.events",
+                 RETURNING m.message_id, m.sequence, m.attempts, m.origin, m.issuer, m.client_id, m.events",
         )
         .bind(replica)
         .bind(LEASE_SECONDS)
@@ -208,9 +241,11 @@ impl FerroEhrService {
         .await
         .map_err(StorageError::from)?;
         Ok(row.map(
-            |(message_id, sequence, issuer, client_id, events)| Claimed {
+            |(message_id, sequence, attempts, origin, issuer, client_id, events)| Claimed {
                 message_id,
                 sequence,
+                attempts,
+                read_back: origin == Origin::ReadBack.code(),
                 sender: FeedSender { issuer, client_id },
                 events: events.0,
             },
@@ -317,18 +352,28 @@ impl FerroEhrService {
             .patient_identifier_path()
             .map_or_default(|(_, path)| path.to_owned());
         let mut work = Work::new(self, message, path);
-        for event in &message.events {
-            work.event(&mut tx, event).await?;
+        // NOTE: our own design (#8342), an operator who retries the patients without an answer has
+        // changed something at the Registry, so every tied patient is read back again.
+        if message.reads_again() {
+            standing::read_again(&mut tx).await?;
+        } else {
+            for event in &message.events {
+                work.event(&mut tx, event).await?;
+            }
         }
         let withheld = work.withheld();
         let changes = work.changes().await?;
         if !changes.is_empty() {
-            let description = format!(
-                "PMIR ITI-93 message {} from the Patient Identity Registry",
-                message.message_id
-            );
+            let description = message.description();
             let audit = self.audit_composed(change_type::MODIFICATION, &description);
-            let changes = changes.into_iter().map(|c| (audit.clone(), c)).collect();
+            let creation = self.audit_composed(change_type::CREATION, &description);
+            let changes = changes
+                .into_iter()
+                .map(|change| match change {
+                    Change::Create { .. } => (creation.clone(), change),
+                    _ => (audit.clone(), change),
+                })
+                .collect();
             change::commit_contribution(
                 &mut tx,
                 None,
@@ -403,6 +448,12 @@ async fn applier(service: Arc<FerroEhrService>, replica: Uuid) {
                     break;
                 }
             }
+        }
+        if let Err(error) = service.pmir_standing().await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "whether the PMIR feed is whole could not be read"
+            );
         }
         if let Err(error) = service.pmir_refused_count().await {
             tracing::warn!(

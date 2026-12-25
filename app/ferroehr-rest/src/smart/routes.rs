@@ -169,6 +169,11 @@ impl SmartRoutes {
         {
             return self.demographic();
         }
+        if is_under(relative, "/ehr") && relative.ends_with("/notices") {
+            // NOTE: our own design (#8189), the notices of a version hold codes of it, so they
+            // need the grant of its read, judged once its template is known.
+            return Need::Composition(Permission::Read);
+        }
         Need::Now(self.extension(method, relative, matched, path))
     }
 
@@ -267,6 +272,11 @@ impl SmartRoutes {
         if under("/access/purposes") || under("/access/categories") || under("/access/reach") {
             // NOTE: our own design (#6105, #8158, #8287), the purposes of use, the categories in force
             // and the caller's own reach name no person's data, so any authenticated caller reads them.
+            return Requirement::Caller;
+        }
+        if under("/access/caller") {
+            // NOTE: our own design (#8238), the route tells a caller about themself alone, so
+            // any authenticated caller reads it with no grant.
             return Requirement::Caller;
         }
         if under("/access/caller") {

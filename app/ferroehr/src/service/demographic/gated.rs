@@ -16,7 +16,7 @@ use crate::service::FerroEhrService;
 use crate::service::demographic::precondition::Precondition;
 use crate::service::demographic::validate::Container;
 use crate::service::response::{ResourceMeta, ServiceResponse};
-use crate::service::version_update::WriteRequest;
+use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::service::write::{Materials, Resolved, first_attempt};
 use crate::storage::version_repo::gate::{self, Prior, Target};
 use crate::storage::version_repo::guarded::{Guard, PartySync};
@@ -41,10 +41,11 @@ impl FerroEhrService {
     pub(super) async fn commit_direct_create(
         &self,
         (kind, container): (Kind, Option<Container>),
-        request: WriteRequest<Body>,
+        mut request: WriteRequest<Body>,
         description: &'static str,
         change: impl FnOnce(Body, WriteEnvelope) -> Change,
     ) -> Result<(Committed, Option<Body>), ServiceError> {
+        let tags = std::mem::take(&mut request.tags);
         // The caller's request merges with the server rules, BOTH halves the
         // committal headers carry: the `UPDATE_AUDIT` attributes and the
         // VERSION `lifecycle_state` ("whatever is provided it MUST be merged
@@ -68,7 +69,7 @@ impl FerroEhrService {
         let materials = Materials::once((change(body, envelope), audit));
         let materials = &materials;
         let committed = self
-            .on_party_pool(self.commit_gated(&self.demographic_pool, move || {
+            .on_party_pool(self.commit_gated(&self.demographic_pool, tags, move || {
                 async move |conn| {
                     let gate = gate::party(conn, None).await?;
                     self.ensure_party_gate_policy_held().await?;
@@ -97,9 +98,10 @@ impl FerroEhrService {
         &self,
         ((kind, vo_id), container): ((Kind, VoId), Option<Container>),
         precondition: Precondition,
-        request: WriteRequest<Body>,
+        mut request: WriteRequest<Body>,
         description: &'static str,
     ) -> Result<(Committed, Option<Body>), ServiceError> {
+        let tags = std::mem::take(&mut request.tags);
         let checked = self
             .demographic_write_checks(
                 kind,
@@ -122,7 +124,7 @@ impl FerroEhrService {
         let unchecked = std::sync::Mutex::new(unchecked);
         let (materials, unchecked, precondition) = (&materials, &unchecked, &precondition);
         let committed = self
-            .on_party_pool(self.commit_gated(&self.demographic_pool, move || {
+            .on_party_pool(self.commit_gated(&self.demographic_pool, tags, move || {
                 async move |conn| {
                     let (target, prior, revisions) =
                         judged(conn, (kind, vo_id), precondition).await?;
@@ -225,50 +227,40 @@ impl FerroEhrService {
         let (request_ref, precondition_ref) = (&request, &precondition);
         let found_ref = &found;
         let committed = self
-            .on_party_pool(self.commit_gated(&self.demographic_pool, move || {
-                async move |conn| {
-                    let (request, precondition) = (request_ref, precondition_ref);
-                    let (target, prior, revisions) = if retiring {
-                        let (gate, sourced) =
-                            gate::party_statement::party_retiring(conn, vo_id).await?;
-                        if !sourced.is_empty() {
-                            // NOTE: our own design (#7251), a party with relationships of its own is
-                            // deleted with them in a set, so this single write stops here.
-                            found_ref.get_or_init(|| sourced);
-                            return Err(ServiceError::exception(
-                                "a party delete found relationships to retire with it",
-                            ));
-                        }
-                        split_judged(gate, (kind, vo_id), precondition)?
-                    } else {
-                        judged(conn, (kind, vo_id), precondition).await?
-                    };
-                    self.ensure_party_gate_policy_held().await?;
-                    let tip = target
-                        .placement
-                        .tip
-                        .as_ref()
-                        .ok_or_else(|| missing(kind, vo_id))?;
-                    if tip.lifecycle_state == DELETED {
-                        return Err(ServiceError::precondition(format!(
-                            "{} {vo_id} is already deleted",
-                            kind.as_str()
-                        )));
+            .on_party_pool(self.commit_gated(
+                &self.demographic_pool,
+                HeaderTags::default(),
+                move || {
+                    async move |conn| {
+                        let (request, precondition) = (request_ref, precondition_ref);
+                        let (target, prior, revisions) = if retiring {
+                            let (gate, sourced) =
+                                gate::party_statement::party_retiring(conn, vo_id).await?;
+                            if !sourced.is_empty() {
+                                // NOTE: our own design (#7251), a party with relationships of its own is
+                                // deleted with them in a set, so this single write stops here.
+                                found_ref.get_or_init(|| sourced);
+                                return Err(ServiceError::exception(
+                                    "a party delete found relationships to retire with it",
+                                ));
+                            }
+                            split_judged(gate, (kind, vo_id), precondition)?
+                        } else {
+                            judged(conn, (kind, vo_id), precondition).await?
+                        };
+                        self.ensure_party_gate_policy_held().await?;
+                        deletable(&target, (kind, vo_id), precondition)?;
+                        let audit = self.commit_audit(
+                            request.audit.as_ref(),
+                            change_type::DELETED,
+                            description,
+                        )?;
+                        let change = Change::delete(vo_id, kind, None);
+                        let write = Write::new(None, change, audit);
+                        Ok(self.guarded(write, target, (prior, revisions)))
                     }
-                    // A stale preceding version is a VERSION MISMATCH: the wire
-                    // arm answers `409` and echoes the latest `version_uid` in
-                    // `ETag` (`responses/409_PERSON_with_uid_based_id.yaml`).
-                    precondition.check_tree(tip)?;
-                    let audit = self.commit_audit(
-                        request.audit.as_ref(),
-                        change_type::DELETED,
-                        description,
-                    )?;
-                    let change = Change::delete(vo_id, kind, None);
-                    let write = Write::new(None, change, audit);
-                    Ok(self.guarded(write, target, (prior, revisions)))
-                }
-            }))
+                },
+            ))
             .await?;
         let sourced = found.into_inner().unwrap_or_default();
         let committed = match committed {
@@ -310,18 +302,7 @@ impl FerroEhrService {
             })
             .await??;
         self.ensure_party_gate_policy_held().await?;
-        let tip = target
-            .placement
-            .tip
-            .as_ref()
-            .ok_or_else(|| missing(kind, vo_id))?;
-        if tip.lifecycle_state == DELETED {
-            return Err(ServiceError::precondition(format!(
-                "{} {vo_id} is already deleted",
-                kind.as_str()
-            )));
-        }
-        precondition.check_tree(tip)?;
+        let tip = deletable(&target, (kind, vo_id), &precondition)?;
         let tree = crate::versioning::object_version_id::TreeId::from_columns(
             tip.trunk_version,
             tip.branch_number,
@@ -343,7 +324,7 @@ impl FerroEhrService {
         }));
         let committed = crate::party_binding::protect::retire::retiring(
             vec![vo_id.0],
-            self.commit_party_set(&audit, set, Vec::new()),
+            self.commit_party_set(&audit, set, Vec::new(), None),
         )
         .await?;
         let version = committed
@@ -536,6 +517,35 @@ fn live_tip<'t>(
             format!("{} {vo_id} is deleted", kind.as_str()),
         ));
     }
+    Ok(tip)
+}
+
+/// The tip of `target`, the object `vo_id` of `kind`, that a delete under
+/// `precondition` supersedes.
+///
+/// # Errors
+/// The `404` of no such object, the `400` of one already deleted, and
+/// [`ServiceError::VersionConflict`] when the tip is at another version.
+fn deletable<'t>(
+    target: &'t Target,
+    (kind, vo_id): (Kind, VoId),
+    precondition: &Precondition,
+) -> Result<&'t TipRow, ServiceError> {
+    let tip = target
+        .placement
+        .tip
+        .as_ref()
+        .ok_or_else(|| missing(kind, vo_id))?;
+    if tip.lifecycle_state == DELETED {
+        return Err(ServiceError::precondition(format!(
+            "{} {vo_id} is already deleted",
+            kind.as_str()
+        )));
+    }
+    // A stale preceding version is a VERSION MISMATCH: the wire arm answers
+    // `409` and echoes the latest `version_uid` in `ETag`
+    // (`responses/409_PERSON_with_uid_based_id.yaml`).
+    precondition.check_tree(tip)?;
     Ok(tip)
 }
 

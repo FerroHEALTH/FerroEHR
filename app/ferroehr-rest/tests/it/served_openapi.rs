@@ -1138,13 +1138,10 @@ async fn admin_operations_are_fully_documented() {
         not_found.contains("`404 Not Found` is returned when an EHR with `ehr_id` does not exist."),
         "DELETE {path} 404 must carry the verbatim 404_unknown_ehr_id.yaml trigger; has: {not_found}"
     );
-    let gate = op["responses"]["405"]["description"]
-        .as_str()
-        .unwrap_or_default();
     assert!(
-        gate.contains("HTTP Methods"),
-        "DELETE {path} 405 must cite overview §\"HTTP Methods\" — the bulk \
-         route's NOTE does not govern it; has: {gate}"
+        body.contains("HTTP Methods"),
+        "DELETE {path} must cite overview §\"HTTP Methods\" for its 405 — the \
+         bulk route's NOTE does not govern it; has: {body}"
     );
     let ehr_id = param_doc(&op, "ehr_id");
     assert!(
@@ -1189,13 +1186,10 @@ async fn admin_operations_are_fully_documented() {
         !codes(&op).iter().any(|c| c == "202"),
         "DELETE {path} must NOT declare a 202 it never emits"
     );
-    let gate = op["responses"]["405"]["description"]
-        .as_str()
-        .unwrap_or_default();
     assert!(
-        gate.contains("responses/405.yaml"),
-        "DELETE {path} 405 must cite its OWN released provenance (the NOTE + \
-         responses/405.yaml); has: {gate}"
+        body.contains("responses/405.yaml"),
+        "DELETE {path} must cite the released provenance of its 405 (the NOTE + \
+         responses/405.yaml); has: {body}"
     );
     let ehr_id = param_doc(&op, "ehr_id");
     assert!(

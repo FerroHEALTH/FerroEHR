@@ -91,11 +91,19 @@ FerroEHR images at `:main` and carries the configuration `main` reads, and
 `compose-version-guard` refuses any FerroEHR release tag in it. The
 `quickstart-config` job checks its configuration with the server image built
 from the change under test. A release never edits the file: the `github-release`
-job writes the tag's version in place of `:main` in the copy it attaches
-(`scripts/release/quickstart-compose.sh`), and refuses the copy if one FerroEHR
-image still names `:main` or another version. The plan job runs the same
-rewrite on a scratch copy, so a tag whose quickstart cannot be pinned is
-refused before anything is published.
+job stages the files a reader of the book downloads with
+`scripts/release/quickstart-files.sh`: `docker-compose.yml`, the overlays the book
+stacks on it, the `Caddyfile` and `quickstart-examples.tar.gz`, each with a
+`.sha256sum`. It writes the tag's version in place of `:main` in each
+(`scripts/release/quickstart-compose.sh`), and refuses a file in which a FerroEHR
+image still names `:main` or another version. The plan job stages the same set in
+a scratch directory first, so a tag whose quickstart cannot be pinned is refused
+before anything is published.
+
+`docker/smoke-test.sh` runs the commands the README and the book mark with a
+`<!-- smoke:<name> -->` line, with that staged set, in an empty directory, on the
+default ports. A release whose smoke test fails gets no image tag and is not
+published.
 
 The default demographic definitions under `deploy/definitions/` ride every
 release as well, one asset per `.adls` file with a `.sha256sum` beside it

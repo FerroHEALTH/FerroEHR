@@ -49,7 +49,7 @@ mod adl2_resolution;
 mod adl2_terminology;
 mod binding_uri;
 pub(crate) mod copies;
-pub(super) mod lineage;
+pub mod lineage;
 pub mod load;
 mod opt14;
 mod query;

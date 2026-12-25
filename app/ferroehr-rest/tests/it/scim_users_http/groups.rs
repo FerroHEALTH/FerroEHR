@@ -12,19 +12,29 @@
 use std::sync::Arc;
 
 use axum::Router;
+use ferroehr::ids::VoId;
+use ferroehr::service::FerroEhrService;
+use ferroehr::service::demographic::precondition::Precondition;
+use ferroehr::service::demographic::template::MappedPartyTemplates;
+use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::service::version_update::WriteRequest;
+use ferroehr::versioning::object_version_id::parse_uid_based_id;
 use ferrohealth_smart::kind::CallerKind;
 use ferrohealth_smart::party::binding::PartyBinding;
 use ferrohealth_smart::party::config::PartySection;
 use ferrohealth_smart::party::{Outcome, PartyRef};
 use ferrohealth_smart::resource::Caller;
 use http::{StatusCode, header};
+use openehr_rm::v1_2::demographic::party::Party;
 use serde_json::{Value, json};
+use tracing_subscriber::prelude::*;
 
 use super::{
     CLIENT, GROUPS, LOGIN, OTHER, PERSONS, app, app_auditing, app_of, app_with_service, call,
     config, created, patch_op,
 };
 use crate::scim_protocol::source::{self, Doc};
+use crate::subject_query_privacy::Everything;
 
 /// The binding key of the `n`th User a test creates.
 fn key(n: u32) -> String {
@@ -767,9 +777,7 @@ async fn a_standalone_membership_counts_and_a_group_held_relationship_never_does
     ))
     .expect("a PARTY_RELATIONSHIP");
     service
-        .party_relationship_create(ferroehr::service::version_update::WriteRequest::new(
-            standalone,
-        ))
+        .party_relationship_create(WriteRequest::new(standalone))
         .await
         .expect("the standalone relationship commits");
     assert_eq!(members(&app, CLIENT, &owned).await, sorted(&[&leaver]));
@@ -788,7 +796,7 @@ async fn a_standalone_membership_counts_and_a_group_held_relationship_never_does
         .create_parties(
             vec![ferroehr::service::demographic::party_set::NewParty {
                 id: allocated,
-                kind: ferroehr::service::demographic::types::PartyKind::Group,
+                kind: PartyKind::Group,
                 body,
                 lifecycle_state: None,
             }],
@@ -947,4 +955,72 @@ async fn deleting_a_group_skips_its_inactive_members() {
         "one CONTRIBUTION"
     );
     assert_eq!(versions(&pool, &inactive).await.len(), inactive_versions);
+}
+
+/// Stores a text for an identifier in the `GROUP` `id`, as content stored before
+/// its template refused it is: through a server that checks no template, outside
+/// a request.
+async fn store_a_fault(service: &FerroEhrService, id: &str) {
+    let address = parse_uid_based_id(id).expect("an address");
+    let (read, _) = service
+        .party_get(PartyKind::Group, address, None)
+        .await
+        .expect("the GROUP reads");
+    let read = read.into_value_response().expect("the body is JSON");
+    let version = read.meta.expect("a version").uid;
+    let mut body = read.body;
+    let identifiers = body
+        .pointer_mut("/details/items")
+        .and_then(Value::as_array_mut)
+        .expect("the identifiers");
+    let mut wrong = identifiers.first().expect("an identifier").clone();
+    wrong["value"] = json!({ "_type": "DV_TEXT", "value": "no identifier" });
+    identifiers.push(wrong);
+    let mut write: WriteRequest<Party> =
+        WriteRequest::new(openehr_its::json::from_canonical_value(&body).expect("a party"));
+    write.lifecycle_state = Some("532".to_owned());
+    write.preceding = Some(version.parse().expect("an OBJECT_VERSION_ID"));
+    let unchecked = service
+        .clone()
+        .with_mapped_party_templates(MappedPartyTemplates::default());
+    Box::pin(unchecked.party_update(
+        PartyKind::Group,
+        VoId(id.parse().expect("a UUID")),
+        Precondition::parse(Some(&version), None).expect("a precondition"),
+        write,
+    ))
+    .await
+    .expect("a server without the template stores it");
+}
+
+/// A change of a Group passes over a fault its stored `GROUP` has already, and
+/// the operator reads which party has it and where, never its value.
+#[tokio::test]
+async fn a_stored_fault_of_a_group_is_reported_and_blocks_no_change() {
+    let (_db, service, app) = app_with_service().await;
+    let body = group_body("Ward 5", Some("ward-5"), &[]);
+    let (status, _, answer) = call(&app, "POST", "/Groups", CLIENT, Some(&body), &[]).await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+    let id = answer["id"].as_str().expect("an id").to_owned();
+    store_a_fault(&service, &id).await;
+
+    let everything = Everything::default();
+    let reported = {
+        let _guard = tracing::subscriber::set_default(
+            tracing_subscriber::registry().with(everything.clone()),
+        );
+        let rename = json!([{ "op": "replace", "path": "displayName", "value": "Ward 6" }]);
+        let (status, _) = patch(&app, CLIENT, &id, rename).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        everything.lines.lock().expect("lock").clone()
+    };
+    let told: Vec<&String> = reported
+        .iter()
+        .filter(|line| line.contains("a stored party breaks a rule"))
+        .collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    let line = told.first().expect("the line");
+    assert!(line.contains(&id) && line.contains("GROUP"), "{line}");
+    assert!(line.contains("/details"), "{line}");
+    assert!(!line.contains("no identifier"), "{line}");
 }

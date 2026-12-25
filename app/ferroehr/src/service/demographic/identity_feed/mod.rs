@@ -31,6 +31,19 @@
 //!   link);
 //! - a **delete** removes every patient identifier of the `PERSON`.
 //!
+//! An identifier of the clinical domain, `[pixm] assigning_authority`, is no
+//! patient identifier: it is the pseudonym an EHR names its patient by, and a
+//! record subject of the `PERSON` (#8337). An announced identity with a
+//! pseudonym no `PERSON` declares gets its `PERSON` made, with the identifiers
+//! the message carries, and one with none gets none: a `PERSON` is kept only
+//! for a patient somebody registered for this store. A pseudonym another
+//! identity's `PERSON` declares refuses the message and is never moved, but by
+//! a merge and its undoing.
+//!
+//! A feed that stood still is made up for by reading every tied patient back
+//! ([`read_back`], ITI-78): a state that differs is stored as a message and
+//! applied as every other one, and [`standing`] says how far it is (#8342).
+//!
 //! The Registry is the authority on identity; FerroEHR keeps its clinical
 //! records and the record subjects that link them. PMIR leaves the Consumer's
 //! handling to "its application capabilities" (§2:3.93.4.1.3), so every rule
@@ -40,7 +53,9 @@ pub mod apply;
 pub mod config;
 pub mod health;
 pub mod operator;
+pub mod read_back;
 pub mod receive;
+pub mod standing;
 pub mod subscribe;
 
 mod body;
@@ -93,6 +108,8 @@ pub(crate) enum ChangeKind {
     Delete,
     /// It was merged into another (§2:3.93.4.1.2.4).
     Merge,
+    /// No change: the Registry had no answer when it was read back (ITI-78).
+    Unanswered,
 }
 
 /// One business identifier: its assigning authority and its value.
@@ -127,6 +144,10 @@ pub(crate) struct FeedEvent {
     /// The business identifiers the `Patient` carries now, each with a
     /// system; empty for a delete.
     pub(crate) identifiers: Vec<Identifier>,
+    /// The pseudonyms of the clinical domain the `Patient` carries, its own and
+    /// those of the persons merged into it.
+    #[serde(default)]
+    pub(crate) pseudonyms: Vec<Identifier>,
     /// `Patient.active` as the message states it; `None` when the message
     /// does not state it.
     pub(crate) active: Option<bool>,
@@ -134,11 +155,26 @@ pub(crate) struct FeedEvent {
     pub(crate) replaced_by: Option<String>,
 }
 
+impl FeedEvent {
+    /// The mark that the Registry had no answer for the patient `id`.
+    pub(crate) fn unanswered(id: String) -> Self {
+        Self {
+            kind: ChangeKind::Unanswered,
+            id,
+            identifiers: Vec::new(),
+            pseudonyms: Vec::new(),
+            active: None,
+            replaced_by: None,
+        }
+    }
+}
+
 impl fmt::Debug for FeedEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("FeedEvent")
             .field("kind", &self.kind)
             .field("identifiers", &self.identifiers.len())
+            .field("pseudonyms", &self.pseudonyms.len())
             .field("active", &self.active)
             .field("replaced", &self.replaced_by.is_some())
             .finish_non_exhaustive()
@@ -175,6 +211,22 @@ pub enum Refusal {
     /// carry it with none or more than one.
     #[error("a linked identifier's domain has no DV_IDENTIFIER type")]
     UnknownDomainType,
+    /// An identifier of the clinical domain is no pseudonym the `[privacy]`
+    /// subject rule admits.
+    #[error("an identifier of the clinical domain is no pseudonym")]
+    NotPseudonymous,
+    /// A pseudonym the message announces is declared by the `PERSON` of another
+    /// identity, or the `PERSON` of the announced identifiers declares one the
+    /// message does not announce.
+    #[error("an announced pseudonym belongs to another PERSON")]
+    PseudonymHeld,
+    /// The patient mapping names no place for a pseudonym in the `PERSON`.
+    #[error("[authz.party_binding.patient] names no record_subject path the PERSON has")]
+    Unmapped,
+    /// The Registry had no answer for the patients the message names when they
+    /// were read back, which proves neither a merge nor a removal.
+    #[error("the Patient Identity Registry had no answer for a tied patient")]
+    Unanswered,
     /// The contribution the message makes does not commit.
     #[error("the contribution the message makes is refused by the commit checks")]
     Commit,
@@ -191,6 +243,10 @@ impl Refusal {
             Self::Survivor => "survivor",
             Self::NoHolder => "no-holder",
             Self::UnknownDomainType => "unknown-domain-type",
+            Self::NotPseudonymous => "not-pseudonymous",
+            Self::PseudonymHeld => "pseudonym-held",
+            Self::Unmapped => "unmapped",
+            Self::Unanswered => "unanswered",
             Self::Commit => "commit",
         }
     }

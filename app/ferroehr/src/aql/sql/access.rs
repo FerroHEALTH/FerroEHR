@@ -74,28 +74,7 @@ pub(super) fn on_head(condition: &AccessCondition, h: &str) -> Option<Expr> {
             Some(admitted(condition, pair, h, &target, facts))
         }
     };
-    let caller = Facts {
-        caller: Some(&condition.facts),
-        care: None,
-    };
-    let none = Facts {
-        caller: None,
-        care: None,
-    };
-    let mut branches = Vec::new();
-    if let Some(admitted) = admits(&condition.closed, none) {
-        branches.push(col(SETTINGS, AccessSettings::HeldClosed).and(admitted));
-    }
-    for (ids, pair) in &condition.groups {
-        if let Some(admitted) = admits(pair, caller) {
-            branches.push(in_classes(ids).and(admitted));
-        }
-    }
-    let default = condition
-        .default
-        .as_deref()
-        .map(|pair| admits(pair, none).unwrap_or_else(|| Expr::val(false)));
-    let held = by_settings(condition, target.clone(), or_all(branches), default);
+    let held = by_verdicts(condition, &target, admits);
     let held = bounded(condition, &target, held, |pair| pair.uncared.admitted());
     Some(confine(condition, &target, held))
 }
@@ -149,6 +128,19 @@ pub(super) fn on_ehr_id(condition: &AccessCondition, target: &Expr) -> Option<Ex
             ],
         ))
     };
+    let held = by_verdicts(condition, target, reaches);
+    let held = bounded(condition, target, held, |pair| pair.uncared.reaches());
+    Some(confine(condition, target, held))
+}
+
+/// The verdicts of `condition` on the EHR `target`, each as `read` turns its
+/// pair into a predicate, `None` when it admits nothing: the closed settings'
+/// one, each class's against the caller's facts, and the default's.
+fn by_verdicts(
+    condition: &ConditionGroups,
+    target: &Expr,
+    read: impl Fn(&VerdictPair, Facts<'_>) -> Option<Expr>,
+) -> Expr {
     let caller = Facts {
         caller: Some(&condition.facts),
         care: None,
@@ -158,21 +150,19 @@ pub(super) fn on_ehr_id(condition: &AccessCondition, target: &Expr) -> Option<Ex
         care: None,
     };
     let mut branches = Vec::new();
-    if let Some(reach) = reaches(&condition.closed, none) {
-        branches.push(col(SETTINGS, AccessSettings::HeldClosed).and(reach));
+    if let Some(admitted) = read(&condition.closed, none) {
+        branches.push(col(SETTINGS, AccessSettings::HeldClosed).and(admitted));
     }
     for (ids, pair) in &condition.groups {
-        if let Some(reach) = reaches(pair, caller) {
-            branches.push(in_classes(ids).and(reach));
+        if let Some(admitted) = read(pair, caller) {
+            branches.push(in_classes(ids).and(admitted));
         }
     }
     let default = condition
         .default
         .as_deref()
-        .map(|pair| reaches(pair, none).unwrap_or_else(|| Expr::val(false)));
-    let held = by_settings(condition, target.clone(), or_all(branches), default);
-    let held = bounded(condition, target, held, |pair| pair.uncared.reaches());
-    Some(confine(condition, target, held))
+        .map(|pair| read(pair, none).unwrap_or_else(|| Expr::val(false)));
+    by_settings(condition, target.clone(), or_all(branches), default)
 }
 
 /// `held` on the EHR `target`, and in the caller's caseload

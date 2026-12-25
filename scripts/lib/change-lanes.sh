@@ -27,6 +27,9 @@ readonly ROOT
 #
 # ci deploy: the deployment harness, the compose files and the server image. The
 # hosted sandbox's files and the guard that reads them (#5396).
+# ci quickstart (#8341): what docker/smoke-test.sh follows and nothing else: the
+# files a release attaches with what they are made of, the pages whose commands
+# it runs, and the scripts that read and stage them.
 # ci code: the Rust trees and manifests and the shared corpus (#2811), for the
 # whole-tree lanes (rustfmt, cargo-deny, cargo-machete); a script costs no
 # Rust run. The sandbox viewer posture is read by a viewer test (#4985).
@@ -65,6 +68,7 @@ readonly ROOT
 # deployment's compose files and what it mounts, the pipeline scripts and
 # the recipe, conformance.yml, which ci.yml calls.
 readonly LANES='ci|deploy|^(scripts/deploy-probe|docker-compose|docker/|deploy/hosted/|scripts/checks/shipped-configs\.sh$)
+ci|quickstart|^(docker-compose(\.(caddy|db-publish|keycloak|observability|terminology))?\.yml$|Caddyfile$|README\.md$|website/book/src/(getting-started|installation/compose-overlays)\.md$|docker/(smoke-test\.sh$|terminology/seed/)|scripts/checks/readme-quickstart\.sh$|scripts/release/quickstart-(compose|files)\.sh$|deploy/quickstart/|corpus/templates/(ckm/vital-signs|dt_coded_text_binding_sct)\.opt$|corpus/fixtures/composition/terminology_binding_sct_(non_)?member\.json$)
 ci|code|^deploy/hosted/ferroehr-viewer\.sandbox\.toml$|^(app/|crates/|tools/|corpus/|\.cargo/|\.config/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|rustfmt\.toml$|clippy\.toml$|deny\.toml$)
 ci|viewer|^(app/ferroehr-viewer/|Cargo\.lock$|scripts/checks/shipped-configs\.sh$|\.github/workflows/ci\.yml$)
 ci|viewer_sign_in|^app/ferroehr-viewer/(Cargo\.toml$|src/(sign_in|launch|viewer)\.rs$|src/config/|src/http/handlers/(auth|launch)\.rs$|src/http/middleware/signed_in\.rs$|resources/js/pages/Auth/)
@@ -206,6 +210,14 @@ the lockfile reaches the viewer, the gate and the cache|ci|Cargo.lock|code,viewe
 the cargo configuration moves the gate and the cache|ci|.cargo/config.toml|code,perf,cache
 the sandbox viewer posture runs its viewer test|ci|deploy/hosted/ferroehr-viewer.sandbox.toml|deploy,code
 any other script runs no lane|ci|scripts/watch/eu-acts.sh|
+the quickstart's file runs its smoke test|ci|docker-compose.yml|deploy,quickstart
+an attached overlay runs the smoke test|ci|docker-compose.terminology.yml|deploy,quickstart
+an overlay no release attaches runs the probes alone|ci|docker-compose.replicas.yml|deploy
+a page whose commands are run runs the smoke test|ci|website/book/src/getting-started.md|quickstart
+any other page runs no lane|ci|website/book/src/index.md|
+the script that stages the release's files runs the smoke test|ci|scripts/release/quickstart-files.sh|quickstart
+the example document runs the smoke test|ci|deploy/quickstart/vital-signs.json|quickstart
+the template of the example runs the smoke test|ci|corpus/templates/ckm/vital-signs.opt|quickstart,code
 the deploy probe runs the deploy lane|ci|scripts/deploy-probe.sh|deploy
 the hosted sandbox configuration runs the deploy lane|ci|deploy/hosted/ferroehr.sandbox.toml|deploy
 a deploy probe family runs the deploy lane|ci|scripts/deploy-probes/bootstrap.sh|deploy

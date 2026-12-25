@@ -1,0 +1,1 @@
+- An ADL 2 template refuses a code of another terminology where its value set is the archetype's own, as an ADL 1.4 template does, and an ADL 1.4 template holds a media type to the terminology it names. An ordinal under another external name than its template's is accepted and reported, where it was refused.

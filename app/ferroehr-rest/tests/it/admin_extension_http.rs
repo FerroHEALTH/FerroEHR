@@ -647,6 +647,95 @@ async fn dump_and_load_round_trip_in_both_containers() {
     }
 }
 
+/// The lines of a streamed answer, each one JSON object.
+async fn lines(response: axum::response::Response) -> Vec<serde_json::Value> {
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .expect("drain the stream");
+    String::from_utf8(bytes.to_vec())
+        .expect("utf-8 lines")
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("every line is one JSON object"))
+        .collect()
+}
+
+/// A dump and a load asked for as a stream begin their answer within the request
+/// timeout and end in a `summary` after it, where the answered form is cut off.
+///
+/// What they refuse before they begin keeps its status; one that stops later
+/// ends in an `error` line.
+#[tokio::test]
+async fn a_streamed_dump_and_load_outlive_the_request_timeout() {
+    let (_pg, app) = common::app(common::api_config(true)).await;
+    let _ehr = create_ehr(&app).await;
+    let limit = std::time::Duration::from_secs(2);
+    let dir = archive_dir();
+    let post = |path: &str, dir: &str, accept: &str, limit: std::time::Duration| {
+        let bounded = tower::ServiceBuilder::new()
+            .layer(tower_http::timeout::TimeoutLayer::with_status_code(
+                StatusCode::REQUEST_TIMEOUT,
+                limit,
+            ))
+            .service(app.clone());
+        let mut request = post_json(path, &format!(r#"{{"file_sys_loc":{dir:?}}}"#));
+        request
+            .headers_mut()
+            .insert(header::ACCEPT, accept.parse().expect("a header value"));
+        bounded.oneshot(request)
+    };
+
+    // No answer that reads the database is there at once.
+    let none = std::time::Duration::ZERO;
+    let answered = post("/admin/dump", &archive_dir(), "application/json", none).await;
+    assert_eq!(
+        answered.expect("response").status(),
+        StatusCode::REQUEST_TIMEOUT,
+        "the answered form is bounded by the timeout"
+    );
+    for (path, reports) in [("/admin/dump", 0), ("/admin/load", 1)] {
+        let response = post(path, &dir, "application/x-ndjson", limit)
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        tokio::time::sleep(limit).await;
+        let lines = lines(response).await;
+        let last = lines.last().expect("a last line");
+        assert_eq!(last["type"], "summary", "{path}: {lines:?}");
+        assert_eq!(last["ehrs"], 1, "{path}: {lines:?}");
+        assert_eq!(
+            last["reports"].as_array().map(Vec::len),
+            Some(reports),
+            "{path}: the EHR the repository holds already is reported: {lines:?}"
+        );
+    }
+
+    let again = post("/admin/dump", &dir, "application/x-ndjson", limit).await;
+    assert_eq!(
+        again.expect("response").status(),
+        StatusCode::CONFLICT,
+        "a refusal found before the work begins keeps its status"
+    );
+    let segment = std::path::Path::new(&dir).join("segment-0000.json");
+    std::fs::write(&segment, "[").expect("cut the segment off");
+    let response = post("/admin/load", &dir, "application/x-ndjson", limit)
+        .await
+        .expect("response");
+    let lines = lines(response).await;
+    let last = lines.last().expect("a last line");
+    assert_eq!(
+        (&last["type"], &last["status"]),
+        (&"error".into(), &400.into())
+    );
+    assert!(
+        last["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("segment-0000.json")),
+        "the error names the entry: {last}"
+    );
+
+    let _cleanup = std::fs::remove_dir_all(&dir);
+}
+
 /// The request-shape refusals, each `precondition_violation` → `400`:
 /// an absent/blank `file_sys_loc`, a value naming no enumeration member, a
 /// non-integer `segment_split_size`, and `encoding` — no encoding is defined,

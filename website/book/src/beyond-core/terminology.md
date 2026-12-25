@@ -193,10 +193,10 @@ hostname verification are always on against the platform's trust store.
 all, whether the server is unreachable, answers an error, or does not know the
 value set:
 
-- `false` (the default, *fail-open*): the composition is accepted and a warning
+- `accept` (the default, *fail-open*): the composition is accepted and a warning
   is logged. The availability of an external service does not block clinical
   writes.
-- `true` (*fail-closed*): the composition is rejected with a validation error
+- `refuse` (*fail-closed*): the composition is rejected with a validation error
   naming the unresolved binding.
 
 A code that *is* resolved and turns out not to be a member is a different
@@ -340,21 +340,21 @@ renders the keys verbatim into the server's configuration file
 # values.yaml
 config:
   terminology:
-    api.terminology: true
-    server:
-      enabled: true
+    on_error: refuse      # fail-closed: an unresolvable binding rejects the commit
+    endpoint:
       url: https://tx.example.org/fhir
-      on_error: true      # fail-closed: an unresolvable binding rejects the commit
-secrets:
-  # only when the server sits behind an authorization server; the grant itself
-  # goes under config.[terminology].oauth
-  terminologyClientSecret: ""
+  api:
+    terminology: true     # the read-only /terminology/* extension API, off by default
 ```
+
+When the server sits behind an authorization server, declare the grant under
+`config.terminology.endpoint.credentials.oauth` and put its secret in
+`secrets.terminologyClientSecret`.
 
 **Before you enable it:** a reachable terminology server, a decision on
 `on_error`, and (if the chart's default-deny egress policy is on) an
 egress rule that admits the server, or every call fails as a timeout.
-**To turn it off**, set `config.the [terminology] table: false`; validation
+**To turn it off**, remove `config.terminology`; validation
 falls back to the in-process bundle and no external call is made.
 
 ## Terminology in AQL

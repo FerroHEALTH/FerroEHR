@@ -26,10 +26,12 @@ use quick_xml::Writer;
 use quick_xml::events::{BytesEnd, BytesStart, Event};
 
 pub(crate) mod chars;
+mod children;
 mod location;
 mod start;
 
 use self::chars::{checked_text, xml_chars};
+use self::children::is_layout;
 use self::start::{after, local, names_the_type};
 
 /// The `xsi` namespace, declared on every serialized root element.
@@ -793,6 +795,11 @@ pub struct XmlReader<'a> {
     /// Current element nesting depth, so a document cannot recurse the reader's
     /// consumers off the stack. See [`MAX_DEPTH`].
     depth: u32,
+    /// Whether only child elements may come next, so layout is passed over.
+    between_children: bool,
+    /// Whether a sender's document is read, so what its types cannot hold is refused
+    /// ([`openehr_base::omission`]); a stored one is read without it.
+    from_sender: bool,
 }
 
 /// The deepest element nesting a document may reach.
@@ -818,6 +825,8 @@ impl<'a> XmlReader<'a> {
             frames: Vec::new(),
             last_closed: None,
             depth: 0,
+            between_children: false,
+            from_sender: openehr_base::omission::sender_is_read(),
         }
     }
 
@@ -933,6 +942,13 @@ impl<'a> XmlReader<'a> {
                     }
                     let start = self.start_tag(&e, at)?;
                     self.open(&start, at);
+                    // NOTE: XML Schema 1.1 Part 1 §3.3.4.3, only a `nillable` element may carry
+                    // `xsi:nil`, and the schemas declare none.
+                    if self.from_sender && start.attr("xsi:nil").is_some() {
+                        return Err(self.refuse_open(
+                            "carries xsi:nil, which no element of the schemas admits".to_owned(),
+                        ));
+                    }
                     return Ok(XmlEvent::Start(start));
                 }
                 Event::End(_) => {
@@ -940,11 +956,14 @@ impl<'a> XmlReader<'a> {
                     self.close();
                     return Ok(XmlEvent::End);
                 }
+                Event::Text(t) if self.between_children && is_layout(t.as_ref()) => {}
                 Event::Text(t) => {
                     // quick-xml 0.42 constructs events as validated UTF-8
                     // `&str` (a non-UTF-8 document fails at `read_event`), so
                     // only the entity unescape remains on this side.
-                    let text = quick_xml::escape::unescape(t.as_ref())
+                    // NOTE: XML 1.0 §2.11, a line ends in one line feed however it is written.
+                    let text = t.xml10_content();
+                    let text = quick_xml::escape::unescape(&text)
                         .map_err(|e| XmlError::parse_source("unescaping element text", e))?;
                     return Ok(XmlEvent::Text(match self.in_document(at, &text) {
                         Some(written) => Cow::Borrowed(written),
@@ -983,7 +1002,9 @@ impl<'a> XmlReader<'a> {
                     ));
                 }
                 // NOTE: XML 1.0 §2.7, a CDATA section holds character data, taken as written.
-                Event::CData(c) => return Ok(XmlEvent::Text(Cow::Owned(c.as_ref().to_owned()))),
+                Event::CData(c) => {
+                    return Ok(XmlEvent::Text(Cow::Owned(c.xml10_content().into_owned())));
+                }
                 // A declaration, comment or processing instruction carries no content.
                 _ => {}
             }
@@ -1007,23 +1028,6 @@ impl<'a> XmlReader<'a> {
                 _ => {}
             }
         }
-    }
-
-    /// Consume the rest of the current element's subtree (its start already read).
-    ///
-    /// # Errors
-    /// Propagates parse errors; errors on premature EOF.
-    pub fn skip_element(&mut self) -> Result<(), XmlError> {
-        let mut depth = 1i32;
-        while depth > 0 {
-            match self.read()? {
-                XmlEvent::Start(_) => depth += 1,
-                XmlEvent::End => depth -= 1,
-                XmlEvent::Eof => return Err(XmlError::Parse("unexpected EOF in element".into())),
-                XmlEvent::Text(_) => {}
-            }
-        }
-        Ok(())
     }
 }
 
@@ -1093,21 +1097,15 @@ pub fn write_value_wrapped(w: &mut XmlWriter, tag: &str, value: &str) -> Result<
 /// the text read.
 pub fn read_value_wrapped(reader: &mut XmlReader, start: &StartTag) -> Result<String, XmlError> {
     let mut value = None;
-    loop {
-        match reader.read()? {
-            XmlEvent::Start(child) if child.name == "value" => {
-                value = Some(String::from_xml(reader, &child)?);
-            }
-            XmlEvent::Start(child) => {
-                return Err(XmlError::UndeclaredChild {
-                    owner: format!("<{}>", start.name),
-                    child: child.name.into_owned(),
-                });
-            }
-            XmlEvent::End => break,
-            XmlEvent::Text(_) => {}
-            XmlEvent::Eof => return Err(XmlError::Parse("EOF in an OBJECT_ID element".into())),
+    while let Some(child) = reader.child(&start.name)? {
+        if child.name != "value" {
+            return Err(XmlError::UndeclaredChild {
+                owner: format!("<{}>", start.name),
+                child: child.name.into_owned(),
+            });
         }
+        reader.refuse_repeat(value.is_some(), &start.name)?;
+        value = Some(String::from_xml(reader, &child)?);
     }
     value.ok_or_else(|| reader.missing_child(&start.name, "value"))
 }

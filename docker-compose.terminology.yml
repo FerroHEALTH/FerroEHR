@@ -5,7 +5,7 @@
 # (download both, no repo checkout):
 #
 #   docker compose -f docker-compose.yml -f docker-compose.terminology.yml up
-#   curl 'http://localhost:8090/r4b/metadata?mode=terminology'
+#   curl 'http://localhost:8092/r4b/metadata?mode=terminology'
 #
 # It starts FerroTERM (https://github.com/FerroHEALTH/FerroTERM, the Ferro
 # family's FHIR terminology server: R4 /r4, R4B /r4b, R5 /r5, no JVM, no
@@ -45,7 +45,7 @@
 # same Licensor as FerroEHR: non-commercial production use is free, any other
 # production use needs a commercial licence (its README says which is which).
 #
-# Ports: FerroTERM's own API is published on the LOOPBACK interface at 8090 so
+# Ports: FerroTERM's own API is published on the LOOPBACK interface at 8092 so
 # a developer can query it directly; a deployment serving other machines puts a
 # reverse proxy with authentication and a rate limit in front (FerroTERM has
 # neither), or drops the ports: block and lets the CDR be the only caller, the
@@ -91,7 +91,7 @@ services:
         target: /data/index
         read_only: true
     ports:
-      - "${FERROEHR_BIND_HOST:-127.0.0.1}:${FERROEHR_TERMINOLOGY_PORT:-8090}:8080"
+      - "${FERROEHR_BIND_HOST:-127.0.0.1}:${FERROEHR_TERMINOLOGY_PORT:-8092}:8080"
     # The image is its own health probe (`ferroterm healthcheck`): the
     # distroless base carries no shell and no HTTP client, so the binary sends
     # one GET /health/readiness itself and exits 0 on 200. The values

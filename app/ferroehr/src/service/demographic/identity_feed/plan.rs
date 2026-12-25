@@ -17,7 +17,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::body::{SubjectRef, named};
-use super::{Identifier, Refusal};
+use super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use crate::party_binding::grants::caller::patient::{self, CarriedRow};
 use crate::storage::error::StorageError;
 
@@ -75,6 +75,25 @@ pub(super) async fn carried(
     identifier: &Identifier,
 ) -> Result<Vec<CarriedRow>, StorageError> {
     patient::carried(conn, &identifier.system, &identifier.value).await
+}
+
+/// Every `PERSON` that declares `pseudonym` as a record subject, split or not,
+/// its id in the case it is written in, in lower and in upper case.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn declarers(
+    conn: &mut PgConnection,
+    pseudonym: &Identifier,
+) -> Result<Vec<Uuid>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT holder_id FROM binding_record_subject \
+         WHERE namespace = $1 AND subject_id IN ($2, lower($2), upper($2))",
+    )
+    .bind(&pseudonym.system)
+    .bind(&pseudonym.value)
+    .fetch_all(&mut *conn)
+    .await?)
 }
 
 /// The `PERSON` the identity `known` with `identifiers` is bound to: its
@@ -162,6 +181,68 @@ pub(super) async fn unannounced(
             identifier_type,
         })
         .collect())
+}
+
+/// Whether what `stated` says of an identity is not what the store holds of it
+/// as `known`: the merge it stands in, or, for one that stands alone, the
+/// identifiers and pseudonyms its `PERSON` carries.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn differs(
+    conn: &mut PgConnection,
+    known: &Identity,
+    stated: &FeedEvent,
+) -> Result<bool, StorageError> {
+    if stated.kind == ChangeKind::Merge {
+        return Ok(known.merged_into != stated.replaced_by);
+    }
+    if known.merged_into.is_some() {
+        return Ok(true);
+    }
+    let Some(person) = known.person else {
+        return Ok(false);
+    };
+    if !unannounced(conn, person, &stated.identifiers)
+        .await?
+        .is_empty()
+    {
+        return Ok(true);
+    }
+    for identifier in &stated.identifiers {
+        let rows = carried(conn, identifier).await?;
+        if !rows.iter().any(|row| row.holder == person) {
+            return Ok(true);
+        }
+    }
+    for pseudonym in &stated.pseudonyms {
+        if !declarers(conn, pseudonym).await?.contains(&person) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The other identities whose `PERSON` carries one of `identifiers`.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn carriers(
+    conn: &mut PgConnection,
+    known: &Identity,
+    identifiers: &[Identifier],
+) -> Result<BTreeSet<String>, StorageError> {
+    let mut found = BTreeSet::new();
+    for identifier in identifiers {
+        for row in carried(conn, identifier).await? {
+            if Some(row.holder) != known.person
+                && let Some(pix) = identity_of(conn, row.holder).await?
+            {
+                found.insert(pix);
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// The merge of `merged_pix` that stands unreverted.

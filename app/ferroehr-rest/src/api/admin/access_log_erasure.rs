@@ -53,15 +53,11 @@ guarded_handler! {
                                           and grounds.",
              body = serde_json::Value),
             (status = 400, description = "The body names no uid, gives no grounds, or a \
-                                          ground is no `DV_CODED_TEXT` the model admits.",
-             body = serde_json::Value),
-            (status = 404, description = "No access-log record has the uid.",
-             body = serde_json::Value),
+                                          ground is no `DV_CODED_TEXT` the model admits."),
+            (status = 404, description = "No access-log record has the uid."),
             (status = 409, description = "The record is a tombstone already, or the local \
-                                          audit store, which keeps the access log, is off.",
-             body = serde_json::Value),
-            (status = 415, description = "The body is not `application/json`.",
-             body = serde_json::Value),
+                                          audit store, which keeps the access log, is off."),
+            (status = 415, description = "The body is not `application/json`."),
             AdminRefusal
         )
     )]

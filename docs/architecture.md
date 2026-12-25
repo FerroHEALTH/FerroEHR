@@ -2480,6 +2480,19 @@ refuses no contact point. **Our own design:** the projection, the match on
 issuer and value, the refusal of an ambiguous identifier, and reaching a
 merged patient's EHR through the survivor's `PERSON`.
 
+No ITI-93 or ITI-94 text numbers a message, so a gap in the feed cannot be seen
+in what arrives (#8342). `pmir_feed`, one row per deployment, holds since when
+the feed may have missed something, from the last check that found the
+subscription active. A Registry that states that it goes on where it stopped kept
+every message, so an `error` or an outage ends once the subscription is active.
+After `off`, after a subscription made again, and without that statement after
+`error` or more than five minutes with no check, one replica at a time reads each
+tied patient back (`identity_feed::read_back`, ITI-78),
+keeping the `Patient.id` reached. A state that differs is stored as a
+`pmir_message` of the origin `read-back` and applied by the same applier; it is
+read twice, and dropped when a message about the patient was received in between.
+Patients without an answer are named in one message refused as `unanswered`.
+
 **The PMIR Patient Identity Consumer** (#5693,
 `service::demographic::identity_feed`). Under `[pix]` FerroEHR subscribes to
 the Patient Identity Registry with ITI-94 (PMIR 1.6.0 §2:3.94), criteria
@@ -2513,10 +2526,13 @@ holds them by then, through every merge that followed; an update makes the
 `PERSON`'s patient identifiers the announced ones, moving an identifier from
 the `PERSON` whose identity gave it up or writing one no `PERSON` carries
 under its domain's `DV_IDENTIFIER` type, which `[[pix.identifier_domain]]`
-names or the patient `PERSON`s already carry that domain with. A message about a merged identity
+names or the patient `PERSON`s already carry that domain with. An announced
+identity with a pseudonym of the clinical domain (`[pixm] assigning_authority`)
+that no `PERSON` declares gets its `PERSON` made, with the pseudonym as its
+record subject (#8337). A message about a merged identity
 that states neither the merge nor its revert, a linked identifier of a domain
 with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
-record subject or identifier with no live `PERSON` to hold it or a refused
+pseudonym of another `PERSON`, a record subject or identifier with no live `PERSON` to hold it or a refused
 commit refuses the message: it keeps its splits and is logged, and
 the next message applies. An operator then acts on it (#5725,
 `identity_feed::operator`, `GET /admin/pmir/messages`, `POST
@@ -2605,7 +2621,8 @@ one origin, a committer with two refused for a body with no `FEEDER_AUDIT`
 (`origins::DirectOrigin`), which serves EHDS Annex II 3.4. A change-feed
 reader is the `reader` element of a `read_change_feed` grant: the binary's
 `OutboxGate::WhileGranted` writes the outbox row while one is in force, and
-the registry is reconciled with the grants at boot, before every prune and
+after the last grant ended until the prune has taken a row from every reader
+(#8243), and the registry is reconciled with the grants at boot, before every prune and
 on a feed call whose granted readers differ from the set this replica last
 reconciled it with or that finds its reader inactive (#7478); only a caller whose own grant names a reader reads it. A feed
 read that serves an event is one access record, and one that serves none

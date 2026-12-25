@@ -12,6 +12,8 @@
               applied identity change edits and commits"
 )]
 
+mod pseudonym;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use openehr_rm::prelude::DvIdentifier;
@@ -25,22 +27,31 @@ use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use super::{ApplyError, Claimed};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
-use crate::ids::VoId;
+use crate::ids::{AllocatedVoId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::demographic::held::Held;
 use crate::service::demographic::types::PartyKind;
+use crate::service::demographic::validate::Container;
 use crate::versioning::Kind;
 use crate::versioning::body::decoded;
 use crate::versioning::change::{Change, WriteEnvelope};
 use crate::versioning::lifecycle::state;
 
-/// A patient `PERSON` an apply edits.
+/// What an apply starts a `PERSON` from.
+#[derive(Debug)]
+enum Base {
+    /// Its stored head: the tree the next version follows, the lifecycle state
+    /// and the body.
+    Stored(crate::versioning::object_version_id::TreeId, String, Value),
+    /// Nothing: the apply makes it.
+    New(AllocatedVoId),
+}
+
+/// A patient `PERSON` an apply edits or makes.
 #[derive(Debug)]
 struct Person {
     template: String,
-    tree: crate::versioning::object_version_id::TreeId,
-    lifecycle: String,
-    original: Value,
+    base: Base,
     body: Value,
     removes: bool,
 }
@@ -56,6 +67,9 @@ pub(super) struct Work<'a> {
     added: BTreeSet<(Uuid, String, String)>,
     released_types: BTreeMap<String, String>,
     withheld: Vec<Uuid>,
+    /// For an identity this apply unmerged that had no `PERSON` when it was
+    /// merged: the identities its pseudonyms may stand with.
+    freed: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl<'a> Work<'a> {
@@ -71,6 +85,7 @@ impl<'a> Work<'a> {
             added: BTreeSet::new(),
             released_types: BTreeMap::new(),
             withheld: Vec::new(),
+            freed: BTreeMap::new(),
         }
     }
 }
@@ -118,9 +133,7 @@ impl Work<'_> {
                 person,
                 Person {
                     template,
-                    tree: current.tree,
-                    lifecycle,
-                    original: read.body.clone(),
+                    base: Base::Stored(current.tree, lifecycle, read.body.clone()),
                     body: read.body,
                     removes: false,
                 },
@@ -140,6 +153,7 @@ impl Work<'_> {
         }
         match event.kind {
             ChangeKind::Merge => self.merge(tx, event).await,
+            ChangeKind::Unanswered => Err(ApplyError::Refused(Refusal::Unanswered)),
             ChangeKind::Create | ChangeKind::Update | ChangeKind::Delete => {
                 let known = plan::identity(tx, &event.id).await?;
                 if let Some(survivor) = known.as_ref().and_then(|k| k.merged_into.clone()) {
@@ -287,6 +301,13 @@ impl Work<'_> {
             identified,
         )
         .await?;
+        let survivor_person = match survivor_person {
+            Some(person) => Some(person),
+            None => {
+                self.survivor(tx, &survivor, (&event.id, identified))
+                    .await?
+            }
+        };
         // NOTE: PMIR 1.6.0 §2:3.93.4.1.2.4, the deprecated Patient may carry none of its former
         // identifiers; the survivor's announcement does, on a PERSON other than the survivor's.
         let merged = match (identified, survivor_person) {
@@ -341,6 +362,10 @@ impl Work<'_> {
         let Some(merge) = plan::standing_merge(tx, pix).await? else {
             return Err(ApplyError::Refused(Refusal::MergedStateMissing));
         };
+        if merge.merged_person.is_none() {
+            let line = Self::line(tx, &merge.survivor_pix).await?;
+            self.freed.insert(pix.to_owned(), line);
+        }
         if let Some(to) = merge.merged_person {
             let trail = plan::trail(tx, &merge).await?;
             let brought = plan::moved_into(tx, pix).await?;
@@ -392,11 +417,23 @@ impl Work<'_> {
         event: &FeedEvent,
     ) -> Result<(), ApplyError> {
         let known = plan::identity(tx, &event.id).await?;
-        let Some(holder) = plan::resolve(tx, known.as_ref(), &event.identifiers, None).await?
-        else {
+        let pseudonyms: &[Identifier] = match event.kind {
+            ChangeKind::Delete => &[],
+            _ => &event.pseudonyms,
+        };
+        self.admit(pseudonyms)?;
+        let holder = if pseudonyms.is_empty() {
+            plan::resolve(tx, known.as_ref(), &event.identifiers, None).await?
+        } else {
+            Some(self.holder(tx, event, known.as_ref(), None).await?)
+        };
+        let Some(holder) = holder else {
             Self::bind(tx, &event.id, None, None).await?;
             return Ok(());
         };
+        for pseudonym in pseudonyms {
+            self.declare(tx, holder, &event.id, pseudonym).await?;
+        }
         let announced: &[Identifier] = match event.kind {
             ChangeKind::Delete => &[],
             _ => &event.identifiers,
@@ -555,29 +592,44 @@ impl Work<'_> {
         let mut edited: Vec<(Uuid, Person)> = self
             .persons
             .into_iter()
-            .filter(|(_, person)| person.body != person.original)
+            .filter(|(_, person)| match &person.base {
+                Base::Stored(_, _, original) => person.body != *original,
+                Base::New(_) => true,
+            })
             .collect();
         edited.sort_by_key(|(id, person)| (!person.removes, *id));
         let mut changes = Vec::with_capacity(edited.len());
         for (id, person) in edited {
-            let incomplete = matches!(person.lifecycle.as_str(), state::INCOMPLETE);
+            let lifecycle = match &person.base {
+                Base::Stored(_, lifecycle, _) => lifecycle.clone(),
+                Base::New(_) => {
+                    self.service
+                        .first_state(&person.body, &person.template)
+                        .await?
+                }
+            };
+            let incomplete = matches!(lifecycle.as_str(), state::INCOMPLETE);
             let body = decoded(Kind::Person, person.body, incomplete)?;
-            let held = Held::new(&person.original, &person.lifecycle);
-            self.service
-                .demographic_change_check(Kind::Person, (VoId(id), &body), held, incomplete)
-                .await?;
             let envelope = WriteEnvelope {
-                lifecycle_state: Some(person.lifecycle),
+                lifecycle_state: Some(lifecycle),
                 ..WriteEnvelope::default()
             };
-            changes.push(Change::modify(
-                VoId(id),
-                Kind::Person,
-                body,
-                Some(person.tree),
-                None,
-                envelope,
-            ));
+            changes.push(match person.base {
+                Base::Stored(tree, lifecycle, original) => {
+                    let held = Held::new(&original, &lifecycle);
+                    self.service
+                        .demographic_change_check(Kind::Person, (VoId(id), &body), held, incomplete)
+                        .await?;
+                    Change::modify(VoId(id), Kind::Person, body, Some(tree), None, envelope)
+                }
+                Base::New(allocated) => {
+                    let container = Container::New(VoId(id));
+                    self.service
+                        .demographic_body_check(Kind::Person, &body, incomplete, Some(container))
+                        .await?;
+                    Change::create_allocated(allocated, Kind::Person, body, envelope)
+                }
+            });
         }
         Ok(changes)
     }

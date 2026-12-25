@@ -1,0 +1,2 @@
+- A reader of the change feed is told when it missed events. A read from the cursor answers `410` when the retention prune removed an event after it, as a read with `after` does. Acknowledging the `pruned_through` the answer names lets the reader go on.
+- When the last grant naming a reader ends, commits go on writing events until the prune has removed one that reader had not read. A reader granted again within the retention missed nothing; before, the commits in between wrote no event and the feed did not say so.

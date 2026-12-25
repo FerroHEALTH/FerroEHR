@@ -19,7 +19,7 @@ use crate::error::refusal::Missing;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::service::response::ServiceResponse;
-use crate::service::version_update::WriteRequest;
+use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::service::write::{Materials, Resolved, first_attempt};
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape, Target};
 use crate::storage::version_repo::guarded::{DirectorySlot, Guard};
@@ -28,7 +28,9 @@ use crate::validation::versioned::{item_ref_roots, judge_folder_item_refs, local
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
-use crate::versioning::change::precondition::{ensure_preceding, not_modifiable_error, tip_uid};
+use crate::versioning::change::precondition::{
+    ensure_preceding, not_modifiable_error, take_target,
+};
 use crate::versioning::change::{Change, Write};
 use crate::versioning::lifecycle::state::DELETED;
 use openehr_rm::prelude::Folder;
@@ -47,8 +49,9 @@ impl FerroEhrService {
     pub(in crate::service) async fn commit_new_directory(
         &self,
         ehr_id: EhrId,
-        request: WriteRequest<Folder>,
+        mut request: WriteRequest<Folder>,
     ) -> Result<ServiceResponse, ServiceError> {
+        let tags = std::mem::take(&mut request.tags);
         // 553|incomplete| relaxes the existence/cardinality lower bounds (RM
         // common master06 §Incomplete Content).
         let Resolved {
@@ -72,7 +75,7 @@ impl FerroEhrService {
         let validated = std::sync::Mutex::new(Some(validated));
         let (refs, items, materials, validated) = (&refs, &items, &materials, &validated);
         let committed = self
-            .commit_gated(&self.pool, move || {
+            .commit_gated(&self.pool, tags, move || {
                 async move |conn| {
                     let mut gate = gate::read(conn, directory_ask(ehr_id, items)).await?;
                     self.ensure_gate_policy_held().await?;
@@ -149,8 +152,9 @@ impl FerroEhrService {
     pub(in crate::service) async fn commit_directory_update(
         &self,
         ehr_id: EhrId,
-        request: WriteRequest<Folder>,
+        mut request: WriteRequest<Folder>,
     ) -> Result<ServiceResponse, ServiceError> {
+        let tags = std::mem::take(&mut request.tags);
         // Every content check runs before a connection is held, and its refusal
         // surfaces after the `If-Match` check, in pre-check order.
         let resolved = self.resolve_write(&request, change_type::MODIFICATION, "DIRECTORY update");
@@ -179,7 +183,7 @@ impl FerroEhrService {
         let (materials, unresolved, validated) = (&materials, &unresolved, &validated);
         let unsigned = &AtomicBool::new(false);
         let committed = self
-            .commit_gated(&self.pool, move || {
+            .commit_gated(&self.pool, tags, move || {
                 async move |conn| {
                     let mut gate = gate::read(conn, directory_ask(ehr_id, items)).await?;
                     self.ensure_gate_policy_held().await?;
@@ -266,7 +270,7 @@ impl FerroEhrService {
     ) -> Result<ServiceResponse, ServiceError> {
         let request = &request;
         let committed = self
-            .commit_gated(&self.pool, move || {
+            .commit_gated(&self.pool, HeaderTags::default(), move || {
                 async move |conn| {
                     let mut gate = gate::read(conn, directory_ask(ehr_id, &[])).await?;
                     self.ensure_gate_policy_held().await?;
@@ -327,16 +331,7 @@ fn directory_ask(ehr_id: EhrId, items: &[uuid::Uuid]) -> Ask<'_> {
 /// # Errors
 /// [`ServiceError::NotFound`] when the EHR has no directory.
 fn directory_target(gate: &mut Gate, ehr_id: EhrId) -> Result<(Target, String), ServiceError> {
-    let found = gate.targets.pop().and_then(|target| {
-        let latest = target
-            .placement
-            .tip
-            .as_ref()
-            .filter(|tip| tip.ehr_id == Some(ehr_id))
-            .map(|tip| tip_uid(target.vo_id, tip))?;
-        Some((target, latest))
-    });
-    found.ok_or_else(|| {
+    take_target(gate, ehr_id).ok_or_else(|| {
         ServiceError::not_found(
             Missing::VersionedObject,
             format!("directory for EHR {ehr_id}"),
