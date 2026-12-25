@@ -351,11 +351,10 @@ impl Partial {
         attribute: &'static str,
         read: impl FnOnce(RmValue, Site) -> Result<T, AccessError>,
     ) -> Result<Option<T>, AccessError> {
-        let site = self.site(attribute);
         match self.take(i) {
             Slot::Unset => Ok(None),
-            Slot::Single(value) => read(value, site).map(Some),
-            Slot::Many(_) => Err(site.refuse("a list")),
+            Slot::Single(value) => read(value, self.site(attribute)).map(Some),
+            Slot::Many(_) => Err(self.site(attribute).refuse("a list")),
         }
     }
 
@@ -365,15 +364,17 @@ impl Partial {
         i: usize,
         attribute: &'static str,
     ) -> Result<Option<Vec<T>>, AccessError> {
-        let site = self.site(attribute);
         match self.take(i) {
             Slot::Unset => Ok(None),
-            Slot::Many(members) => members
-                .into_iter()
-                .map(|m| T::from_rm(m, site))
-                .collect::<Result<Vec<T>, _>>()
-                .map(Some),
-            Slot::Single(other) => Err(site.refuse(&other.kind())),
+            Slot::Many(members) => {
+                let site = self.site(attribute);
+                members
+                    .into_iter()
+                    .map(|m| T::from_rm(m, site))
+                    .collect::<Result<Vec<T>, _>>()
+                    .map(Some)
+            }
+            Slot::Single(other) => Err(self.site(attribute).refuse(&other.kind())),
         }
     }
 

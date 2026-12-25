@@ -143,7 +143,10 @@ impl EditedComposition {
         locale: Locale,
     ) -> Result<Self, Unopened> {
         let stored = Stored::of(composition).map_err(Unopened::Marks)?;
-        let flat = rm_to_flat(stored.marked(), wt);
+        let flat = rm_to_flat(stored.marked(), wt).map_err(|refusal| match refusal {
+            FlatError::ContentWithoutPath { .. } => Unopened::Nodes,
+            other => Unopened::Flat(other),
+        })?;
         let shown = rm_from_flat(&flat, wt, now).map_err(Unopened::Flat)?;
         let document: FlatDocument =
             serde_json::from_value(Value::Object(flat)).map_err(Unopened::Value)?;
@@ -336,7 +339,7 @@ impl EditedComposition {
             .collect();
         let wanted = rm_from_flat(&flat, wt, &self.now).map_err(|refusal| self.unread(refusal))?;
         // A reader leaves out a value it cannot build, which is no way to refuse one.
-        let read = rm_to_flat(&wanted, wt);
+        let read = rm_to_flat(&wanted, wt).map_err(Unsaved::Flat)?;
         let holds = |field: &String| {
             read.keys()
                 .any(|key| below(key, field).is_some_and(is_data))

@@ -89,7 +89,8 @@ fn structured_roundtrip_and_rm_validation() {
         let Some(wt) = wts.get(tid) else { continue };
         paired += 1;
 
-        let (rm1, is_stable) = match structured_round_trip(name, comp, wt) {
+        let (comp, _) = crate::common::held_by(comp, wt);
+        let (rm1, is_stable) = match structured_round_trip(name, &comp, wt) {
             Ok(pair) => pair,
             Err(message) => {
                 failures.push(message);

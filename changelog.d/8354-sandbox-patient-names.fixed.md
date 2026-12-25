@@ -1,0 +1,1 @@
+- The public sandbox shows every demo patient by name from the first moment of its nightly fill: the seed writes the `PERSON` before the EHR, two patients that had none have one, and the row that marked a finished seed is gone from the patient list.
