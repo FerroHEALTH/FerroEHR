@@ -190,7 +190,9 @@ test.describe('signed out', () => {
         // The width of a common laptop window; the phone keeps its own.
         if (info.project.name !== 'phone') await page.setViewportSize({ width: 1508, height: 900 });
         await page.goto(`${sandbox}/sign-in`);
-        await expect(page.getByText('Demo data only. Wiped at midnight UTC and filled again within the hour.')).toBeVisible();
+        await expect(
+            page.getByText('Demo data only. Wiped at midnight UTC and filled again within the hour.'),
+        ).toBeVisible();
         await expect(page.getByRole('link', { name: 'API reference' })).toHaveAttribute(
             'href',
             'https://sandbox.ferroehr.eu/ferroehr/rest/swagger-ui',
