@@ -416,6 +416,20 @@ you always choose the port and always know it.
 > publishes no database port, so a natively installed PostgreSQL on 5432 does
 > not collide with it.
 
+## Encrypted volumes and backups
+
+FerroEHR encrypts no field, so the disk under it has to. Compose keeps the databases in
+named volumes, which live in the data directory of your container engine
+(`docker info --format '{{.DockerRootDir}}'`; Podman: `podman info --format '{{.Store.VolumePath}}'`).
+Put that directory on an encrypted file system before the first start, such as a LUKS
+partition or your provider's encrypted disk. A volume that exists already is not
+encrypted by moving to a new setting: back up, start on the encrypted disk and restore.
+The `backup` profile writes to the four directories you name, and FerroPIX's sealing key
+to one of them. Give those an encrypted file system as well, or encrypt each file before
+it leaves the machine, and keep the keys on another machine. Nothing in the stack can
+check this for you: it is on the
+[go-live checklist](../security/go-live-checklist.md#9-the-database-volumes-and-backups-are-encrypted-at-rest).
+
 ## Connecting to the database
 
 The quickstart publishes no PostgreSQL host port: the server reaches the

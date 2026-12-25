@@ -1333,6 +1333,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/render/post-quantum.sh --check
 
+      # ---- control-evidence ---------------------------------------------
+      # What each row of the control matrix rests on is in the tree (#8375).
+      - name: control-evidence / The detector catches what it claims to
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/control-evidence.sh --self-test
+      - name: control-evidence / Every listed control names a test or a check that is there
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/control-evidence.sh
+
       # ---- control-matrix ----------------------------------------------
       # The published compliance control matrix is GENERATED from the tracker
       # (scripts/render/control-matrix.sh), the same way the conformance pages

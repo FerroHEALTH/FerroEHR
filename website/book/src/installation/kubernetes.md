@@ -469,6 +469,19 @@ You can check the posture from outside the cluster at any time: `ferroehr db
 verify` exits 0 only when the database carries exactly that build's migrations,
 and issues no DDL doing it.
 
+## Encrypted volumes and backups
+
+FerroEHR encrypts no field, so the storage under it has to. The chart brings no database
+and no volume for one, so three places are yours: the volumes of your PostgreSQL
+clusters, replicas and write-ahead logs included; the claims the backup jobs write to
+([per-domain backups](kubernetes-integrations.md#per-domain-backups-one-cronjob-per-domain-off-by-default));
+and the bucket, when multimedia is kept outside the database. For a claim it is the
+`StorageClass` that decides: name one whose provisioner encrypts, with a key your
+cluster's administrators do not hold, and ask your provider how a managed database
+encrypts its disks and its own backups. Encryption of Kubernetes Secrets is a separate
+switch and does not reach any of these. The render cannot see it: it is on the
+[go-live checklist](../security/go-live-checklist.md#9-the-database-volumes-and-backups-are-encrypted-at-rest).
+
 ## Secrets and mounted config
 
 Some material is file-shaped rather than a value: ATNA TLS certificates, terminology-server client certificates, a JWKS blob, the PGP
