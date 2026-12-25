@@ -353,7 +353,8 @@ definitions:
 # https://eur-lex.europa.eu/eli/reg/2016/679/oj), and the restore capability is
 # Art. 32(1)(c). The mechanism is `pg_dump --schema`
 # (https://www.postgresql.org/docs/18/app-pgdump.html): the clinical job dumps
-# clinical and ext, and the party job dumps party. THE AUDIT DOMAIN IS A THIRD
+# clinical, clinical_door and ext, and the party job party and party_door. A door
+# holds the functions the other domain may run. THE AUDIT DOMAIN IS A THIRD
 # JOB, rendered only when
 # `database.audit.existingSecret` gives that domain a database of its own: there
 # the clinical dump cannot reach the trail and nothing else would take it. While
@@ -421,7 +422,7 @@ backup:
   # -- Tolerations for the dump pods.
   tolerations: []
   clinical:
-    # -- Cron schedule for the clinical dump (schemas clinical and ext, plus
+    # -- Cron schedule for the clinical dump (schemas clinical, clinical_door and ext, plus
     # audit while the audit domain shares this database).
     schedule: "15 1 * * *"
     # -- REQUIRED when enabled: Secret holding the clinical BACKUP DSN — a role
@@ -436,7 +437,7 @@ backup:
     # claim — its storage class, size, retention and who may read it are yours.
     persistentVolumeClaim: ""
   party:
-    # -- Cron schedule for the party dump (schema party). Offset from the
+    # -- Cron schedule for the party dump (schemas party and party_door). Offset from the
     # clinical one by default so no two dumps read the database in the same
     # minute.
     schedule: "45 1 * * *"

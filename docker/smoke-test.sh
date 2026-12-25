@@ -3,16 +3,10 @@
 # SPDX-License-Identifier: BUSL-1.1
 # The quickstart as its reader does it (amd64; no specification governs this:
 # our own design). In an empty directory, on the default ports, this runs the
-# commands README.md and the book show, read from those pages: each fenced
-# block under a `<!-- smoke:<name> -->` line, in the order of the `follow`
-# lines below, in one shell, and checks what each answered. A builder's own
-# program sends the same requests: it creates a record, stores a document,
-# finds a value of it, and has a code checked.
-#
-# The one thing that differs from a reader's machine is where a download comes
-# from: `curl` serves the addresses of a FerroEHR release from the files
-# scripts/release/quickstart-files.sh stages, which are the files the release
-# attaches, and fails for a file that is not among them.
+# commands README.md and the book show (docker/follow-book.sh), in the order of
+# the `follow` lines below, in one shell, and checks what each answered. A
+# builder's own program sends the same requests: it creates a record, stores a
+# document, finds a value of it, and has a code checked.
 #
 # scripts/checks/readme-quickstart.sh holds the pages and the `follow` lines to
 # each other, so no marked command is left out of the run.
@@ -27,7 +21,6 @@ set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="${1:-}"
-readonly RELEASE_URL="https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/"
 readonly REST="http://localhost:8080/ferroehr/rest"
 
 # A project of its own, so the teardown never reaches a stack a developer runs.
@@ -60,37 +53,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-fail() {
-  echo "::error::$1"
-  exit 1
-}
-
-# The commands of the pages call this in place of curl.
-curl() {
-  local arg
-  local -a args=()
-  for arg in "$@"; do
-    args+=("${arg/#"$RELEASE_URL"/"file://$ATTACHED/"}")
-  done
-  command curl "${args[@]}"
-}
-
-# follow PAGE NAME: runs the block NAME of PAGE as it stands, in this shell, so
-# a variable one block sets is there for the next.
-follow() {
-  local page="$1" name="$2" commands
-  commands="$(bash "$ROOT_DIR/scripts/checks/readme-quickstart.sh" --block "$ROOT_DIR/$page" "$name")"
-  echo "==> $page: $name"
-  printf '%s\n' "$commands"
-  eval "$commands" > "$ANSWER"
-  head -c 2000 "$ANSWER"
-  echo
-}
-
-# expect FILTER WHAT: the last answer is JSON for which FILTER holds.
-expect() {
-  jq -e "$1" "$ANSWER" > /dev/null || fail "$2"
-}
+# shellcheck source=docker/follow-book.sh
+source "$ROOT_DIR/docker/follow-book.sh"
 
 # Rows across the four migration ledgers, read as the bootstrap superuser over
 # the container's socket. A second boot that applies nothing leaves the sum.
