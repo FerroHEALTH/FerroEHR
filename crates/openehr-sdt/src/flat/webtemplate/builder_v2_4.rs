@@ -41,7 +41,6 @@ use openehr_am::v2_4::aom2::rules::expr_constraint::ExprConstraint;
 use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTerminology;
 use openehr_am::v2_4::beom::core::assertion::Assertion;
 use openehr_am::v2_4::beom::core::expression::Expression;
-use openehr_base::prelude::MultiplicityInterval;
 use openehr_base::v1_3::base_types::definitions::definitions_impl::LOCAL_TERMINOLOGY_ID;
 use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
 
@@ -312,7 +311,7 @@ fn create_node(
     } else {
         String::new()
     };
-    let (occ_min, max) = occurrences(object_occurrences(co));
+    let (occ_min, max) = occurrences(co, owner, parent.map(|p| p.rm_type.as_str()));
     let min = meet_single_existence(occ_min, owner);
 
     let name = if archetyped {
@@ -1252,7 +1251,7 @@ fn closed_attributes(
         {
             continue;
         }
-        let (allowed, slots) = admissible_children(attr, overlay_parents);
+        let (allowed, slots) = admissible_children(attr, object_rm_type(co), overlay_parents);
         if allowed.is_empty() && slots.is_empty() {
             continue; // Open attribute (no node-id alternatives, no slot).
         }
@@ -1269,15 +1268,20 @@ fn closed_attributes(
 
 /// The admissible child identities of one attribute: its node-identified
 /// LOCATABLE alternatives with their RM types, and its archetype slots.
+/// `owner_type` is the class that has the attribute.
 fn admissible_children(
     attr: &CAttribute,
+    owner_type: &str,
     overlay_parents: &BTreeMap<String, String>,
 ) -> (Vec<(String, String)>, Vec<WebTemplateArchetypeSlot>) {
     let mut allowed: Vec<(String, String)> = Vec::new();
     let mut slots: Vec<WebTemplateArchetypeSlot> = Vec::new();
     for child in attr.children.iter().flatten() {
         match child {
-            CObject::ArchetypeSlot(s) => slots.push(archetype_slot(s)),
+            CObject::ArchetypeSlot(s) => slots.push(archetype_slot(
+                s,
+                occurrences(child, Some(attr), Some(owner_type)),
+            )),
             CObject::CComplexObject(_) => {
                 let id = object_archetype_node_id(child, overlay_parents);
                 if !id.is_empty() {
@@ -1292,8 +1296,7 @@ fn admissible_children(
 
 /// The validation-only slot record from an AOM2 `ARCHETYPE_SLOT`, with every
 /// include and exclude assertion (AOM2 §ARCHETYPE_SLOT).
-fn archetype_slot(s: &ArchetypeSlot) -> WebTemplateArchetypeSlot {
-    let (min, max) = occurrences(s.occurrences.as_ref());
+fn archetype_slot(s: &ArchetypeSlot, (min, max): (Option<i32>, i32)) -> WebTemplateArchetypeSlot {
     WebTemplateArchetypeSlot {
         rm_type: s.rm_type_name.clone(),
         min: min.unwrap_or(0).max(0),
@@ -1587,24 +1590,6 @@ fn object_archetype_ref<'a>(
                 .as_str(),
         ),
         _ => None,
-    }
-}
-
-fn object_occurrences(co: &CObject) -> Option<&MultiplicityInterval> {
-    match co {
-        CObject::CComplexObject(CComplexObject::CComplexObject(d)) => d.occurrences.as_ref(),
-        CObject::CComplexObject(CComplexObject::CArchetypeRoot(r)) => r.occurrences.as_ref(),
-        CObject::CComplexObjectProxy(p) => p.occurrences.as_ref(),
-        CObject::ArchetypeSlot(s) => s.occurrences.as_ref(),
-        CObject::CBoolean(c) => c.occurrences.as_ref(),
-        CObject::CInteger(c) => c.occurrences.as_ref(),
-        CObject::CReal(c) => c.occurrences.as_ref(),
-        CObject::CString(c) => c.occurrences.as_ref(),
-        CObject::CTerminologyCode(c) => c.occurrences.as_ref(),
-        CObject::CDate(c) => c.occurrences.as_ref(),
-        CObject::CTime(c) => c.occurrences.as_ref(),
-        CObject::CDateTime(c) => c.occurrences.as_ref(),
-        CObject::CDuration(c) => c.occurrences.as_ref(),
     }
 }
 

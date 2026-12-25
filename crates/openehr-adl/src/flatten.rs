@@ -32,8 +32,8 @@ use openehr_lang::nesting::{MAX_NESTING_DEPTH, Nesting};
 
 use crate::adl14::authored_flat::flattening_parent;
 use crate::aom::access::{
-    child_occurrences, complex_attributes, complex_node_id, object_node_id, sibling_order,
-    strip_sibling_order,
+    child_occurrences, complex_attributes, complex_node_id, object_node_id, set_occurrences,
+    sibling_order, strip_sibling_order,
 };
 use crate::aom::nesting::check_definition_nesting;
 use crate::artefact::{ArchetypeRepository, view};
@@ -539,6 +539,13 @@ pub(crate) fn overlay_node(base: &CObject, child: &CObject) -> Result<CObject, F
     }
     let mut node = child.clone();
     strip_sibling_order(&mut node);
+    // NOTE: AOM2 C_OBJECT.occurrences is "Only set if it overrides the parent archetype", so a
+    // node that states none keeps its parent's, the filler of a slot included.
+    if child_occurrences(&node).is_none()
+        && let Some(inherited) = child_occurrences(base)
+    {
+        set_occurrences(&mut node, inherited.clone());
+    }
     Ok(node)
 }
 
