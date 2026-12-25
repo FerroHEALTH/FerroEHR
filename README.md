@@ -106,7 +106,8 @@ Try it without installing anything in the
 data, reset nightly). To run it yourself you need Docker Compose 2.23.1 or
 newer:
 
-```shell
+<!-- smoke:start -->
+```sh
 curl -fsSLO https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/docker-compose.yml
 docker compose up --wait
 ```
@@ -127,9 +128,9 @@ curl --fail-with-body -u ferroehr:ferroehr -H 'Content-Type: application/json' \
   http://localhost:8080/ferroehr/rest/openehr/v1/query/aql
 ```
 
-Both commands are steps of
-[`docker/smoke-test.sh`](docker/smoke-test.sh), which CI runs against the
-standalone `docker-compose.yml` and the images each push to `main` builds.
+[`docker/smoke-test.sh`](docker/smoke-test.sh) reads these commands from this
+page and runs them with the files a release attaches, on the images each push to
+`main` and each release builds.
 The API documentation is at `http://localhost:8080/ferroehr/rest/swagger-ui`
 (same credentials), and `docker compose --profile viewer up` adds the viewer
 on `http://localhost:3000`.

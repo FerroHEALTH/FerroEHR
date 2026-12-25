@@ -58,3 +58,17 @@ pub(super) struct QueryTimeout;
                   status code `406 Not Acceptable`\")."
 )]
 pub(super) struct ResultSetNotAcceptable;
+
+/// A `Query` body that is declared as anything other than JSON.
+#[derive(utoipa::IntoResponses)]
+#[response(
+    status = 415,
+    description = "The request `Content-Type` is not one this operation can \
+                   process: the body is a `Query` in `application/json` only, \
+                   so any other media type — `application/xml` included, there \
+                   being no canonical-XML request shape for it — is refused \
+                   (`Resources.md` §\"JSON Format\": \"If the service cannot \
+                   process the request payload as JSON format, it MUST respond \
+                   with HTTP status code `415 Unsupported Media Type`\")."
+)]
+pub(super) struct QueryMediaTypeUnsupported;

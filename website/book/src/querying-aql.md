@@ -1028,7 +1028,8 @@ results. Supported today includes:
 - `FROM` over `EHR`, `VERSIONED_OBJECT` (its `uid` and `owner_id`), `VERSION`
   (`LATEST_VERSION` / `ALL_VERSIONS`, its commit metadata and its
   attestations, see [VERSION paths](#version-paths)), and the RM
-  structure classes, with archetype and name predicates, and over the
+  structure classes, with archetype, name and comparison predicates joined by
+  `AND` and `OR`, and over the
   demographic classes (`PARTY`, `ACTOR`, their five concrete classes and a
   standalone `PARTY_RELATIONSHIP`) as the experimental demographic extension;
 - `CONTAINS` trees with `AND`, `OR`, and `NOT CONTAINS`;
@@ -1058,9 +1059,8 @@ silently incorrect answer:
   variant is not implemented; the error carries the specification's own rewrite
   (`ORDER BY <path> DESC LIMIT n`). `TOP` and `LIMIT` in one query are also
   refused; pick one.
-- **Regex and `OR` node predicates.** `[{/…/}]` is archetype-definition syntax,
-  not AQL value matching, and a disjunctive node predicate is outside the
-  accepted subset.
+- **Regex node predicates.** `[{/…/}]` is archetype-definition syntax, not AQL
+  value matching.
 - **Branch version addressing.** A version predicate may address trunk versions;
   reading branch content is done by scoping `ALL_VERSIONS`, not by naming a
   branch.

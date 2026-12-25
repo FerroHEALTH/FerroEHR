@@ -12,8 +12,8 @@ use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Query};
 
 use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{
-    self, AggFunc, Coercion, Contained, ContainsTree, EhrField, LeafPath, Link, Operand,
-    PathTarget, QueryIr, RmSource, SelectValue, Source, TypedLit, VersionScope,
+    self, AggFunc, Coercion, Contained, ContainsTree, EhrField, LeafPath, Link, NodeConstraint,
+    Operand, PathTarget, QueryIr, RmSource, SelectValue, Source, TypedLit, VersionScope,
 };
 use crate::db::iden::{Ehr, Node, VersionRow, VoHead};
 
@@ -102,7 +102,7 @@ impl StreamPlan {
             return false;
         };
         let in_predicate = matches!(ir.sources.get(ehr), Some(Source::Ehr(src))
-            if src.predicates.iter().any(|p| p.field == EhrField::EhrId && p.op == CompOp::Eq));
+            if src.constraint.predicates.iter().any(|p| p.field == EhrField::EhrId && p.op == CompOp::Eq));
         in_predicate
             || ir
                 .filter
@@ -451,8 +451,8 @@ impl Builder<'_> {
                 )
                 .into());
             };
-            for p in &src.predicates {
-                self.push_ehr_predicate(&e, p)?;
+            for cond in self.ehr_conds(&e, &src.constraint)? {
+                self.q.and_where(cond);
             }
             self.ehr_alias.insert(esid, e);
         }
@@ -689,9 +689,7 @@ impl Builder<'_> {
         matches!(root.scope, VersionScope::Latest)
             && plan.counts_roots(self.ir)
             && self.ir.filter.is_none()
-            && root.archetype.is_none()
-            && root.name.is_none()
-            && root.standard.is_empty()
+            && root.constraint == NodeConstraint::default()
     }
 
     /// Emits the streaming root's node lateral, or elides it, and returns the
@@ -712,9 +710,9 @@ impl Builder<'_> {
         v: &str,
         entry: Option<&Entry>,
     ) -> Result<String, AqlError> {
-        let root_node_needed = (root.archetype.is_some() && !entry.is_some_and(Entry::root))
-            || root.name.is_some()
-            || !root.standard.is_empty()
+        let root_node_needed = (root.constraint.archetype.is_some()
+            && !entry.is_some_and(Entry::root))
+            || root.constraint.asks_beyond_archetype()
             || root_node_referenced(self.ir, plan.root, !self.named.spine);
         if !root_node_needed {
             self.q.and_where(

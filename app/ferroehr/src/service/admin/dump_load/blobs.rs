@@ -8,6 +8,7 @@
 //! A load writes each entry back through the store, which refuses bytes that do
 //! not match their key, so a tampered archive cannot plant content.
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{BufWriter, Write as _};
 use std::path::{Path, PathBuf};
@@ -18,8 +19,8 @@ use ferroehr_ext::multimedia::blob::{BlobKey, NotABlobKey};
 use sqlx::PgPool;
 
 use super::{
-    ArchiveReader, ArchiveWriter, BLOB_PREFIX, DemographicRecord, EhrRecord, archive_refusal,
-    file_not_writable, sevenz_fault, zip_fault,
+    ArchiveReader, ArchiveWriter, BLOB_PREFIX, archive_refusal, file_not_writable, sevenz_fault,
+    zip_fault,
 };
 use crate::error::ServiceError;
 use crate::ids::VoId;
@@ -138,43 +139,43 @@ impl From<MultimediaError> for ExportFault {
 }
 
 impl FerroEhrService {
-    /// Streams every externalized `DV_MULTIMEDIA` blob the exported records
-    /// reference into a `blobs/<key>` archive entry, returning the keys
-    /// written (empty when no store is configured).
+    /// Streams every externalized `DV_MULTIMEDIA` blob the record of
+    /// `versions` references into a `blobs/<key>` archive entry, unless `written`
+    /// names it already, and adds its key there.
+    ///
+    /// It runs before the XML
+    /// externalization, which moves the payloads out of the record.
     ///
     /// # Errors
     /// [`ServiceError`] when a reference read, a blob read or proof, or an
     /// archive write fails.
-    pub(super) async fn export_referenced_blobs(
+    pub(super) async fn export_blobs_of(
         &self,
         archive: &mut ArchiveWriter,
-        records: &[EhrRecord],
-        demographic: &[DemographicRecord],
-    ) -> Result<Vec<String>, ServiceError> {
+        pool: &PgPool,
+        versions: &[VersionRecord],
+        written: &mut BTreeSet<String>,
+    ) -> Result<(), ServiceError> {
         let Some(engine) = &self.multimedia else {
-            return Ok(Vec::new());
+            return Ok(());
         };
-        let mut uris = self
-            .blob_uris_of_versions(&self.pool, records.iter().flat_map(|r| r.versions.iter()))
-            .await?;
-        uris.extend(
-            self.blob_uris_of_versions(
-                &self.demographic_pool,
-                demographic.iter().flat_map(|r| r.versions.iter()),
-            )
-            .await?,
-        );
         // NOTE: a URI this store did not mint names someone else's bytes, which
         // is an absent key rather than a defect — the index records every URI a
         // stored body carries, foreign ones included.
-        let mut keys: Vec<BlobKey> = uris
+        let mut keys: Vec<BlobKey> = self
+            .blob_uris_of_versions(pool, versions.iter())
+            .await?
             .iter()
             .filter_map(|uri| engine.store().key_from_uri(uri))
             .collect();
         keys.sort_unstable();
         keys.dedup();
         for key in &keys {
-            let mut entry = archive.entry(&format!("{BLOB_PREFIX}{key}"))?;
+            let name = key.to_string();
+            if written.contains(&name) {
+                continue;
+            }
+            let mut entry = archive.entry(&format!("{BLOB_PREFIX}{name}"))?;
             let streamed = engine
                 .store()
                 .read_verified(key, |chunk| {
@@ -188,8 +189,9 @@ impl FerroEhrService {
                     return Err(ServiceError::internal("export a multimedia blob", e));
                 }
             }
+            written.insert(name);
         }
-        Ok(keys.iter().map(BlobKey::to_string).collect())
+        Ok(())
     }
 
     /// The blob URIs `blob_ref` records for the given versions, in one domain.

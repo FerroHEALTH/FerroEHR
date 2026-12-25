@@ -204,8 +204,7 @@ guarded_handler! {
                                           matches more than 1,000 patients, or the \
                                           deployment maps no path for the `birth_date` \
                                           searched, or for the `name` beside it \
-                                          (`search-unmapped`).",
-             body = serde_json::Value),
+                                          (`search-unmapped`)."),
             AdminRefusal,
             JsonBodyRequired
         )

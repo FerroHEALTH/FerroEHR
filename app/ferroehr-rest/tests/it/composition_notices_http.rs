@@ -1,0 +1,242 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! A code whose terminology has another name than the template constrains it
+//! to is accepted, since "two different identifiers may also indicate the same
+//! terminology" (BASE `master05-identification_package.adoc` §Equivalence),
+//! and the answer of the commit says that nobody checked it. The count, the
+//! link and the list are our own design (#8184, #8189).
+
+use axum::Router;
+use http::{HeaderMap, StatusCode, header};
+use serde_json::{Value, json};
+
+use crate::common::{self, BASE, etag_uid, send};
+use crate::composition_validation_http::{item_narrowing_composition, item_narrowing_opt};
+
+/// The template every case commits under.
+const TEMPLATE: &str = "notices.v1";
+
+/// The template with an element whose code is one SNOMED CT concept.
+fn template() -> String {
+    let once = "<lower_included>true</lower_included><upper_included>true</upper_included>\
+                <lower_unbounded>false</lower_unbounded><upper_unbounded>false</upper_unbounded>\
+                <lower>1</lower><upper>1</upper>";
+    let value = format!(
+        r#"<node_id>at0004</node_id>
+        <attributes xsi:type="C_SINGLE_ATTRIBUTE"><rm_attribute_name>value</rm_attribute_name><existence>{once}</existence>
+          <children xsi:type="C_COMPLEX_OBJECT"><rm_type_name>DV_CODED_TEXT</rm_type_name><occurrences>{once}</occurrences><node_id />
+            <attributes xsi:type="C_SINGLE_ATTRIBUTE"><rm_attribute_name>defining_code</rm_attribute_name><existence>{once}</existence>
+              <children xsi:type="C_CODE_PHRASE"><rm_type_name>CODE_PHRASE</rm_type_name><occurrences>{once}</occurrences><node_id />
+                <terminology_id><value>SNOMED-CT</value></terminology_id><code_list>44054006</code_list></children>
+            </attributes>
+          </children>
+        </attributes></children>"#
+    );
+    let opt = item_narrowing_opt(TEMPLATE, "2f0f3f0e-9a0c-4c7b-8c39-6f9f6f2a8184", "ELEMENT");
+    let element = "<node_id>at0004</node_id></children>";
+    assert_eq!(opt.matches(element).count(), 1, "one element to constrain");
+    opt.replace(element, &value)
+}
+
+/// A COMPOSITION whose element holds the code `code` of `terminology`.
+fn composition(terminology: &str, code: &str) -> Value {
+    item_narrowing_composition(
+        TEMPLATE,
+        &json!({
+            "_type": "ELEMENT",
+            "name": { "_type": "DV_TEXT", "value": "item" },
+            "archetype_node_id": "at0004",
+            "value": {
+                "_type": "DV_CODED_TEXT", "value": "a concept",
+                "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology },
+                    "code_string": code,
+                },
+            },
+        }),
+    )
+}
+
+/// A fresh EHR beside the uploaded template.
+async fn app() -> (testkit::TestDb, Router, String) {
+    let (pg, app) = common::test_router().await;
+    let ehr = ehr(&app).await;
+    let upload = common::req("POST", format!("{BASE}/definition/template/adl1.4"))
+        .header(header::CONTENT_TYPE, "application/xml")
+        .body(template())
+        .build();
+    let (status, _h, body) = send(&app, upload).await;
+    assert_eq!(status, StatusCode::CREATED, "OPT upload: {body}");
+    (pg, app, ehr)
+}
+
+async fn ehr(app: &Router) -> String {
+    let (status, h, body) = send(app, common::req("POST", format!("{BASE}/ehr")).build()).await;
+    assert_eq!(status, StatusCode::CREATED, "ehr create: {body}");
+    etag_uid(&h)
+}
+
+/// The count of the answer and the lists it links, `None` for a header that is
+/// absent.
+fn noticed(h: &HeaderMap) -> (Option<String>, Vec<String>) {
+    let text = |v: &http::HeaderValue| v.to_str().expect("text").to_owned();
+    (
+        h.get("ferroehr-notices").map(text),
+        h.get_all(header::LINK).iter().map(text).collect(),
+    )
+}
+
+fn list(ehr: &str, uid: &str) -> String {
+    format!("/ferroehr/rest/extensions/v1/ehr/{ehr}/composition/{uid}/notices")
+}
+
+fn link(ehr: &str, uid: &str) -> String {
+    format!(
+        "<{}>; rel=\"https://ferroehr.eu/rel/notices\"",
+        list(ehr, uid)
+    )
+}
+
+/// The notices the store lists for `uid`.
+async fn listed(app: &Router, ehr: &str, uid: &str) -> Value {
+    let (status, _h, body) = send(app, common::req("GET", list(ehr, uid)).build()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let served: Value = serde_json::from_str(&body).expect("the notices are JSON");
+    assert_eq!(served["version_uid"], uid);
+    served["notices"].clone()
+}
+
+/// The name decides: the constrained terminology in any case and version is
+/// checked against the list, `local` is refused, and another external name is
+/// accepted and told, on a create and on an update.
+#[tokio::test]
+async fn a_code_nobody_could_check_is_told_with_the_commit() {
+    let (_pg, app, ehr) = app().await;
+    let commit = |body: Value| {
+        common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+            .json(body.to_string())
+            .build()
+    };
+    for (terminology, code) in [("local", "44054006"), ("snomed-ct(2026-07-31)", "1")] {
+        let (status, h, body) = send(&app, commit(composition(terminology, code))).await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{terminology}: {body}"
+        );
+        assert_eq!(noticed(&h), (None, vec![]), "{terminology}");
+    }
+
+    let checked = composition("snomed-ct(2026-07-31)", "44054006");
+    let (status, h, body) = send(&app, commit(checked)).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(noticed(&h), (None, vec![]), "a checked code is no notice");
+    let first = etag_uid(&h);
+    assert_eq!(listed(&app, &ehr, &first).await, json!([]));
+
+    let object = first.split("::").next().expect("the object id");
+    let update = common::req("PUT", format!("{BASE}/ehr/{ehr}/composition/{object}"))
+        .header(header::IF_MATCH, format!("\"{first}\""))
+        .json(composition("SNOMED_CT", "9").to_string())
+        .build();
+    let (status, h, body) = send(&app, update).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let second = etag_uid(&h);
+    assert_eq!(
+        noticed(&h),
+        (Some("not-checked=1".to_owned()), vec![link(&ehr, &second)])
+    );
+    assert_eq!(
+        listed(&app, &ehr, &second).await,
+        json!([{
+            "kind": "not-checked",
+            "counted": true,
+            "path": "/content[openEHR-EHR-EVALUATION.minimal.v1]/data[at0003]/items[at0004]/value",
+            "terminology": "SNOMED_CT",
+            "code": "9",
+            "constrained_to": ["SNOMED-CT"],
+            "reason": "other-terminology-name",
+        }])
+    );
+    assert_eq!(
+        listed(&app, &ehr, &first).await,
+        json!([]),
+        "the notices are the version's own"
+    );
+}
+
+/// A CONTRIBUTION counts the codes of all its versions and links the list of
+/// each that has any.
+#[tokio::test]
+async fn a_contribution_counts_the_codes_of_its_versions() {
+    let (_pg, app, ehr) = app().await;
+    let coded = |code: &str, value: &str| {
+        json!({
+            "_type": "DV_CODED_TEXT", "value": value,
+            "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
+                "code_string": code,
+            },
+        })
+    };
+    let audit = json!({
+        "change_type": coded("249", "creation"),
+        "committer": { "_type": "PARTY_IDENTIFIED", "name": "test" },
+    });
+    let versions: Vec<Value> = ["SNOMED_CT", "SNOMED-CT", "http://snomed.info/sct"]
+        .into_iter()
+        .map(|terminology| {
+            json!({
+                "data": composition(terminology, "44054006"),
+                "lifecycle_state": coded("532", "complete"),
+                "commit_audit": audit,
+            })
+        })
+        .collect();
+    let commit = common::req("POST", format!("{BASE}/ehr/{ehr}/contribution"))
+        .header("prefer", "return=representation")
+        .json(json!({ "versions": versions, "audit": audit }).to_string())
+        .build();
+    let (status, h, body) = send(&app, commit).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let committed: Value = serde_json::from_str(&body).expect("the CONTRIBUTION is JSON");
+    let (count, mut links) = noticed(&h);
+    assert_eq!(count.as_deref(), Some("not-checked=2"));
+    let mut expected = Vec::new();
+    for version in committed["versions"].as_array().expect("its versions") {
+        let uid = version["id"]["value"].as_str().expect("a version uid");
+        if listed(&app, &ehr, uid).await != json!([]) {
+            expected.push(link(&ehr, uid));
+        }
+    }
+    links.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(links, expected);
+    assert_eq!(links.len(), 2);
+}
+
+/// The list answers as the read of its version does.
+#[tokio::test]
+async fn the_notices_of_no_version_are_not_found() {
+    let (_pg, app, ehr_id) = app().await;
+    let commit = common::req("POST", format!("{BASE}/ehr/{ehr_id}/composition"))
+        .json(composition("SNOMED_CT", "9").to_string())
+        .build();
+    let (status, h, body) = send(&app, commit).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let uid = etag_uid(&h);
+    let object = uid.split("::").next().expect("the object id");
+    let later = uid.replace("::1", "::2");
+    let other = ehr(&app).await;
+    for (at, expected) in [
+        (list(&other, &uid), StatusCode::NOT_FOUND),
+        (list(&ehr_id, &later), StatusCode::NOT_FOUND),
+        (list(&ehr_id, object), StatusCode::BAD_REQUEST),
+    ] {
+        let (status, _h, body) = send(&app, common::req("GET", at.as_str()).build()).await;
+        assert_eq!(status, expected, "{at}: {body}");
+    }
+}

@@ -33,22 +33,23 @@ use crate::access_eval::procedure::Outcome;
 use crate::access_eval::scope::Item;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
+use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::party_binding::card::PatientCard;
 use crate::service::FerroEhrService;
 use crate::service::ehr::object::EhrObject;
 use crate::service::ehr::status::SubjectColumns;
 use crate::storage::access_projection::EhrSubject;
-use crate::storage::ehr_repo::archived_at;
+use crate::storage::ehr_repo::ehr_state;
 use crate::storage::patient_list::person_bodies;
 use crate::storage::subject_ehrs::ehrs_of_subjects;
 
 /// Whom a record is about, and whether it is queryable and modifiable.
 #[derive(Clone, PartialEq, Eq)]
 pub struct RecordSubject {
-    /// The current `EHR_STATUS.is_queryable`.
+    /// The `EHR_STATUS.is_queryable` in force.
     pub is_queryable: bool,
-    /// The current `EHR_STATUS.is_modifiable`.
+    /// The `EHR_STATUS.is_modifiable` in force.
     pub is_modifiable: bool,
     /// The subject, when the status names one.
     pub subject: Option<EhrSubject>,
@@ -94,8 +95,10 @@ impl FerroEhrService {
     /// of the party store.
     pub async fn record_subject(&self, ehr_id: EhrId) -> Result<RecordSubject, ServiceError> {
         let status = self.ehr_object(ehr_id, EhrObject::Status, None).await?;
-        let named = SubjectColumns::of_canonical(&status.body);
-        let subject = named.subject();
+        let subject = SubjectColumns::of_canonical(&status.body).subject();
+        let state = ehr_state(&self.pool, ehr_id)
+            .await?
+            .ok_or_else(|| ServiceError::not_found(Missing::Ehr, "no EHR with this id"))?;
         let subjects: Vec<(EhrId, EhrSubject)> = subject
             .iter()
             .map(|subject| (ehr_id, subject.clone()))
@@ -113,12 +116,12 @@ impl FerroEhrService {
             None => (Vec::new(), None),
         };
         Ok(RecordSubject {
-            is_queryable: named.is_queryable,
-            is_modifiable: named.is_modifiable,
+            is_queryable: state.is_queryable,
+            is_modifiable: state.is_modifiable,
             subject,
             person,
             card,
-            archived_at: archived_at(&self.pool, ehr_id).await?,
+            archived_at: state.archived_at,
             other_ehrs,
             under_review_since,
         })

@@ -1,0 +1,1 @@
+- **No two services of the quickstart ask for one port.** FerroTERM is on port 8092 (it was 8090, which FerroPIX has) and Grafana on 3001 (it was 3000, which the viewer has). `FERROEHR_TERMINOLOGY_PORT` and `GRAFANA_PORT` still move them.

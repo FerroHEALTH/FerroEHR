@@ -130,12 +130,6 @@ pub enum AqlFeatureError {
     )]
     RegexNodePredicate,
 
-    /// An `OR` combination inside a node predicate. QUERY §Predicates/Node
-    /// predicate (the common forms are a code with an optional `AND name`
-    /// criterion; a disjunctive node predicate is out of the accepted subset).
-    #[error("OR node predicates are not supported (QUERY §Predicates/Node predicate)")]
-    OrNodePredicate,
-
     /// A FROM source that is not an EHR, a VERSION or an RM class the node
     /// store addresses (e.g. a data value class). QUERY §FROM.
     #[error("FROM source class `{0}` is not in scope (no stored structure; QUERY §FROM)")]
@@ -422,6 +416,14 @@ pub enum SqlError {
     #[error("SQL generation for `{0}` is not supported yet")]
     Unsupported(String),
 
+    /// A comparison in a predicate on a path step below a node whose leaf the
+    /// step's filter would compare by its serialized JSON. WHERE compares it.
+    #[error(
+        "SQL generation for a comparison of `{0}` in a predicate on a path step below a \
+         node is not supported yet: move it to WHERE"
+    )]
+    UnsupportedStepLeaf(String),
+
     /// A `$parameter` referenced during SQL generation had no supplied value
     /// (should have been caught by [`super::plan`]; a defensive guard).
     #[error("unbound query parameter `${0}` at SQL build time")]
@@ -541,6 +543,23 @@ pub enum ExecError {
         column: String,
         /// The alias position the executor needed.
         index: usize,
+    },
+
+    /// A stored artefact may specialise the queried archetype, and its parent
+    /// does not read.
+    ///
+    /// The answer could lack its data without saying so
+    /// (BASE Artefact Identification §Supporting Archetype-based Querying).
+    #[error(
+        "the query on {archetype} is not answered, since the stored artefact {artefact} may \
+         specialise it and declares a parent that does not read; delete that artefact and \
+         upload it again"
+    )]
+    UnreadableParent {
+        /// The queried archetype.
+        archetype: String,
+        /// The stored artefact.
+        artefact: String,
     },
 
     /// A rendered `RESULT_SET` column came back in a SQL type the executor

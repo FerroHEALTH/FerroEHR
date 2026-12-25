@@ -120,7 +120,9 @@ macro_rules! class_from_core {
 /// [`PBmmReadError::TypeDefinitionMissing`],
 /// [`PBmmReadError::UndeclaredGenericParameter`] or
 /// [`PBmmReadError::NotAGenericClass`] when a symbolic reference in the schema
-/// cannot be resolved to the object reference the `BMM_*` shapes require, and
+/// cannot be resolved to the object reference the `BMM_*` shapes require,
+/// [`PBmmReadError::EmptyGenericParameter`] when a class's type name has an empty
+/// generic parameter, and
 /// [`PBmmReadError::EnumerationAncestorCount`] /
 /// [`PBmmReadError::EnumerationItemListsNotOneToOne`] when an enumeration class
 /// violates a `BMM_ENUMERATION` validity rule — "may have only one ancestor"
@@ -254,6 +256,7 @@ impl<'a> Builder<'a> {
                     .map(|class| (class, false)),
             )
         {
+            class.check_type_name()?;
             classes
                 .entry(class.name().to_uppercase())
                 .or_insert(ClassEntry {
@@ -481,10 +484,6 @@ impl<'a> Builder<'a> {
     /// (`org.openehr.lang.bmm3.bmm_unitary_property.adoc` §Attributes), whose
     /// members are the parameter/signature/status/tuple meta-types — not
     /// `BMM_SIMPLE_TYPE` — so a class-typed property is not a unitary property.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm per P_BMM_PROPERTY subtype; splitting the dispatch would hide the five-way persisted-property → BMM_PROPERTY mapping"
-    )]
     fn build_property(
         &self,
         owner: &PBmmClass,
@@ -520,15 +519,12 @@ impl<'a> Builder<'a> {
             }
             PBmmProperty::PBmmSinglePropertyOpen(open) => {
                 let context = property_context(class_name, &open.name);
-                let parameter = match (open.type_ref.as_ref(), open.r#type.as_deref()) {
-                    (Some(type_ref), _) => type_ref.r#type.as_str(),
-                    (None, Some(name)) => name,
-                    (None, None) => {
-                        return Err(PBmmReadError::TypeDefinitionMissing { context });
-                    }
-                };
-                let r#type =
-                    BmmType::BmmOpenType(self.build_open_type(owner, &open.name, parameter)?);
+                let parameter = stated(&context, open.type_def())?;
+                let r#type = BmmType::BmmOpenType(self.build_open_type(
+                    owner,
+                    &open.name,
+                    &parameter.r#type,
+                )?);
                 Ok(BmmProperty::BmmProperty(BmmPropertyData {
                     documentation: open.documentation.clone(),
                     name: open.name.clone(),
@@ -541,9 +537,7 @@ impl<'a> Builder<'a> {
             }
             PBmmProperty::PBmmGenericProperty(generic) => {
                 let context = property_context(class_name, &generic.name);
-                let Some(type_def) = generic.type_def.as_ref() else {
-                    return Err(PBmmReadError::TypeDefinitionMissing { context });
-                };
+                let type_def = stated(&context, generic.type_def.as_ref())?;
                 let r#type =
                     BmmType::BmmGenericType(self.build_generic_type(&context, type_def, owner)?);
                 Ok(BmmProperty::BmmProperty(BmmPropertyData {
@@ -560,9 +554,7 @@ impl<'a> Builder<'a> {
                 container,
             )) => {
                 let context = property_context(class_name, &container.name);
-                let Some(type_def) = container.type_def.as_ref() else {
-                    return Err(PBmmReadError::TypeDefinitionMissing { context });
-                };
+                let type_def = stated(&context, container.type_def.as_ref())?;
                 let r#type = self.build_container_type(&context, type_def, owner)?;
                 Ok(BmmProperty::BmmContainerProperty(BmmContainerProperty {
                     documentation: container.documentation.clone(),
@@ -582,9 +574,7 @@ impl<'a> Builder<'a> {
                 PBmmContainerProperty::PBmmIndexedContainerProperty(indexed),
             ) => {
                 let context = property_context(class_name, &indexed.name);
-                let Some(type_def) = indexed.type_def.as_ref() else {
-                    return Err(PBmmReadError::TypeDefinitionMissing { context });
-                };
+                let type_def = stated(&context, indexed.type_def.as_ref())?;
                 let r#type = BmmContainerType::BmmIndexedContainerType(Box::new(
                     self.build_indexed_container_type(&context, type_def, owner)?,
                 ));
@@ -1042,6 +1032,21 @@ pub(super) fn qualify(prefix: &str, name: &str) -> String {
 /// The error context naming one class property.
 pub(super) fn property_context(class: &str, property: &str) -> String {
     format!("class `{class}` property `{property}`")
+}
+
+/// The type a persisted property or function states, refused when it states
+/// none.
+///
+/// The persisted carrier may be absent
+/// (`org.openehr.lang.bmm_persistence.p_bmm_property.adoc` §Attributes:
+/// `type_def` is `0..1`), where the model element's `type` is `1..1`.
+///
+/// # Errors
+/// [`PBmmReadError::TypeDefinitionMissing`] when `type_def` is absent.
+pub(super) fn stated<T>(context: &str, type_def: Option<T>) -> Result<T, PBmmReadError> {
+    type_def.ok_or_else(|| PBmmReadError::TypeDefinitionMissing {
+        context: context.to_owned(),
+    })
 }
 
 /// The `Multiplicity_interval` form of a persisted `Interval<Integer>`

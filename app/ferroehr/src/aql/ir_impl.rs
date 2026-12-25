@@ -4,7 +4,10 @@
 //! Behaviour on the typed query IR ([`super::ir`]): the comparison strategy of
 //! a version field and the identified-path visitors.
 
-use super::ir::{Coercion, Expr, Operand, PathTarget, QueryIr, SelectValue, VersionField};
+use super::ir::{
+    ArchetypeConstraint, Coercion, Expr, NameConstraint, NodeConstraint, Operand, PathTarget,
+    QueryIr, SelectValue, VersionField,
+};
 
 impl VersionField {
     /// The typed comparison strategy the field's column reads under: the
@@ -16,6 +19,44 @@ impl VersionField {
             VersionField::TimeCommitted => Coercion::Temporal,
             VersionField::CommitAuditIsPending => Coercion::Boolean,
             _ => Coercion::Text,
+        }
+    }
+}
+
+impl NodeConstraint {
+    /// Whether the constraint asks anything beside its own archetype.
+    #[must_use]
+    pub fn asks_beyond_archetype(&self) -> bool {
+        self.name.is_some() || !self.standard.is_empty() || !self.any_of.is_empty()
+    }
+
+    /// Whether `test` holds for the constraint or a member of an `OR` group
+    /// at any depth.
+    pub fn any(&self, test: &impl Fn(&Self) -> bool) -> bool {
+        test(self) || self.any_of.iter().flatten().any(|member| member.any(test))
+    }
+
+    /// Adds the archetype `asked` to what must hold beside what already does.
+    pub(super) fn ask_archetype(&mut self, asked: ArchetypeConstraint) {
+        if self.archetype.is_none() {
+            self.archetype = Some(asked);
+        } else if self.archetype.as_ref() != Some(&asked) {
+            self.any_of.push(vec![Self {
+                archetype: Some(asked),
+                ..Self::default()
+            }]);
+        }
+    }
+
+    /// Adds the name `asked` to what must hold beside what already does.
+    pub(super) fn ask_name(&mut self, asked: NameConstraint) {
+        if self.name.is_none() {
+            self.name = Some(asked);
+        } else if self.name.as_ref() != Some(&asked) {
+            self.any_of.push(vec![Self {
+                name: Some(asked),
+                ..Self::default()
+            }]);
         }
     }
 }

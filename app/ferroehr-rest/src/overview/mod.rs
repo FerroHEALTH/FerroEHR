@@ -59,7 +59,9 @@
 
 pub mod committal;
 pub mod error;
+pub(crate) mod item_tag_header;
 pub mod negotiate;
+pub(crate) mod pair_list;
 pub mod params;
 pub mod problem;
 pub(crate) mod service_error;
