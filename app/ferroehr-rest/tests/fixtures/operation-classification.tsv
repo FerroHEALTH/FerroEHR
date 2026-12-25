@@ -171,6 +171,7 @@ organisation_tags_delete	true	Some(Clinical)	true	Some((Delete, Demographic))	De
 organisation_tags_get	true	Some(Clinical)	false	Some((Read, Demographic))	Read	false	false
 organisation_tags_update	true	Some(Clinical)	true	Some((Update, Demographic))	Update	false	false
 organisation_update	true	Some(Clinical)	true	Some((Update, Demographic))	Update	false	false
+party_list	false	-	-	Some((Read, Demographic))	-	false	false
 party_relationship_create	false	-	-	Some((Create, Demographic))	-	false	false
 party_relationship_delete	false	-	-	Some((Delete, Demographic))	-	false	false
 party_relationship_get	false	-	-	Some((Read, Demographic))	-	false	false

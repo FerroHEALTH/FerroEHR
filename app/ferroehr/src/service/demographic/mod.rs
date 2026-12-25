@@ -71,6 +71,7 @@ pub mod identity_feed;
 pub mod jit;
 pub mod mapped_write;
 pub mod mapping;
+pub mod party_list;
 pub mod party_set;
 pub mod precondition;
 pub mod provision;

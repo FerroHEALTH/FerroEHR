@@ -125,7 +125,7 @@ impl FerroEhrService {
     /// Whether a party read shows the relationships of policy parties: to an
     /// administrator only, as its own read is
     /// (`party_binding::protect::check_read`).
-    fn policy_parties_shown(&self) -> bool {
+    pub(super) fn policy_parties_shown(&self) -> bool {
         !self.binding.names_policy() || crate::party_binding::protect::administrator(&self.binding)
     }
 

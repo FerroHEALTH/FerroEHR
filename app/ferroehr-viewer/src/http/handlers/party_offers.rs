@@ -152,7 +152,6 @@ pub(super) async fn found(
         let narrowing = Narrowing {
             term: Some(term.trim().to_owned()),
             kind: Some(*kind),
-            related: false,
         };
         let (aql, parameters) = narrowing.page(0, MOST_OFFERED);
         Listed::of(

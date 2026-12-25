@@ -41,6 +41,7 @@ pub mod part;
 pub mod parties;
 pub mod party;
 pub mod party_form;
+pub mod party_list;
 pub mod patients;
 pub mod policy_changes;
 pub mod policy_registers;
