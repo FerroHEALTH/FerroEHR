@@ -485,6 +485,26 @@ services:
       - /tmp
     restart: unless-stopped
 
+  # Ends once the issuer answers. FerroPIX reads the issuer's metadata once at
+  # its start and ends when it cannot, and the issuer's image carries no probe.
+  identity-issuer-ready:
+    image: ${FERROEHR_CURL_IMAGE:-curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777}
+    network_mode: service:identity-issuer
+    depends_on:
+      identity-issuer:
+        condition: service_started
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        for i in $$(seq 1 120); do
+        curl -fsS -o /dev/null http://localhost:8180/quickstart/.well-known/openid-configuration && exit 0;
+        sleep 1; done; echo 'the issuer did not answer in 120 s' >&2; exit 1
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
   # The sealing key of FerroPIX's identifier columns, the base64 of 32 random
   # bytes, written once into its own volume, so this file carries no key.
   ferropix-key:
@@ -549,8 +569,8 @@ services:
     image: ghcr.io/ferrohealth/ferropix:0.0.68@sha256:bd72c9ce64af986aa4d0b866f895c88e59c54d9328c60bace96d663b3c0b2b0d
     network_mode: service:identity-issuer
     depends_on:
-      identity-issuer:
-        condition: service_started
+      identity-issuer-ready:
+        condition: service_completed_successfully
       ferropix-key:
         condition: service_completed_successfully
       ferropix-postgres:
