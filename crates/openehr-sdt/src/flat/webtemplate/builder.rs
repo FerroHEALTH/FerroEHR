@@ -40,6 +40,7 @@ use super::model::{
     CodedName, WebTemplate, WebTemplateBindingCodedValue, WebTemplateCardinality, WebTemplateNode,
 };
 use super::shape;
+use crate::flat::validation::is_locatable;
 
 /// A rubric (`text`/`description`) for a code, resolved from an archetype ontology.
 #[derive(Default)]
@@ -350,12 +351,14 @@ fn create_node(
         None
     };
 
-    let path = build_path(
-        parent_path,
-        attr_name,
-        &arch_node_id,
-        name_constraint.as_deref(),
-    );
+    // Only a LOCATABLE records an `archetype_node_id` (RM common master03
+    // §LOCATABLE), so the step of any other class takes no predicate.
+    let path_id = if is_locatable(&rm_type) {
+        arch_node_id.as_str()
+    } else {
+        ""
+    };
+    let path = build_path(parent_path, attr_name, path_id, name_constraint.as_deref());
     let mut node = WebTemplateNode::new(rm_type, path);
     node.node_id = (!arch_node_id.is_empty()).then_some(arch_node_id);
     node.facts = super::facts::WebTemplateNodeFacts::of_v1_4(co);
@@ -380,14 +383,22 @@ fn create_node(
                 .find(|i| i.suffix.as_deref() == Some("code"))
         })
         .map(Box::new);
-    apply_node_naming(
-        &mut node,
-        ctx,
-        scope,
-        name_code,
-        name_constraint.as_deref(),
-        coded_name,
+    let single = matches!(
+        owner,
+        Some(openehr_its::opt14::types::CAttribute::CSingleAttribute(_))
     );
+    if shape::is_named_by_attribute(&node.rm_type, single) {
+        node.name_code = (!name_code.is_empty()).then(|| name_code.to_owned());
+    } else {
+        apply_node_naming(
+            &mut node,
+            ctx,
+            scope,
+            name_code,
+            name_constraint.as_deref(),
+            coded_name,
+        );
+    }
     // Node-level external term bindings: the archetype root's `term_bindings`
     // whose item code matches this node's constraint node id (master04
     // §"Web Template Metadata": the node-level `termBindings` map).

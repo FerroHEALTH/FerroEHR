@@ -1301,7 +1301,7 @@ fn each_filled_field_stands_in_a_new_composition() -> Result<()> {
             };
             let composition = rm_from_flat(&document, &wt, NOW)
                 .with_context(|| format!("{name} {}", field.key))?;
-            let read = rm_to_flat(&composition, &wt);
+            let read = rm_to_flat(&composition, &wt)?;
             ensure!(
                 !read.keys().any(|key| key.ends_with("|raw")),
                 "{name} {} is a value of another class",

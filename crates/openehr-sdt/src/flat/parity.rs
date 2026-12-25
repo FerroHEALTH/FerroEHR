@@ -13,10 +13,13 @@ use std::path::{Path, PathBuf};
 
 use openehr_its::json::{from_canonical_value, to_canonical_value};
 use openehr_rm::prelude::Composition;
+use openehr_rm::v1_2::access::as_rm_object;
 use serde_json::Value;
 
 use crate::flat::example::{DetailLevel, example_composition_flat};
+use crate::flat::flatten::flatten_instance;
 use crate::flat::sim::{SimDocument, flat};
+use crate::flat::typed::view;
 use crate::flat::webtemplate::model::WebTemplate;
 
 const NOW: &str = "2026-11-18T10:00:00Z";
@@ -127,18 +130,27 @@ fn compare_build(label: &str, doc: &SimDocument, wt: &WebTemplate, tally: &mut T
 /// The two flattens of one corpus COMPOSITION, the streamed FLAT text, and
 /// the build of the FLAT it flattens to.
 fn compare_composition(label: &str, value: &Value, wt: &WebTemplate, tally: &mut Tally) {
-    let Ok(from_value) = crate::flat::flatten::flatten_composition(value, wt) else {
+    if !value.is_object() {
         return;
-    };
+    }
+    // The walk itself, so a document that leaves content out is compared too.
+    let (from_value, left_out) = flatten_instance(value, wt);
     tally.flattened += 1;
     if let Ok(typed) = from_canonical_value::<Composition>(value) {
         let canonical = to_canonical_value(&typed);
-        let from_canonical = crate::flat::flatten::flatten_composition(&canonical, wt).ok();
-        let new = crate::flat::flatten::flatten_typed(&typed, wt);
-        if from_canonical.as_ref() != Some(&new) {
+        let (from_canonical, canonical_left_out) = flatten_instance(&canonical, wt);
+        let (new, typed_left_out) = flatten_instance(view(as_rm_object(&typed)), wt);
+        if canonical_left_out != typed_left_out || left_out.is_empty() != typed_left_out.is_empty()
+        {
+            tally.failures.push(format!(
+                "{label}: the walks differ on what they leave out: {left_out:?}, \
+                 {canonical_left_out:?}, typed {typed_left_out:?}"
+            ));
+        }
+        if from_canonical != new {
             tally.failures.push(format!(
                 "{label}: the typed flatten differs from the canonical-JSON one\nvalue {:?}\ntyped {:?}",
-                from_canonical.as_ref().map(flat::emit_flat),
+                flat::emit_flat(&from_canonical),
                 flat::emit_flat(&new)
             ));
         }

@@ -46,7 +46,7 @@ pub(super) fn check_terminology(
     check_root_concept_code(v, &defined, issues);
     check_node_id_definedness(v, dialect, &usage, &defined, issues);
     let level = v.specialisation_level();
-    check_referenced_codes(Some(level), !v.is_specialised(), &usage, &defined, issues);
+    check_referenced_codes(Some(level), v.is_own_flat_form(), &usage, &defined, issues);
     check_assumed_values(term, &usage, issues);
     check_defined_code_levels(v, dialect, &defined, issues);
     check_defined_code_forms(&defined, issues);
@@ -55,7 +55,7 @@ pub(super) fn check_terminology(
     check_language_coverage(term, issues);
     check_declared_languages(v, term, issues);
     // VTVSID / VTVSMD / VTVSUQ: value-set integrity (master07 §Validity Rules).
-    check_value_sets(term, &defined, !v.is_specialised(), issues);
+    check_value_sets(term, &defined, v.is_own_flat_form(), issues);
     // VTTBK / VTCBK: term/constraint binding key validity (master07 §Validity
     // Rules).
     check_bindings(v, &defined, issues);

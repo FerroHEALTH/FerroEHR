@@ -30,6 +30,9 @@ pub(crate) trait Instance<'a>: Copy {
     fn is_present(self, name: &str) -> bool;
     /// Whether this is an RM object (not a primitive).
     fn is_object(self) -> bool;
+    /// Where this object stands in memory, with its class; `None` for a
+    /// primitive.
+    fn identity(self) -> Option<(usize, &'a str)>;
     /// This value as a string.
     fn as_str(self) -> Option<&'a str>;
     /// This value as a number.
@@ -43,6 +46,12 @@ pub(crate) trait Instance<'a>: Copy {
     /// The names of the attributes this object holds a value for, `_type`
     /// excluded.
     fn keys(self) -> Vec<&'a str>;
+    /// Calls `f` with each object below this one, in no stated order.
+    fn each_object(self, f: &mut dyn FnMut(Self)) {
+        for name in self.keys() {
+            self.objects(name).into_iter().for_each(&mut *f);
+        }
+    }
     /// This value as canonical JSON, the form a FLAT or STRUCTURED datum (or
     /// a `|raw` object, master04 §Raw canonical JSON) carries; `None` for a
     /// null.
@@ -110,6 +119,14 @@ impl<'a> Instance<'a> for &'a Value {
     }
     fn is_object(self) -> bool {
         Value::is_object(self)
+    }
+    fn identity(self) -> Option<(usize, &'a str)> {
+        Value::is_object(self).then(|| {
+            (
+                std::ptr::from_ref(self).addr(),
+                Instance::rm_type(self).unwrap_or_default(),
+            )
+        })
     }
     fn as_str(self) -> Option<&'a str> {
         Value::as_str(self)
@@ -184,6 +201,12 @@ impl<'a> Instance<'a> for RmRef<'a> {
     fn is_object(self) -> bool {
         matches!(self, RmRef::Object(_))
     }
+    fn identity(self) -> Option<(usize, &'a str)> {
+        match self {
+            RmRef::Object(o) => Some((std::ptr::from_ref(o).addr(), o.rm_type())),
+            _ => None,
+        }
+    }
     fn as_str(self) -> Option<&'a str> {
         match self {
             RmRef::String(s) => Some(s),
@@ -239,6 +262,23 @@ impl<'a> Instance<'a> for RmRef<'a> {
         match self {
             RmRef::Object(o) => crate::flat::typed::raw_of(o),
             scalar => scalar.to_value().map(crate::flat::sim::RawDatum::Json),
+        }
+    }
+    fn each_object(self, f: &mut dyn FnMut(Self)) {
+        let RmRef::Object(o) = self else { return };
+        for name in o.attributes() {
+            if !o.is_set(name) {
+                continue;
+            }
+            match o.attribute(name) {
+                Some(value) if value.is_object() => f(value),
+                Some(_) => {}
+                None => {
+                    for member in o.items(name).into_iter().flatten() {
+                        f(RmRef::Object(member));
+                    }
+                }
+            }
         }
     }
     fn keys(self) -> Vec<&'a str> {

@@ -1,0 +1,1 @@
+- **The `ctx/participation_…` keys of a FLAT or STRUCTURED document reach the entries.** The Simplified Formats make them the default of `EVENT_CONTEXT.participations` and of `ENTRY.other_participations`; only the context took them. An entry that states no participation now takes them too, and one that states its own keeps that alone.
