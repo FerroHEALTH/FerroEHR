@@ -31,6 +31,7 @@ use openehr_sdt::flat::validation;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_sdt::rm_instance;
 use serde_json::Value;
+use sqlx::PgConnection;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
@@ -42,7 +43,7 @@ use crate::service::FerroEhrService;
 use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::lifecycle::state;
-use crate::versioning::notice::{Notice, NoticedVersion, Violation};
+use crate::versioning::notice::{ImportNotices, Notice, NoticedVersion, Violation};
 
 /// How many compositions the imports of this server check at once: half the
 /// cores, so the other half serves the reads and writes beside them.
@@ -146,11 +147,23 @@ impl Checking {
         Self { noted, task }
     }
 
-    /// Every version with a notice, once the last check has ended.
+    /// Writes the notices of every version on `tx`, the transaction that holds
+    /// those versions, once the last check has ended; the count over all.
     ///
     /// # Errors
-    /// [`ServiceError::Internal`] when the runtime shuts down first.
-    pub(super) async fn found(mut self) -> Result<Vec<NoticedVersion>, ServiceError> {
+    /// [`ServiceError::Internal`] when the runtime shuts down first, and a
+    /// database failure of the write.
+    pub(super) async fn recorded(
+        self,
+        tx: &mut PgConnection,
+    ) -> Result<ImportNotices, ServiceError> {
+        let found = self.found().await?;
+        crate::storage::version_notice::record_imported(tx, &found).await?;
+        Ok(ImportNotices::of(&found))
+    }
+
+    /// Every version with a notice, once the last check has ended.
+    async fn found(mut self) -> Result<Vec<NoticedVersion>, ServiceError> {
         while let Some(ended) = self.task.join_next().await {
             let found = match ended {
                 Ok(found) => found.map_err(|e| ServiceError::exception(e.to_string()))?,

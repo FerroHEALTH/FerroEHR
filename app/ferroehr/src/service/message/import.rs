@@ -174,18 +174,14 @@ impl FerroEhrService {
         if touches_ehr_access {
             crate::service::ehr::access_projection::project_current(&mut tx, ehr_id).await?;
         }
-        let found = checking.found().await?;
-        crate::storage::version_notice::record_imported(&mut tx, &found).await?;
+        let notices = checking.recorded(&mut tx).await?;
         let records = self.import_record(&mut tx, ehr_id, &landed).await;
         self.commit_act_recorded(tx, records).await?;
         // NOTE: our own design (#5879), the connection goes back before the next read, which
         // would otherwise wait for a second one while every connection is held so.
         drop(conn);
         self.invalidate_ehr_access(ehr_id).await;
-        Ok(Imported {
-            ehr_id,
-            notices: ImportNotices::of(&found),
-        })
+        Ok(Imported { ehr_id, notices })
     }
 
     /// `import_ehr_extract(an_ehr_id, an_extract)` — land versioned objects
@@ -263,14 +259,13 @@ impl FerroEhrService {
         if touches_ehr_access {
             crate::service::ehr::access_projection::project_current(&mut tx, an_ehr_id).await?;
         }
-        let found = checking.found().await?;
-        crate::storage::version_notice::record_imported(&mut tx, &found).await?;
+        let notices = checking.recorded(&mut tx).await?;
         let records = self.import_record(&mut tx, an_ehr_id, &landed).await;
         self.commit_act_recorded(tx, records).await?;
         if touches_ehr_access {
             self.invalidate_ehr_access(an_ehr_id).await;
         }
-        Ok(ImportNotices::of(&found))
+        Ok(notices)
     }
 
     /// Replay the extract's demographics chapter into the demographic domain,
