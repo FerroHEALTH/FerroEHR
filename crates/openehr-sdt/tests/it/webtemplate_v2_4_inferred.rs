@@ -70,12 +70,16 @@ fn cluster(cardinality: &str) -> String {
                     DV_TEXT[at0003]
                 }}
             }}
-            ELEMENT[at0002] occurrences matches {{0..1}}
+            ELEMENT[at0002] occurrences matches {{0..1}} matches {{
+                value matches {{
+                    DV_TEXT[at0004]
+                }}
+            }}
         }}
     }}
 "
         ),
-        &["at0000", "at0001", "at0002", "at0003"],
+        &["at0000", "at0001", "at0002", "at0003", "at0004"],
     )
 }
 
