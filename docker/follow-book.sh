@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+# What the tests that follow the book share (no specification governs this:
+# our own design). Sourced by docker/smoke-test.sh and docker/restore-test.sh,
+# never run by itself.
+#
+# A test runs the commands README.md and the book show, read from those pages:
+# each fenced block under a `<!-- smoke:<name> -->` line, with
+# `follow "$PAGE" <name>`. The one thing that differs from a reader's machine
+# is where a download comes from: `curl` serves the addresses of a FerroEHR
+# release from the files scripts/release/quickstart-files.sh stages, which are
+# the files the release attaches, and fails for a file that is not among them.
+#
+# The caller sets ROOT_DIR, ATTACHED (the directory of the staged files) and
+# ANSWER (the file the last answer is written to).
+
+readonly RELEASE_URL="https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/"
+
+fail() {
+  echo "::error::$1"
+  exit 1
+}
+
+# The commands of the pages call this in place of curl.
+curl() {
+  local arg
+  local -a args=()
+  for arg in "$@"; do
+    args+=("${arg/#"$RELEASE_URL"/"file://$ATTACHED/"}")
+  done
+  command curl "${args[@]}"
+}
+
+# follow PAGE NAME: runs the block NAME of PAGE as it stands, in this shell, so
+# a variable one block sets is there for the next.
+follow() {
+  local page="$1" name="$2" commands
+  commands="$(bash "$ROOT_DIR/scripts/checks/readme-quickstart.sh" --block "$ROOT_DIR/$page" "$name")"
+  echo "==> $page: $name"
+  printf '%s\n' "$commands"
+  eval "$commands" > "$ANSWER"
+  head -c 2000 "$ANSWER"
+  echo
+}
+
+# expect FILTER WHAT: the last answer is JSON for which FILTER holds.
+expect() {
+  jq -e "$1" "$ANSWER" > /dev/null || fail "$2"
+}
