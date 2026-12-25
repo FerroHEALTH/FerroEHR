@@ -166,6 +166,52 @@ fn a_stated_language_stands_beside_a_ctx_language() {
     );
 }
 
+/// The names of the participations at `path` of `record`.
+fn participants(record: &Value, path: &str) -> Vec<String> {
+    record
+        .pointer(path)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|one| Some(one.pointer("/performer/name")?.as_str()?.to_owned()))
+        .collect()
+}
+
+/// master06 §Participation: the keys set "the default for
+/// `EVENT_CONTEXT.participations` and `ENTRY.other_participations`". An entry
+/// that states one keeps it alone (#8368).
+#[test]
+fn the_ctx_participations_are_the_default_of_an_entry() {
+    let wt = web_template();
+    let mut flat = action_flat();
+    for (key, value) in [
+        ("language", "en"),
+        ("territory", "NL"),
+        ("composer_name", "Composer"),
+        ("participation_name:0", "Ada"),
+        ("participation_function:0", "requester"),
+        ("participation_name:1", "Bea"),
+        ("participation_function:1", "performer"),
+    ] {
+        flat.insert(format!("ctx/{key}"), json!(value));
+    }
+    let read = |flat: &Map<String, Value>| {
+        let record =
+            composition_from_flat(flat, &wt, NOW).unwrap_or_else(|e| panic!("builds: {e}"));
+        (
+            participants(&record, "/context/participations"),
+            participants(&record, "/content/0/other_participations"),
+        )
+    };
+    let both = vec!["Ada".to_owned(), "Bea".to_owned()];
+    assert_eq!(read(&flat), (both.clone(), both.clone()));
+
+    let stated = format!("{ENTRY}/_other_participation:0");
+    flat.insert(format!("{stated}|name"), json!("Cleo"));
+    flat.insert(format!("{stated}|function"), json!("witness"));
+    assert_eq!(read(&flat), (both, vec!["Cleo".to_owned()]));
+}
+
 #[test]
 fn a_raw_territory_of_another_class_is_refused() {
     let wt = web_template();

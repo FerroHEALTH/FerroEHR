@@ -197,10 +197,11 @@ element, for a second occurrence of a node that occurs once, and for a value
 beside the `|raw` of the node that holds it.
 
 The `ctx/` keys are defaults: they fill in what the document leaves out, and a
-value stated at its own path stands. That holds for a list too: a document that
-states participations gets none from `ctx/participation_…`. The specification
-does not say whether such a default would add to a stated list, so this is
-FerroEHR's own reading. A stated composer takes a name or an id it lacks from the
+value stated at its own path stands. The `ctx/participation_…` keys are the default
+of the composition's context and of every entry. That holds for a list too: a
+context or an entry that states participations takes none from these keys. The
+specification does not say whether such a default would add to a stated list, so
+this is FerroEHR's own reading. A stated composer takes a name or an id it lacks from the
 `ctx/composer_…` keys, unless these name somebody else.
 
 Two rules to know when committing a composition in a simplified format:
