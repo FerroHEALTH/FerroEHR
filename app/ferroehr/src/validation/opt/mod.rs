@@ -64,26 +64,71 @@ impl RuleViolation {
 /// is wrong; reaching it is reported, never silent.
 const MAX_REPORTED_VIOLATIONS: usize = 200;
 
-/// The violations found so far.
-struct Findings {
-    violations: Vec<RuleViolation>,
-    truncated: bool,
+/// One step of the walk from the root of the definition to the node being checked.
+#[derive(Clone, Copy)]
+enum Step<'a> {
+    /// Into the attribute of this name.
+    Attribute(&'a str),
+    /// To the object with this node id or archetype id, which may be empty.
+    Object(&'a str),
 }
 
-impl Findings {
+/// The violations found so far, and where the walk is.
+struct Findings<'a> {
+    violations: Vec<RuleViolation>,
+    truncated: bool,
+    at: Vec<Step<'a>>,
+}
+
+impl<'a> Findings<'a> {
     fn new() -> Self {
         Self {
             violations: Vec::new(),
             truncated: false,
+            at: Vec::new(),
         }
     }
 
-    /// Record `outcome` when it is a violation; returns whether it was one, so
-    /// a caller that must prune its subtree can see it without re-checking.
+    /// Runs `check` one `step` further into the template.
+    fn within(&mut self, step: Step<'a>, check: impl FnOnce(&mut Self)) {
+        self.at.push(step);
+        check(self);
+        self.at.pop();
+    }
+
+    /// The template path of the node being checked; `None` outside the walk.
+    fn path(&self) -> Option<String> {
+        if self.at.is_empty() {
+            return None;
+        }
+        let mut path = String::new();
+        for step in &self.at {
+            match step {
+                Step::Attribute(name) => {
+                    path.push('/');
+                    path.push_str(name);
+                }
+                Step::Object("") => {}
+                Step::Object(id) => {
+                    path.push('[');
+                    path.push_str(id);
+                    path.push(']');
+                }
+            }
+        }
+        Some(path)
+    }
+
+    /// Record `outcome` when it is a violation, with the path of its node; returns
+    /// whether it was one, so a caller that must prune its subtree can see it
+    /// without re-checking.
     fn record(&mut self, outcome: Result<(), RuleViolation>) -> bool {
-        let Err(violation) = outcome else {
+        let Err(mut violation) = outcome else {
             return false;
         };
+        if let Some(path) = self.path() {
+            violation.detail = format!("{path}: {}", violation.detail);
+        }
         if self.violations.len() < MAX_REPORTED_VIOLATIONS {
             self.violations.push(violation);
         } else {
@@ -197,6 +242,14 @@ fn attribute_children(attr: &CAttribute) -> &[CObject] {
     }
 }
 
+/// The RM attribute a `C_ATTRIBUTE` constrains.
+fn attribute_name(attr: &CAttribute) -> &str {
+    match attr {
+        CAttribute::CSingleAttribute(a) => &a.rm_attribute_name,
+        CAttribute::CMultipleAttribute(a) => &a.rm_attribute_name,
+    }
+}
+
 /// Validate an uploaded OPT 1.4 artefact against the AOM2/08 standalone-artefact
 /// validity rules. Every violation found is returned as one `422` carrying the
 /// AOM2 rule codes; a fully valid artefact returns `Ok`.
@@ -235,7 +288,7 @@ pub(super) fn validate_opt_artefact(opt: &OperationalTemplate) -> Result<(), Ser
     Err(ServiceError::ValidationFailed(errors))
 }
 
-fn check(opt: &OperationalTemplate) -> Findings {
+fn check(opt: &OperationalTemplate) -> Findings<'_> {
     let mut f = Findings::new();
     // Terminology-side rules first (cheap; no tree recursion needed beyond code
     // collection).
@@ -246,7 +299,7 @@ fn check(opt: &OperationalTemplate) -> Findings {
             .iter()
             .any(|o| o.constraint_definitions.iter().any(|s| !s.items.is_empty())),
     };
-    f.record(terminology::check_term_bindings(opt, &ctx.defined_at)); // VTTBK
+    f.record_all(terminology::check_term_bindings(opt, &ctx.defined_at)); // VTTBK
     f.record(terminology::check_constraint_bindings(opt, &ctx.defined_ac)); // VTCBK
     f.record(terminology::check_language_consistency(opt)); // VTLC
 
@@ -284,7 +337,14 @@ fn check(opt: &OperationalTemplate) -> Findings {
 
 /// Recurse into one constrained attribute of an object whose RM type is
 /// `parent_rm`.
-fn walk_attribute(attr: &CAttribute, parent_rm: &str, ctx: &Ctx, f: &mut Findings) {
+fn walk_attribute<'a>(attr: &'a CAttribute, parent_rm: &str, ctx: &Ctx, f: &mut Findings<'a>) {
+    f.within(Step::Attribute(attribute_name(attr)), |f| {
+        check_attribute(attr, parent_rm, ctx, f);
+    });
+}
+
+/// The checks of the constrained attribute the walk is at, and of what it holds.
+fn check_attribute<'a>(attr: &'a CAttribute, parent_rm: &str, ctx: &Ctx, f: &mut Findings<'a>) {
     let (attr_name, existence, children, cardinality) = match attr {
         CAttribute::CSingleAttribute(a) => (
             a.rm_attribute_name.as_str(),
@@ -334,9 +394,18 @@ fn walk_attribute(attr: &CAttribute, parent_rm: &str, ctx: &Ctx, f: &mut Finding
 }
 
 /// Check one child object node, then recurse into its own attributes.
-fn walk_object(obj: &CObject, ctx: &Ctx, f: &mut Findings) {
+fn walk_object<'a>(obj: &'a CObject, ctx: &Ctx, f: &mut Findings<'a>) {
     let view = NodeView::of(obj);
+    let id = match obj {
+        CObject::CArchetypeRoot(root) => root.archetype_id.value.as_str(),
+        _ => view.node_id,
+    };
+    f.within(Step::Object(id), |f| check_object(obj, &view, ctx, f));
+}
 
+/// The checks of the object `obj` the walk is at, read as `view`, and of its own
+/// attributes.
+fn check_object<'a>(obj: &'a CObject, view: &NodeView<'a>, ctx: &Ctx, f: &mut Findings<'a>) {
     // VCORM: object constraint type-name existence. A primitive-object node
     // carries a foundation primitive type name (STRING, INTEGER, …) which is
     // intentionally absent from the RM model, so it is exempt. A type the model

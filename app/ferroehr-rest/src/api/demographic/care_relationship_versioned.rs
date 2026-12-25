@@ -19,6 +19,7 @@ use ferroehr::versioning::object_version_id::parse_version_uid;
 use openehr_its::rest::runtime::ApiError;
 
 use super::care_relationship::audit_revealed;
+use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
 use crate::state::AppState;
@@ -42,9 +43,9 @@ guarded_handler! {
         params(("relationship_uid" = String, Path, description = "The relationship's container id.")),
         responses(
             (status = 200, description = "The VERSIONED_OBJECT, with its ETag.", body = serde_json::Value),
-            (status = 400, description = "A malformed uid.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
-            (status = 404, description = "No care relationship the caller may read has this uid.", body = serde_json::Value)
+            (status = 400, description = "A malformed uid."),
+            NoCredential,
+            (status = 404, description = "No care relationship the caller may read has this uid.")
         )
     )]
     versioned_care_relationship_get => get
@@ -61,9 +62,9 @@ guarded_handler! {
         params(("relationship_uid" = String, Path, description = "The relationship's container id.")),
         responses(
             (status = 200, description = "The REVISION_HISTORY.", body = serde_json::Value),
-            (status = 400, description = "A malformed uid.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
-            (status = 404, description = "No care relationship the caller may read has this uid.", body = serde_json::Value)
+            (status = 400, description = "A malformed uid."),
+            NoCredential,
+            (status = 404, description = "No care relationship the caller may read has this uid.")
         )
     )]
     care_relationship_revision_history => revision_history
@@ -82,9 +83,9 @@ guarded_handler! {
         ),
         responses(
             (status = 200, description = "The ORIGINAL_VERSION, with its ETag.", body = serde_json::Value),
-            (status = 400, description = "A malformed uid.", body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
-            (status = 404, description = "No such version of a care relationship the caller may read.", body = serde_json::Value)
+            (status = 400, description = "A malformed uid."),
+            NoCredential,
+            (status = 404, description = "No such version of a care relationship the caller may read.")
         )
     )]
     care_relationship_version_get_by_id => version_get_by_id

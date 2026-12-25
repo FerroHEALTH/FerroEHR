@@ -1,0 +1,1 @@
+- **The viewer's integrity check of a large repository reaches its end.** The page reads the CDR's sweep as it runs, so neither the CDR's request limit nor the viewer's ends it. It shows how far the check is and each mismatch as it is found, and a check that stops before its end is shown as stopped, never as passed.

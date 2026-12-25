@@ -25,11 +25,39 @@ use ferroehr::service::admin::types::StatTimeRange;
 use ferroehr::service::platform_service::PlatformService;
 use ferroehr::storage::statistics::CompositionCount;
 
-use super::body::{AdminDisabled, AdminUnauthenticated, NotAdminClass};
+use super::body::AdminRefusal;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
 use crate::state::AppState;
 use crate::{negotiate, params};
+
+/// Describes `a_service`, the platform service a report is about.
+const A_SERVICE: &str = "\
+    The platform service naming the versioned-content service to report on — \
+    one of `Admin`, `Definitions`, `Ehr`, `Ehr_index`, `Demographic`, \
+    `Message`, `Query`, `System_log`, matched case-insensitively. A service \
+    that holds no versioned content reports empty/zero rather than failing.";
+
+/// Describes `time_interval`, the commit times a report covers.
+const TIME_INTERVAL: &str = "\
+    The optional time interval as `<lower>/<upper>`, matched CLOSED against \
+    the CONTRIBUTION / version audit `time_committed`. Either bound may be \
+    empty for an open interval (`/2026-01-01T00:00:00Z`, \
+    `2020-01-01T00:00:00Z/`); an absent parameter is the fully open interval. \
+    A pair bounded on BOTH sides must satisfy `lower <= upper` (BASE \
+    `Interval` invariant `Limits_consistent`).";
+
+/// A platform service or a time interval no report can be made for.
+#[derive(utoipa::IntoResponses)]
+#[response(
+    status = 400,
+    description = "`a_service` is absent or names no platform service, \
+                   `time_interval` is not `<lower>/<upper>`, a bound is not a \
+                   valid ISO 8601 date-time, or the bounded pair has its lower \
+                   bound AFTER its upper bound (BASE `Interval` invariant \
+                   `Limits_consistent`)."
+)]
+struct ReportNotAddressed;
 
 /// The activity-report extension routes as a native `utoipa-axum` router —
 /// **no ITS-REST contract** (see the module docs). Group-relative paths
@@ -54,23 +82,10 @@ guarded_handler! {
         get, path = "/admin/report/contribution", tag = "admin-report",
         params(
             ("a_service" = String, Query,
-             description = "The platform service naming the \
-                            versioned-content service to report on — one of \
-                            `Admin`, `Definitions`, `Ehr`, `Ehr_index`, \
-                            `Demographic`, `Message`, `Query`, `System_log`, \
-                            matched case-insensitively. \
-                            A service that holds no versioned content reports \
-                            empty/zero rather than failing.",
+             description = A_SERVICE,
              example = "Ehr"),
             ("time_interval" = Option<String>, Query,
-             description = "The optional time interval as \
-                            `<lower>/<upper>`, matched CLOSED against the \
-                            CONTRIBUTION / version audit `time_committed`. Either \
-                            bound may be empty for an open interval \
-                            (`/2026-01-01T00:00:00Z`, `2020-01-01T00:00:00Z/`); an \
-                            absent parameter is the fully open interval. A pair \
-                            bounded on BOTH sides must satisfy `lower <= upper` \
-                            (BASE `Interval` invariant `Limits_consistent`).",
+             description = TIME_INTERVAL,
              example = "2020-01-01T00:00:00Z/2026-12-31T00:00:00Z")
         ),
         responses(
@@ -80,17 +95,8 @@ guarded_handler! {
                                           `[]`.",
              body = Vec<String>,
              example = json!(["8849182c-82ad-4088-a07f-48ead4180515"])),
-            (status = 400, description = "`a_service` is absent or names no \
-                                          platform service, `time_interval` \
-                                          is not `<lower>/<upper>`, a bound is not a \
-                                          valid ISO 8601 date-time, or the bounded \
-                                          pair has its lower bound AFTER its upper \
-                                          bound (BASE `Interval` invariant \
-                                          `Limits_consistent`).",
-             body = serde_json::Value),
-            AdminUnauthenticated,
-            NotAdminClass,
-            AdminDisabled
+            ReportNotAddressed,
+            AdminRefusal
         )
     )]
     admin_report_contributions => |state, parts| super::body::gated(state, parts, contributions)
@@ -107,23 +113,10 @@ guarded_handler! {
         get, path = "/admin/report/contribution/count", tag = "admin-report",
         params(
             ("a_service" = String, Query,
-             description = "The platform service naming the \
-                            versioned-content service to report on — one of \
-                            `Admin`, `Definitions`, `Ehr`, `Ehr_index`, \
-                            `Demographic`, `Message`, `Query`, `System_log`, \
-                            matched case-insensitively. \
-                            A service that holds no versioned content reports \
-                            empty/zero rather than failing.",
+             description = A_SERVICE,
              example = "Ehr"),
             ("time_interval" = Option<String>, Query,
-             description = "The optional time interval as \
-                            `<lower>/<upper>`, matched CLOSED against the \
-                            CONTRIBUTION / version audit `time_committed`. Either \
-                            bound may be empty for an open interval \
-                            (`/2026-01-01T00:00:00Z`, `2020-01-01T00:00:00Z/`); an \
-                            absent parameter is the fully open interval. A pair \
-                            bounded on BOTH sides must satisfy `lower <= upper` \
-                            (BASE `Interval` invariant `Limits_consistent`).",
+             description = TIME_INTERVAL,
              example = "2020-01-01T00:00:00Z/2026-12-31T00:00:00Z")
         ),
         responses(
@@ -131,17 +124,8 @@ guarded_handler! {
                                           a bare JSON number (`0` for a service \
                                           that holds no versioned content).",
              body = i64, example = json!(0)),
-            (status = 400, description = "`a_service` is absent or names no \
-                                          platform service, `time_interval` \
-                                          is not `<lower>/<upper>`, a bound is not a \
-                                          valid ISO 8601 date-time, or the bounded \
-                                          pair has its lower bound AFTER its upper \
-                                          bound (BASE `Interval` invariant \
-                                          `Limits_consistent`).",
-             body = serde_json::Value),
-            AdminUnauthenticated,
-            NotAdminClass,
-            AdminDisabled
+            ReportNotAddressed,
+            AdminRefusal
         )
     )]
     admin_report_contribution_count
@@ -159,23 +143,10 @@ guarded_handler! {
         get, path = "/admin/report/versioned_composition/count", tag = "admin-report",
         params(
             ("a_service" = String, Query,
-             description = "The platform service naming the \
-                            versioned-content service to report on — one of \
-                            `Admin`, `Definitions`, `Ehr`, `Ehr_index`, \
-                            `Demographic`, `Message`, `Query`, `System_log`, \
-                            matched case-insensitively. \
-                            A service that holds no versioned content reports \
-                            empty/zero rather than failing.",
+             description = A_SERVICE,
              example = "Ehr"),
             ("time_interval" = Option<String>, Query,
-             description = "The optional time interval as \
-                            `<lower>/<upper>`, matched CLOSED against the \
-                            CONTRIBUTION / version audit `time_committed`. Either \
-                            bound may be empty for an open interval \
-                            (`/2026-01-01T00:00:00Z`, `2020-01-01T00:00:00Z/`); an \
-                            absent parameter is the fully open interval. A pair \
-                            bounded on BOTH sides must satisfy `lower <= upper` \
-                            (BASE `Interval` invariant `Limits_consistent`).",
+             description = TIME_INTERVAL,
              example = "2020-01-01T00:00:00Z/2026-12-31T00:00:00Z")
         ),
         responses(
@@ -185,17 +156,8 @@ guarded_handler! {
                                           number. COMPOSITIONs are EHR-scoped, so \
                                           only `a_service=Ehr` can be non-zero.",
              body = i64, example = json!(0)),
-            (status = 400, description = "`a_service` is absent or names no \
-                                          platform service, `time_interval` \
-                                          is not `<lower>/<upper>`, a bound is not a \
-                                          valid ISO 8601 date-time, or the bounded \
-                                          pair has its lower bound AFTER its upper \
-                                          bound (BASE `Interval` invariant \
-                                          `Limits_consistent`).",
-             body = serde_json::Value),
-            AdminUnauthenticated,
-            NotAdminClass,
-            AdminDisabled
+            ReportNotAddressed,
+            AdminRefusal
         )
     )]
     admin_report_versioned_composition_count
@@ -212,23 +174,10 @@ guarded_handler! {
         get, path = "/admin/report/composition_version/count", tag = "admin-report",
         params(
             ("a_service" = String, Query,
-             description = "The platform service naming the \
-                            versioned-content service to report on — one of \
-                            `Admin`, `Definitions`, `Ehr`, `Ehr_index`, \
-                            `Demographic`, `Message`, `Query`, `System_log`, \
-                            matched case-insensitively. \
-                            A service that holds no versioned content reports \
-                            empty/zero rather than failing.",
+             description = A_SERVICE,
              example = "Ehr"),
             ("time_interval" = Option<String>, Query,
-             description = "The optional time interval as \
-                            `<lower>/<upper>`, matched CLOSED against the \
-                            CONTRIBUTION / version audit `time_committed`. Either \
-                            bound may be empty for an open interval \
-                            (`/2026-01-01T00:00:00Z`, `2020-01-01T00:00:00Z/`); an \
-                            absent parameter is the fully open interval. A pair \
-                            bounded on BOTH sides must satisfy `lower <= upper` \
-                            (BASE `Interval` invariant `Limits_consistent`).",
+             description = TIME_INTERVAL,
              example = "2020-01-01T00:00:00Z/2026-12-31T00:00:00Z")
         ),
         responses(
@@ -238,17 +187,8 @@ guarded_handler! {
                                           EHR-scoped, so only `a_service=Ehr` can \
                                           be non-zero.",
              body = i64, example = json!(0)),
-            (status = 400, description = "`a_service` is absent or names no \
-                                          platform service, `time_interval` \
-                                          is not `<lower>/<upper>`, a bound is not a \
-                                          valid ISO 8601 date-time, or the bounded \
-                                          pair has its lower bound AFTER its upper \
-                                          bound (BASE `Interval` invariant \
-                                          `Limits_consistent`).",
-             body = serde_json::Value),
-            AdminUnauthenticated,
-            NotAdminClass,
-            AdminDisabled
+            ReportNotAddressed,
+            AdminRefusal
         )
     )]
     admin_report_composition_version_count

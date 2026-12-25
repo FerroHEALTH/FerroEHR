@@ -1,0 +1,1 @@
+- **The book names the values the settings take.** `terminology.on_error` is `accept` or `refuse`, the Kubernetes example for a terminology server holds keys that exist, and the restore commands name the files the backup jobs write.

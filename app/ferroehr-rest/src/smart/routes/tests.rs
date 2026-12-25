@@ -174,6 +174,12 @@ fn the_families_follow_the_operation() {
         table.need(&Method::GET, Some(&template), &template),
         Need::Composition(Permission::Read)
     );
+    // The notices of a version hold codes of it, so they need the grant of its read.
+    let template = format!("{ext}/ehr/{{ehr_id}}/composition/{{uid_based_id}}/notices");
+    assert_eq!(
+        table.need(&Method::GET, Some(&template), &template),
+        Need::Composition(Permission::Read)
+    );
     let template = format!("{BASE}/ehr/{{ehr_id}}/ehr_status");
     assert_eq!(
         table.need(&Method::PUT, Some(&template), &template),

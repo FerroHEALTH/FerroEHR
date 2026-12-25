@@ -103,6 +103,7 @@ impl FerroEhrService {
                 Change::create_allocated(party.id, kind, body, envelope),
             ));
         }
-        self.commit_party_set(&audit, changes, Vec::new()).await
+        self.commit_party_set(&audit, changes, Vec::new(), None)
+            .await
     }
 }

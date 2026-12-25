@@ -141,3 +141,47 @@ async fn a_release_outranks_its_release_candidate_in_either_upload_order() {
         }
     }
 }
+
+/// A stored archetype whose parent does not read stops the queries whose
+/// answer could lack its data, with an error that names it, and no other.
+///
+/// Its RM class conforms to that of its parent (AM AOM2 master04.5, VSONCT),
+/// so a query on another class, and one that names no archetype, is answered.
+#[tokio::test]
+async fn a_parent_that_does_not_read_stops_only_what_it_could_make_smaller() {
+    let (db, svc) = store(&["1.0.0"]).await;
+    let artefact = "openEHR-EHR-OBSERVATION.res_obs_child.v1.0.0";
+    for (hrid, parent) in [(artefact, "res_obs"), ("no archetype id", FAMILY)] {
+        sqlx::query(
+            "INSERT INTO adl2_artefact (hrid, kind, adl, parent_hrid) \
+             VALUES ($1, 'archetype', 'damaged', $2)",
+        )
+        .bind(hrid)
+        .bind(parent)
+        .execute(&db.pool())
+        .await
+        .expect("damage the store");
+    }
+    let request = ferroehr::service::query::request::AqlQueryRequest::default();
+    let asked = |operand: &str| format!("SELECT o/name/value FROM EHR e CONTAINS {operand}");
+    for operand in [
+        "OBSERVATION o",
+        "EVALUATION o[openEHR-EHR-EVALUATION.diagnosis.v1]",
+        "OBSERVATION o[openEHR-EHR-OBSERVATION.res_obs_child.v1]",
+    ] {
+        svc.execute_aql(&asked(operand), None, &request)
+            .await
+            .unwrap_or_else(|e| panic!("{operand} is answered: {e:?}"));
+    }
+    for operand in [
+        format!("OBSERVATION o[{FAMILY}.v1]"),
+        "ENTRY o[openEHR-EHR-ENTRY.any_entry.v1]".to_owned(),
+    ] {
+        let refused = svc
+            .execute_aql(&asked(&operand), None, &request)
+            .await
+            .expect_err("the answer could lack the data of the child");
+        assert!(matches!(&refused, ServiceError::Fault(_)), "{refused:?}");
+        assert!(refused.message().contains(artefact), "{refused:?}");
+    }
+}

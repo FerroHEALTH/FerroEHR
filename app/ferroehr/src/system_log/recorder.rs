@@ -116,10 +116,16 @@ impl WriteRecorder {
         self.lock().builder = Some(builder);
     }
 
-    /// The operation records of a write that decided `facts`; empty when the
-    /// recorder holds no builder or an earlier commit of the request holds
-    /// them, since a request has one operation record whatever it commits.
-    pub(crate) fn records_for(&self, facts: &WriteFacts) -> Vec<AuditEvent> {
+    /// The operation records of a write that decided `facts`.
+    ///
+    /// They are empty when the recorder holds no builder or an earlier commit of
+    /// the request holds them, since a request has one operation record whatever
+    /// it commits.
+    ///
+    /// Work that outlives its request takes them before the request is answered
+    /// and writes them with its own outcome; the adapter then writes none.
+    #[must_use]
+    pub fn records_for(&self, facts: &WriteFacts) -> Vec<AuditEvent> {
         let mut state = self.lock();
         if state.built {
             return Vec::new();

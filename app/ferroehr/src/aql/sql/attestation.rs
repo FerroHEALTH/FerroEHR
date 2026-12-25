@@ -18,6 +18,7 @@
 use sea_query::{Expr, ExprTrait as _, Order, Query};
 
 use crate::aql::error::{AqlError, SqlError};
+use crate::aql::fragment::conditions_text;
 use crate::aql::ir::LeafPath;
 use crate::db::iden::{VersionRow, VoAttestation};
 
@@ -62,9 +63,9 @@ impl Builder<'_> {
         let data = col(&alias, VoAttestation::Data);
         if let Some(pred) = &leaf.root_predicate {
             let mut vars = serde_json::Map::new();
-            let conds = self.standard_conds(&pred.standard, &mut vars)?;
+            let conds = self.node_conditions(pred)?;
             if !conds.is_empty() {
-                let jp = format!("$ ? ({})", conds.join(" && "));
+                let jp = format!("$ ? ({})", conditions_text(&conds, &mut vars));
                 let mut args = vec![data.clone(), cast(Expr::val(jp), "jsonpath")];
                 args.extend(jsonpath_vars(vars));
                 sub.and_where(call("jsonb_path_exists", args));

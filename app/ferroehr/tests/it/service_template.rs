@@ -599,3 +599,52 @@ async fn an_untyped_node_is_judged_as_its_inferred_type() {
         "{violations:?}"
     );
 }
+
+/// A template stored before the upload refused what a type cannot hold is still read
+/// and built, so what is recorded under it stays usable, while the same document is
+/// refused at the upload (#8182).
+#[tokio::test]
+async fn a_template_stored_before_a_rule_stays_usable() {
+    let (db, svc) = crate::fixtures::service().await;
+    let xml = corpus_opt(TEMPLATE_REL);
+    let (head, tail) = xml.rsplit_once("</template>").expect("the root closes");
+    let twice = format!("{head}<concept>{TEMPLATE_ID}</concept>stray</template>{tail}");
+
+    let refused = svc
+        .template_adl14_upload(&twice)
+        .await
+        .expect_err("a sender's template holds one concept");
+    assert!(
+        matches!(&refused, ServiceError::Unprocessable { violation, .. }
+            if violation.to_string().contains("occurs again")),
+        "{refused:?}"
+    );
+
+    for (statement, bound) in [
+        (
+            "INSERT INTO template_store (template_id, concept, content) VALUES ($1, $1, $2)",
+            true,
+        ),
+        (
+            "INSERT INTO template_ref (template_id) VALUES ($1) ON CONFLICT DO NOTHING",
+            false,
+        ),
+    ] {
+        let mut query = sqlx::query(statement).bind(TEMPLATE_ID);
+        if bound {
+            query = query.bind(&twice);
+        }
+        query
+            .execute(&db.pool())
+            .await
+            .expect("the template is stored as an earlier server stored it");
+    }
+    let built = svc
+        .web_template(TEMPLATE_ID)
+        .await
+        .expect("the stored template builds");
+    assert_eq!(built.template_id, TEMPLATE_ID);
+    svc.adl14_convert_opt_to_adl2(TEMPLATE_ID.to_owned())
+        .await
+        .expect("the stored template converts");
+}

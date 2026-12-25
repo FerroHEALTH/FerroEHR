@@ -42,8 +42,7 @@ impl FerroEhrService {
 
     /// Create a party of the routed [`PartyKind`], with the party's stored `ITEM_TAG`s surfaced on the
     /// response metadata for the `openehr-item-tag` headers (a fresh party has
-    /// none yet; the wire adapter persists any request-header tags and
-    /// re-populates the seam afterwards).
+    /// those the request's own headers bring, which the wire adapter echoes).
     ///
     /// # Errors
     /// - [`ServiceError`] mapped from `422` — the body's `_type` mismatches the
@@ -57,10 +56,6 @@ impl FerroEhrService {
         kind: PartyKind,
         request: WriteRequest<Party>,
     ) -> Result<ServiceResponse, ServiceError> {
-        // A freshly created party has no stored ITEM_TAGs by construction, so
-        // the response seam needs no tag read here; when the request carried
-        // `openehr-item-tag` header tags, the wire adapter persists them after
-        // the create and re-populates the seam itself (person_create.yaml).
         self.commit_new_party(kind, request.map(Body::from))
             .await
             .map_err(ServiceError::flattened)

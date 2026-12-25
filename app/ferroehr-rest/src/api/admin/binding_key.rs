@@ -23,10 +23,10 @@ use utoipa_axum::routes;
 
 use ferroehr::service::demographic::rekey::BindingKey;
 
-use super::body::required_str;
+use super::body::{AdminDisabled, required_str};
 use crate::api::RequestParts;
 use crate::api::guarded_handler;
-use crate::api::refusals::JsonBodyRequired;
+use crate::api::refusals::{JsonBodyRequired, NoCredential};
 use crate::negotiate;
 use crate::overview::error::RestError;
 use crate::overview::version_id::parse_vo_id;
@@ -56,22 +56,16 @@ guarded_handler! {
             (status = 204, description = "The `PERSON` carries the new key in a new \
                                           version, the old key no longer binds, and one \
                                           access record carries both."),
-            (status = 400, description = "The body is not the object above.",
-             body = serde_json::Value),
-            (status = 401, description = "Unauthenticated.", body = serde_json::Value),
+            (status = 400, description = "The body is not the object above."),
+            NoCredential,
             (status = 403, description = "Not in the Admin class, or the new key is the \
-                                          administrator's own login.",
-             body = serde_json::Value),
-            (status = 404, description = "No live `PERSON` has that container.",
-             body = serde_json::Value),
-            (status = 405, description = "The admin API is disabled on this server.",
-             body = serde_json::Value),
+                                          administrator's own login."),
+            (status = 404, description = "No live `PERSON` has that container."),
+            AdminDisabled,
             (status = 409, description = "The `PERSON` is of no mapped template, carries \
                                           no key of that issuer, or the new key is \
-                                          already bound to another party.",
-             body = serde_json::Value),
-            (status = 422, description = "The new key names no issuer or no value.",
-             body = serde_json::Value),
+                                          already bound to another party."),
+            (status = 422, description = "The new key names no issuer or no value."),
             JsonBodyRequired
         )
     )]

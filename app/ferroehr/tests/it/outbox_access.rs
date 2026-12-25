@@ -16,7 +16,7 @@ use std::sync::Arc;
 use ferroehr::access_eval::condition::{Asking, InForce, RequestAccess, with_request_access};
 use ferroehr::access_eval::procedure::Caller;
 use ferroehr::access_eval::scope::CategoryIndex;
-use ferroehr::extensions::outbox::OutboxDomain;
+use ferroehr::extensions::outbox::{After, OutboxDomain};
 use ferroehr::ids::EhrId;
 use ferroehr::party_binding::grants::caller::facts::CallerFacts;
 use ferroehr::party_binding::policy_mark::TERMINOLOGY;
@@ -193,10 +193,11 @@ pub(crate) async fn commit_settings(svc: &FerroEhrService, ehr: EhrId, settings:
 async fn served(svc: &FerroEhrService, reader: &Reader, limit: i64) -> Vec<(i64, Value)> {
     Box::pin(with_request_access(
         reader.access(),
-        svc.outbox_events(OutboxDomain::Clinical, READER, limit),
+        svc.outbox_events(OutboxDomain::Clinical, READER, After::Cursor, limit),
     ))
     .await
     .expect("read the feed")
+    .expect("no row is pruned")
     .into_iter()
     .map(|event| {
         let contribution = event.envelope["contribution_id"].clone();
@@ -398,10 +399,11 @@ async fn an_erasure_reaches_a_reader_under_a_restricted_default() {
     svc.admin_ehr_delete(ehr).await.expect("the EHR is deleted");
     let events = Box::pin(with_request_access(
         reader.access(),
-        svc.outbox_events(OutboxDomain::Clinical, READER, 100),
+        svc.outbox_events(OutboxDomain::Clinical, READER, After::Cursor, 100),
     ))
     .await
-    .expect("read the feed");
+    .expect("read the feed")
+    .expect("no row is pruned");
     let erased: Vec<_> = events
         .iter()
         .filter(|event| event.envelope["event"] == "erase")

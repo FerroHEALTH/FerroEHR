@@ -70,6 +70,10 @@ pub struct ResourceMeta {
     /// (`crate::service::ehr::access_view`). The protocol adapter says so in
     /// a response header.
     pub redacted: bool,
+    /// The versions a commit wrote that hold codes nobody could check, each
+    /// with how many ([`crate::versioning::notice`]); empty for a read. The
+    /// protocol adapter counts them in a header and links their lists.
+    pub not_checked: Vec<(String, usize)>,
 }
 
 impl ResourceMeta {
@@ -86,7 +90,23 @@ impl ResourceMeta {
             item_tags: None,
             version_item_tags: None,
             redacted: false,
+            not_checked: Vec::new(),
         }
+    }
+
+    /// Attach what the commit of `versions` accepted without anyone checking
+    /// it.
+    #[must_use]
+    pub fn with_unchecked<'a>(
+        mut self,
+        versions: impl IntoIterator<Item = &'a crate::versioning::change::Committed>,
+    ) -> Self {
+        self.not_checked = versions
+            .into_iter()
+            .filter(|committed| committed.not_checked > 0)
+            .map(|committed| (committed.version_uid(), committed.not_checked))
+            .collect();
+        self
     }
 
     /// Mark the body as leaving out what the caller may not read.

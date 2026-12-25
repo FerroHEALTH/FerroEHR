@@ -16,6 +16,7 @@
 use openehr_rm::prelude::EhrStatus;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
+use crate::api::example_identity::{object_id, stored, version_id};
 use crate::api::guarded_handler;
 use crate::api::refusals::SpecProfileConflict;
 use crate::state::AppState;
@@ -62,10 +63,13 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(ehr_status_tags_delete))
 }
 
-/// The EHR routes ITS-REST does not define: the paged CONTRIBUTION list,
-/// mounted beside the openEHR base path ([`crate::api::extension_openapi_router`]).
+/// The EHR routes ITS-REST does not define: the paged CONTRIBUTION list and
+/// the notices of a COMPOSITION version, mounted beside the openEHR base path
+/// ([`crate::api::extension_openapi_router`]).
 pub(crate) fn extension_routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(contribution_list))
+    OpenApiRouter::new()
+        .routes(routes!(contribution_list))
+        .routes(routes!(composition_notices))
 }
 
 // Every handler snapshots the request into `RequestParts` and runs it through
@@ -131,11 +135,9 @@ guarded_handler! {
                                           missing, or a supplied one is malformed \
                                           (`Requests_and_responses.md` §\"HTTP status \
                                           codes\", the `400` row: \"malformed request \
-                                          syntax, syntactically invalid content\").",
-             body = serde_json::Value),
+                                          syntax, syntactically invalid content\")."),
             (status = 404, description = "No EHR exists with the supplied subject \
                                           id and namespace.",
-             body = serde_json::Value,
              headers(
                  ("Link" = String,
                   description = "As on the `200`: the person has an EHR under another \
@@ -150,8 +152,7 @@ guarded_handler! {
                                           it MUST respond with HTTP status code `406 \
                                           Not Acceptable`\"; the Simplified Formats \
                                           are not defined for a non-templated \
-                                          resource).",
-             body = serde_json::Value)
+                                          resource).")
         )
     )]
     ehr_get_by_subject => super::ehr_resource::get_by_subject
@@ -232,15 +233,13 @@ guarded_handler! {
                                           audit_change_type code that contradicts a \
                                           creation (§\"HTTP status codes\", the `400` \
                                           row: \"malformed request syntax, \
-                                          syntactically invalid content\").",
-             body = serde_json::Value),
+                                          syntactically invalid content\")."),
             answers::EhrNotAcceptable,
             (status = 409, description = "An EHR already exists for the subject \
                                           id/namespace of the supplied EHR_STATUS \
                                           (§\"HTTP status codes\", the `409` row: the \
                                           request \"might generate a duplicate or a \
-                                          conflict\").",
-             body = serde_json::Value),
+                                          conflict\")."),
             answers::EhrStatusMediaTypeUnsupported,
             answers::EhrStatusUnprocessable
         )
@@ -278,17 +277,14 @@ guarded_handler! {
                                           codes\", the `400` row: \"malformed request \
                                           syntax, syntactically invalid content\"). \
                                           A syntactically valid but unknown id is \
-                                          `404`, not `400`.",
-             body = serde_json::Value),
-            (status = 404, description = "No EHR exists with `ehr_id`.",
-             body = serde_json::Value),
+                                          `404`, not `400`."),
+            (status = 404, description = "No EHR exists with `ehr_id`."),
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the EHR resource has only the canonical \
                                           `application/json` / `application/xml` \
                                           representations (`Resources.md` §\"XML \
                                           Format\"/§\"JSON Format\": an unfulfillable \
-                                          `Accept` MUST be `406`).",
-             body = serde_json::Value)
+                                          `Accept` MUST be `406`).")
         )
     )]
     ehr_get_by_id => super::ehr_resource::get_by_id
@@ -376,16 +372,14 @@ guarded_handler! {
                                           names a legal audit_change_type code that \
                                           contradicts a creation (§\"HTTP status \
                                           codes\", the `400` row: \"malformed request \
-                                          syntax, syntactically invalid content\").",
-             body = serde_json::Value),
+                                          syntax, syntactically invalid content\")."),
             answers::EhrNotAcceptable,
             (status = 409, description = "An EHR already exists with this `ehr_id` \
                                           (§\"HTTP status codes\", the `409` row: the \
                                           request \"might generate a duplicate or a \
                                           conflict\"). Also returned when the supplied \
                                           EHR_STATUS names a subject that already owns \
-                                          an EHR.",
-             body = serde_json::Value),
+                                          an EHR."),
             answers::EhrStatusMediaTypeUnsupported,
             answers::EhrStatusUnprocessable
         )
@@ -439,11 +433,10 @@ guarded_handler! {
                                  body carries no commit audit, so the instant comes \
                                  from the version metadata."),
              ),
-             example = json!(examples::stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
+             example = json!(stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
             answers::MalformedVersionUid,
             (status = 404, description = "Unknown `ehr_id`, or no EHR_STATUS version \
-                                          with `version_uid`.",
-             body = serde_json::Value),
+                                          with `version_uid`."),
             answers::EhrStatusNotAcceptable,
             SpecProfileConflict,
             answers::RestrictedRead
@@ -498,11 +491,10 @@ guarded_handler! {
                                  body carries no commit audit, so the instant comes \
                                  from the version metadata."),
              ),
-             example = json!(examples::stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
+             example = json!(stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
             answers::MalformedVersionAtTime,
             (status = 404, description = "Unknown `ehr_id`, or no EHR_STATUS version \
-                                          at the specified time.",
-             body = serde_json::Value),
+                                          at the specified time."),
             answers::EhrStatusNotAcceptable,
             SpecProfileConflict,
             answers::RestrictedRead
@@ -651,7 +643,7 @@ guarded_handler! {
              ),
              examples(
                  ("representation" = (summary = "Prefer: return=representation — the full RM EHR_STATUS",
-                  value = json!(examples::stored(examples::ehr_status(false), examples::EHR_STATUS, 2)))),
+                  value = json!(stored(examples::ehr_status(false), examples::EHR_STATUS, 2)))),
                  ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                   value = json!({ "uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" })))
              )),
@@ -699,8 +691,7 @@ guarded_handler! {
                                           codes\", the `400` row: \"malformed request \
                                           syntax, syntactically invalid content\"; \
                                           §\"If-Match and accidental overwrites\" for \
-                                          the missing-`If-Match` case).",
-             body = serde_json::Value),
+                                          the missing-`If-Match` case)."),
             answers::UnknownEhr,
             answers::EhrStatusNotAcceptable,
             (status = 412, description = "`If-Match` does not name the latest \
@@ -711,7 +702,6 @@ guarded_handler! {
                                           requested method\" and \"MUST respond with \
                                           HTTP status code `412 Precondition \
                                           Failed`\").",
-             body = serde_json::Value,
              headers(
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<current latest version \
@@ -732,8 +722,7 @@ guarded_handler! {
                                           as JSON format, it MUST respond with HTTP \
                                           status code `415 Unsupported Media Type`\"; \
                                           §\"Simplified Formats\" carries the same \
-                                          MUST for the simplified types).",
-             body = serde_json::Value),
+                                          MUST for the simplified types)."),
             answers::RestrictedWrite
         )
     )]
@@ -785,8 +774,7 @@ guarded_handler! {
                                           this aspect of the request, it MUST respond \
                                           with HTTP status code `406 Not \
                                           Acceptable`\"; the Simplified Formats are \
-                                          not defined for this resource).",
-             body = serde_json::Value)
+                                          not defined for this resource).")
         )
     )]
     versioned_ehr_status_get => super::versioned_ehr_status::get::<EhrStatus>
@@ -836,8 +824,7 @@ guarded_handler! {
                                           this aspect of the request, it MUST respond \
                                           with HTTP status code `406 Not \
                                           Acceptable`\"; the Simplified Formats are \
-                                          not defined for this resource).",
-             body = serde_json::Value),
+                                          not defined for this resource)."),
             answers::RestrictedRead
         )
     )]
@@ -895,8 +882,7 @@ guarded_handler! {
              ))),
             answers::MalformedVersionAtTime,
             (status = 404, description = "Unknown `ehr_id`, or no VERSION at the \
-                                          specified time.",
-             body = serde_json::Value),
+                                          specified time."),
             answers::EhrStatusVersionNotAcceptable,
             SpecProfileConflict,
             answers::RestrictedRead
@@ -954,8 +940,7 @@ guarded_handler! {
              ))),
             answers::MalformedVersionUid,
             (status = 404, description = "Unknown `ehr_id`, or no VERSION with \
-                                          `version_uid`.",
-             body = serde_json::Value),
+                                          `version_uid`."),
             answers::EhrStatusVersionNotAcceptable,
             SpecProfileConflict,
             answers::RestrictedRead
@@ -1094,6 +1079,15 @@ guarded_handler! {
                                     usually taken from e.g. … VERSION.uid.value\"; the \
                                     `W/` weakness indicator is required since Release \
                                     1.1.0)."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs it): how many \
+                                    codes of the commit nobody could check, as \
+                                    `not-checked=<count>`; absent when there is none."),
+                    ("Link" = String,
+                     description = "OUR EXTENSION: one link per version with such \
+                                    codes, to their list, with \
+                                    `rel=\"https://ferroehr.eu/rel/notices\"`; absent \
+                                    when there is none."),
                     ("Location" = String,
                      description = "The URL of the newly created COMPOSITION version, \
                                     `<base_path>/ehr/<ehr_id>/composition/<version_uid>` \
@@ -1126,7 +1120,7 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the committed COMPOSITION",
-                         value = json!(examples::stored(
+                         value = json!(stored(
                              examples::composition("Asthma"),
                              examples::COMPOSITION,
                              1
@@ -1147,8 +1141,7 @@ guarded_handler! {
                                           — RM common master06 §Contributions) \
                                           (`Requests_and_responses.md` §\"HTTP status \
                                           codes\", the `400` row: \"malformed request \
-                                          syntax, syntactically invalid content\").",
-             body = serde_json::Value),
+                                          syntax, syntactically invalid content\")."),
             answers::UnknownEhr,
             answers::CompositionNotAcceptable,
             (status = 409, description = "The creation conflicts with the EHR's \
@@ -1172,8 +1165,7 @@ guarded_handler! {
                                           \"is used to indicate whether the contents \
                                           of an EHR are modifiable\" — the refusal is \
                                           spec-required, but the status choice is \
-                                          ours).",
-             body = serde_json::Value),
+                                          ours)."),
             (status = 415, description = "The request `Content-Type` is not one this \
                                           resource can process — a media type outside \
                                           canonical JSON/XML and the two Simplified \
@@ -1185,8 +1177,7 @@ guarded_handler! {
                                           respond with HTTP status code `415 \
                                           Unsupported Media Type`\"; §\"XML \
                                           Format\"/§\"JSON Format\" carry the same \
-                                          MUST for the canonical types).",
-             body = serde_json::Value),
+                                          MUST for the canonical types)."),
             (status = 422, description = "The request was well-formed and converted to \
                                           a COMPOSITION, but cannot be followed: the \
                                           named operational template is unknown or \
@@ -1203,8 +1194,7 @@ guarded_handler! {
                                           due to semantic errors\"; ITS-REST \
                                           `specifications/responses/422.yaml`: \"the \
                                           underlying template is not known or is not \
-                                          validating the supplied resource\").",
-             body = serde_json::Value),
+                                          validating the supplied resource\")."),
             answers::RestrictedWrite
         )
     )]
@@ -1298,7 +1288,7 @@ guarded_handler! {
                                     instant comes from the version metadata."),
                 ),
                 content(
-                    (serde_json::Value = "application/json", example = json!(examples::stored(
+                    (serde_json::Value = "application/json", example = json!(stored(
                         examples::composition("Asthma"),
                         examples::COMPOSITION,
                         2
@@ -1347,15 +1337,13 @@ guarded_handler! {
                                           §\"HTTP status codes\", the `400` row: \
                                           \"malformed request syntax, syntactically \
                                           invalid content\"). A syntactically valid \
-                                          but unknown id is `404`, not `400`.",
-             body = serde_json::Value),
+                                          but unknown id is `404`, not `400`."),
             (status = 404, description = "Unknown `ehr_id`; no COMPOSITION with \
                                           `uid_based_id` in this EHR; no version at \
                                           the requested `version_at_time`; or an \
                                           explicit `version_uid` whose full \
                                           three-part identity names no stored VERSION \
-                                          (a fabricated `creating_system_id`).",
-             body = serde_json::Value),
+                                          (a fabricated `creating_system_id`)."),
             answers::CompositionNotAcceptable,
             SpecProfileConflict,
             answers::RestrictedRead
@@ -1474,7 +1462,7 @@ guarded_handler! {
         ),
         request_body(
             content(
-                (serde_json::Value = "application/json", example = json!(examples::stored(
+                (serde_json::Value = "application/json", example = json!(stored(
                     examples::composition("Asthma — well controlled"),
                     examples::COMPOSITION,
                     1
@@ -1511,6 +1499,15 @@ guarded_handler! {
                                     (§\"ETag and Last-Modified\": the value \"is \
                                     usually taken from e.g. … VERSION.uid.value\" and \
                                     \"changes as soon as the resource changes\")."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs it): how many \
+                                    codes of the commit nobody could check, as \
+                                    `not-checked=<count>`; absent when there is none."),
+                    ("Link" = String,
+                     description = "OUR EXTENSION: one link per version with such \
+                                    codes, to their list, with \
+                                    `rel=\"https://ferroehr.eu/rel/notices\"`; absent \
+                                    when there is none."),
                     ("Location" = String,
                      description = "The URL of the newly committed version, \
                                     `<base_path>/ehr/<ehr_id>/composition/<version_uid>` \
@@ -1543,7 +1540,7 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the committed COMPOSITION",
-                         value = json!(examples::stored(
+                         value = json!(stored(
                              examples::composition("Asthma — well controlled"),
                              examples::COMPOSITION,
                              2
@@ -1568,6 +1565,15 @@ guarded_handler! {
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<new version uid>\"` \
                                  (§\"ETag and Last-Modified\")."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): how many \
+                                 codes of the commit nobody could check, as \
+                                 `not-checked=<count>`; absent when there is none."),
+                 ("Link" = String,
+                  description = "OUR EXTENSION: one link per version with such \
+                                 codes, to their list, with \
+                                 `rel=\"https://ferroehr.eu/rel/notices\"`; absent \
+                                 when there is none."),
                  ("Location" = String,
                   description = "The URL of the newly committed version, \
                                  `<base_path>/ehr/<ehr_id>/composition/<version_uid>` \
@@ -1608,15 +1614,13 @@ guarded_handler! {
                                           different versioned object than the path is \
                                           a semantic 422, not a 400 (no released \
                                           sentence assigns the rejection — our \
-                                          adjudicated handling).",
-             body = serde_json::Value),
+                                          adjudicated handling)."),
             (status = 404, description = "Unknown `ehr_id`; no COMPOSITION with \
                                           `uid_based_id` in this EHR; or the \
                                           COMPOSITION's latest version is already \
                                           logically deleted, so there is nothing to \
                                           supersede (RM common master06 §\"Logical \
-                                          Deletion\").",
-             body = serde_json::Value),
+                                          Deletion\")."),
             (status = 406, description = "The `Accept` header cannot be satisfied: a \
                                           COMPOSITION is served as canonical \
                                           `application/json` / `application/xml` or as \
@@ -1624,8 +1628,7 @@ guarded_handler! {
                                           `application/openehr.wt.structured+json` \
                                           (`Resources.md` §\"XML Format\"/§\"JSON \
                                           Format\"/§\"Simplified Formats\": an \
-                                          unfulfillable `Accept` MUST be `406`).",
-             body = serde_json::Value),
+                                          unfulfillable `Accept` MUST be `406`)."),
             (status = 409, description = "The EHR is not modifiable \
                                           (`EHR_STATUS.is_modifiable = false`), so its \
                                           contents cannot be updated (RM ehr master04 \
@@ -1635,8 +1638,7 @@ guarded_handler! {
                                           the status code is OUR OWN DESIGN — no \
                                           released ITS-REST text assigns a branch to \
                                           it — chosen for the `409` row's \"conflict\" \
-                                          meaning (§\"HTTP status codes\").",
-             body = serde_json::Value),
+                                          meaning (§\"HTTP status codes\")."),
             (status = 412, description = "`If-Match` does not name the latest \
                                           COMPOSITION version, so the update was not \
                                           performed (`Requests_and_responses.md` \
@@ -1644,7 +1646,6 @@ guarded_handler! {
                                           service \"MUST NOT perform the requested \
                                           method\" and \"MUST respond with HTTP status \
                                           code `412 Precondition Failed`\").",
-             body = serde_json::Value,
              headers(
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<current latest version \
@@ -1665,8 +1666,7 @@ guarded_handler! {
                                           is not supported, it MUST respond with HTTP \
                                           status code `415 Unsupported Media Type`\"; \
                                           §\"XML Format\"/§\"JSON Format\" carry the \
-                                          same MUST for the canonical types).",
-             body = serde_json::Value),
+                                          same MUST for the canonical types)."),
             (status = 422, description = "The request was well-formed and converted to \
                                           a COMPOSITION, but cannot be followed: the \
                                           named operational template is unknown or \
@@ -1695,8 +1695,7 @@ guarded_handler! {
                                           across the versions of one \
                                           VERSIONED_COMPOSITION, and the conformance \
                                           catalogue carries the rule as a \
-                                          register-backed, reported-only expectation.",
-             body = serde_json::Value),
+                                          register-backed, reported-only expectation."),
             answers::RestrictedWrite
         )
     )]
@@ -1804,11 +1803,9 @@ guarded_handler! {
                                           already deleted\" (`Requests_and_responses.md` \
                                           §\"HTTP status codes\", the `400` row). The \
                                           already-deleted branch is evaluated BEFORE \
-                                          the not-latest `409`.",
-             body = serde_json::Value),
+                                          the not-latest `409`."),
             (status = 404, description = "Unknown `ehr_id`, or no COMPOSITION with \
-                                          this `uid_based_id` in this EHR.",
-             body = serde_json::Value),
+                                          this `uid_based_id` in this EHR."),
             (status = 409, description = "The deletion was refused as conflicting \
                                           with the resource's current state. Two \
                                           triggers: (1) `uid_based_id` does not name \
@@ -1826,7 +1823,6 @@ guarded_handler! {
                                           Status\") — the refusal is spec-required but \
                                           its status code is OUR OWN DESIGN, no \
                                           released text assigning it a branch.",
-             body = serde_json::Value,
              headers(
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<current latest version \
@@ -1898,12 +1894,8 @@ guarded_handler! {
                                           status codes\", the `400` row: \"malformed \
                                           request syntax, syntactically invalid \
                                           content\"). A syntactically valid but \
-                                          unknown id is `404`, not `400`.",
-             body = serde_json::Value),
-            (status = 404, description = "Unknown `ehr_id`, or no \
-                                          VERSIONED_COMPOSITION with \
-                                          `versioned_object_uid` in this EHR.",
-             body = serde_json::Value),
+                                          unknown id is `404`, not `400`."),
+            answers::UnknownVersionedComposition,
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the VERSIONED_COMPOSITION container has only \
                                           the canonical `application/json` / \
@@ -1914,8 +1906,7 @@ guarded_handler! {
                                           with HTTP status code `406 Not \
                                           Acceptable`\"; the Simplified Formats are \
                                           defined for templated COMPOSITION content, \
-                                          not for the version container).",
-             body = serde_json::Value)
+                                          not for the version container).")
         )
     )]
     versioned_composition_get => super::versioned_composition::get
@@ -1970,12 +1961,8 @@ guarded_handler! {
                                           UUID (`Requests_and_responses.md` §\"HTTP \
                                           status codes\", the `400` row: \"malformed \
                                           request syntax, syntactically invalid \
-                                          content\").",
-             body = serde_json::Value),
-            (status = 404, description = "Unknown `ehr_id`, or no \
-                                          VERSIONED_COMPOSITION with \
-                                          `versioned_object_uid` in this EHR.",
-             body = serde_json::Value),
+                                          content\")."),
+            answers::UnknownVersionedComposition,
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the REVISION_HISTORY resource has only the \
                                           canonical `application/json` / \
@@ -1983,8 +1970,7 @@ guarded_handler! {
                                           (`Resources.md` §\"XML Format\"/§\"JSON \
                                           Format\": an unfulfillable `Accept` MUST be \
                                           `406`; the Simplified Formats are not \
-                                          defined for this resource).",
-             body = serde_json::Value),
+                                          defined for this resource)."),
             answers::RestrictedRead
         )
     )]
@@ -2056,14 +2042,12 @@ guarded_handler! {
                                           extended ISO 8601 datetime \
                                           (`Requests_and_responses.md` §\"HTTP status \
                                           codes\", the `400` row: \"malformed request \
-                                          syntax, syntactically invalid content\").",
-             body = serde_json::Value),
+                                          syntax, syntactically invalid content\")."),
             (status = 404, description = "Unknown `ehr_id`; no VERSIONED_COMPOSITION \
                                           with `versioned_object_uid` in this EHR; or \
                                           the container holds no VERSION at the \
                                           requested `version_at_time` (an instant \
-                                          before its first commit).",
-             body = serde_json::Value),
+                                          before its first commit)."),
             answers::CompositionVersionNotAcceptable,
             SpecProfileConflict,
             answers::RestrictedRead
@@ -2152,8 +2136,7 @@ guarded_handler! {
                                           codes\", the `400` row: \"malformed request \
                                           syntax, syntactically invalid content\"). A \
                                           syntactically valid but unknown id is \
-                                          `404`, not `400`.",
-             body = serde_json::Value),
+                                          `404`, not `400`."),
             (status = 404, description = "Unknown `ehr_id`; no VERSIONED_COMPOSITION \
                                           with `versioned_object_uid` in this EHR; no \
                                           VERSION with `version_uid`; or the two id \
@@ -2168,8 +2151,7 @@ guarded_handler! {
                                           and `Resources.md` §\"Identifier types\" \
                                           (\"the `object_id` matches the \
                                           VERSIONED_OBJECT identifier, taken from \
-                                          VERSIONED_OBJECT.uid.value\").",
-             body = serde_json::Value),
+                                          VERSIONED_OBJECT.uid.value\")."),
             answers::CompositionVersionNotAcceptable,
             SpecProfileConflict,
             answers::RestrictedRead
@@ -2264,7 +2246,7 @@ guarded_handler! {
                                  VERSIONED_OBJECT, or other resources that have \
                                  versioning or unique state identifiers\")."),
              ),
-             example = json!(examples::stored(examples::directory(), examples::DIRECTORY, 2))),
+             example = json!(stored(examples::directory(), examples::DIRECTORY, 2))),
             (status = 204, description = "The addressed directory version is \
                                           logically deleted, so there is no FOLDER \
                                           to serve: a logical delete commits a new \
@@ -2292,8 +2274,7 @@ guarded_handler! {
                                           §\"HTTP status codes\", the `400` row: \
                                           \"malformed request syntax, syntactically \
                                           invalid content\"). A syntactically valid \
-                                          but unknown id is `404`, not `400`.",
-             body = serde_json::Value),
+                                          but unknown id is `404`, not `400`."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when an EHR with \
                                           `ehr_id` does not exist, or when a \
@@ -2303,9 +2284,8 @@ guarded_handler! {
                                           `specifications/responses/404_directory_unknown_ehr_id_or_no_version_at_time_or_no_path.yaml`). \
                                           An EHR that never had a directory falls \
                                           under the middle clause — there is no \
-                                          directory to serve at any time.",
-             body = serde_json::Value),
-            answers::ReadDirectoryNotAcceptable,
+                                          directory to serve at any time."),
+            answers::DirectoryNotAcceptable,
             SpecProfileConflict,
             answers::RestrictedRead
         )
@@ -2482,7 +2462,7 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the committed directory FOLDER",
-                         value = json!(examples::stored(examples::directory(), examples::DIRECTORY, 2)))),
+                         value = json!(stored(examples::directory(), examples::DIRECTORY, 2)))),
                         ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                          value = json!({ "uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::2" })))
                     )),
@@ -2536,8 +2516,7 @@ guarded_handler! {
                                           \"malformed request syntax, syntactically \
                                           invalid content\"; §\"If-Match and \
                                           accidental overwrites\" for the missing-\
-                                          `If-Match` case).",
-             body = serde_json::Value),
+                                          `If-Match` case)."),
             (status = 404, description = "Unknown `ehr_id` (the released trigger, \
                                           `404_unknown_ehr_id`) — or the EHR exists \
                                           but indexes NO directory, so there is \
@@ -2546,9 +2525,8 @@ guarded_handler! {
                                           `404_unknown_ehr_id` does not cover it, \
                                           so answering `404` (the addressed resource \
                                           does not exist) is OUR OWN DESIGN, \
-                                          adjudicated.",
-             body = serde_json::Value),
-            answers::WrittenDirectoryNotAcceptable,
+                                          adjudicated."),
+            answers::DirectoryNotAcceptable,
             (status = 409, description = "The EHR is not modifiable \
                                           (`EHR_STATUS.is_modifiable = false`), so \
                                           its contents — the directory included — \
@@ -2560,8 +2538,7 @@ guarded_handler! {
                                           DESIGN — no released ITS-REST text assigns \
                                           a branch to it — chosen for the `409` \
                                           row's \"conflict\" meaning (§\"HTTP status \
-                                          codes\").",
-             body = serde_json::Value),
+                                          codes\")."),
             (status = 412, description = "`If-Match` does not name the latest \
                                           directory version, so the update was not \
                                           performed (`Requests_and_responses.md` \
@@ -2572,7 +2549,6 @@ guarded_handler! {
                                           Failed`\"; ITS-REST \
                                           `specifications/responses/412_directory.yaml` \
                                           says the same and adds the `ETag`).",
-             body = serde_json::Value,
              headers(
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<current latest version \
@@ -2736,7 +2712,7 @@ guarded_handler! {
                 content(
                     (serde_json::Value = "application/json", examples(
                         ("representation" = (summary = "Prefer: return=representation — the created directory FOLDER",
-                         value = json!(examples::stored(examples::directory(), examples::DIRECTORY, 1)))),
+                         value = json!(stored(examples::directory(), examples::DIRECTORY, 1)))),
                         ("identifier" = (summary = "Prefer: return=identifier — only the new version uid",
                          value = json!({ "uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1" })))
                     )),
@@ -2753,12 +2729,10 @@ guarded_handler! {
                                           (`Requests_and_responses.md` §\"HTTP \
                                           status codes\", the `400` row: \"malformed \
                                           request syntax, syntactically invalid \
-                                          content\").",
-             body = serde_json::Value),
+                                          content\")."),
             (status = 404, description = "Unknown `ehr_id` (ITS-REST \
-                                          `specifications/responses/404_unknown_ehr_id.yaml`).",
-             body = serde_json::Value),
-            answers::WrittenDirectoryNotAcceptable,
+                                          `specifications/responses/404_unknown_ehr_id.yaml`)."),
+            answers::DirectoryNotAcceptable,
             (status = 409, description = "The creation conflicts with the EHR's \
                                           current state (`Requests_and_responses.md` \
                                           §\"HTTP status codes\", the `409` row: the \
@@ -2778,8 +2752,7 @@ guarded_handler! {
                                           Status\": the flag \"is used to indicate \
                                           whether the contents of an EHR are \
                                           modifiable\") — the refusal is \
-                                          spec-required, the status choice is ours.",
-             body = serde_json::Value),
+                                          spec-required, the status choice is ours."),
             answers::DirectoryMediaTypeUnsupported,
             answers::FolderTreeUnprocessable,
             answers::RestrictedWrite
@@ -2897,8 +2870,7 @@ guarded_handler! {
                                           status codes\", the `400` row: \"malformed \
                                           request syntax, syntactically invalid \
                                           content\"; §\"If-Match and accidental \
-                                          overwrites\" for the missing-header case).",
-             body = serde_json::Value),
+                                          overwrites\" for the missing-header case)."),
             (status = 404, description = "Unknown `ehr_id` (the released trigger, \
                                           `404_unknown_ehr_id`) — or the EHR exists \
                                           but indexes NO directory, so there is \
@@ -2909,8 +2881,7 @@ guarded_handler! {
                                           does not exist) is OUR OWN DESIGN, \
                                           adjudicated. It is evaluated before the \
                                           `If-Match` precondition — there is no \
-                                          resource whose version could match.",
-             body = serde_json::Value),
+                                          resource whose version could match."),
             (status = 409, description = "The EHR is not modifiable \
                                           (`EHR_STATUS.is_modifiable = false`), so \
                                           its contents — the directory included — \
@@ -2923,8 +2894,7 @@ guarded_handler! {
                                           DESIGN — no released ITS-REST text assigns \
                                           a branch to it — chosen for the `409` \
                                           row's \"conflict\" meaning (§\"HTTP status \
-                                          codes\").",
-             body = serde_json::Value),
+                                          codes\")."),
             (status = 412, description = "`If-Match` does not name the latest \
                                           directory version, so the deletion was not \
                                           performed (`Requests_and_responses.md` \
@@ -2935,7 +2905,6 @@ guarded_handler! {
                                           Failed`\"; ITS-REST \
                                           `specifications/responses/412_directory.yaml` \
                                           says the same and adds the `ETag`).",
-             body = serde_json::Value,
              headers(
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<current latest version \
@@ -2953,15 +2922,13 @@ guarded_handler! {
                                           STRUCTURED for templated COMPOSITION \
                                           content only), so the request is refused \
                                           uniformly — even though this response \
-                                          carries no body.",
-             body = serde_json::Value),
+                                          carries no body."),
             (status = 415, description = "A Simplified-Format `Content-Type` was \
                                           sent: no simplified mapping exists for \
                                           the directory resource family \
                                           (`Resources.md` §Simplified Formats), so \
                                           the request is refused uniformly — even \
-                                          though this operation takes no body.",
-             body = serde_json::Value),
+                                          though this operation takes no body."),
             answers::RestrictedWrite
         )
     )]
@@ -3043,7 +3010,7 @@ guarded_handler! {
                                  VERSION.commit_audit.time_committed.value\" \
                                  (§\"ETag and Last-Modified\")."),
              ),
-             example = json!(examples::stored(examples::directory(), examples::DIRECTORY, 2))),
+             example = json!(stored(examples::directory(), examples::DIRECTORY, 2))),
             (status = 204, description = "The addressed version is logically \
                                           deleted, so there is no FOLDER to serve: \
                                           the deleting commit removes `data` and \
@@ -3067,8 +3034,7 @@ guarded_handler! {
                                           status codes\", the `400` row: \"malformed \
                                           request syntax, syntactically invalid \
                                           content\"). A syntactically valid but \
-                                          unknown id is `404`, not `400`.",
-             body = serde_json::Value),
+                                          unknown id is `404`, not `400`."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when an EHR with \
                                           `ehr_id` does not exist, or when a \
@@ -3082,9 +3048,8 @@ guarded_handler! {
                                           stored version's names no VERSION here \
                                           (`Resources.md` §\"Identifier types\"), \
                                           and neither does one whose `object_id` \
-                                          belongs to another EHR's directory.",
-             body = serde_json::Value),
-            answers::ReadDirectoryNotAcceptable,
+                                          belongs to another EHR's directory."),
+            answers::DirectoryNotAcceptable,
             SpecProfileConflict,
             answers::RestrictedRead
         )
@@ -3269,6 +3234,15 @@ guarded_handler! {
                                     (required since Release 1.1.0, §\"ETag and \
                                     Last-Modified\"). It is NOT a version uid: a \
                                     CONTRIBUTION may have minted several."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs it): how many \
+                                    codes of the commit nobody could check, as \
+                                    `not-checked=<count>`; absent when there is none."),
+                    ("Link" = String,
+                     description = "OUR EXTENSION: one link per version with such \
+                                    codes, to their list, with \
+                                    `rel=\"https://ferroehr.eu/rel/notices\"`; absent \
+                                    when there is none."),
                     ("Location" = String,
                      description = "The URL of the newly created CONTRIBUTION, \
                                     `<base_path>/ehr/<ehr_id>/contribution/<contribution_uid>` \
@@ -3351,16 +3325,14 @@ guarded_handler! {
                                           carrying a `preceding_version_uid` is the \
                                           UNASSIGNED mirror of the directional \
                                           released trigger and answers `422` — see \
-                                          that branch.",
-             body = serde_json::Value),
+                                          that branch."),
             (status = 404, description = "Unknown `ehr_id` (the released trigger, \
                                           `404_unknown_ehr_id`) — the target EHR \
                                           must exist before a change-set can be \
                                           committed to it. \
                                           Content the committed CONTRIBUTION merely \
                                           REFERS to is not covered by this branch \
-                                          (see `400`/`412`).",
-             body = serde_json::Value),
+                                          (see `400`/`412`)."),
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           a CONTRIBUTION is served as canonical \
                                           `application/json`, optionally with its \
@@ -3374,8 +3346,7 @@ guarded_handler! {
                                           Format\"/§\"Simplified Formats\": \"If the \
                                           service cannot fulfill this aspect of the \
                                           request, it MUST respond with HTTP status \
-                                          code `406 Not Acceptable`\").",
-             body = serde_json::Value),
+                                          code `406 Not Acceptable`\")."),
             (status = 409, description = "The commit conflicts with existing state \
                                           (`Requests_and_responses.md` §\"HTTP \
                                           status codes\", the `409` row: the \
@@ -3402,8 +3373,7 @@ guarded_handler! {
                                           EHR class: `ehr_status` 1..1); and a \
                                           `523|deleted|` member targeting the \
                                           EHR_STATUS, which the same 1..1 \
-                                          cardinality forbids.",
-             body = serde_json::Value),
+                                          cardinality forbids."),
             (status = 412, description = "A member's `preceding_version_uid` names \
                                           an EXISTING VERSIONED_OBJECT but a \
                                           version that does not exist or has \
@@ -3419,8 +3389,7 @@ guarded_handler! {
                                           §\"If-Match and accidental overwrites\" \
                                           answers with `412 Precondition Failed`. A \
                                           target VERSIONED_OBJECT that does not \
-                                          exist at all is `400`, not `412`.",
-             body = serde_json::Value),
+                                          exist at all is `400`, not `412`."),
             (status = 415, description = "The request `Content-Type` is not one \
                                           this resource can process — anything \
                                           outside `application/json` and the two \
@@ -3433,8 +3402,7 @@ guarded_handler! {
                                           format, it MUST respond with HTTP status \
                                           code `415 Unsupported Media Type`\"; \
                                           §\"Simplified Formats\" carries the same \
-                                          MUST for the simplified types).",
-             body = serde_json::Value),
+                                          MUST for the simplified types)."),
             (status = 422, description = "The CONTRIBUTION was well-formed but \
                                           cannot be followed \
                                           (`Requests_and_responses.md` §\"HTTP \
@@ -3500,12 +3468,69 @@ guarded_handler! {
                                           that states a `uid` or `contribution` (the server \
                                           assigns both, RM common master06), is a `400` shape \
                                           failure, not a `422`. `other_input_version_uids` is \
-                                          recorded; other undeclared members are ignored.",
-             body = serde_json::Value),
+                                          recorded; other undeclared members are ignored."),
             answers::RestrictedWrite
         )
     )]
     contribution_create => super::contribution::create
+}
+
+guarded_handler! {
+    /// What the commit of a COMPOSITION version accepted without anyone checking it
+    /// (`GET /ehr/{ehr_id}/composition/{uid_based_id}/notices`).
+    ///
+    /// Our own extension: no openEHR spec governs it. The answer of the commit
+    /// counts the notices in `ferroehr-notices` and links here with
+    /// `rel="https://ferroehr.eu/rel/notices"`. The COMPOSITION never holds them.
+    ///
+    /// It is judged and recorded as a read of the version. A version without
+    /// notices, and one committed before they were kept, answers an empty list.
+    #[utoipa::path(
+        get, path = "/ehr/{ehr_id}/composition/{uid_based_id}/notices", tag = "COMPOSITION",
+        params(
+            parameters::EhrId,
+            ("uid_based_id" = String, Path,
+             description = "The `version_uid` of the COMPOSITION, an \
+                            `OBJECT_VERSION_ID`. A `versioned_object_uid` names no \
+                            one version and is a `400`.",
+             example = "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1")
+        ),
+        responses(
+            (status = 200, description = "The notices of the version, OUR OWN payload \
+                                          shape, `application/json` only. A \
+                                          `not-checked` entry is a code whose \
+                                          `terminology` has another name than the ones \
+                                          the template constrains it to \
+                                          (`constrained_to`). Two names can mean one \
+                                          terminology (BASE base_types, §\"Equivalence\"), \
+                                          so the code was accepted.",
+             body = super::composition_notices::Notices,
+             example = json!({
+                 "version_uid": "8849182c-82ad-4088-a07f-48ead4180515::openEHRSys.example.com::1",
+                 "notices": [ {
+                     "kind": "not-checked",
+                     "counted": true,
+                     "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1]/data[at0001]/items[at0002]/value",
+                     "terminology": "SNOMED_CT",
+                     "code": "44054006",
+                     "constrained_to": ["SNOMED-CT"],
+                     "reason": "other-terminology-name"
+                 } ]
+             })),
+            (status = 400, description = "`ehr_id` is not a UUID, or the version uid is \
+                                          no `OBJECT_VERSION_ID`.",
+             body = serde_json::Value),
+            (status = 404, description = "No such EHR, or no such version of a \
+                                          COMPOSITION in it, answered as the read of \
+                                          the version answers it.",
+             body = serde_json::Value),
+            (status = 406, description = "The `Accept` header asks for something other \
+                                          than `application/json`, the one form of this \
+                                          extension's payload.",
+             body = serde_json::Value)
+        )
+    )]
+    composition_notices => super::composition_notices::notices
 }
 
 guarded_handler! {
@@ -3570,8 +3595,7 @@ guarded_handler! {
             (status = 404, description = "Unknown `ehr_id` — the EHR is checked \
                                           before the page is read, so a missing EHR \
                                           is a clean `404` rather than an empty \
-                                          list.",
-             body = serde_json::Value),
+                                          list."),
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           this extension DTO is served as \
                                           `application/json` only — it is not an RM \
@@ -3580,8 +3604,7 @@ guarded_handler! {
                                           (`Resources.md` §\"JSON Format\": \"If the \
                                           service cannot fulfill this aspect of the \
                                           request, it MUST respond with HTTP status \
-                                          code `406 Not Acceptable`\").",
-             body = serde_json::Value)
+                                          code `406 Not Acceptable`\").")
         )
     )]
     contribution_list => super::contribution::list
@@ -3718,8 +3741,7 @@ guarded_handler! {
                                           `contribution_uid` segment, which names \
                                           no CONTRIBUTION identity. A well-formed \
                                           UUID that matches nothing is `404`, not \
-                                          `400`.",
-             body = serde_json::Value),
+                                          `400`."),
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when an EHR with \
                                           `ehr_id` does not exist, or when a \
@@ -3734,8 +3756,7 @@ guarded_handler! {
                                           cross-EHR case out, so reading it that \
                                           way is ours, and it follows from the \
                                           resource being addressed as a \
-                                          sub-resource of the EHR.",
-             body = serde_json::Value),
+                                          sub-resource of the EHR."),
             (status = 406, description = "The `Accept` header cannot be satisfied: \
                                           the CONTRIBUTION is served as canonical \
                                           `application/json` or as `application/xml` \
@@ -3749,8 +3770,7 @@ guarded_handler! {
                                           \"If the service cannot fulfill this \
                                           aspect of the request, it MUST respond \
                                           with HTTP status code `406 Not \
-                                          Acceptable`\").",
-             body = serde_json::Value),
+                                          Acceptable`\")."),
             SpecProfileConflict
         )
     )]
@@ -3848,8 +3868,8 @@ guarded_handler! {
                                             for it, a released-text defect \
                                             reported upstream.",
                 content((serde_json::Value = "application/json", example = json!([
-                    examples::follow_up_tag("/context/start_time/value", &examples::object_id(examples::EHR_STATUS)),
-                    examples::item_tag("reviewed", "true", &examples::version_id(examples::CHANGED_EHR_STATUS, 2))
+                    examples::follow_up_tag("/context/start_time/value", &object_id(examples::EHR_STATUS)),
+                    examples::item_tag("reviewed", "true", &version_id(examples::CHANGED_EHR_STATUS, 2))
                 ])))
             ),
             answers::MalformedEhrId,
@@ -3858,8 +3878,7 @@ guarded_handler! {
                                           `ehr_id` does not exist\" (ITS-REST \
                                           `specifications/responses/404_unknown_ehr_id.yaml`). \
                                           An EXISTING EHR whose tags do not match \
-                                          the filters is `200 []`, not `404`.",
-             body = serde_json::Value),
+                                          the filters is `200 []`, not `404`."),
             answers::TagListNotAcceptable
         )
     )]
@@ -3931,8 +3950,8 @@ guarded_handler! {
                                             the RM, and an empty string is stored \
                                             as absent.",
                 content((serde_json::Value = "application/json", example = json!([
-                    examples::item_tag("reviewed", "true", &examples::version_id(examples::EHR_STATUS, 1)),
-                    examples::follow_up_tag("/context/start_time/value", &examples::version_id(examples::EHR_STATUS, 1))
+                    examples::item_tag("reviewed", "true", &version_id(examples::EHR_STATUS, 1)),
+                    examples::follow_up_tag("/context/start_time/value", &version_id(examples::EHR_STATUS, 1))
                 ])))
             ),
             answers::MalformedTagTarget,
@@ -3955,8 +3974,7 @@ guarded_handler! {
                                           the route family naming the target's \
                                           class; it is adjudicated. An EXISTING \
                                           COMPOSITION target with no tags is \
-                                          `200 []`, not `404`.",
-             body = serde_json::Value),
+                                          `200 []`, not `404`."),
             answers::TagListNotAcceptable
         )
     )]
@@ -4094,8 +4112,8 @@ guarded_handler! {
                                     honored\")."),
                 ),
                 content((serde_json::Value = "application/json", example = json!([
-                    examples::item_tag("reviewed", "true", &examples::version_id(examples::EHR_STATUS, 1)),
-                    examples::follow_up_tag("/context/start_time/value", &examples::version_id(examples::EHR_STATUS, 1))
+                    examples::item_tag("reviewed", "true", &version_id(examples::EHR_STATUS, 1)),
+                    examples::follow_up_tag("/context/start_time/value", &version_id(examples::EHR_STATUS, 1))
                 ])))
             ),
             answers::TagsReplaced,
@@ -4116,8 +4134,7 @@ guarded_handler! {
                                           (adjudicated): the released sentence does \
                                           not spell it out, and it follows from \
                                           the route family naming the target's \
-                                          class.",
-             body = serde_json::Value),
+                                          class."),
             answers::StoredTagListNotAcceptable,
             answers::TagListMediaTypeUnsupported,
             answers::TagRuleBroken
@@ -4173,13 +4190,7 @@ guarded_handler! {
         ),
         responses(
             answers::TagsDeleted,
-            (status = 400, description = "`ehr_id` is not a UUID, or \
-                                          `uid_based_id` is neither a UUID nor a \
-                                          well-formed three-part \
-                                          OBJECT_VERSION_ID \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\", the `400` row).",
-             body = serde_json::Value),
+            answers::MalformedTagAddress,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when an EHR with \
                                           `ehr_id` does not exist, or when the \
@@ -4203,8 +4214,7 @@ guarded_handler! {
                                           uid whose stored kind is not a \
                                           COMPOSITION are all `404` — the \
                                           kind-mismatch reading being OURS, \
-                                          adjudicated.",
-             body = serde_json::Value)
+                                          adjudicated.")
         )
     )]
     composition_tags_delete => super::composition::tags_delete
@@ -4277,7 +4287,7 @@ guarded_handler! {
                                             `target_path: \"\"` is served back as \
                                             no `target_path` at all.",
                 content((serde_json::Value = "application/json", example = json!([
-                    examples::item_tag("category", "final", &examples::object_id(examples::CHANGED_EHR_STATUS))
+                    examples::item_tag("category", "final", &object_id(examples::CHANGED_EHR_STATUS))
                 ])))
             ),
             answers::MalformedTagTarget,
@@ -4300,8 +4310,7 @@ guarded_handler! {
                                           the route family naming the target's \
                                           class; it is adjudicated. An EXISTING \
                                           EHR_STATUS target with no tags is \
-                                          `200 []`, not `404`.",
-             body = serde_json::Value),
+                                          `200 []`, not `404`."),
             answers::TagListNotAcceptable
         )
     )]
@@ -4439,8 +4448,8 @@ guarded_handler! {
                                     honored\")."),
                 ),
                 content((serde_json::Value = "application/json", example = json!([
-                    examples::item_tag("category", "final", &examples::object_id(examples::CHANGED_EHR_STATUS)),
-                    examples::follow_up_tag("/subject/external_ref/id/value", &examples::object_id(examples::CHANGED_EHR_STATUS))
+                    examples::item_tag("category", "final", &object_id(examples::CHANGED_EHR_STATUS)),
+                    examples::follow_up_tag("/subject/external_ref/id/value", &object_id(examples::CHANGED_EHR_STATUS))
                 ])))
             ),
             answers::TagsReplaced,
@@ -4461,8 +4470,7 @@ guarded_handler! {
                                           (adjudicated): the released sentence does \
                                           not spell it out, and it follows from \
                                           the route family naming the target's \
-                                          class.",
-             body = serde_json::Value),
+                                          class."),
             answers::StoredTagListNotAcceptable,
             answers::TagListMediaTypeUnsupported,
             answers::TagRuleBroken
@@ -4518,13 +4526,7 @@ guarded_handler! {
         ),
         responses(
             answers::TagsDeleted,
-            (status = 400, description = "`ehr_id` is not a UUID, or \
-                                          `uid_based_id` is neither a UUID nor a \
-                                          well-formed three-part \
-                                          OBJECT_VERSION_ID \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\", the `400` row).",
-             body = serde_json::Value),
+            answers::MalformedTagAddress,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when an EHR with \
                                           `ehr_id` does not exist, or when the \
@@ -4548,8 +4550,7 @@ guarded_handler! {
                                           uid whose stored kind is not an \
                                           EHR_STATUS are all `404` — the \
                                           kind-mismatch reading being OURS, \
-                                          adjudicated.",
-             body = serde_json::Value)
+                                          adjudicated.")
         )
     )]
     ehr_status_tags_delete => super::ehr_status::tags_delete

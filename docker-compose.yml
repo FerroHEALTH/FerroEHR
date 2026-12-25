@@ -31,6 +31,11 @@
 # urn:oid:2.999.7.1 on the first ask. Any conformant PIX Manager can take
 # FerroPIX's place: [pixm] below names an endpoint, never a product.
 #
+# This file does not follow FerroPIX's merges: subscribing to them ([pix]) needs
+# HTTPS on both servers (IHE PMIR ITI-93 §2:3.93.5), and this file serves plain
+# HTTP. After a merge in FerroPIX a lookup finds the surviving patient's EHR
+# alone (https://ferroehr.eu/docs/latest/installation/config-integrations.html#pix).
+#
 # The issuer, FerroPIX and FerroEHR share ONE network namespace, the issuer's.
 # A server accepts a plain-http issuer only on loopback (RFC 8414 §2), and the
 # mock issuer writes the host it was asked on into every token's `iss`, so all
@@ -823,6 +828,10 @@ services:
       FERROEHR_VIEWER__CDR__BASE_URL: http://ferroehr:8080/ferroehr/rest/
       FERROEHR_VIEWER__CDR__PUBLIC_BASE_URL: http://localhost:${FERROEHR_PORT:-8080}/ferroehr/rest/
       FERROEHR_VIEWER__SIGN_IN__BASIC: "true"
+      # The country every composition written in the viewer names as its territory
+      # (RM ehr COMPOSITION.territory, ISO 3166-1), without which the viewer
+      # saves none. FERROEHR_VIEWER_TERRITORY in your shell names your own.
+      FERROEHR_VIEWER__SITE__TERRITORY: ${FERROEHR_VIEWER_TERRITORY:-NL}
       # The quickstart serves plain HTTP on localhost, so the secure-by-default
       # session cookie flag opts out here; a TLS-fronted deployment (the hosted
       # sandbox, the chart behind an ingress) keeps the default `true`.

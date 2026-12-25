@@ -197,3 +197,152 @@ async fn an_uncomparable_predicate_is_a_bad_request() {
         );
     }
 }
+
+/// An `OR` in a class predicate answers as the same `OR` in `WHERE`, with
+/// `AND` the tighter of the two (QUERY `AqlParser.g4`, `nodePredicate`;
+/// #8249).
+#[tokio::test]
+async fn an_or_in_a_class_predicate_answers_as_where() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let ehr = create_ehr(&svc).await;
+    seed(
+        &svc,
+        &ehr,
+        vec![
+            holding("q120", quantity(120.0)),
+            holding("q80", quantity(80.0)),
+            holding("q5", quantity(5.0)),
+            holding("text", json!({ "_type": "DV_TEXT", "value": "Annotation" })),
+        ],
+    )
+    .await;
+    let cases: [(&str, &str, &[&str]); 5] = [
+        (
+            "value/magnitude = 120 OR value/magnitude = 5",
+            "value/magnitude = 120 OR el/value/magnitude = 5",
+            &["q120", "q5"],
+        ),
+        // A leaf the element has not leaves the other member to decide.
+        (
+            "value/value = 'Annotation' OR value/magnitude < 10",
+            "value/value = 'Annotation' OR el/value/magnitude < 10",
+            &["q5", "text"],
+        ),
+        // `a OR (b AND c)`, never `(a OR b) AND c`.
+        (
+            "value/magnitude = 120 OR value/magnitude < 100 AND value/magnitude > 50",
+            "value/magnitude = 120 OR el/value/magnitude < 100 AND el/value/magnitude > 50",
+            &["q120", "q80"],
+        ),
+        // `(a AND b) OR c`.
+        (
+            "value/magnitude < 100 AND value/magnitude > 50 OR value/magnitude = 120",
+            "value/magnitude < 100 AND el/value/magnitude > 50 OR el/value/magnitude = 120",
+            &["q120", "q80"],
+        ),
+        (
+            "value/magnitude = 1 OR value/magnitude = 2",
+            "value/magnitude = 1 OR el/value/magnitude = 2",
+            &[],
+        ),
+    ];
+    for (predicate, condition, want) in cases {
+        let (in_class, in_where) = both(&svc, &ehr, predicate, condition).await;
+        assert_eq!(in_class, set(want), "el[{predicate}]");
+        assert_eq!(in_class, in_where, "el[{predicate}] answers as WHERE");
+    }
+}
+
+/// An `OR` of codes, archetypes and names, and an `OR` on a path step: one
+/// that is a node of its own and one below a node (#8249).
+#[tokio::test]
+async fn an_or_answers_over_codes_and_on_a_path_step() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let ehr = create_ehr(&svc).await;
+    seed(
+        &svc,
+        &ehr,
+        vec![
+            holding("q120", quantity(120.0)),
+            holding("q80", quantity(80.0)),
+        ],
+    )
+    .await;
+    let magnitude = "data/events/data/items";
+    let cases: [(String, &[&str]); 6] = [
+        (
+            "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c CONTAINS \
+             ELEMENT el[at0004 OR at9999]"
+                .to_owned(),
+            &["q120", "q80"],
+        ),
+        (
+            "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c CONTAINS \
+             ELEMENT el[at9998 OR at9999]"
+                .to_owned(),
+            &[],
+        ),
+        (
+            format!(
+                "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION \
+                 o[{OBS} OR openEHR-EHR-OBSERVATION.absent.v1]"
+            ),
+            &["q120", "q80"],
+        ),
+        (
+            "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c\
+             [name/value = 'q80' OR name/value = 'q1']"
+                .to_owned(),
+            &["q80"],
+        ),
+        (
+            format!(
+                "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o \
+                 WHERE o/{magnitude}[at9999 OR at0004 AND value/magnitude > 100]/value/magnitude > 1"
+            ),
+            &["q120"],
+        ),
+        // Two archetypes at once are none, where the last one used to win.
+        (
+            "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c CONTAINS \
+             ELEMENT el[at9999 AND at0004]"
+                .to_owned(),
+            &[],
+        ),
+    ];
+    for (aql, want) in cases {
+        assert_eq!(names(&svc, &ehr, &aql).await, set(want), "{aql}");
+    }
+}
+
+/// An `OR` in an `EHR` predicate names either EHR, and the request's own
+/// scope still bounds the answer (#8249).
+#[tokio::test]
+async fn an_or_in_an_ehr_predicate_names_either_ehr() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let mine = create_ehr(&svc).await;
+    let other = create_ehr(&svc).await;
+    let third = create_ehr(&svc).await;
+    for (ehr, name) in [(&mine, "mine"), (&other, "other"), (&third, "third")] {
+        seed(&svc, ehr, vec![holding(name, quantity(1.0))]).await;
+    }
+    let aql = format!(
+        "SELECT c/name/value FROM EHR e[ehr_id/value = '{mine}' OR ehr_id/value = '{other}'] \
+         CONTAINS COMPOSITION c"
+    );
+    let everywhere = svc
+        .execute_aql(&aql, None, &AqlQueryRequest::default())
+        .await
+        .expect("the population query answers")
+        .result_set
+        .to_value()
+        .unwrap();
+    let found: BTreeSet<String> = everywhere["rows"]
+        .as_array()
+        .expect("rows array")
+        .iter()
+        .map(|row| row[0].as_str().expect("a name").to_owned())
+        .collect();
+    assert_eq!(found, set(&["mine", "other"]));
+    assert_eq!(names(&svc, &mine, &aql).await, set(&["mine"]));
+}
