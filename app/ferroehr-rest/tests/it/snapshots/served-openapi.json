@@ -4201,7 +4201,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4211,7 +4211,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4222,6 +4222,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4272,7 +4280,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4282,7 +4290,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4303,6 +4311,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4369,7 +4385,7 @@
             }
           },
           "401": {
-            "description": "Unauthenticated.",
+            "description": "No valid credential.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4379,7 +4395,7 @@
             }
           },
           "403": {
-            "description": "Not in the Admin class.",
+            "description": "The caller is not in the Admin class.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4400,6 +4416,14 @@
           },
           "405": {
             "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {

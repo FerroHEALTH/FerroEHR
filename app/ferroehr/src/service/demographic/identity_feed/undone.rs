@@ -536,7 +536,7 @@ impl FerroEhrService {
         let most = usize::try_from(VERSIONS).unwrap_or(usize::MAX);
         let truncated = versions.len() > most;
         versions.truncate(most);
-        let mut documents = documents(versions, &records);
+        let mut documents = documents(versions, &records)?;
         self.note_moves(&records, &mut documents).await?;
         self.bar(&row.survivor_pix, &row.merged_pix, &records, &mut documents)
             .await?;
@@ -742,7 +742,13 @@ async fn set_review(conn: &mut PgConnection, id: Uuid, stands: &str) -> Result<(
 }
 
 /// The documents `versions` are of, in the order each is first named.
-fn documents(versions: Vec<WrittenVersion>, records: &BTreeMap<EhrId, Side>) -> Vec<Document> {
+///
+/// # Errors
+/// [`StorageError::BodyInflate`] when a stored body does not inflate.
+fn documents(
+    versions: Vec<WrittenVersion>,
+    records: &BTreeMap<EhrId, Side>,
+) -> Result<Vec<Document>, StorageError> {
     let mut documents: Vec<Document> = Vec::new();
     for version in versions {
         let Some(record_of) = records.get(&version.ehr_id).copied() else {
@@ -750,7 +756,10 @@ fn documents(versions: Vec<WrittenVersion>, records: &BTreeMap<EhrId, Side>) -> 
         };
         let (trunk, branch_number, branch_version) = version.tree;
         let tree = TreeId::from_columns(trunk, branch_number, branch_version);
-        let source = version.body.as_deref().and_then(Source::read);
+        let source = match &version.body {
+            Some(body) => Source::read(body.text()?),
+            None => None,
+        };
         let written = Written {
             version_uid: object_version_id(version.vo_id, &version.creating_system_id, tree),
             committed_at: version.committed_at.to_jiff(),
@@ -783,5 +792,5 @@ fn documents(versions: Vec<WrittenVersion>, records: &BTreeMap<EhrId, Side>) -> 
             decided: version.decided.map(Decided::from),
         });
     }
-    documents
+    Ok(documents)
 }

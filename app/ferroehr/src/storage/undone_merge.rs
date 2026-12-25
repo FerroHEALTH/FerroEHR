@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
+use crate::storage::stored_text::StoredText;
 
 /// One version committed in the span, with what is known of its object outside
 /// it.
@@ -37,8 +38,9 @@ pub struct WrittenVersion {
     pub system_id: Option<String>,
     /// The `AUDIT_DETAILS.committer`, canonical JSON.
     pub committer: Option<String>,
-    /// The body of a `COMPOSITION` that holds one, canonical JSON.
-    pub body: Option<String>,
+    /// The body of a `COMPOSITION` that holds one, canonical JSON, inflated when
+    /// its text is asked for.
+    pub body: Option<StoredText>,
     /// Whether the object has a version from before the span, or from after it.
     pub mixed: bool,
     /// The `VERSION.lifecycle_state` code.
@@ -125,7 +127,7 @@ pub async fn written(
     .bind(limit)
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
-    rows.iter()
+    rows.into_iter()
         .map(|row| {
             let kind: Option<String> = row.try_get("decision")?;
             let decided = match kind {
@@ -155,11 +157,11 @@ pub async fn written(
                 change_type: row.try_get("change_type")?,
                 system_id: row.try_get("system_id")?,
                 committer: row.try_get("committer")?,
-                body: row.try_get("body")?,
                 mixed: row.try_get("mixed")?,
                 lifecycle_state: row.try_get("lifecycle_state")?,
                 deleted: row.try_get("deleted")?,
                 decided,
+                body: StoredText::of_row(row, "body")?,
             })
         })
         .collect()

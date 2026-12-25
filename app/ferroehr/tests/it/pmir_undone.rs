@@ -151,6 +151,15 @@ async fn every_document_written_meanwhile_is_named_and_decided_on() {
     assert_eq!(decided.reason, "the change is theirs");
     assert_eq!(decided.by, operator().subject);
     assert_eq!(svc.undone_merges_open().await.expect("they are counted"), 0);
+
+    svc.admin_ehr_delete(record)
+        .await
+        .expect("the EHR is deleted");
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM clinical.undone_merge_decision")
+        .fetch_one(&db.pool())
+        .await
+        .expect("the decisions count");
+    assert_eq!(kept, 0, "a deleted EHR keeps no decision");
 }
 
 #[tokio::test]

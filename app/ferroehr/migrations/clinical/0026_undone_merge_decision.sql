@@ -5,7 +5,9 @@
 -- merged (#8332).
 --
 -- It names the merge by its id alone and no person: whose the records are stays
--- in the party domain. No openEHR spec governs it: our own design.
+-- in the party domain. It has no foreign key into ehr, whose check would run
+-- for every deleted EHR, almost none of which has a decision: the statement that
+-- deletes the EHR deletes the rows. No openEHR spec governs it: our own design.
 --
 -- Runs with search_path = clinical, ext, public.
 
@@ -35,9 +37,7 @@ CREATE TABLE undone_merge_decision (
         (decision = 'leave' AND done_at IS NOT NULL AND to_ehr_id IS NULL)
         OR (decision = 'move' AND to_ehr_id IS NOT NULL AND moved_from IS NOT NULL
             AND (done_at IS NULL OR moved_to IS NOT NULL))
-    ),
-    CONSTRAINT fk_undone_merge_decision_ehr FOREIGN KEY (ehr_id)
-        REFERENCES ehr (id) ON DELETE CASCADE
+    )
 );
 CREATE INDEX ix_undone_merge_decision_ehr ON undone_merge_decision (ehr_id);
 COMMENT ON TABLE undone_merge_decision IS 'What a person decided on a document written while two patients were merged; no openEHR spec governs it, our own design.';
