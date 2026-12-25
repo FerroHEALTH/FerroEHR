@@ -197,8 +197,28 @@ pub(crate) async fn commit_settings(svc: &FerroEhrService, ehr: EhrId, settings:
 }
 
 /// The `seq` and `contribution_id` of every event `reader` is served after
-/// the cursor, up to `limit`.
+/// the cursor, up to `limit`; every one of them announces a commit.
 pub(crate) async fn served(
+    svc: &FerroEhrService,
+    reader: &Reader,
+    limit: i64,
+) -> Vec<(i64, Value)> {
+    envelopes(svc, reader, limit)
+        .await
+        .into_iter()
+        .map(|(seq, envelope)| {
+            let contribution = envelope
+                .get("contribution_id")
+                .cloned()
+                .unwrap_or_else(|| panic!("event {seq} announces no commit: {envelope}"));
+            (seq, contribution)
+        })
+        .collect()
+}
+
+/// The `seq` and envelope of every event `reader` is served after the cursor,
+/// up to `limit`, the tombstone of an erasure included.
+pub(crate) async fn envelopes(
     svc: &FerroEhrService,
     reader: &Reader,
     limit: i64,
@@ -211,10 +231,7 @@ pub(crate) async fn served(
     .expect("read the feed")
     .expect("no row is pruned")
     .into_iter()
-    .map(|event| {
-        let contribution = event.envelope["contribution_id"].clone();
-        (event.seq, contribution)
-    })
+    .map(|event| (event.seq, Value::Object(event.envelope)))
     .collect()
 }
 

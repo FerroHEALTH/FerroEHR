@@ -19,8 +19,8 @@ use serde_json::Value;
 
 use crate::fixtures::{composition_by, uv};
 use crate::outbox_access::{
-    READER, Reader, commit_settings, contribution_of, deny, granted_feed, object_scope, served,
-    settings,
+    READER, Reader, commit_settings, contribution_of, deny, envelopes, granted_feed, object_scope,
+    served, settings,
 };
 
 /// Commits a composition named `name` in `ehr` and returns its contribution.
@@ -166,10 +166,25 @@ async fn an_event_is_not_written_twice_and_an_erasure_leaves_none() {
     assert_eq!(withheld().await, 2);
     svc.admin_ehr_delete(ehr).await.expect("the EHR is deleted");
     assert_eq!(withheld().await, 0, "the erasure removes them");
-    let told = served(&svc, &open, 100).await;
+    let told: Vec<Value> = envelopes(&svc, &open, 100)
+        .await
+        .into_iter()
+        .map(|(_, envelope)| envelope)
+        .collect();
+    let commits: Vec<&Value> = told
+        .iter()
+        .filter(|envelope| envelope.get("contribution_id").is_some())
+        .collect();
     assert!(
-        told.iter().all(|(_, contribution)| *contribution != event),
-        "no event of the erased EHR arrives: {told:?}"
+        commits.is_empty(),
+        "no commit of the erased EHR is served, the withheld {event} included: {commits:?}"
     );
-    assert_eq!(told.len(), 1, "the tombstone alone does");
+    let (erase, erased) = (serde_json::json!("erase"), serde_json::json!(ehr.0));
+    assert_eq!(
+        told.iter()
+            .map(|envelope| (envelope.get("event"), envelope.get("ehr_id")))
+            .collect::<Vec<_>>(),
+        [(Some(&erase), Some(&erased))],
+        "the reader is told once that the EHR is erased"
+    );
 }
