@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { capture } from '../capture';
+import { choose } from '../pick';
 
 const WARD = '/parties/1f00aa00-0000-4000-8000-000000000002/relationships';
 const PHYSICIAN = '/parties/1f00aa00-0000-4000-8000-000000000003/relationships';
@@ -19,7 +20,7 @@ test('a person is made a member of a ward, and the dialog says what follows', as
     await dialog.getByRole('searchbox', { name: 'Member' }).press('Enter');
     await dialog.getByRole('button', { name: 'Dr Pat Example · Person' }).click();
     await dialog.getByRole('combobox', { name: 'Role in the team' }).click();
-    await page.getByRole('option', { name: /ATND$/ }).click();
+    await choose(page.getByRole('option', { name: /ATND$/ }));
     await dialog.getByLabel('From', { exact: true }).fill('2026-12-23');
     await dialog.getByLabel('Until', { exact: true }).fill('2026-12-01');
     await dialog.getByRole('button', { name: 'Add membership' }).click();

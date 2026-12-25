@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 
 import { ARCHIVED_EHR, ARCHIVED_UNLISTED_EHR } from '../archived';
 import { capture } from '../capture';
+import { choose } from '../pick';
 
 /** The pages of a record whose lists AQL answers, each with what it heads. */
 const LISTS = ['', '/problems', '/medication', '/results', '/compositions'];
@@ -14,7 +15,7 @@ test('a record moves to the archive after a confirmation', async ({ page }) => {
     await expect(page.getByText(/This record is archived/)).toHaveCount(0);
     await page.getByRole('button', { name: 'More actions' }).click();
     await expect(page.getByRole('menuitem', { name: 'Restore from archive…' })).toHaveCount(0);
-    await page.getByRole('menuitem', { name: 'Archive…', exact: true }).click();
+    await choose(page.getByRole('menuitem', { name: 'Archive…', exact: true }));
     await expect(page.getByRole('alertdialog', { name: 'Archive this EHR?' })).toBeVisible();
     await capture(page, 'archive-ehr', { fullPage: false });
     await page.getByRole('button', { name: 'Archive EHR', exact: true }).click();
@@ -58,7 +59,7 @@ test('an archived composition without its name is not called foreign or gone', a
 test('an archived record is restored after a confirmation', async ({ page }) => {
     await page.goto(`/patients/${ARCHIVED_EHR}`);
     await page.getByRole('button', { name: 'More actions' }).click();
-    await page.getByRole('menuitem', { name: 'Restore from archive…' }).click();
+    await choose(page.getByRole('menuitem', { name: 'Restore from archive…' }));
     await expect(page.getByRole('alertdialog', { name: 'Restore this EHR?' })).toBeVisible();
     await capture(page, 'restore-ehr', { fullPage: false });
     await page.getByRole('button', { name: 'Restore EHR', exact: true }).click();
@@ -78,7 +79,7 @@ test('a user the patient list refuses learns that the record is archived', async
 test('a party moves to the archive after a confirmation', async ({ page }) => {
     await page.goto('/parties/1f00aa00-0000-4000-8000-000000000002');
     await page.getByRole('button', { name: 'More actions' }).click();
-    await page.getByRole('menuitem', { name: 'Archive…', exact: true }).click();
+    await choose(page.getByRole('menuitem', { name: 'Archive…', exact: true }));
     await expect(page.getByRole('alertdialog', { name: 'Archive this party?' })).toBeVisible();
     await capture(page, 'archive-party', { fullPage: false });
     await page.getByRole('button', { name: 'Archive party', exact: true }).click();
