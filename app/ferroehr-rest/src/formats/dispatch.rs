@@ -113,10 +113,17 @@ fn flat_input_err(e: &openehr_sdt::flat::error::FlatError) -> RestError {
 
 /// A Simplified-Format **output** conversion failure: the server failed to
 /// render its own stored canonical COMPOSITION into the requested simplified
-/// form. Stored data is the server's own and should always convert, so this is
-/// a server fault → `500` (`Requests_and_responses.md §HTTP status codes`, row
-/// `500`).
+/// form.
+///
+/// A composition holding content without a simplified path cannot be served in
+/// the asked format at all → `406`, never a document without that content.
+/// Anything else is a server fault → `500` (`Requests_and_responses.md §HTTP
+/// status codes`, rows `406` and `500`).
 fn flat_output_err(e: &openehr_sdt::flat::error::FlatError) -> RestError {
+    use openehr_sdt::flat::error::FlatError;
+    if matches!(e, FlatError::ContentWithoutPath { .. }) {
+        return RestError::from(ApiError::NotAcceptable(e.to_string()));
+    }
     internal(ferroehr::error::ErrorChain::new(e))
 }
 
@@ -284,12 +291,12 @@ pub(crate) fn simplified_text(
     if format == WireFormat::Structured {
         ferroehr::telemetry::conversion::record("rm_to_structured_text");
         let json = openehr_sdt::flat::convert::rm_to_structured_text(comp, wt)
-            .map_err(|e| internal(format!("STRUCTURED serialization: {e}")))?;
+            .map_err(|e| flat_output_err(&e))?;
         Ok((json, negotiate::APPLICATION_WT_STRUCTURED_JSON))
     } else {
         ferroehr::telemetry::conversion::record("rm_to_flat_text");
         let json = openehr_sdt::flat::convert::rm_to_flat_text(comp, wt)
-            .map_err(|e| internal(format!("FLAT serialization: {e}")))?;
+            .map_err(|e| flat_output_err(&e))?;
         Ok((json, negotiate::APPLICATION_WT_FLAT_JSON))
     }
 }
@@ -535,6 +542,23 @@ mod tests {
         let e = openehr_sdt::flat::error::FlatError::Conversion("bad leaf".to_owned());
         let status = flat_output_err(&e).into_response().status();
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    /// A composition no simplified document can hold is `406`, the format the
+    /// client asked for being what fails (`Requests_and_responses` §HTTP status
+    /// codes); the problem says where the content stands.
+    #[test]
+    fn content_without_a_path_maps_to_406() {
+        let e = openehr_sdt::flat::error::FlatError::ContentWithoutPath {
+            paths: vec!["/context/other_context/items[3]".to_owned()],
+            template_id: "Report".to_owned(),
+        };
+        let said = e.to_string();
+        for part in ["/context/other_context/items[3]", "application/json"] {
+            assert!(said.contains(part), "{said}");
+        }
+        let status = flat_output_err(&e).into_response().status();
+        assert_eq!(status, StatusCode::NOT_ACCEPTABLE);
     }
 
     /// The template id is read from the `openehr-template-id` header

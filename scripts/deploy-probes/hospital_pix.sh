@@ -344,6 +344,30 @@ hp_revert_lisa() {
   [[ "$PIX_CODE" = 200 || "$PIX_CODE" = 201 ]] || probe_fail "the steward's revert" "$PIX_CODE ${PIX_BODY:0:300}"
 }
 
+# Finds the document Dr. Jansen wrote into Lisa's record while it was merged in the
+# review of the undone merge, and moves it into the other record.
+hp_undone_merge() {
+  local ext=/ferroehr/rest/extensions/v1 merge object moved
+  object="$(hv c_meanwhile)"
+  object="${object%%::*}"
+  h_call 1 admin GET "$ext/admin/pmir/undone-merges"
+  merge="$(jq -r '.undone_merges[0].id // empty' <<<"$H_BODY")"
+  [[ "$H_CODE" = 200 && -n "$merge" ]] || probe_fail "the undone merge" "$H_CODE ${H_BODY:0:300}"
+  h_call 1 admin GET "$ext/admin/pmir/undone-merges/$merge"
+  assert_eq "200 open $(hv ehr_lisa)" \
+    "$H_CODE $(jq -r --arg o "$object" '"\(.state) \(.documents[] | select(.object_id == $o) | .ehr_id)"' <<<"$H_BODY")" \
+    "the review names the document and the record it stands in"
+  h_call 2 p:anna GET "$ext/ehr/$(hv ehr_lisa)/subject" "" TREAT
+  assert_eq "200 true" "$H_CODE $(jq -r 'has("under_review_since")' <<<"$H_BODY")" \
+    "Dr. Jansen is told that Lisa's record is under review"
+  h_call 1 admin POST "$ext/admin/pmir/undone-merges/$merge/decisions" \
+    "$(jq -nc --arg o "$object" '{decision:"move",objects:[$o],reason:"written for the other patient"}')"
+  moved="$(jq -r --arg o "$object" '.documents[] | select(.object_id == $o) | "\(.decided.decision) \(.decided.to_ehr_id)"' <<<"$H_BODY")"
+  assert_eq "200 move $(hv ehr_lisa_dup)" "$H_CODE $moved" "the document is moved into the other record"
+  h_call 1 p:anna GET "/ehr/$(hv ehr_lisa)/composition/$object" "" TREAT
+  assert_eq "204" "$H_CODE" "Lisa's record holds it no longer"
+}
+
 # Waits until a FerroPIX that cannot reach FerroEHR has set the subscription to
 # `error`: the bounds of `[pmir.feed]` are spent on the first message.
 hp_feed_stopped() {
@@ -406,6 +430,8 @@ hospital_pix_merge() {
     hp_other_ehrs "$n" "$(hv ehr_lisa)" "$(hv ehr_lisa_dup)" "Lisa's record names the duplicate on instance $n"
     hp_other_ehrs "$n" "$(hv ehr_lisa_dup)" "$(hv ehr_lisa)" "the duplicate names Lisa's record on instance $n"
   done
+  h_commit c_meanwhile 1 p:anna "$(hv ehr_lisa)" "$H_T_VITALS" \
+    || h_fail_call "vital signs written while the two were merged"
   probe_done
 
   probe "P-HOSP-PIX-REVERT" "$PROBE_WORKING" "server" "#5693" \
@@ -418,6 +444,11 @@ hospital_pix_merge() {
   for n in 1 2; do
     hp_other_ehrs "$n" "$(hv ehr_lisa)" "" "after the revert Lisa's record names no other on instance $n"
   done
+  probe_done
+
+  probe "P-HOSP-PIX-UNDONE" "$PROBE_WORKING" "server" "#8332" \
+    "what was written while the two were merged is named, and an administrator moves it into the other record"
+  hp_undone_merge
   probe_done
 
   probe "P-HOSP-PIX-STOPPED" "$PROBE_WORKING" "server" "#8342" \

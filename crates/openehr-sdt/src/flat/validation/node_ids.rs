@@ -74,6 +74,12 @@ impl<'i, I: Instance<'i>> Instance<'i> for Mapped<'i, I> {
     fn is_object(self) -> bool {
         matches!(self, Self::Node(n, _) if n.is_object())
     }
+    fn identity(self) -> Option<(usize, &'i str)> {
+        match self {
+            Self::Node(n, _) => n.identity(),
+            Self::Id(_) => None,
+        }
+    }
     fn as_str(self) -> Option<&'i str> {
         match self {
             Self::Node(n, _) => n.as_str(),

@@ -4171,6 +4171,290 @@
         }
       }
     },
+    "/ferroehr/rest/extensions/v1/admin/pmir/undone-merges": {
+      "get": {
+        "tags": [
+          "admin-identifiers"
+        ],
+        "summary": "List the undone merges, those with something to decide first\n(`GET /admin/pmir/undone-merges`).",
+        "description": "**Our own extension: no ITS-REST operation governs this** (module docs).",
+        "operationId": "admin_undone_merges_list",
+        "responses": {
+          "200": {
+            "description": "`{ \"undone_merges\": [...] }`: each with its id, the patient index's `Patient.id` of the person who was merged and of the survivor, from when until when the merge stood, and `review`, `open` while a person has to decide something, `closed` once nothing is left. It is absent until the merge was looked into.",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": {
+                  "undone_merges": [
+                    {
+                      "id": "0196f1f4-8c3a-7d2e-9b1a-3c5d7e9f1a2b",
+                      "merged": "0196f1f4-8c3b-7a10-8f2e-4d6c8b0a2e4f",
+                      "survivor": "0196f1f4-8c3c-7b21-9a3f-5e7d9c1b3f60",
+                      "from": "2026-12-01T09:15:00Z",
+                      "until": "2026-12-03T14:02:11Z",
+                      "review": "open"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not in the Admin class.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/admin/pmir/undone-merges/{merge_id}": {
+      "get": {
+        "tags": [
+          "admin-identifiers"
+        ],
+        "summary": "Read what was written while a merge stood\n(`GET /admin/pmir/undone-merges/{merge_id}`).",
+        "description": "**Our own extension: no ITS-REST operation governs this** (module docs).",
+        "operationId": "admin_undone_merge_get",
+        "parameters": [
+          {
+            "name": "merge_id",
+            "in": "path",
+            "description": "The undone merge's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The merge with `state` (`open`, `decided`, `nothing-written` or `cannot-tell`), `cannot_tell` with why it cannot tell everything, the two `records` with the query of the access log that says who read each in that time, and `documents`: every object of either record with a version committed then, the undecided first. A `mixed` one also has a version from before or after that time. Each version names its commit audit, and the system and subject its `FEEDER_AUDIT` states, the subject's id masked. `not_movable` says why a document cannot be moved, and `what_to_do` in words what a person can do about it, or about a move that stopped half way. `truncated` says that there are more versions than one answer names: decide on these and read again.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "`merge_id` is not a UUID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not in the Admin class.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such undone merge.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ferroehr/rest/extensions/v1/admin/pmir/undone-merges/{merge_id}/decisions": {
+      "post": {
+        "tags": [
+          "admin-identifiers"
+        ],
+        "summary": "Decide on documents written while a merge stood\n(`POST /admin/pmir/undone-merges/{merge_id}/decisions`).",
+        "description": "**Our own extension: no ITS-REST operation governs this** (module docs).",
+        "operationId": "admin_undone_merge_decide",
+        "parameters": [
+          {
+            "name": "merge_id",
+            "in": "path",
+            "description": "The undone merge's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "`{ \"decision\": …, \"objects\": [...], \"reason\": … }`: `leave` keeps the documents where they stand, and with no `objects` closes a review that has no document left to decide on. `move` copies the latest version of each into the other patient's record and then deletes it here. `to` names the EHR where that patient has more than one, and `\"even_if_from_a_system\": true` moves a document a connected system wrote and may still correct. The reason is 1 to 1000 characters and names no identifier.",
+          "content": {
+            "application/json": {
+              "schema": {},
+              "example": {
+                "decision": "leave",
+                "objects": [
+                  "0d6c7f1e-3b7a-4c2e-9f61-2a8e5d4c3b21"
+                ],
+                "reason": "written for the patient whose record this is"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The review as it stands after the decision, as its read answers it.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "`merge_id` is not a UUID, the decision is neither `leave` nor `move`, `objects` is no list of ids, `to` is no record of the other patient, or the reason is missing, empty or longer than 1000 characters.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credential.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not in the Admin class.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such undone merge, or the review names no such document.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "The admin API is disabled on this server.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Somebody has decided on one of them already, one cannot be moved, named by the code its `not_movable` carries, or the review still has documents to decide on.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not `application/json`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ferroehr/rest/extensions/v1/admin/query/{qualified_query_name}/{version}": {
       "delete": {
         "tags": [
@@ -10426,7 +10710,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`is_queryable` and `is_modifiable` of the current EHR_STATUS, the id of its subject masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, or the `name` alone from the identities of a `PERSON` of another template. `name_unknown` says why a `PERSON` that holds a name shows none: `several` names and no single legal one, or a name in `parts`. A subject this server shows no `PERSON` for carries none of the four. `archived_at` says since when the EHR is archived, whole or in part, and is absent when it is not; AQL answers none of what is archived. `other_ehrs` lists the ids of the other EHRs of the same person that the caller may read, as after a merge at the patient index, and is absent when there is none to tell.",
+            "description": "`is_queryable` and `is_modifiable` of the current EHR_STATUS, the id of its subject masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, or the `name` alone from the identities of a `PERSON` of another template. `name_unknown` says why a `PERSON` that holds a name shows none: `several` names and no single legal one, or a name in `parts`. A subject this server shows no `PERSON` for carries none of the four. `archived_at` says since when the EHR is archived, whole or in part, and is absent when it is not; AQL answers none of what is archived. `other_ehrs` lists the ids of the other EHRs of the same person that the caller may read, as after a merge at the patient index, and is absent when there is none to tell. `under_review_since` says since when somebody has to decide whose documents of this record are, after a merge of its subject with another person was undone; it is our own mark, since no specification has one, and names nobody.",
             "content": {
               "application/json": {
                 "schema": {},

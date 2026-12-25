@@ -587,7 +587,7 @@ fn tuple_group_key(tuple: &CAttributeTuple) -> Vec<&str> {
 // ── terminology merge ──────────────────────────────────────────────────────
 
 /// Merge parent and child terminology for the flat form (`master09.07` to
-/// `master09.10`): terms accumulate per flat-parent language, value sets replace
+/// `master09.10`): terms accumulate per language both define, value sets replace
 /// by id, bindings override by (terminology, code).
 fn merge_terminology(
     parent: &ArchetypeTerminology,
@@ -598,7 +598,13 @@ fn merge_terminology(
     flat.concept_code.clone_from(&child.concept_code);
     flat.original_language.clone_from(&child.original_language);
 
-    // term_definitions accumulate, only for languages already in the flat parent.
+    // The flat form has "those languages available in both the flat parent [...] and
+    // the new specialisation" (`master09.07`).
+    // NOTE: ADL2 §9.07 requires one common language: a child without one (VALC), or without a term, keeps the parent's.
+    let shared = |lang: &String| child.term_definitions.contains_key(lang);
+    if flat.term_definitions.keys().any(shared) {
+        flat.term_definitions.retain(|lang, _| shared(lang));
+    }
     for (lang, cmap) in &child.term_definitions {
         if let Some(pmap) = flat.term_definitions.get_mut(lang) {
             for (code, term) in cmap {

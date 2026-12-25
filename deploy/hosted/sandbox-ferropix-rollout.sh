@@ -831,12 +831,11 @@ seed_identities() {
   sed 's/^/  identities: /' "$WORK/identities"
   ok "FerroPIX holds all $count demo patients, each with one pseudonym in the clinical domain"
 
-  local base="$PUBLIC_URL/ferroehr/rest/openehr/v1" ns marker code
-  ns="$(sed -n 's/^pseudonym_namespace //p' "$WORK/identities")"
-  marker="$(awk -v m="$(jq -r '.marker.subject' "$MANIFEST")" '$2 == m { print $3 }' "$WORK/identities")"
-  code="$(curl -sS -o /dev/null -w "$HTTP_STATUS" -u "$DEMO_AUTH" "$base/ehr?subject_id=$marker&subject_namespace=$ns")"
+  local base="$PUBLIC_URL/ferroehr/rest/openehr/v1" marker code
+  marker="$base/definition/query/$(jq -r '.marker | .name + "/" + .version' "$MANIFEST")"
+  code="$(curl -sS -o /dev/null -w "$HTTP_STATUS" -u "$DEMO_AUTH" "$marker")"
   if [[ "$code" == 200 ]]; then
-    ok "the demo data is seeded under the pseudonyms (marker EHR present)"
+    ok "the demo data is seeded under the pseudonyms (marker query present)"
   else
     # No finished seed under the pseudonyms: the CDR holds nothing, the demo
     # data seeded before FerroPIX, or a seed that stopped part way. Wipe and
@@ -855,7 +854,7 @@ seed_identities() {
     done
     SANDBOX_BASE="$PUBLIC_URL" SANDBOX_IDENTITIES="$WORK/identities" bash "$ROOT/scripts/sandbox/reseed.sh" \
       | grep -E '^==>|::error' | sed 's/^/  seed: /' || true
-    code="$(curl -sS -o /dev/null -w "$HTTP_STATUS" -u "$DEMO_AUTH" "$base/ehr?subject_id=$marker&subject_namespace=$ns")"
+    code="$(curl -sS -o /dev/null -w "$HTTP_STATUS" -u "$DEMO_AUTH" "$marker")"
     [[ "$code" == 200 ]] || fail "the seed did not finish (marker lookup answered $code); the seed lines above say where it stopped"
     ok "seeded the demo data under the pseudonyms"
   fi
@@ -924,7 +923,7 @@ EOF
     || fail "the CDR resolves no LOINC (LOINC $probe answered $probe_code): FerroTERM opens no LOINC index, so the seed's archetype-library pin cannot hold; check FERROTERM_INDEXES in .env (step 3) and the index (step 4)"
   ok "FerroTERM serves LOINC through the CDR: $probe is $(jq -r --arg c "$probe" '.terms[$c].text // "?"' "$WORK/loinc.out")"
 
-  jq -r '.ehrs[].subject, .marker.subject' "$MANIFEST" > "$WORK/subjects"
+  jq -r '.ehrs[].subject' "$MANIFEST" > "$WORK/subjects"
   if [[ "$CHECK" -eq 1 ]]; then
     skip "--check registers no patient with FerroPIX; the cohort below proves the resolution"
   else

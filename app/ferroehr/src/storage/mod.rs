@@ -218,5 +218,6 @@ pub mod structure;
 pub mod subject_ehrs;
 pub mod tag_repo;
 pub mod template_repo;
+pub mod undone_merge;
 pub mod version_notice;
 pub mod version_repo;

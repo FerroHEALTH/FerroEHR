@@ -34,7 +34,7 @@ basic = true
 # The account the public API takes, shown on the sign-in page to copy.
 username = "ferroehr"
 password = "ferroehr"
-note = "Demo data only, reset every night."
+note = "Demo data only. Wiped at midnight UTC and filled again within the hour."
 links = [
     { label = "API reference", href = "https://sandbox.ferroehr.eu/ferroehr/rest/swagger-ui" },
     { label = "Documentation", href = "https://ferroehr.eu/docs/latest/" },

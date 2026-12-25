@@ -502,6 +502,9 @@ const ADMIN_READ: &[(&str, &str)] = &[
     ("POST", "/admin/patient-list"),
     // The refused PMIR feed messages, by ids and counts (#5725).
     ("GET", "/admin/pmir/messages"),
+    // What was written while two patients were merged, by version ids (#8332).
+    ("GET", "/admin/pmir/undone-merges"),
+    ("GET", "/admin/pmir/undone-merges/{merge_id}"),
     // The operational-policy registers and their versions (#5442).
     ("GET", "/admin/registers/{register}"),
     ("GET", "/admin/registers/{register}/history"),
@@ -574,6 +577,9 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
     // settlement closes it, lifting its splits on a recorded decision (#5725).
     ("POST", "/admin/pmir/messages/{message_id}/retry"),
     ("POST", "/admin/pmir/messages/{message_id}/settle"),
+    // A decision on a document written while two patients were merged is a
+    // recorded act of an administrator (#8332).
+    ("POST", "/admin/pmir/undone-merges/{merge_id}/decisions"),
     // A new version of an operational-policy register decides every request
     // after it (#5442).
     ("PUT", "/admin/registers/{register}"),

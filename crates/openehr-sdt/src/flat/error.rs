@@ -144,6 +144,32 @@ pub enum FlatError {
         reason: String,
     },
 
+    /// The composition holds content its Web Template has no path for, which a
+    /// simplified document could only leave out.
+    #[error(
+        "the web template of {template_id} has no path for the content at {}, so FLAT and \
+         STRUCTURED would leave it out; canonical JSON (application/json) and canonical XML \
+         (application/xml) hold the whole composition",
+        paths.join(", ")
+    )]
+    ContentWithoutPath {
+        /// The RM path of each such content.
+        paths: Vec<String>,
+        /// The template the composition was committed under.
+        template_id: String,
+    },
+
+    /// Two values of one document for the same place of the composition.
+    #[error("{first} and {second} both give the value at {place}; send one of them")]
+    TwoValues {
+        /// The simplified path of the value placed first.
+        first: String,
+        /// The simplified path of the other.
+        second: String,
+        /// The archetype path both resolve to.
+        place: String,
+    },
+
     /// A `|raw` value without `_type` (master04 §Raw canonical JSON).
     #[error("invalid |raw payload at {path}: the value must be a canonical-JSON object with _type")]
     RawWithoutType {

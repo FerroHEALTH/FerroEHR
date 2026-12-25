@@ -143,7 +143,8 @@ fn marked() -> Vec<(Carrier, Composition, Marks)> {
 fn every_stored_node_is_named_once() {
     let mut found = Vec::new();
     for (carrier, composition, marks) in marked() {
-        let flat = rm_to_flat(&composition, &carrier.template);
+        let flat = rm_to_flat(&composition, &carrier.template)
+            .expect("the template has a path for every node");
         let mut count = BTreeMap::new();
         for (key, value) in &flat {
             if key.ends_with("/_uid") {
@@ -155,7 +156,8 @@ fn every_stored_node_is_named_once() {
         for node in wrong(&marks, &count) {
             found.push(format!("FLAT {} {node}", carrier.file));
         }
-        let structured = rm_to_structured(&composition, &carrier.template);
+        let structured = rm_to_structured(&composition, &carrier.template)
+            .expect("the template has a path for every node");
         let mut count = BTreeMap::new();
         uids(&structured, false, &mut count);
         for node in wrong(&marks, &count) {

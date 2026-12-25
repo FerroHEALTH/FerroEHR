@@ -36,9 +36,11 @@ use crate::flat::identity::{
 };
 
 use crate::flat::map;
+use crate::flat::places::{self, Given, Taken};
 use crate::flat::refs::RefDefaults;
 use crate::flat::rmpath;
 use crate::flat::sim::{SimDocument, SimNode};
+use crate::flat::stated::Stated;
 use crate::flat::typed::{self, Build, Obj, o, s};
 use crate::flat::webtemplate::constraint::WebTemplateStructuralStub;
 use crate::flat::webtemplate::model::{CodedName, WebTemplate, WebTemplateNode};
@@ -153,13 +155,13 @@ pub(crate) fn composition_tree(
     let empty = SimNode::default();
     let data_root = data_root.unwrap_or(&empty);
     // Root-level path spellings of the context attributes (`master05
-    // §COMPOSITION`); an explicit `ctx/…` key wins.
+    // §COMPOSITION`) are the default of what a `ctx/…` key leaves open.
     let merged_ctx = merge_root_ctx_spellings(ctx_node, data_root);
     let explicit_event_context = has_explicit_event_context(merged_ctx.as_ref());
     let mut defaults = ctx::resolve(merged_ctx.as_ref(), now)?;
     apply_root_raw(&mut defaults, data_root, root_id)?;
     let refs = RefDefaults::of(ctx_node);
-    apply_root_composer(&mut defaults, ctx_node, data_root, refs)?;
+    let stated = Stated::of(data_root, root_id, ctx_node, refs)?;
 
     // The template's narrowings of the folded wrappers, so a re-materialised
     // node takes its constrained type (master04 §Level Removal).
@@ -180,6 +182,7 @@ pub(crate) fn composition_tree(
     // Category first: a persistent composition may omit the context (RM ehr
     // master05 §"Persistent Compositions may optionally have an Event context").
     ensure_category(&mut *comp, &wt.tree)?;
+    stated.write(&mut *comp)?;
     defaults::apply_composition_ctx(&mut *comp, &defaults, explicit_event_context)?;
     defaults::apply_root_links(&mut *comp, &defaults)?;
     complete_tree(&mut *comp, Some(&defaults))?;
@@ -312,7 +315,8 @@ pub(crate) fn check_party_decodes(value: &Value, class: &str) -> Result<(), Flat
 
 /// Merges the root-level path spellings of the context attributes
 /// (`master05 §COMPOSITION`, `§EVENT_CONTEXT`) into the `ctx` tree, filling
-/// gaps only; an explicit `ctx/…` key wins.
+/// gaps only: they are the default of the nodes a `ctx/…` key would fill, and
+/// [`Stated`] holds the COMPOSITION's own.
 fn merge_root_ctx_spellings(ctx_node: Option<&SimNode>, data_root: &SimNode) -> Option<SimNode> {
     let mut merged = ctx_node.cloned().unwrap_or_default();
     let mut fill = |key: &str, value: Option<&Value>| {
@@ -352,8 +356,9 @@ fn merge_root_ctx_spellings(ctx_node: Option<&SimNode>, data_root: &SimNode) -> 
     }
 }
 
-/// Takes the `language`, `territory` and `composer` sent as `|raw` (master04
-/// §Raw canonical JSON) into the context where nothing has set them.
+/// Takes the `language` and `territory` sent as `|raw` (master04 §Raw canonical
+/// JSON) into the context where nothing has set them, as the default of the
+/// entries.
 ///
 /// # Errors
 /// [`FlatError::RawWithoutType`] for a `|raw` value without `_type`;
@@ -379,45 +384,6 @@ fn apply_root_raw(
         && defaults.territory.is_none()
     {
         defaults.territory_phrase = Some(phrase);
-    }
-    if let Some(composer) = raw("composer", map::PARTY_PROXY_CLASSES)?
-        && defaults.composer.is_none()
-    {
-        defaults.composer = Some(composer);
-    }
-    Ok(())
-}
-
-/// Takes the composer whole from its master05 path, `<template>/composer`,
-/// when that node carries what the `ctx/composer_*` keys cannot: its
-/// identifiers (`/_identifier:i`, master05 §PARTY_IDENTIFIED) or its
-/// relationship (master05 §PARTY_RELATED). An explicit `ctx/composer_*` key
-/// wins, as for the other root-level spellings.
-///
-/// Its reference type is `PERSON`, as for the `ctx/composer_*` keys (master06
-/// §Composer).
-///
-/// # Errors
-/// As [`map::parties::build_party`].
-fn apply_root_composer(
-    defaults: &mut ctx::CtxDefaults,
-    ctx_node: Option<&SimNode>,
-    data_root: &SimNode,
-    refs: RefDefaults<'_>,
-) -> Result<(), FlatError> {
-    let explicit = ctx_node.is_some_and(|ctx| {
-        ["composer_name", "composer_id", "composer_self"]
-            .iter()
-            .any(|key| ctx.children.contains_key(*key))
-    });
-    let Some(node) = data_root.child("composer") else {
-        return Ok(());
-    };
-    if node.raw.is_none() && map::parties::exceeds_ctx(node) && !explicit {
-        defaults.composer = Some(
-            map::parties::build_party(&refs.party(node), "PERSON")
-                .map_err(|e| e.under(|| "composer".to_owned()))?,
-        );
     }
     Ok(())
 }
@@ -625,13 +591,26 @@ fn build(
     // once HISTORY exists.
     let mut history_origin: Option<String> = None;
 
-    walk_template_children(node, sim, path, ctx, &mut *obj)?;
-    apply_container_attrs(node, sim, path, ctx.refs, &mut *obj, &mut history_origin)?;
     // A container takes a datum only as `|raw` (master04 §Raw canonical JSON)
     // or a suffix the master05 tables place on it.
     if let Some(raw) = &sim.raw {
+        if !sim.attrs.is_empty() || !sim.children.is_empty() {
+            return Err(FlatError::InvalidRaw {
+                path: path.to_owned(),
+                reason: map::RAW_STANDS_ALONE.to_owned(),
+            });
+        }
         return typed::raw_object(raw, path).map(Some);
     }
+    let taken = walk_template_children(node, sim, path, ctx, &mut *obj)?;
+    apply_container_attrs(
+        node,
+        sim,
+        path,
+        (ctx.refs, &taken),
+        &mut *obj,
+        &mut history_origin,
+    )?;
     map::apply_container_datum_attrs(node, sim, path, &mut *obj)?;
     require_stated(&*obj, path, ctx)?;
 
@@ -705,27 +684,25 @@ fn build_leaf(
     Ok(Some(dv))
 }
 
-/// Builds every template child the walk covers into `obj`.
+/// Builds every template child the walk covers into `obj`, and returns the
+/// single-valued places it filled.
 ///
 /// # Errors
-/// [`FlatError`] from a child's own build or its placement.
-fn walk_template_children(
-    node: &WebTemplateNode,
+/// [`FlatError`] from a child's own build or its placement, and
+/// [`FlatError::TwoValues`] for a second value at one place.
+fn walk_template_children<'n>(
+    node: &'n WebTemplateNode,
     sim: &SimNode,
     path: &str,
     ctx: &BuildCtx<'_>,
     obj: &mut dyn RmObject,
-) -> Result<(), FlatError> {
+) -> Result<Taken<'n>, FlatError> {
+    let mut taken = Taken::default();
     for (index, child) in node.children.iter().enumerate() {
         if !child_is_walked(node, child) {
             continue;
         }
-        let Some(sim_child) = sim.children.get(&child.id).or_else(|| {
-            child
-                .alt_json_id
-                .as_deref()
-                .and_then(|a| sim.children.get(a))
-        }) else {
+        let Some(sim_child) = places::stated(node, child, sim, path)? else {
             continue;
         };
         let rel = rmpath::child_segments(node, index, child);
@@ -741,18 +718,16 @@ fn walk_template_children(
             if occ.is_empty() {
                 continue; // a preserved index hole
             }
-            // NOTE: Simplified Formats master04, "Instance Indexing": a node that can occur more than
-            // once is indexed. A later occurrence of one that cannot still says which it is.
-            let child_path = if child.is_repeating() || i > 0 {
-                format!("{path}/{}:{i}", child.id)
-            } else {
-                format!("{path}/{}", child.id)
-            };
+            let given = Given::new(child, i);
+            let child_path = given.path(path);
             let child_val = build(child, occ, &child_path, ctx)?;
+            if own_level(&rel, &types).is_none() {
+                taken.take(given, path)?;
+            }
             place(obj, &rel, &types, child_val, child, occ, &child_path, ctx)?;
         }
     }
-    Ok(())
+    Ok(taken)
 }
 
 /// Applies the datum segments addressed to a container node itself; one no
@@ -760,13 +735,14 @@ fn walk_template_children(
 ///
 /// # Errors
 /// [`FlatError::UnknownPath`] when an identifier matches no template child and
-/// no spec-listed RM path (master04 §Validation), plus the RM-attribute
+/// no spec-listed RM path (master04 §Validation), [`FlatError::TwoValues`] for
+/// a direct path to an attribute the walk filled, plus the RM-attribute
 /// rejections.
 fn apply_container_attrs(
     node: &WebTemplateNode,
     sim: &SimNode,
     path: &str,
-    refs: RefDefaults<'_>,
+    (refs, taken): (RefDefaults<'_>, &Taken<'_>),
     obj: &mut dyn RmObject,
     history_origin: &mut Option<String>,
 ) -> Result<(), FlatError> {
@@ -793,7 +769,7 @@ fn apply_container_attrs(
         }
         if place_direct_rm_path(
             obj,
-            &node.rm_type,
+            (node, taken),
             seg,
             &child.occurrences,
             path,
@@ -893,6 +869,20 @@ enum DirectPath {
     Performer,
 }
 
+impl DirectPath {
+    /// The attribute of the host the value lands in; `None` for the origin of
+    /// an `OBSERVATION`, which stands in its history.
+    fn attribute(&self) -> Option<&'static str> {
+        match self {
+            Self::Leaf { attr, .. } | Self::CodedGroup { attr, .. } => Some(attr),
+            Self::Ism => Some("ism_transition"),
+            Self::ActionArchetypeId => Some("action_archetype_id"),
+            Self::HistoryOrigin => None,
+            Self::Performer => Some("performer"),
+        }
+    }
+}
+
 /// The direct RM-attribute path (if any) named by `seg` on a node of base RM
 /// type `host`, per the master05 per-type mapping tables.
 fn direct_rm_path(host: &str, seg: &str) -> Option<DirectPath> {
@@ -970,49 +960,50 @@ fn direct_rm_path(host: &str, seg: &str) -> Option<DirectPath> {
 }
 
 /// Builds and places a direct RM path onto `obj`, returning whether `seg` is
-/// one; a value the walk already produced is never replaced.
+/// one.
+///
+/// # Errors
+/// [`FlatError::TwoValues`] when the walk filled the attribute already, and
+/// the refusals of the value's own build.
 fn place_direct_rm_path(
     obj: &mut dyn RmObject,
-    host_rm_type: &str,
+    (host, taken): (&WebTemplateNode, &Taken<'_>),
     seg: &str,
     occurrences: &[SimNode],
     path: &str,
     history_origin: &mut Option<String>,
 ) -> Result<bool, FlatError> {
-    let Some(dp) = direct_rm_path(base_name(host_rm_type), seg) else {
+    let Some(dp) = direct_rm_path(base_name(&host.rm_type), seg) else {
         return Ok(false);
     };
     let occ = occurrences.iter().find(|o| !o.is_empty());
     let sub_path = format!("{path}/{seg}");
+    if occ.is_some()
+        && let Some(attr) = dp.attribute()
+    {
+        taken.refuse_attribute(host, attr, (path, seg))?;
+    }
     match dp {
         DirectPath::Leaf { attr, rm_type } => {
-            if let Some(node) = occ
-                && !obj.is_set(attr)
-            {
+            if let Some(node) = occ {
                 let value = map::build_leaf(node, rm_type, &sub_path)?;
                 obj.put(attr, o(value))?;
             }
         }
         DirectPath::CodedGroup { attr, group } => {
-            if let Some(node) = occ
-                && !obj.is_set(attr)
-            {
+            if let Some(node) = occ {
                 let value = coded_group_value(node, group, &sub_path)?;
                 obj.put(attr, o(value))?;
             }
         }
         DirectPath::Ism => {
-            if let Some(node) = occ
-                && !obj.is_set("ism_transition")
-            {
+            if let Some(node) = occ {
                 let value = build_ism_transition(node, &sub_path)?;
                 obj.put("ism_transition", o(value))?;
             }
         }
         DirectPath::ActionArchetypeId => {
-            if let Some(v) = occ.and_then(SimNode::bare)
-                && !obj.is_set("action_archetype_id")
-            {
+            if let Some(v) = occ.and_then(SimNode::bare) {
                 obj.put_datum("action_archetype_id", v)?;
             }
         }
@@ -1025,9 +1016,7 @@ fn place_direct_rm_path(
                 .map(str::to_owned);
         }
         DirectPath::Performer => {
-            if let Some(node) = occ
-                && !obj.is_set("performer")
-            {
+            if let Some(node) = occ {
                 obj.put("performer", o(build_party_ref(node, &sub_path)?))?;
             }
         }
@@ -1180,14 +1169,7 @@ fn place(
     if rel.is_empty() {
         return Ok(());
     }
-    // NOTE: master04 §"Conditionally Collapsed Wrapper Types": a collapsed EVENT's
-    // `events` level is a structural wrapper the leaf below it shares.
-    let id_idx = rel
-        .iter()
-        .rposition(|s| is_multiple(&s.attribute))
-        .filter(|&i| {
-            i + 1 == rel.len() || types.get(i).is_none_or(|facts| facts.rm_type.is_none())
-        });
+    let id_idx = own_level(rel, types);
     let placement = Placement {
         rel,
         id_idx,
@@ -1198,6 +1180,16 @@ fn place(
         ctx,
     };
     place_rec(parent, 0, child_value, &placement)
+}
+
+/// The step of `rel` at which each occurrence of a child gets a member of its
+/// own; `None` for a child whose path leads to one single-valued attribute.
+fn own_level(rel: &[PathSegment], types: &[WrapperFacts]) -> Option<usize> {
+    // NOTE: master04 §"Conditionally Collapsed Wrapper Types": a collapsed EVENT's
+    // `events` level is a structural wrapper the leaf below it shares.
+    rel.iter()
+        .rposition(|s| is_multiple(&s.attribute))
+        .filter(|&i| i + 1 == rel.len() || types.get(i).is_none_or(|facts| facts.rm_type.is_none()))
 }
 
 /// The fixed context of one placement walk.

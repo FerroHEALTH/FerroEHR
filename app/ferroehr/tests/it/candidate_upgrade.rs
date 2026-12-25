@@ -19,6 +19,7 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&str] = &[
+    "DROP TABLE clinical.undone_merge_decision",
     "DROP SCHEMA clinical_door CASCADE",
     "DROP TABLE clinical.version_notice",
 ];
