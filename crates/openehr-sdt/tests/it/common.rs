@@ -82,13 +82,11 @@ pub(crate) fn held_by(
     }
 }
 
-/// Takes the member at `path` (`/content[1]/items[2]`, counted from 1) out of
-/// `record`, and the `CLUSTER` it leaves empty, whose `items` are mandatory;
-/// `None` for a path the record does not have, so that the next read still
-/// refuses it.
+/// Takes what stands at `path` (`/content[1]/items[2]`, counted from 1) out of
+/// `record`, and with it each object that loses a mandatory attribute; `None`
+/// for a path the record does not have, so that the next read still refuses it.
 fn take_out(record: &mut serde_json::Value, path: &str) -> Option<()> {
     let (owner, step) = path.rsplit_once('/')?;
-    let (attribute, index) = member(step)?;
     let host = owner
         .split('/')
         .skip(1)
@@ -97,16 +95,23 @@ fn take_out(record: &mut serde_json::Value, path: &str) -> Option<()> {
             None => node.get_mut(step),
         })?
         .as_object_mut()?;
-    let members = host.get_mut(attribute)?.as_array_mut()?;
-    if index >= members.len() {
-        return None;
-    }
-    members.remove(index);
-    if !members.is_empty() {
-        return Some(());
-    }
-    host.remove(attribute);
-    if host.get("_type")? == "CLUSTER" {
+    let attribute = match member(step) {
+        Some((name, index)) => {
+            let members = host.get_mut(name)?.as_array_mut()?;
+            if index >= members.len() {
+                return None;
+            }
+            members.remove(index);
+            if !members.is_empty() {
+                return Some(());
+            }
+            name
+        }
+        None => step,
+    };
+    host.remove(attribute)?;
+    let class = host.get("_type")?.as_str()?;
+    if openehr_rm::v1_2::access::schema::attribute(class, attribute)?.mandatory {
         return take_out(record, owner);
     }
     Some(())

@@ -136,8 +136,8 @@ pub(crate) fn stated<'s>(
     let other = child
         .alt_json_id
         .as_deref()
-        .filter(|alt| node.children.iter().all(|c| c.id != *alt))
-        .and_then(|alt| Some((alt, given(alt)?)));
+        .and_then(|alt| Some((alt, given(alt)?)))
+        .filter(|(alt, _)| node.children.iter().all(|c| c.id != *alt));
     match (given(&child.id), other) {
         (Some(_), Some((alt, _))) => Err(FlatError::TwoValues {
             first: format!("{path}/{}", child.id),
