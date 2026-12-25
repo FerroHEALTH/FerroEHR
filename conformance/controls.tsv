@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+# What shows each control of website/book/src/compliance/control-matrix.md
+# (scripts/render/control-matrix.sh joins it, scripts/checks/control-evidence.sh holds it).
+# issue: the issue that declares the control. by: `product` for a test or a check that fails
+# when the control is gone, `deployment` for what the site does and the page that asks it.
+# name: the test function of a .rs file, else a text the file holds.
+issue	by	path	name
+3153	product	app/ferroehr/tests/it/pseudonymisation_boundary.rs	each_runtime_role_is_refused_every_relation_in_the_other_domain
+3153	product	app/ferroehr/tests/it/pseudonymisation_boundary.rs	a_party_committed_through_the_service_lands_only_in_the_demographic_domain
+3154	product	app/ferroehr/tests/it/privacy_policy.rs	a_non_uuid_subject_id_is_refused_and_the_value_never_reaches_the_wire
+3154	product	app/ferroehr/tests/it/privacy_policy.rs	an_unconfigured_namespace_is_refused
+3156	product	app/ferroehr-rest/tests/it/audit_route_coverage.rs	every_route_writes_exactly_one_access_record
+3156	product	app/ferroehr-rest/tests/it/audit_e2e.rs	aql_execute_emits_one_access_record_per_served_ehr
+3157	product	scripts/deploy-probes/compose.sh	P-BACKUP-SPLIT
+3157	product	scripts/deploy-probes/compose.sh	P-BACKUP-DISJOINT
+3157	product	scripts/deploy-probes/kubernetes_backup.sh	P-K8S-BACKUP-CREDENTIAL
+3158	product	app/ferroehr/tests/it/pseudonymisation_boundary.rs	each_runtime_role_is_refused_every_relation_in_the_other_domain
+3158	product	app/ferroehr/tests/it/cohort_query.rs	every_execution_is_recorded_as_a_linkage_access
+3159	product	app/ferroehr/tests/it/cohort_query.rs	a_city_predicate_selects_only_the_linked_ehrs
+3159	product	app/ferroehr/tests/it/cohort_query.rs	the_result_carries_no_party_identifier
+3167	product	.github/workflows/ci.yml	bash scripts/checks/privacy-boundary.sh --diff
+3170	product	app/ferroehr/tests/it/audit_ehds_mapping.rs	element_a_the_accessing_organisation_is_recorded_and_rendered_in_fhir
+3170	product	app/ferroehr/tests/it/audit_ehds_mapping.rs	element_b_the_person_who_accessed_is_recorded_and_rendered
+3170	product	app/ferroehr/tests/it/audit_ehds_mapping.rs	element_c_the_priority_category_is_recorded_and_rendered_in_fhir_only
+3170	product	app/ferroehr/tests/it/audit_ehds_mapping.rs	element_d_the_time_of_access_is_recorded_and_rendered
+3170	product	app/ferroehr/tests/it/audit_ehds_mapping.rs	element_e_the_origin_of_the_data_is_recorded_and_rendered_in_fhir
+3178	product	app/ferroehr/tests/it/storage_parity.rs	a_damaged_party_is_reported_by_a_sweep_with_no_scope
+3178	product	app/ferroehr/tests/it/storage_parity.rs	a_damaged_party_is_rebuilt_and_reads_correctly_afterwards
+3179	product	scripts/deploy-probes/compose.sh	P-ROLE-EXIST
+3179	product	scripts/deploy-probes/compose.sh	P-ROLE-BOUNDARY
+3180	product	app/ferroehr/tests/it/multimedia_s3.rs	physical_party_delete_collects_its_blobs_but_keeps_shared_ones
+3185	product	.github/workflows/ci.yml	bash scripts/checks/access-decides-no-country.sh
+3185	product	app/ferroehr/tests/it/legal_marks.rs	the_retention_register_lists_what_is_due_and_deletes_nothing
+3204	product	app/ferroehr/tests/it/audit_ehds_mapping.rs	element_a_the_accessing_organisation_is_recorded_and_rendered_in_fhir
+3220	product	scripts/deploy-probes/compose.sh	P-BACKUP-SPLIT
+3220	product	scripts/deploy-probes/compose.sh	P-ROLE-BOUNDARY
+3222	product	app/ferroehr/tests/it/cohort_query.rs	the_crossing_runs_on_separated_credentials
+3224	product	app/ferroehr/tests/it/schema_preparation_credential.rs	the_boot_sequence_prepares_the_schema_on_separated_credentials
+3226	product	app/ferroehr/src/config/deployment/tests.rs	production_refuses_each_open_gap_and_names_the_remedy
+3226	product	app/ferroehr/src/config/deployment/tests.rs	a_separated_deployment_boots_as_production
+3232	product	app/ferroehr/src/config/deployment/tests.rs	the_default_is_sandbox_and_a_stock_deployment_names_its_gaps
+3232	product	app/ferroehr/src/config/deployment/tests.rs	production_refuses_each_open_gap_and_names_the_remedy
+3235	product	app/ferroehr-rest/tests/it/audit_e2e.rs	a_request_whose_record_cannot_be_written_is_refused
+3237	product	app/ferroehr/tests/it/privacy_verbatim_replay.rs	an_extract_naming_its_subject_is_refused_on_import
+3237	product	app/ferroehr/tests/it/privacy_verbatim_replay.rs	an_archive_naming_its_subject_is_refused_on_load
+3238	product	app/ferroehr/src/telemetry/indicators.rs	a_disabled_audit_trail_reads_degraded_with_its_consequence
+3239	product	app/ferroehr/tests/it/audit_ehds_mapping.rs	nen_7513_the_actor_roles_are_recorded_and_rendered_in_both_formats
+3240	product	app/ferroehr-rest/tests/it/access_log_reads_http.rs	the_subject_reads_only_their_own_log
+3240	product	app/ferroehr-rest/tests/it/access_log_reads_http.rs	a_representative_reads_the_represented_subjects_log
+3241	product	app/ferroehr/tests/it/subject_pseudonym_guard.rs	the_row_guard_follows_the_stamped_posture
+3242	product	app/ferroehr/src/system_log/retention.rs	the_floor_is_art_9_2_or_the_longest_declared_floor
+3242	product	app/ferroehr/src/system_log/retention.rs	a_period_that_breaks_a_bound_is_refused
+3267	product	app/ferroehr/tests/it/pseudonymisation_boundary.rs	the_split_clinical_role_writes_and_reads_the_audit_trail
+3324	product	app/ferroehr/tests/it/legal_marks.rs	a_restricted_object_is_refused_on_every_read_and_write_path
+3324	product	app/ferroehr/tests/it/legal_marks.rs	a_whole_ehr_restriction_reaches_every_object_and_the_event_stream
+3325	product	app/ferroehr/tests/it/legal_marks.rs	a_research_objection_leaves_the_population_and_the_care_record_alone
+3346	product	app/ferroehr/tests/it/legal_marks.rs	the_retention_register_lists_what_is_due_and_deletes_nothing
+3346	product	app/ferroehr/tests/it/legal_marks.rs	a_category_keyed_period_lists_its_objects_and_unclassified_takes_the_longest
+3346	product	app/ferroehr-rest/tests/it/legal_marks_http.rs	the_objection_the_anchor_and_the_holds_read_back_as_set
+3346	product	app/ferroehr/src/system_log/retention.rs	a_period_that_breaks_a_bound_is_refused
+3379	product	app/ferroehr/tests/it/secondary_use_batch.rs	the_batch_returns_every_version_after_the_instant_minus_the_marked_ehrs
+3380	product	app/ferroehr/tests/it/ehr_index_ihe.rs	a_subject_is_resolved_through_the_pix_manager
+3380	product	app/ferroehr/tests/it/ehr_index_ihe.rs	a_failing_source_never_falls_back_to_the_ehr_status_subject
+3380	product	app/ferroehr-rest/tests/it/local_ehr_index_posture.rs	the_local_posture_creates_and_finds_an_ehr_by_its_subject
+6092	deployment	website/book/src/security/go-live-checklist.md	## 9. The database volumes and backups are encrypted at rest

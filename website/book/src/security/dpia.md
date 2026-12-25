@@ -147,9 +147,9 @@ assessment has to size.
 
 ## 7. Controls, by issue and legal source
 
-Each control below is a closed tracker issue, so the claim is checkable against
-the pull request that delivered it. The complete list, generated from the
-tracker and re-checked by a CI job, is the
+Each control below is a closed tracker issue, and the control matrix names the test
+or check that fails when the control is gone. The complete list, generated from the
+tracker, is the
 [control matrix](../compliance/control-matrix.md); these are the ones a
 pseudonymisation assessment usually asks for.
 
@@ -164,7 +164,7 @@ control is irrelevant to that source.
 | The clinical side refuses identifying data; the subject reference is constrained to a pseudonym namespace | [#3154](https://github.com/FerroHEALTH/FerroEHR/issues/3154) | Art. 4(5), Art. 25(2) | — | — | — |
 | National identifiers held only in the master patient index, and encryption at rest of the database volumes and backups a deployment requirement | [#6092](https://github.com/FerroHEALTH/FerroEHR/issues/6092) | Art. 32(1)(a) | — | — | — |
 | Per-domain access logging for reads and queries | [#3156](https://github.com/FerroHEALTH/FerroEHR/issues/3156) | — | — | Art. 9 | NEN 7513 event content |
-| Separate encryption keys and per-schema backup handling | [#3157](https://github.com/FerroHEALTH/FerroEHR/issues/3157) | Art. 4(5), Art. 32(1)(c) | — | — | — |
+| Each domain backed up as its own dump, under its own read-only role | [#3157](https://github.com/FerroHEALTH/FerroEHR/issues/3157) | Art. 4(5), Art. 32(1)(c) | — | — | — |
 | The declared deployment profile: `production` refuses what it cannot prove | [#3226](https://github.com/FerroHEALTH/FerroEHR/issues/3226) | Art. 32(1) | — | — | — |
 | The subject pseudonym is opt-in: FerroEHR mints none, and a declared namespace constrains every subject reference | [#3232](https://github.com/FerroHEALTH/FerroEHR/issues/3232) | Art. 4(5) | — | — | — |
 | A jurisdictional floor under access-log retention | [#3242](https://github.com/FerroHEALTH/FerroEHR/issues/3242) | Art. 5(1)(e) | — | — | NEN 7513 retention |

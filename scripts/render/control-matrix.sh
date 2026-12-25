@@ -53,6 +53,12 @@
 # shows them stale: the docs deploy renders the page from the tracker on every
 # push to main before it builds the book.
 #
+# WHAT SHOWS A CONTROL. A closed issue says that a control was delivered, never
+# that it is still there (#8375). conformance/controls.tsv names, for each issue,
+# the tests and checks that fail when the control is gone, or the page that asks
+# it of the deployment. Only a control with such a line reads Shipped or
+# Deployment; scripts/checks/control-evidence.sh holds every path and name.
+#
 # Usage:
 #   scripts/render/control-matrix.sh                     write the page
 #   scripts/render/control-matrix.sh --closing <pr>      write it as it will read once <pr> merges
@@ -67,6 +73,7 @@ cd "$(dirname "$0")/../.."
 
 PAGE="website/book/src/compliance/control-matrix.md"
 SCRIPT="scripts/render/control-matrix.sh"
+EVIDENCE="conformance/controls.tsv"
 
 # Fetch ceiling. The tracker holds ~2100 issues, so a low limit silently drops
 # the older half of the matrix; the truncation guard below turns a tracker that
@@ -306,6 +313,13 @@ printf '%s\n' "${LEGAL_SOURCES[@]}" |
               | {name: .[0], jurisdiction: .[1], url: .[2]})
             | to_entries | map(.value + {rank: .key})' > "$WORK/sources.json"
 
+# ── what shows each control ──────────────────────────────────────────────────
+# issue → [{by, path, name}], in the order of the file.
+jq -R -s 'split("\n") | map(select(length > 0 and (startswith("#") | not)) | split("\t")
+              | select(.[0] != "issue") | {issue: .[0], by: .[1], path: .[2], name: .[3]})
+          | group_by(.issue) | map({key: .[0].issue, value: .}) | from_entries' \
+  "$EVIDENCE" > "$WORK/evidence.json"
+
 # ── the tracker ──────────────────────────────────────────────────────────────
 # One call, and everything the page needs, readable with a repository token.
 read_tracker "$WORK/issues.json" || die "could not read the tracker (is gh authenticated?)"
@@ -468,10 +482,16 @@ to main, which is what keeps a shipped control from sitting here as
 "planned". A CI job renders it for every pull request and fails the build
 when the pull request does not carry the rows it changes.
 
-- **Shipped:** the issue is closed as completed. The merged pull request that
-  closed it is linked in the last column. The one pull request that closes a
-  control regenerates this page as it will read after the merge, so the page
-  never lags a shipped control.
+- **Shipped:** the issue is closed as completed, and the tests or checks in the
+  Shown by column fail when the control is gone. `conformance/controls.tsv` names
+  them, and a CI job fails when one of them is no longer there. The merged pull
+  request that closed the issue is linked in the last column. The one pull request
+  that closes a control regenerates this page as it will read after the merge, so
+  the page never lags a shipped control.
+- **Deployment:** the software cannot do this for you. The linked page says what the
+  deployment has to arrange.
+- **Not shown:** the issue is closed, and no test or check is named for it. Do not
+  rely on such a row.
 - **Planned:** the issue is open. Whether work has started is the issue's
   column on the [public roadmap board](https://github.com/orgs/FerroHEALTH/projects/2),
   which this page does not copy: a status that lives in two places disagrees
@@ -489,26 +509,32 @@ last regenerated, and from which commit, is the file's own git history.
 HEADER
 
 local rows
-rows="$(jq -r --slurpfile prs "$WORK/prs.json" --slurpfile closing "$closing_json" '
-  ($prs[0]) as $merged | ($closing[0]) as $closing
+rows="$(jq -r --slurpfile prs "$WORK/prs.json" --slurpfile evidence "$WORK/evidence.json" --slurpfile closing "$closing_json" '
+  ($prs[0]) as $merged | ($closing[0]) as $closing | ($evidence[0]) as $evidence
   | def esc: gsub("\\|"; "\\|");
   def closing_here: ($closing.pr != null) and ([.number] | inside($closing.issues));
+  def shown: $evidence[.number | tostring] // [];
+  def evidence:
+    if .state != "CLOSED" and (closing_here | not) then "—"
+    elif (shown | length) == 0 then "—"
+    else [ shown[] | "[`\(.name | ltrimstr("## ") | esc)`](https://github.com/FerroHEALTH/FerroEHR/blob/main/\(.path))" ] | join(", ") end;
   def status:
     if .state == "CLOSED" and .state_reason == "NOT_PLANNED" then "Not planned"
-    elif .state == "CLOSED" or closing_here then "Shipped"
+    elif .state == "CLOSED" or closing_here then
+      (shown | if length == 0 then "Not shown" elif all(.by == "deployment") then "Deployment" else "Shipped" end)
     else "Planned" end;
   def prs:
     (($merged[.number | tostring] // []) + (if closing_here then [$closing.pr] else [] end)
      | unique_by(.number)) as $list
     | if ($list | length) == 0 then "—"
       else [ $list[] | "[#\(.number)](\(.url))" ] | join(", ") end;
-  .[] | "| [\(.source)](\(.source_url)) | \(.jurisdiction) | \(.clause | esc) | \(.title | esc) | [#\(.number)](\(.url)) | \(status) | \(prs) |"
+  .[] | "| [\(.source)](\(.source_url)) | \(.jurisdiction) | \(.clause | esc) | \(.title | esc) | [#\(.number)](\(.url)) | \(status) | \(evidence) | \(prs) |"
 ' "$WORK/controls.json")"
 
 if [[ -n "$rows" ]]; then
   cat >> "$out" <<'TABLE'
-| Legal source | Applies to | Article or clause | Control | Issue | Status | Closing PR |
-|---|---|---|---|---|---|---|
+| Legal source | Applies to | Article or clause | Control | Issue | Status | Shown by | Closing PR |
+|---|---|---|---|---|---|---|---|
 TABLE
   printf '%s\n' "$rows" >> "$out"
 else
@@ -553,7 +579,7 @@ if [[ -n "$BASE" ]]; then
     die "base revision $BASE is not in this clone (fetch it, or check out with more history)"
   git show "$BASE:$PAGE" > "$WORK/base.md" 2>/dev/null || : > "$WORK/base.md"
   generator=0
-  if ! git diff --quiet "$BASE" -- "$SCRIPT"; then generator=1; fi
+  if ! git diff --quiet "$BASE" -- "$SCRIPT" "$EVIDENCE"; then generator=1; fi
   closing_issues="$(jq -r '.issues[]' "$WORK/closing.json" | tr '\n' ' ')"
   if ! delta_verdict "$WORK/base.md" "$PAGE" "$OUT" "$closing_issues" "$generator" > "$WORK/verdict"; then
     sed 's/^/control-matrix: /' "$WORK/verdict" >&2

@@ -1,0 +1,1 @@
+- The quickstart starts FerroPIX only once the development issuer answers. On a slower machine FerroPIX came up first, ended because nobody listened, and `docker compose up --wait` gave up with "container ferropix is unhealthy".

@@ -321,7 +321,7 @@ you ask for them:
   one login credential, so it separates the artefacts and not the authority to
   produce them; [Operations → Dump each domain
   separately](../database-operations.md#dump-each-domain-separately) is the production
-  procedure, including why a backup credential needs `BYPASSRLS`.
+  procedure, with a backup role for each domain.
 
 Three additions change the server's configuration, which a profile cannot do, so
 each is a separate overlay file:
