@@ -8,9 +8,10 @@
 # tree are compiled there by nothing but the clippy job (#7827). This holds
 # what that rests on, in .github/workflows/ci.yml:
 #   1. the `clippy` job runs in a merge group: its `if` names no event;
-#   2. its cargo clippy covers `--all-targets --all-features` with warnings
-#      denied, over the packages change detection selected for the whole
-#      workspace (`all_args`), and names no single target beside them;
+#   2. its cargo clippy covers `--all-targets --all-features`, goes on past a
+#      finding and has Cargo deny the warnings (#8274), over the packages
+#      change detection selected for the whole workspace (`all_args`), and
+#      names no single target beside them;
 #   3. `conclusion`, the one required check, needs the job.
 # No specification governs CI: our own design (docs/ci-cd.md).
 #
@@ -39,12 +40,14 @@ check() {
     refuse "the clippy job runs $(grep -c . <<<"$command" || true) cargo clippy commands, and this reads one"
   fi
   # shellcheck disable=SC2016 # the workflow's own text, not an expansion
-  for flag in '--all-targets' '--all-features' '-- -D warnings' '"${packages[@]}"'; do
+  for flag in '--all-targets' '--all-features' '--keep-going' '"${packages[@]}"'; do
     [[ " $command " == *" $flag "* ]] || refuse "its cargo clippy lacks $flag: $command"
   done
   if grep -qE ' --(lib|bins?|tests?|benches|bench|examples?|exclude)( |=|$)' <<<"$command"; then
     refuse "its cargo clippy narrows the targets or packages: $command"
   fi
+  jq -e '[.steps[] | select((.run // "") | contains("cargo clippy")) | .env.CARGO_BUILD_WARNINGS] == ["deny"]' <<<"$job" >/dev/null \
+    || refuse "its cargo clippy lets warnings pass: CARGO_BUILD_WARNINGS is not deny on its step"
   # shellcheck disable=SC2016 # the workflow's own text, not an expansion
   jq -e '[.steps[].env.PACKAGES // empty] == ["${{ needs.changes.outputs.all_args }}"]' <<<"$job" >/dev/null \
     || refuse "its packages are not needs.changes.outputs.all_args"
@@ -72,13 +75,15 @@ self_test() {
 1	clippy without the test targets	(.jobs.clippy.steps[].run | select(. == "*cargo clippy*")) |= sub(" --all-targets", "")
 1	clippy over the libraries alone	(.jobs.clippy.steps[].run | select(. == "*cargo clippy*")) |= sub("--all-targets", "--all-targets --lib")
 1	clippy with the default features	(.jobs.clippy.steps[].run | select(. == "*cargo clippy*")) |= sub(" --all-features", "")
-1	clippy that lets warnings pass	(.jobs.clippy.steps[].run | select(. == "*cargo clippy*")) |= sub(" -- -D warnings", "")
+1	clippy that lets warnings pass	del(.jobs.clippy.steps[].env.CARGO_BUILD_WARNINGS)
+1	clippy that hides its warnings	(.jobs.clippy.steps[].env.CARGO_BUILD_WARNINGS | select(. != null)) = "allow"
+1	clippy that stops at the first crate	(.jobs.clippy.steps[].run | select(. == "*cargo clippy*")) |= sub(" --keep-going", "")
 1	clippy over the server's packages alone	(.jobs.clippy.steps[].env.PACKAGES | select(. != null)) = "${{ needs.changes.outputs.cargo_args }}"
 1	a conclusion that does not wait for clippy	.jobs.conclusion.needs -= ["clippy"]
 1	no clippy job	del(.jobs.clippy)
 CASES
   ((failures == 0)) || return 1
-  echo "queue-clippy self-test: OK (the workflow passes; a skipped group, narrower targets, features or packages, passing warnings and an unneeded job are refused)"
+  echo "queue-clippy self-test: OK (the workflow passes; a skipped group, narrower targets, features or packages, warnings that pass, an early stop and an unneeded job are refused)"
 }
 
 case "${1:-}" in
