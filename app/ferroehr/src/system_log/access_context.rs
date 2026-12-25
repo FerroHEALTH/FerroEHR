@@ -184,6 +184,27 @@ pub struct Declared {
     pub reason: Option<crate::access_eval::justification::Reason>,
 }
 
+/// `fut` with what the running request knows of its caller, for work that
+/// outlives the request.
+///
+/// That is the caller with its binding, roles and committer, the origin, and
+/// the purpose, the permit and the reason it declared. The values are taken when this is called, inside the request, and hold
+/// wherever the future runs. Each record the work writes then names the request
+/// that started it, as EHDS Annex II 3.2 asks of every access
+/// (`docs/law/eu/ehds/text.html`). What a request decides on, its copies of the
+/// policy and the grants, is not carried: the work reads those as they are when
+/// it needs them.
+pub fn carried<F: Future>(fut: F) -> impl Future<Output = F::Output> {
+    let scope = crate::request_scope::RequestScope::current();
+    let origin = current_origin();
+    let declared = Declared {
+        purpose: current_purpose(),
+        permit: current_permit(),
+        reason: current_reason(),
+    };
+    crate::request_scope::run(scope, with_origin(origin, with_declared(declared, fut)))
+}
+
 /// Run `fut` with `declared` published as the request's declarations.
 pub async fn with_declared<F>(declared: Declared, fut: F) -> F::Output
 where
@@ -320,6 +341,43 @@ mod tests {
         let seen = super::with_origin(origin.clone(), async { super::current_origin() }).await;
         assert_eq!(seen, origin);
         assert_eq!(super::current_origin(), super::RequestOrigin::default());
+    }
+
+    /// Work spawned from a request reads the request's facts after the request
+    /// is over, and the same work spawned without them reads none.
+    #[tokio::test]
+    async fn carried_work_names_the_request_that_started_it() {
+        type Seen = (super::RequestOrigin, Option<String>, Vec<String>);
+        async fn seen() -> Seen {
+            tokio::task::yield_now().await;
+            (
+                super::current_origin(),
+                super::current_purpose(),
+                super::current_roles(),
+            )
+        }
+        let origin = super::RequestOrigin {
+            request_id: Some("req-2".to_owned()),
+            client_address: Some("192.0.2.8".to_owned()),
+        };
+        let started = async { (tokio::spawn(super::carried(seen())), tokio::spawn(seen())) };
+        let (carried, bare) = super::with_origin(
+            origin.clone(),
+            super::with_purpose(
+                Some("SYSADMIN".to_owned()),
+                super::with_roles(vec!["ADMIN".to_owned()], started),
+            ),
+        )
+        .await;
+        assert_eq!(
+            carried.await.expect("the carried work ends"),
+            (
+                origin,
+                Some("SYSADMIN".to_owned()),
+                vec!["ADMIN".to_owned()]
+            )
+        );
+        assert_eq!(bare.await.expect("the bare work ends"), Seen::default());
     }
 
     #[tokio::test]

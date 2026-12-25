@@ -80,6 +80,37 @@ pub(crate) fn set_redacted(resp: &mut Response) {
         .insert(H_REDACTED, HeaderValue::from_static(REDACTED));
 }
 
+/// The response header that counts what a commit accepted without anyone
+/// checking it: `not-checked=2`. It names no path, code or value, since a
+/// header ends up in proxy logs. No openEHR spec governs it: our own design
+/// (#8189).
+pub(crate) const H_NOTICES: &str = "ferroehr-notices";
+
+/// The relation type of the link to a version's notices (RFC 8288 §2.1.2).
+const NOTICES_RELATION: &str = "https://ferroehr.eu/rel/notices";
+
+/// Set the [`H_NOTICES`] header of the commit `meta` describes, and a `Link`
+/// to the notices of each version that has any. A commit with none sets
+/// neither.
+pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &ResourceMeta) {
+    let count: usize = meta.not_checked.iter().map(|(_, count)| count).sum();
+    if count == 0 {
+        return;
+    }
+    if let Ok(value) = HeaderValue::from_str(&format!("not-checked={count}")) {
+        resp.headers_mut().insert(H_NOTICES, value);
+    }
+    for (uid, _) in &meta.not_checked {
+        let link = format!(
+            "<{extensions_path}/ehr/{}/composition/{uid}/notices>; rel=\"{NOTICES_RELATION}\"",
+            meta.ehr_id
+        );
+        if let Ok(link) = HeaderValue::from_str(&link) {
+            resp.headers_mut().append(header::LINK, link);
+        }
+    }
+}
+
 /// Set the `Last-Modified` header to `at`, an HTTP-date (RFC 9110 §8.8.2).
 pub(crate) fn set_last_modified(resp: &mut Response, at: jiff::Timestamp) {
     if let Ok(lm) = HeaderValue::from_str(&http_date(at)) {

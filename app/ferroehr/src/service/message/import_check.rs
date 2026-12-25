@@ -221,7 +221,7 @@ impl FerroEhrService {
             .validate_composition_for_commit(Submitted::Canonical(data), incomplete, false)
             .await;
         match checked {
-            Ok(()) => Ok(CompositionOutcome::Valid),
+            Ok(_unchecked) => Ok(CompositionOutcome::Valid),
             Err(ServiceError::ValidationFailed(violations)) => {
                 Ok(CompositionOutcome::Invalid(violations))
             }

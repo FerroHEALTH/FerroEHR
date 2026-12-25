@@ -60,7 +60,7 @@ impl utoipa::IntoParams for ExpandMultimedia {
 pub(super) const EHR_CREATION_VERSION: &str = "\
     Committal metadata for the EHR_STATUS VERSION the creation commits, as an \
     attribute-path list — e.g. `lifecycle_state.code_string=\"532\"`. Merged \
-    with the server defaults.A `lifecycle_state` of `523|deleted|` is REFUSED \
+    with the server defaults. A `lifecycle_state` of `523|deleted|` is REFUSED \
     here (`422`): logical deletion removes the version's data and sets that \
     state in one act (RM common master06 §\"Logical Deletion\"), so a commit \
     that carries content cannot claim it.";

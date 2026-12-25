@@ -20,7 +20,7 @@ use crate::common::send;
 
 const BASE: &str = "/ferroehr/rest/openehr/v1";
 
-fn person_body() -> Value {
+pub(crate) fn person_body() -> Value {
     json!({
         "_type": "PERSON",
         "name": { "_type": "DV_TEXT", "value": "PERSON" },

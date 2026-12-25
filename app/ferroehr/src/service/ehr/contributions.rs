@@ -77,6 +77,7 @@ impl FerroEhrService {
         };
         let meta = ResourceMeta::new(ehr_id.to_string(), committed.id.to_string())
             .with_last_modified(committed.time_committed)
+            .with_unchecked(&committed.versions)
             .with_content(self.written_content(None, &committed.versions).await);
         Ok(ServiceResponse::new(body, meta))
     }
@@ -322,6 +323,7 @@ impl FerroEhrService {
                 .map_err(ServiceError::flattened)?;
             let meta = ResourceMeta::new(an_ehr_id.to_string(), committed.id.to_string())
                 .with_last_modified(committed.time_committed)
+                .with_unchecked(&committed.versions)
                 .with_content(self.written_content(None, &committed.versions).await);
             Ok(ServiceResponse::new(Value::Null, meta))
         }

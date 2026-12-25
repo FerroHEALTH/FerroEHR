@@ -614,8 +614,8 @@ async fn a_duplicate_identity_pair_in_one_tag_list_is_refused() {
 /// `ETag` names (ITS-REST overview `Requests_and_responses.md` §"`ETag` and
 /// Last-Modified"), when another write lands before the answer is read.
 ///
-/// The first write commits and waits on the item tags its header asks for, so
-/// the second commits in between.
+/// The first request is polled by hand until its version is committed and no
+/// further, so the second commits before the first reads what it answers.
 #[tokio::test]
 async fn a_representation_is_the_version_its_etag_names() {
     let (db, app) = common::test_router().await;
@@ -638,44 +638,45 @@ async fn a_representation_is_the_version_its_etag_names() {
                 .prefer_representation()
                 .json(content.to_string())
         };
-        let first = write("first", &v1)
-            .header("openehr-item-tag", r#"key="seen""#)
-            .build();
+        let first = write("first", &v1).build();
         let second = write("second", &v2).build();
 
-        let mut held = ferroehr::db::acquire::acquire(&pool)
-            .await
-            .expect("a connection");
-        let mut held = sqlx::Connection::begin(&mut *held)
-            .await
-            .expect("a transaction");
-        sqlx::query("LOCK TABLE item_tag IN ACCESS EXCLUSIVE MODE")
-            .execute(&mut *held)
-            .await
-            .expect("hold the item tags");
-        let first = tokio::spawn({
-            let app = app.clone();
-            async move { send(&app, first).await }
-        });
-        let committed = "SELECT EXISTS (SELECT 1 FROM version \
-             WHERE vo_id = $1::uuid AND trunk_version = 2)";
-        tokio::time::timeout(std::time::Duration::from_secs(30), async {
-            while !sqlx::query_scalar::<_, bool>(committed)
-                .bind(vo_of(&v1))
-                .fetch_one(&pool)
-                .await
-                .expect("the versions read")
-            {
-                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        let mut first = std::pin::pin!(send(&app, first));
+        // Whether every statement sent so far has run, and whether version 2 is there.
+        let state = "SELECT NOT EXISTS (SELECT 1 FROM pg_stat_activity \
+               WHERE datname = current_database() AND state = 'active' \
+                 AND pid <> pg_backend_pid()), \
+             EXISTS (SELECT 1 FROM version WHERE vo_id = $1::uuid AND trunk_version = 2)";
+        let committed = async {
+            loop {
+                let polled =
+                    std::future::poll_fn(|cx| std::task::Poll::Ready(first.as_mut().poll(cx)));
+                assert!(
+                    polled.await.is_pending(),
+                    "{path}: the first write answered before the second was sent"
+                );
+                loop {
+                    let (idle, there): (bool, bool) = sqlx::query_as(state)
+                        .bind(vo_of(&v1))
+                        .fetch_one(&pool)
+                        .await
+                        .expect("the versions read");
+                    if there {
+                        return;
+                    }
+                    if idle {
+                        break;
+                    }
+                }
             }
-        })
-        .await
-        .expect("the first write commits");
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(30), committed)
+            .await
+            .expect("the first write commits");
         let (status, _h, body) = send(&app, second).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
-        held.rollback().await.expect("release the item tags");
 
-        let (status, h, body) = first.await.expect("the first write answers");
+        let (status, h, body) = first.await;
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
         assert_eq!(etag_uid(&h), v2, "{path}");
         let answered: Value = serde_json::from_str(&body).expect("the representation");

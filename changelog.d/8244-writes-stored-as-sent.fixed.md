@@ -1,0 +1,6 @@
+- An attribute of the `openehr-version`, `openehr-audit-details` or item tag headers that the server cannot store is refused: a misspelt or unknown one, one given twice, a rubric without its code, a reference without its id. Each was left out, and the write answered as a success.
+- The item tags of a write's headers are stored in the transaction of its version. A tag that failed answered an error for a version that existed.
+- A `change_type` or `lifecycle_state` of another terminology than openEHR's, a rubric in the place of the code, one with mappings, and one whose text openEHR gives another code of the group ("modification" beside `249`) are a `422`. An attestation states the change type `666`.
+- An attestation entry of a CONTRIBUTION with a `signature`, or with a `commit_audit` that neither its attestations nor the contribution's audit hold, is a `422`. Both were dropped.
+- With `record.versioning.idempotent_resend` on, a `PUT` that completes a draft as it stands commits a version. It was answered as a re-send, and the draft stayed a draft.
+- An `EHR_STATUS` committed as incomplete without `is_queryable` or `is_modifiable` leaves the EHR's flag as it was. It opened an EHR that was closed.

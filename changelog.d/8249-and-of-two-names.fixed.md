@@ -1,0 +1,1 @@
+- An AQL node predicate that asks for two archetype ids, node codes or names with `AND` asks for both. The last one won, and the other was left out without a word.

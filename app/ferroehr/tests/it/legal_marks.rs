@@ -25,7 +25,7 @@ use ferroehr::service::ehr::object::EhrObject;
 use serde_json::json;
 
 use ferroehr::error::ServiceError;
-use ferroehr::extensions::outbox::OutboxDomain;
+use ferroehr::extensions::outbox::{After, OutboxDomain};
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::policy_register::Register;
 use ferroehr::service::FerroEhrService;
@@ -117,9 +117,10 @@ async fn scoped_rows(svc: &FerroEhrService, ehr_id: EhrId) -> usize {
 async fn feed_rows(svc: &FerroEhrService, ehr_id: EhrId) -> usize {
     crate::policy_fixtures::grant_reader(svc, "legal-marks").await;
     let ehr = ehr_id.to_string();
-    svc.outbox_events(OutboxDomain::Clinical, "legal-marks", 1000)
+    svc.outbox_events(OutboxDomain::Clinical, "legal-marks", After::Cursor, 1000)
         .await
         .expect("read the feed")
+        .expect("no row is pruned")
         .iter()
         .filter(|event| {
             event.envelope.get("ehr_id").and_then(|id| id.as_str()) == Some(ehr.as_str())

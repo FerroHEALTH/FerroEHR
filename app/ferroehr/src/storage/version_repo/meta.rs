@@ -421,7 +421,11 @@ pub struct CurrentMeta {
     pub time_committed: jiff::Timestamp,
 }
 
-fn current_meta_row(row: &PgRow) -> Result<CurrentMeta, StorageError> {
+/// Reads a row that selects the columns of [`CurrentMeta`] by their names.
+///
+/// # Errors
+/// [`StorageError::Database`] when a column is absent or of another type.
+pub(in crate::storage) fn current_meta_row(row: &PgRow) -> Result<CurrentMeta, StorageError> {
     Ok(CurrentMeta {
         vo_id: row.try_get("vo_id")?,
         trunk_version: row.try_get("trunk_version")?,

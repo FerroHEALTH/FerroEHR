@@ -13,7 +13,7 @@
 //! `crate::service::ehr::tags::accepted_tags`, so this family and the EHR
 //! family cannot drift apart.
 
-use openehr_base::prelude::{ObjectId, ObjectRef, ObjectRefData, ObjectVersionId};
+use openehr_base::prelude::ObjectVersionId;
 use openehr_its::rest::generated::common::UpdateItemTag;
 use openehr_rm::prelude::ItemTag;
 
@@ -22,9 +22,8 @@ use crate::error::refusal::Missing;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
 use crate::service::demographic::types::PartyKind;
-use crate::service::ehr::tags::{accepted_tags, ensure_state, tag_target_tail, tagged_version};
+use crate::service::ehr::tags::{accepted_tags, party_owner_ref, tag_target_tail, tagged_version};
 use crate::storage::tag_repo;
-use crate::versioning::object_version_id::{VersionIdError, hier_object_id};
 
 impl FerroEhrService {
     /// All demographic `ITEM_TAG`s (ehr-less), optionally filtered by
@@ -145,31 +144,16 @@ impl FerroEhrService {
             (vo_id, target_version),
             &party_owner_ref(&self.effective_system_id())?,
         )?;
-        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
-        let mut tx = conn.begin().await?;
-        let version = tag_target_tail(target_version);
         let sid = self.effective_system_id();
-        if let Some(expected) = if_match {
-            let standing = tag_repo::locked_tags(&mut tx, None, vo_id, version).await?;
-            let standing = standing
-                .iter()
-                .map(|r| party_item_tag(&sid, r))
-                .collect::<Result<Vec<_>, _>>()?;
-            ensure_state(expected, &standing)?;
-        }
-        // The replace RETURNS the stored collection (list order), so the
-        // response never re-reads the rows the transaction just wrote.
-        let stored = tag_repo::replace_tags(&mut tx, None, vo_id, version, &new_tags).await?;
-        self.commit_recorded(
-            tx,
-            &crate::system_log::recorder::WriteFacts::default(),
-            Vec::new(),
+        self.replace_collection(
+            &self.demographic_pool,
+            None,
+            (vo_id, tag_target_tail(target_version)),
+            &new_tags,
+            if_match,
+            |row| party_item_tag(&sid, row),
         )
-        .await?;
-        stored
-            .iter()
-            .map(|r| party_item_tag(&sid, r))
-            .collect::<Result<Vec<_>, _>>()
+        .await
     }
 
     /// Delete a target's tags by key (a SET delete over the `(key,
@@ -216,7 +200,7 @@ impl FerroEhrService {
 /// anchor has no analogue here.
 ///
 /// # Errors
-/// [`VersionIdError`] when the configured `system_id` or the stored tag target
+/// [`ServiceError`] when the configured `system_id` or the stored tag target
 /// is not a well-formed BASE identifier.
 fn party_item_tag(system_id: &str, row: &tag_repo::TagRow) -> Result<ItemTag, ServiceError> {
     // A stored row that does not construct is storage corruption, not a client
@@ -229,21 +213,4 @@ fn party_item_tag(system_id: &str, row: &tag_repo::TagRow) -> Result<ItemTag, Se
         party_owner_ref(system_id)?,
     )
     .map_err(|e| ServiceError::internal("stored ITEM_TAG row", e))
-}
-
-/// The `ITEM_TAG.owner_id` of a demographic (ehr-less) tag — the `OBJECT_REF`
-/// `{namespace: local, type: SYSTEM}` of every released
-/// `schemas/demographic/ItemTagOf<T>.yaml` example, whose `id` carries the
-/// server's configured system identifier. One function so
-/// the shape a tag is VALIDATED under is the shape it is SERVED under.
-///
-/// # Errors
-/// [`VersionIdError`] when the configured `system_id` is not a well-formed
-/// BASE identifier.
-fn party_owner_ref(system_id: &str) -> Result<ObjectRef, VersionIdError> {
-    Ok(ObjectRef::ObjectRef(ObjectRefData {
-        namespace: "local".to_owned(),
-        r#type: "SYSTEM".to_owned(),
-        id: ObjectId::HierObjectId(hier_object_id(system_id)?),
-    }))
 }

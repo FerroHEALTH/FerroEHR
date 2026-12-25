@@ -2,8 +2,12 @@
 // SPDX-FileCopyrightText: openEHR Foundation
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Whether a reader takes a document that leaves out a member every published
-//! artefact demands and whose value the rest of the document still implies.
+//! Whether a document is a sender's, whose defects a reader refuses, or a
+//! stored one, which it reads.
+//!
+//! A defect is a member left out that every published artefact demands and the
+//! rest of the document still implies, or something said beside what a type can
+//! hold.
 //!
 //! No openEHR specification governs this: our own design. A sender is refused
 //! such a document, and what a store holds already is read, because a record
@@ -41,10 +45,17 @@ pub fn from_sender() -> SenderGuard {
     }
 }
 
+/// Whether a sender's document is being read on this thread, so what its type
+/// cannot hold is refused; what a store holds already is read without it.
+#[must_use]
+pub fn sender_is_read() -> bool {
+    REFUSED.with(Cell::get)
+}
+
 /// `stated`, or what its omission implies; `None` where the omission is refused.
 #[must_use]
 pub fn read(stated: Option<bool>, implied: bool) -> Option<bool> {
-    stated.or_else(|| (!REFUSED.with(Cell::get)).then_some(implied))
+    stated.or_else(|| (!sender_is_read()).then_some(implied))
 }
 
 #[cfg(test)]

@@ -283,6 +283,9 @@ pub enum Detail {
     /// `oldest_seq`: the oldest row an outbox still holds, which a `410` of a
     /// feed read from a pruned position names.
     OldestSeq(Option<i64>),
+    /// `pruned_through`: the highest row an outbox's prune removed, beside
+    /// [`Self::OldestSeq`].
+    PrunedThrough(i64),
     /// `required_role`: the role an operation refused for want of it needs,
     /// as the configuration names it.
     RequiredRole(String),
@@ -317,6 +320,7 @@ impl Detail {
             Self::Refusal(_) => "refusal",
             Self::LegalGrounds(_) => "legal_grounds",
             Self::OldestSeq(_) => "oldest_seq",
+            Self::PrunedThrough(_) => "pruned_through",
             Self::RequiredRole(_) => "required_role",
             Self::Roles(_) => "roles",
         }
@@ -332,6 +336,7 @@ impl Detail {
             Self::Refusal(code) => problem.with_extension(self.name(), code),
             Self::LegalGrounds(grounds) => problem.with_extension(self.name(), grounds),
             Self::OldestSeq(seq) => problem.with_extension(self.name(), seq),
+            Self::PrunedThrough(seq) => problem.with_extension(self.name(), seq),
             Self::RequiredRole(role) => problem.with_extension(self.name(), role),
             Self::Roles(roles) => problem.with_extension(self.name(), roles),
         }

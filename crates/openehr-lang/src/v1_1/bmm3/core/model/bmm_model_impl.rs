@@ -9,7 +9,9 @@
 //! surface at [`crate::v1_1::bmm::core::bmm_model_impl`]; the two never share an
 //! impl, because `BMM_MODEL`, `BMM_CLASS` and `BMM_PROPERTY` are different
 //! classes in the two generations
-//! (`LANG/docs/bmm3/master00-amendment_record.adoc` SPECLANG-14).
+//! (`LANG/docs/bmm3/master00-amendment_record.adoc` SPECLANG-14). Only the lexis
+//! of a type name is one rule for both, read through `split_type` and
+//! `definition_of`.
 //!
 //! The conformance algorithm is `LANG/docs/bmm3/master06-core-types.adoc`
 //! §Type Conformance, whose Tuple and Signature branches are empty upstream
@@ -17,63 +19,12 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use crate::v1_1::bmm::core::bmm_type_impl::definition_of;
+use crate::v1_1::bmm::core::bmm_type_impl::split_type;
 use crate::v1_1::bmm3::core::entity::bmm_class::BmmClass;
 use crate::v1_1::bmm3::core::entity::bmm_type_impl::ANY_TYPE_NAME;
 use crate::v1_1::bmm3::core::feature::bmm_property::BmmProperty;
 use crate::v1_1::bmm3::core::model::bmm_model::BmmModel;
-
-/// The root name of a type reference — the type name with any generic part
-/// removed.
-///
-/// "Names of classes are just the root name, even if the class is generic"
-/// (`org.openehr.lang.bmm3.bmm_class.adoc` §Attributes), so a lookup keyed by
-/// class name strips the generic part first.
-fn type_root(a_type_name: &str) -> &str {
-    a_type_name.split('<').next().unwrap_or(a_type_name).trim()
-}
-
-/// Splits a type name into its root and its TOP-LEVEL generic parameters:
-/// `Hash<String,Interval<Time>>` → `("Hash", ["String", "Interval<Time>"])`.
-///
-/// Delimiters per `org.openehr.lang.bmm3.bmm_definitions.adoc` §Constants
-/// (`Generic_left_delimiter` `'<'`, `Generic_separator` `','`,
-/// `Generic_right_delimiter` `'>'`).
-fn split_type(a_type_name: &str) -> (&str, Vec<&str>) {
-    let trimmed = a_type_name.trim();
-    let (Some(open), Some(close)) = (trimmed.find('<'), trimmed.rfind('>')) else {
-        return (trimmed, Vec::new());
-    };
-    let (Some(root), Some(inner)) = (trimmed.get(..open), trimmed.get(open + 1..close)) else {
-        return (trimmed, Vec::new());
-    };
-    (root.trim(), split_generic_parameters(inner))
-}
-
-/// Splits a generic parameter list on its TOP-LEVEL separators, so a nested
-/// generic parameter stays one item.
-fn split_generic_parameters(inner: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut depth = 0usize;
-    let mut start = 0usize;
-    for (index, ch) in inner.char_indices() {
-        match ch {
-            '<' => depth += 1,
-            '>' => depth = depth.saturating_sub(1),
-            ',' if depth == 0 => {
-                if let Some(part) = inner.get(start..index) {
-                    out.push(part.trim());
-                }
-                start = index + 1;
-            }
-            _ => {}
-        }
-    }
-    if let Some(part) = inner.get(start..) {
-        out.push(part.trim());
-    }
-    out.retain(|part| !part.is_empty());
-    out
-}
 
 /// Whether `name` is a FORMAL generic parameter name rather than a class name.
 ///
@@ -97,16 +48,7 @@ impl BmmModel {
     /// without a scan.
     #[must_use]
     pub fn class_definition(&self, a_type_name: &str) -> Option<&BmmClass> {
-        let definitions = self.class_definitions.as_ref()?;
-        let root = type_root(a_type_name);
-        if let Some(class) = definitions.get(root) {
-            return Some(class);
-        }
-        let folded = root.to_uppercase();
-        definitions
-            .iter()
-            .find(|(key, _)| key.to_uppercase() == folded)
-            .map(|(_, class)| class)
+        definition_of(self.class_definitions.as_ref()?, a_type_name)
     }
 
     /// `BMM_MODEL.all_ancestor_classes`: every ancestor class name of
@@ -212,8 +154,13 @@ impl BmmModel {
     /// (`org.openehr.lang.bmm3.bmm_generic_class.adoc` §Functions), else `Any`.
     #[must_use]
     pub fn type_conforms_to(&self, a_desc_type: &str, an_anc_type: &str) -> bool {
-        let (descendant_root, descendant_parameters) = split_type(a_desc_type);
-        let (ancestor_root, ancestor_parameters) = split_type(an_anc_type);
+        let (
+            Some((descendant_root, descendant_parameters)),
+            Some((ancestor_root, ancestor_parameters)),
+        ) = (split_type(a_desc_type), split_type(an_anc_type))
+        else {
+            return false;
+        };
         if !self.base_class_conforms_to(descendant_root, ancestor_root) {
             return false;
         }

@@ -4,16 +4,18 @@
 //! The integrity page.
 //!
 //! `GET /server/integrity` draws the sweep's scope, and
-//! `POST /server/integrity` runs the CDR's sweep over that scope and draws
-//! its report. The EHR id travels only in the body.
+//! `POST /server/integrity` runs the CDR's sweep over that scope and answers
+//! one JSON object a line while it runs ([`crate::http::steps`]). The EHR id
+//! travels only in the body.
 
+use laravel::http::Streamed;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use uuid::Uuid;
 
 use crate::cdr::Cdr;
-use crate::views::part::Part;
+use crate::http::steps::steps;
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -33,10 +35,10 @@ pub struct VerifyInput {
 
 /// `GET /server/integrity`: the scope, with no sweep run.
 pub async fn show(_signed: Signed) -> Page {
-    inertia::render("Server/Integrity", props! { report => None::<Part<()>> })
+    inertia::render("Server/Integrity", props! {})
 }
 
-/// `POST /server/integrity`: runs the sweep and draws its report.
+/// `POST /server/integrity`: runs the sweep and answers its steps.
 ///
 /// # Errors
 /// Fails validation with `ehr` for an EHR id that is not a UUID.
@@ -44,7 +46,7 @@ pub async fn verify(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
     Valid(input): Valid<VerifyInput>,
-) -> laravel::Result<Page> {
+) -> laravel::Result<Streamed> {
     let ehr = match input.ehr.as_deref().map_or("", str::trim) {
         "" => None,
         written => {
@@ -54,9 +56,8 @@ pub async fn verify(
             Some(ehr)
         }
     };
-    let report = cdr.verify_integrity(&credential, ehr).await;
-    Ok(inertia::render(
-        "Server/Integrity",
-        props! { report => Some(Part::of("integrity sweep", report, std::convert::identity)) },
+    Ok(steps(
+        "integrity sweep",
+        cdr.verify_integrity(&credential, ehr).await,
     ))
 }

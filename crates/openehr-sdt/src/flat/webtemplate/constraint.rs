@@ -37,7 +37,7 @@ pub struct WebTemplateSlot {
 }
 
 /// A `C_CODE_PHRASE` code-list constraint on a coded RM attribute of a leaf;
-/// `terminology` `None` means `local`.
+/// `terminology` `None` means `local`, and no `codes` any code of it.
 #[derive(Debug, Clone)]
 pub struct WebTemplateCodeList {
     /// The constrained RM attribute name (e.g. `media_type`).

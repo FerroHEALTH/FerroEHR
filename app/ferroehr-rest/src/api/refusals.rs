@@ -25,6 +25,14 @@
 )]
 pub(crate) struct SpecProfileConflict;
 
+/// The `401` of every operation that needs a credential.
+pub(crate) const NO_CREDENTIAL: &str = "No valid credential.";
+
+/// A request without a credential the server accepts.
+#[derive(utoipa::IntoResponses)]
+#[response(status = 401, description = NO_CREDENTIAL)]
+pub(crate) struct NoCredential;
+
 /// A request body declared as anything other than `application/json`.
 #[derive(utoipa::IntoResponses)]
 #[response(

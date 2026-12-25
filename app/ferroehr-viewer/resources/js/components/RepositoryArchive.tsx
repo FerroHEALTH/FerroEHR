@@ -26,6 +26,7 @@ import {
     TableHead,
     TableHeader,
     TableRow,
+    useFormat,
 } from '@ferrohealth/ui';
 import { DownloadIcon, UploadIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -33,18 +34,47 @@ import { useState } from 'react';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
-import { moveRepository, type LeftOut } from '@/lib/repository';
+import { moveRepository, type LeftOut, type Progress } from '@/lib/repository';
 import type { Part } from '@/types/view';
 
 /** A dump or a load that ended: which of the two, where, and what the CDR left out. */
 type Ended = { way: 'dump' | 'load'; location: string; answer: Part<LeftOut[]> };
 
-/** How the last dump or load ended: the CDR's refusal, everything taken, or each entity left out with its reason. */
+/** The EHRs and parties `entities` with what the CDR says of each. */
+function Entities({ entities, caption }: Readonly<{ entities: readonly LeftOut[]; caption: string }>) {
+    const r = useViewerMessages().serverRepository;
+    return (
+        <Table>
+            <TableCaption className="sr-only">{caption}</TableCaption>
+            <TableHeader>
+                <TableRow>
+                    <TableHead>{r.entity}</TableHead>
+                    <TableHead>{r.reason}</TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {entities.map((entity) => (
+                    <TableRow key={`${entity.kind}-${entity.id}`}>
+                        <TableCell className="sm:whitespace-nowrap">
+                            {entity.kind} <code className="font-mono text-xs">{entity.id}</code>
+                        </TableCell>
+                        <TableCell>{entity.error ?? r.noReason}</TableCell>
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+    );
+}
+
+/**
+ * How the last dump or load ended: the CDR's refusal, an outcome nobody knows with what to do then,
+ * everything taken, or each entity left out or loaded without a party it names.
+ */
 function Outcome({ ended }: Readonly<{ ended: Ended }>) {
     const r = useViewerMessages().serverRepository;
     if (ended.answer.state === 'failed') {
         const { failure } = ended.answer;
-        const meaning = failure.status === null ? r.stillRuns : r.refusals[`${ended.way}-${failure.status}`];
+        const meaning = failure.status === null ? r.unknown[ended.way] : r.refusals[`${ended.way}-${failure.status}`];
         return (
             <div className="flex flex-col gap-2">
                 <FailureNote failure={failure} />
@@ -53,33 +83,36 @@ function Outcome({ ended }: Readonly<{ ended: Ended }>) {
         );
     }
     const leftOut = ended.answer.value.filter((entity) => !entity.taken);
-    if (leftOut.length === 0) {
+    const incomplete = ended.answer.value.filter((entity) => entity.taken && entity.error !== null);
+    if (leftOut.length === 0 && incomplete.length === 0) {
         return <p className="text-sm">{fill(ended.way === 'dump' ? r.dumped : r.loaded, { at: ended.location })}</p>;
     }
     return (
         <div className="flex flex-col gap-2">
-            <p className="text-sm">{fill(r.leftOut, { count: leftOut.length })}</p>
-            <Table>
-                <TableCaption className="sr-only">{r.leftOutCaption}</TableCaption>
-                <TableHeader>
-                    <TableRow>
-                        <TableHead>{r.entity}</TableHead>
-                        <TableHead>{r.reason}</TableHead>
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    {leftOut.map((entity) => (
-                        <TableRow key={`${entity.kind}-${entity.id}`}>
-                            <TableCell className="sm:whitespace-nowrap">
-                                {entity.kind} <code className="font-mono text-xs">{entity.id}</code>
-                            </TableCell>
-                            <TableCell>{entity.error ?? r.noReason}</TableCell>
-                        </TableRow>
-                    ))}
-                </TableBody>
-            </Table>
+            {leftOut.length > 0 ? (
+                <>
+                    <p className="text-sm">{fill(r.leftOut, { count: leftOut.length })}</p>
+                    <Entities entities={leftOut} caption={r.leftOutCaption} />
+                </>
+            ) : null}
+            {incomplete.length > 0 ? (
+                <>
+                    <p className="text-sm">{fill(r.incomplete, { count: incomplete.length })}</p>
+                    <Entities entities={incomplete} caption={r.incompleteCaption} />
+                </>
+            ) : null}
         </div>
     );
+}
+
+/** How far the CDR is with a dump or a load, which it says every two seconds. */
+function AtWork({ progress }: Readonly<{ progress: Progress | null }>) {
+    const r = useViewerMessages().serverRepository;
+    const { number } = useFormat();
+    if (progress === null) return <p className="text-sm">{r.starting}</p>;
+    const { ehrs, ehrsTotal, parties } = progress;
+    const values = { ehrs: number(ehrs), total: number(ehrsTotal ?? 0), parties: number(parties) };
+    return <p className="text-sm tabular-nums">{fill(ehrsTotal === null ? r.atWork : r.atWorkOf, values)}</p>;
 }
 
 /** The dump of the repository to, and its load from, an archive on the CDR's own file system. */
@@ -90,18 +123,21 @@ export function RepositoryArchive() {
     const [format, setFormat] = useState('openehr_canonical_json');
     const [compression, setCompression] = useState('');
     const [running, setRunning] = useState(false);
+    const [progress, setProgress] = useState<Progress | null>(null);
     const [ended, setEnded] = useState<Ended | null>(null);
     const at = location.trim();
     const start = async () => {
         if (asking === null || at === '') return;
         const way = asking;
         setRunning(true);
+        setProgress(null);
         setEnded(null);
         const answer = await moveRepository(
             way,
             way === 'dump'
                 ? { location: at, format, ...(compression === '' ? {} : { compression }) }
                 : { location: at },
+            setProgress,
         );
         setRunning(false);
         setAsking(null);
@@ -195,10 +231,15 @@ export function RepositoryArchive() {
                         </>
                     )}
                     <div className="flex flex-col gap-2 text-sm">
-                        <p>{r.archiveLimit}</p>
+                        <p>{r.archiveStays}</p>
                         <p className="text-muted-foreground">{r.archiveRole}</p>
                     </div>
                 </FieldGroup>
+                {running ? (
+                    <div role="status">
+                        <AtWork progress={progress} />
+                    </div>
+                ) : null}
             </ConfirmDialog>
         </Card>
     );
