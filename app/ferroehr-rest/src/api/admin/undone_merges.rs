@@ -101,7 +101,9 @@ guarded_handler! {
                                           version names its commit audit, and the system \
                                           and subject its `FEEDER_AUDIT` states, the \
                                           subject's id masked. `not_movable` says why a \
-                                          document cannot be moved. `truncated` says that \
+                                          document cannot be moved, and `what_to_do` in \
+                                          words what a person can do about it, or about a \
+                                          move that stopped half way. `truncated` says that \
                                           there are more versions than one answer names: \
                                           decide on these and read again.",
              body = serde_json::Value),

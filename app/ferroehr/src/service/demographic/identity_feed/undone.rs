@@ -236,6 +236,10 @@ pub struct Document {
     /// Why it cannot be moved to the other record; absent when it can.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub not_movable: Option<Barrier>,
+    /// What a person can do about one that cannot be moved, or whose move stopped
+    /// half way, in words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub what_to_do: Option<&'static str>,
     /// What was decided; absent until somebody does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided: Option<Decided>,
@@ -752,6 +756,7 @@ fn documents(versions: Vec<WrittenVersion>, records: &BTreeMap<EhrId, Side>) -> 
             mixed: version.mixed,
             versions: vec![written],
             not_movable: None,
+            what_to_do: None,
             decided: version.decided.map(Decided::from),
         });
     }

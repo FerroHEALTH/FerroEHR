@@ -370,6 +370,8 @@ counts the ones that wait. An administrator works it off over the admin API:
   it is right where it stands. Do it by hand: commit a version here that holds what
   belongs to this patient, write what belongs to the other patient into their
   record, and leave the document with that reason.
+- `what_to_do` says in words what a person can do about a document that cannot be
+  moved, or about a move that stopped half way.
 
 **An operator settles a refused message.** A refused message keeps what it
 split unresolved until an administrator acts on it, through the admin API

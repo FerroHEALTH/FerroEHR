@@ -65,7 +65,44 @@ pub enum Barrier {
     },
 }
 
+/// What a person can do about a move that stopped half way.
+const FINISH: &str = "This move stopped half way, so the document may stand in both records. Send \
+                      the same decision again: it finishes the move and makes no second copy.";
+
 impl Barrier {
+    /// What a person can do about the document all the same.
+    pub(super) const fn what_to_do(&self) -> &'static str {
+        match self {
+            Self::NotAComposition => {
+                "Look at this version and put it right with the calls of its own kind, then leave it \
+                 here with that reason."
+            }
+            Self::Mixed => {
+                "Part of this document belongs to this patient, so it is not moved as a whole. \
+                 Commit a version of it here that holds what belongs to this patient. Write what \
+                 belongs to the other patient into their record. Then leave the document here \
+                 with that reason."
+            }
+            Self::Deleted => {
+                "It is deleted already. Leave it here with that reason; if the other patient needs \
+                 it, write it into their record from an earlier version."
+            }
+            Self::MergedAgain => {
+                "The two patients are one again, so nothing has to move. Leave it here with that \
+                 reason."
+            }
+            Self::NoOtherRecord => {
+                "The other patient has no record here that you are shown. Open their record first, \
+                 or leave the document here with a reason."
+            }
+            Self::WrittenByAConnectedSystem { .. } => {
+                "Have it moved in the system that wrote it, then leave it here with that reason. \
+                 `even_if_from_a_system` moves it here all the same; a later correction from that \
+                 system then meets a deleted document."
+            }
+        }
+    }
+
     /// The refusal of a move this stands in the way of.
     fn refusal(&self, object: Uuid) -> ServiceError {
         ServiceError::conflict(match self {
@@ -73,9 +110,8 @@ impl Barrier {
                 format!("not-a-composition: {object} is put right by the calls of its own kind")
             }
             Self::Mixed => format!(
-                "mixed: {object} also has a version from before or after the merge, so a part of \
-                 it is right where it stands: write what belongs to the other patient into their \
-                 record by hand"
+                "mixed: {object} also has a version from before or after the merge. {}",
+                self.what_to_do()
             ),
             Self::Deleted => format!("deleted: {object} holds nothing to move"),
             Self::MergedAgain => {
@@ -202,6 +238,11 @@ impl FerroEhrService {
                     .rev()
                     .find_map(|version| version.connected_system(&own))
                     .map(|system| Barrier::WrittenByAConnectedSystem { system })
+            };
+            document.what_to_do = match &document.decided {
+                Some(decided) if decided.unfinished => Some(FINISH),
+                Some(_) => None,
+                None => document.not_movable.as_ref().map(Barrier::what_to_do),
             };
         }
         Ok(())

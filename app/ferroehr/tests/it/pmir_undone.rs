@@ -379,6 +379,58 @@ async fn a_move_that_stopped_is_finished_without_a_second_copy() {
     assert_eq!(audits(&db, b.ehr).await.len(), 2, "one deletion");
 }
 
+/// The copy stands and the deletion failed: the list says so and what to do, and the
+/// same decision finishes it.
+#[tokio::test]
+async fn a_move_that_stopped_half_way_is_listed_as_unfinished() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let written = write(&svc, b.ehr, "of A").await;
+    undo(&svc, &both).await;
+    let open = review(&svc).await;
+    for statement in [
+        "CREATE FUNCTION clinical.test_no_deletion() RETURNS trigger LANGUAGE plpgsql AS $$ \
+         BEGIN RAISE EXCEPTION 'the server stops here'; END $$",
+        "CREATE TRIGGER test_no_deletion BEFORE INSERT ON clinical.version FOR EACH ROW \
+         WHEN (NEW.lifecycle_state = '523') EXECUTE FUNCTION clinical.test_no_deletion()",
+    ] {
+        sqlx::query(statement)
+            .execute(&db.pool())
+            .await
+            .expect("the deletion is made to fail");
+    }
+    relocate(&svc, &open, &[document(&written)], false)
+        .await
+        .expect_err("the move stops after its copy");
+    let stopped = review(&svc).await;
+    assert_eq!(stopped.state, State::Open);
+    let listed = &stopped.documents[0];
+    assert!(listed.decided.as_ref().is_some_and(|d| d.unfinished));
+    let words = listed.what_to_do.expect("what to do about it");
+    assert!(words.contains("the same decision again"), "{words}");
+    assert_eq!(audits(&db, a.ehr).await.len(), 1, "the copy stands");
+    assert_eq!(
+        audits(&db, b.ehr).await.len(),
+        1,
+        "and so does the one here"
+    );
+
+    sqlx::query("DROP TRIGGER test_no_deletion ON clinical.version")
+        .execute(&db.pool())
+        .await
+        .expect("the deletion works again");
+    let finished = relocate(&svc, &stopped, &[document(&written)], false)
+        .await
+        .expect("it is finished");
+    assert_eq!(finished.state, State::Decided);
+    assert_eq!(finished.documents[0].what_to_do, None);
+    assert_eq!(audits(&db, a.ehr).await.len(), 1, "one copy");
+    assert_eq!(audits(&db, b.ehr).await.len(), 2, "one deletion");
+}
+
 #[tokio::test]
 async fn what_cannot_be_moved_is_refused_with_why() {
     let db = testkit::db().await.expect("testkit database");
@@ -407,6 +459,13 @@ async fn what_cannot_be_moved_is_refused_with_why() {
     };
     assert_eq!(told(&plain), None);
     assert_eq!(told(&before), Some(Barrier::Mixed));
+    let words = open
+        .documents
+        .iter()
+        .find(|d| d.object_id == document(&before))
+        .and_then(|d| d.what_to_do)
+        .expect("what to do by hand");
+    assert!(words.contains("into their record"), "{words}");
     let system = "lab-1".to_owned();
     assert_eq!(
         told(&result),

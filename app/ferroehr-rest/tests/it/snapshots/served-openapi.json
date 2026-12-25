@@ -4254,7 +4254,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The merge with `state` (`open`, `decided`, `nothing-written` or `cannot-tell`), `cannot_tell` with why it cannot tell everything, the two `records` with the query of the access log that says who read each in that time, and `documents`: every object of either record with a version committed then, the undecided first. A `mixed` one also has a version from before or after that time. Each version names its commit audit, and the system and subject its `FEEDER_AUDIT` states, the subject's id masked. `not_movable` says why a document cannot be moved. `truncated` says that there are more versions than one answer names: decide on these and read again.",
+            "description": "The merge with `state` (`open`, `decided`, `nothing-written` or `cannot-tell`), `cannot_tell` with why it cannot tell everything, the two `records` with the query of the access log that says who read each in that time, and `documents`: every object of either record with a version committed then, the undecided first. A `mixed` one also has a version from before or after that time. Each version names its commit audit, and the system and subject its `FEEDER_AUDIT` states, the subject's id masked. `not_movable` says why a document cannot be moved, and `what_to_do` in words what a person can do about it, or about a move that stopped half way. `truncated` says that there are more versions than one answer names: decide on these and read again.",
             "content": {
               "application/json": {
                 "schema": {}
