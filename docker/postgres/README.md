@@ -33,7 +33,8 @@ Run once, on an empty data directory, as the bootstrap superuser
 
 - a **non-superuser** login role (default `ferroehr`) and a **database it owns**
   (default `ferroehr`);
-- the NOLOGIN group roles **`ferroehr_migrator`** and the four domain roles
+- the NOLOGIN group roles **`ferroehr_migrator`**, **`ferroehr_verifier`** (reads which
+  migrations ran, for a server that verifies its schema) and the four domain roles
   **`ferroehr_clinical`**, **`ferroehr_clinical_reader`**, **`ferroehr_party`**
   and **`ferroehr_party_reader`**, each `NOINHERIT`, with the login role
   granted the migrator and the two writer roles, so dev/compose has the same grant topology as a hardened

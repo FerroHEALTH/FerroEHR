@@ -246,7 +246,7 @@ Kubernetes: `>=1.36.0-0`
 
 | Repository | Name | Version |
 |------------|------|---------|
-| oci://ghcr.io/ferrohealth/charts | ferropix | 0.6.9 |
+| oci://ghcr.io/ferrohealth/charts | ferropix | 0.6.11 |
 
 > [!NOTE]
 > Rows under `config.*` carry no description here on purpose. Those keys are the
@@ -373,6 +373,8 @@ each one holds.
 | database.audit.migrateExistingSecret | string | `""` | Reference an existing Secret holding the DSN that PREPARES the database this domain lives in, when it is not the database `database.migrateExistingSecret` reaches (a migrator of THAT database). Mounted into the migration Job, which applies the schema there, and into the server, which verifies it there under `config.database.migrations=verify`. Empty: such a database is prepared on this domain's own DSN, which a DML-only role cannot do. |
 | database.audit.migrateExistingSecretKey | string | `"FERROEHR__DATABASE__AUDIT__MIGRATE_URL"` | Key WITHIN migrateExistingSecret holding that DSN. Mounted as a file. |
 | database.audit.url | string | `""` | Inline audit DSN (DEV/TEST ONLY). Ignored when `audit.existingSecret` is set. |
+| database.audit.verifyExistingSecret | string | `""` | Reference an existing Secret holding the DSN the SERVER checks that database with under `config.database.migrations=verify`: a login of the role `ferroehr_verifier`, which only reads which migrations ran. The migration Job keeps `migrateExistingSecret`. Empty: the server uses that one too. |
+| database.audit.verifyExistingSecretKey | string | `"FERROEHR__DATABASE__AUDIT__MIGRATE_URL"` | Key WITHIN verifyExistingSecret holding that DSN. Mounted as a file. |
 | database.caConfigMap | string | `""` | An existing ConfigMap holding the CA certificate the database servers' certificates chain to, for DSNs carrying `?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt`. Mounted read-only at `/etc/ferroehr-db-ca` into the server, the migration Job and the backup CronJobs, every pod that opens a database connection. Empty mounts nothing; a CA the image already trusts needs no ConfigMap. |
 | database.caConfigMapKey | string | `"ca.crt"` | Key WITHIN caConfigMap holding the PEM CA certificate; it lands as `/etc/ferroehr-db-ca/ca.crt`. |
 | database.clinical.existingSecret | string | `""` | Reference an existing Secret holding the CLINICAL-role DSN (`postgres://ferroehr_clinical:...@host:5432/ferroehr`). Empty uses `database.existingSecret` / `database.url`. |
@@ -380,6 +382,8 @@ each one holds.
 | database.clinical.migrateExistingSecret | string | `""` | Reference an existing Secret holding the DSN that PREPARES the database this domain lives in, when it is not the database `database.migrateExistingSecret` reaches (a migrator of THAT database). Mounted into the migration Job, which applies the schema there, and into the server, which verifies it there under `config.database.migrations=verify`. Empty: such a database is prepared on this domain's own DSN, which a DML-only role cannot do. |
 | database.clinical.migrateExistingSecretKey | string | `"FERROEHR__DATABASE__CLINICAL__MIGRATE_URL"` | Key WITHIN migrateExistingSecret holding that DSN. Mounted as a file. |
 | database.clinical.url | string | `""` | Inline clinical DSN (DEV/TEST ONLY — lands in a chart-managed Secret). Ignored when `clinical.existingSecret` is set. |
+| database.clinical.verifyExistingSecret | string | `""` | Reference an existing Secret holding the DSN the SERVER checks that database with under `config.database.migrations=verify`: a login of the role `ferroehr_verifier`, which only reads which migrations ran. The migration Job keeps `migrateExistingSecret`. Empty: the server uses that one too. |
+| database.clinical.verifyExistingSecretKey | string | `"FERROEHR__DATABASE__CLINICAL__MIGRATE_URL"` | Key WITHIN verifyExistingSecret holding that DSN. Mounted as a file. |
 | database.existingSecret | string | `""` | Reference an existing Secret holding the app-role DSN (STRONGLY preferred for production — keeps the credential out of chart values and git). The secret's value must be a full `postgres://ferroehr_clinical:...@host:5432/ferroehr` (optionally `?sslmode=verify-full`). |
 | database.existingSecretKey | string | `"FERROEHR__DATABASE__URL"` | Key WITHIN existingSecret that holds the DSN. This is a Secret key name, not an environment variable name: the chart mounts that key as a file and passes only its PATH as `FERROEHR__DATABASE__URL_FILE`, so the DSN never enters the pod's environment. The default spelling is kept for compatibility with existing Secrets created for the older env-borne arrangement. |
 | database.migrateExistingSecret | string | `""` | Reference an existing Secret holding the DSN that PREPARES the schema (`postgres://ferroehr_migrator:...@host:5432/ferroehr`). Required when the runtime DSNs are domain-scoped roles, including under `config.database.migrations=verify`. |
@@ -390,7 +394,11 @@ each one holds.
 | database.party.migrateExistingSecret | string | `""` | Reference an existing Secret holding the DSN that PREPARES the database this domain lives in, when it is not the database `database.migrateExistingSecret` reaches (a migrator of THAT database). Mounted into the migration Job, which applies the schema there, and into the server, which verifies it there under `config.database.migrations=verify`. Empty: such a database is prepared on this domain's own DSN, which a DML-only role cannot do. |
 | database.party.migrateExistingSecretKey | string | `"FERROEHR__DATABASE__PARTY__MIGRATE_URL"` | Key WITHIN migrateExistingSecret holding that DSN. Mounted as a file. |
 | database.party.url | string | `""` | Inline party DSN (DEV/TEST ONLY). Ignored when `party.existingSecret` is set. |
+| database.party.verifyExistingSecret | string | `""` | Reference an existing Secret holding the DSN the SERVER checks that database with under `config.database.migrations=verify`: a login of the role `ferroehr_verifier`, which only reads which migrations ran. The migration Job keeps `migrateExistingSecret`. Empty: the server uses that one too. |
+| database.party.verifyExistingSecretKey | string | `"FERROEHR__DATABASE__PARTY__MIGRATE_URL"` | Key WITHIN verifyExistingSecret holding that DSN. Mounted as a file. |
 | database.url | string | `""` | Inline DSN (DEV/TEST ONLY — lands in a chart-managed Secret). Leave empty and use existingSecret in production. Ignored when existingSecret is set. |
+| database.verifyExistingSecret | string | `""` | Reference an existing Secret holding the DSN the SERVER checks the schema with under `config.database.migrations=verify`: a login of the role `ferroehr_verifier`, which only reads which migrations ran, so that the serving pod holds no credential that can change the schema. Used in place of `migrateExistingSecret`; the migration Job has its own (`migrations.job.existingSecret`). |
+| database.verifyExistingSecretKey | string | `"FERROEHR__DATABASE__MIGRATE_URL"` | Key WITHIN verifyExistingSecret holding that DSN. Mounted as a file. |
 | definitions.files | list | `[]` | The definitions to load, in order: each `name` a file name ending in `.opt` (an OPT 1.4 template) or `.adls` (an ADL 2 archetype or template, its parents and slot fillers first) and its `content`. |
 | extraEnv | list | `[]` | Extra raw env vars (list of {name,value} or {name,valueFrom}). Escape hatch for anything not surfaced above (array-valued keys via comma-separated values, one-off FERROEHR_* overrides). |
 | extraEnvFrom | list | `[]` | Extra envFrom sources (configMapRef/secretRef). |
@@ -398,8 +406,8 @@ each one holds.
 | extraVolumes | list | `[]` | Extra volumes / volumeMounts (e.g. an external secret store for the PGP key). |
 | ferropix.config.server.base_path | string | `""` | FerroPIX's `[server] base_path`, read here to build the FHIR base the CDR is pointed at. |
 | ferropix.enabled | bool | `true` | Deploy FerroPIX beside the CDR and point config.pixm at it. |
-| ferropix.image.digest | string | `"sha256:659df7556e1de5378a772896eb10d3539e5a81f689b32a8ba3280d05d67a06a7"` | FerroPIX image digest of release `tag`. Pinned here so the image this chart deploys is stated by this chart. |
-| ferropix.image.tag | string | `"0.0.71"` | The FerroPIX release the pinned `digest` belongs to. The dependency chart deploys the digest, and the Artifact Hub entry names this tag. |
+| ferropix.image.digest | string | `"sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322"` | FerroPIX image digest of release `tag`. Pinned here so the image this chart deploys is stated by this chart. |
+| ferropix.image.tag | string | `"0.0.73"` | The FerroPIX release the pinned `digest` belongs to. The dependency chart deploys the digest, and the Artifact Hub entry names this tag. |
 | ferropix.service.port | int | `8080` | FerroPIX's Service port, read here to build the FHIR base the CDR is pointed at. |
 | ferropix.usageReport.enabled | bool | `true` | FerroPIX's own usage report switch, read by the dependency chart. A dependency chart cannot read this chart's `usageReport.enabled`, so with that set to false, set this false too: the render refuses the pair `usageReport.enabled=false` and `ferropix.usageReport.enabled=true`. |
 | fullnameOverride | string | `""` | Override the full resource name. |

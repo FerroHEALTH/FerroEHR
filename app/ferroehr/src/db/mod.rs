@@ -46,6 +46,7 @@ mod retired;
 pub mod server_version;
 mod session;
 pub mod snapshot;
+mod verifier;
 
 use std::path::PathBuf;
 
@@ -486,6 +487,20 @@ pub enum DbError {
         role: String,
         /// The domain it serves.
         domain: Domain,
+    },
+
+    /// The role that reads the migration bookkeeping reaches something else as
+    /// well (#8391).
+    #[error(
+        "database role `ferroehr_verifier` reaches `{relation}`, and it may only read which \
+         migrations ran: a server on `[database] migrations = \"verify\"` holds a login of it, so that no \
+         credential of the serving process can change a schema. Remedy: `REVOKE ALL ON {relation} \
+         FROM ferroehr_verifier`, and for a `_sqlx_migrations` table grant `SELECT` again (no openEHR \
+         spec governs database roles: our own design)"
+    )]
+    VerifierReachesMore {
+        /// The schema-qualified relation it reaches.
+        relation: String,
     },
 
     /// A runtime role can write a migration bookkeeping table.
@@ -1242,6 +1257,7 @@ pub async fn verify_domain_isolation(
     for (_, pool, resident) in databases {
         verify_role_barriers(pool, profile).await?;
         door::verify_doors(pool, &resident).await?;
+        verifier::verify(pool).await?;
     }
     verify_configured_separation(pools, layout).await
 }
@@ -1604,6 +1620,7 @@ async fn apply_migrations(conn: &mut PgConnection, domains: &[Domain]) -> Result
                 .map_err(DbError::FenceKey)?;
         }
     }
+    verifier::grant(&mut *conn, domains).await?;
     // A store's partitioned parents get their first statistics here, where the
     // migration credential that owns them holds the connection (#4453).
     let stores: Vec<&str> = parent_statistics::STORES

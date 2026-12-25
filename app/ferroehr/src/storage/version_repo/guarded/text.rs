@@ -302,16 +302,13 @@ fn slot_held(sql: &mut SqlText, ehr: Token, lead: Lead) {
 }
 /// The outbox CTE of a guarded statement: the event of CONTRIBUTION `id` in
 /// EHR `ehr` with `envelope` at `time`, written once `from` wrote, under the
-/// shared outbox lock and, when `marked` holds, unless the EHR carries a legal
-/// mark, as [`commit::write_outbox`] writes it; the party domain holds
-/// no `ehr` relation to read a mark from, and an EHR the statement creates none.
+/// shared outbox lock, as [`commit::write_outbox`] writes it.
 fn outbox_cte(
     sql: &mut SqlText,
     id: Token,
     ehr: Token,
     (envelope, time): (Token, Token),
     from: Token,
-    marked: bool,
 ) {
     sql.push(
         ", o AS ( INSERT INTO event_outbox (contribution_id, ehr_id, envelope, committed_at) \
@@ -331,17 +328,7 @@ fn outbox_cte(
     .token(from)
     .push(" WHERE ")
     .token(envelope)
-    .push("::jsonb IS NOT NULL) l");
-    if marked {
-        sql.push(" WHERE NOT EXISTS (SELECT 1 FROM ehr m WHERE m.id = ")
-            .token(ehr)
-            .push(
-                " AND (m.restricted_at IS NOT NULL \
-                 OR (m.research_objected_at IS NOT NULL \
-                 AND m.research_objection_ground IS NULL)))",
-            );
-    }
-    sql.push(" )");
+    .push("::jsonb IS NOT NULL) l )");
 }
 /// The reverse-relationship CTEs of a party version `vo` at `time`, from
 /// `$targets`, as `party_reverse::replace` writes them, once `from` wrote: the
@@ -625,7 +612,6 @@ pub(in crate::storage::version_repo) fn statement(
         Token::Param(7),
         (Token::Param(31), Token::Param(22)),
         Token::Text("v"),
-        !matches!(beside, Beside::Party { .. }),
     );
     reservation_cte(&mut sql, Token::Param(32));
     intake_ctes(&mut sql, fence, intake);
@@ -732,7 +718,6 @@ pub(super) fn set_statement(
         Token::Param(2),
         (Token::Param(5), Token::Param(6)),
         Token::Text("c"),
-        !create,
     );
     reservation_cte(&mut sql, Token::Param(12));
     intake_ctes(&mut sql, fence, intake);

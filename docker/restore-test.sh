@@ -49,6 +49,8 @@ throw_away() {
 }
 
 cleanup() {
+  local status="$?"
+  if declare -F stopped > /dev/null; then stopped "$status"; fi
   if [[ -f docker-compose.yml ]]; then
     echo "::group::container states and logs"
     docker compose ps --all || true
@@ -209,7 +211,7 @@ for _ in {1..30}; do
   if grep -qF "$ERASED_EHR" "$ANSWER" && grep -qF research-objection "$ANSWER"; then break; fi
   sleep 1
 done
-grep -qF "$ERASED_EHR" "$ANSWER" || fail "the list of withdrawals does not name the erased record"
+says "$ERASED_EHR" "the list of withdrawals does not name the erased record"
 grep -F research-objection "$ANSWER" | grep -cF "$(pseudonym_of "$FIRST")" > /dev/null || fail "the list of withdrawals does not name the patient who objected"
 echo "==> The machine is gone"
 throw_away
@@ -224,7 +226,7 @@ follow "$BACKUP" restore-databases
 follow "$BACKUP" restore-compare
 [[ "$(cat "$ANSWER")" == "$SECOND_PSEUDONYM" ]] || fail "the comparison does not name the record of the second patient alone"
 follow "$BACKUP" restore-lost
-grep -qF "$SECOND" "$ANSWER" || fail "the page does not say who the lost patient is"
+says "$SECOND" "the page does not say who the lost patient is"
 if grep -qF "$FIRST" "$ANSWER"; then fail "the page names a patient the index knows"; fi
 throw_away
 
@@ -237,7 +239,7 @@ if docker compose up --wait --wait-timeout 180 ferropix; then
   fail "FerroPIX serves a store that was sealed under another key"
 fi
 docker compose logs ferropix > "$ANSWER"
-grep -qF "db.data_key_file holds key" "$ANSWER" || fail "FerroPIX does not say that the sealing key is another one"
+says "db.data_key_file holds key" "FerroPIX does not say that the sealing key is another one"
 throw_away
 
 echo "==> The restore of the page"
@@ -247,6 +249,7 @@ follow "$BACKUP" restore-databases
 follow "$BACKUP" restore-compare
 [[ ! -s "$ANSWER" ]] || fail "the comparison names a record although the index is the newer one"
 follow "$BACKUP" restore-verify
+[[ -z "$(docker compose ps --all --quiet ferropix identity-issuer-ready)" ]] || fail "the check of the database started the patient index"
 follow "$BACKUP" restore-start
 is_found "$FIRST" "$FIRST_EHR" "after the restore"
 is_found "$SECOND" "$SECOND_EHR" "after the restore"
@@ -325,7 +328,8 @@ cp "$ATTACHED/docker-compose.yml" .
 cp -R "$WORK/saved-older" backups
 follow "$BACKUP" restore-key
 follow "$BACKUP" restore-databases
-if docker compose run --rm ferroehr db verify; then fail "db verify passes the dump of an older release as it is"; fi
+if docker compose run --rm --no-deps ferroehr db verify > "$ANSWER" 2>&1; then fail "db verify passes the dump of an older release as it is"; fi
+says "the database is older than this build" "db verify refuses the older dump for another reason than its release"
 follow "$BACKUP" restore-doors
 follow "$BACKUP" restore-verify
 docker compose up --wait ferroehr

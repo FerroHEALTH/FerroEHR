@@ -297,23 +297,24 @@ spec:
                     - key: {{ $dsn.existingSecretKey }}
                       path: storage.{{ $domain }}.url
               {{- end }}
-              {{- if $dsn.migrateExistingSecret }}
-              # The migration credential of the database this domain lives in.
+              {{- if or $dsn.verifyExistingSecret $dsn.migrateExistingSecret }}
+              # What the server checks the schema of this domain's database with:
+              # a login that only reads which migrations ran, else the migrator.
               - secret:
-                  name: {{ $dsn.migrateExistingSecret }}
+                  name: {{ $dsn.verifyExistingSecret | default $dsn.migrateExistingSecret }}
                   items:
-                    - key: {{ $dsn.migrateExistingSecretKey }}
+                    - key: {{ ternary $dsn.verifyExistingSecretKey $dsn.migrateExistingSecretKey (ne $dsn.verifyExistingSecret "") }}
                       path: storage.migrate.{{ $domain }}.url
               {{- end }}
               {{- end }}
-              {{- if .Values.database.migrateExistingSecret }}
-              # The schema-preparation Secret — usually the same credential the
-              # migration Job carries, which is why it is a third source rather
-              # than a key of either runtime one.
+              {{- if or .Values.database.verifyExistingSecret .Values.database.migrateExistingSecret }}
+              # What the server prepares or checks the schema with: the verifier's
+              # Secret when one is named, else the migrator's, which the migration
+              # Job carries as well.
               - secret:
-                  name: {{ .Values.database.migrateExistingSecret }}
+                  name: {{ .Values.database.verifyExistingSecret | default .Values.database.migrateExistingSecret }}
                   items:
-                    - key: {{ .Values.database.migrateExistingSecretKey }}
+                    - key: {{ ternary .Values.database.verifyExistingSecretKey .Values.database.migrateExistingSecretKey (ne .Values.database.verifyExistingSecret "") }}
                       path: db.migrate_url
               {{- end }}
               {{- if eq (include "ferroehr.hasChartFileSecrets" .) "true" }}
@@ -331,7 +332,7 @@ spec:
                       path: storage.{{ $domain }}.url
               {{- end }}
               {{- end }}
-              {{- if and (not .Values.database.migrateExistingSecret) .Values.database.migrateUrl }}
+              {{- if and (not .Values.database.migrateExistingSecret) (not .Values.database.verifyExistingSecret) .Values.database.migrateUrl }}
                     - key: db.migrate_url
                       path: db.migrate_url
               {{- end }}

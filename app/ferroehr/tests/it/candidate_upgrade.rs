@@ -14,14 +14,18 @@ use sqlx::PgPool;
 /// The last clinical migration of 6.0.0-rc16.
 const RC16: i64 = 23;
 
-/// What the clinical migrations after [`RC16`] add, as the statements that take
+/// What each clinical migration after [`RC16`] adds, as the statements that take
 /// it away again, newest first.
 ///
 /// Without its door the store is the one a dump of the candidate restores.
-const ADDED_SINCE: &[&str] = &[
-    "DROP TABLE clinical.undone_merge_decision",
-    "DROP SCHEMA clinical_door CASCADE",
-    "DROP TABLE clinical.version_notice",
+const ADDED_SINCE: &[&[&str]] = &[
+    &[
+        "DROP TABLE clinical.event_outbox_withheld",
+        "ALTER TABLE clinical.event_outbox DROP COLUMN reader",
+    ],
+    &["DROP TABLE clinical.undone_merge_decision"],
+    &["DROP SCHEMA clinical_door CASCADE"],
+    &["DROP TABLE clinical.version_notice"],
 ];
 
 /// The clinical migrations `pool`'s store has applied.
@@ -38,7 +42,7 @@ async fn a_store_of_the_last_candidate_takes_the_later_migrations() {
     let pool = db.pool();
     let ehr = crate::fixtures::create_ehr(&svc).await;
     let whole = applied(&pool).await;
-    for statement in ADDED_SINCE {
+    for statement in ADDED_SINCE.iter().copied().flatten() {
         sqlx::query(*statement)
             .execute(&pool)
             .await

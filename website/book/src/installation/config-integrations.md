@@ -330,6 +330,20 @@ merge nor a removal, so FerroEHR changes nothing for such a patient. One message
 refused as `unanswered` names them all. Look them up at the Registry; a retry of
 that message has every tied patient read back again, and `discard` closes it.
 
+**An upgrade of FerroPIX from before 0.0.72 needs one step for the feed.** Since
+0.0.73 a subscription belongs to the client that made it, and one from before
+0.0.72 has no client on record. FerroPIX answers `404` for it, so FerroEHR makes a
+new one, and every change then arrives twice until you act.
+
+1. Stop FerroEHR, upgrade FerroPIX and read its `GET /operator/subscriptions`.
+2. Give FerroEHR's subscription, the one with your feed address, to the client of
+   `[pix.endpoint]`: `POST /operator/subscriptions/{id}/client`. Then start
+   FerroEHR.
+3. If FerroEHR ran in between and there are two, end the one without a client
+   (`POST /operator/subscriptions/{id}/end`), but only once
+   `GET /operator/deliveries` no longer lists it: ending it drops the messages that
+   still wait for it.
+
 **Documents written while a merge stood are looked at by a person.** While two
 patients are merged, a lookup of either one arrives at the survivor's record, so
 what is written about the other goes there. When the merge is undone, FerroEHR

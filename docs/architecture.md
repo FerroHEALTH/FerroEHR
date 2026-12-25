@@ -310,7 +310,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   definition stores `template_ref`, `template_store`, `archetype_store`,
   `adl2_artefact` and `stored_query`; the change-event `event_outbox` with its
   `event_outbox_reader` cursors, which the readers the `read_change_feed`
-  grants name move over the outbox feed (`extensions::outbox`); and
+  grants name move over the outbox feed (`extensions::outbox`), and
+  `event_outbox_withheld`, what a legal mark or a denial kept from a reader; and
   `blob_ref`, which records that a version references an externalized
   multimedia blob so collection is an index probe rather than a scan of `node`.
   Each replica holds the addresses `template_ref` registers in memory
@@ -1796,8 +1797,10 @@ are examples that carry those codes; `PolicyKind::of` names them only so a
 party of one is validated against its own template. The binary carries
 a default template of each (`party_binding::policy::DEFINITIONS`, from `app/ferroehr/assets/definitions/policy/`); each boot stores one
 through the normal definition path only when no definition of its id is
-stored, never overwriting, never refusing a deployment's change and never
-re-seeding over it (`seed_default_definitions`). After that they are ordinary
+stored, never refusing a deployment's change and never re-seeding over it. It
+replaces one stored text only: one a former release shipped under that id, whose
+digest `deploy/definitions/former.sha256` records, by the present one, which only
+adds to it (`seed_default_definitions`). After that they are ordinary
 definitions, versioned and replaced through the definition API, and every
 write of a policy party is validated against its own template. The
 recognition runs with or without a party mapping and enters no mapping

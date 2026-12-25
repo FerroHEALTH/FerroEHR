@@ -152,6 +152,23 @@ served through it. Left unset it falls back to `url`, which is exactly what a
 single-credential deployment has always run; its behaviour is unchanged by
 this key existing.
 
+**A server that only verifies needs less.** Under `migrations = "verify"` it reads which
+migrations ran and changes nothing, so give `migrate_url` a login of the role
+`ferroehr_verifier` there, and keep the migrator's login for the step that runs
+`ferroehr db migrate`. The role reads the `_sqlx_migrations` table of each schema and no
+other table, and the running server then holds no credential that can change a schema:
+
+```toml
+[database]
+migrations = "verify"
+url = "postgres://ferroehr_clinical:***@pg:5432/ferroehr"
+migrate_url = "postgres://a_verifier:***@pg:5432/ferroehr"
+```
+
+`ferroehr db migrate` grants the role its reads each time it runs, so a role you make
+later gets them with the next one. The server refuses to start when the role reaches
+anything else, and names it.
+
 A credential that cannot read a set is told which schema and which role, so
 the fix is visible from the message:
 
@@ -188,7 +205,7 @@ database:
 Leave a domain's block unset and that pool uses the shared DSN, which is the
 schema-only posture.
 
-Provisioning the four roles is yours in both cases. The migrations create them
+Provisioning the roles is yours in both cases. The migrations create them
 only when the migrator holds `CREATEROLE` and skip them with a `NOTICE`
 otherwise, so on a managed database (where the migrator usually does not)
 create them before the first deploy:
@@ -198,9 +215,11 @@ CREATE ROLE ferroehr_clinical NOLOGIN NOINHERIT;
 CREATE ROLE ferroehr_party NOLOGIN NOINHERIT;
 CREATE ROLE ferroehr_clinical_reader NOLOGIN NOINHERIT;
 CREATE ROLE ferroehr_party_reader NOLOGIN NOINHERIT;
+CREATE ROLE ferroehr_verifier NOLOGIN NOINHERIT;
 ```
 
-then give each login role membership of exactly one of them.
+then give each login role membership of exactly one of them. The last one is for a
+server that verifies its schema, as above.
 `ferroehr db verify` tells you whether the boundary holds afterwards.
 
 The local Audit Record Repository is written on its own pool
@@ -562,11 +581,13 @@ the dumps bring themselves. The first command removes them, and refuses when one
 not empty, so it cannot harm a database in use. The clinical dump goes first: it
 carries the `ext` schema, whose helper functions the other domain depends on.
 `--exit-on-error` matters: without it `pg_restore` goes on after a failed statement,
-and a table can come back with its rows and without a key:
+and a table can come back with its rows and without a key. `identity-issuer` starts
+beside the databases because it holds the network that FerroEHR's containers share
+in this stack; nothing signs in yet:
 
 <!-- smoke:restore-databases -->
 ```shell
-docker compose up --wait ferroehr-postgres ferropix-postgres
+docker compose up --wait ferroehr-postgres ferropix-postgres identity-issuer
 docker compose exec -T ferroehr-postgres psql --username=postgres --dbname=ferroehr -v ON_ERROR_STOP=1 \
   -c "DROP SCHEMA IF EXISTS clinical, ext, audit, party"
 docker compose exec -T ferroehr-postgres pg_restore --username=postgres --dbname=ferroehr \
@@ -626,11 +647,14 @@ there, and that no runtime role can read across the
 domain boundary: a database whose grants came back wrong is one where the
 clinical role can read the identities. The server runs the same check at boot
 and refuses to start from such a database. It reads no constraint, which is what
-`--exit-on-error` is for:
+`--exit-on-error` is for. The check needs PostgreSQL alone, and `--no-deps` keeps
+Compose from starting the patient index and the rest of the stack for it. A dump of
+an earlier release is refused as older than this build: run `db migrate` first, as
+[below](#a-dump-without-the-two-door-schemas):
 
 <!-- smoke:restore-verify -->
 ```shell
-docker compose run --rm ferroehr db verify
+docker compose run --rm --no-deps ferroehr db verify
 ```
 
 **5. The start**, with fresh planner statistics:
@@ -657,11 +681,12 @@ data of such a dump is whole:** the two hold functions and no rows. `pg_restore
 --list` on a dump shows whether it names them.
 
 With FerroEHR 6.0.0-rc17 or later, restore as above, and run this between steps 2
-and 4. It opens both doors again:
+and 4. It opens both doors again, and it brings the schema of a dump of any earlier
+release up to this one:
 
 <!-- smoke:restore-doors -->
 ```shell
-docker compose run --rm ferroehr db migrate
+docker compose run --rm --no-deps ferroehr db migrate
 ```
 
 With 6.0.0-rc16 or earlier, let the server prepare the new, empty database before

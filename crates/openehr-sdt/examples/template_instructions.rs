@@ -4,12 +4,13 @@
 //! The paths of one COMPOSITION that need its template: its check against it
 //! (`template`), its FLAT document read (`flat_to_rm`) and written
 //! (`rm_to_flat`), and its STRUCTURED one read (`structured_to_rm`), each run
-//! once for an instruction count under callgrind. The check can be timed as well
-//! (`template-time`).
+//! once for an instruction count under callgrind.
 //!
-//! The timed path prints the median of a check that follows another one, and
-//! of a check a commit makes: the processor's cache holds other data, then the
-//! COMPOSITION, as the RM pass before it leaves it.
+//! A commit makes the check while the processor's cache holds other data, then
+//! the COMPOSITION, as the RM pass before it leaves it. `template-in-commit`
+//! runs the check once in that state, for a count of its cache misses, and
+//! `template-time` prints its median time beside that of a check that follows
+//! another one.
 
 #![expect(clippy::print_stdout, reason = "the timings are this example's output")]
 
@@ -55,6 +56,14 @@ fn median(mut before: impl FnMut(), check: impl Fn()) -> Duration {
     times.get(ROUNDS.div_euclid(2)).copied().unwrap_or_default()
 }
 
+/// Fills the processor's cache with `other`, then reads `composition` as the RM
+/// pass of a commit does.
+fn as_in_a_commit(other: &mut [u8], round: u8, composition: &Composition) {
+    other.fill(round);
+    black_box(&other);
+    black_box(validate_rm_and_terminology_typed(composition));
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let (Some(path), Some(input), Some(template)) = (args.next(), args.next(), args.next()) else {
@@ -73,6 +82,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     match path.as_str() {
         "template" => check(),
+        "template-in-commit" => {
+            as_in_a_commit(&mut vec![0; OTHER_DATA], 1, &composition);
+            check();
+        }
         "template-time" => {
             let again = median(|| (), check);
             let mut other = vec![0_u8; OTHER_DATA];
@@ -80,9 +93,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let in_a_commit = median(
                 || {
                     round = round.wrapping_add(1);
-                    other.fill(round);
-                    black_box(&other);
-                    black_box(validate_rm_and_terminology_typed(&composition));
+                    as_in_a_commit(&mut other, round, &composition);
                 },
                 check,
             );

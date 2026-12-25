@@ -681,15 +681,15 @@ async fn the_patient_the_provider_and_the_professional_credentials_fit_their_def
     assert_eq!(fit, TemplateFit::Complete);
 }
 
-/// A shipped definition never changes its content under its id: openEHR
-/// versions an archetype by its id (AM `ARCHETYPE_HRID`, `release_version`),
-/// and a deployment stores a shipped definition only when its id is absent,
-/// so a change under a stored id never reaches it. `deploy/definitions/published.sha256`
-/// records the SHA-256 of every definition the binary carries, in the
-/// `sha256sum` format; a changed definition takes a new version and a new
-/// line, and no line is ever edited or removed.
+/// The content of a shipped definition is on record under its id:
+/// `deploy/definitions/published.sha256` holds the SHA-256 of every definition the
+/// binary carries, in the `sha256sum` format, so no content changes unseen. A
+/// deployment stores a shipped definition only when its id is absent, so a
+/// change that only adds also puts the digest of the former text into
+/// `former.sha256`, by which boot knows the text to replace. Any other change
+/// takes a new version (AM `ARCHETYPE_HRID`, `release_version`).
 #[test]
-fn a_shipped_definition_never_changes_under_its_id() {
+fn no_shipped_definition_changes_unseen() {
     let manifest = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../deploy/definitions/published.sha256"),
@@ -719,9 +719,9 @@ fn a_shipped_definition_never_changes_under_its_id() {
         assert_eq!(
             published.get(name).copied(),
             Some(digest.as_str()),
-            "{name} is not recorded with this content in published.sha256: a shipped \
-             definition never changes under its id, so ship the change under a new version \
-             and add its line"
+            "{name} is not recorded with this content in published.sha256: record it, and put the \
+             digest of the former text into former.sha256 when the change only adds; ship any \
+             other change under a new version"
         );
     }
     for name in published.keys() {

@@ -7,9 +7,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.71"
+    app.kubernetes.io/version: "0.0.73"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.9
+    helm.sh/chart: ferropix-0.6.11
 spec:
   podSelector:
     matchLabels:
@@ -288,9 +288,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.71"
+    app.kubernetes.io/version: "0.0.73"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.9
+    helm.sh/chart: ferropix-0.6.11
 spec:
   maxUnavailable: 1
   unhealthyPodEvictionPolicy: AlwaysAllow
@@ -388,9 +388,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.71"
+    app.kubernetes.io/version: "0.0.73"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.9
+    helm.sh/chart: ferropix-0.6.11
 automountServiceAccountToken: false
 
 ---
@@ -508,9 +508,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.71"
+    app.kubernetes.io/version: "0.0.73"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.9
+    helm.sh/chart: ferropix-0.6.11
 data:
   ferropix.toml: |
     profile = "production"
@@ -1781,9 +1781,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.71"
+    app.kubernetes.io/version: "0.0.73"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.9
+    helm.sh/chart: ferropix-0.6.11
     app.kubernetes.io/component: server
 spec:
   type: ClusterIP
@@ -1888,9 +1888,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ferropix
     app.kubernetes.io/instance: ferroehr
-    app.kubernetes.io/version: "0.0.71"
+    app.kubernetes.io/version: "0.0.73"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: ferropix-0.6.9
+    helm.sh/chart: ferropix-0.6.11
     app.kubernetes.io/component: server
 spec:
   replicas: 1
@@ -1904,9 +1904,9 @@ spec:
       labels:
         app.kubernetes.io/name: ferropix
         app.kubernetes.io/instance: ferroehr
-        app.kubernetes.io/version: "0.0.71"
+        app.kubernetes.io/version: "0.0.73"
         app.kubernetes.io/managed-by: Helm
-        helm.sh/chart: ferropix-0.6.9
+        helm.sh/chart: ferropix-0.6.11
         app.kubernetes.io/component: server
       annotations:
         checksum/config: eb71f2d7c69b8a77c6fb52dc2ad4e37c975bb231a3fe7744c351523e6536c670
@@ -1925,7 +1925,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: ferropix
-          image: "ghcr.io/ferrohealth/ferropix@sha256:659df7556e1de5378a772896eb10d3539e5a81f689b32a8ba3280d05d67a06a7"
+          image: "ghcr.io/ferrohealth/ferropix@sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322"
           imagePullPolicy: IfNotPresent
           args: ["serve"]
           env:
@@ -2356,9 +2356,9 @@ spec:
                   items:
                     - key: FERROEHR__DATABASE__AUDIT__URL
                       path: storage.audit.url
-              # The schema-preparation Secret — usually the same credential the
-              # migration Job carries, which is why it is a third source rather
-              # than a key of either runtime one.
+              # What the server prepares or checks the schema with: the verifier's
+              # Secret when one is named, else the migrator's, which the migration
+              # Job carries as well.
               - secret:
                   name: ferroehr-db-migrate
                   items:
