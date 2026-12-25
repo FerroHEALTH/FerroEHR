@@ -833,7 +833,7 @@ impl Validator {
     /// occurrence-check it, then recurse into each matched instance.
     #[expect(
         clippy::indexing_slicing,
-        reason = "`group.members` holds indices into `wt_parent.children` recorded by `NodeWalk::build` over that same child vector, `members` is non-empty for any recorded group, and `compiled.identity` is an index into the non-empty `group.segments` it was compiled from, so every index and range here is in bounds by construction"
+        reason = "`group.members` holds indices into `wt_parent.children` recorded by `NodeWalk::build` over that same child vector and is non-empty for any recorded group, so every index here is in bounds by construction"
     )]
     fn check_group<'i, I: Instance<'i>>(
         &mut self,
@@ -844,44 +844,30 @@ impl Validator {
         frame: &mut Frame<'i, I>,
         node_plan: &Compiled,
     ) {
-        let first = &wt_parent.children[group.members[0]];
-        let several: Vec<&WebTemplateNode>;
-        let members: &[&WebTemplateNode] = if let [_] = group.members.as_slice() {
-            std::slice::from_ref(&first)
-        } else {
-            several = group
-                .members
-                .iter()
-                .map(|&i| &wt_parent.children[i])
-                .collect();
-            &several
-        };
-        let trailing = &group.segments[compiled.identity + 1..];
-        let identity_is_locatable = !trailing.is_empty() || compiled.is_locatable(&first.rm_type);
-        let selector = if identity_is_locatable {
-            &compiled.raw
-        } else {
-            &compiled.structural
-        };
-
-        // Occurrences apply only to an archetype-node-identified LOCATABLE; plain
-        // RM attributes follow RM cardinality.
-        let occ_applies = identity_is_locatable
-            && selector.has_id()
-            && !members.iter().any(|c| c.in_context == Some(true));
-        let (group_min, group_max) = group_occurrences(members);
-
         for container_members in frame.members(node_plan, parent, compiled.source) {
-            let matched = selector.select(container_members);
-            if occ_applies {
-                self.emit_occurrences(&first.aql_path, group_min, group_max, matched.len());
+            let matched = compiled.identity.select(container_members);
+            if let Some(bounds) = compiled.occurrences {
+                let path = || wt_parent.children[group.members[0]].aql_path.as_str();
+                self.emit_occurrences(path, bounds, matched.len());
             }
+            if matched.is_empty() {
+                continue;
+            }
+            let first = &wt_parent.children[group.members[0]];
+            let several: Vec<&WebTemplateNode>;
+            let members: &[&WebTemplateNode] = if let [_] = group.members.as_slice() {
+                std::slice::from_ref(&first)
+            } else {
+                several = group
+                    .members
+                    .iter()
+                    .map(|&i| &wt_parent.children[i])
+                    .collect();
+                &several
+            };
             for node in matched {
                 self.walk_group_targets(node, &compiled.trailing, members);
-                if let [value] = trailing
-                    && value.attribute == "value"
-                    && value.predicate.is_empty()
-                {
+                if compiled.is_value {
                     for member in members {
                         self.check_null_constraints(node, &member.null_constraints);
                         self.check_element_existence(node, member);
@@ -1053,21 +1039,27 @@ impl Validator {
         }
     }
 
-    /// Emit occurrence violations for `count` against `[min, max]` (`-1` unbounded).
-    fn emit_occurrences(&mut self, aql_path: &str, min: i32, max: i32, count: usize) {
+    /// Emits the violations of `count` against the bounds `min` and `max` (`-1`
+    /// for no upper one), at the path `aql_path` gives.
+    fn emit_occurrences<'p>(
+        &mut self,
+        aql_path: impl Fn() -> &'p str,
+        (min, max): (i32, i32),
+        count: usize,
+    ) {
         let count_i = i32::try_from(count).unwrap_or(i32::MAX);
         if !self.relax_lower_bounds {
             if count == 0 {
                 if min >= 1 {
                     self.push(
-                        aql_path,
+                        aql_path(),
                         format!("mandatory node is missing (occurrences {min}..)"),
                         ValidationKind::Required,
                     );
                 }
             } else if count_i < min {
                 self.push(
-                    aql_path,
+                    aql_path(),
                     format!("too few occurrences: found {count}, expected at least {min}"),
                     ValidationKind::Occurrences,
                 );
@@ -1075,7 +1067,7 @@ impl Validator {
         }
         if max != -1 && count_i > max {
             self.push(
-                aql_path,
+                aql_path(),
                 format!("too many occurrences: found {count}, expected at most {max}"),
                 ValidationKind::Occurrences,
             );
