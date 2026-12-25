@@ -21,7 +21,9 @@
 # beside it as <path>-<fixture>.txt, so a breach can be read by function
 # (#6912). A path measured without a ceiling (`report`) prints the head of its
 # breakdown as well: by function, by function with what it calls, and the
-# callers of the allocator. Without it the traces go to a temporary directory and are removed.
+# callers of the allocator. The template check is also timed, to tell what it
+# computes from what it waits for (#8372). Without it the traces go to a
+# temporary directory and are removed.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -104,6 +106,9 @@ while read -r path fixture ceiling; do
   printf '%-11s %-4s %15s %15s%s\n' "$path" "$fixture" "$count" "$ceiling" "$verdict"
   if [[ "$ceiling" == "report" && -n "${INSTRUCTIONS_TRACES:-}" ]]; then
     breakdown "$trace"
+    if [[ "$path" == template ]]; then
+      "$template" template-time "$file" "${templates[$fixture]}"
+    fi
   fi
 done <"$ceilings"
 
