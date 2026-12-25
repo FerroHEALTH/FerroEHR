@@ -426,7 +426,7 @@ pub enum DbError {
         "the database lacks {missing}, which the server calls. The rows are whole: a restored dump \
          left the schema `{schema}` out, which holds functions and no data. Remedy: restore a dump \
          that holds it, or follow \
-         https://ferroehr.eu/docs/database-operations.html#a-dump-without-the-two-door-schemas"
+         https://ferroehr.eu/docs/latest/database-operations.html#a-dump-without-the-two-door-schemas"
     )]
     DoorMissing {
         /// The door's schema.

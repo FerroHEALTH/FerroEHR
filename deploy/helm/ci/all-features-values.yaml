@@ -373,4 +373,4 @@ ferropix:
     pseudonym_domain:
       - namespace: urn:oid:2.999.7.1
         name: Clinical domain
-        consumer_client_id: ferroehr
+        consumer_client_ids: [ferroehr]

@@ -20,11 +20,12 @@
 //!
 //! Every assertion is strict-spec: where the implementation disagrees the test
 //! is meant to FAIL (the code is fixed, never the test).
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use axum::Router;
 use axum::body::Body;
 use http::{HeaderMap, Request, StatusCode, header};
 use serde_json::{Value, json};
-use sqlx::PgPool;
 
 use crate::common;
 use crate::common::{create_ehr, etag_uid, send};
@@ -611,14 +612,21 @@ async fn a_duplicate_identity_pair_in_one_tag_list_is_refused() {
     );
 }
 
+/// Whether a future polled by hand was woken since its last poll.
+struct Woken(AtomicBool);
+
+impl std::task::Wake for Woken {
+    fn wake(self: std::sync::Arc<Self>) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
 /// `return=representation` carries the version the write committed, the one its
 /// `ETag` names (ITS-REST overview `Requests_and_responses.md` §"`ETag` and
 /// Last-Modified"), when another write lands before the answer is read.
 ///
 /// The first request is polled by hand until its version is committed and no
-/// further, so the second commits before the first reads what it answers. A
-/// first request that answered before that is no such case, and the two begin
-/// again from the version it left.
+/// further, so the second commits before the first reads what it answers.
 #[tokio::test]
 async fn a_representation_is_the_version_its_etag_names() {
     let (db, app) = common::test_router().await;
@@ -629,74 +637,64 @@ async fn a_representation_is_the_version_its_etag_names() {
 
     for path in ["ehr_status", "directory"] {
         let uri = format!("{BASE}/ehr/{ehr}/{path}");
-        let met = async { while !second_lands_before_the_answer(&app, &pool, &uri).await {} };
-        tokio::time::timeout(std::time::Duration::from_secs(30), met)
+        let (_s, h, read) = send(&app, common::req("GET", uri.clone()).build()).await;
+        let v1 = etag_uid(&h);
+        let v2 = v1.replace("::1", "::2");
+        let mut content: Value = serde_json::from_str(&read).expect("the stored object");
+        content.as_object_mut().expect("an object").remove("uid");
+        let mut write = |name: &str, preceding: &str| {
+            content["name"]["value"] = json!(name);
+            common::req("PUT", uri.clone())
+                .if_match(format!("\"{preceding}\""))
+                .prefer_representation()
+                .json(content.to_string())
+        };
+        let first = write("first", &v1).build();
+        let second = write("second", &v2).build();
+
+        let mut first = std::pin::pin!(send(&app, first));
+        // Its waker fires once the answer of the statement it waits on is there. The
+        // wake is read before the version is asked for, so a commit whose answer has
+        // arrived is seen before the write takes the step after it.
+        let woken = std::sync::Arc::new(Woken(AtomicBool::new(true)));
+        let waker = std::task::Waker::from(std::sync::Arc::clone(&woken));
+        let there = "SELECT EXISTS (SELECT 1 FROM version \
+             WHERE vo_id = $1::uuid AND trunk_version = 2)";
+        let committed = async {
+            loop {
+                let answered = woken.0.swap(false, Ordering::AcqRel);
+                if sqlx::query_scalar::<_, bool>(there)
+                    .bind(vo_of(&v1))
+                    .fetch_one(&pool)
+                    .await
+                    .expect("the versions read")
+                {
+                    return;
+                }
+                if answered {
+                    assert!(
+                        first
+                            .as_mut()
+                            .poll(&mut std::task::Context::from_waker(&waker))
+                            .is_pending(),
+                        "{path}: the first write answered before the second was sent"
+                    );
+                }
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(30), committed)
             .await
-            .unwrap_or_else(|_| panic!("{path}: the second write lands before the answer"));
-    }
-}
+            .expect("the first write commits");
+        let (status, _h, body) = send(&app, second).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
 
-/// Sends two writes to `uri`, the second once the first is committed, and
-/// asserts that the first answers its own version; whether the second landed
-/// before that answer.
-async fn second_lands_before_the_answer(app: &Router, pool: &PgPool, uri: &str) -> bool {
-    let (_s, h, read) = send(app, common::req("GET", uri).build()).await;
-    let current = etag_uid(&h);
-    let (object, trunk) = current.rsplit_once("::").expect("a version id");
-    let next = trunk.parse::<i32>().expect("a trunk version") + 1;
-    let own = format!("{object}::{next}");
-    let mut content: Value = serde_json::from_str(&read).expect("the stored object");
-    content.as_object_mut().expect("an object").remove("uid");
-    let mut write = |name: &str, preceding: &str| {
-        content["name"]["value"] = json!(name);
-        common::req("PUT", uri)
-            .if_match(format!("\"{preceding}\""))
-            .prefer_representation()
-            .json(content.to_string())
-            .build()
-    };
-    let first = write("first", &current);
-    let second = write("second", &own);
-
-    // Whether every statement sent so far has run, and whether the first is committed.
-    let state = "SELECT NOT EXISTS (SELECT 1 FROM pg_stat_activity \
-           WHERE datname = current_database() AND state = 'active' \
-             AND pid <> pg_backend_pid()), \
-         EXISTS (SELECT 1 FROM version WHERE vo_id = $1::uuid AND trunk_version = $2)";
-    let mut first = std::pin::pin!(send(app, first));
-    let mut committed = false;
-    let mut answer = None;
-    while !committed && answer.is_none() {
-        let polled = std::future::poll_fn(|cx| std::task::Poll::Ready(first.as_mut().poll(cx)));
-        if let std::task::Poll::Ready(answered) = polled.await {
-            answer = Some(answered);
-            continue;
-        }
-        let mut idle = false;
-        while !idle && !committed {
-            (idle, committed) = sqlx::query_as(state)
-                .bind(vo_of(&current))
-                .bind(next)
-                .fetch_one(pool)
-                .await
-                .expect("the versions read");
-        }
+        let (status, h, body) = first.await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        assert_eq!(etag_uid(&h), v2, "{path}");
+        let answered: Value = serde_json::from_str(&body).expect("the representation");
+        assert_eq!(answered["uid"]["value"], json!(v2), "{path}");
+        assert_eq!(answered["name"]["value"], "first", "{path}");
     }
-    let overlapped = answer.is_none();
-    if overlapped {
-        let (status, _h, body) = send(app, second).await;
-        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
-    }
-    let (status, h, body) = match answer {
-        Some(answer) => answer,
-        None => first.await,
-    };
-    assert_eq!(status, StatusCode::OK, "{uri}: {body}");
-    assert_eq!(etag_uid(&h), own, "{uri}");
-    let answered: Value = serde_json::from_str(&body).expect("the representation");
-    assert_eq!(answered["uid"]["value"], json!(own), "{uri}");
-    assert_eq!(answered["name"]["value"], "first", "{uri}");
-    overlapped
 }
 
 /// An empty-string `target_path` normalizes to ABSENT — one identity, not two,
