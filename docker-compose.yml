@@ -356,8 +356,8 @@ services:
       ferroehr-postgres:
         condition: service_healthy
     # This stack runs one login credential for every domain (the init script
-    # says why). A deployment that gives the party domain its own BYPASSRLS
-    # backup role points this job at that one instead, and then the
+    # says why). A deployment that gives the party domain its own
+    # read-only backup role points this job at that one instead, and then the
     # job that can read the identities cannot read the clinical record or the
     # map to it.
     environment:

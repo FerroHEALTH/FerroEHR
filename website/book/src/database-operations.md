@@ -45,7 +45,7 @@ database access included.
 Each serving role holds `SELECT`/`INSERT`/`UPDATE`/`DELETE` on its own domain's
 tables, `EXECUTE` on the `ext` helper functions, and `MAINTAIN` on its store's
 tables, and nothing else: it is not
-a superuser, does not bypass row-level security, and cannot create, alter or
+a superuser, and cannot create, alter or
 drop a table, index, schema or role. On the audit trail it is narrower still:
 it may record an event and stamp it forwarded, and it holds no privilege that
 can rewrite or remove one (see [Audit](audit.md)).

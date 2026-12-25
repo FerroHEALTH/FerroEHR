@@ -280,10 +280,10 @@ EHR systems in a multi-tenant fashion".
 **Control.** The application connects with least-privilege roles, one per
 pseudonymisation domain, and the schema is prepared by a separate credential
 that is not any of them
-([what each credential reaches](#what-each-database-credential-can-reach)). `FORCE ROW LEVEL SECURITY`
-means even a table owner is subject to the policies. Version history is
-temporal (`PRIMARY KEY … WITHOUT OVERLAPS`) rather than overwritten, so a prior
-version is a row that exists, not one that was replaced. Every write emits a
+([what each credential reaches](#what-each-database-credential-can-reach)). The
+database holds roles and grants and no row policy: which record a caller may reach
+is decided by the server ([B3](#b3-authorization)). A version is appended and never
+overwritten, so a prior version is a row that exists. Every write emits a
 contribution and an audit record in the same transaction.
 
 **Residual risk.**
@@ -421,9 +421,16 @@ the same check from outside the deployment.
 - **A login role can be a member of several domain roles.** The compose stacks
   do exactly that, deliberately, and say so. The boot self-check measures the
   group roles, so it reports a boundary that a membership then crosses.
-- **A superuser holds everything**, and so does the role that owns the
-  objects. Neither is a runtime credential, and neither is constrained by any
-  of the above.
+- **A superuser holds everything**, and so does the role that owns the objects.
+  With the chart's production overlay (`values-production.yaml`) neither of them
+  serves requests. In the quickstart, in the shipped Compose overlays and with the
+  chart's defaults the serving role is also the owner. Such a credential can change
+  the schema and switch off the triggers that keep the audit tables append-only.
+  The sealed windows of the [audit trail](audit-integrity.md#tamper-evidence) and
+  an external audit repository show an altered record. The server names this state
+  at its start, as `shared_credential` and `migrate_on_runtime_credential`, and
+  under `profile = "production"` it does not start while it stands, unless you
+  accept it by name ([`deployment.profile`](installation/configuration.md#deploymentprofile)).
 
 ### Backup artefacts
 
