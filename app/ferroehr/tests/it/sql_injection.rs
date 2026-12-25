@@ -881,7 +881,7 @@ async fn the_application_database_role_cannot_run_ddl_or_escalate() {
         "CREATE INDEX zq_probe ON node (num)",
         "TRUNCATE node",
         "CREATE ROLE zq_probe",
-        "ALTER TABLE node DISABLE ROW LEVEL SECURITY",
+        "ALTER TABLE node DISABLE TRIGGER ALL",
     ] {
         let outcome = sqlx::query(AssertSqlSafe(statement.to_owned()))
             .execute(&mut conn)
