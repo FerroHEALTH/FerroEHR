@@ -141,23 +141,6 @@ impl FerroEhrService {
             .map_err(|error| ServiceError::internal(LOG_STORE, error))
     }
 
-    /// The seals of the windows that cover an access-log entry id from
-    /// `from` to `to`, for a verifier (#6242).
-    ///
-    /// # Errors
-    /// - `conflict` (`409`): the local audit store is off.
-    /// - `exception`: the store failed.
-    pub async fn access_log_seals(
-        &self,
-        from: i64,
-        to: i64,
-    ) -> Result<Vec<crate::access_log::seal::verify::SealView>, ServiceError> {
-        let log = self.access_log_store()?;
-        log.seals(&crate::access_log::seal::ACCESS_LOG, from, to)
-            .await
-            .map_err(|error| ServiceError::internal(LOG_STORE, error))
-    }
-
     /// `Ok` when an EHR has the id `ehr`.
     ///
     /// # Errors

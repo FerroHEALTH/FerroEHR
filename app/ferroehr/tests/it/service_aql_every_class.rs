@@ -184,3 +184,44 @@ async fn every_version_path_answers_as_it_does_below_a_class() {
         );
     }
 }
+
+/// The CONTRIBUTIONs of the EHRs and their versioned COMPOSITIONs are listed
+/// and counted by AQL, over the change sets the activity report counts.
+#[tokio::test]
+async fn contributions_and_versioned_compositions_are_listed_and_counted() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let ehr = create_ehr(&svc).await;
+    for name in ["first", "second"] {
+        svc.create_composition(ehr, uv(&composition(name), "249", None))
+            .await
+            .expect("a composition commits");
+    }
+    let contributions = rows(
+        &svc,
+        "SELECT DISTINCT v/contribution/id/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]",
+        None,
+        json!({}),
+    )
+    .await;
+    let reported = svc
+        .admin_contribution_count(
+            ferroehr::service::platform_service::PlatformService::Ehr,
+            None,
+        )
+        .await
+        .expect("the report counts");
+    assert_eq!(
+        i64::try_from(contributions.len()).expect("a count"),
+        reported,
+        "{contributions:?}"
+    );
+    let versioned = rows(
+        &svc,
+        "SELECT COUNT(DISTINCT vo/uid/value) FROM EHR e \
+         CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c",
+        None,
+        json!({}),
+    )
+    .await;
+    assert_eq!(versioned[0][0].as_f64(), Some(2.0), "{versioned:?}");
+}

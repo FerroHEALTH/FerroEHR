@@ -139,7 +139,7 @@ async fn census(world: &World) {
             &world.app,
             "client:adt",
             "POST",
-            &format!("{EXT}/demographic/person/{person}/care_relationship"),
+            &format!("{EXT}/care_relationship?subject_id={person}&subject_namespace=demographic"),
             None,
             Some(&addressed(relationship)),
         )

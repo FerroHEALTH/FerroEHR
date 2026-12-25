@@ -4,7 +4,7 @@
 //! End-to-end HTTP tests for the DEFINITION group's **archetype + artefact
 //! extension** routes — the ADL 1.4 archetype store
 //! (`/definition/archetype/adl1.4*`) and the ADL 2 archetype/artefact views
-//! (`/definition/archetype/adl2*`, `/definition/artefact/adl2*`) — driven
+//! (`/definition/archetype/adl2*`, `DELETE /definition/artefact/adl2`) — driven
 //! through the assembled router over a real `FerroEhrService` on a real
 //! `PostgreSQL`.
 //!
@@ -143,26 +143,15 @@ async fn the_adl14_upload_refuses_invalid_source_and_a_wrong_media_type() {
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{body}");
 }
 
-/// The ADL 2 views on an empty store: both lists answer `[]` and both counts
-/// the bare JSON integer `0`, and a DELETE of an absent artefact is `404`
+/// The ADL 2 views on an empty store: the list answers `[]`, and a DELETE of an absent artefact is `404`
 /// (`artefact_does_not_exist`).
 #[tokio::test]
 async fn the_adl2_archetype_and_artefact_views_answer_their_shapes() {
     let (_pg, app) = common::test_router().await;
 
-    for path in ["/definition/archetype/adl2", "/definition/artefact/adl2"] {
-        let (status, _, body) = send(&app, get(path)).await;
-        assert_eq!(status, StatusCode::OK, "{path}: {body}");
-        assert_eq!(body, "[]", "{path}");
-    }
-    for path in [
-        "/definition/archetype/adl2/count",
-        "/definition/artefact/adl2/count",
-    ] {
-        let (status, _, body) = send(&app, get(path)).await;
-        assert_eq!(status, StatusCode::OK, "{path}: {body}");
-        assert_eq!(body, "0", "{path} returns a bare JSON integer");
-    }
+    let (status, _, body) = send(&app, get("/definition/archetype/adl2")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, "[]");
 
     let (status, _, body) = send(
         &app,
@@ -317,9 +306,14 @@ async fn the_adl2_archetype_upload_refuses_an_operational_template() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert!(body.contains("operational_template"), "{body}");
 
-    let (status, _, body) = send(&app, get("/definition/artefact/adl2")).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, "[]", "a refused upload stores nothing");
+    for list in [
+        get("/definition/archetype/adl2"),
+        common::req("GET", format!("{}/definition/template/adl2", common::BASE)).build(),
+    ] {
+        let (status, _, body) = send(&app, list).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body, "[]", "a refused upload stores nothing");
+    }
 }
 
 /// The upload's other refusals: source that does not parse is `400`, a second

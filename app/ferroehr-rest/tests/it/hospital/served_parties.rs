@@ -10,13 +10,16 @@
 //! II 3.2 (b) and (c); the reverse relationships are ITS-REST Release-1.1.0,
 //! and the care relationships the draft access control package.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ferroehr::config::profile::SpecProfile;
+use ferroehr::system_log::sender::start;
 use http::StatusCode;
 
-use crate::common::{self, EXT};
-use crate::hospital::build::world;
-use crate::hospital::world::{PATIENTS, World, addressed, call, care, day, vo_of};
+use crate::common::{self, BASE, EXT};
+use crate::hospital::build::{audit, world};
+use crate::hospital::world::{PATIENTS, World, addressed, call, care, day, replica, router, vo_of};
 
 /// The parties the request `request_id` recorded as served, sorted, once
 /// `expected` many have landed or ten seconds have passed.
@@ -54,17 +57,23 @@ async fn a_read_records_each_source_and_each_subject_without_an_ehr() {
         &world.app,
         "client:adt",
         "POST",
-        &format!("{EXT}/demographic/person/{noor}/care_relationship"),
+        &format!("{EXT}/care_relationship?subject_id={noor}&subject_namespace=demographic"),
         None,
         Some(&addressed(care("ATND", &noor, team, (&day(0), None)))),
     )
     .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let mut stable = world.config.clone();
+    stable.spec_profile = SpecProfile::Stable;
+    let (sender, _drain) = start(audit(), None, world.pool.clone())
+        .await
+        .expect("the audit sender");
+    let svc = Arc::new(replica(&stable, &world.pool, Some(sender)).await);
     let listed = call(
-        &world.app,
+        &router(&stable, &svc).await,
         "client:adt",
         "GET",
-        &format!("{EXT}/demographic/party/{team}/reverse_relationships"),
+        &format!("{BASE}/demographic/group/{team}"),
         Some("TREAT"),
         None,
     )

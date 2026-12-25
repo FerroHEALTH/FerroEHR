@@ -292,10 +292,9 @@ async fn a_read_just_before_a_commit_answers_no_version_of_it() {
     assert_ne!(status["is_queryable"], json!(false), "{status}");
 
     let within = async |from: Option<String>, to: Option<String>| {
-        svc.admin_list_contributions(PlatformService::Ehr, Some((from, to)))
+        svc.admin_contribution_count(PlatformService::Ehr, Some((from, to)))
             .await
-            .expect("the CONTRIBUTIONs list")
-            .len()
+            .expect("the CONTRIBUTIONs count")
     };
     assert_eq!(within(Some(at.clone()), Some(at.clone())).await, 1);
     let until_the_commit = within(None, Some(at.clone())).await;

@@ -203,46 +203,6 @@ pub(crate) async fn get(
     Ok(out)
 }
 
-/// One party version a read addressed.
-pub(super) struct Addressed {
-    /// The party's version container.
-    pub(super) vo_id: VoId,
-    /// Whether the read named one version, by its id or at a time.
-    pub(super) pinned: bool,
-    /// The version read.
-    pub(super) resp: RawServiceResponse,
-}
-
-/// Reads the party version the `uid_based_id` and `version_at_time` of
-/// `parts` address, of `kind` or, when `None`, of the kind it is stored as;
-/// `None` when that version is a deletion marker.
-///
-/// # Errors
-/// The `400` of a malformed address and the read's own refusals.
-pub(super) async fn read_addressed(
-    state: &AppState,
-    kind: Option<PartyKind>,
-    parts: &RequestParts,
-) -> Result<Option<Addressed>, RestError> {
-    let p = parts.decode(AgentGetParams::from_request, AgentGetParams::PARAMS)?;
-    let address = parse_uid_based_id(&p.uid_based_id)?;
-    let vo_id = address.vo_id;
-    let pinned = address.tree().is_some() || p.version_at_time.is_some();
-    let kind = match kind {
-        Some(kind) => kind,
-        None => state.backend().party_kind(vo_id).await?,
-    };
-    let (resp, _) = state
-        .backend()
-        .party_get(kind, address, p.version_at_time)
-        .await?;
-    Ok((!resp.body.is_null()).then_some(Addressed {
-        vo_id,
-        pinned,
-        resp,
-    }))
-}
-
 /// The instant a party read serves `reverse_relationships` at: `None`, now,
 /// for a read of the current version by its container id, else the commit
 /// instant of the version a read by version id or at a time serves.
@@ -252,7 +212,7 @@ pub(super) async fn read_addressed(
 /// Pinning a version-addressed read to its version's commit gives every
 /// representation of one version, whose `ETag` names that version, one list:
 /// our own design (#5473).
-pub(super) fn pinned_instant(pinned: bool, meta: Option<&ResourceMeta>) -> Option<jiff::Timestamp> {
+fn pinned_instant(pinned: bool, meta: Option<&ResourceMeta>) -> Option<jiff::Timestamp> {
     if !pinned {
         return None;
     }

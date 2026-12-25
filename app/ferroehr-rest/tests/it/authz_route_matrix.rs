@@ -226,11 +226,8 @@ const CLINICAL_READ: &[(&str, &str)] = &[
         "/ferroehr/rest/extensions/v1/definition/template/adl1.4/{template_id}/adl2",
     ),
     ("GET", "/definition/archetype/adl2"),
-    ("GET", "/definition/archetype/adl2/count"),
     ("GET", "/definition/archetype/adl2/summaries"),
     ("GET", "/definition/archetype/adl2/{archetype_id}"),
-    ("GET", "/definition/artefact/adl2"),
-    ("GET", "/definition/artefact/adl2/count"),
     ("GET", "/demographic/tags"),
     ("GET", "/demographic/contribution/{contribution_uid}"),
     ("GET", "/demographic/agent/{uid_based_id}"),
@@ -248,10 +245,6 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     // where a relative one would read as the released Demographic API's.
     ("GET", "/care_relationship"),
     ("GET", "/care_relationship/{relationship_uid}"),
-    (
-        "GET",
-        "/ferroehr/rest/extensions/v1/demographic/person/{uid_based_id}/care_relationship",
-    ),
     ("GET", "/versioned_care_relationship/{relationship_uid}"),
     (
         "GET",
@@ -260,10 +253,6 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     (
         "GET",
         "/versioned_care_relationship/{relationship_uid}/version/{version_uid}",
-    ),
-    (
-        "GET",
-        "/demographic/party/{uid_based_id}/reverse_relationships",
     ),
     // The party list discloses parties and writes no record, so its POST is a
     // search (#8350).
@@ -288,10 +277,6 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     (
         "GET",
         "/demographic/versioned_party_relationship/{versioned_object_uid}/revision_history",
-    ),
-    (
-        "GET",
-        "/demographic/versioned_party_relationship/{versioned_object_uid}/version",
     ),
     (
         "GET",
@@ -345,24 +330,8 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     ("GET", "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject"),
     // The count of what data scopes cover, a read by `POST` (#8158).
     (
-        "POST",
-        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/coverage",
-    ),
-    (
-        "GET",
-        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_ehr_access",
-    ),
-    (
         "GET",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_ehr_access/revision_history",
-    ),
-    (
-        "GET",
-        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_ehr_access/version",
-    ),
-    (
-        "GET",
-        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_ehr_access/version/{version_uid}",
     ),
 ];
 
@@ -444,10 +413,6 @@ const CLINICAL_WRITE: &[(&str, &str)] = &[
     ("POST", "/care_relationship"),
     ("PUT", "/care_relationship/{relationship_uid}"),
     ("DELETE", "/care_relationship/{relationship_uid}"),
-    (
-        "POST",
-        "/ferroehr/rest/extensions/v1/demographic/person/{uid_based_id}/care_relationship",
-    ),
     ("POST", "/message/import"),
     ("POST", "/message/import/{ehr_id}"),
 ];
@@ -456,10 +421,8 @@ const CLINICAL_WRITE: &[(&str, &str)] = &[
 /// the coarse gate keys on.
 const ADMIN_READ: &[(&str, &str)] = &[
     ("GET", "/admin/config"),
-    ("GET", "/admin/report/contribution"),
     ("GET", "/admin/report/contribution/count"),
     ("GET", "/admin/report/composition_version/count"),
-    ("GET", "/admin/report/versioned_composition/count"),
     // The storage-parity sweep mutates nothing and answers identifiers +
     // defect classes only — a pinned EXTENSION_READ_ROUTES read despite the
     // POST verb, so a read-only integrity auditor can run it (#2692).
@@ -467,11 +430,9 @@ const ADMIN_READ: &[(&str, &str)] = &[
     // The access log's verification against its checkpoint moves no record
     // (#5129), and its export reads the log.
     ("POST", "/admin/access-log/verify"),
-    ("GET", "/admin/access-log/export"),
     // The review of the access log across EHRs, the seals over a span of
     // its entry ids and a stored checkpoint (#5130, #6242).
     ("GET", "/admin/access-log"),
-    ("GET", "/admin/access-log/seals"),
     ("GET", "/admin/access-log/checkpoint"),
     // The legal registers, read side: the restriction sequence a controller
     // answers an Art. 18(3) notice from, the declared retention periods, and
@@ -482,7 +443,6 @@ const ADMIN_READ: &[(&str, &str)] = &[
     ("GET", "/admin/retention/due"),
     // The versions of an EHR's EHR_ACCESS settings, which hold the EHDS
     // Art. 8 restriction and Art. 10 opt-out directives (#5510).
-    ("GET", "/admin/ehr-access"),
     // The EHDS Art. 3(3) access-delay register (#4351).
     ("GET", "/admin/access-delay"),
     // The research objection, the retention anchor and the held objects of
@@ -512,7 +472,6 @@ const ADMIN_READ: &[(&str, &str)] = &[
     // (#5512).
     ("GET", "/admin/access_policy"),
     ("GET", "/admin/access_policy/history"),
-    ("GET", "/admin/access_policy/versioned"),
 ];
 
 /// Admin-class writes (relative to their namespace).
@@ -608,7 +567,6 @@ const HANDLER_ADMIN_READ: &[(&str, &str)] = &[
 /// (#8158), which name no personal data, and their own reach (#8287). Our own design, spelled at the full
 /// extension path.
 const AUTHENTICATED_READ: &[(&str, &str)] = &[
-    ("GET", "/ferroehr/rest/extensions/v1/access/categories"),
     ("GET", "/ferroehr/rest/extensions/v1/access/purposes"),
     ("GET", "/ferroehr/rest/extensions/v1/access/reach"),
 ];

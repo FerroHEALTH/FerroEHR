@@ -108,7 +108,6 @@ pub(crate) struct RbacGate {
 ///
 /// Matched by method and path suffix, so the base path is irrelevant:
 ///
-/// - `POST /ehr/{ehr_id}/ehr_access/coverage`: a count of what data scopes cover.
 /// - `POST /message/export`: a query by an `EXTRACT_SPEC` (RM `ehr_extract`).
 /// - `POST /message/import-check`: the dry run of an import, which commits nothing.
 /// - `POST /admin/integrity/verify`: the storage-parity sweep.
@@ -119,7 +118,6 @@ pub(crate) struct RbacGate {
 ///
 /// No openEHR spec governs role semantics: our own design.
 const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
-    ("POST", "/ehr_access/coverage"),
     ("POST", "/message/export"),
     ("POST", "/message/import-check"),
     ("POST", "/admin/integrity/verify"),
@@ -135,14 +133,11 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
 /// principal included, because they disclose no personal data.
 ///
 /// The accepted purposes of use are what a caller must declare to reach any
-/// record (#6105), and the categories of data in force are what a person names
-/// to restrict their own (#8158); the reach is the caller's own (#8287). Our own design: no openEHR spec governs role semantics.
+/// record (#6105); the reach is the caller's own (#8287). Our own design: no
+/// openEHR spec governs role semantics.
 /// Matched by method + path SUFFIX so the configured base path is irrelevant.
-const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] = &[
-    ("GET", "/access/categories"),
-    ("GET", "/access/purposes"),
-    ("GET", "/access/reach"),
-];
+const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] =
+    &[("GET", "/access/purposes"), ("GET", "/access/reach")];
 
 /// Extension routes that are [`OperationClass::Admin`] despite not sitting under
 /// `/admin/` — the destructive half of the shared-definition surface.

@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! Admin statistics (`list_contributions` / `contribution_count` /
-//! `versioned_composition_count` / `composition_version_count`).
+//! Admin statistics (`contribution_count` and `composition_version_count`).
 //!
 //! Each call takes a [`PlatformService`] (`a_service`, the versioned-content
 //! service to report on) and an optional ISO 8601 date-time interval matched
@@ -16,7 +15,7 @@ use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::service::admin::types::StatTimeRange;
 use crate::service::platform_service::PlatformService;
-use crate::storage::statistics::{self, CompositionCount, ContributionScope};
+use crate::storage::statistics::{self, ContributionScope};
 
 /// The contributions a [`PlatformService`] holds: the EHR-scoped ones, the
 /// ehr-less ones, or none when the service is not a versioned-content service
@@ -30,33 +29,6 @@ fn contribution_scope(service: PlatformService) -> Option<ContributionScope> {
 }
 
 impl FerroEhrService {
-    /// The ids of all CONTRIBUTIONs of the named
-    /// versioned-content service within the (optional) time range, ordered by
-    /// commit time. A non-content service yields the empty list.
-    ///
-    /// # Errors
-    /// - `precondition_violation` (`400`) — a bound of `time_range` is not a
-    ///   valid ISO 8601 date-time, or the bounded pair has its lower bound
-    ///   after its upper bound (BASE `Interval` invariant `Limits_consistent`).
-    /// - `exception` — a database fault while querying.
-    pub async fn admin_list_contributions(
-        &self,
-        a_service: PlatformService,
-        time_range: StatTimeRange,
-    ) -> Result<Vec<String>, ServiceError> {
-        let (lo, hi) = super::parse_range(time_range)?;
-        let Some(scope) = contribution_scope(a_service) else {
-            return Ok(Vec::new());
-        };
-        Ok(statistics::contribution_ids(
-            self.contribution_pool(scope),
-            scope,
-            lo.as_deref(),
-            hi.as_deref(),
-        )
-        .await?)
-    }
-
     /// The count of all CONTRIBUTIONs of the named
     /// service within the (optional) time range. A non-content service → 0.
     ///
@@ -97,9 +69,7 @@ impl FerroEhrService {
         }
     }
 
-    /// The COMPOSITION count `what` names within the (optional) range: the
-    /// distinct versioned COMPOSITIONs with a version committed in it, or the
-    /// COMPOSITION version rows committed in it.
+    /// The COMPOSITION versions committed within the (optional) range.
     ///
     /// COMPOSITIONs are EHR-scoped, so only `a_service = Ehr` yields a
     /// non-zero count; every other member → 0 (COMPOSITIONs are not in its
@@ -110,16 +80,15 @@ impl FerroEhrService {
     ///   valid ISO 8601 date-time, or the bounded pair has its lower bound
     ///   after its upper bound (BASE `Interval` invariant `Limits_consistent`).
     /// - `exception` — a database fault while querying.
-    pub async fn composition_count(
+    pub async fn composition_version_count(
         &self,
         a_service: PlatformService,
         time_range: StatTimeRange,
-        what: CompositionCount,
     ) -> Result<i64, ServiceError> {
         let (lo, hi) = super::parse_range(time_range)?;
         if a_service != PlatformService::Ehr {
             return Ok(0);
         }
-        Ok(statistics::composition_count(&self.pool, what, lo.as_deref(), hi.as_deref()).await?)
+        Ok(statistics::composition_version_count(&self.pool, lo.as_deref(), hi.as_deref()).await?)
     }
 }

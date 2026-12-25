@@ -199,9 +199,8 @@ impl FerroEhrService {
         Ok((rows, reveal(&visible, &records)))
     }
 
-    /// The kind of the party whose version container is `vo_id`: what an
-    /// address that names no kind, such as the `reverse_relationships()`
-    /// extension route's, reads a party through.
+    /// The kind of the party whose version container is `vo_id`: what a
+    /// reference that states only an id is checked against.
     ///
     /// # Errors
     /// - [`ServiceError`] mapped from `404` — `vo_id` names no party (an

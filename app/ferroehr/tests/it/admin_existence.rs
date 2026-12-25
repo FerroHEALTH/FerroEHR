@@ -47,12 +47,13 @@ async fn the_check_tells_an_existing_a_deleted_and_an_unknown_ehr_apart() {
     let kept = crate::fixtures::create_ehr(&svc).await;
     let hidden = crate::fixtures::create_ehr(&svc).await;
     let gone = crate::fixtures::create_ehr(&svc).await;
-    let versions = svc
-        .ehr_access_versions(hidden)
+    let current = svc
+        .ehr_object_latest_meta(hidden, ferroehr::service::ehr::object::EhrObject::Access)
         .await
-        .expect("the EHR_ACCESS versions");
-    let (current, _) = versions.first().expect("a current EHR_ACCESS version");
-    svc.commit_ehr_access_settings(hidden, current, restricted())
+        .expect("the EHR_ACCESS reads")
+        .expect("a current EHR_ACCESS version")
+        .uid;
+    svc.commit_ehr_access_settings(hidden, &current, restricted())
         .await
         .expect("the restriction is committed");
     let origin = RequestOrigin {

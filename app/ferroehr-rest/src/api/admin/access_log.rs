@@ -5,22 +5,20 @@
 //! integrity (#5129).
 //!
 //! They list the log's records across EHRs for review (EHDS Annex II 3.3),
-//! answer the seals of the windows over a span of its entry ids and a stored
-//! checkpoint, seal the committed entries on demand, verify the log, and
-//! export one EHR's log as a signed bundle for its transfer to another
-//! system (#6242). Each read of the records or the seals writes its own
-//! access-log entry. **Our own extension.**
+//! answer a stored checkpoint, seal the committed entries on demand and
+//! verify the log. Each read of the records writes its own access-log entry.
+//! **Our own extension.**
 //!
 //! No openEHR ITS-REST operation governs these routes: the access log is a
 //! draft openEHR package FerroEHR proposes, and its ITS-REST resources are
 //! part of that proposal (`docs/specifications/access-log`, the ITS-REST page).
-//! The import of an exported log is the `ferroehr access-log import`
-//! command, run by the operator of the receiving system.
+//! One EHR's log moves to another system through the `ferroehr access-log`
+//! commands `export` and `import`, run by the operators.
 
 #![expect(
     clippy::disallowed_types,
-    reason = "owner-approved 2026-08-03 (#1694 family 8): the verification report and the \
-              export are operational documents, not RM resources"
+    reason = "owner-approved 2026-08-03 (#1694 family 8): the verification report \
+              is an operational document, not an RM resource"
 )]
 
 use axum::response::Response;
@@ -34,12 +32,11 @@ use openehr_its::rest::runtime::ApiError;
 use ferroehr::access_log::checkpoint::{Checkpoints, Verification};
 use ferroehr::access_log::search::LogQuery;
 use ferroehr::access_log::store::AccessLogError;
-use ferroehr::access_log::transfer::TransferError;
 use ferroehr::access_log::view::{LogReader, Restrictions};
 use ferroehr::versioning::signature::signer::AttestError;
 use openehr_rm::draft::access_control::terminology::log::{Authorisation, Outcome};
 
-use super::body::{AdminRefusal, required_query};
+use super::body::AdminRefusal;
 use crate::api::access_log_query::{REVIEW_PARAMETERS, log_query, page, recorded};
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
@@ -50,13 +47,11 @@ use crate::state::AppState;
 pub(crate) fn access_log_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(admin_list_access_log))
-        .routes(routes!(admin_access_log_seals))
         .routes(routes!(
             admin_get_access_log_checkpoint,
             admin_seal_access_log_checkpoint
         ))
         .routes(routes!(admin_verify_access_log))
-        .routes(routes!(admin_export_access_log))
 }
 
 guarded_handler! {
@@ -109,35 +104,6 @@ guarded_handler! {
     )]
     admin_list_access_log
         => |state, parts| super::body::gated(state, parts, review)
-}
-
-guarded_handler! {
-    /// The seals of the windows that cover a span of the access log's entry
-    /// ids (`GET /admin/access-log/seals`). **Our own extension.**
-    #[utoipa::path(
-        get, path = "/admin/access-log/seals", tag = "admin-access-log",
-        params(
-            ("from_id" = i64, Query, description = "The first entry id of the span."),
-            ("to_id" = i64, Query,
-             description = "The last entry id of the span, less than 10000 after the first."),
-        ),
-        responses(
-            (status = 200, description = "`seals`: each window that covers an entry id of the \
-                                          span, in window order, with its `window_no`, \
-                                          `first_id`, `last_id`, `entries`, \
-                                          `previous_digest`, `digest` and whether it was \
-                                          `folded`.",
-             body = serde_json::Value),
-            (status = 400, description = "A bound is missing or outside its form, or the \
-                                          span is 10000 or longer.",
-             body = serde_json::Value),
-            (status = 409, description = "The local audit store, which holds the access \
-                                          log, is off.", body = serde_json::Value),
-            AdminRefusal
-        )
-    )]
-    admin_access_log_seals
-        => |state, parts| super::body::gated(state, parts, seals)
 }
 
 guarded_handler! {
@@ -220,34 +186,6 @@ guarded_handler! {
         => |state, parts| super::body::gated(state, parts, verify)
 }
 
-guarded_handler! {
-    /// Export one EHR's access log for its transfer to another system
-    /// (`GET /admin/access-log/export?ehr_id=`). **Our own extension.**
-    #[utoipa::path(
-        get, path = "/admin/access-log/export", tag = "admin-access-log",
-        params(
-            ("ehr_id" = String, Query, description = "The EHR whose log is exported."),
-        ),
-        responses(
-            (status = 200, description = "The EHR's records with their links, every link \
-                                          and gap of folded tombstones from the first of \
-                                          them to the checkpoint they verify against, and \
-                                          that checkpoint, verified before it is answered. `ferroehr access-log import` \
-                                          reads this document.",
-             body = serde_json::Value),
-            (status = 400, description = "`ehr_id` is missing.", body = serde_json::Value),
-            (status = 404, description = "The log holds no record of the EHR.",
-             body = serde_json::Value),
-            (status = 409, description = "No checkpoint covers the records and the keyring \
-                                          holds no OpenPGP key to seal one.",
-             body = serde_json::Value),
-            AdminRefusal
-        )
-    )]
-    admin_export_access_log
-        => |state, parts| super::body::gated(state, parts, export)
-}
-
 /// The wired access log, or the refusal of a server that wired none.
 fn wired(state: &AppState) -> Result<Checkpoints, RestError> {
     state.backend().access_log().cloned().ok_or_else(|| {
@@ -256,9 +194,6 @@ fn wired(state: &AppState) -> Result<Checkpoints, RestError> {
         ))
     })
 }
-
-/// The longest span of entry ids one read answers: our own design.
-const MAX_SPAN: i64 = 10_000;
 
 /// The `admin_list_access_log` operation.
 async fn review(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
@@ -294,25 +229,6 @@ async fn review(state: AppState, parts: RequestParts) -> Result<Response, RestEr
             );
         }
         Ok((answer, Some(records.len())))
-    }
-    .await;
-    let query = parts.query.as_deref();
-    Ok(recorded(&parts.headers, answered, None, None, query))
-}
-
-/// The `admin_access_log_seals` operation.
-async fn seals(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let answered = async {
-        let from = sequence(&required_query(&parts, "from_id")?, "from_id")?;
-        let to = sequence(&required_query(&parts, "to_id")?, "to_id")?;
-        if to < from || to.checked_sub(from).is_none_or(|span| span >= MAX_SPAN) {
-            return Err(RestError::from(ApiError::BadRequest(format!(
-                "`to_id` is at least `from_id` and less than {MAX_SPAN} after it"
-            ))));
-        }
-        let seals = state.backend().access_log_seals(from, to).await?;
-        let served = seals.len();
-        Ok((json!({ "seals": seals }), Some(served)))
     }
     .await;
     let query = parts.query.as_deref();
@@ -372,29 +288,6 @@ async fn verify(state: AppState, parts: RequestParts) -> Result<Response, RestEr
         &parts.headers,
         StatusCode::OK,
         &verification_report(&verification),
-    ))
-}
-
-/// The `admin_export_access_log` operation.
-async fn export(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let ehr_id = required_query(&parts, "ehr_id")?;
-    let export = wired(&state)?
-        .export(&ehr_id)
-        .await
-        .map_err(|error| match error {
-            TransferError::Log(error) => log_error(error),
-            TransferError::NoRecords { .. } => {
-                RestError::from(ApiError::NotFound(error.to_string()))
-            }
-            other => {
-                tracing::error!(error = %other, "the access-log export does not verify");
-                RestError::from(ApiError::Internal(other.to_string()))
-            }
-        })?;
-    Ok(negotiate::body::respond(
-        &parts.headers,
-        StatusCode::OK,
-        &export,
     ))
 }
 

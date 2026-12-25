@@ -32,7 +32,6 @@ use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::{Clash, Malformed, Missing, Refusal};
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::platform_service::PlatformService;
-use ferroehr::storage::statistics::CompositionCount;
 
 /// Row counts scoped to one EHR across every table a physical delete must clear.
 /// `audit` has no `ehr_id`, so it is counted by the audit ids the EHR's
@@ -445,39 +444,17 @@ async fn admin_statistics_per_service_and_time_range() {
         .expect("query count");
     assert_eq!(query_count, 0, "Query is not a versioned-content service");
 
-    // list_contributions agrees with the count for the Ehr scope.
-    let listed = svc
-        .admin_list_contributions(PlatformService::Ehr, None)
-        .await
-        .expect("list contributions");
-    assert_eq!(i64::try_from(listed.len()).unwrap(), ehr_count);
-
-    // Composition statistics: 2 versioned compositions, 3 version rows (Ehr);
-    // a non-Ehr service sees neither.
+    // Three COMPOSITION versions (Ehr); a non-Ehr service sees none.
     assert_eq!(
-        svc.composition_count(
-            PlatformService::Ehr,
-            None,
-            CompositionCount::VersionedObjects
-        )
-        .await
-        .expect("versioned comp count"),
-        2
-    );
-    assert_eq!(
-        svc.composition_count(PlatformService::Ehr, None, CompositionCount::Versions)
+        svc.composition_version_count(PlatformService::Ehr, None)
             .await
             .expect("comp version count"),
         3
     );
     assert_eq!(
-        svc.composition_count(
-            PlatformService::Demographic,
-            None,
-            CompositionCount::VersionedObjects
-        )
-        .await
-        .expect("demo versioned comp"),
+        svc.composition_version_count(PlatformService::Demographic, None)
+            .await
+            .expect("demo comp version count"),
         0
     );
 

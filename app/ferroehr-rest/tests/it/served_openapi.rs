@@ -1412,17 +1412,16 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
             "/ferroehr/rest/extensions/v1/demographic/versioned_party_relationship",
         ],
         flag: "no its-rest operation governs this",
-        operations: 8,
+        operations: 7,
     },
     NonSpecFamily {
         label: "the care relationship resources (#6076)",
         prefixes: &[
             "/ferroehr/rest/extensions/v1/care_relationship",
             "/ferroehr/rest/extensions/v1/versioned_care_relationship",
-            "/ferroehr/rest/extensions/v1/demographic/person/",
         ],
         flag: "an extension of its-rest: no its-rest operation governs this",
-        operations: 10,
+        operations: 8,
     },
     NonSpecFamily {
         // ITS-REST publishes an ad-hoc and a stored query and nothing else;

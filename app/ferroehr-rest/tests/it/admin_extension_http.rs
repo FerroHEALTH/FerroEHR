@@ -36,35 +36,29 @@ fn post_json(path: &str, body: &str) -> Request<Body> {
 
 // ── the activity report ──────────────────────────────────────────────────────
 
-/// The four reporting routes answer `200` with their return shape: a list of
-/// CONTRIBUTION ids, and three bare `Integer` counts. An EHR created through
-/// the released wire commits one CONTRIBUTION, so the counts are observable
+/// The two reporting routes answer `200` with a bare `Integer` count. An EHR created through
+/// the released wire commits one CONTRIBUTION, so the count is observable
 /// rather than trivially zero.
 #[tokio::test]
 async fn the_activity_report_counts_what_the_released_wire_committed() {
     let (_pg, app) = common::app(common::api_config(true)).await;
 
-    let (status, body) = send_body(&app, get("/admin/report/contribution?a_service=Ehr")).await;
-    assert_eq!(status, StatusCode::OK, "empty-server list: {body}");
-    assert_eq!(body, "[]", "an empty server has committed nothing");
+    let (status, body) =
+        send_body(&app, get("/admin/report/contribution/count?a_service=Ehr")).await;
+    assert_eq!(status, StatusCode::OK, "empty-server count: {body}");
+    assert_eq!(body, "0", "an empty server has committed nothing");
 
     let _ehr_id = create_ehr(&app).await;
-
-    let (status, body) = send_body(&app, get("/admin/report/contribution?a_service=Ehr")).await;
-    assert_eq!(status, StatusCode::OK);
-    let ids: Vec<String> = serde_json::from_str(&body).expect("id list");
-    assert_eq!(ids.len(), 1, "the EHR create committed one CONTRIBUTION");
 
     let (status, body) =
         send_body(&app, get("/admin/report/contribution/count?a_service=Ehr")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, "1", "the count is a bare JSON integer");
 
-    // COMPOSITIONs are EHR-scoped and none was committed, so both COMPOSITION
-    // counters are zero — and a service that is not a versioned-content
+    // COMPOSITIONs are EHR-scoped and none was committed, so the COMPOSITION
+    // counter is zero — and a service that is not a versioned-content
     // service reports zero for everything.
     for path in [
-        "/admin/report/versioned_composition/count?a_service=Ehr",
         "/admin/report/composition_version/count?a_service=Ehr",
         "/admin/report/contribution/count?a_service=Query",
     ] {
@@ -106,10 +100,10 @@ async fn the_report_refuses_an_unknown_service_and_a_malformed_interval() {
     let (_pg, app) = common::app(common::api_config(true)).await;
 
     for path in [
-        "/admin/report/contribution",
-        "/admin/report/contribution?a_service=Terminology",
-        "/admin/report/contribution?a_service=Ehr&time_interval=2020-01-01T00:00:00Z",
-        "/admin/report/contribution?a_service=Ehr&time_interval=not-a-date/",
+        "/admin/report/contribution/count",
+        "/admin/report/contribution/count?a_service=Terminology",
+        "/admin/report/contribution/count?a_service=Ehr&time_interval=2020-01-01T00:00:00Z",
+        "/admin/report/contribution/count?a_service=Ehr&time_interval=not-a-date/",
     ] {
         let (status, body) = send_body(&app, get(path)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
@@ -123,17 +117,15 @@ async fn the_report_refuses_an_unknown_service_and_a_malformed_interval() {
 /// lower_unbounded) implies lower <= upper`. The parameter IS an interval of
 /// ISO 8601 date-times, so the value
 /// violates its own type and the call is refused rather than answered with the
-/// empty result an inverted range would select. All four reporting routes share
-/// the one boundary parser, so all four refuse.
+/// empty result an inverted range would select. Both reporting routes share the
+/// one boundary parser, so both refuse.
 #[tokio::test]
 async fn the_report_refuses_an_interval_whose_lower_bound_is_after_its_upper() {
     let (_pg, app) = common::app(common::api_config(true)).await;
 
     let inverted = "time_interval=2026-12-31T00:00:00Z/2020-01-01T00:00:00Z";
     for route in [
-        "/admin/report/contribution",
         "/admin/report/contribution/count",
-        "/admin/report/versioned_composition/count",
         "/admin/report/composition_version/count",
     ] {
         let path = format!("{route}?a_service=Ehr&{inverted}");
@@ -902,7 +894,7 @@ async fn dump_serves_every_declared_enumeration_member() {
 async fn the_admin_gate_covers_the_extension_groups() {
     let (_pg, app) = common::app(common::api_config(false)).await;
 
-    let (status, _) = send_body(&app, get("/admin/report/contribution?a_service=Ehr")).await;
+    let (status, _) = send_body(&app, get("/admin/report/contribution/count?a_service=Ehr")).await;
     assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
 
     let (status, _) = send_body(&app, post_json("/admin/archive/ehrs", r#"{"ehr_ids":[]}"#)).await;

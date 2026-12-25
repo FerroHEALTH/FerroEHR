@@ -244,11 +244,6 @@ async fn a_reviewer_reads_the_full_view() {
         "{page}"
     );
 
-    let seals = format!("{EXT}/admin/access-log/seals?from_id=1&to_id=100");
-    let (status, answer) = get(&fx.app, &seals, &root()).await;
-    assert_eq!(status, StatusCode::OK, "{answer}");
-    assert!(answer["seals"].is_array(), "{answer}");
-
     let (status, _) = get(
         &fx.app,
         &format!("{EXT}/admin/access-log/checkpoint"),

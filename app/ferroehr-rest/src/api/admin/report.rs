@@ -6,9 +6,8 @@
 //! No openEHR ITS-REST operation governs any route here. The released Admin API
 //! is exactly two operations, both EHR deletes
 //! (`specifications/admin.openapi.yaml` → `operations/admin_ehr_delete.yaml` +
-//! `operations/admin_ehr_delete_all.yaml`). The four reporting calls here
-//! (`list_contributions`, `contribution_count`, `versioned_composition_count`,
-//! `composition_version_count`) each take the platform service to report on
+//! `operations/admin_ehr_delete_all.yaml`). The two reporting calls here
+//! (`contribution_count`, `composition_version_count`) each take the platform service to report on
 //! (`a_service`) and an optional time interval.
 //!
 //! These routes are **excluded from ITS-REST wire conformance**: they gate the
@@ -23,7 +22,6 @@ use openehr_its::rest::runtime::ApiError;
 
 use ferroehr::service::admin::types::StatTimeRange;
 use ferroehr::service::platform_service::PlatformService;
-use ferroehr::storage::statistics::CompositionCount;
 
 use super::body::AdminRefusal;
 use crate::api::{RequestParts, guarded_handler};
@@ -66,40 +64,8 @@ struct ReportNotAddressed;
 pub(crate) fn report_routes() -> OpenApiRouter<AppState> {
     // One `routes!` per PATH (handlers in a single call must share the path).
     OpenApiRouter::new()
-        .routes(routes!(admin_report_contributions))
         .routes(routes!(admin_report_contribution_count))
-        .routes(routes!(admin_report_versioned_composition_count))
         .routes(routes!(admin_report_composition_version_count))
-}
-
-guarded_handler! {
-    /// List the CONTRIBUTION ids of one platform service
-    /// (`GET /admin/report/contribution`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (module
-    /// docs).
-    #[utoipa::path(
-        get, path = "/admin/report/contribution", tag = "admin-report",
-        params(
-            ("a_service" = String, Query,
-             description = A_SERVICE,
-             example = "Ehr"),
-            ("time_interval" = Option<String>, Query,
-             description = TIME_INTERVAL,
-             example = "2020-01-01T00:00:00Z/2026-12-31T00:00:00Z")
-        ),
-        responses(
-            (status = 200, description = "The matching CONTRIBUTION ids, ordered by \
-                                          commit time then id. A service that is \
-                                          not a versioned-content service yields \
-                                          `[]`.",
-             body = Vec<String>,
-             example = json!(["8849182c-82ad-4088-a07f-48ead4180515"])),
-            ReportNotAddressed,
-            AdminRefusal
-        )
-    )]
-    admin_report_contributions => |state, parts| super::body::gated(state, parts, contributions)
 }
 
 guarded_handler! {
@@ -130,38 +96,6 @@ guarded_handler! {
     )]
     admin_report_contribution_count
         => |state, parts| super::body::gated(state, parts, contribution_count)
-}
-
-guarded_handler! {
-    /// Count the `VERSIONED_COMPOSITION`s of one platform service
-    /// (`GET /admin/report/versioned_composition/count`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (module
-    /// docs). It counts distinct version
-    /// CONTAINERS, as against the individual versions its sibling counts.
-    #[utoipa::path(
-        get, path = "/admin/report/versioned_composition/count", tag = "admin-report",
-        params(
-            ("a_service" = String, Query,
-             description = A_SERVICE,
-             example = "Ehr"),
-            ("time_interval" = Option<String>, Query,
-             description = TIME_INTERVAL,
-             example = "2020-01-01T00:00:00Z/2026-12-31T00:00:00Z")
-        ),
-        responses(
-            (status = 200, description = "The number of distinct COMPOSITION \
-                                          version containers with a version \
-                                          committed in the interval, as a bare JSON \
-                                          number. COMPOSITIONs are EHR-scoped, so \
-                                          only `a_service=Ehr` can be non-zero.",
-             body = i64, example = json!(0)),
-            ReportNotAddressed,
-            AdminRefusal
-        )
-    )]
-    admin_report_versioned_composition_count
-        => |state, parts| super::body::gated(state, parts, versioned_composition_count)
 }
 
 guarded_handler! {
@@ -197,22 +131,6 @@ guarded_handler! {
 
 // ── operations ────────────────────────────────────────────────────────────────
 
-/// The `admin_report_contributions` operation.
-pub(crate) async fn contributions(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    let q = parts.query.as_deref();
-    let a_service = platform_service(q)?;
-    let range = time_interval(q)?;
-    let ids = state
-        .backend()
-        .admin_list_contributions(a_service, range)
-        .await?;
-    Ok(negotiate::body::respond(h, StatusCode::OK, &ids))
-}
-
 /// The `admin_report_contribution_count` operation.
 pub(crate) async fn contribution_count(
     state: AppState,
@@ -229,22 +147,6 @@ pub(crate) async fn contribution_count(
     Ok(negotiate::body::respond(h, StatusCode::OK, &count))
 }
 
-/// The `admin_report_versioned_composition_count` operation.
-pub(crate) async fn versioned_composition_count(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    let q = parts.query.as_deref();
-    let a_service = platform_service(q)?;
-    let range = time_interval(q)?;
-    let count = state
-        .backend()
-        .composition_count(a_service, range, CompositionCount::VersionedObjects)
-        .await?;
-    Ok(negotiate::body::respond(h, StatusCode::OK, &count))
-}
-
 /// The `admin_report_composition_version_count` operation.
 pub(crate) async fn composition_version_count(
     state: AppState,
@@ -256,7 +158,7 @@ pub(crate) async fn composition_version_count(
     let range = time_interval(q)?;
     let count = state
         .backend()
-        .composition_count(a_service, range, CompositionCount::Versions)
+        .composition_version_count(a_service, range)
         .await?;
     Ok(negotiate::body::respond(h, StatusCode::OK, &count))
 }

@@ -5,13 +5,13 @@
 //! person's access instructions, **our own extension**.
 //!
 //! The controller commits a new `EHR_ACCESS` version on the person's
-//! instruction and reads every version of it. The EHDS Art. 8 restriction of
-//! access by health professionals and the Art. 10 opt-out from the access
-//! services (`docs/law/eu/ehds/text.html`) are `restriction` and `opt_out`
+//! instruction. The EHDS Art. 8 restriction of access by health professionals
+//! and the Art. 10 opt-out from the access services
+//! (`docs/law/eu/ehds/text.html`) are `restriction` and `opt_out`
 //! directives of its `access_directives` settings, so this is where they are
-//! recorded, lifted and read. The EHR is named in the body and the query,
+//! recorded and lifted. The EHR is named in the body,
 //! since a restricted EHR answers every path route that names it as an
-//! unknown one. No openEHR ITS-REST operation governs these routes, and no
+//! unknown one. No openEHR ITS-REST operation governs this route, and no
 //! openEHR specification governs FerroEHR's access-control scheme.
 //!
 //! An `opt_out` directive is refused while `[authz.grants] allowed` does not
@@ -32,16 +32,16 @@ use openehr_rm::draft::access_control::terminology::{DirectiveKind, Term as _};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use super::body::{AdminRefusal, RegisterReadRefusal, required_query, required_str};
+use super::body::{AdminRefusal, required_str};
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;
 use crate::overview::version_id::parse_ehr_id;
 use crate::state::AppState;
 
-/// The EHR access settings routes — **no ITS-REST contract** (module docs).
+/// The EHR access settings route — **no ITS-REST contract** (module docs).
 pub(crate) fn ehr_access_routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(admin_ehr_access_commit, admin_ehr_access_versions))
+    OpenApiRouter::new().routes(routes!(admin_ehr_access_commit))
 }
 
 guarded_handler! {
@@ -100,27 +100,6 @@ guarded_handler! {
         }
 }
 
-guarded_handler! {
-    /// Read every version of an EHR's `EHR_ACCESS` settings
-    /// (`GET /admin/ehr-access`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (module docs).
-    #[utoipa::path(
-        get, path = "/admin/ehr-access", tag = "admin-marks",
-        params(("ehr_id" = String, Query, description = "The EHR whose settings to read.")),
-        responses(
-            (status = 200, description = "`{ \"ehr_id\": …, \"versions\": [{ \
-                                          \"version_uid\": …, \"settings\": … }] }`, \
-                                          newest first: the person's instructions and \
-                                          their history.",
-             body = serde_json::Value),
-            RegisterReadRefusal,
-            AdminRefusal
-        )
-    )]
-    admin_ehr_access_versions => |state, parts| super::body::gated(state, parts, versions)
-}
-
 /// The `admin_ehr_access_commit` operation.
 async fn commit(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
     let body = negotiate::decode::json_value(&parts.headers, &parts.body)?;
@@ -156,23 +135,6 @@ async fn commit(state: AppState, parts: RequestParts) -> Result<Response, RestEr
         &parts.headers,
         StatusCode::OK,
         &serde_json::json!({ "ehr_id": meta.ehr_id, "version_uid": meta.uid }),
-    ))
-}
-
-/// The `admin_ehr_access_versions` operation.
-async fn versions(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let ehr_id = parse_ehr_id(&required_query(&parts, "ehr_id")?)?;
-    let versions: Vec<serde_json::Value> = state
-        .backend()
-        .ehr_access_versions(ehr_id)
-        .await?
-        .into_iter()
-        .map(|(uid, settings)| serde_json::json!({ "version_uid": uid, "settings": settings }))
-        .collect();
-    Ok(negotiate::body::respond(
-        &parts.headers,
-        StatusCode::OK,
-        &serde_json::json!({ "ehr_id": ehr_id.to_string(), "versions": versions }),
     ))
 }
 

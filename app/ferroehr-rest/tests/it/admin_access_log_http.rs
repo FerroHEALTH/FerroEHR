@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! End-to-end HTTP tests for the ADMIN access-log routes (#5129):
-//! `POST /admin/access-log/checkpoint`, `POST /admin/access-log/verify` and
-//! `GET /admin/access-log/export`. **Our own extension**; no ITS-REST
-//! operation governs them. The signing and the transfer themselves are
+//! `POST /admin/access-log/checkpoint` and `POST /admin/access-log/verify`.
+//! **Our own extension**; no ITS-REST operation governs them. The signing and the transfer themselves are
 //! proven in the platform crate's `access_log_checkpoint` suite; these prove
 //! the routes and their answers.
 
@@ -81,7 +80,7 @@ async fn answer(response: axum::response::Response) -> (StatusCode, Value) {
 
 /// With a keyring that holds no `OpenPGP` key the routes answer what they
 /// can: an empty log has nothing to seal, a non-empty one cannot be sealed,
-/// a verification reports no checkpoint, and an export names its refusal.
+/// and a verification reports no checkpoint.
 #[tokio::test]
 async fn the_access_log_routes_answer_without_a_signing_key() {
     let (pg, service) = common::test_service().await;
@@ -122,8 +121,7 @@ async fn the_access_log_routes_answer_without_a_signing_key() {
     assert_eq!(status, StatusCode::CONFLICT, "no key, no checkpoint");
 
     let (status, body) = answer(
-        app.clone()
-            .oneshot(request("POST", "/verify"))
+        app.oneshot(request("POST", "/verify"))
             .await
             .expect("response"),
     )
@@ -132,41 +130,6 @@ async fn the_access_log_routes_answer_without_a_signing_key() {
     assert_eq!(body["intact"], json!(false), "{body}");
     assert_eq!(body["checkpoint"], Value::Null, "{body}");
     assert_eq!(body["chain"], json!([]), "{body}");
-
-    let (status, _) = answer(
-        app.clone()
-            .oneshot(request("GET", "/export"))
-            .await
-            .expect("response"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "the EHR is required");
-    let (status, _) = answer(
-        app.clone()
-            .oneshot(request(
-                "GET",
-                "/export?ehr_id=00000000-0000-4000-8000-000000000000",
-            ))
-            .await
-            .expect("response"),
-    )
-    .await;
-    assert_eq!(
-        status,
-        StatusCode::NOT_FOUND,
-        "an EHR the log holds nothing of"
-    );
-    let (status, _) = answer(
-        app.oneshot(request("GET", &format!("/export?ehr_id={EHR}")))
-            .await
-            .expect("response"),
-    )
-    .await;
-    assert_eq!(
-        status,
-        StatusCode::CONFLICT,
-        "no checkpoint covers it, and none can be sealed"
-    );
 }
 
 /// A server that wired no access log says so rather than answering empty.
