@@ -9,8 +9,6 @@
 //! the EHR row, so every one judges the same version. No openEHR spec governs
 //! how a commit is run against the database: our own design.
 
-use std::time::Duration;
-
 use axum::body::Body;
 use http::{Request, StatusCode, header};
 use serde_json::Value;
@@ -65,7 +63,9 @@ async fn puts(writers: usize) -> Vec<StatusCode> {
             tokio::spawn(async move { common::send(&app, request).await.0 })
         })
         .collect();
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    testkit::lock_waits::queued(&pool, writers)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("release the hold");
     let mut statuses = Vec::new();
     for task in tasks {
