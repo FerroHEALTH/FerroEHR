@@ -9,6 +9,7 @@
 //! Hold the returned [`testkit::TestDb`] guard for the test's lifetime;
 //! dropping it releases the clone.
 
+pub(crate) mod held;
 pub(crate) mod scopes;
 
 use std::path::PathBuf;

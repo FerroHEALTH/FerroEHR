@@ -26,6 +26,7 @@ use http::{HeaderMap, Request, StatusCode, header};
 use serde_json::{Value, json};
 
 use crate::common;
+use crate::common::held::Held;
 use crate::common::{create_ehr, etag_uid, send};
 
 /// The versioned object `uid` is a version of.
@@ -614,15 +615,15 @@ async fn a_duplicate_identity_pair_in_one_tag_list_is_refused() {
 /// `ETag` names (ITS-REST overview `Requests_and_responses.md` §"`ETag` and
 /// Last-Modified"), when another write lands before the answer is read.
 ///
-/// The first request is polled by hand until its version is committed and no
-/// further, so the second commits before the first reads what it answers.
+/// The first write goes through a server whose database connections stop once
+/// its version is committed ([`Held`]), so the second commits before the first
+/// reads what it answers.
 #[tokio::test]
 async fn a_representation_is_the_version_its_etag_names() {
     let (db, app) = common::test_router().await;
     let ehr = create_ehr(&app).await;
     let (status, _h, body) = create_directory(&app, &ehr, None).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    let pool = db.pool();
 
     for path in ["ehr_status", "directory"] {
         let uri = format!("{BASE}/ehr/{ehr}/{path}");
@@ -641,42 +642,27 @@ async fn a_representation_is_the_version_its_etag_names() {
         let first = write("first", &v1).build();
         let second = write("second", &v2).build();
 
-        let mut first = std::pin::pin!(send(&app, first));
-        // Whether every statement sent so far has run, and whether version 2 is there.
-        let state = "SELECT NOT EXISTS (SELECT 1 FROM pg_stat_activity \
-               WHERE datname = current_database() AND state = 'active' \
-                 AND pid <> pg_backend_pid()), \
-             EXISTS (SELECT 1 FROM version WHERE vo_id = $1::uuid AND trunk_version = 2)";
-        let committed = async {
-            loop {
-                let polled =
-                    std::future::poll_fn(|cx| std::task::Poll::Ready(first.as_mut().poll(cx)));
-                assert!(
-                    polled.await.is_pending(),
-                    "{path}: the first write answered before the second was sent"
-                );
-                loop {
-                    let (idle, there): (bool, bool) = sqlx::query_as(state)
-                        .bind(vo_of(&v1))
-                        .fetch_one(&pool)
-                        .await
-                        .expect("the versions read");
-                    if there {
-                        return;
-                    }
-                    if idle {
-                        break;
-                    }
-                }
+        let vo_id = vo_of(&v1).parse().expect("a UUID");
+        let held = Held::after(db.pool(), vo_id, 2).await;
+        let pools = ferroehr::db::domain::DomainPools::from_shared(&held.pool);
+        let service = std::sync::Arc::new(ferroehr::service::FerroEhrService::new(&pools));
+        let behind = common::unauthenticated_router(service).await;
+        let mut first = tokio::spawn(async move { send(&behind, first).await });
+        tokio::select! {
+            () = held.reached() => {}
+            answered = &mut first => {
+                panic!("{path}: the first write asked nothing after its commit: {answered:?}")
             }
-        };
-        tokio::time::timeout(std::time::Duration::from_secs(30), committed)
-            .await
-            .expect("the first write commits");
+        }
         let (status, _h, body) = send(&app, second).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        // A read of the latest version would answer the second write from here on.
+        let (_s, _h, latest) = send(&app, common::req("GET", uri.clone()).build()).await;
+        let latest: Value = serde_json::from_str(&latest).expect("the latest version");
+        assert_eq!(latest["name"]["value"], "second", "{path}");
+        held.release();
 
-        let (status, h, body) = first.await;
+        let (status, h, body) = first.await.expect("the first write answers");
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
         assert_eq!(etag_uid(&h), v2, "{path}");
         let answered: Value = serde_json::from_str(&body).expect("the representation");
