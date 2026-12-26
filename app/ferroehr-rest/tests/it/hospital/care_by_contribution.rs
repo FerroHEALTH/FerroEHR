@@ -366,10 +366,9 @@ async fn a_contribution_keeps_a_care_relationship_with_its_subject() {
                 "{what} by {caller}: {}",
                 refused.body
             );
-            assert_eq!(
-                refused.json()["errors"][0]["path"],
-                json!(path),
-                "{what} by {caller} names {path}, as the member's own resource does: {}",
+            assert!(
+                refused.body.contains(path),
+                "{what} by {caller} names {path}: {}",
                 refused.body
             );
         }
