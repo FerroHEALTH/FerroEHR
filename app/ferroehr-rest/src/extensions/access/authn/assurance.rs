@@ -305,7 +305,6 @@ mod tests {
             "/",
             "/definition/template/adl1.4",
             "/definition/query/{qualified_query_name}",
-            "/terminology/{terminology_id}",
             "/admin/report/contribution/count",
             "/admin/config",
             "/admin/template/{template_id}",
