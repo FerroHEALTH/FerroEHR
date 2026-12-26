@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The archetype list: `GET /archetypes` pages the ADL 1.4 and ADL 2
-//! archetypes, narrowed by a term, a release and whether a template uses
-//! them.
+//! archetypes, narrowed by a part of the id and a release.
 //!
 //! An archetype id is no patient data, so the narrowing travels in the
 //! query string and a narrowed list can be linked.
@@ -38,11 +37,10 @@ pub async fn index(
     let narrowing = Narrowing {
         term: (!term.is_empty()).then(|| term.clone()),
         adl: query.adl.as_deref().and_then(Adl::of),
-        in_use: query.in_use,
     };
     let read = try_join(
-        cdr.archetype_summaries(&credential, Adl::Adl14),
-        cdr.archetype_summaries(&credential, Adl::Adl2),
+        cdr.archetype_ids(&credential, Adl::Adl14),
+        cdr.archetype_ids(&credential, Adl::Adl2),
     )
     .await;
     let listing = Part::of("archetype lists", read, |(adl14, adl2)| {
@@ -57,7 +55,6 @@ pub async fn index(
     let archetypes = Archetypes {
         search: term,
         adl: narrowing.adl,
-        in_use: narrowing.in_use,
         listing,
     };
     inertia::render("Archetypes", props! { archetypes => archetypes })

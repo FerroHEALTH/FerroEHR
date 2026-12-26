@@ -14,11 +14,11 @@ import { Head, Link, router } from '@inertiajs/react';
 import { UploadIcon } from 'lucide-react';
 import { useState } from 'react';
 
-import { DefinitionFilters } from '@/components/DefinitionFilters';
+import { AdlFilter } from '@/components/DefinitionFilters';
 import { DefinitionId } from '@/components/DefinitionId';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
-import { archetypeHref, lifecycleText } from '@/lib/archetype';
+import { archetypeHref } from '@/lib/archetype';
 import { counted } from '@/lib/format';
 import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
@@ -28,28 +28,27 @@ import type { Adl, ArchetypeRow, Part } from '@/types/view';
 type Listing = { rows: ArchetypeRow[]; total: number; index: number; size: PageSize };
 
 /** The page's props (`views::archetypes::Archetypes`). */
-type Archetypes = { search: string; adl: Adl | null; inUse: boolean | null; listing: Part<Listing> };
+type Archetypes = { search: string; adl: Adl | null; listing: Part<Listing> };
 
 /** The page a failed read draws its table at. */
 const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
 
-/** The archetype list: the CDR's ADL 1.4 and ADL 2 archetypes with the templates that use them. */
+/** The archetype list: the CDR's ADL 1.4 and ADL 2 archetypes, by id. */
 export default function ArchetypesPage({ archetypes }: Readonly<{ archetypes: Archetypes }>) {
     const t = useViewerMessages().archetypes;
     const { definitions } = useReach();
-    const { number, date } = useFormat();
+    const { number } = useFormat();
     const locale = useLocale();
     const [term, setTerm] = useState(archetypes.search);
-    const { listing, search, adl, inUse } = archetypes;
+    const { listing, search, adl } = archetypes;
     const read = listing.state === 'read' ? listing.value : null;
 
-    const visit = (q: string, page = 0, size?: PageSize, kept = { adl, inUse }) =>
+    const visit = (q: string, page = 0, size?: PageSize, kept = adl) =>
         router.get(
             '/archetypes',
             {
                 q: q === '' ? undefined : q,
-                adl: kept.adl ?? undefined,
-                inUse: kept.inUse ?? undefined,
+                adl: kept ?? undefined,
                 page: page === 0 ? undefined : page,
                 size,
             },
@@ -68,39 +67,11 @@ export default function ArchetypesPage({ archetypes }: Readonly<{ archetypes: Ar
             ),
         },
         {
-            id: 'concept',
-            header: t.concept,
-            meta: { phone: 'under' },
-            enableSorting: false,
-            cell: ({ row }) => row.original.concept,
-        },
-        {
             id: 'adl',
             header: t.adl,
             meta: { oneLine: true, phone: 'under' },
             enableSorting: false,
             cell: ({ row }) => `ADL ${row.original.adl}`,
-        },
-        {
-            id: 'templates',
-            header: t.templates,
-            meta: { oneLine: true, phone: 'hide' },
-            enableSorting: false,
-            cell: ({ row }) => <span className="tabular-nums">{number(row.original.templates)}</span>,
-        },
-        {
-            id: 'lifecycle',
-            header: t.lifecycle,
-            meta: { oneLine: true, phone: 'under' },
-            enableSorting: false,
-            cell: ({ row }) => (row.original.lifecycle ? lifecycleText(row.original.lifecycle, t.states) : null),
-        },
-        {
-            id: 'uploaded',
-            header: t.uploaded,
-            meta: { oneLine: true, phone: 'hide' },
-            enableSorting: false,
-            cell: ({ row }) => date(row.original.uploaded),
         },
     ];
 
@@ -135,21 +106,17 @@ export default function ArchetypesPage({ archetypes }: Readonly<{ archetypes: Ar
                         placeholder: t.search,
                     }}
                     filters={
-                        <DefinitionFilters
-                            filter={{ adl, inUse }}
-                            words={t}
-                            onChange={(filter) => visit(search, 0, read?.size, filter)}
-                        />
+                        <AdlFilter adl={adl} words={t} onChange={(next) => visit(search, 0, read?.size, next)} />
                     }
                     rowActions={(row) => [{ id: 'open', label: t.open, href: archetypeHref(row.id) }]}
-                    optionalColumns={['concept', 'templates', 'lifecycle', 'uploaded']}
+                    optionalColumns={[]}
                     hiddenColumns={[]}
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
                     empty={
                         listing.state === 'read' ? (
                             <p className="text-muted-foreground text-sm">
-                                {search === '' && adl === null && inUse === null ? t.none : t.noMatch}
+                                {search === '' && adl === null ? t.none : t.noMatch}
                             </p>
                         ) : (
                             <FailureNote failure={listing.failure} />

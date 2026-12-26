@@ -1459,10 +1459,7 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
             "/ferroehr/rest/extensions/v1/definition/artefact/",
         ],
         flag: "no its-rest operation governs this",
-        // 6 + the ADL 1.4 to ADL 2 conversion of a stored archetype (#4655) + the
-        // two archetype summary lists (#7896) + the ADL 2 archetype upload and read
-        // (#7943).
-        operations: 11,
+        operations: 9,
     },
     NonSpecFamily {
         // The ADL 1.4 to ADL 2 conversion of a stored operational template;

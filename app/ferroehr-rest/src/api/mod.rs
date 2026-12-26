@@ -299,7 +299,6 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(demographic::caller::routes())
         .merge(definition::archetype::archetype_routes())
         .merge(definition::conversion::conversion_routes())
-        .merge(definition::archetype_summary::summary_routes())
         .merge(query::openapi_routes::cohort_routes())
         .merge(admin::openapi_routes::extension_routes())
         .merge(admin::archive::archive_routes())
