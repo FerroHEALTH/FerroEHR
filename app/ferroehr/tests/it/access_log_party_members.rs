@@ -8,8 +8,8 @@
 //! entry and one member per party (EHDS Annex II 3.2, "every access event or
 //! group of events"). A `PERSON` is its own subject, so a person without an
 //! EHR finds the access as one with an EHR does (EHDS Art. 9(2)): by the
-//! ITI-81 patient search, with nothing of who else the request served, as a
-//! reviewer does by AQL over `ACCESS_LOG_ENTRY`. A store of a 6.0.0
+//! ITI-81 patient search and by AQL over `ACCESS_LOG_ENTRY`, in the subject
+//! view and with nothing of who else the request served. A store of a 6.0.0
 //! candidate, whose members all name an EHR, goes on under both. No openEHR
 //! spec governs audit storage: our own design.
 
@@ -82,8 +82,8 @@ async fn served(seeded: &Seeded, request: &str, parties: &[(Uuid, PartyClass)]) 
     }
 }
 
-/// The rows of the AQL query `aql` over the log of `seeded`, for a reviewer.
-async fn rows(seeded: &Seeded, aql: &str) -> Vec<Value> {
+/// The rows of the AQL query `aql` over the log of `seeded`, for `standing`.
+async fn rows(seeded: &Seeded, aql: &str, standing: LogStanding) -> Vec<Value> {
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(
         &seeded.db.pool(),
     ))
@@ -91,7 +91,7 @@ async fn rows(seeded: &Seeded, aql: &str) -> Vec<Value> {
         seeded.db.pool(),
     ));
     let request = AqlQueryRequest {
-        log_standing: LogStanding::Reviewer,
+        log_standing: standing,
         ..AqlQueryRequest::default()
     };
     let outcome = Box::pin(svc.execute_aql(aql, None, &request))
@@ -103,6 +103,11 @@ async fn rows(seeded: &Seeded, aql: &str) -> Vec<Value> {
         .expect("rows")
 }
 
+/// The standing of the person `person`, who has no EHR.
+fn person_without_ehr(person: Uuid) -> LogStanding {
+    LogStanding::person(Vec::new(), Some(person))
+}
+
 /// The chains of `pool` verify.
 async fn verifies(pool: &PgPool, when: &str) {
     let findings = crate::fixtures::verify_chain(pool)
@@ -112,8 +117,8 @@ async fn verifies(pool: &PgPool, when: &str) {
 }
 
 /// A query that served two persons and a role writes one entry with three
-/// members: each person is found by the ITI-81 patient search and by a
-/// reviewer's AQL, and no member names another party.
+/// members: each person finds their own by the ITI-81 patient search and by
+/// AQL, in the subject view, and nothing shown to one names another.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_person_without_an_ehr_finds_the_query_that_served_them() {
     let seeded = seed().await;
@@ -165,16 +170,17 @@ async fn a_person_without_an_ehr_finds_the_query_that_served_them() {
 
         let own = rows(
             &seeded,
-            &format!(
-                "SELECT l, l/ehr_id/value FROM ACCESS_LOG_ENTRY l \
-                 WHERE l/items/object/id/value = '{id}' AND l/items/rm_type = 'PERSON'"
-            ),
+            "SELECT l, l/ehr_id/value, l/channel, l/accessor/credential/subject \
+             FROM ACCESS_LOG_ENTRY l",
+            person_without_ehr(person),
         )
         .await;
         let [row] = own.as_slice() else {
             panic!("one entry about the person: {own:?}");
         };
         assert_eq!(row[1], Value::Null, "the person has no EHR: {row}");
+        assert_eq!(row[2], Value::Null, "the channel is withheld: {row}");
+        assert_eq!(row[3], Value::Null, "the credential is withheld: {row}");
         assert_eq!(row[0]["items"][0]["rm_type"], json!("PERSON"), "{row}");
         assert_eq!(row[0]["items"][0]["object"]["id"]["value"], json!(id));
         assert_eq!(row[0]["items"].as_array().map(Vec::len), Some(1), "{row}");
@@ -185,6 +191,17 @@ async fn a_person_without_an_ehr_finds_the_query_that_served_them() {
                 "nobody else is named: {row}"
             );
         }
+
+        // The condition is read in SQL and the row rendered in Rust, so both name the person.
+        let by_item = format!(
+            "SELECT l/items/object/id/value FROM ACCESS_LOG_ENTRY l \
+             WHERE l/items/object/id/value = '{id}' AND l/items/rm_type = 'PERSON'"
+        );
+        assert_eq!(
+            rows(&seeded, &by_item, LogStanding::Reviewer).await.len(),
+            1,
+            "a reviewer finds the access by the person"
+        );
     }
 
     let position: i64 =
@@ -223,6 +240,27 @@ async fn a_person_without_an_ehr_finds_the_query_that_served_them() {
         trail,
         vec![shown(Some(jane)), shown(None)],
         "the trail names each party, and a patient only where it is a person"
+    );
+}
+
+/// A person of whom neither an EHR nor a `PERSON` is known reads nothing: a
+/// scope that names nothing never opens the whole log.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_person_nothing_is_known_of_is_refused() {
+    let seeded = seed().await;
+    let pool = seeded.db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
+        .with_audit_store(ferroehr::system_log::store::AuditStore::new(pool.clone()));
+    let request = AqlQueryRequest {
+        log_standing: LogStanding::person(Vec::new(), None),
+        ..AqlQueryRequest::default()
+    };
+    let refused = Box::pin(svc.execute_aql("SELECT l FROM ACCESS_LOG_ENTRY l", None, &request))
+        .await
+        .expect_err("nothing is theirs");
+    assert!(
+        matches!(refused, ferroehr::error::ServiceError::Forbidden(_)),
+        "{refused}"
     );
 }
 

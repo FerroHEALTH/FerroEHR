@@ -228,11 +228,12 @@ async fn a_person_query_records_each_person_it_served_once() {
     );
 }
 
-/// The ITI-81 search by patient finds the query that served Noor, who has no
-/// EHR, beside Eva, and each `AuditEvent` names its own patient alone. Her own
-/// login, which no EHR is known of, is refused the log.
+/// Noor, who has no EHR, reads in her own login which queries served her: the
+/// one that served her beside Eva, in the subject view and with nothing of
+/// Eva. The ITI-81 search by patient answers the same access, and each
+/// `AuditEvent` names its own patient alone.
 #[tokio::test]
-async fn a_person_without_an_ehr_is_found_by_the_patient_search() {
+async fn a_person_without_an_ehr_reads_who_queried_them() {
     let world = Box::pin(world()).await;
     let noor = common::shipped_patient(&world.svc, (PATIENTS, "noor-login"), "Noor Bos").await;
     let aql = format!(
@@ -242,16 +243,36 @@ async fn a_person_without_an_ehr_is_found_by_the_patient_search() {
     let answer = query(&world, "root", &aql).await;
     served_parties(&world, &answer.request_id(), 2).await;
 
-    let own = call(
+    let own = query(&world, "noor:", "SELECT l FROM ACCESS_LOG_ENTRY l").await;
+    let result = own.json();
+    let rows = result["rows"].as_array().expect("the rows");
+    assert_eq!(rows.len(), 1, "the one access to her data: {}", own.body);
+    let entry = &rows[0][0];
+    assert_eq!(entry["items"][0]["rm_type"], json!("PERSON"), "{entry}");
+    assert_eq!(entry["items"][0]["object"]["id"]["value"], json!(noor));
+    assert!(entry.get("channel").is_none(), "the subject view: {entry}");
+    assert!(
+        !own.body.contains(&world.eva),
+        "the other person is not named: {}",
+        own.body
+    );
+    // NOTE: SMART on openEHR master08 §Resource Scopes, a `patient/` grant reaches a record
+    // through the launch context alone.
+    let unnamed = call(
         &world.app,
-        "noor:",
+        "eva:",
         "POST",
         &format!("{BASE}/query/aql"),
         Some("TREAT"),
         Some(&json!({ "q": "SELECT l FROM ACCESS_LOG_ENTRY l" })),
     )
     .await;
-    assert_eq!(own.status, StatusCode::FORBIDDEN, "{}", own.body);
+    assert_eq!(
+        unnamed.status,
+        StatusCode::FORBIDDEN,
+        "Eva has a record and her app names none: {}",
+        unnamed.body
+    );
 
     for (person, other) in [(&noor, &world.eva), (&world.eva, &noor)] {
         let found = call(

@@ -75,7 +75,7 @@ pub(crate) fn request_access(
     let principal = principal.as_deref();
     let backend = state.backend();
     let capabilities = Capabilities::current();
-    let caller = caller_of(state, principal, &capabilities, Some(op));
+    let caller = caller_of(state, principal, &capabilities, op);
     let asking = Asking {
         operation: operation_class(op),
         purpose: ferroehr::system_log::access_context::current_purpose(),
@@ -137,21 +137,20 @@ fn episode_of(named: &str) -> EpisodeKey {
 }
 
 /// The evaluator's caller of the running request, as the access log's
-/// standing reads it: one source for who the caller is and which EHR a
-/// confined caller reaches (#5614).
-pub(crate) fn current_caller(state: &AppState) -> Caller {
+/// standing reads it, asking for the query operation `op`: one source for who
+/// the caller is and which EHR a confined caller reaches (#5614).
+pub(crate) fn current_caller(state: &AppState, op: &str) -> Caller {
     let principal = current_principal();
-    caller_of(state, principal.as_deref(), &Capabilities::current(), None)
+    caller_of(state, principal.as_deref(), &Capabilities::current(), op)
 }
 
 /// The evaluator's caller `principal` is, holding `capabilities`, asking
-/// for `op`; with no operation, its grants are read as reaching more than
-/// one patient's EHR.
+/// for `op`.
 fn caller_of(
     state: &AppState,
     principal: Option<&Principal>,
     capabilities: &Capabilities,
-    op: Option<&str>,
+    op: &str,
 ) -> Caller {
     let settings = state.backend().settings_caller();
     let rbac = state
@@ -189,7 +188,7 @@ fn caller_of(
             .iter()
             .map(Uuid::to_string),
     );
-    let patient_grants_only = op.is_some_and(|op| patient_grants_only(principal, op));
+    let patient_grants_only = patient_grants_only(principal, op);
     Caller {
         kind,
         party: settings

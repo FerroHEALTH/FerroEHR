@@ -16,7 +16,7 @@
 
 use jiff::Timestamp;
 use openehr_query::lexer::CompOp;
-use sea_query::{Alias, Expr, ExprTrait as _, Order, PostgresQueryBuilder, Query};
+use sea_query::{Alias, Expr, ExprTrait, Order, PostgresQueryBuilder, Query};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 
 use super::path::{Leaf, LogPath};
@@ -37,8 +37,12 @@ pub struct LogScope<'a> {
     pub reader: LogReader,
     /// The access policy's restrictions of the subject view (EHDS Art. 9(3)).
     pub restrictions: &'a Restrictions,
-    /// The EHRs whose entries are read; empty reads every entry.
+    /// The EHRs whose entries are read; empty with no [`Self::person`] reads
+    /// every entry.
     pub ehrs: &'a [EhrId],
+    /// The `PERSON` whose own entries are read beside those of the EHRs: the
+    /// members that name them ([`crate::access_log::member`]).
+    pub person: Option<uuid::Uuid>,
     /// The most entries answered.
     pub limit: Option<i64>,
     /// The entries skipped.
@@ -135,17 +139,21 @@ pub fn statement(
             Alias::new(RECORD),
         )
         .and_where(column("record_type").eq("ACCESS_LOG_ENTRY"));
-    match scope.ehrs {
-        [] => {}
-        [one] => {
-            select.and_where(Expr::col((Alias::new(RECORD), Alias::new("ehr_id"))).eq(one.0));
-        }
-        many => {
-            select.and_where(
-                Expr::col((Alias::new(RECORD), Alias::new("ehr_id")))
-                    .is_in(many.iter().map(|ehr| ehr.0)),
-            );
-        }
+    let ehr_id = || Expr::col((Alias::new(RECORD), Alias::new("ehr_id")));
+    let ehrs = match scope.ehrs {
+        [] => None,
+        [one] => Some(ehr_id().eq(one.0)),
+        many => Some(ehr_id().is_in(many.iter().map(|ehr| ehr.0))),
+    };
+    // NOTE: our own design, a member that names a PERSON has it as its subject, whose index reads
+    // it. The test of its class is false, never NULL, on an entry, which has none, so the planner
+    // drops it there and reads the entries by their EHR index.
+    let person = scope.person.map(|person| {
+        Expr::cust("r.member_class IS NOT DISTINCT FROM 'PERSON'")
+            .and(column("member_subject").eq(person.to_string()))
+    });
+    if let Some(about) = ehrs.into_iter().chain(person).reduce(ExprTrait::or) {
+        select.and_where(about);
     }
     if let Some(filter) = &plan.filter {
         select.and_where(builder.condition(filter)?);
@@ -572,6 +580,7 @@ mod tests {
             reader,
             restrictions: &Restrictions::default(),
             ehrs,
+            person: None,
             limit: Some(10),
             offset: None,
         };
@@ -631,6 +640,7 @@ mod tests {
             reader: LogReader::Reviewer,
             restrictions: &Restrictions::default(),
             ehrs: &[],
+            person: None,
             limit: None,
             offset: None,
         };

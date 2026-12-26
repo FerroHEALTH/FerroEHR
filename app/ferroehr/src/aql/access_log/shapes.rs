@@ -5,7 +5,7 @@
 //! shape by [`super::sql::statement`] and bound to each run's values.
 //!
 //! A shape is the query text, the reader and the restrictions it reads under,
-//! how many EHRs it is scoped to, whether it is paged, and the kind of each
+//! how many EHRs and whether a `PERSON` it is scoped to, whether it is paged, and the kind of each
 //! parameter's value. Its statement is built twice, from two sets of values
 //! no query fixes; a value that differs between the two is a value of the run,
 //! found by its place among the run's values, and one that does not is a value
@@ -88,7 +88,7 @@ pub fn shaped_statement(
         }
         template
     };
-    let slots = slots(scope.ehrs, scope.limit, scope.offset, &values);
+    let slots = slots(scope, &values);
     if let Some(template) = template
         && slots.len() == template.slots
         && let Some(bound) = bound(&template.binds, &slots)
@@ -113,10 +113,11 @@ fn shape_key(aql: &str, scope: &LogScope<'_>, values: &[ParamValue]) -> ShapeKey
     let mut key = String::with_capacity(64);
     let _ = write!(
         key,
-        "{:?}|{:?}|{}|{}{}|",
+        "{:?}|{:?}|{}|{}{}{}|",
         scope.reader,
         scope.restrictions,
         scope.ehrs.len(),
+        u8::from(scope.person.is_some()),
         u8::from(scope.limit.is_some()),
         u8::from(scope.offset.is_some()),
     );
@@ -150,16 +151,12 @@ fn kind_of(value: &ParamValue) -> char {
 }
 
 /// The values a run of `scope` with `values` may bind, in the order
-/// [`template_of`] reads them: each EHR, the limit, the offset, then each
-/// parameter's value in each form a statement binds it.
-fn slots(
-    ehrs: &[EhrId],
-    limit: Option<i64>,
-    offset: Option<i64>,
-    values: &[ParamValue],
-) -> Vec<Value> {
-    let mut slots: Vec<Value> = ehrs.iter().map(|ehr| Value::from(ehr.0)).collect();
-    for paged in [limit, offset].into_iter().flatten() {
+/// [`template_of`] reads them: each EHR, the `PERSON`, the limit, the offset,
+/// then each parameter's value in each form a statement binds it.
+fn slots(scope: &LogScope<'_>, values: &[ParamValue]) -> Vec<Value> {
+    let mut slots: Vec<Value> = scope.ehrs.iter().map(|ehr| Value::from(ehr.0)).collect();
+    slots.extend(scope.person.map(|person| Value::from(person.to_string())));
+    for paged in [scope.limit, scope.offset].into_iter().flatten() {
         if let Ok(paged) = u64::try_from(paged) {
             slots.push(Value::from(paged));
         }
@@ -205,12 +202,13 @@ fn template_of(plan: &LogPlan, scope: &LogScope<'_>, values: &[ParamValue]) -> O
         }
         let probe_scope = LogScope {
             ehrs: &ehrs,
+            person: scope.person.map(|_| sentinel_uuid(round, 1 << 21)),
             limit,
             offset,
             ..*scope
         };
         let (sql, bound) = statement(plan, &params, &probe_scope).ok()?;
-        Some((sql, bound.0.0, slots(&ehrs, limit, offset, &probed)))
+        Some((sql, bound.0.0, slots(&probe_scope, &probed)))
     };
     let (sql, first, first_slots) = probe(0)?;
     let (second_sql, second, second_slots) = probe(1)?;
@@ -275,7 +273,7 @@ fn sentinel_number(round: u64, place: u64) -> i64 {
     base.saturating_add(i64::try_from(place).unwrap_or(i64::MAX))
 }
 
-/// An EHR id no query fixes, for the place `at` in probe `round`.
+/// An id no query fixes, for the place `at` in probe `round`.
 fn sentinel_uuid(round: u64, at: usize) -> uuid::Uuid {
     let place = u128::try_from(at).unwrap_or(u128::MAX);
     uuid::Uuid::from_u128(
@@ -365,6 +363,8 @@ mod tests {
                         reader,
                         restrictions: &Restrictions::default(),
                         ehrs: ehrs.get(..=round).expect("two EHRs"),
+                        person: (reader == LogReader::Person)
+                            .then(|| uuid::Uuid::from_u128(limit.unsigned_abs().into())),
                         limit: Some(limit),
                         offset: Some(limit * 2),
                     };
@@ -395,6 +395,7 @@ mod tests {
             reader: LogReader::Reviewer,
             restrictions: &Restrictions::default(),
             ehrs: &ehrs,
+            person: None,
             limit: None,
             offset: None,
         };
