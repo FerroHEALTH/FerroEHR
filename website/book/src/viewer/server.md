@@ -72,45 +72,13 @@ holds: EHRs, compositions and parties with AQL counts, and the templates and
 stored queries the CDR lists. The counts of EHRs and compositions leave out
 every EHR whose `EHR_STATUS.is_queryable` is false.
 
-**Dump…** writes every EHR and every party to an archive on the CDR's own file system
-(`POST /admin/dump`), as canonical JSON or XML, in loose files, a ZIP or a 7z
-file. The archive holds patient data, so protect the location as you protect
-the database. **Load…** reads such an archive back (`POST /admin/load`) and
-leaves out an EHR or a party whose id the repository already holds. Both ask for a
-confirmation and need the CDR's admin API and its admin role. The page then
-names each one the CDR left out, with the CDR's reason, and each it loaded that
-names a party nobody holds, or shows the status of a refusal.
+To an administrator the page also names the commands with which whoever runs the
+CDR dumps the repository, loads an archive and compares the two stored copies of
+each version ([Storage integrity, dump and load](../storage-admin-apis.md)).
 
-The dialog counts the EHRs and parties the CDR has done, and the work takes as
-long as it needs: `server.request_timeout` does not end it. Keep the page open
-until it shows the outcome. When you leave the page the CDR goes on, and only
-its log says how the work ended. The viewer gives up on a CDR that is silent
-for longer than `cdr.timeout`, and then says that it does not know the outcome.
-You can then ask for the same dump or load again: the CDR refuses it while the
-first one runs, and a load leaves out what the repository already holds.
-A dump that did not finish leaves no archive that **Load…** would open. A load
-that stopped keeps the EHRs it had finished; run it again for the rest.
-
-![The Repository page: the system id and version id scheme, what the repository holds in numbers, and Dump and Load](img/server-repository.png)
+![The Repository page: the system id and version id scheme, what the repository holds in numbers, and the commands that dump, load and check it](img/server-repository.png)
 
 [The same page in the dark theme](img/server-repository-dark.png)
-
-## Integrity
-
-The integrity page at `/server/integrity` runs the CDR's storage sweep
-(`POST /admin/integrity/verify`) when you choose Verify now, over every stored
-version or one EHR's. The sweep compares each version's stored body with the
-rows the query engine reads, and the page shows how far it is, each version
-whose two copies disagree as it is found, and at the end the result, the counts
-and the time it took. The check takes as long as it needs; no request limit ends
-it. When you leave the page the check stops. A check that stops before its end
-is shown as **Stopped**: it says nothing of the versions it did not reach, so run
-it again. A sweep that read no version, as for an EHR id the CDR does not hold,
-says that there was nothing to check.
-
-![The Integrity page after a sweep that found one version whose two copies disagree](img/server-integrity.png)
-
-[The same page in the dark theme](img/server-integrity-dark.png)
 
 ## API and SMART
 

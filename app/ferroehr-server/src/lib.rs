@@ -54,11 +54,17 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::telemetry::{self, indicators};
 use ferrohealth_telemetry::request_log::RequestLog;
 pub mod access_log;
+pub mod archive;
 pub mod audit_chain;
+pub mod audit_delivery;
 mod config_check;
 pub mod db_cmd;
 pub mod definitions;
+pub mod dump_load;
 pub mod instances;
+pub mod integrity;
+pub mod operator;
+pub mod party;
 pub mod party_binding;
 pub mod pmir;
 pub mod policy;
@@ -125,7 +131,8 @@ pub enum Command {
         #[arg(long, value_enum, default_value_t = ReportEvent::Start)]
         event: ReportEvent,
     },
-    /// The definition store: `load` templates from files before `serve`.
+    /// The definition store: `load` templates from files before `serve`, or
+    /// delete a template, an archetype or a stored query nothing uses.
     Definitions {
         /// Which step to run.
         #[command(subcommand)]
@@ -144,6 +151,9 @@ pub enum Command {
         #[command(subcommand)]
         cmd: audit_chain::AuditChainCmd,
     },
+    /// What whoever runs the server does to the record it holds.
+    #[command(flatten)]
+    Operator(operator::OperatorCmd),
     /// The party binding side table: `refill` it after a mapping change.
     PartyBinding {
         /// Which step to run.
@@ -203,6 +213,7 @@ pub(crate) async fn dispatch(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Definitions { cmd }) => Box::pin(definitions::run(&cmd, config, set)).await,
         Some(Command::AccessLog { cmd }) => Box::pin(access_log::run(&cmd, config, set)).await,
         Some(Command::AuditChain { cmd }) => Box::pin(audit_chain::run(&cmd, config, set)).await,
+        Some(Command::Operator(cmd)) => cmd.run(config, set).await,
         Some(Command::PartyBinding { cmd }) => {
             Box::pin(party_binding::run(&cmd, config, set)).await
         }

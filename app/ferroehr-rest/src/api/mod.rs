@@ -201,7 +201,7 @@ impl Namespaces {
 
     /// A matched route's path relative to the namespace it sits in: below the
     /// openEHR base path for an ITS-REST route (`/ehr/{ehr_id}`), below the
-    /// extensions root for an extension (`/admin/load`, `/query/cohort`), and
+    /// extensions root for an extension (`/admin/pmir`, `/query/cohort`), and
     /// below the REST root for a FHIR route (`/fhir/r4/AuditEvent`); `None`
     /// outside all three.
     #[must_use]
@@ -270,7 +270,7 @@ pub(crate) fn its_openapi_router() -> OpenApiRouter<AppState> {
 /// FerroEHR's own routes, which ITS-REST does not define and which are no FHIR
 /// or IHE interface, as one native `utoipa-axum` router (paths relative to the
 /// extensions root): the ADMIN extensions, the `EHR_ACCESS` reads, the archetype
-/// and artefact library with its ADL 1.4 to ADL 2 conversion,
+/// library with its ADL 1.4 to ADL 2 conversion,
 /// `PARTY_RELATIONSHIP` and the care relationship resources, the EHR Extract messages, the cohort query
 /// and the outbox feed. They are mounted under
 /// `{rest_root}/extensions/v1`, beside the openEHR base path, on their own
@@ -297,18 +297,12 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(definition::archetype::archetype_routes())
         .merge(definition::conversion::conversion_routes())
         .merge(query::openapi_routes::cohort_routes())
-        .merge(admin::openapi_routes::extension_routes())
-        .merge(admin::archive::archive_routes())
-        .merge(admin::dump_load::dump_load_routes())
-        .merge(admin::integrity::integrity_routes())
         .merge(admin::access_log::access_log_routes())
         .merge(admin::marks::marks_routes())
         .merge(admin::access_delay::access_delay_routes())
-        .merge(admin::audit_delivery::audit_delivery_routes())
         .merge(admin::ehr_access::ehr_access_routes())
         .merge(admin::access_repair::access_repair_routes())
         .merge(admin::access_log_erasure::access_log_erasure_routes())
-        .merge(admin::binding_key::binding_key_routes())
         .merge(admin::undone_merges::undone_merge_routes())
         .merge(admin::outbox::outbox_routes())
         .merge(admin::existence::existence_routes())
@@ -626,7 +620,7 @@ mod tests {
 
         // The detector itself: an extension route under the openEHR base, and a
         // non-FHIR route under the FHIR root, are what the sweep reports.
-        assert!(!its.contains(&("POST".to_owned(), "/admin/load".to_owned())));
+        assert!(!its.contains(&("POST".to_owned(), "/query/cohort".to_owned())));
         assert!(!FHIR_RESOURCES.contains(&"query"));
         assert!(
             doc.paths

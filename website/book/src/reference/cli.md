@@ -18,18 +18,24 @@ openEHR-conformant CDR server
 Usage: ferroehr [OPTIONS] [COMMAND]
 
 Commands:
-  serve          Serves until the process is asked to stop
-  config         Works on the configuration
-  healthcheck    Asks the server running beside this process whether it is ready, and exits 0 only when it is
-  db             Database schema utilities (apply or verify the migrations, or erase the instance), then exit
-  usage-report   The usage report to `FerroPULSE`: print the report this instance would send, without sending it
-  definitions    The definition store: `load` templates from files before `serve`
-  access-log     The access log: seal a checkpoint, verify, export and import
-  audit-chain    The system chain, the records outside the access log: seal its head and verify it
-  party-binding  The party binding side table: `refill` it after a mapping change
-  pmir           The PMIR feed: list, retry or settle the messages refused, or read the patients back
-  report         Write a redacted report of what this deployment runs (build, features, specification pins, migration level, posture, licence, manufacturer and configuration), the file a complaint or an incident report attaches
-  help           Print this message or the help of the given subcommand(s)
+  serve           Serves until the process is asked to stop
+  config          Works on the configuration
+  healthcheck     Asks the server running beside this process whether it is ready, and exits 0 only when it is
+  db              Database schema utilities (apply or verify the migrations, or erase the instance), then exit
+  usage-report    The usage report to `FerroPULSE`: print the report this instance would send, without sending it
+  definitions     The definition store: `load` templates from files before `serve`, or delete a template, an archetype or a stored query nothing uses
+  access-log      The access log: seal a checkpoint, verify, export and import
+  audit-chain     The system chain, the records outside the access log: seal its head and verify it
+  dump            Write every EHR and party to an archive on this machine, then exit
+  load            Store the EHRs and parties of an archive `dump` wrote, then exit
+  archive         Archival storage: move EHRs and parties there and back
+  integrity       The two stored copies of each version: compare them, or derive the rows AQL reads again
+  audit-delivery  The delivery of the audit records to the configured sinks
+  party           The demographic parties: physically delete one
+  party-binding   The party binding side table: `refill` it after a mapping change
+  pmir            The PMIR feed: list, retry or settle the messages refused, or read the patients back
+  report          Write a redacted report of what this deployment runs (build, features, specification pins, migration level, posture, licence, manufacturer and configuration), the file a complaint or an incident report attaches
+  help            Print this message or the help of the given subcommand(s)
 
 Options:
       --config <PATH>
@@ -261,13 +267,17 @@ Options:
 ## `ferroehr definitions`
 
 ```text
-The definition store: `load` templates from files before `serve`
+The definition store: `load` templates from files before `serve`, or delete a template, an archetype or a stored query nothing uses
 
 Usage: ferroehr definitions [OPTIONS] <COMMAND>
 
 Commands:
-  load  Store each file in the definition store, in the order given, with the validation and versioning of the REST upload, then exit. An `.opt` file is an OPT 1.4 template and an `.adls` file an ADL 2 archetype or template, whose parents and slot fillers come before it. A file whose id is stored with the same text is left alone; one stored with other text is refused
-  help  Print this message or the help of the given subcommand(s)
+  load              Store each file in the definition store, in the order given, with the validation and versioning of the REST upload, then exit. An `.opt` file is an OPT 1.4 template and an `.adls` file an ADL 2 archetype or template, whose parents and slot fillers come before it. A file whose id is stored with the same text is left alone; one stored with other text is refused
+  delete-template   Delete an OPT 1.4 template. Refused while a stored version uses it or the party mapping names it
+  delete-archetype  Delete an ADL 1.4 archetype
+  delete-artefact   Delete an ADL 2 archetype, template or operational template. Refused while a stored version uses it or another artefact needs it
+  delete-query      Delete one version of a stored query. Its other versions stay
+  help              Print this message or the help of the given subcommand(s)
 
 Options:
       --config <PATH>
@@ -294,6 +304,109 @@ Arguments:
 Options:
       --config <PATH>
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr definitions delete-template`
+
+```text
+Delete an OPT 1.4 template. Refused while a stored version uses it or the party mapping names it
+
+Usage: ferroehr definitions delete-template [OPTIONS] --operator <NAME> <TEMPLATE_ID>
+
+Arguments:
+  <TEMPLATE_ID>
+          The `template_id`, in any case
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr definitions delete-archetype`
+
+```text
+Delete an ADL 1.4 archetype
+
+Usage: ferroehr definitions delete-archetype [OPTIONS] --operator <NAME> <ARCHETYPE_ID>
+
+Arguments:
+  <ARCHETYPE_ID>
+          The archetype id, in any case
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr definitions delete-artefact`
+
+```text
+Delete an ADL 2 archetype, template or operational template. Refused while a stored version uses it or another artefact needs it
+
+Usage: ferroehr definitions delete-artefact [OPTIONS] --operator <NAME> <ARTEFACT_ID>
+
+Arguments:
+  <ARTEFACT_ID>
+          The artefact's full id, in any case
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr definitions delete-query`
+
+```text
+Delete one version of a stored query. Its other versions stay
+
+Usage: ferroehr definitions delete-query [OPTIONS] --operator <NAME> <NAME> <VERSION>
+
+Arguments:
+  <NAME>
+          The query's qualified name, in any case
+
+  <VERSION>
+          The version, as `major.minor.patch`
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
 
       --set <KEY=VALUE>
           One configuration key set over the file and the environment, as `key=value`; repeatable
@@ -473,6 +586,487 @@ Options:
           Print help
 ```
 
+## `ferroehr dump`
+
+```text
+Write every EHR and party to an archive on this machine, then exit
+
+Usage: ferroehr dump [OPTIONS] --operator <NAME> <DIRECTORY>
+
+Arguments:
+  <DIRECTORY>
+          The directory the archive is written in, on this machine. One that holds an archive is refused
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --logical-format <FORMAT>
+          How each version's content is written: `openehr_canonical_json` in the segments, or `openehr_canonical_xml` as one ITS-XML document each
+          
+          [default: openehr_canonical_json]
+
+      --compression <FORMAT>
+          Pack the archive as `zip` or `7z`; unset, it is a directory of files
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+      --segment-split-size <KB>
+          How large a segment grows before the next begins, in kB
+          
+          [default: 1024]
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr load`
+
+```text
+Store the EHRs and parties of an archive `dump` wrote, then exit
+
+Usage: ferroehr load [OPTIONS] --operator <NAME> <DIRECTORY>
+
+Arguments:
+  <DIRECTORY>
+          The directory `ferroehr dump` wrote, on this machine. Its container and format are read from the archive
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr archive`
+
+```text
+Archival storage: move EHRs and parties there and back
+
+Usage: ferroehr archive [OPTIONS] <COMMAND>
+
+Commands:
+  ehrs             Move each EHR named to archival storage. It stays readable by its id and leaves AQL. An unknown id refuses the whole list
+  restore-ehrs     Bring each EHR named back, so AQL finds it again
+  parties          Move each party named, by its container id, to archival storage. A relationship's id is no party and refuses the whole list
+  restore-parties  Bring each party named back
+  help             Print this message or the help of the given subcommand(s)
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr archive ehrs`
+
+```text
+Move each EHR named to archival storage. It stays readable by its id and leaves AQL. An unknown id refuses the whole list
+
+Usage: ferroehr archive ehrs [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --ids <FILE>
+          The file with the ids, one a line; `-` reads standard input
+          
+          [default: -]
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr archive restore-ehrs`
+
+```text
+Bring each EHR named back, so AQL finds it again
+
+Usage: ferroehr archive restore-ehrs [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --ids <FILE>
+          The file with the ids, one a line; `-` reads standard input
+          
+          [default: -]
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr archive parties`
+
+```text
+Move each party named, by its container id, to archival storage. A relationship's id is no party and refuses the whole list
+
+Usage: ferroehr archive parties [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --ids <FILE>
+          The file with the ids, one a line; `-` reads standard input
+          
+          [default: -]
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr archive restore-parties`
+
+```text
+Bring each party named back
+
+Usage: ferroehr archive restore-parties [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --ids <FILE>
+          The file with the ids, one a line; `-` reads standard input
+          
+          [default: -]
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr integrity`
+
+```text
+The two stored copies of each version: compare them, or derive the rows AQL reads again
+
+Usage: ferroehr integrity [OPTIONS] <COMMAND>
+
+Commands:
+  verify         Compare each stored version's body with the rows AQL reads, and print each version whose two copies differ, one JSON object a line. Exits non-zero when one differs
+  rebuild-nodes  Derive the rows of each damaged version again from its body, and print the report as JSON. A version whose body is the damaged copy is left as it is. Exits non-zero when one was
+  help           Print this message or the help of the given subcommand(s)
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr integrity verify`
+
+```text
+Compare each stored version's body with the rows AQL reads, and print each version whose two copies differ, one JSON object a line. Exits non-zero when one differs
+
+Usage: ferroehr integrity verify [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --ehr-id <EHR_ID>
+          Cover only this EHR's versions
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+      --vo-id <UUID>
+          Cover only this versioned object's versions
+
+      --sys-version <NUMBER>
+          Cover only this version of it
+
+      --committed-since <INSTANT>
+          Cover only versions committed at or after this RFC 3339 instant
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr integrity rebuild-nodes`
+
+```text
+Derive the rows of each damaged version again from its body, and print the report as JSON. A version whose body is the damaged copy is left as it is. Exits non-zero when one was
+
+Usage: ferroehr integrity rebuild-nodes [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --ehr-id <EHR_ID>
+          Cover only this EHR's versions
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+      --vo-id <UUID>
+          Cover only this versioned object's versions
+
+      --sys-version <NUMBER>
+          Cover only this version of it
+
+      --committed-since <INSTANT>
+          Cover only versions committed at or after this RFC 3339 instant
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr audit-delivery`
+
+```text
+The delivery of the audit records to the configured sinks
+
+Usage: ferroehr audit-delivery [OPTIONS] <COMMAND>
+
+Commands:
+  list       Print each sink as JSON: what it received, why it receives nothing now, how far it is behind, and the records it refused
+  retry      Offer a refused record to its sink again
+  retry-all  Offer every refused record to its sink again
+  dismiss    Give up on a refused record. The sink never receives it; it stays in the store
+  forget     Remove a sink's position and its refused records: a sink the configuration no longer names, or one to start again from the records written after the server next starts
+  help       Print this message or the help of the given subcommand(s)
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr audit-delivery list`
+
+```text
+Print each sink as JSON: what it received, why it receives nothing now, how far it is behind, and the records it refused
+
+Usage: ferroehr audit-delivery list [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr audit-delivery retry`
+
+```text
+Offer a refused record to its sink again
+
+Usage: ferroehr audit-delivery retry [OPTIONS] --sink <SINK> --chain <LOG> --record-id <ID> --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --sink <SINK>
+          The sink, `fhir_feed` or `syslog`
+
+      --chain <LOG>
+          The log the record is in, `system` or `access_log`
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+      --record-id <ID>
+          The record's id in that log, as `list` prints it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr audit-delivery retry-all`
+
+```text
+Offer every refused record to its sink again
+
+Usage: ferroehr audit-delivery retry-all [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr audit-delivery dismiss`
+
+```text
+Give up on a refused record. The sink never receives it; it stays in the store
+
+Usage: ferroehr audit-delivery dismiss [OPTIONS] --sink <SINK> --chain <LOG> --record-id <ID> --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --sink <SINK>
+          The sink, `fhir_feed` or `syslog`
+
+      --chain <LOG>
+          The log the record is in, `system` or `access_log`
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+      --record-id <ID>
+          The record's id in that log, as `list` prints it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr audit-delivery forget`
+
+```text
+Remove a sink's position and its refused records: a sink the configuration no longer names, or one to start again from the records written after the server next starts
+
+Usage: ferroehr audit-delivery forget [OPTIONS] --sink <SINK> --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --sink <SINK>
+          The sink, `fhir_feed` or `syslog`
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr party`
+
+```text
+The demographic parties: physically delete one
+
+Usage: ferroehr party [OPTIONS] <COMMAND>
+
+Commands:
+  delete  Physically delete one party with every version of it and of each relationship that names it. It cannot be undone. The access records that name the party stay
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr party delete`
+
+```text
+Physically delete one party with every version of it and of each relationship that names it. It cannot be undone. The access records that name the party stay
+
+Usage: ferroehr party delete [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --id <FILE>
+          The file with the party's container id; `-` reads standard input
+          
+          [default: -]
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
 ## `ferroehr party-binding`
 
 ```text
@@ -485,6 +1079,7 @@ Commands:
   check   Report, from the party versions and writing nothing, what binding will make of them: the keys per issuer, duplicates, inactive and abandoned persons, the provisional persons just-in-time creation left incomplete for longer than `[authz.party_binding] provisional_report_after`, key-bearing persons with no professional `ROLE`, the mapped Basic users, and the committer that introduced each key. It exits non-zero on a duplicate, a missing person or a key whose committer fails the provenance rule
   adopt   Give each listed `PERSON` a professional `ROLE` of the mapping's role template, in one demographic CONTRIBUTION committed by the first administrator named, with one access record per adopted `PERSON`. It refuses, naming them, the `PERSON`s whose key fails the provenance rule of `check`
   grant   Grant an operation of the `openehr_access` terminology to a client, on the operator's authority: an `AGENT` carrying the client identifier, unless an `ACTOR` names the client already, and a `ROLE` it performs whose capability grants the operation with the scope elements given. It is the first grant of a new deployment, such as the `scim_provision` of the client that provisions the administrators; every later grant is an administrator's write through the Demographic API. A client that holds the operation already gets nothing. With `--basic-user`, the `ROLE` is performed by the `PERSON` the Basic user binds to, such as the `hold_scopes` of a development lane's users
+  rekey   Give a `PERSON` another binding key, so another login is taken for it. The old key stops binding in the same commit, and one access record names the `PERSON` and the issuer, never a key. Refused when the new key is bound already
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -614,6 +1209,32 @@ Options:
 
       --provider-id <ID>
           The id of a `provider` element's `DV_IDENTIFIER`, paired in order with `--provider-issuer`
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr party-binding rekey`
+
+```text
+Give a `PERSON` another binding key, so another login is taken for it. The old key stops binding in the same commit, and one access record names the `PERSON` and the issuer, never a key. Refused when the new key is bound already
+
+Usage: ferroehr party-binding rekey [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --input <FILE>
+          The file with the change, as JSON: `party_id`, the `PERSON`'s container id, and the new key's `issuer` and `id`; `-` reads standard input
+          
+          [default: -]
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
 
   -h, --help
           Print help

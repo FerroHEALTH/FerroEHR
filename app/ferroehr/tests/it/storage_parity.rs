@@ -23,6 +23,7 @@ use ferroehr::storage::integrity::StorageParityScope;
 use ferroehr::storage::row::ReadRow;
 
 use crate::fixtures::{composition, folder, uv};
+use crate::whole_repository::WholeRepository as _;
 
 /// An EHR carrying one committed COMPOSITION — three content versions in all
 /// (`EHR_STATUS`, `EHR_ACCESS`, the COMPOSITION), every one of which the sweep
@@ -280,7 +281,6 @@ async fn a_tampered_node_row_is_reported_as_content_differs() {
     assert_eq!(found.sys_version, sys_version);
     assert_eq!(found.kind, "COMPOSITION");
     assert_eq!(found.defect, StorageParityDefect::ContentDiffers);
-    assert!(!report.truncated);
 }
 
 #[tokio::test]
@@ -525,7 +525,7 @@ async fn a_committed_since_bound_excludes_earlier_versions() {
 }
 
 #[tokio::test]
-async fn the_streamed_sweep_reports_the_same_findings_as_the_aggregated_one() {
+async fn a_sweep_says_how_far_it_is_and_ends_in_one_summary() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
@@ -549,7 +549,7 @@ async fn the_streamed_sweep_reports_the_same_findings_as_the_aggregated_one() {
             match event {
                 StorageParityEvent::Mismatch(found) => mismatches.push(found),
                 StorageParityEvent::Progress { .. } => progress_ticks += 1,
-                StorageParityEvent::Summary { counts, .. } => {
+                StorageParityEvent::Summary { counts } => {
                     assert!(summary.is_none(), "the summary is emitted exactly once");
                     summary = Some(counts);
                 }
@@ -566,17 +566,12 @@ async fn the_streamed_sweep_reports_the_same_findings_as_the_aggregated_one() {
     assert_eq!(mismatches[0].vo_id, vo_id);
     assert_eq!(mismatches[0].sys_version, sys_version);
     assert_eq!(mismatches[0].defect, StorageParityDefect::ContentDiffers);
-
-    // The two shapes are one sweep, so their numbers cannot drift apart.
-    let report = svc
-        .verify_storage_parity(StorageParityScope::default())
-        .await
-        .expect("aggregated sweep");
-    assert_eq!(counts.versions_checked, report.versions_checked);
-    assert_eq!(counts.versions_with_body, report.versions_with_body);
-    assert_eq!(counts.versions_without_body, report.versions_without_body);
-    assert_eq!(counts.mismatch_count, report.mismatch_count);
-    assert_eq!(mismatches, report.mismatches);
+    assert_eq!(counts.mismatch_count, 1);
+    assert_eq!(
+        counts.versions_checked,
+        counts.versions_with_body + counts.versions_without_body
+    );
+    assert!(counts.versions_checked >= 3, "{counts:?}");
 }
 
 #[tokio::test]

@@ -40,6 +40,7 @@ pub mod ehr_index;
 pub mod linkage;
 pub mod message;
 mod multimedia;
+pub mod operator;
 mod party_door;
 pub mod query;
 pub(crate) mod seams;

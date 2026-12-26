@@ -29,7 +29,7 @@
 //!   extension.
 //! - [`access_policy`] — the controller's versioned `ACCESS_POLICY`; our own
 //!   extension.
-//! - `dump_load` — `export_ehrs` / `load_ehrs`.
+//! - `dump_load` — the dump and the load.
 //! - [`integrity`] — the storage-parity sweep, our own extension: no openEHR
 //!   spec governs storage mechanics.
 //! - [`types`] — the information classes of the ADMIN group

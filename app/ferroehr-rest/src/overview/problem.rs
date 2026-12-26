@@ -64,8 +64,6 @@ pub enum Kind {
     AccessRefreshing,
     /// A caller past its request rate.
     RateLimited,
-    /// A dump/load archive the server cannot read as an export archive.
-    ArchiveInvalid,
     /// A search by a value the deployment's mapping has no path for.
     SearchUnmapped,
     /// A MyHealth@EU contact point's request outside the patient of its
@@ -75,7 +73,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the book lists them.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 14] = [
         Self::AqlInvalid,
         Self::QueryTimeout,
         Self::ValidationFailed,
@@ -88,7 +86,6 @@ impl Kind {
         Self::Unavailable,
         Self::AccessRefreshing,
         Self::RateLimited,
-        Self::ArchiveInvalid,
         Self::SearchUnmapped,
         Self::TrcPatientMismatch,
     ];
@@ -109,7 +106,6 @@ impl Kind {
             Self::Unavailable => "unavailable",
             Self::AccessRefreshing => "access-refreshing",
             Self::RateLimited => "rate-limited",
-            Self::ArchiveInvalid => "archive-invalid",
             Self::SearchUnmapped => "search-unmapped",
             Self::TrcPatientMismatch => "trc-patient-mismatch",
         }
@@ -133,7 +129,6 @@ impl Kind {
                 "The access state the request is judged by is being refreshed"
             }
             Self::RateLimited => "The caller sent more requests than its rate allows",
-            Self::ArchiveInvalid => "The archive cannot be loaded",
             Self::SearchUnmapped => "The deployment maps no path for this search",
             Self::TrcPatientMismatch => {
                 "No data for the patient of the treatment relationship confirmation"
@@ -145,9 +140,7 @@ impl Kind {
     #[must_use]
     pub const fn status(self) -> StatusCode {
         match self {
-            Self::AqlInvalid | Self::ArchiveInvalid | Self::SearchUnmapped => {
-                StatusCode::BAD_REQUEST
-            }
+            Self::AqlInvalid | Self::SearchUnmapped => StatusCode::BAD_REQUEST,
             Self::QueryTimeout => StatusCode::REQUEST_TIMEOUT,
             Self::ValidationFailed | Self::ContentInvalid => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Conflict => StatusCode::CONFLICT,
@@ -220,9 +213,6 @@ pub struct ProblemDocument {
     /// `version-conflict`, with `Prefer: return=representation`: the latest
     /// version of the resource.
     pub current_version: Option<String>,
-    /// `archive-invalid`, with `Prefer: return=representation`: the archive
-    /// entry or the declared format the load refused.
-    pub archive: Option<ArchiveFault>,
     /// `forbidden` for want of a role, with `Prefer: return=representation`:
     /// the role the operation needs, as the site names it.
     pub required_role: Option<String>,
@@ -230,19 +220,6 @@ pub struct ProblemDocument {
     /// the caller's own roles in upper case, empty when they hold none. Compare
     /// them with `required_role` without regard to case.
     pub roles: Option<Vec<String>>,
-}
-
-/// What an `archive-invalid` refusal names: the archive entry that cannot be
-/// read, or the logical format the manifest declares.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
-pub struct ArchiveFault {
-    /// The entry inside the archive: `manifest.json`, a segment, a blob, or
-    /// the container file itself.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub entry: Option<String>,
-    /// The logical format the manifest declares, which names no export format.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub format: Option<String>,
 }
 
 /// The source byte range an AQL refusal points at.
@@ -272,8 +249,6 @@ pub enum Detail {
     Errors(Vec<Violation>),
     /// `current_version`: the latest version of the resource a `412` names.
     CurrentVersion(String),
-    /// `archive`: the entry or declared format an `archive-invalid` names.
-    Archive(ArchiveFault),
     /// `refusal`: the `refused-*` code of the access control terminology the
     /// access evaluator refused under.
     Refusal(&'static str),
@@ -316,7 +291,6 @@ impl Detail {
             Self::Position(_) => "position",
             Self::Errors(_) => "errors",
             Self::CurrentVersion(_) => "current_version",
-            Self::Archive(_) => "archive",
             Self::Refusal(_) => "refusal",
             Self::LegalGrounds(_) => "legal_grounds",
             Self::OldestSeq(_) => "oldest_seq",
@@ -332,7 +306,6 @@ impl Detail {
             Self::Position(position) => problem.with_extension(self.name(), position),
             Self::Errors(errors) => problem.with_extension(self.name(), errors),
             Self::CurrentVersion(version) => problem.with_extension(self.name(), version),
-            Self::Archive(fault) => problem.with_extension(self.name(), fault),
             Self::Refusal(code) => problem.with_extension(self.name(), code),
             Self::LegalGrounds(grounds) => problem.with_extension(self.name(), grounds),
             Self::OldestSeq(seq) => problem.with_extension(self.name(), seq),

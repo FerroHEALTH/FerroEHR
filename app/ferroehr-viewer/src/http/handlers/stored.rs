@@ -4,8 +4,7 @@
 //! The stored queries, their definitions, runs and versions.
 //!
 //! `GET /queries/stored` lists them, and `/queries/stored/{name}` is one
-//! query's definition, `.../run` its run and `.../versions` its versions,
-//! one of which `DELETE .../versions/{version}` deletes.
+//! query's definition, `.../run` its run and `.../versions` its versions.
 //!
 //! A path holds a stored query's qualified name and version, never a value
 //! a run binds: the parameters travel in the run's `POST` body, so no
@@ -21,7 +20,6 @@ use openehr_its::rest::client::path_segment;
 use openehr_its::rest::stored_query::{QualifiedQueryName, QueryVersion, VersionPattern};
 
 use crate::cdr::Cdr;
-use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::aql::check;
 use crate::views::part::Part;
 use crate::views::result::{Paging, Ran};
@@ -35,7 +33,6 @@ pub fn routes(route: &mut Router) {
     route.get("/queries/stored/{name}/run", run_form);
     route.post("/queries/stored/{name}/run", run);
     route.get("/queries/stored/{name}/versions", versions);
-    route.delete("/queries/stored/{name}/versions/{version}", delete);
 }
 
 /// Which version a run asks for, as the form posts it.
@@ -264,30 +261,4 @@ pub async fn run(
         "Queries/StoredQuery/Run",
         props! { query => query, run => Some(run), picked => Option::<String>::None },
     ))
-}
-
-/// `DELETE /queries/stored/{name}/versions/{version}`: deletes that one
-/// version and goes to the list.
-///
-/// # Errors
-/// Fails with a `404` for a name or version outside the grammar, and
-/// validation with `cdr`, the failure's code, when the CDR refuses or fails
-/// the delete.
-pub async fn delete(
-    cdr: Inject<Cdr>,
-    Signed(credential): Signed,
-    Path((name, version)): Path<(String, String)>,
-) -> laravel::Result<Redirect> {
-    let name = named(&name)?;
-    let Ok(version) = version.parse::<QueryVersion>() else {
-        laravel::abort!(404);
-    };
-    match cdr.delete_stored(&credential, &name, version).await {
-        Ok(()) => Ok(Redirect::to("/queries/stored").with(NOTICE, "queryVersionDeleted")),
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(write = "delete a stored query version", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
-            invalid!(cdr => failure.to_string());
-        }
-    }
 }

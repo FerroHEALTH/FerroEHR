@@ -14,19 +14,6 @@ test('the stored queries', async ({ page }) => {
     await capture(page, 'stored-queries');
 });
 
-test('a stored query version is deleted after its version is typed', async ({ page }) => {
-    await page.goto('/queries/stored');
-    await page.getByRole('button', { name: 'Row actions' }).nth(2).click();
-    await choose(page.getByRole('menuitem', { name: 'Delete this version…' }));
-    await expect(
-        page.getByRole('alertdialog', { name: 'Delete org.example.vitals::latest_blood_pressure 1.1.0?' }),
-    ).toBeVisible();
-    await page.getByRole('alertdialog').getByRole('textbox').fill('1.1.0');
-    await capture(page, 'delete-query-version', { fullPage: false });
-    await page.getByRole('button', { name: 'Delete version', exact: true }).click();
-    await expect(page.getByText('The CDR deleted the stored query version.')).toBeVisible();
-});
-
 test('a stored query and its definition', async ({ page }) => {
     await page.goto('/queries/stored');
     await page.getByRole('link', { name: 'latest_blood_pressure', exact: true }).click();
@@ -51,6 +38,7 @@ test('the versions of a stored query compared', async ({ page }) => {
     await page.goto('/queries/stored/org.example.vitals::latest_blood_pressure/versions');
     await expect(page.getByRole('cell', { name: '1.0.0', exact: true })).toBeVisible();
     await expect(page.getByText('+ WHERE c/context/start_time/value >= $since')).toBeVisible();
+    await expect(page.getByText('ferroehr definitions delete-query')).toBeVisible();
     await capture(page, 'stored-query-versions');
 });
 

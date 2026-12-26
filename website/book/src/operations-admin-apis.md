@@ -1,12 +1,14 @@
 # Admin & messaging APIs
 
 Two groups of routes sit beside the clinical API for operators rather than for
-clinical clients: the **admin API**, which physically deletes and moves
-repository content, and the **messaging API**, which exports and imports
+clinical clients: the **admin API**, which physically deletes
+EHRs and holds the legal marks and the policy, and the **messaging API**, which exports and imports
 whole records as openEHR EHR Extracts. This page is the operator's reference
 for both: every path, what gates it, what it accepts, and every status code it
 answers. Storage integrity, dump and load and the EHR Extract routes are on
-[Storage integrity, dump and load](storage-admin-apis.md).
+[Storage integrity, dump and load](storage-admin-apis.md). What only whoever
+runs the server does, such as archiving or deleting a party, is a command of
+`ferroehr`, with every option in the [command reference](reference/cli.md).
 
 <!-- toc -->
 
@@ -16,8 +18,8 @@ The routes ITS-REST defines (the two EHR deletes) sit under the openEHR base
 path, `{base}`: with the default `api.base_path` it reads
 `/ferroehr/rest/openehr/v1`. Every other route on this page is FerroEHR's own
 extension and sits beside it under `{ext}`, which reads
-`/ferroehr/rest/extensions/v1`; so `{ext}/admin/dump` is
-`/ferroehr/rest/extensions/v1/admin/dump`. Nothing ITS-REST does not define is
+`/ferroehr/rest/extensions/v1`; so `{ext}/admin/retention/due` is
+`/ferroehr/rest/extensions/v1/admin/retention/due`. Nothing ITS-REST does not define is
 served under the openEHR base path.
 
 The two groups are gated differently, and the difference matters
@@ -61,10 +63,18 @@ erasure requests and test-data cleanup.
 |---|---|---|
 | `DELETE {base}/admin/ehr/{ehr_id}` | **204**: the EHR and every resource it owns (compositions, `EHR_STATUS`, item tags, contributions, and all their historical versions) are physically gone | **400** malformed id (rejected before any deletion), **404** no EHR with that id |
 | `DELETE {base}/admin/ehr/all` | **204**: bulk delete | **400** any id in the list is not a well-formed UUID; the whole request is refused before anything is deleted |
-| `DELETE {ext}/admin/party/{party_id}` | **204**: the demographic party, every `PARTY_RELATIONSHIP` naming it as source or target, and all their versions, contributions and commit audits are physically gone | **400** malformed id, **404** no party with that id (a relationship id is refused the same way) |
-| `DELETE {ext}/admin/template/{template_id}` | **204** | **404** unknown template, **409** a committed version still references it |
-| `DELETE {ext}/admin/query/{qualified_query_name}/{version}` | **204** | **400** a name outside `[{namespace}::]{query-name}` or a version that is no exact `major.minor.patch`, **404** unknown name, or a known name with no such version |
 | `POST {ext}/admin/patient-list` | **200**: a page of EHRs with each subject's name, date of birth and sex ([The patient list](#the-patient-list)) | **400** a malformed body or a search matching more than 1,000 patients, **415** a body that is not JSON |
+
+Three commands delete the rest, each with `--operator NAME`:
+
+| Command | Deletes | Refused |
+|---|---|---|
+| `ferroehr party delete` | the demographic party whose id a file or standard input holds, every `PARTY_RELATIONSHIP` naming it as source or target, and all their versions, contributions and commit audits | an id that names no party; a relationship's id is refused the same way |
+| `ferroehr definitions delete-template TEMPLATE_ID` | an OPT 1.4 template | an unknown template, and one a committed version still references |
+| `ferroehr definitions delete-query NAME VERSION` | one version of a stored query | an unknown name or version |
+
+[Deleting a template](templates-validation.md#deleting-a-template) has the
+archetypes and the ADL 2 artefacts.
 
 Every route additionally answers **401** unauthenticated, **403** for an
 authenticated caller outside the admin class, and **405** while the group is
@@ -80,15 +90,15 @@ transaction, so a consumer that derived anything from the EHR is told to
 delete it (GDPR Art. 19). The externalized multimedia blobs no
 surviving version still references are removed from the object store.
 
-**A party delete announces itself the same way.** `DELETE
-{ext}/admin/party/{party_id}` deletes a party physically. The released Admin API defines deletion for EHRs only, so the route
-is our own extension, and the served OpenAPI document says so. It writes one
+**A party delete announces itself the same way.** `ferroehr party delete`
+deletes a party physically. The released Admin API defines deletion for EHRs
+only, so the command is our own design. It writes one
 erasure tombstone on the party domain's own outbox before its transaction
 commits, naming the party and every `PARTY_RELATIONSHIP` erased with it. A
 consumer of the party stream has no other way to learn the identity is gone.
 The access log records it the way it records an EHR delete: action `D` under
 the operation `admin_party_delete`, on the demographic resource, with the
-party id as the resource.
+party id as the resource and the operator as who did it.
 
 **What it keeps:** the audit records naming the `ehr_id` or the party, and
 for an EHR one row of the deletion register: its id, the instant of the
@@ -107,17 +117,16 @@ Details that decide behaviour:
   (`?ehr_id=a&ehr_id=b`) or comma-separated (`?ehr_id=a,b`); blank entries are
   dropped. An id that names no EHR deletes nothing and is not an error, so the
   bulk route has no `404`.
-- **Deleting a template never orphans clinical data.** The **409** is a
-  deliberate guard: while any stored composition was committed against the
+- **Deleting a template never orphans clinical data.** While any stored composition was committed against the
   template, the delete is refused and the message says how many committed
   versions still hold the reference. Delete those compositions first.
 - **A stored-query delete removes exactly one `(name, version)` row.** The
   query's other versions survive.
 
 > [!NOTE]
-> The template, party and stored-query deletes are FerroEHR
-> extensions: the openEHR admin API defines only the two EHR deletes. They
-> share the same switch and the same authorization as those deletes.
+> The openEHR admin API defines only the two EHR deletes. The commands are our own
+> design. `api.admin` and the admin role do not govern them: whoever can run
+> `ferroehr` with the server's configuration can run each.
 
 ## Counting changes with AQL
 
@@ -148,26 +157,32 @@ counted.
 
 ## Archiving
 
-Four routes that move a selected set of records to the server's cold storage
-tier and back, behind the same switch and role. Archiving is **not** a delete:
+Four commands move a selected set of records to the server's cold storage
+tier and back. Archiving is **not** a delete:
 the archived records stay fully readable through the normal API, with their
 whole revision history intact.
 
-| Route | Body | Success |
-|---|---|---|
-| `POST {ext}/admin/archive/ehrs` | `{"ehr_ids": ["…"]}` | **204**: every named EHR and all its versioned content is archived |
-| `POST {ext}/admin/archive/parties` | `{"party_ids": ["…"]}` | **204**: every named demographic party is archived |
-| `POST {ext}/admin/archive/ehrs/restore` | `{"ehr_ids": ["…"]}` | **204**: every named EHR's archived content is back in the primary tier |
-| `POST {ext}/admin/archive/parties/restore` | `{"party_ids": ["…"]}` | **204**: every named party's archived content is back in the primary tier |
+| Command | Does |
+|---|---|
+| `ferroehr archive ehrs` | archives every named EHR and all its versioned content |
+| `ferroehr archive parties` | archives every named demographic party |
+| `ferroehr archive restore-ehrs` | brings every named EHR's archived content back to the primary tier |
+| `ferroehr archive restore-parties` | brings every named party's archived content back to the primary tier |
 
-All four are **all-or-nothing and idempotent**: a body of the wrong shape or a
-malformed id is **400** and an id that names nothing is **404**, in both cases
-before anything is moved; re-archiving an already-archived record, or restoring
-one that is not archived, changes nothing. An empty list succeeds and moves
-nothing. A body sent without `Content-Type: application/json` is **415**. A
-party that is currently archived is still found by its restore call (the
+Each reads the ids, one a line, from the file `--ids` names or from standard
+input, so that no id stands on a command line:
+
+```bash
+ferroehr archive ehrs --operator j.doe --ids ehrs.txt
+```
+
+All four are **all-or-nothing and idempotent**: a line that is no id, or an id
+that names nothing, refuses the whole list before anything is moved;
+re-archiving an already-archived record, or restoring
+one that is not archived, changes nothing. A
+party that is currently archived is still found by its restore (the
 existence check spans both tiers) so an archived party is never reported
-missing.
+missing. The access log of each EHR shows who archived or restored it.
 
 A party's `PARTY_RELATIONSHIP`s are **not** carried along: each is an
 independently addressable versioned object, archived in its own right.
@@ -181,7 +196,7 @@ volume, or external service to operate. Reads
 of unarchived records never touch the cold tier; a read that addresses an
 archived record is served from it. Writing to an archived record brings it
 back to the primary tier first, so a versioned object is never split across
-tiers; a physical delete clears both tiers; and `{ext}/admin/dump` still
+tiers; a physical delete clears both tiers; and `ferroehr dump` still
 exports archived content.
 
 Two consequences to plan for:
@@ -199,10 +214,10 @@ Two consequences to plan for:
   when a write brought part of the record back.
   Do not archive a record that is still used for care.
 - **There are three ways back, and only one of them is deliberate.** The
-  `…/restore` routes above reverse a whole set on request; a write to an
+  restore commands above reverse a whole set on request; a write to an
   archived record thaws just that record as a side effect, whichever route the
   write came in on; and a physical delete removes it from both tiers. Query
-  visibility is the effect to plan around, and the restore routes are how you
+  visibility is the effect to plan around, and the restore commands are how you
   get it back.
 
 ## Operational-policy registers
@@ -315,21 +330,23 @@ by the person](access-control.md#delayed-access-by-the-person-ehds-art-33).
 ## Re-keying a professional's binding key
 
 A `PERSON`'s binding key, the login identifier it is bound to, is immutable
-on every ordinary write (RFC 7643 §2.2). `POST {ext}/admin/party/binding-key`
-is the one change, made by an administrator. No openEHR specification
-governs it; it is our own extension.
+on every ordinary write (RFC 7643 §2.2). `ferroehr party-binding rekey`
+is the one change. No openEHR specification
+governs it; it is our own design. It reads the change as JSON from the file
+`--input` names or from standard input, so that no key stands on a command line:
 
 ```bash
-curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"party_id": "0d6c…", "issuer": "https://login.example/tenant", "id": "5b0f…"}' \
-  "$BASE/admin/party/binding-key"
+ferroehr party-binding rekey --operator j.doe --input - <<'JSON'
+{"party_id": "0d6c…", "issuer": "https://login.example/tenant", "id": "5b0f…"}
+JSON
 ```
 
 The `PERSON` gets a new version carrying the new key, the old key stops
-binding in the same commit, and one access record carries both keys. The
-route answers **403** when the new key is the requesting administrator's own
-login, **409** when the `PERSON` carries no key of that issuer or the new
-key is already bound to another party, and **404** for an unknown or
+binding in the same commit, and one access record names the `PERSON`, the issuer
+and the operator. A key can be a person's number, so neither key is in the record,
+in a log or in what the command prints: the versions of the `PERSON` hold both.
+The command is refused when the `PERSON` carries no key of that issuer, when the new
+key is already bound to another party, and for an unknown or
 deleted `PERSON`. The [party mapping](installation/config-authz.md#the-party-mapping)
 says which parties are protected.
 

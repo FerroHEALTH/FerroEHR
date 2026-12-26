@@ -7,7 +7,6 @@ import { Head } from '@inertiajs/react';
 import { Fact } from '@/components/Fact';
 import { FailureNote } from '@/components/FailureNote';
 import { ManagementOff } from '@/components/ManagementOff';
-import { RepositoryArchive } from '@/components/RepositoryArchive';
 import { useViewerMessages } from '@/lang';
 import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
@@ -78,6 +77,33 @@ function IdentityCard({ identity }: Readonly<{ identity: Part<RepositoryIdentity
     );
 }
 
+/** What only a command on the CDR's own machine does with the whole repository. */
+function Commands() {
+    const r = useViewerMessages().serverRepository;
+    const commands = [
+        [r.dump, 'ferroehr dump'],
+        [r.load, 'ferroehr load'],
+        [r.compare, 'ferroehr integrity verify'],
+    ] as const;
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{r.byCommand}</CardTitle>
+                <CardDescription>{r.byCommandLine}</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <dl>
+                    {commands.map(([term, command]) => (
+                        <Fact key={command} term={term}>
+                            <code className="font-mono text-xs">{command}</code>
+                        </Fact>
+                    ))}
+                </dl>
+            </CardContent>
+        </Card>
+    );
+}
+
 /**
  * The repository: its identity as the CDR's configuration names it, and what it holds, each count its
  * own read of the CDR.
@@ -120,7 +146,7 @@ export default function Repository(props: Readonly<Props>) {
                         </CardContent>
                     </Card>
                 </div>
-                {administrator ? <RepositoryArchive /> : null}
+                {administrator ? <Commands /> : null}
             </div>
         </>
     );

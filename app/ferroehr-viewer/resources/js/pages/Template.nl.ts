@@ -45,20 +45,5 @@ export const template: typeof en.template = {
     build: 'Query bouwen',
     useInBuild: 'Gebruiken in Bouwen',
     example: 'Voorbeeldcompositie downloaden',
-    delete: 'Template verwijderen…',
-    deleteTitle: '{id} verwijderen?',
-    deleteLine:
-        'Het CDR valideert dan geen compositie meer tegen deze template. Het weigert de verwijdering zolang een compositie de template gebruikt.',
-    deleteConfirm: 'Template verwijderen',
-    deleteType: 'Typ het template-id:',
-    deleteRole: 'Vereist de admin-API van het CDR en de rol ADMIN.',
-    deleteStatus: {
-        '404': 'Het CDR bevat deze template niet meer.',
-        '405': 'De admin-API van dit CDR staat uit.',
-        '409': 'Een compositie gebruikt deze template, dus het CDR verwijdert die niet.',
-    } as Record<string, string>,
-};
-
-export const notices: typeof en.notices = {
-    templateDeleted: 'Het CDR heeft de template verwijderd.',
+    byCommand: 'Wie het CDR beheert, verwijdert deze template, zolang geen compositie die gebruikt, met',
 };

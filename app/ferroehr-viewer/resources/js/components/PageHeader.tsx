@@ -6,8 +6,8 @@ import type { ComponentProps } from 'react';
 
 import { useReach } from '@/lib/reach';
 
-/** The actions of a record, a party or a definition that the CDR's ADMIN API alone does, by their id. */
-const ADMINISTRATORS = ['archive', 'delete', 'rekey', 'restore'];
+/** The actions of a record that the CDR's ADMIN API alone does, by their id. */
+const ADMINISTRATORS = ['delete'];
 
 /**
  * The head of a page whose menu holds an administrator's actions, without those for anybody else. It goes

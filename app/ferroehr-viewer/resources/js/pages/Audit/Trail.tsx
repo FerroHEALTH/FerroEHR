@@ -18,6 +18,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import { ByCommand } from '@/components/ByCommand';
 import { Codes } from '@/components/Codes';
 import { ExportFailure, useDownload } from '@/components/ExportResult';
 import { FailureNote } from '@/components/FailureNote';
@@ -184,6 +185,7 @@ export default function AuditTrail({ trail }: Readonly<{ trail: Trail }>) {
                         ) : undefined
                     }
                 />
+                <ByCommand line={t.byCommand} commands={['ferroehr audit-delivery']} />
                 <ExportFailure failure={failure} />
                 <DataTable
                     caption={t.caption}

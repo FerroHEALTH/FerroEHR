@@ -1,21 +1,28 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! `ferroehr definitions load`: definitions from files, stored before `serve`.
+//! `ferroehr definitions …`: definitions stored from files before `serve`,
+//! and definitions deleted.
 //!
 //! A deployment that maps its professionals to demographic parties needs the
 //! party templates in the definition store at boot, before any client can
 //! upload them, so it loads them with this step first. Each file goes through
 //! the upload path of its format and a file already stored with the same text
-//! is left alone, so the step runs at every start. No openEHR spec governs
-//! loading definitions out of band: our own design.
+//! is left alone, so the step runs at every start. A definition is deleted only
+//! while nothing uses it. No openEHR spec governs either: our own design.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use clap::Subcommand;
+use ferroehr::error::ServiceError;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::definition::load::{Loaded, SourceFormat};
+use ferroehr::service::operator::Act;
+use ferroehr::system_log::event::{EventActionCode, ObjectClass};
+use openehr_its::rest::stored_query::{QualifiedQueryName, QueryVersion};
+
+use crate::operator::Operator;
 
 /// `ferroehr definitions …` subcommands.
 #[derive(Debug, Subcommand)]
@@ -30,6 +37,47 @@ pub enum DefinitionsCmd {
         /// The definition files.
         #[arg(required = true, value_name = "PATH")]
         paths: Vec<PathBuf>,
+    },
+    /// Delete an OPT 1.4 template. Refused while a stored version uses it or
+    /// the party mapping names it.
+    DeleteTemplate {
+        /// The `template_id`, in any case.
+        #[arg(value_name = "TEMPLATE_ID")]
+        id: String,
+        /// Who runs it.
+        #[command(flatten)]
+        operator: Operator,
+    },
+    /// Delete an ADL 1.4 archetype.
+    DeleteArchetype {
+        /// The archetype id, in any case.
+        #[arg(value_name = "ARCHETYPE_ID")]
+        id: String,
+        /// Who runs it.
+        #[command(flatten)]
+        operator: Operator,
+    },
+    /// Delete an ADL 2 archetype, template or operational template. Refused
+    /// while a stored version uses it or another artefact needs it.
+    DeleteArtefact {
+        /// The artefact's full id, in any case.
+        #[arg(value_name = "ARTEFACT_ID")]
+        id: String,
+        /// Who runs it.
+        #[command(flatten)]
+        operator: Operator,
+    },
+    /// Delete one version of a stored query. Its other versions stay.
+    DeleteQuery {
+        /// The query's qualified name, in any case.
+        #[arg(value_name = "NAME")]
+        name: QualifiedQueryName,
+        /// The version, as `major.minor.patch`.
+        #[arg(value_name = "VERSION")]
+        version: QueryVersion,
+        /// Who runs it.
+        #[command(flatten)]
+        operator: Operator,
     },
 }
 
@@ -100,5 +148,75 @@ pub async fn run(
             )?;
             load(&service, paths).await
         }
+        DefinitionsCmd::DeleteTemplate { id, operator } => {
+            let act = act("admin_template_delete", ObjectClass::Template, id.clone());
+            delete(operator, act, file, sets, async |service| {
+                service.admin_template_delete(id).await
+            })
+            .await
+        }
+        DefinitionsCmd::DeleteArchetype { id, operator } => {
+            let operation = "definition_archetype_adl14_delete";
+            let act = act(operation, ObjectClass::Template, id.clone());
+            delete(operator, act, file, sets, async |service| {
+                service.delete_archetype(id).await
+            })
+            .await
+        }
+        DefinitionsCmd::DeleteArtefact { id, operator } => {
+            let operation = "definition_artefact_adl2_delete";
+            let act = act(operation, ObjectClass::Template, id.clone());
+            delete(operator, act, file, sets, async |service| {
+                service.delete_artefact(id).await
+            })
+            .await
+        }
+        DefinitionsCmd::DeleteQuery {
+            name,
+            version,
+            operator,
+        } => {
+            let id = format!("{name}/{version}");
+            let act = act("admin_query_delete", ObjectClass::Query, id);
+            delete(operator, act, file, sets, async |service| {
+                service.admin_query_delete(name, *version).await
+            })
+            .await
+        }
     }
+}
+
+/// What the deletion of the definition `id` is recorded as.
+const fn act(operation: &'static str, object: ObjectClass, id: String) -> Act {
+    Act {
+        operation,
+        action: EventActionCode::Delete,
+        object,
+        object_id: Some(id),
+    }
+}
+
+/// Deletes the definition `act` names with `work`, and says on stderr that it
+/// is gone.
+///
+/// # Errors
+/// As [`crate::operator::run`], and a refusal of the store.
+#[expect(
+    clippy::print_stderr,
+    reason = "the subcommand says what it did (.claude/rules/reliability.md §tools)"
+)]
+async fn delete(
+    operator: &Operator,
+    act: Act,
+    file: Option<&Path>,
+    sets: &[(String, String)],
+    work: impl AsyncFnOnce(&FerroEhrService) -> Result<(), ServiceError>,
+) -> anyhow::Result<()> {
+    let id = act.object_id.clone().unwrap_or_default();
+    crate::operator::run(operator, file, sets, async |session, _| {
+        Ok(session.act(act, work(&session.service)).await?)
+    })
+    .await?;
+    eprintln!("deleted {id}");
+    Ok(())
 }

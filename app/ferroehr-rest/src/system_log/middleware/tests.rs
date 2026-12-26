@@ -189,9 +189,4 @@ fn object_id_from_demographic_paths() {
         object_id_from_path("person_create", "/x/demographic/person"),
         None
     );
-    // The physical party delete names the party it removed.
-    assert_eq!(
-        object_id_from_path("admin_party_delete", "/x/admin/party/p-7"),
-        Some("p-7".to_owned())
-    );
 }

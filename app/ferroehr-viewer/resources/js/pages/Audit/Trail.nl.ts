@@ -39,6 +39,8 @@ export const audit: typeof en.audit = {
     count: { one: '{count} record', other: '{count} records' },
     countOn: '{count} op {days}.',
     logged: 'Het lezen van de audittrail wordt zelf ook gelogd.',
+    byCommand:
+        'Wie het CDR beheert, ziet welke records de Audit Record Repository weigerde, en biedt die opnieuw aan, met',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */
