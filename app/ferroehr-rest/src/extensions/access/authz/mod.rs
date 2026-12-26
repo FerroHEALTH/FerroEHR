@@ -111,7 +111,6 @@ pub(crate) struct RbacGate {
 /// - `POST /message/export`: a query by an `EXTRACT_SPEC` (RM `ehr_extract`).
 /// - `POST /message/import-check`: the dry run of an import, which commits nothing.
 /// - `POST /query/cohort`: AQL over a population the demographic domain selects.
-/// - `POST /admin/patient-list` and `POST /demographic/party-list`: a list and its search.
 /// - `POST /fhir/r4/AuditEvent/_search`: the audit search, its parameters in the body.
 ///
 /// No openEHR spec governs role semantics: our own design.
@@ -119,8 +118,6 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
     ("POST", "/message/export"),
     ("POST", "/message/import-check"),
     ("POST", "/query/cohort"),
-    ("POST", "/admin/patient-list"),
-    ("POST", "/demographic/party-list"),
     ("POST", "/fhir/r4/AuditEvent/_search"),
 ];
 

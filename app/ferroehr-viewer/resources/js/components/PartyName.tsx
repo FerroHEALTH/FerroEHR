@@ -10,11 +10,10 @@ import type { ListedParty, NamedParty } from '@/types/view';
 
 /** What a party is called: a role by the words of what it grants, else its own name, or that it shows none; a role without a name by its type. */
 export function usePartyWords(): (party: NamedParty) => string {
-    const { parties: t, nameUnknown } = useViewerMessages();
+    const { parties: t } = useViewerMessages();
     return (party) => {
         if (party.grants.length > 0) return party.grants.map((code) => t.grants[code] ?? code).join(', ');
-        const untold = party.nameUnknown ? nameUnknown[party.nameUnknown].short : t.unnamed;
-        return party.name ?? (party.kind === 'ROLE' ? (party.type ?? untold) : untold);
+        return party.name ?? (party.kind === 'ROLE' ? (party.type ?? t.unnamed) : t.unnamed);
     };
 }
 
@@ -42,7 +41,6 @@ function Under({ children }: Readonly<{ children: ReactNode }>) {
  * whose it is, a grant opening the page that lists its scopes and until when it holds, any other party by its own name, or by saying that it has none, with its type beneath.
  */
 export function PartyName({ party }: Readonly<{ party: ListedParty }>) {
-    const { parties: t } = useViewerMessages();
     const words = usePartyWords();
     const shown = words(party);
     return (
@@ -64,7 +62,6 @@ export function PartyName({ party }: Readonly<{ party: ListedParty }>) {
             ) : party.type ? (
                 <Under>{party.type}</Under>
             ) : null}
-            {party.archived ? <Under>{t.archived}</Under> : null}
         </>
     );
 }

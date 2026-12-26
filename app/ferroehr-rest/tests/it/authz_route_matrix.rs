@@ -244,9 +244,6 @@ const CLINICAL_READ: &[(&str, &str)] = &[
         "GET",
         "/versioned_care_relationship/{relationship_uid}/version/{version_uid}",
     ),
-    // The party list discloses parties and writes no record, so its POST is a
-    // search (#8350).
-    ("POST", "/demographic/party-list"),
     ("GET", "/demographic/versioned_party/{versioned_object_uid}"),
     (
         "GET",
@@ -408,9 +405,6 @@ const ADMIN_READ: &[(&str, &str)] = &[
     ("GET", "/admin/outbox/{reader}"),
     // The existence check names ids and statuses, never content (#7367).
     ("GET", "/admin/ehr-existence"),
-    // The patient list reads each subject's name, birth date and sex across
-    // EHRs and writes no record, so its POST is a search (#7762).
-    ("POST", "/admin/patient-list"),
     // What was written while two patients were merged, by version ids (#8332).
     ("GET", "/admin/pmir/undone-merges"),
     ("GET", "/admin/pmir/undone-merges/{merge_id}"),

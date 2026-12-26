@@ -10,6 +10,7 @@
 //! clinical value reaches a log line here.
 
 use axum::extract::Path;
+use http::StatusCode;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
@@ -21,7 +22,7 @@ use crate::cdr::filed::{
 };
 use crate::cdr::query::Scope;
 use crate::cdr::record::{Entries, MOST_RECENT, MOST_RESULTS, MOST_STEPS, RECENT, RESULTS, STEPS};
-use crate::cdr::record_subject::RecordSubject;
+use crate::cdr::record_subject::{Apart, RecordSubject};
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
@@ -231,22 +232,28 @@ pub fn header(read: Result<Option<RecordSubject>, CdrError>) -> laravel::Result<
 }
 
 /// The header of a record a page of its administration shows, `None` for one
-/// the patient list leaves out, as it does a record under a restriction of
-/// processing (GDPR Art. 18).
+/// the CDR holds and does not tell the user whom it is about, as a record
+/// under a restriction.
 ///
-/// `held` says that the CDR answered the page's own read of the EHR, which it
-/// answers an administrator alone.
+/// `held` says that the CDR answered the page's own read of the record, which
+/// proves that it holds one: a refusal of the header alone is then no failure
+/// of the page.
 ///
 /// # Errors
 /// Fails with a `404` when the CDR holds no such EHR.
 pub fn header_beside(
-    read: Result<Option<RecordSubject>, CdrError>,
+    read: Result<Apart, CdrError>,
     held: bool,
 ) -> laravel::Result<Option<Part<Head>>> {
-    match read {
-        Ok(None) if held => Ok(None),
-        read => header(read).map(Some),
-    }
+    let read = match read {
+        Ok(Apart::Unnamed) => return Ok(None),
+        Ok(Apart::Absent) if held => return Ok(None),
+        Err(error) if held && error.refused() == Some(StatusCode::FORBIDDEN) => return Ok(None),
+        Ok(Apart::Absent) => Ok(None),
+        Ok(Apart::Known(about)) => Ok(Some(about)),
+        Err(error) => Err(error),
+    };
+    header(read).map(Some)
 }
 
 /// `DELETE /patients/{ehr_id}`: deletes the EHR and goes to the patient

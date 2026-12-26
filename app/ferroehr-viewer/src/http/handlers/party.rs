@@ -20,7 +20,7 @@ use laravel::prelude::*;
 use openehr_rm::v1_2::demographic::party::Party;
 use uuid::Uuid;
 
-use crate::cdr::party_list::Entry;
+use crate::cdr::parties::{id_text, object_id, parts};
 use crate::cdr::{Cdr, CdrError, Credential, Failure, FailureKind};
 use crate::http::handlers::patients::PageQuery;
 use crate::views::composition::revisions;
@@ -48,13 +48,11 @@ pub async fn related(
 ) -> Page {
     let window = Window::new(query.page, query.size);
     let page = match headed(&cdr, &credential, uid).await {
-        Ok((party, listed)) => {
+        Ok((party, header)) => {
             let read = relationship_page(&cdr, &credential, uid, &party, window).await;
             PartyPage {
                 tab: Tab::Relationships,
-                header: Part::Read {
-                    value: Header::of(&party, listed),
-                },
+                header: Part::Read { value: header },
                 relationships: Some(Part::of("party relationships", read, |list| list)),
                 details: None,
             }
@@ -67,19 +65,16 @@ pub async fn related(
 /// `GET /parties/{uid}`: the party's details and versions.
 pub async fn show(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<Uuid>) -> Page {
     let page = match headed(&cdr, &credential, uid).await {
-        Ok((party, listed)) => {
+        Ok((party, header)) => {
             let history = cdr.party_history(&credential, uid).await;
             PartyPage {
                 tab: Tab::Details,
                 relationships: None,
                 details: Some(Details::of(
                     &party,
-                    &listed.party.identifiers,
                     Part::of("party versions", history, |history| revisions(&history)),
                 )),
-                header: Part::Read {
-                    value: Header::of(&party, listed),
-                },
+                header: Part::Read { value: header },
             }
         }
         Err(failure) => failed(Tab::Details, failure),
@@ -103,14 +98,20 @@ pub(crate) async fn read(cdr: &Cdr, credential: &Credential, uid: Uuid) -> Resul
     found(cdr.party_of_any_kind(credential, uid).await)
 }
 
-/// The party `uid` with what the CDR's party list says of it.
-async fn headed(cdr: &Cdr, credential: &Credential, uid: Uuid) -> Result<(Party, Entry), Failure> {
-    let (party, listed) = futures::future::join(
-        read(cdr, credential, uid),
-        cdr.listed_party(credential, uid),
-    )
-    .await;
-    Ok((party?, found(listed)?))
+/// The party `uid` with its header, which names who performs a role.
+async fn headed(cdr: &Cdr, credential: &Credential, uid: Uuid) -> Result<(Party, Header), Failure> {
+    let party = read(cdr, credential, uid).await?;
+    let performer = parts(&party).performer;
+    let named = performer
+        .map(|performer| object_id(id_text(&performer.id)).to_owned())
+        .into_iter()
+        .collect();
+    let header = cdr
+        .parties_of(credential, &named)
+        .await
+        .and_then(|read| Header::of(&party, &read));
+    let header = found(header.map(Some))?;
+    Ok((party, header))
 }
 
 /// What `answer` holds, or its failure: nothing is a `404`.

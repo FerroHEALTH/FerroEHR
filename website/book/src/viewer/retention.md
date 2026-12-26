@@ -18,7 +18,7 @@ the CDR's admin role you meet the no-access page.
 - **Due for disposal** lists the EHRs whose period has run and that carry no
   EHR-wide hold, oldest first, with how many objects are due and how many a
   per-object hold keeps. Each patient is shown by name, sex, date of birth
-  and the last characters of the subject id, read from the patient list by
+  and the last characters of the subject id, read by
   the EHR id; the name opens the record. The page reads the first 100 and
   says when more are due.
 

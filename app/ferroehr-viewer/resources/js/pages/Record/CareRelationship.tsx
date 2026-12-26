@@ -63,7 +63,7 @@ type CareDetail = {
 type Props = {
     ehrId: string;
     uid: string;
-    record: Part<PatientRow>;
+    record: Part<PatientRow> | null;
     relationship: Part<CareDetail>;
     revisions: Part<Revision[]>;
     now: string;
@@ -352,7 +352,7 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
 RecordCareRelationship.layout = (props: Props): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
-        props.record.state === 'read' && props.record.value.name
+        props.record?.state === 'read' && props.record.value.name
             ? { title: props.record.value.name, href: recordHref(props.ehrId) }
             : { nav: 'record', href: recordHref(props.ehrId) },
         { nav: 'care', href: recordHref(props.ehrId, 'care') },

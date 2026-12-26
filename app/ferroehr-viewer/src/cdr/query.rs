@@ -8,7 +8,7 @@
 //! page sends the text its user writes, which the CDR checks and runs under
 //! that user's own credential like any other client's query.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{Answer, ClientError, Request};
@@ -193,11 +193,45 @@ pub fn like_literal(text: &str) -> String {
     escaped
 }
 
+/// The spellings of `term` a search compares, since AQL compares the case of
+/// letters: as typed, each word capitalised, all capitals and all small.
+#[must_use]
+pub fn spellings(term: &str) -> BTreeSet<String> {
+    let capitalised: Vec<String> = term
+        .split_whitespace()
+        .map(|word| {
+            let mut letters = word.chars();
+            letters.next().map_or_else(String::new, |first| {
+                first
+                    .to_uppercase()
+                    .chain(letters.flat_map(char::to_lowercase))
+                    .collect()
+            })
+        })
+        .collect();
+    BTreeSet::from([
+        term.to_owned(),
+        capitalised.join(" "),
+        term.to_uppercase(),
+        term.to_lowercase(),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{like_literal, parameters};
+    use super::{like_literal, parameters, spellings};
+
+    #[test]
+    fn a_term_is_compared_in_each_of_its_spellings() {
+        let spelled: Vec<String> = spellings("ada pROEF").into_iter().collect();
+        assert_eq!(
+            spelled,
+            ["ADA PROEF", "Ada Proef", "ada pROEF", "ada proef"]
+        );
+        assert_eq!(spellings("SYN-1").len(), 3);
+    }
 
     #[test]
     fn a_number_binds_as_a_number_and_a_quoted_one_as_text() {

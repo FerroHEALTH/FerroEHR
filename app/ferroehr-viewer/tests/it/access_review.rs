@@ -5,7 +5,7 @@
 //!
 //! A page of the access log across the CDR (`GET
 //! {extensions}admin/access-log`), each patient read
-//! from the patient list by EHR id, and the erasure of an entry.
+//! by EHR id, and the erasure of an entry.
 
 use std::error::Error;
 
@@ -21,12 +21,6 @@ const REVIEW: &str = "/ferroehr/rest/extensions/v1/admin/access-log";
 /// The EHR every entry of the fixture is about.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 
-/// The part of a patient list search the stub matches on.
-#[derive(serde::Serialize)]
-struct Asked {
-    ehr_id: &'static str,
-}
-
 /// A signed-in viewer over the fixture's page of the review.
 async fn signed_in() -> Result<(Viewer, String), Box<dyn Error>> {
     let viewer = Viewer::start().await?;
@@ -40,15 +34,9 @@ async fn signed_in() -> Result<(Viewer, String), Box<dyn Error>> {
         )
         .mount(&viewer.cdr)
         .await;
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
-        .and(body_partial_json(Asked { ehr_id: EHR }))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_raw(fixture("record.json")?, "application/json"),
-        )
-        .expect(1)
-        .mount(&viewer.cdr)
-        .await;
+    viewer
+        .serve_people(&["e/ehr_id/value matches", EHR], fixture("record.json")?)
+        .await?;
     Ok((viewer, session))
 }
 

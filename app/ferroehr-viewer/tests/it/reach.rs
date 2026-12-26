@@ -16,7 +16,7 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, refusal};
+use crate::support::{AQL, SESSION_COOKIE, Viewer, refusal};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -37,10 +37,10 @@ async fn viewer(administrator: bool) -> Result<(Viewer, String), Box<dyn Error>>
     Ok((viewer, session))
 }
 
-/// Holds the CDR to no read of the patient list.
+/// Holds the CDR to no query.
 async fn no_list(viewer: &Viewer) {
     Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
+        .and(path(AQL))
         .respond_with(ResponseTemplate::new(403))
         .expect(0)
         .mount(&viewer.cdr)

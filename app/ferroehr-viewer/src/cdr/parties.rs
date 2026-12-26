@@ -6,8 +6,9 @@
 //!
 //! The Demographic API publishes no collection read, so the page and its
 //! count are the CDR's AQL over its demographic store (`POST {api}query/aql`
-//! rooted at a party class, FerroEHR's extension of QUERY 1.1), newest commit
-//! first. A role's name and one party are the Demographic API's
+//! rooted at a party class, FerroEHR's extension of QUERY 1.1), newest first:
+//! a party's id is a UUID of version 7, so its order is the order of
+//! creation. A role's name and one party are the Demographic API's
 //! `GET /demographic/{kind}/{uid_based_id}`. Every query is assembled from
 //! the constant clauses of this module and the search term is a query
 //! parameter, so no user input reaches a query's text. The CDR writes every
@@ -25,6 +26,7 @@ use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStruc
 use openehr_rm::v1_2::data_structures::representation::element::Element;
 use openehr_rm::v1_2::data_structures::representation::item::Item;
 use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
+use openehr_rm::v1_2::data_types::basic::dv_identifier::DvIdentifier;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_rm::v1_2::demographic::contact::Contact;
 use openehr_rm::v1_2::demographic::party::Party;
@@ -33,7 +35,7 @@ use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use uuid::Uuid;
 
 use crate::cdr::party_name::party_name;
-use crate::cdr::query::like_literal;
+use crate::cdr::query::{like_literal, spellings};
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The five concrete party classes of the RM demographic package.
@@ -97,8 +99,9 @@ impl PartyKind {
 /// The path of the text a party's identities hold, which a search compares.
 const IDENTITY_TEXT: &str = "p/identities/details/items/value/value";
 
-/// The path of an identifier held in a cluster of a party's details.
-const IDENTIFIER: &str = "p/details/items/items/value/id";
+/// The paths of an identifier a party's details hold, by itself and in a
+/// cluster.
+const IDENTIFIERS: [&str; 2] = ["p/details/items/value/id", "p/details/items/items/value/id"];
 
 /// What narrows the list: a part of a name or a whole identifier, and one
 /// kind.
@@ -130,29 +133,35 @@ impl Narrowing {
         let mut conditions = Vec::new();
         let mut parameters = BTreeMap::new();
         if let Some(term) = &self.term {
-            conditions.push(format!(
-                "({IDENTITY_TEXT} LIKE $name OR {IDENTIFIER} = $identifier)"
-            ));
-            parameters.insert(String::from("name"), format!("*{}*", like_literal(term)));
+            for (index, spelling) in spellings(term).iter().enumerate() {
+                conditions.push(format!("{IDENTITY_TEXT} LIKE $name{index}"));
+                parameters.insert(
+                    format!("name{index}"),
+                    format!("*{}*", like_literal(spelling)),
+                );
+            }
+            for held in IDENTIFIERS {
+                conditions.push(format!("{held} = $identifier"));
+            }
             parameters.insert(String::from("identifier"), term.clone());
         }
         let clause = if conditions.is_empty() {
             String::new()
         } else {
-            format!(" WHERE {}", conditions.join(" AND "))
+            format!(" WHERE {}", conditions.join(" OR "))
         };
         (clause, parameters)
     }
 
-    /// The query of the page at `offset` of `limit` parties, newest commit
-    /// first, with its parameters.
+    /// The query of the page at `offset` of `limit` parties, newest first,
+    /// with its parameters.
     #[must_use]
     pub fn page(&self, offset: u64, limit: u16) -> (String, BTreeMap<String, String>) {
         let (clause, parameters) = self.clause();
         (
             format!(
-                "SELECT p FROM VERSION v CONTAINS {} p{clause} \
-                 ORDER BY v/commit_audit/time_committed/value DESC LIMIT {limit} OFFSET {offset}",
+                "SELECT p FROM {} p{clause} \
+                 ORDER BY p/uid/value DESC LIMIT {limit} OFFSET {offset}",
                 self.class()
             ),
             parameters,
@@ -229,6 +238,8 @@ pub(crate) struct Parts<'a> {
     pub(crate) relationships: &'a [PartyRelationship],
     /// The roles it holds.
     pub(crate) roles: &'a [PartyRef],
+    /// Who performs it, for a role.
+    pub(crate) performer: Option<&'a PartyRef>,
     /// Its contacts.
     pub(crate) contacts: &'a [Contact],
     /// Its languages.
@@ -250,6 +261,7 @@ pub(crate) fn parts(party: &Party) -> Parts<'_> {
                 contacts: $actor.contacts.as_deref().unwrap_or_default(),
                 languages: $actor.languages.as_deref().unwrap_or_default(),
                 roles: $actor.roles.as_deref().unwrap_or_default(),
+                performer: None,
             }
         };
     }
@@ -269,6 +281,7 @@ pub(crate) fn parts(party: &Party) -> Parts<'_> {
             contacts: role.contacts.as_deref().unwrap_or_default(),
             languages: &[],
             roles: &[],
+            performer: Some(&role.performer),
         },
     }
 }
@@ -310,18 +323,40 @@ pub(crate) fn elements(structure: &ItemStructure) -> Vec<&Element> {
 
 /// The first identifier `structure` holds.
 pub(crate) fn identifier(structure: &ItemStructure) -> Option<Identifier> {
-    elements(structure).into_iter().find_map(|element| {
-        let DataValue::DvIdentifier(identifier) = element.value.as_deref()? else {
-            return None;
-        };
+    identifiers(structure).next().map(|identifier| {
         let given = |field: &Option<String>| field.clone().filter(|text| !text.is_empty());
-        Some(Identifier {
+        Identifier {
             issuer: given(&identifier.issuer)
                 .or_else(|| given(&identifier.assigner))
                 .or_else(|| given(&identifier.r#type)),
             id: identifier.id.clone(),
-        })
+        }
     })
+}
+
+/// The `DV_IDENTIFIER.type` the CDR's default binding reads a login by.
+const LOGIN: &str = "login";
+
+/// The concept of the CDR's default archetype for staff.
+const STAFF: &str = "openEHR-DEMOGRAPHIC-PERSON.healthcare_professional.v";
+
+/// Whether `identifier` of the party `held` may be shown whole: any
+/// identifier of a party that is no person, and the login of a professional
+/// of the CDR's default archetype. Every other identifier of a person may be
+/// a patient's.
+pub(crate) fn shows_whole(held: &Parts<'_>, identifier: &DvIdentifier) -> bool {
+    held.class != PartyKind::Person
+        || (held.archetype.starts_with(STAFF) && identifier.r#type.as_deref() == Some(LOGIN))
+}
+
+/// The identifiers `structure` holds, in order.
+pub(crate) fn identifiers(structure: &ItemStructure) -> impl Iterator<Item = &DvIdentifier> {
+    elements(structure)
+        .into_iter()
+        .filter_map(|element| match element.value.as_deref()? {
+            DataValue::DvIdentifier(identifier) => Some(identifier),
+            _ => None,
+        })
 }
 
 /// The text an object id holds.
@@ -457,7 +492,7 @@ mod tests {
         let (aql, parameters) = narrowing.page(0, 25);
         assert!(!aql.contains("OR 1=1"), "{aql}");
         assert_eq!(
-            parameters.get("name").map(String::as_str),
+            parameters.get("name2").map(String::as_str),
             Some("*x' OR 1=1*")
         );
         assert_eq!(

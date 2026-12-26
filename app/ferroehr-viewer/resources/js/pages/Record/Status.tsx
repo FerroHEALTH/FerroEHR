@@ -47,7 +47,7 @@ type EhrFacts = { created: string; system: string };
 /** The page's props (`handlers::status::show`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: Part<PatientRow> | null;
     status: Part<EhrStatusView>;
     /** `null` for a status that did not read. */
     states: Part<LifecycleStates> | null;
@@ -153,7 +153,7 @@ export default function RecordStatus({ ehrId, record, status, states, ehr, revis
     const [editing, setEditing] = useState(false);
     const shown = status.state === 'read' ? status.value : null;
     const latest = revisions.state === 'read' ? revisions.value[0] : undefined;
-    const patient = record.state === 'read' ? record.value : null;
+    const patient = record?.state === 'read' ? record.value : null;
     const subject =
         patient?.subjectLast != null ? (
             <span className="inline-flex flex-wrap items-center gap-1">
@@ -161,7 +161,7 @@ export default function RecordStatus({ ehrId, record, status, states, ehr, revis
                 <SubjectMask record={{ ...patient, subjectLast: patient.subjectLast }} />
             </span>
         ) : shown?.hasSubject ? (
-            // The masked id comes from the patient list, which the CDR gives an administrator alone.
+            // The masked id comes with whom the record is about, which the CDR did not tell.
             <span>
                 {shown.namespace ? <span className="font-mono">{shown.namespace} / </span> : null}
                 {t.subjectUnread}
@@ -254,7 +254,7 @@ export default function RecordStatus({ ehrId, record, status, states, ehr, revis
 RecordStatus.layout = (props: Props): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
-        props.record.state === 'read' && props.record.value.name
+        props.record?.state === 'read' && props.record.value.name
             ? { title: props.record.value.name, href: recordHref(props.ehrId) }
             : { nav: 'record', href: recordHref(props.ehrId) },
         { nav: 'status' },

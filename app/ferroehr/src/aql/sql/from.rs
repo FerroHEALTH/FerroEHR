@@ -815,8 +815,11 @@ impl Builder<'_> {
                 .and_where(col(&node, Node::SysVersion).eq(node_key(&voa, &r.scope)));
             // A class that occurs only as its object's root is the `num = 0`
             // row, so the node probe is one primary-key row, not a scan of the
-            // whole version's nodes filtered by type (#4089).
-            if is_root_only(&r.rm_type) {
+            // whole version's nodes filtered by type (#4089). A party is read
+            // so when the statement names its objects (`Self::names_roots`).
+            self.vo_alias.insert(sid, voa.clone());
+            let named = !is_root_only(&r.rm_type) && self.names_roots(sid, &r.rm_type)?;
+            if named || is_root_only(&r.rm_type) {
                 self.q.and_where(col(&node, Node::Num).eq(0));
                 // NOTE: our own design (#5782), a uid-ordered walk skips other classes first.
                 let kinds = r.rm_type.names().iter().cloned();
@@ -829,8 +832,14 @@ impl Builder<'_> {
             self.push_scope(&voa, &r.scope)?;
             self.group_roots.push(node.clone());
             self.group_vos.push(voa.clone());
-            self.vo_alias.insert(sid, voa.clone());
-            for cond in self.rm_conds(&node, r)? {
+            // NOTE: our own design (#8418), the root's type is its version's `kind`; stated twice,
+            // the planner counts it twice and enters by the type of every root in the store.
+            let conds = if named {
+                self.source_conds(&node, r)?
+            } else {
+                self.rm_conds(&node, r)?
+            };
+            for cond in conds {
                 self.q.and_where(cond);
             }
             if let Some(e) = ehr {
