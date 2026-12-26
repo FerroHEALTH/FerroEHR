@@ -970,10 +970,11 @@ form (`'19500101'`) reads beside the search text, since such a value's
 search text is its symbol (#6090). It costs 72 bytes of WAL per ordinal or
 scale value a commit writes, and nothing on a commit without one.
 In the party store `idx_node_hot_value_grams` holds every three characters in
-a row of each `ELEMENT` text (`ext.text_grams`). A `LIKE` that names three
+a row of each `ELEMENT` text (`ext.text_grams`), those of digits, dots and
+hyphens alone left out, so a date writes nothing to it. A `LIKE` that names three
 characters in a row, alone or in an `OR` whose every arm an index serves,
 enters by the parties that hold them (`aql::sql::grams`), whatever their
-archetype. A shorter part and a pattern a number can match have no entry. A
+archetype. A shorter part and one of digits, dots and hyphens have no entry. A
 part many parties hold may read all of those. The clinical store has no such
 index: it adds an entry per character of every text to each commit. The
 function is our own, so the schema needs no extension.

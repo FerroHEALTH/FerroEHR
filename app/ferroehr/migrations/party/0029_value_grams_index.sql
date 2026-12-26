@@ -8,7 +8,8 @@
 -- ELEMENT of the same version holds every three characters in a row the
 -- pattern names (crate::aql::sql::grams, ext.text_grams), and enters here. The
 -- index holds the text of every ELEMENT value of every party, whatever its
--- archetype, and is partial on the rows idx_node_hot_value_search holds.
+-- archetype, and is partial on the texts that have a run: a date has none and
+-- writes nothing here.
 --
 -- A commit appends its rows to the pending list, which every search reads
 -- whole, so the list is kept to 512 kB (PostgreSQL 18, "GIN Fast Update
@@ -27,7 +28,7 @@
 CREATE INDEX idx_node_hot_value_grams
     ON node_hot USING gin (ext.text_grams(ext.node_search_text(value_type, value_text, data)))
     WITH (fastupdate = on, gin_pending_list_limit = 512)
-    WHERE rm_type = 'ELEMENT' AND ext.node_search_text(value_type, value_text, data) IS NOT NULL;
+    WHERE rm_type = 'ELEMENT' AND ext.text_grams(ext.node_search_text(value_type, value_text, data)) IS NOT NULL;
 
 CREATE STATISTICS st_node_hot_value_grams
     ON (ext.text_grams(ext.node_search_text(value_type, value_text, data))) FROM node_hot;

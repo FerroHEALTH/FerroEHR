@@ -16,10 +16,11 @@
 //! is, which the planner enters from the index for a rare part and probes from
 //! the page's order for a common one.
 //!
-//! A pattern with no run of three characters has no entry, nor has one a number
-//! can match, since the number of an ordinal is in no text. The clinical store
-//! has no such index, for what it would add to every commit. No openEHR spec
-//! governs access paths: our own design.
+//! A run of digits, dots and hyphens alone is in no index, so a date costs a
+//! commit nothing. A pattern with no other run of three characters has no entry,
+//! which leaves out each one a number can match, since the number of an ordinal
+//! is in no text. The clinical store has no such index, for what it would add to
+//! every commit. No openEHR spec governs access paths: our own design.
 
 use std::collections::BTreeSet;
 
@@ -110,10 +111,8 @@ impl<'a> Builder<'a> {
         if !leaf_step(self.ir, leaf).is_some_and(|(types, _)| types.contains("ELEMENT")) {
             return None;
         }
-        if let Test::Like { pattern, runs } = &test
-            && (runs.is_empty()
-                || kind == TextLeaf::Code
-                || (kind == TextLeaf::Value && may_match_a_number(pattern)))
+        if let Test::Like { runs, .. } = &test
+            && (runs.is_empty() || kind == TextLeaf::Code)
         {
             return None;
         }
@@ -195,13 +194,15 @@ fn letters(pattern: &str) -> impl Iterator<Item = Option<char>> {
 }
 
 /// Up to [`MOST_RUNS`] of the runs of three characters that every text
-/// matching the SQL pattern `pattern` holds, each the number `ext.text_grams`
-/// makes of it, in order.
+/// matching the SQL pattern `pattern` holds and the index has, each the number
+/// `ext.text_grams` makes of it, in order.
 fn runs(pattern: &str) -> Vec<i64> {
     let mut found = BTreeSet::new();
     let mut before: [Option<char>; 2] = [None, None];
     for letter in letters(pattern) {
-        if let ([Some(a), Some(b)], Some(c)) = (before, letter) {
+        if let ([Some(a), Some(b)], Some(c)) = (before, letter)
+            && ![a, b, c].into_iter().all(in_a_number)
+        {
             let [a, b, c] = [a, b, c].map(|letter| i64::from(u32::from(letter)));
             found.insert((a << 42) | (b << 21) | c);
         }
@@ -213,17 +214,15 @@ fn runs(pattern: &str) -> Vec<i64> {
     found.into_iter().collect()
 }
 
-/// Whether a number in plain decimal form may match the SQL pattern `pattern`:
-/// every character it names is one such a number holds.
-fn may_match_a_number(pattern: &str) -> bool {
-    letters(pattern)
-        .flatten()
-        .all(|letter| letter.is_ascii_digit() || matches!(letter, '.' | '-'))
+/// Whether `letter` is one a number in plain decimal form or a date holds; the
+/// index has no run of such letters alone.
+fn in_a_number(letter: char) -> bool {
+    letter.is_ascii_digit() || matches!(letter, '.' | '-')
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{may_match_a_number, runs};
+    use super::runs;
     use crate::aql::sql::expr::aql_like_to_sql;
 
     /// The runs of the AQL pattern `pattern`, as text.
@@ -259,6 +258,8 @@ mod tests {
             ("*50%*", vec!["50%"]),
             (r"*a\\b*", vec![r"a\b"]),
             ("*😀ab*", vec!["😀ab"]),
+            ("*SYN-195*", vec!["N-1", "SYN", "YN-"]),
+            ("*1980-01-01*", vec![]),
             ("*", vec![]),
         ] {
             assert_eq!(named(pattern), expected, "{pattern}");
@@ -273,11 +274,11 @@ mod tests {
     }
 
     /// The number of an ordinal is in no text the index holds, so a pattern
-    /// it could match has no entry.
+    /// it could match names no run and has no entry.
     #[test]
-    fn a_pattern_of_digits_may_match_a_number() {
-        assert!(may_match_a_number("%195%"));
-        assert!(may_match_a_number(r"-1.5%"));
-        assert!(!may_match_a_number("%SYN-195%"));
+    fn a_pattern_a_number_may_match_names_no_run() {
+        assert!(runs("%195%").is_empty());
+        assert!(runs(r"-1.5%").is_empty());
+        assert!(!runs("%SYN-195%").is_empty());
     }
 }

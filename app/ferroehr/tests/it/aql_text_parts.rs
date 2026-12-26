@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use sqlx::{Executor as _, PgPool};
 
 use crate::latest_head_fan_out::grow;
-use crate::patient_fixtures::{FEMALE, patient, service};
+use crate::patient_fixtures::{FEMALE, elsewhere, patient, service};
 use crate::policy_fixtures::create;
 use crate::storage_plans::{EXPLAIN, aql_sql_with, explain_tx};
 
@@ -38,9 +38,10 @@ const NAME: &str = "p/identities/details/items/value/value";
 /// The path of a text the identities hold in a cluster.
 const NESTED: &str = "p/identities/details/items/items/value/value";
 
-/// `name` in a cluster of the identity, under node ids of no archetype of ours.
+/// `name` in a cluster of the identity of a `PERSON` of another archetype and
+/// of no template.
 fn nested(name: &str) -> Value {
-    let mut person = patient("Somebody", "1981-01-01", FEMALE);
+    let mut person = elsewhere(&[("legal identity", &[])]);
     person["identities"][0]["details"]["items"] = json!([{
         "_type": "CLUSTER", "archetype_node_id": "at0071",
         "name": { "_type": "DV_TEXT", "value": "Parts" },
@@ -187,6 +188,7 @@ async fn a_part_of_a_name_answers_what_the_pattern_matches() {
         "Bo A_b*c?",
         r"Eva a\b",
         "李小龙",
+        "Kamer 4711-8",
         "Jan",
     ];
     let mut uids = Vec::new();
@@ -217,7 +219,9 @@ async fn a_part_of_a_name_answers_what_the_pattern_matches() {
         (r"*a\\b*", vec![6]),
         ("*小龙*", vec![7]),
         ("*李小龙*", vec![7]),
-        ("*Jan*", vec![8]),
+        ("*4711*", vec![8]),
+        ("*r 4711-8", vec![8]),
+        ("*Jan*", vec![9]),
         ("*da*", vec![4]),
         ("*1980-01*", vec![]),
     ] {
@@ -284,7 +288,7 @@ async fn a_person_commit_writes_few_bytes_to_the_index() {
         .expect("the LSN is read");
     let written = crate::access_log_wal::wal_by_relation(&pool, &from, &to).await;
     for (relation, data, _) in &written {
-        println!("{relation}: {} bytes a commit", data.div_euclid(COMMITS));
+        eprintln!("{relation}: {} bytes a commit", data.div_euclid(COMMITS));
     }
     let index: i64 = written
         .iter()
