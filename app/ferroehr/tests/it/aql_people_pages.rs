@@ -183,14 +183,8 @@ async fn assert_enters_by_an_index(name: &str, pool: &PgPool, prepared: Prepared
     assert_reads_few(name, pool, prepared, "SET LOCAL enable_seqscan = off").await;
 }
 
-/// Asserts that each scan of `prepared`, planned under `setting`, reads fewer
-/// rows than the store holds people.
-async fn assert_reads_few(
-    name: &str,
-    pool: &PgPool,
-    prepared: PreparedQuery,
-    setting: &'static str,
-) {
+/// The plan of `prepared`, run under `setting`.
+async fn explained(pool: &PgPool, prepared: PreparedQuery, setting: &'static str) -> Value {
     let mut tx = explain_tx(pool).await;
     tx.execute(setting).await.expect("set the planner");
     let plan: Value = sqlx::query_scalar_with(
@@ -201,6 +195,51 @@ async fn assert_reads_few(
     .await
     .expect("explain the page");
     tx.rollback().await.expect("roll the explain back");
+    plan
+}
+
+/// The most rows one scan of `plan` reads, those its filter drops included.
+fn most_read(plan: &Value) -> f64 {
+    let number = |member: &str| plan.get(member).and_then(Value::as_f64).unwrap_or(0.0);
+    let own = if plan.get("Relation Name").is_some() {
+        (number("Actual Rows")
+            + number("Rows Removed by Filter")
+            + number("Rows Removed by Index Recheck"))
+            * number("Actual Loops")
+    } else {
+        0.0
+    };
+    plan.get("Plans")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(most_read)
+        .fold(own, f64::max)
+}
+
+/// Asserts that no scan of `prepared` walks the store for the rows it names:
+/// each reads fewer rows than [`PEOPLE`], those its filter drops included.
+async fn assert_drops_few(name: &str, pool: &PgPool, prepared: PreparedQuery) {
+    let plan = explained(pool, prepared, "SET LOCAL enable_seqscan = off").await;
+    let plan = crate::served_q::query_plan(&plan);
+    let root = plan.pointer("/0/Plan").expect("the plan has a root");
+    let read = most_read(root);
+    assert!(
+        read < f64::from(PEOPLE),
+        "{name}: one scan reads {read} rows for {PAGE} named ones:\n{}",
+        render(&scans(&plan))
+    );
+}
+
+/// Asserts that each scan of `prepared`, planned under `setting`, reads fewer
+/// rows than the store holds people.
+async fn assert_reads_few(
+    name: &str,
+    pool: &PgPool,
+    prepared: PreparedQuery,
+    setting: &'static str,
+) {
+    let plan = explained(pool, prepared, setting).await;
     let blocks = plan
         .pointer("/0/Plan/Shared Hit Blocks")
         .and_then(Value::as_f64)
@@ -292,6 +331,96 @@ async fn the_records_of_given_subjects_or_ids_are_read_by_them() {
     );
     let named = aql_sql_with(&aql, &parameters, Vec::new(), None);
     assert_reads_its_page("the records of a list", &pools.clinical, named).await;
+}
+
+/// A list of EHR ids, of subjects or of party ids reaches each row it names
+/// by a key: no scan walks the store and drops the others.
+#[tokio::test]
+async fn a_list_of_ids_drops_no_other_row_of_the_store() {
+    let (_db, _svc, pools, persons) = Box::pin(seeded()).await;
+    other_records(&pools.clinical).await;
+    other_persons(&pools.party, persons.last().expect("a person to copy")).await;
+    let page = || persons.iter().take(PAGE.into());
+
+    let ehrs: Vec<uuid::Uuid> = sqlx::query_scalar("SELECT id FROM ehr LIMIT 25")
+        .fetch_all(&pools.clinical)
+        .await
+        .expect("the EHR ids");
+    for (path, key, values) in [
+        (
+            "e/ehr_id/value",
+            'e',
+            ehrs.iter().map(uuid::Uuid::to_string).collect::<Vec<_>>(),
+        ),
+        (
+            "e/ehr_status/subject/external_ref/id/value",
+            's',
+            page().cloned().collect(),
+        ),
+    ] {
+        let (parameters, listed) = list(key, values);
+        let aql = RECORDS.replace(
+            " ORDER BY",
+            &format!(" WHERE {path} matches {listed} ORDER BY"),
+        );
+        let read = aql_sql_with(&aql, &parameters, Vec::new(), None);
+        assert_drops_few(path, &pools.clinical, read).await;
+    }
+
+    let (parameters, _) = list('p', page().map(|person| format!("{person}::*")));
+    let compared: Vec<String> = (0..PAGE)
+        .map(|index| format!("p/uid/value LIKE $p{index}"))
+        .collect();
+    let aql = format!("SELECT p FROM PERSON p WHERE {}", compared.join(" OR "));
+    let read = aql_sql_with(&aql, &parameters, Vec::new(), None);
+    assert_drops_few("the persons of a list", &pools.party, read).await;
+}
+
+/// A list answers each record it names once: an id named twice, one no record
+/// has, a text that is no id and a record under a restriction of processing
+/// (GDPR Art. 18) add no row, and `NOT` answers the records it does not name.
+#[tokio::test]
+async fn a_mixed_list_answers_the_records_it_names_once() {
+    let (_db, svc) = service().await;
+    let mut ehrs = Vec::new();
+    let mut persons = Vec::new();
+    for name in ["Ada Proef", "Bram Proef", "Cato Proef"] {
+        let (person, uid) = create(
+            &svc,
+            PartyKind::Person,
+            &patient(name, "1980-01-01", FEMALE),
+        )
+        .await
+        .expect("the person is created");
+        ehrs.push(create_ehr_for_party(&svc, person).await);
+        persons.push((person.0, uid));
+    }
+    let [named, other, restricted] = ehrs[..] else {
+        panic!("three records");
+    };
+    svc.restrict_processing(restricted, None, "gdpr-18-1-d", None)
+        .await
+        .expect("the restriction is recorded");
+    let unknown = uuid::Uuid::now_v7();
+    let listed = format!(
+        "e/ehr_id/value matches {{'{0}', '{unknown}', '{1}', 'no id', '{0}'}}",
+        named.0, restricted.0
+    );
+    for (condition, found) in [(listed.clone(), named), (format!("NOT {listed}"), other)] {
+        let aql = format!("SELECT e/ehr_id/value FROM EHR e WHERE {condition}");
+        assert_eq!(
+            answered(&svc, &aql).await,
+            serde_json::json!([[found.0]]),
+            "{condition}"
+        );
+    }
+
+    let (person, uid) = &persons[0];
+    let aql = format!(
+        "SELECT p/uid/value FROM PERSON p WHERE p/uid/value LIKE '{person}::*' \
+         OR p/uid/value LIKE '{unknown}::*' OR p/uid/value LIKE '{person}::*'"
+    );
+    assert_eq!(answered(&svc, &aql).await, serde_json::json!([[uid]]));
 }
 
 /// A search by date of birth that names no archetype reads the persons born on

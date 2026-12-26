@@ -1,0 +1,1 @@
+- An AQL query that names some records by a list, `e/ehr_id/value matches {…}`, or some objects by their ids, `p/uid/value LIKE '<id>::*'`, reads those rows by key (#8418). It compared the ids as text, which no index serves, and so read a row for each record or object of the store. Its answer is the same.
