@@ -23,7 +23,7 @@ use crate::hospital::world::{
 
 /// A care relationship of Eva in the role `role`, from today, naming Dr.
 /// Jansen's `PERSON` directly.
-fn direct(world: &World, role: &str) -> Value {
+pub(super) fn direct(world: &World, role: &str) -> Value {
     let mut body = care(
         role,
         &world.eva,
@@ -35,7 +35,7 @@ fn direct(world: &World, role: &str) -> Value {
 }
 
 /// The `care_role` code of the relationship `body`.
-fn role_of(body: &Value) -> Value {
+pub(super) fn role_of(body: &Value) -> Value {
     body["details"]["items"][0]["value"]["defining_code"]["code_string"].clone()
 }
 
@@ -61,7 +61,7 @@ fn stays(world: &World) -> Vec<String> {
 
 /// The access-log entries the request `request_id` wrote, by EHR id, once
 /// a marker request made after it has landed.
-async fn entries_of(world: &World, request_id: &str) -> Vec<String> {
+pub(super) async fn entries_of(world: &World, request_id: &str) -> Vec<String> {
     let marker = call(
         &world.app,
         "root",
@@ -733,7 +733,7 @@ async fn query_relationships(world: &World, caller: &str) -> Answer {
 }
 
 /// The AQL query `aql` as `caller`, declaring treatment.
-async fn query_as(world: &World, caller: &str, aql: &str) -> Answer {
+pub(super) async fn query_as(world: &World, caller: &str, aql: &str) -> Answer {
     let body = json!({ "q": aql });
     call(
         &world.app,
