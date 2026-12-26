@@ -151,7 +151,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   date-time, ordinal or any other value with a 400, since the RM defines
   addition for amounts only.
 - **`ORDER BY`**, **`LIMIT`**, and **`OFFSET`** behave as you expect. A sort
-  key is an identified path, not a column alias (AQL 1.1.0 §ORDER BY); quantities
+  key is an identified path, not a column alias (AQL 1.1.0 §ORDER BY). An
+  aggregate answers one row, so an `ORDER BY` beside it changes nothing; quantities
   order by their openEHR magnitude semantics. A `DV_DURATION`'s `value` is a
   string and orders as text (`P40D` after `P30M`); the whole `DV_DURATION`
   orders by the duration it names.

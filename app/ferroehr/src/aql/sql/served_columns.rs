@@ -11,7 +11,7 @@
 use sea_query::{Expr, Query, SelectStatement};
 
 use crate::access_log::member::PartyClass;
-use crate::aql::ir::{QueryDomain, QueryIr, SelectValue, Source};
+use crate::aql::ir::{QueryDomain, QueryIr, Source};
 use crate::db::iden::VersionRow;
 
 use super::Builder;
@@ -33,10 +33,7 @@ impl Builder<'_> {
     /// carries `EHR_ACCESS` settings ([`super::ACCESS_SETTLED_PREFIX`]),
     /// returned second.
     pub(super) fn build_access_ehr_columns(&mut self, ir: &QueryIr) -> (Vec<String>, Vec<String>) {
-        let aggregates = ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
+        let aggregates = ir.aggregates();
         let served = self.served_ehr_ids();
         if ir.domain != QueryDomain::Clinical || ir.distinct || served.is_empty() {
             return (Vec::new(), Vec::new());
@@ -76,10 +73,7 @@ impl Builder<'_> {
     /// columns, so the origins of the served data aggregate over exactly the
     /// version rows that were served (#3212).
     pub(super) fn build_access_version_columns(&mut self, ir: &QueryIr) -> Vec<(String, String)> {
-        let aggregates = ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
+        let aggregates = ir.aggregates();
         let roots = self.served_roots();
         if ir.distinct || aggregates || roots.is_empty() {
             return Vec::new();
@@ -154,10 +148,7 @@ impl Builder<'_> {
         &mut self,
         ir: &QueryIr,
     ) -> Vec<(String, Option<PartyClass>)> {
-        let aggregates = ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
+        let aggregates = ir.aggregates();
         if ir.domain != QueryDomain::Demographic || ir.distinct || !aggregates {
             return Vec::new();
         }

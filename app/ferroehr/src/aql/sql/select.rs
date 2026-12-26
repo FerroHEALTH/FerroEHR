@@ -84,14 +84,9 @@ impl Builder<'_> {
     /// above it would make whole, and for an order that binds a value, which
     /// the window would bind apart and so sort once more.
     fn first_served_row(&self, order: &WindowStatement) -> Option<Expr> {
-        let aggregates = self
-            .ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
         let bounded_sort =
             !self.ir.order_by.is_empty() && self.ctx.limit.is_some_and(|limit| limit >= 0);
-        if self.ir.distinct || aggregates || bounded_sort {
+        if self.ir.distinct || self.ir.aggregates() || bounded_sort {
             return None;
         }
         let mut window = SqlWriterValues::new("$", true);

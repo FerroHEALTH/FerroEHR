@@ -781,10 +781,7 @@ impl Builder<'_> {
             layout: Arc::new(Layout {
                 columns,
                 node_groups: b.node_groups.into_iter().map(|(_, group)| group).collect(),
-                access_aggregated: !access_ehr_cols.is_empty()
-                    && ir.select.iter().any(|column| {
-                        matches!(column.value, crate::aql::ir::SelectValue::Aggregate { .. })
-                    }),
+                access_aggregated: !access_ehr_cols.is_empty() && ir.aggregates(),
                 access_ehr_cols,
                 access_settled_cols,
                 access_version_cols,
