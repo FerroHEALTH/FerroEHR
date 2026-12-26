@@ -4,20 +4,26 @@
 //! The party list's props: a page of parties, each with what tells it from
 //! the next, and the search and kind that chose them.
 //!
-//! An identifier the CDR masked reaches the page as its last four characters
-//! only; Reveal reads the rest. No specification governs the page: our own
-//! design.
+//! An identifier that may be a patient's reaches the page as its last four
+//! characters only; Reveal reads the rest. No specification governs the page:
+//! our own design.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
+use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
+use openehr_rm::v1_2::data_types::basic::dv_identifier::DvIdentifier;
+use openehr_rm::v1_2::demographic::party::Party;
 use serde::Serialize;
 
-use crate::cdr::parties::PartyKind;
-use crate::cdr::party_list::{Described, Entry, Identified, PartyList};
-use crate::cdr::patients::NameUnknown;
+use crate::cdr::CdrError;
+use crate::cdr::grants::RoleGrant;
+use crate::cdr::parties::{
+    Parts, PartyKind, id_text, identifiers, object_id, parts, shows_whole, text_of,
+};
+use crate::cdr::party_name::identity_name;
 use crate::views::part::Part;
 use crate::views::parties::last_of;
-use crate::views::patients::Window;
 
 /// The identifier a party is shown by.
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -25,9 +31,9 @@ use crate::views::patients::Window;
 pub struct Shown {
     /// Who issued it.
     pub issuer: Option<String>,
-    /// The whole identifier, when the CDR gave it.
+    /// The whole identifier, when it may be shown.
     pub id: Option<String>,
-    /// The last characters of one the CDR masked.
+    /// The last characters of one that is masked.
     pub last: Option<String>,
 }
 
@@ -39,21 +45,14 @@ impl fmt::Debug for Shown {
     }
 }
 
-impl From<Identified> for Shown {
-    fn from(identifier: Identified) -> Self {
-        let Identified { issuer, id, masked } = identifier;
-        if masked {
-            Self {
-                issuer,
-                last: Some(last_of(&id)),
-                id: None,
-            }
-        } else {
-            Self {
-                issuer,
-                id: Some(id),
-                last: None,
-            }
+impl Shown {
+    /// `identifier` of the party `held`, whole only where it is no patient's.
+    fn of(held: &Parts<'_>, identifier: &DvIdentifier) -> Self {
+        let whole = shows_whole(held, identifier);
+        Self {
+            issuer: identifier.issuer.clone(),
+            id: whole.then(|| identifier.id.clone()),
+            last: (!whole).then(|| last_of(&identifier.id)),
         }
     }
 }
@@ -68,16 +67,12 @@ pub struct Named {
     pub kind: PartyKind,
     /// The type of party, unless its name or its kind says the same.
     pub r#type: Option<String>,
-    /// Its own name, the parts of one joined.
+    /// The name its identities hold.
     pub name: Option<String>,
-    /// Why it shows no name, when it holds one.
-    pub name_unknown: Option<NameUnknown>,
     /// The identifier it is shown by.
     pub identifier: Option<Shown>,
     /// The codes of the operations a role grants.
     pub grants: Vec<String>,
-    /// Whether it is archived.
-    pub archived: bool,
 }
 
 impl fmt::Debug for Named {
@@ -89,22 +84,40 @@ impl fmt::Debug for Named {
     }
 }
 
-impl From<Described> for Named {
-    fn from(party: Described) -> Self {
-        let joined = (!party.name_parts.is_empty()).then(|| party.name_parts.join(" "));
-        let name = party.name.or(joined);
-        Self {
-            uid: party.uid,
-            kind: party.kind,
-            r#type: party.r#type.filter(|held| {
-                Some(held) != name.as_ref() && !held.eq_ignore_ascii_case(party.kind.class())
-            }),
-            name_unknown: party.name_unknown.filter(|_| name.is_none()),
-            name,
-            identifier: party.identifiers.into_iter().next().map(Shown::from),
-            grants: party.grants,
-            archived: party.archived_at.is_some(),
+impl Named {
+    /// What `party` is called, one that signs a professional in shown first
+    /// of its identifiers.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] when it carries no version id.
+    pub fn of(party: &Party) -> Result<Self, CdrError> {
+        let held = parts(party);
+        let uid = object_id(held.uid.ok_or(CdrError::Shape)?.value()).to_owned();
+        let name = identity_name(party);
+        let grants = match party {
+            Party::Role(_) => RoleGrant::of(party)?,
+            _ => None,
+        };
+        let mut codes: Vec<String> = Vec::new();
+        for grant in grants.into_iter().flat_map(|role| role.grants) {
+            if !codes.contains(&grant.operation.code) {
+                codes.push(grant.operation.code);
+            }
         }
+        let identifiers = || held.details.into_iter().flat_map(identifiers);
+        Ok(Self {
+            uid,
+            kind: held.class,
+            r#type: Some(text_of(held.name).to_owned()).filter(|own| {
+                Some(own) != name.as_ref() && !own.eq_ignore_ascii_case(held.class.class())
+            }),
+            name,
+            identifier: identifiers()
+                .find(|one| shows_whole(&held, one))
+                .or_else(|| identifiers().next())
+                .map(|one| Shown::of(&held, one)),
+            grants: codes,
+        })
     }
 }
 
@@ -122,14 +135,50 @@ pub struct Row {
     pub relationships: usize,
 }
 
-impl From<Entry> for Row {
-    fn from(entry: Entry) -> Self {
-        Self {
-            party: entry.party.into(),
-            performer: entry.performer.map(Named::from),
-            roles: entry.roles.into_iter().map(Named::from).collect(),
-            relationships: entry.relationships,
-        }
+/// The ids of the parties `party` names beside itself in the list: who
+/// performs it, for a role, and the roles it lists.
+pub fn beside(party: &Party) -> impl Iterator<Item = String> {
+    let held = parts(party);
+    held.performer
+        .into_iter()
+        .chain(held.roles)
+        .map(|named| object_id(id_text(&named.id)).to_owned())
+}
+
+/// The party `reference` names, from the parties `read`, `None` when the user
+/// may not read it.
+///
+/// # Errors
+/// Returns [`CdrError::Shape`] when that party carries no version id.
+pub fn named(
+    reference: &PartyRef,
+    read: &BTreeMap<String, Party>,
+) -> Result<Option<Named>, CdrError> {
+    read.get(object_id(id_text(&reference.id)))
+        .map(Named::of)
+        .transpose()
+}
+
+impl Row {
+    /// The row of `party`, its performer and its roles told from the parties
+    /// `read`.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] when a party carries no version id.
+    pub fn of(party: &Party, read: &BTreeMap<String, Party>) -> Result<Self, CdrError> {
+        let held = parts(party);
+        Ok(Self {
+            party: Named::of(party)?,
+            performer: held
+                .performer
+                .map_or(Ok(None), |performer| named(performer, read))?,
+            roles: held
+                .roles
+                .iter()
+                .filter_map(|role| named(role, read).transpose())
+                .collect::<Result<_, _>>()?,
+            relationships: held.relationships.len(),
+        })
     }
 }
 
@@ -137,7 +186,7 @@ impl From<Entry> for Row {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Listing {
-    /// The parties, the newest commit first.
+    /// The parties, newest first.
     pub rows: Vec<Row>,
     /// The parties of the whole narrowed list.
     pub total: u64,
@@ -145,19 +194,6 @@ pub struct Listing {
     pub index: u32,
     /// The page size.
     pub size: u16,
-}
-
-impl Listing {
-    /// The page `list` the CDR answered for `window`.
-    #[must_use]
-    pub fn of(list: PartyList, window: Window) -> Self {
-        Self {
-            rows: list.parties.into_iter().map(Row::from).collect(),
-            total: list.total,
-            index: window.index,
-            size: window.size,
-        }
-    }
 }
 
 /// The party list page.
@@ -174,33 +210,30 @@ pub struct Parties {
 
 #[cfg(test)]
 mod tests {
-    use crate::cdr::parties::PartyKind;
-    use crate::cdr::party_list::{Described, Identified};
-    use crate::cdr::patients::NameUnknown;
+    use std::collections::BTreeMap;
 
-    use super::Named;
+    use openehr_its::rest::generated::query::ResultSet;
+    use openehr_rm::v1_2::demographic::party::Party;
 
-    fn person() -> Described {
-        Described {
-            uid: String::from("7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821"),
-            kind: PartyKind::Person,
-            r#type: Some(String::from("Healthcare professional")),
-            name: None,
-            name_unknown: None,
-            name_parts: Vec::new(),
-            identifiers: vec![Identified {
-                issuer: None,
-                id: String::from("ada"),
-                masked: false,
-            }],
-            grants: Vec::new(),
-            archived_at: None,
-        }
+    use super::{Named, Row, beside};
+
+    /// The professionals and roles of `login-parties.json`, by their ids.
+    fn logins() -> BTreeMap<String, Party> {
+        serde_json::from_str(include_str!("../../tests/fixtures/cdr/login-parties.json"))
+            .expect("the parties")
+    }
+
+    /// The party of `logins` whose id ends in `last`.
+    fn login(last: &str) -> Party {
+        logins()
+            .into_iter()
+            .find_map(|(uid, party)| uid.ends_with(last).then_some(party))
+            .expect("the party")
     }
 
     #[test]
-    fn a_party_without_a_name_keeps_its_type_apart() {
-        let shown = Named::from(person());
+    fn a_professional_without_a_name_keeps_its_type_apart_and_shows_its_login() {
+        let shown = Named::of(&login("00000000021")).expect("a party");
         assert_eq!(shown.name, None);
         assert_eq!(shown.r#type.as_deref(), Some("Healthcare professional"));
         let identifier = shown.identifier.expect("the login");
@@ -211,47 +244,37 @@ mod tests {
     }
 
     #[test]
-    fn the_parts_of_a_name_are_joined_and_several_names_are_told() {
-        let mut party = person();
-        party.name_unknown = Some(NameUnknown::Parts);
-        party.name_parts = vec![String::from("Alice"), String::from("Bloom")];
-        let shown = Named::from(party);
+    fn a_grant_tells_its_operation_and_its_holder() {
+        let grant = login("00000000033");
+        let row = Row::of(&grant, &logins()).expect("a row");
+        assert_eq!(row.party.grants, ["hold_scopes"]);
+        assert_eq!(row.party.r#type, None, "the name says the same");
+        let holder = row.performer.expect("the holder");
         assert_eq!(
-            (shown.name.as_deref(), shown.name_unknown),
-            (Some("Alice Bloom"), None)
+            holder.name.as_deref(),
+            Some("Cleopatra-Wilhelmina van den Bergh-Oosterhuis Example")
         );
+        assert_eq!(beside(&grant).collect::<Vec<_>>(), [holder.uid]);
 
-        let mut party = person();
-        party.name_unknown = Some(NameUnknown::Several);
-        let shown = Named::from(party);
-        assert_eq!(
-            (shown.name, shown.name_unknown),
-            (None, Some(NameUnknown::Several))
-        );
+        let hidden = Row::of(&grant, &BTreeMap::new()).expect("a row");
+        assert_eq!(hidden.performer, None, "a holder the user may not read");
     }
 
     #[test]
-    fn a_type_that_repeats_the_name_or_the_kind_is_left_out() {
-        let mut party = person();
-        party.name = party.r#type.clone();
-        assert_eq!(Named::from(party).r#type, None);
-
-        let mut party = person();
-        party.r#type = Some(String::from("person"));
-        assert_eq!(Named::from(party).r#type, None);
-    }
-
-    #[test]
-    fn a_masked_identifier_keeps_its_last_characters_alone() {
-        let mut party = person();
-        for (id, last) in [("****2210", "2210"), ("****", "")] {
-            party.identifiers = vec![Identified {
-                issuer: None,
-                id: String::from(id),
-                masked: true,
-            }];
-            let shown = Named::from(party.clone()).identifier.expect("one");
-            assert_eq!((shown.id, shown.last.as_deref()), (None, Some(last)));
-        }
+    fn a_person_of_another_archetype_keeps_the_last_characters_alone() {
+        let set: ResultSet =
+            serde_json::from_str(include_str!("../../tests/fixtures/cdr/parties.json"))
+                .expect("a result set");
+        let party = crate::cdr::party::parties(&set)
+            .expect("the parties")
+            .swap_remove(2);
+        let shown = Named::of(&party).expect("a party");
+        assert_eq!(shown.name.as_deref(), Some("Dr Pat Example"));
+        assert_eq!(shown.r#type, None, "the kind says the same");
+        let identifier = shown.identifier.expect("one");
+        assert_eq!(
+            (identifier.id, identifier.last.as_deref()),
+            (None, Some("2210"))
+        );
     }
 }

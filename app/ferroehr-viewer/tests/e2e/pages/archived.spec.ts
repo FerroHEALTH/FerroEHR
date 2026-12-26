@@ -43,7 +43,7 @@ test('an archived composition without its name is not called foreign or gone', a
     await capture(page, 'archived-legal-marks');
 });
 
-test('a user the patient list refuses learns that the record is archived', async ({ page }) => {
+test('every reader of a record learns that it is archived', async ({ page }) => {
     for (const list of [...LISTS, '/status']) {
         await page.goto(`/patients/${ARCHIVED_UNLISTED_EHR}${list}`);
         await expect(page.getByText(/^This record is archived since /)).toBeVisible();

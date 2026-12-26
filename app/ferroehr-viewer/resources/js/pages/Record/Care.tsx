@@ -40,7 +40,7 @@ type CareRow = {
 /** The page's props (`handlers::care::index`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: Part<PatientRow> | null;
     care: Part<CareRow[] | null>;
     at: string;
     /** Today in the site's time zone, where a new relationship starts. */
@@ -208,7 +208,7 @@ export default function RecordCare({ ehrId, record, care, at, today, all, now }:
 RecordCare.layout = (props: Props): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
-        props.record.state === 'read' && props.record.value.name
+        props.record?.state === 'read' && props.record.value.name
             ? { title: props.record.value.name, href: recordHref(props.ehrId) }
             : { nav: 'record', href: recordHref(props.ehrId) },
         { nav: 'care' },

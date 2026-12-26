@@ -4,17 +4,20 @@
 //! Whom a record is about: the subject its `EHR_STATUS` names, with the name,
 //! date of birth and sex of the subject's `PERSON` (#8277).
 //!
-//! A caller who may read a record has to see whose it is, and neither route
-//! that names a patient admits them: the Demographic API opens every party,
-//! and the patient list every record. This read is of one EHR. It is decided
-//! as the `EHR_STATUS` it reads first is, and the card follows that decision.
+//! A caller who may read a record has to see whose it is, and the Demographic
+//! API, which opens every party, does not admit them. This read is of one EHR.
+//! It is decided as the `EHR_STATUS` it reads first is, and the card follows
+//! that decision.
 //!
 //! The status is read in the clinical store and the `PERSON` in the party
-//! store, one after the other, as the patient list reads them
-//! ([`crate::service::admin::patient_list`]). A subject no `PERSON` stands
-//! for answers with no card, and so does one whose `PERSON` is under a
-//! restriction of processing (GDPR Art. 18), with nothing that tells the two
-//! apart. The answer holds no count and no commit time,
+//! store, one after the other. The `PERSON` is the one whose id
+//! `EHR_STATUS.subject.external_ref` names (RM ehr master04 §EHR Status), or
+//! else the one that declares the reference as a record subject. Its card is
+//! read at the `[authz.party_binding.patient]` paths, or for a `PERSON` of
+//! another template from its identities ([`crate::party_binding::card`]). A
+//! subject no `PERSON` stands for answers with no card, and so does one whose
+//! `PERSON` is under a restriction of processing (GDPR Art. 18), with nothing
+//! that tells the two apart. The answer holds no count and no commit time,
 //! since either could tell of data a restriction hides (Regulation (EU)
 //! 2025/327, EHDS, Art. 8). It says since when the EHR is archived, which is
 //! the same for every reader and names nothing of what was archived (#8224). No
@@ -41,8 +44,8 @@ use crate::service::ehr::object::EhrObject;
 use crate::service::ehr::status::SubjectColumns;
 use crate::storage::access_projection::EhrSubject;
 use crate::storage::ehr_repo::ehr_state;
-use crate::storage::patient_list::person_bodies;
 use crate::storage::subject_ehrs::ehrs_of_subjects;
+use crate::storage::subject_persons::{person_bodies, record_subject_holder};
 
 /// Whom a record is about, and whether it is queryable and modifiable.
 #[derive(Clone, PartialEq, Eq)]
@@ -99,15 +102,10 @@ impl FerroEhrService {
         let state = ehr_state(&self.pool, ehr_id)
             .await?
             .ok_or_else(|| ServiceError::not_found(Missing::Ehr, "no EHR with this id"))?;
-        let subjects: Vec<(EhrId, EhrSubject)> = subject
-            .iter()
-            .map(|subject| (ehr_id, subject.clone()))
-            .collect();
-        let (person, card, _) = self
-            .subject_persons(&subjects)
-            .await?
-            .remove(&ehr_id)
-            .unwrap_or_default();
+        let (person, card) = match &subject {
+            Some(subject) => self.subject_card(subject).await?,
+            None => (None, PatientCard::default()),
+        };
         let (other_ehrs, under_review_since) = match person {
             Some(person) => (
                 self.other_ehrs(person.0, Some(ehr_id)).await?,
@@ -125,6 +123,36 @@ impl FerroEhrService {
             other_ehrs,
             under_review_since,
         })
+    }
+
+    /// The `PERSON` of `subject` the party store holds and its card; neither
+    /// when it holds none.
+    async fn subject_card(
+        &self,
+        subject: &EhrSubject,
+    ) -> Result<(Option<VoId>, PatientCard), ServiceError> {
+        // NOTE: RM common master06 §Version Identification, a party is named by its versioned
+        // object id before any `::`; a subject id that is not a UUID names no party of this store.
+        let named = subject
+            .id
+            .split("::")
+            .next()
+            .and_then(|id| Uuid::parse_str(id).ok());
+        let mut conn = acquire(&self.demographic_pool).await?;
+        let held = record_subject_holder(&mut conn, subject).await?;
+        let candidates: Vec<Uuid> = named.into_iter().chain(held).collect();
+        let bodies = person_bodies(&mut conn, &candidates).await?;
+        let Some((person, body)) = candidates
+            .iter()
+            .find_map(|wanted| bodies.iter().find(|(person, _)| person == wanted))
+        else {
+            return Ok((None, PatientCard::default()));
+        };
+        let card = self
+            .binding
+            .patient_card(body)
+            .map_err(|e| ServiceError::internal("read a stored PERSON body", e))?;
+        Ok((Some(VoId(*person)), card))
     }
 
     /// The EHRs beside `found` of the person the subject reference `subject`

@@ -147,9 +147,8 @@ recorded against the EHR it asked for.
 
 A request that serves several parties of the demographic model is recorded the
 same way: an AQL query over `PERSON` or another party class, a party's
-relationships and `reverse_relationships`, a list of care relationships, and
-the party and patient lists write one access-log entry with a member per
-party. A member keeps the party's id and class in `party_id` and `party_class`
+relationships and `reverse_relationships`, and a list of care relationships
+write one access-log entry with a member per party. A member keeps the party's id and class in `party_id` and `party_class`
 of `audit.access_log_member`, and `audit.access_trail` shows it as a read with
 `resource_class` `demographic`, `domain` `party` and the party's id as
 `resource_id`. The member of a `PERSON` has that `PERSON` as its subject, so

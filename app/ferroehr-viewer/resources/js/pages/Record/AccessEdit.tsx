@@ -52,7 +52,7 @@ import type { AccessDirective, AccessSettings, Part, PatientRow } from '@/types/
 /** The page's props (`handlers::access::edit`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: Part<PatientRow> | null;
     settings: Part<AccessSettings>;
     now: string;
 };
@@ -420,7 +420,7 @@ export default function RecordAccessEdit({ ehrId, record, settings, now }: Reado
 RecordAccessEdit.layout = (props: Props): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
-        props.record.state === 'read' && props.record.value.name
+        props.record?.state === 'read' && props.record.value.name
             ? { title: props.record.value.name, href: recordHref(props.ehrId) }
             : { nav: 'record', href: recordHref(props.ehrId) },
         { nav: 'accessEdit' },

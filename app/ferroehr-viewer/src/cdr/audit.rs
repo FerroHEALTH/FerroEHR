@@ -11,7 +11,7 @@
 //! page read. The patient
 //! entity names the subject by its identifier, which can be a national one,
 //! so its value is held as a [`Secret`] and leaves this module only as the
-//! body of a patient list search.
+//! body of a search.
 
 use std::fmt;
 
@@ -387,6 +387,27 @@ impl Entity {
     #[must_use]
     pub fn value(&self) -> Option<&Secret> {
         self.what.as_ref()?.identifier.as_ref()?.value.as_ref()
+    }
+}
+
+impl AuditBundle {
+    /// Whether a record of the page names the subject id of `patient` in
+    /// another namespace that is no URI, and so another patient: a search
+    /// tells apart only the namespaces that are one ([`is_system`]).
+    #[must_use]
+    pub fn names_another(&self, patient: &PatientId) -> bool {
+        self.entry
+            .iter()
+            .filter_map(|entry| entry.resource.as_ref())
+            .filter_map(AuditEvent::patient)
+            .any(|named| {
+                named.value.expose() == patient.value.expose()
+                    && named.namespace != patient.namespace
+                    && named
+                        .namespace
+                        .as_deref()
+                        .is_none_or(|name| !is_system(name))
+            })
     }
 }
 

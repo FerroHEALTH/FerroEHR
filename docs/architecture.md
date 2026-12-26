@@ -950,9 +950,9 @@ serialized JSON; AQL 1.1.0 leaves this open, so the reading is our own
 (#5751). A Real binds as its shortest round-trip decimal cast to `numeric`,
 never through `float8` (#5753). The emitter uses no
 jsonpath item methods (their date/time conversions depend on the session
-TimeZone and are not index-legal), no `JSON_TABLE`, and no GIN index (it
-emits no GIN-servable operator; the baseline removed the index). Five
-value indexes give a filter an entry: `idx_node_hot_value_search` on
+TimeZone and are not index-legal), no `JSON_TABLE`, and one GIN index,
+over the parts of a party's texts (below). Five
+btree value indexes give a filter an entry: `idx_node_hot_value_search` on
 `ext.node_search_text`, the text an equality on a text leaf of an ELEMENT
 value compares against from the typed value columns or the stored fragment
 (#4437); `idx_node_hot_value_code` on `ext.node_code`, the code an equality
@@ -969,6 +969,15 @@ fragment, which an equality of `value/value` with a text in plain decimal
 form (`'19500101'`) reads beside the search text, since such a value's
 search text is its symbol (#6090). It costs 72 bytes of WAL per ordinal or
 scale value a commit writes, and nothing on a commit without one.
+In the party store `idx_node_hot_value_grams` holds every three characters in
+a row of each `ELEMENT` text (`ext.text_grams`), those of digits, dots and
+hyphens alone left out, so a date writes nothing to it. A `LIKE` that names three
+characters in a row, alone or in an `OR` whose every arm an index serves,
+enters by the parties that hold them (`aql::sql::grams`), whatever their
+archetype. A shorter part and one of digits, dots and hyphens have no entry. A
+part many parties hold may read all of those. The clinical store has no such
+index: it adds an entry per character of every text to each commit. The
+function is our own, so the schema needs no extension.
 The WHERE lowering adds, for a top-level comparison one of them serves, a
 FROM item of the versions some row of which carries a value the
 comparison keeps (`aql::sql::anchor`), so the statement

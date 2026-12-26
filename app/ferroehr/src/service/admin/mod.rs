@@ -22,8 +22,6 @@
 //!   their cursors and parked records; our own extension.
 //! - [`existence`]: whether an EHR exists, was deleted or is unknown, for
 //!   the controller's privacy function; our own extension.
-//! - [`patient_list`]: a page of EHRs with each subject's name, date of birth
-//!   and sex, and a search of them; our own extension.
 //! - [`policy_register`] — the operational-policy admin registers (the audit
 //!   category map and the access delay); our own
 //!   extension.
@@ -58,7 +56,6 @@ pub mod audit_delivery;
 pub mod existence;
 pub mod integrity;
 pub mod marks;
-pub mod patient_list;
 pub mod policy_register;
 pub mod types;
 

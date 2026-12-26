@@ -6,9 +6,11 @@
 //! The CDR answers it for one EHR to whoever may read that EHR
 //! (`GET {extensions}ehr/{ehr_id}/subject`, its own extension), and writes the
 //! read to its access log. An administrator also opens pages of a record they
-//! may not read, its legal marks and its access log among them; the head of
-//! those is the record's row of the patient list, which the CDR answers an
-//! administrator alone.
+//! may not read, its legal marks and its access log among them. Of such a
+//! record the CDR says that it is there where it answers its restriction
+//! register (`GET {extensions}admin/restriction`, its own extension), which it
+//! answers of a record under a restriction of processing too, and the page
+//! names nobody.
 
 use std::fmt;
 
@@ -17,7 +19,8 @@ use openehr_its::rest::client::Request;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::cdr::patients::{NameUnknown, Patient, PatientQuery};
+use crate::cdr::marks::{Register, Restrictions};
+use crate::cdr::patients::NameUnknown;
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// The subject of one record, as the CDR answers it.
@@ -54,21 +57,15 @@ impl fmt::Debug for RecordSubject {
     }
 }
 
-impl From<Patient> for RecordSubject {
-    fn from(patient: Patient) -> Self {
-        Self {
-            ehr_id: patient.ehr_id,
-            is_queryable: patient.is_queryable,
-            is_modifiable: patient.is_modifiable,
-            subject_id: patient.subject_id,
-            subject_namespace: patient.subject_namespace,
-            name: patient.name,
-            name_unknown: patient.name_unknown,
-            birth_date: patient.birth_date,
-            sex: patient.sex,
-            archived_at: patient.archived_at,
-        }
-    }
+/// What a page an administrator opens on a record says of whom it is about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Apart {
+    /// The user may read whom the record is about.
+    Known(RecordSubject),
+    /// The CDR holds the record and does not tell the user whom it is about.
+    Unnamed,
+    /// The CDR holds no such record for the user.
+    Absent,
 }
 
 impl Cdr {
@@ -97,41 +94,30 @@ impl Cdr {
     /// Reads whom the EHR `ehr_id` is about for a page an administrator opens
     /// on a record they may not read.
     ///
-    /// That is its row of the patient list, `None` for a record the list leaves
-    /// out. A user the list is refused to gets the answer of [`Cdr::record`].
-    ///
     /// # Errors
-    /// Returns the errors of [`Cdr::listed`] but its `403`, and those of
-    /// [`Cdr::record`].
+    /// Returns the errors of [`Cdr::record`], its `403` among them for a user
+    /// the record's restriction register is refused to.
     pub async fn record_apart(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
-    ) -> Result<Option<RecordSubject>, CdrError> {
-        match self.listed(credential, ehr_id).await {
-            Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => {
-                self.record(credential, ehr_id).await
-            }
-            row => row.map(|row| row.map(RecordSubject::from)),
-        }
-    }
-
-    /// Reads the patient-list row of the EHR `ehr_id`, `None` for a record the
-    /// list leaves out.
-    ///
-    /// # Errors
-    /// Returns the errors of [`Cdr::patients`].
-    pub async fn listed(
-        &self,
-        credential: &Credential,
-        ehr_id: Uuid,
-    ) -> Result<Option<Patient>, CdrError> {
-        let query = PatientQuery {
-            ehr_id: Some(ehr_id),
-            limit: 1,
-            ..PatientQuery::default()
+    ) -> Result<Apart, CdrError> {
+        let forbidden = |error: &CdrError| error.refused() == Some(StatusCode::FORBIDDEN);
+        let refused = match self.record(credential, ehr_id).await {
+            Ok(Some(about)) => return Ok(Apart::Known(about)),
+            Ok(None) => None,
+            Err(error) if forbidden(&error) => Some(error),
+            Err(error) => return Err(error),
         };
-        let list = self.patients(credential, &query).await?;
-        Ok(list.patients.into_iter().next())
+        match self
+            .legal_register::<Restrictions>(credential, Register::Restriction, ehr_id)
+            .await
+        {
+            Ok(_) => Ok(Apart::Unnamed),
+            Err(error) if forbidden(&error) || error.refused() == Some(StatusCode::NOT_FOUND) => {
+                refused.map_or(Ok(Apart::Absent), Err)
+            }
+            Err(error) => Err(error),
+        }
     }
 }

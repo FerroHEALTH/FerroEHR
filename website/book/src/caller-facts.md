@@ -267,8 +267,7 @@ these resources and on `/demographic/party_relationship`.
 #### A professional's own patients
 
 An application shows a professional their patients with the API alone, under the
-professional's own login. The administrator's role is not needed, and
-`POST …/admin/patient-list`, which lists every patient, is not for this. With
+professional's own login. The administrator's role is not needed. With
 `EXT` the extensions root and `API` the openEHR one:
 
 ```sh

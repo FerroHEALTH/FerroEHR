@@ -39,7 +39,6 @@ pub mod shipped;
 pub mod source;
 mod step;
 pub mod store;
-pub mod summary;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -180,8 +179,7 @@ impl NameSelector {
     /// attribute name with an optional node id predicate.
     pub fn new(path: impl Into<String>) -> Result<Self, SelectorError> {
         let path = path.into();
-        let (Some(parsed), Some((json_path, variables))) = (parse(&path), compile(&path, TEXT))
-        else {
+        let (Some(parsed), Some((json_path, variables))) = (parse(&path), compile(&path)) else {
             return Err(SelectorError::Path { path });
         };
         Ok(Self {
@@ -198,6 +196,7 @@ impl NameSelector {
         &self.path
     }
 }
+
 /// The filter of a compiled path that keeps a `DV_TEXT` or `DV_CODED_TEXT`.
 const TEXT: &str = " ? (@._type == \"DV_TEXT\" || @._type == \"DV_CODED_TEXT\")";
 
@@ -332,10 +331,10 @@ fn parse(path: &str) -> Option<Vec<Step>> {
 }
 
 /// Compiles `path` to a lax SQL/JSON path that yields every value it
-/// addresses that passes `filter`, with the node ids as `$pN` variables (PostgreSQL 18, "The
+/// addresses that passes [`TEXT`], with the node ids as `$pN` variables (PostgreSQL 18, "The
 /// SQL/JSON Path Language": in lax mode `[*]` treats a non-array as a
 /// one-element array, so a single and a multiple attribute read alike).
-fn compile(path: &str, filter: &str) -> Option<(String, String)> {
+fn compile(path: &str) -> Option<(String, String)> {
     let mut json_path = String::from("$");
     let mut variables = BTreeMap::new();
     for step in parse(path)? {
@@ -350,7 +349,7 @@ fn compile(path: &str, filter: &str) -> Option<(String, String)> {
             variables.insert(name, node_id);
         }
     }
-    json_path.push_str(filter);
+    json_path.push_str(TEXT);
     let variables = serde_json::to_string(&variables).ok()?;
     Some((json_path, variables))
 }
@@ -584,15 +583,6 @@ impl BindingMapping {
     pub fn with_legal_purposes(mut self, purposes: &[String]) -> Self {
         self.legal = name::LegalPurposes::new(purposes);
         self
-    }
-
-    /// What a search of the patients by name and date of birth matches
-    /// against, when a patient template is mapped.
-    #[must_use]
-    pub fn patient_search(&self) -> Option<card::PatientSearch<'_>> {
-        self.patient
-            .as_ref()
-            .map(|patient| patient.card.search(&patient.template))
     }
 
     /// The card of `body`, the stored text of a `PERSON`.
