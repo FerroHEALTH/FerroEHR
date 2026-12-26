@@ -26,8 +26,6 @@
 //!   `provenance` source below (the module constants).
 //! - [`openapi`] — serves the server's OWN `utoipa`-generated document (never a
 //!   vendored OAS), not an API the spec itself defines.
-//! - [`terminology`] — the `/terminology` wire over TERM; ITS-REST defines no
-//!   terminology API, so the operations and the wire shape are our own.
 //! - [`fhir`] — the RESTful-ATNA ITI-81 `AuditEvent` retrieval (IHE ITI-81).
 
 pub mod access;
@@ -37,7 +35,6 @@ pub mod health;
 pub mod management;
 pub mod openapi;
 pub mod pmir;
-pub mod terminology;
 
 // The **single spec-version provenance source** every server *identity*
 // surface reads: management `/info` ([`management::info`]), the System Options

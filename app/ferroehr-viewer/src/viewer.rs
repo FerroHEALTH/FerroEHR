@@ -30,6 +30,7 @@ use crate::launch::Launcher;
 use crate::log::{self, request_line};
 use crate::routes;
 use crate::sign_in::{self, Offer, ViewerPages};
+use crate::terminology::Terminology;
 
 /// Reads the viewer's file, reads the provider it names and builds the
 /// app, ready to run.
@@ -51,6 +52,7 @@ pub fn boot() -> Result<ApplicationBuilder, Error> {
         settings.sign_in,
         sign_in,
         cdr,
+        settings.terminology,
         settings.launch,
     ))
 }
@@ -83,13 +85,15 @@ pub fn install_tls_provider() {
 }
 
 /// The viewer app behind the proxies of `server`, over `site`, the sign-in
-/// `offer`, `sign_in`, `cdr` and the `launcher` of SMART apps.
+/// `offer`, `sign_in`, `cdr`, the `terminology` server and the `launcher` of
+/// SMART apps.
 pub fn configure(
     server: Server,
     site: Site,
     offer: SignInSection,
     sign_in: SignIn<ViewerPages>,
     cdr: Cdr,
+    terminology: Terminology,
     launcher: Option<Launcher>,
 ) -> ApplicationBuilder {
     let sessions = sign_in.sessions().clone();
@@ -156,6 +160,7 @@ pub fn configure(
         })
         .with_services(move |app| {
             app.instance(cdr);
+            app.instance(terminology);
             app.instance(sessions);
             app.instance(offer);
             app.instance(named);

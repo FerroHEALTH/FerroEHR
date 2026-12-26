@@ -7,11 +7,7 @@
 //!
 //! The path holds the EHR id the CDR minted and nothing else. Every read is
 //! the user's own request to the CDR, which writes it to its access log; no
-//! clinical value reaches a log line here. A quantity's unit is drawn by the
-//! print symbol the CDR's terminology answers for its UCUM code
-//! ([`crate::cdr::units`]), the `units` prop.
-
-use std::collections::BTreeMap;
+//! clinical value reaches a log line here.
 
 use axum::extract::Path;
 use laravel::inertia::{self, props};
@@ -94,22 +90,9 @@ pub async fn summary(
                 .collect()
         }),
     };
-    let units = match &summary.vitals {
-        Part::Read { value } => {
-            cdr.print_symbols(
-                &credential,
-                value
-                    .iter()
-                    .filter_map(|reading| reading.units.clone())
-                    .collect(),
-            )
-            .await
-        }
-        Part::Failed { .. } => BTreeMap::new(),
-    };
     Ok(inertia::render(
         "Record/Summary",
-        props! { ehrId => ehr_id, record => record, summary => summary, units => units, now => jiff::Timestamp::now().to_string() },
+        props! { ehrId => ehr_id, record => record, summary => summary, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
 }
@@ -183,22 +166,9 @@ pub async fn results(
     let results = Part::of("results", results, |list| {
         list.rows.into_iter().map(Analyte::from).collect::<Vec<_>>()
     });
-    let units = match &results {
-        Part::Read { value } => {
-            cdr.print_symbols(
-                &credential,
-                value
-                    .iter()
-                    .filter_map(|analyte| analyte.units.clone())
-                    .collect(),
-            )
-            .await
-        }
-        Part::Failed { .. } => BTreeMap::new(),
-    };
     Ok(inertia::render(
         "Record/Results",
-        props! { ehrId => ehr_id, record => record, results => results, cut => more, units => units, now => jiff::Timestamp::now().to_string() },
+        props! { ehrId => ehr_id, record => record, results => results, cut => more, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
 }

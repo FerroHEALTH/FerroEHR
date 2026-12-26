@@ -89,7 +89,7 @@ pub struct FerroEhrConfig {
     pub authz: authz::AuthzConfig,
     /// `[api]` — the openEHR REST API: the base path, the system identifier,
     /// the `OPTIONS` identity, the `OpenAPI` UI, CORS, the clinical body tier
-    /// and the ADMIN and terminology groups.
+    /// and the ADMIN group.
     pub api: rest::ApiConfig,
     /// `[database]` — the shared `PostgreSQL` DSN, pool tuning, migrations
     /// and one table per storage domain.

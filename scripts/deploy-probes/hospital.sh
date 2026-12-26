@@ -59,7 +59,6 @@ x-hospital-env: &hospital-env
   FERROEHR__SERVER__PUBLIC_BASE_URL: http://localhost:8080
   # The second instance reads the same terminology server as the first, which
   # docker-compose.terminology.yml points at it.
-  FERROEHR__API__TERMINOLOGY: "true"
   FERROEHR__TERMINOLOGY__ENDPOINT__URL: http://ferroterm:8080/r4b
   # ferrohealth-smart logs why it refuses a token at debug, and nowhere else;
   # the telemetry key is set because compose sets it, which outranks RUST_LOG.

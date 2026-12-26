@@ -8,8 +8,7 @@
 //! query, admin, message), the Simplified Formats surface, authentication
 //! (Basic + Bearer) with the RBAC/ABAC PEP and SMART scope enforcement, the ATNA
 //! audit middleware, and the flagged extensions (the ITI-81 audit retrieval,
-//! terminology, management,
-//! tenancy, event subscriptions, TLS).
+//! management, tenancy, event subscriptions, TLS).
 //!
 //! One binary per crate, split into topic modules
 //! (`.claude/rules/testing.md` §One integration-test binary per crate).
@@ -199,7 +198,6 @@ mod stored_query_definition_http;
 mod subject_query_privacy;
 mod system_grants;
 mod template_adl14_http;
-mod terminology_http;
 mod trace_shape;
 mod unread_write_http;
 mod version_id_argument_http;

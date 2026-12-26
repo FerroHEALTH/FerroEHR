@@ -206,12 +206,6 @@ scim_user_replace	false	-	-	Some((Update, Demographic))	-	false	false
 status	false	-	-	None	-	false	false
 status_view	false	-	-	None	-	false	false
 swagger_ui_index	false	-	-	None	-	false	false
-terminology_description	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-terminology_get_term	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-terminology_ids	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-terminology_subsumes	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-terminology_value_set	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-terminology_value_set_validate	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 versioned_care_relationship_get	false	-	-	Some((Read, Demographic))	-	false	false
 versioned_composition_get	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
 versioned_composition_revision_history	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false

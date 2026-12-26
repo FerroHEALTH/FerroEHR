@@ -629,7 +629,6 @@ data:
       base_path = "/ferroehr/rest/openehr/v1"
       body_limit = "16MiB"
       openapi_ui = "public"
-      terminology = true
     
     [audit]
       enabled = true
@@ -2162,7 +2161,7 @@ spec:
         # secret values. Hashing the ConfigMap template alone missed the last two,
         # so a rotated passphrase or an edited mounted file propagated into the
         # volume while every pod kept running on the value it read at startup.
-        checksum/config: 466e1c2d1467c0a05144a3b035ec161ed6586f16ae026f44d226c05cc1771110
+        checksum/config: 08bd69ae5d0256018bb53f46f1e6b6bf7551d3c374152adbbbc05866e11c47dc
         prometheus.io/scrape: "true"
         prometheus.io/port: "9100"
         prometheus.io/path: "/management/prometheus"

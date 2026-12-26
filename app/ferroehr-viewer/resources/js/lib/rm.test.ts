@@ -14,7 +14,7 @@ import { compare, readComposition, valueNotes, valueText, type Content } from '.
 
 /** The page's words and numbers in English. */
 const by = { magnitude: magnitudeWriter('en'), yes: 'Yes', no: 'No' };
-const how = { symbols: {}, words, by, when: (at: string) => at.slice(0, 16), lasts: durationWriter('en') };
+const how = { words, by, when: (at: string) => at.slice(0, 16), lasts: durationWriter('en') };
 
 /** An invented composition with one observation of two elements, one in a cluster. */
 const document = JSON.stringify({
@@ -79,44 +79,39 @@ describe('readComposition', () => {
 
 describe('valueText', () => {
     it('writes an ordinal with its symbol and a proportion as a fraction', () => {
-        expect(valueText({ _type: 'DV_ORDINAL', value: 2, symbol: { value: 'Moderate' } }, {})).toBe('2 Moderate');
-        expect(valueText({ _type: 'DV_PROPORTION', numerator: 1, denominator: 4 }, {})).toBe('1/4');
-        expect(valueText({ _type: 'DV_PROPORTION', type: 2, numerator: 45, denominator: 100 }, {})).toBe('45 %');
+        expect(valueText({ _type: 'DV_ORDINAL', value: 2, symbol: { value: 'Moderate' } })).toBe('2 Moderate');
+        expect(valueText({ _type: 'DV_PROPORTION', numerator: 1, denominator: 4 })).toBe('1/4');
+        expect(valueText({ _type: 'DV_PROPORTION', type: 2, numerator: 45, denominator: 100 })).toBe('45 %');
     });
 
     it('writes the bound of a quantity and of a count', () => {
         const quantity = { _type: 'DV_QUANTITY', magnitude_status: '<', magnitude: 5, units: 'mg/L' };
-        expect(valueText(quantity, {})).toBe('< 5 mg/L');
-        expect(valueText({ _type: 'DV_COUNT', magnitude_status: '~', magnitude: 40 }, {})).toBe('~ 40');
-        expect(valueText({ ...quantity, magnitude_status: '=' }, {})).toBe('5 mg/L');
+        expect(valueText(quantity)).toBe('< 5 mg/L');
+        expect(valueText({ _type: 'DV_COUNT', magnitude_status: '~', magnitude: 40 })).toBe('~ 40');
+        expect(valueText({ ...quantity, magnitude_status: '=' })).toBe('5 mg/L');
     });
 
     it('writes a magnitude with the decimals it was stated in', () => {
         const quantity = { _type: 'DV_QUANTITY', magnitude: 5, units: 'mg/L' };
-        expect(valueText({ ...quantity, precision: 1 }, {})).toBe('5.0 mg/L');
-        expect(valueText({ ...quantity, precision: -1 }, {})).toBe('5 mg/L');
-        expect(valueText({ ...quantity, precision: 1 }, {}, { ...by, magnitude: magnitudeWriter('nl') })).toBe(
-            '5,0 mg/L',
-        );
-        expect(valueText({ _type: 'DV_PROPORTION', precision: 1, type: 2, numerator: 45, denominator: 100 }, {})).toBe(
+        expect(valueText({ ...quantity, precision: 1 })).toBe('5.0 mg/L');
+        expect(valueText({ ...quantity, precision: -1 })).toBe('5 mg/L');
+        expect(valueText({ ...quantity, precision: 1 }, { ...by, magnitude: magnitudeWriter('nl') })).toBe('5,0 mg/L');
+        expect(valueText({ _type: 'DV_PROPORTION', precision: 1, type: 2, numerator: 45, denominator: 100 })).toBe(
             '45.0 %',
         );
     });
 
-    it('writes a UCUM unit by its print symbol, and any other by its code', () => {
+    it('writes a unit by its own display name, else by its code', () => {
         const quantity = { _type: 'DV_QUANTITY', magnitude: 37.2, units: 'Cel' };
-        const symbols = { Cel: '°C' };
-        expect(valueText(quantity, symbols)).toBe('37.2 °C');
-        expect(valueText(quantity, {})).toBe('37.2 Cel');
-        expect(valueText({ ...quantity, units_system: 'http://example.org' }, symbols)).toBe('37.2 Cel');
-        expect(valueText({ ...quantity, units_display_name: 'degrees' }, symbols)).toBe('37.2 degrees');
+        expect(valueText(quantity)).toBe('37.2 Cel');
+        expect(valueText({ ...quantity, units_display_name: 'degrees' })).toBe('37.2 degrees');
     });
 
     it('writes an open interval by its comparison and a parsable by its value', () => {
         const five = { _type: 'DV_QUANTITY', magnitude: 5, units: 'mm' };
-        expect(valueText({ _type: 'DV_INTERVAL', lower: five, upper_unbounded: true }, {})).toBe('≥ 5 mm');
-        expect(valueText({ _type: 'DV_INTERVAL', upper: five, upper_included: false }, {})).toBe('< 5 mm');
-        expect(valueText({ _type: 'DV_PARSABLE', value: 'x = 1', formalism: 'text/plain' }, {})).toBe('x = 1');
+        expect(valueText({ _type: 'DV_INTERVAL', lower: five, upper_unbounded: true })).toBe('≥ 5 mm');
+        expect(valueText({ _type: 'DV_INTERVAL', upper: five, upper_included: false })).toBe('< 5 mm');
+        expect(valueText({ _type: 'DV_PARSABLE', value: 'x = 1', formalism: 'text/plain' })).toBe('x = 1');
     });
 });
 
@@ -164,13 +159,13 @@ describe('each data type an element can hold', () => {
         lower_included: true,
         upper_included: true,
     });
-    const text = (value: unknown) => valueText(value, {}, by);
-    const notes = (value: unknown) => valueNotes(value, {}, words, by);
+    const text = (value: unknown) => valueText(value, by);
+    const notes = (value: unknown) => valueNotes(value, words, by);
 
     it('writes a boolean as yes or no, never as nothing', () => {
         expect(text({ _type: 'DV_BOOLEAN', value: true })).toBe('Yes');
         expect(text({ _type: 'DV_BOOLEAN', value: false })).toBe('No');
-        expect(valueText({ _type: 'DV_BOOLEAN', value: false }, {})).toBe('false');
+        expect(valueText({ _type: 'DV_BOOLEAN', value: false })).toBe('false');
     });
 
     it('writes a state, a paragraph and a time specification by their value', () => {
@@ -561,7 +556,7 @@ describe('a dated value in the reading view', () => {
     });
 
     it('stays as it is stored in a file', () => {
-        expect(valueText({ _type: 'DV_DATE_TIME', value: '2026-12-18T10+01' }, {})).toBe('2026-12-18T10+01');
+        expect(valueText({ _type: 'DV_DATE_TIME', value: '2026-12-18T10+01' })).toBe('2026-12-18T10+01');
     });
 });
 

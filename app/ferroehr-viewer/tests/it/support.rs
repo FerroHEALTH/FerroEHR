@@ -16,11 +16,14 @@ use app::cdr::record::{RECENT, RESULTS, STEPS, VITALS, Vital};
 use app::config::{Config, Server, SignInSection, Site};
 use app::launch::{LaunchApp, LaunchSection};
 use app::sign_in::sign_in;
+use app::terminology::TerminologySection;
 use ferrohealth_config::units::Duration;
 use ferrohealth_secret::secret::Secret;
+use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_session::clock::ManualClock;
 use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::SessionSection;
+use ferrohealth_smart::config::endpoint::EndpointSection;
 use ferrohealth_smart::jws::algorithm::Algorithm;
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
@@ -170,6 +173,8 @@ pub(crate) struct Viewer {
     pub(crate) provider: Provider,
     /// The CDR.
     pub(crate) cdr: MockServer,
+    /// The FHIR terminology server the care roles are asked of.
+    pub(crate) terminology: MockServer,
     /// The clock of the sessions, which stands still until a case moves it.
     pub(crate) clock: ManualClock,
     /// The CDR that never answers, when the viewer calls one.
@@ -322,6 +327,7 @@ impl Viewer {
                 secure_cookie: false,
                 ..SessionSection::default()
             },
+            ..Config::default()
         };
         Self::on(config, provider, cdr, away).await
     }
@@ -382,6 +388,16 @@ impl Viewer {
             .with_priority(200)
             .mount(&cdr)
             .await;
+        let terminology = MockServer::start().await;
+        let config = Config {
+            terminology: Some(TerminologySection {
+                endpoint: EndpointSection {
+                    url: SecretUrl::new(format!("{}/r4b", terminology.uri())),
+                    ..EndpointSection::default()
+                },
+            }),
+            ..config
+        };
         let settings = config.resolve()?;
         let clock = ManualClock::new(jiff::Timestamp::now().as_second());
         let sign_in = sign_in(&settings, clock.clock()).await?;
@@ -391,6 +407,7 @@ impl Viewer {
             settings.sign_in,
             sign_in,
             Cdr::new(&settings.cdr)?,
+            settings.terminology,
             settings.launch,
         )
         .create();
@@ -398,6 +415,7 @@ impl Viewer {
             app,
             provider,
             cdr,
+            terminology,
             clock,
             _away: away,
         })

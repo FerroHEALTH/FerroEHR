@@ -42,7 +42,6 @@ use ferroehr::telemetry::stage::{self, Stage};
 /// judged patient data.
 const NO_PATIENT_DATA: &[&str] = &[
     "/definition",
-    "/terminology",
     "/admin/retention/policy",
     "/admin/template",
     "/admin/query",
@@ -530,7 +529,7 @@ mod tests {
             gate.judge(&basic, Some(EHR)).expect_err("refused").0,
             PatientDataRefusal::InsufficientAssurance
         );
-        gate.judge(&basic, Some("/ferroehr/rest/extensions/v1/terminology/x"))
+        gate.judge(&basic, Some("/ferroehr/rest/extensions/v1/admin/retention/policy"))
             .expect("not patient data");
     }
 

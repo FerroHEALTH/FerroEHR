@@ -10,9 +10,8 @@
 //! design/extension (`BASE/docs/architecture_overview/master12-terminology.adoc`
 //! models the backend only as an external "terminology query server").
 
-use std::sync::Arc;
-
-use ferroehr::service::FerroEhrService;
+use ferroehr::aql::error::{AqlError, AqlFeatureError};
+use ferroehr::aql::terminology::TerminologyExpander as _;
 use ferroehr::service::terminology::config::TerminologyServerConfig;
 use ferroehr::service::terminology::fhir::FhirTerminologyProvider;
 use ferrohealth_smart::client::ClientAuth;
@@ -43,14 +42,9 @@ fn server_cfg(base: &str, oauth: Option<OauthSection>) -> TerminologyServerConfi
     }
 }
 
-/// A service over a throwaway database with the server `cfg` describes
-/// installed. The database comes from the shared harness — never a per-test
-/// container.
-async fn service_with(cfg: TerminologyServerConfig) -> FerroEhrService {
-    let server = FhirTerminologyProvider::new(&cfg).expect("build the terminology client");
-    let db = testkit::db().await.expect("testkit database");
-    FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()))
-        .with_terminology_server(Arc::new(server))
+/// The client of the terminology server `cfg` describes.
+fn client(cfg: &TerminologyServerConfig) -> FhirTerminologyProvider {
+    FhirTerminologyProvider::new(cfg).expect("build the terminology client")
 }
 
 /// With no terminology server installed — the shipped default — terminology
@@ -69,18 +63,24 @@ async fn the_disabled_default_calls_nothing() {
     // never reaches out.
     let (_db, service) = crate::fixtures::service().await;
     assert!(
-        service
-            .has_term("ISO_3166-1", "NL", None)
+        !service
+            .expand("openehr", "audit_change_type")
             .await
-            .expect("bundle lookup"),
+            .expect("the bundle expands its own group")
+            .is_empty(),
         "the openEHR bundle still answers with no terminology server"
     );
     let unknown = service
-        .get_term("http://snomed.info/sct", "38341003", &[], None)
+        .expand("hl7.org/fhir/r4", "http://snomed.info/sct?fhir_vs")
         .await;
     assert!(
-        unknown.is_err(),
-        "an unknown terminology stays a bundle precondition failure, not a remote call"
+        matches!(
+            unknown,
+            Err(AqlError::Feature(
+                AqlFeatureError::UnknownTerminologyService(_)
+            ))
+        ),
+        "a value set of another terminology is refused, not asked for: {unknown:?}"
     );
     assert_eq!(
         unreachable.received_requests().await.unwrap().len(),
@@ -138,11 +138,11 @@ async fn oauth2_client_credentials_token_is_obtained_and_reused() {
         scope: "system/*.read".to_owned(),
         ..OauthSection::default()
     };
-    let service = service_with(server_cfg(&ts.uri(), Some(grant))).await;
+    let server = client(&server_cfg(&ts.uri(), Some(grant)));
 
     for _ in 0..2 {
-        service
-            .get_term(SNOMED, "38341003", &[], None)
+        server
+            .display(SNOMED, "38341003")
             .await
             .expect("an authenticated lookup succeeds");
     }
@@ -193,10 +193,10 @@ async fn a_refused_grant_is_a_typed_error_not_an_anonymous_request() {
         client_auth: ClientAuth::ClientSecretBasic,
         ..OauthSection::default()
     };
-    let service = service_with(server_cfg(&ts.uri(), Some(grant))).await;
+    let server = client(&server_cfg(&ts.uri(), Some(grant)));
 
-    let err = service
-        .get_term(SNOMED, "38341003", &[], None)
+    let err = server
+        .display(SNOMED, "38341003")
         .await
         .expect_err("a refused grant must fail the call");
     // The refused grant is a TYPED failure — never an anonymous retry — while
@@ -259,9 +259,9 @@ async fn client_secret_post_sends_credentials_in_the_body() {
         client_auth: ClientAuth::ClientSecretPost,
         ..OauthSection::default()
     };
-    let service = service_with(server_cfg(&ts.uri(), Some(grant))).await;
-    service
-        .get_term(SNOMED, "38341003", &[], None)
+    let server = client(&server_cfg(&ts.uri(), Some(grant)));
+    server
+        .display(SNOMED, "38341003")
         .await
         .expect("the post-form grant authenticates the lookup");
     assert_eq!(idp.received_requests().await.unwrap().len(), 1);
@@ -324,9 +324,9 @@ async fn a_refused_token_is_renewed_once() {
         client_auth: ClientAuth::ClientSecretBasic,
         ..OauthSection::default()
     };
-    let service = service_with(server_cfg(&ts.uri(), Some(grant))).await;
-    service
-        .get_term(SNOMED, "38341003", &[], None)
+    let server = client(&server_cfg(&ts.uri(), Some(grant)));
+    server
+        .display(SNOMED, "38341003")
         .await
         .expect("the lookup succeeds under the renewed token");
     assert_eq!(
