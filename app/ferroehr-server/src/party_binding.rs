@@ -26,7 +26,13 @@ use ferroehr::party_binding::grants::bootstrap::{ClientGrant, GrantElement, Gran
 use ferroehr::party_binding::grants::operation::{Operation, PROVIDER};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::adopt::{AdoptInput, AdoptReport};
+use ferroehr::service::demographic::rekey::{BindingKey, RekeyRequest};
 use ferroehr::service::message::import_policy::ImportPolicy;
+use ferroehr::service::operator::Act;
+use ferroehr::system_log::access_context::with_roles;
+use ferroehr::system_log::event::{EventActionCode, ObjectClass};
+
+use crate::operator::Operator;
 
 /// `ferroehr party-binding …` subcommands.
 #[derive(Debug, Subcommand)]
@@ -67,6 +73,19 @@ pub enum PartyBindingCmd {
     /// the Basic user binds to, such as the `hold_scopes` of a development
     /// lane's users.
     Grant(GrantArgs),
+    /// Give a `PERSON` another binding key, so another login is taken for it.
+    /// The old key stops binding in the same commit, and one access record
+    /// holds both. Refused when the new key is bound already.
+    Rekey {
+        /// The file with the change, as JSON: `party_id`, the `PERSON`'s
+        /// container id, and the new key's `issuer` and `id`; `-` reads
+        /// standard input.
+        #[arg(long, value_name = "FILE", default_value = "-")]
+        input: PathBuf,
+        /// Who runs it.
+        #[command(flatten)]
+        operator: Operator,
+    },
 }
 
 /// The operator input of `ferroehr party-binding grant`.
@@ -380,7 +399,48 @@ pub async fn run(
             println!("{}", serde_json::to_string_pretty(&granted)?);
             Ok(())
         }
+        PartyBindingCmd::Rekey { input, operator } => {
+            rekey(&crate::operator::text(input).await?, operator, file, sets).await
+        }
     }
+}
+
+/// Runs `ferroehr party-binding rekey` with the change `text` holds, in the
+/// administrator role, which alone writes a party a login binds.
+///
+/// # Errors
+/// A change that does not read, no live `PERSON`, one the mapping does not
+/// bind, a key that is bound already, or a failure of the store.
+#[expect(
+    clippy::print_stderr,
+    reason = "the subcommand says what it did (.claude/rules/reliability.md §tools)"
+)]
+async fn rekey(
+    text: &str,
+    operator: &Operator,
+    file: Option<&Path>,
+    sets: &[(String, String)],
+) -> anyhow::Result<()> {
+    let RekeyRequest {
+        party_id,
+        issuer,
+        id,
+    } = serde_json::from_str(text).context("the change does not read")?;
+    let key = BindingKey { issuer, value: id };
+    let act = Act {
+        operation: "admin_rekey_party",
+        action: EventActionCode::Update,
+        object: ObjectClass::ApplicationActivity,
+        object_id: None,
+    };
+    crate::operator::run(operator, file, sets, async |session, config| {
+        let roles = vec![config.authz.rbac.admin_role.clone()];
+        let work = session.service.rekey_party(VoId(party_id), key);
+        Ok(session.act(act, with_roles(roles, work)).await?)
+    })
+    .await?;
+    eprintln!("the PERSON {party_id} carries the new binding key");
+    Ok(())
 }
 
 /// Runs `ferroehr party-binding check` over the configured database, with

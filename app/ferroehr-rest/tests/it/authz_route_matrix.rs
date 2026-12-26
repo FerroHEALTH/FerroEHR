@@ -378,10 +378,6 @@ const CLINICAL_WRITE: &[(&str, &str)] = &[
 /// Admin-class reads (relative to their namespace) — every one under the `/admin/` prefix
 /// the coarse gate keys on.
 const ADMIN_READ: &[(&str, &str)] = &[
-    // The storage-parity sweep mutates nothing and answers identifiers +
-    // defect classes only — a pinned EXTENSION_READ_ROUTES read despite the
-    // POST verb, so a read-only integrity auditor can run it (#2692).
-    ("POST", "/admin/integrity/verify"),
     // The access log's verification against its checkpoint moves no record
     // (#5129), and its export reads the log.
     // The review of the access log across EHRs, the seals over a span of
@@ -408,7 +404,6 @@ const ADMIN_READ: &[(&str, &str)] = &[
     ("GET", "/admin/retention/hold"),
     // The delivery of the audit records to the sinks: cursors and parked
     // records, by ids and counts (#6242).
-    ("GET", "/admin/audit-delivery"),
     // The outbox feed read (#4786); a read moves no cursor.
     ("GET", "/admin/outbox/{reader}"),
     // The existence check names ids and statuses, never content (#7367).
@@ -432,21 +427,10 @@ const ADMIN_READ: &[(&str, &str)] = &[
 const ADMIN_WRITE: &[(&str, &str)] = &[
     ("DELETE", "/admin/ehr/all"),
     ("DELETE", "/admin/ehr/{ehr_id}"),
-    ("DELETE", "/admin/template/{template_id}"),
     // The physical party delete: the demographic counterpart of the EHR one.
-    ("DELETE", "/admin/party/{party_id}"),
     // The other two destructive shared-definition routes, outside `/admin/`:
     // removing an archetype or a template has the blast radius of the third, so
     // the three match (#2071).
-    ("DELETE", "/definition/archetype/adl1.4/{archetype_id}"),
-    ("DELETE", "/definition/artefact/adl2/{artefact_id}"),
-    ("DELETE", "/admin/query/{qualified_query_name}/{version}"),
-    ("POST", "/admin/archive/ehrs"),
-    ("POST", "/admin/archive/parties"),
-    ("POST", "/admin/archive/ehrs/restore"),
-    ("POST", "/admin/archive/parties/restore"),
-    ("POST", "/admin/dump"),
-    ("POST", "/admin/load"),
     // The legal marks, write side. Each one changes what every other route
     // answers for the named record, so a read-only principal is refused: a
     // restriction takes an object out of every read, query, export and event,
@@ -467,11 +451,7 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
     ("POST", "/admin/access-delay/release"),
     // The acts on the audit delivery: a retry or dismissal of a parked record
     // and the forgetting of a sink (#6242).
-    ("POST", "/admin/audit-delivery/retry"),
-    ("POST", "/admin/audit-delivery/dismiss"),
-    ("POST", "/admin/audit-delivery/forget"),
     // The administrator re-key of a PERSON's binding key (#5013).
-    ("POST", "/admin/party/binding-key"),
     // The repair of an EHR held closed by access settings that do not parse
     // commits a new EHR_ACCESS version (#4853).
     ("POST", "/admin/ehr-access/repair"),
@@ -481,7 +461,6 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
     // The repair the parity sweep is the diagnosis for. Unlike the sweep it
     // REPLACES stored rows, so it stays out of EXTENSION_READ_ROUTES and a
     // read-only server refuses it (#3143).
-    ("POST", "/admin/integrity/rebuild-nodes"),
     // A checkpoint of the access log is a new, signed record (#5129).
     // The outbox acknowledgement moves the reader's cursor (#4786).
     ("POST", "/admin/outbox/{reader}/ack"),

@@ -33,6 +33,7 @@ pub mod rebuild;
 use std::collections::HashMap;
 use std::time::Instant;
 
+use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -66,7 +67,8 @@ const MAX_REPORTED_MISMATCHES: usize = 1000;
 /// the store never reads as one over all of it.
 ///
 /// NOTE: no openEHR spec governs storage layout — our own design/extension.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum StorageDomain {
     /// The clinical schema: compositions, `EHR_STATUS`, folders.
     Clinical,
@@ -88,7 +90,8 @@ impl StorageDomain {
 /// What the sweep found wrong with one stored version's two content copies.
 ///
 /// NOTE: no openEHR spec governs storage mechanics — our own design/extension.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum StorageParityDefect {
     /// The version has both copies and they are not the same value.
     ContentDiffers,
@@ -132,7 +135,7 @@ impl StorageParityDefect {
 }
 
 /// One stored version whose two content copies did not pass the sweep.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StorageParityMismatch {
     /// Which domain's storage the version lives in.
     pub domain: StorageDomain,
@@ -150,7 +153,7 @@ pub struct StorageParityMismatch {
 /// What a sweep has read so far, or in total.
 ///
 /// NOTE: no openEHR spec governs storage mechanics — our own design/extension.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub struct StorageParityCounts {
     /// How many stored versions were read, across both storage tiers.
     pub versions_checked: u64,
@@ -165,18 +168,21 @@ pub struct StorageParityCounts {
 /// One event of a running storage-parity sweep.
 ///
 /// NOTE: no openEHR spec governs storage mechanics — our own design/extension.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum StorageParityEvent {
     /// One stored version whose two content copies disagree.
     Mismatch(StorageParityMismatch),
     /// The counts so far, emitted once per enumerated page.
     Progress {
         /// What has been read up to this point.
+        #[serde(flatten)]
         counts: StorageParityCounts,
     },
     /// The final counts, emitted once, after the last page.
     Summary {
         /// What the whole sweep read.
+        #[serde(flatten)]
         counts: StorageParityCounts,
         /// Wall-clock duration of the sweep, in milliseconds.
         elapsed_ms: u64,

@@ -131,7 +131,7 @@ impl ExportSpec {
 }
 
 /// The dump or load outcome of one entity (an `EHR`, a `PARTY`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct DumpLoadFailReport {
     /// Type name of entity (`entity_type`, 1..1).
     pub entity_type: String,
@@ -141,6 +141,7 @@ pub struct DumpLoadFailReport {
     /// `true` = successfully dumped/loaded; `false` = failed for this entity.
     pub dump_status: bool,
     /// Detailed error information, if available (`error`, 0..1).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
 

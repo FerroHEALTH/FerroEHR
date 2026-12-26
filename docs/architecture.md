@@ -834,14 +834,14 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   starting with it configured first runs, so a sink delivers every record
   written from then on; a sink taken out of the configuration keeps its
   cursor and parked records, is named at `WARN` at start with how many
-  records it has not received, and is removed only by `POST
-  {ext}/admin/audit-delivery/forget`. A record a sink cannot render or its
+  records it has not received, and is removed only by
+  `ferroehr audit-delivery forget`. A record a sink cannot render or its
   repository refuses is parked (`delivery_parked`: counted in
   `atna_audit_parked_total`, the `audit_delivery` indicator `DEGRADED` while
   any is parked, logged at `ERROR` by its id) and the cursor moves past it
   only because it is parked; it stays until an operator retries it (offered
   before the cursor's next record), alone or with every other, or dismisses
-  it (`{ext}/admin/audit-delivery`, each act a system record naming the
+  it (`ferroehr audit-delivery`, each act a system record naming the
   operator). The cursor's row also holds what the sink delivered on the UTC
   day, when it last did, and the class of its last failed attempt, which
   `ihe-atna`'s forwarder reports (`Outbox::failed`), so every replica shows an

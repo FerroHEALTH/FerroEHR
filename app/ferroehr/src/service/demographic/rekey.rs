@@ -32,6 +32,27 @@ use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::body::decoded;
 
+/// The re-key an operator hands over: the `PERSON`'s container and its new key,
+/// under the `identifier_issuer` of its `[auth.issuer.<name>.party]` table.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RekeyRequest {
+    /// The container id of the `PERSON`.
+    pub party_id: uuid::Uuid,
+    /// The `DV_IDENTIFIER.issuer` of the new key.
+    pub issuer: String,
+    /// The `DV_IDENTIFIER.id` of the new key.
+    pub id: String,
+}
+
+impl std::fmt::Debug for RekeyRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RekeyRequest")
+            .field("party_id", &self.party_id)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A binding key: its `DV_IDENTIFIER.issuer` and its value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BindingKey {

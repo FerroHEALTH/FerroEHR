@@ -29,6 +29,7 @@
 
 use std::time::Instant;
 
+use serde::Serialize;
 use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -50,7 +51,8 @@ const MAX_REPORTED_RECORDS: usize = 1000;
 /// What happened to one version the rebuild reached.
 ///
 /// NOTE: no openEHR spec governs storage mechanics — our own design/extension.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum NodeRebuildOutcome {
     /// The node rows were replaced from the body, and the version re-derived
     /// from the new rows equals that body. The count is how many rows the
@@ -80,7 +82,7 @@ impl NodeRebuildOutcome {
 }
 
 /// One damaged version the rebuild reached, and what happened to it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NodeRebuildRecord {
     /// Which domain's storage the version lives in.
     pub domain: StorageDomain,
@@ -94,11 +96,12 @@ pub struct NodeRebuildRecord {
     /// What the sweep found, which is what selected this version.
     pub defect: StorageParityDefect,
     /// What the rebuild did about it.
+    #[serde(flatten)]
     pub outcome: NodeRebuildOutcome,
 }
 
 /// The outcome of one node rebuild.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NodeRebuildReport {
     /// How many stored versions the underlying sweep read.
     pub versions_checked: u64,

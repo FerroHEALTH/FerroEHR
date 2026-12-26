@@ -54,11 +54,17 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::telemetry::{self, indicators};
 use ferrohealth_telemetry::request_log::RequestLog;
 pub mod access_log;
+pub mod archive;
 pub mod audit_chain;
+pub mod audit_delivery;
 mod config_check;
 pub mod db_cmd;
 pub mod definitions;
+pub mod dump_load;
 pub mod instances;
+pub mod integrity;
+pub mod operator;
+pub mod party;
 pub mod party_binding;
 pub mod pmir;
 pub mod policy;
@@ -125,7 +131,8 @@ pub enum Command {
         #[arg(long, value_enum, default_value_t = ReportEvent::Start)]
         event: ReportEvent,
     },
-    /// The definition store: `load` templates from files before `serve`.
+    /// The definition store: `load` templates from files before `serve`, or
+    /// delete a template, an archetype or a stored query nothing uses.
     Definitions {
         /// Which step to run.
         #[command(subcommand)]
@@ -143,6 +150,35 @@ pub enum Command {
         /// Which step to run.
         #[command(subcommand)]
         cmd: audit_chain::AuditChainCmd,
+    },
+    /// Write every EHR and party to an archive on this machine, then exit.
+    Dump(dump_load::DumpArgs),
+    /// Store the EHRs and parties of an archive `dump` wrote, then exit.
+    Load(dump_load::LoadArgs),
+    /// Archival storage: move EHRs and parties there and back.
+    Archive {
+        /// Which step to run.
+        #[command(subcommand)]
+        cmd: archive::ArchiveCmd,
+    },
+    /// The two stored copies of each version: compare them, or derive the
+    /// rows AQL reads again.
+    Integrity {
+        /// Which step to run.
+        #[command(subcommand)]
+        cmd: integrity::IntegrityCmd,
+    },
+    /// The delivery of the audit records to the configured sinks.
+    AuditDelivery {
+        /// Which step to run.
+        #[command(subcommand)]
+        cmd: audit_delivery::AuditDeliveryCmd,
+    },
+    /// The demographic parties: physically delete one.
+    Party {
+        /// Which step to run.
+        #[command(subcommand)]
+        cmd: party::PartyCmd,
     },
     /// The party binding side table: `refill` it after a mapping change.
     PartyBinding {
@@ -203,6 +239,14 @@ pub(crate) async fn dispatch(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Definitions { cmd }) => Box::pin(definitions::run(&cmd, config, set)).await,
         Some(Command::AccessLog { cmd }) => Box::pin(access_log::run(&cmd, config, set)).await,
         Some(Command::AuditChain { cmd }) => Box::pin(audit_chain::run(&cmd, config, set)).await,
+        Some(Command::Dump(args)) => Box::pin(dump_load::dump(&args, config, set)).await,
+        Some(Command::Load(args)) => Box::pin(dump_load::load(&args, config, set)).await,
+        Some(Command::Archive { cmd }) => Box::pin(archive::run(&cmd, config, set)).await,
+        Some(Command::Integrity { cmd }) => Box::pin(integrity::run(&cmd, config, set)).await,
+        Some(Command::AuditDelivery { cmd }) => {
+            Box::pin(audit_delivery::run(&cmd, config, set)).await
+        }
+        Some(Command::Party { cmd }) => Box::pin(party::run(&cmd, config, set)).await,
         Some(Command::PartyBinding { cmd }) => {
             Box::pin(party_binding::run(&cmd, config, set)).await
         }

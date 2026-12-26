@@ -1402,34 +1402,12 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 1,
     },
     NonSpecFamily {
-        label: "the ADMIN group's own-design routes",
-        prefixes: &[
-            "/ferroehr/rest/extensions/v1/admin/template/",
-            "/ferroehr/rest/extensions/v1/admin/party/",
-            "/ferroehr/rest/extensions/v1/admin/query/",
-        ],
-        flag: "no its-rest operation governs this",
-        // The two under `/admin/party/` are the delete and the binding key.
-        operations: 4,
-    },
-    NonSpecFamily {
-        // The two archive calls plus the two restore routes; nothing released
-        // moves a resource to archival storage in either direction.
-        label: "the ADMIN archive extension",
-        prefixes: &["/ferroehr/rest/extensions/v1/admin/archive/"],
-        flag: "no its-rest operation governs this",
-        operations: 4,
-    },
-    NonSpecFamily {
         // The ADL 1.4 and ADL 2 archetype/artefact operations; the released
         // Definition API provisions operational templates only.
         label: "the ADL 1.4 / ADL 2 archetype + artefact extension",
-        prefixes: &[
-            "/ferroehr/rest/extensions/v1/definition/archetype/",
-            "/ferroehr/rest/extensions/v1/definition/artefact/",
-        ],
+        prefixes: &["/ferroehr/rest/extensions/v1/definition/archetype/"],
         flag: "no its-rest operation governs this",
-        operations: 9,
+        operations: 7,
     },
     NonSpecFamily {
         // The ADL 1.4 to ADL 2 conversion of a stored operational template;
@@ -1438,17 +1416,6 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         prefixes: &["/ferroehr/rest/extensions/v1/definition/template/"],
         flag: "no its-rest operation governs this",
         operations: 1,
-    },
-    NonSpecFamily {
-        // The export/load pair; nothing released reads or
-        // writes a file-system archive.
-        label: "the ADMIN dump/load extension",
-        prefixes: &[
-            "/ferroehr/rest/extensions/v1/admin/dump",
-            "/ferroehr/rest/extensions/v1/admin/load",
-        ],
-        flag: "no its-rest operation governs this",
-        operations: 2,
     },
     NonSpecFamily {
         // EHR-Extract export, import and the dry-run check; the release

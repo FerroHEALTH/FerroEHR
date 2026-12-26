@@ -390,15 +390,9 @@ async fn admit(
 }
 
 /// The operations of the admin group that consult a policy register: the hold
-/// of the access delay, the retention period keyed on a category, and the dump
-/// and load, which classify and commit content. The register routes read and
+/// of the access delay and the retention period keyed on a category. The register routes read and
 /// write the register store themselves.
-const ADMIN_REGISTER_READERS: [&str; 4] = [
-    "admin_delay_access",
-    "admin_dump",
-    "admin_load",
-    "admin_put_retention_policy",
-];
+const ADMIN_REGISTER_READERS: [&str; 2] = ["admin_delay_access", "admin_put_retention_policy"];
 
 /// Bring the policy `op` reads up to date before it runs: the policy
 /// registers ([`reads_registers`]) and, for every operation outside the admin

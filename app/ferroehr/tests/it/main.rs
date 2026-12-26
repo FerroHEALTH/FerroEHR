@@ -181,6 +181,7 @@ mod node_shared;
 mod node_transport;
 mod node_version_integrity;
 mod one_schema_per_statement;
+mod operator_acts;
 mod opt_resource_meta;
 mod outbound_ml_dsa;
 mod outbox_access;

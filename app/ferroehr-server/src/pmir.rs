@@ -25,8 +25,10 @@ use ferroehr::service::demographic::identity_feed::health::{FeedHealth, RefusedM
 use ferroehr::service::demographic::identity_feed::operator::Decision;
 use ferroehr::service::demographic::identity_feed::read_back::ReadBack;
 use ferroehr::service::demographic::identity_feed::subscribe::Subscription;
-use ferroehr::versioning::committer::{CommitterIdentity, with_committer};
+use ferroehr::versioning::committer::with_committer;
 use ferrohealth_health::registry::HealthIndicator;
+
+use crate::operator::{committer, os_account};
 
 /// `ferroehr pmir …` subcommands. Each names its operator, whom the access
 /// record of every message it lists, retries or settles names, beside the
@@ -203,51 +205,6 @@ pub async fn act(service: &FerroEhrService, cmd: &PmirCmd) -> anyhow::Result<Str
         },
     )
     .await
-}
-
-/// The committer an operator's act runs as.
-#[must_use]
-pub fn committer(operator: &str, account: &str, local_issuer: &str) -> CommitterIdentity {
-    CommitterIdentity {
-        subject: operator.trim().to_owned(),
-        id_type: "operator",
-        issuer: None,
-        local_issuer: local_issuer.into(),
-        client: Some(account.to_owned()),
-        person: false,
-        party: None,
-        representative: false,
-        bound: None,
-        system: false,
-        agent: None,
-        external: None,
-    }
-}
-
-/// The operating-system account this process runs as: its effective user's
-/// name and id, as `os:<name>/<uid>`, or `os:<uid>` when the user database
-/// names none.
-///
-/// # Errors
-/// When the user database cannot be read.
-#[cfg(unix)]
-pub fn os_account() -> anyhow::Result<String> {
-    let uid = nix::unistd::geteuid();
-    let user = nix::unistd::User::from_uid(uid).context("reading the effective user")?;
-    Ok(match user {
-        Some(user) => format!("os:{}/{uid}", user.name),
-        None => format!("os:{uid}"),
-    })
-}
-
-/// The operating-system account this process runs as; a platform without
-/// Unix user ids names none, so an operator's act is refused there.
-///
-/// # Errors
-/// Always.
-#[cfg(not(unix))]
-pub fn os_account() -> anyhow::Result<String> {
-    anyhow::bail!("ferroehr pmir records the effective user, which this platform does not name")
 }
 
 /// Checks the subscription now and every [`CHECK_EVERY`], every [`RETRY`]
