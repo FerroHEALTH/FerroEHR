@@ -1169,13 +1169,12 @@ pub(crate) async fn commit_justified_policy(
 /// Commits `settings` as the `EHR_ACCESS` settings of `ehr_id` through the
 /// controller's service call, over the current version.
 pub(crate) async fn commit_access_settings(svc: &FerroEhrService, ehr_id: EhrId, settings: Value) {
-    let current = svc
-        .ehr_object_latest_meta(ehr_id, ferroehr::service::ehr::object::EhrObject::Access)
+    let versions = svc
+        .ehr_access_versions(ehr_id)
         .await
-        .expect("the EHR_ACCESS reads")
-        .expect("a current EHR_ACCESS version")
-        .uid;
-    svc.commit_ehr_access_settings(ehr_id, &current, settings)
+        .expect("the EHR_ACCESS versions read");
+    let (current, _) = versions.first().expect("a current EHR_ACCESS version");
+    svc.commit_ehr_access_settings(ehr_id, current, settings)
         .await
         .expect("the controller commits the settings");
 }

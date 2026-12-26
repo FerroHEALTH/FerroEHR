@@ -166,6 +166,47 @@ impl FerroEhrService {
         ))
     }
 
+    /// Every version of an EHR's `EHR_ACCESS`, newest first, each as its
+    /// version uid and its settings (`null` for none or a logical deletion):
+    /// the controller's read of the person's choices and their history.
+    ///
+    /// # Errors
+    /// - `ehr_id_does_not_exist` (`404`) — the EHR is unknown or has no
+    ///   `EHR_ACCESS`.
+    /// - `exception` — a database fault.
+    /// - `service_overloaded` — the access record could not be written.
+    pub async fn ehr_access_versions(
+        &self,
+        ehr_id: EhrId,
+    ) -> Result<Vec<(String, Value)>, ServiceError> {
+        let (vo_id, _, _) = self.current_ehr_access(ehr_id).await?;
+        let mut versions = Vec::new();
+        for ordinal in 1.. {
+            let Some(read) = crate::versioning::read::read(
+                &self.pool,
+                self.spec_profile,
+                VersionAt::Ordinal(vo_id, ordinal),
+            )
+            .await?
+            else {
+                break;
+            };
+            let settings = read
+                .canonical
+                .get("settings")
+                .cloned()
+                .unwrap_or(Value::Null);
+            versions.push((
+                object_version_id(vo_id, &read.creating_system_id, read.tree),
+                settings,
+            ));
+        }
+        versions.reverse();
+        self.emit_mark_access(EventActionCode::Read, ehr_id, None, SETTINGS)
+            .await?;
+        Ok(versions)
+    }
+
     /// The `EHR_ACCESS` of `ehr_id`: its object, its current version and that
     /// version read.
     async fn current_ehr_access(

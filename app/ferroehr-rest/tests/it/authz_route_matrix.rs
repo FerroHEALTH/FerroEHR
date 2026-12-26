@@ -316,7 +316,6 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     ),
     // Whom the record is about, for whoever may read its status (#8277).
     ("GET", "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject"),
-    // The count of what data scopes cover, a read by `POST` (#8158).
     (
         "GET",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_ehr_access/revision_history",
@@ -429,6 +428,9 @@ const ADMIN_READ: &[(&str, &str)] = &[
     ("GET", "/admin/restriction"),
     ("GET", "/admin/retention/policy"),
     ("GET", "/admin/retention/due"),
+    // The versions of an EHR's EHR_ACCESS settings, which hold the EHDS
+    // Art. 8 restriction and Art. 10 opt-out directives (#5510).
+    ("GET", "/admin/ehr-access"),
     // The versions of an EHR's EHR_ACCESS settings, which hold the EHDS
     // Art. 8 restriction and Art. 10 opt-out directives (#5510).
     // The EHDS Art. 3(3) access-delay register (#4351).

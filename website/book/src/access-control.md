@@ -114,7 +114,7 @@ of the access control groups of the draft openEHR access terminology `openehr_ac
   REST API). The controller commits them on the person's instruction with
   `POST /ferroehr/rest/extensions/v1/admin/ehr-access`, which names the EHR
   in its body, so it reaches an EHR a restriction hides, and reads every
-  version with [the AQL query of the versions](using-the-api/resources.md#ehr_access).
+  version with `GET /ferroehr/rest/extensions/v1/admin/ehr-access?ehr_id=…`.
   Every change is versioned and audited like all record content.
 - **Who reads the settings:** the administrator, the record's person and the
   gate-keepers. To anyone else the settings are absent, so a restriction stays
@@ -483,8 +483,8 @@ openEHR specification governs this; it is our own design.
   for the whole EHR (no `data`) or for the versioned objects its
   `data[].objects` name, and lifts it by committing a version without it
   ([the routes](operations-admin-apis.md#legal-marks-restriction-objection-and-retention)).
-  [An AQL query](using-the-api/resources.md#ehr_access) reads every version, so
-  a lifted restriction stays in the history, and an EHR Extract carries the
+  `GET /ferroehr/rest/extensions/v1/admin/ehr-access` reads every version, so a
+  lifted restriction stays in the history, and an EHR Extract carries the
   versions. A whole-EHR restriction covers data recorded after it too.
 - **Restricting a category of data.** "My laboratory reports" is a `data`
   scope with that category in its `categories`, which the

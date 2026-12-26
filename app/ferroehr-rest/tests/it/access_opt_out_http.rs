@@ -219,10 +219,23 @@ async fn ehr_with_composition(app: &Router) -> (String, String) {
     (ehr, vo)
 }
 
-/// Every `EHR_ACCESS` version of `ehr`, newest first, as an AQL query answers
-/// the admin; the answer when the query is refused.
+/// Every `EHR_ACCESS` version of `ehr`, newest first, as the admin reads
+/// them; the answer when the read is refused.
 async fn versions(app: &Router, ehr: &str) -> Result<Vec<Value>, (StatusCode, String)> {
-    crate::ehr_access_read_http::queried_versions(app, ehr, "root").await
+    let (status, body) = send(
+        app,
+        "GET",
+        &format!("{EXT}/admin/ehr-access?ehr_id={ehr}"),
+        "root",
+        None,
+        None,
+    )
+    .await;
+    if status != StatusCode::OK {
+        return Err((status, body));
+    }
+    let read: Value = serde_json::from_str(&body).expect("settings json");
+    Ok(read["versions"].as_array().expect("versions").clone())
 }
 
 /// Whether the settings of `version` hold an `opt_out` directive.
@@ -576,6 +589,17 @@ async fn a_malformed_ehr_id_is_refused_on_every_opt_out_route() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert!(body.contains("invalid EHR id: not-a-uuid"), "{body}");
     }
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("{EXT}/admin/ehr-access?ehr_id=not-a-uuid"),
+        "root",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "register: {body}");
+    assert!(body.contains("invalid EHR id: not-a-uuid"), "{body}");
 }
 
 /// A canonical `EXTRACT_SPEC` whose manifest names `ehrs`, each by `ehr_id`.
