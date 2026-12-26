@@ -197,6 +197,10 @@ container**: the parties and party relationships that live outside any EHR.
 ferroehr dump /srv/ferroehr/dump-2026-12-23 --operator j.doe --compression zip
 ```
 
+In a container, dump into a folder of the host that is mounted into the
+container and that user 65532, whom the image runs as, may write. Anything
+written elsewhere in the container is lost when the container is replaced.
+
 | Option | Values | Default |
 |---|---|---|
 | `--logical-format` | `openehr_canonical_json` or `openehr_canonical_xml` | canonical JSON |
