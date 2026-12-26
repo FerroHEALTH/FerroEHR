@@ -77,6 +77,7 @@ mod aql_first_row_revisions;
 mod aql_matches_anchor;
 mod aql_or_condition;
 mod aql_party_anchor;
+mod aql_people_pages;
 mod aql_planner;
 mod aql_population_entry;
 mod aql_population_reads;

@@ -76,6 +76,55 @@ async fn a_clinician_reads_whose_record_she_opens() {
     assert_eq!(listed.status, StatusCode::FORBIDDEN, "{}", listed.body);
 }
 
+/// The records of the newest page an application asks for in AQL, each with the
+/// subject it names.
+const PAGE: &str = "SELECT e/ehr_id/value, e/ehr_status/subject/external_ref/id/value \
+     FROM EHR e ORDER BY e/time_created/value DESC LIMIT 50";
+
+/// AQL lists Eva's record to each caller who may read it and to nobody else (#8418).
+/// An administrator who may read it finds it as in the patient list, and one who
+/// may not is told of it by neither its row nor its subject.
+#[tokio::test]
+async fn a_page_of_records_in_aql_holds_those_the_caller_reads() {
+    let world = Box::pin(world()).await;
+    let body = json!({ "q": PAGE });
+    for (caller, purpose, listed) in [
+        ("jansen", "TREAT", true),
+        ("devries", "TREAT", true),
+        ("smit", "TREAT", true),
+        ("bakker", "TREAT", false),
+        ("gina", "TREAT", false),
+        ("hans", "HOPERAT", true),
+        ("root", "HOPERAT", true),
+    ] {
+        let status = format!("{BASE}/ehr/{}/ehr_status", world.ehr);
+        let single = call(&world.app, caller, "GET", &status, Some(purpose), None).await;
+        assert_eq!(
+            single.status == StatusCode::OK,
+            listed,
+            "{caller}: {}",
+            single.body
+        );
+        let query = format!("{BASE}/query/aql");
+        let page = call(
+            &world.app,
+            caller,
+            "POST",
+            &query,
+            Some(purpose),
+            Some(&body),
+        )
+        .await;
+        assert_eq!(page.status, StatusCode::OK, "{caller}: {}", page.body);
+        let expected = if listed {
+            json!([[world.ehr, world.eva]])
+        } else {
+            json!([])
+        };
+        assert_eq!(page.json()["rows"], expected, "{caller}: {}", page.body);
+    }
+}
+
 /// Dr. Bakker has no care relationship with Eva and Gina is kept out by Eva's
 /// restriction: each gets the answer of the record's `EHR_STATUS`, which
 /// names nobody.
