@@ -24,7 +24,6 @@ use sea_query::{Expr, ExprTrait as _, JoinType, Query, SelectStatement};
 use crate::aql::error::AqlError;
 use crate::aql::ir::{Source, VersionScope};
 use crate::db::iden::{VersionRow, VoHead};
-use crate::versioning::Kind;
 
 use super::Builder;
 use super::coerce::coerce_rhs;
@@ -228,16 +227,13 @@ impl Builder<'_> {
 ///
 /// The EHR holds its `EHR_STATUS`, `EHR_ACCESS` and `COMPOSITION`s as separate
 /// versioned objects (RM ehr master04 §The Parts of the EHR), and a
-/// `COMPOSITION` holds only `CONTENT_ITEM`s (RM ehr master05). A party holds
-/// another by a `PARTY_REF` (RM demographic, `ACTOR.roles`, `ROLE.performer`),
-/// and a relationship inside a party has no row of its own
-/// (`crate::storage::structure`). None of them nests in a tree; a `FOLDER`
-/// nests in `FOLDER.folders` and is left out. Storing the root at `num = 0` is
-/// our own design (`crate::storage::codec`).
+/// `COMPOSITION` holds only `CONTENT_ITEM`s (RM ehr master05), so none of the
+/// three nests in a tree; a `FOLDER` nests in `FOLDER.folders` and is left out.
+/// Storing the root at `num = 0` is our own design (`crate::storage::codec`).
 pub(super) fn is_root_only(types: &crate::aql::ir::TypeSet) -> bool {
     !types.is_empty()
         && types
             .names()
             .iter()
-            .all(|t| Kind::from_type(t).is_some_and(|kind| kind != Kind::Folder))
+            .all(|t| matches!(t.as_str(), "COMPOSITION" | "EHR_STATUS" | "EHR_ACCESS"))
 }

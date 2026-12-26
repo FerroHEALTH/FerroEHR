@@ -3114,9 +3114,9 @@ fn a_demographic_root_containing_its_ehr_splits_into_two_halves() {
 }
 
 /// A versioned-object root that occurs only at the root of its tree binds the
-/// `num = 0` row, so its node probe is one primary-key row, a party like a
-/// record; a `FOLDER`, which nests in `FOLDER.folders`, does not (#4089; our
-/// own design, no openEHR spec governs the storage).
+/// `num = 0` row, so its node probe is one primary-key row; a `FOLDER`, which
+/// nests in `FOLDER.folders`, does not (#4089; our own design, no openEHR spec
+/// governs the storage).
 #[test]
 fn a_root_only_class_binds_the_root_row() {
     for q in [
@@ -3127,16 +3127,44 @@ fn a_root_only_class_binds_the_root_row() {
         let sql = build_sql(q);
         assert!(sql.contains(r#""n1"."num" = $"#), "{q}");
     }
-    for q in [
-        "SELECT p FROM PERSON p",
-        "SELECT p FROM PARTY p",
-        "SELECT r FROM PARTY_RELATIONSHIP r",
-    ] {
-        let sql = build_sql(q);
-        assert!(sql.contains(r#""n0"."num" = $"#), "{q}: {sql}");
-    }
     let sql = build_sql("SELECT f/uid/value FROM EHR e CONTAINS FOLDER f");
     assert!(!sql.contains(r#""n1"."num" = $"#));
+}
+
+/// A party named by its id is read by its root row, found by the version's
+/// kind and not by the node's type, whose index would enter at every party of
+/// the store. A statement that leaves one object unnamed keeps the type, which
+/// is the entry of a rare class (#8418; our own design, no openEHR spec governs
+/// access paths).
+#[test]
+fn a_party_named_by_its_id_binds_the_root_row() {
+    const ID: &str = "11111111-2222-4333-8444-555555555555";
+    let by_root = |class: &str, test: &str| {
+        let sql = build_sql(&format!("SELECT p FROM {class} p WHERE {test}"));
+        let root = sql.contains(r#""n0"."num" = $"#);
+        assert_eq!(root, sql.contains(r#""v0"."kind" IN"#), "{sql}");
+        assert_ne!(root, sql.contains(r#""n0"."rm_type" IN"#), "{sql}");
+        root
+    };
+    for class in ["PERSON", "PARTY", "PARTY_RELATIONSHIP"] {
+        for test in [
+            format!("p/uid/value LIKE '{ID}::*'"),
+            format!("p/uid/value = '{ID}::cdr.example::1'"),
+            format!("p/uid/value matches {{'{ID}::cdr.example::1', '{ID}::cdr.example::2'}}"),
+            format!("p/uid/value LIKE '{ID}::*' OR p/uid/value LIKE '{ID}::a*'"),
+            format!("p/name/value = 'Ada' AND p/uid/value LIKE '{ID}::*'"),
+        ] {
+            assert!(by_root(class, &test), "{class}: {test}");
+        }
+        for test in [
+            "p/name/value = 'Ada'".to_owned(),
+            "p/uid/value LIKE '*::1'".to_owned(),
+            format!("p/uid/value LIKE '{ID}::*' OR p/name/value = 'Ada'"),
+            format!("NOT p/uid/value LIKE '{ID}::*'"),
+        ] {
+            assert!(!by_root(class, &test), "{class}: {test}");
+        }
+    }
 }
 
 /// A `COMPOSITION`'s template id compares through the indexed
