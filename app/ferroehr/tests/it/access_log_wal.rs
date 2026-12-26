@@ -82,7 +82,19 @@ fn read(n: u32) -> AuditEvent {
 /// `to`, data and full page images, by the relation's name, a TOAST relation
 /// named after its table; the clones of one template share their file
 /// nodes, so the other databases' records are left out by their database.
-async fn wal_by_relation(pool: &sqlx::PgPool, from: &str, to: &str) -> Vec<(String, i64, i64)> {
+///
+/// `pg_walinspect` reads the WAL as far as it is flushed and cuts a later `to`
+/// to that, so a record of its own is flushed first, and the WAL through `to`
+/// with it (PostgreSQL 19 §9.28.6, `pg_logical_emit_message` with `flush`).
+pub(crate) async fn wal_by_relation(
+    pool: &sqlx::PgPool,
+    from: &str,
+    to: &str,
+) -> Vec<(String, i64, i64)> {
+    sqlx::query("SELECT pg_logical_emit_message(false, 'ferroehr.test', '', true)")
+        .execute(pool)
+        .await
+        .expect("the WAL is flushed past the measured range");
     sqlx::query_as(
         "SELECT coalesce(t.oid::regclass::text || ' (toast)', \
                          pg_filenode_relation(0, b.relfilenode)::text, b.relfilenode::text), \

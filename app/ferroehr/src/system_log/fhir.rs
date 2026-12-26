@@ -383,7 +383,7 @@ fn origins(event: &AuditEvent) -> Vec<Origin> {
 /// Whether the patient behind the record's EHR is named: the subject resolver
 /// found `(id, namespace)`, found none, or could not ask.
 fn patient_lookup(event: &AuditEvent, subject: Option<&str>) -> PatientLookup {
-    if !event.object.is_patient_centric() && event.object != ObjectClass::Query {
+    if !event.names_patient(subject) && event.object != ObjectClass::Query {
         return PatientLookup::Unsupported;
     }
     match subject {
@@ -482,7 +482,7 @@ fn identified(
         ),
     };
     Exchange {
-        kind: kind(event, subject.is_some()),
+        kind: kind(event, subject),
         recorded: event.timestamp,
         outcome: balp_outcome(event.outcome),
         outcome_description: None,
@@ -493,10 +493,10 @@ fn identified(
     }
 }
 
-/// What the BALP pattern of `event` fixes; `patient` selects the `Patient*`
-/// variant, which requires the patient entity.
-fn kind(event: &AuditEvent, patient: bool) -> EventKind {
-    let patient = patient && event.object.is_patient_centric();
+/// What the BALP pattern of `event` fixes; a `subject` it names as its patient
+/// selects the `Patient*` variant, which requires the patient entity.
+fn kind(event: &AuditEvent, subject: Option<&str>) -> EventKind {
+    let patient = subject.is_some() && event.names_patient(subject);
     let success = event.outcome == EventOutcome::Success;
     let profile = |plain: &'static str, with_patient: &'static str| match (success, patient) {
         (false, _) => "",
@@ -592,7 +592,7 @@ fn entities(event: &AuditEvent, subject: Option<&str>, missing: &str, full: bool
         ))];
     }
     let mut entities = Vec::new();
-    if event.object.is_patient_centric()
+    if event.names_patient(subject)
         && let Some(value) = subject
     {
         let namespace = event.subject_namespace.clone();

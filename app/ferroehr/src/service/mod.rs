@@ -437,6 +437,13 @@ impl FerroEhrService {
         self
     }
 
+    /// The namespace this CDR names its parties under, which the access record
+    /// of a `PERSON` names them by as a subject of care.
+    #[must_use]
+    pub fn party_namespace(&self) -> Arc<str> {
+        self.grants.namespace()
+    }
+
     /// Selects the openEHR specification generation set this service runs
     /// (`spec_profile`; default `development`).
     #[must_use]

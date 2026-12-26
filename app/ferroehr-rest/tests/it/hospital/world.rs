@@ -401,7 +401,8 @@ fn exp() -> i64 {
 /// The credential of the caller `name`: a member of staff's Keycloak token
 /// (any other name a new member of staff's, holding `USER`),
 /// the patient's own token or her representative's naming her EHR
-/// (`eva:<ehr>`, `frank:<ehr>`), each `fhirUser` the `Patient` or the
+/// (`eva:<ehr>`, `frank:<ehr>`), or that of a patient without one, whose
+/// token names no EHR (`noor:`), each `fhirUser` the `Patient` or the
 /// `RelatedPerson` acting for her (SMART App Launch 2.2 §fhirUser), or a
 /// system client's app-only token (`client:<id>`).
 pub(crate) fn credential(name: &str) -> String {
@@ -413,17 +414,20 @@ pub(crate) fn credential(name: &str) -> String {
         }));
     }
     if let Some((who, ehr)) = name.split_once(':') {
-        let user = if who == "eva" {
-            "Patient/eva".to_owned()
-        } else {
-            format!("RelatedPerson/{who}")
+        let (user, patient) = match who {
+            "eva" | "noor" => (format!("Patient/{who}"), who),
+            _ => (format!("RelatedPerson/{who}"), "eva"),
         };
-        return common::bearer(&json!({
+        let mut claims = json!({
             "iss": PATIENTS, "aud": AUDIENCE, "exp": exp(), "sub": format!("{who}-login"),
-            "fhirUser": user, "patient": "eva",
-            "ehrId": ehr, "scope": "patient/composition-*.cruds patient/aql-*.s",
+            "fhirUser": user, "patient": patient,
+            "scope": "patient/composition-*.cruds patient/aql-*.s",
             "roles": ["PATIENT"],
-        }));
+        });
+        if !ehr.is_empty() {
+            claims["ehrId"] = json!(ehr);
+        }
+        return common::bearer(&claims);
     }
     let (roles, groups): (&[&str], &[&str]) = STAFF
         .iter()

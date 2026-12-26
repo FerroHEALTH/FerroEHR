@@ -721,7 +721,17 @@ read: the role check that admits a party read admits the query, and the per-EHR
 access decision, which governs EHR content, does not apply to parties. The SMART `aql-…` scopes that govern every
 query still apply. The query runs on the demographic database credential, and
 its access record is filed under the demographic domain with the number of rows
-served. It does [not name the parties](audit.md#what-a-querys-record-does-not-name) the query served.
+served. The record names each party the answer came from, also when the query
+shows only a part of it, and an aggregate names every party it read: a query
+that served several writes one access-log entry with a member per party, and one
+that served a single party writes the record a read of that party by its id
+does ([the access log](access-log.md)). A care relationship is
+recorded by its subject, and a query joined to an EHR by the EHR. Recording
+never changes the answer: it refuses, limits and orders nothing. A `SELECT
+DISTINCT` cannot say which parties its rows came from, and an aggregate that
+read more than 10,000 rows does not name them; the one record of the statement [says
+so](audit.md#what-a-querys-record-does-not-name) (`parties_unnamed` in its
+`summary`).
 
 **Policy parties.** A caller without the administrator role never receives
 a policy party through any root: a system's `AGENT`, a policy `ROLE`, an
@@ -760,7 +770,7 @@ apart from any clinical query right, and the query follows the rules of the
 | Caller | Reads |
 |---|---|
 | A caller the admin class admits | every EHR's entries in the full view; an `ehr_id` scope narrows them |
-| The patient, or a representative bound to them | the entries of the EHR they are confined to, in the subject view, without those about data held from them |
+| The patient, or a representative bound to them | the entries of the EHR they are confined to, named by `ehr_id`, or for a person without an EHR those that name their `PERSON`, in the subject view, without those about data held from them |
 | Anyone else | nothing: `403` |
 
 In the subject view a path the view leaves out (the credential, the delegation,
@@ -770,7 +780,11 @@ column is `null` and a condition on it matches nothing, so it cannot be probed
 through `WHERE`. An accessor member the access policy's EHDS Art. 9(3)
 restrictions withhold is left out of the column for the accessor kinds they
 name, and reads as absent in a condition for every entry, since a condition
-cannot tell the kinds apart without reading the member. A person who scopes
+cannot tell the kinds apart without reading the member. A person without an
+EHR, whose login is bound to a `PERSON`, reads the entries that name that
+`PERSON` with a query that names no `ehr_id`. For a person who has an EHR such a
+query is refused with `403`, whatever they sign in with, and so is any other
+query of a person that names no EHR. A person who scopes
 another EHR gets `404`. The SMART `aql-…`
 scopes that govern every query still apply.
 

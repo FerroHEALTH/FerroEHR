@@ -9,9 +9,11 @@
               the canonical party body the read serves"
 )]
 
+use indexmap::IndexMap;
 use openehr_base::prelude::{HierObjectId, LocatableRef, UidBasedId};
 use serde_json::Value;
 
+use crate::access_log::member::PartyClass;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::VoId;
@@ -30,9 +32,9 @@ use crate::versioning::read::demographic_current;
 pub struct ReverseRelationships {
     /// One canonical `LOCATABLE_REF` per relationship, in index order.
     pub references: Vec<Value>,
-    /// The distinct source party container ids, in index order, of the
-    /// relationships that are no care relationship.
-    pub sources: Vec<String>,
+    /// The distinct source parties, by container and class, in index order, of
+    /// the relationships that are no care relationship.
+    pub sources: Vec<(uuid::Uuid, PartyClass)>,
     /// Each subject the listed care relationships reveal, as a read of the
     /// care relationship resources records them.
     pub revealed: Revealed,
@@ -45,14 +47,13 @@ pub struct ReverseRelationships {
 /// # Errors
 /// The fault of a standalone relationship whose `source` names no party
 /// container.
-fn source_party(row: &ReverseRelationship) -> Result<String, ServiceError> {
+fn source_party(row: &ReverseRelationship) -> Result<uuid::Uuid, ServiceError> {
     if !row.standalone {
-        return Ok(row.source_vo_id.to_string());
+        return Ok(row.source_vo_id.0);
     }
     row.source_ref
         .as_deref()
         .and_then(crate::party_binding::derive::container)
-        .map(|source| source.to_string())
         .ok_or_else(|| {
             ServiceError::exception(format!(
                 "relationship {} names no source party container",
@@ -122,6 +123,7 @@ impl FerroEhrService {
             revealed,
             ..ReverseRelationships::default()
         };
+        let mut sources: IndexMap<uuid::Uuid, PartyClass> = IndexMap::new();
         for row in &rows {
             out.references
                 .push(openehr_its::json::to_canonical_value(&LocatableRef {
@@ -133,10 +135,16 @@ impl FerroEhrService {
                     path: (!row.standalone).then(|| relationship_path(row)),
                 }));
             let source = source_party(row)?;
-            if row.care_text.is_none() && !out.sources.contains(&source) {
-                out.sources.push(source);
+            if row.care_text.is_none() {
+                // NOTE: RM demographic §Party Relationships, a relationship may name a source this
+                // repository does not hold, which is legitimately of no class it knows.
+                let class = row.source_kind.as_deref().and_then(PartyClass::of_name);
+                sources
+                    .entry(source)
+                    .or_insert(class.unwrap_or(PartyClass::Party));
             }
         }
+        out.sources = sources.into_iter().collect();
         Ok(out)
     }
 
@@ -239,6 +247,7 @@ mod tests {
             uid_unique: unique.1,
             standalone: false,
             source_ref: None,
+            source_kind: None,
             care_text: None,
         }
     }

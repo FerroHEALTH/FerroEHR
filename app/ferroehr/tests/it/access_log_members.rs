@@ -54,7 +54,7 @@ fn ehr(n: u32) -> String {
 }
 
 /// The subject of care of EHR `n`.
-fn patient(n: u32) -> String {
+pub(crate) fn patient(n: u32) -> String {
     format!("patient-{n:012x}")
 }
 
@@ -106,11 +106,11 @@ fn request(r: u32) -> Vec<AuditEvent> {
 }
 
 /// The seeded log: its database, its drain and its checkpoints.
-struct Seeded {
-    db: testkit::TestDb,
+pub(crate) struct Seeded {
+    pub(crate) db: testkit::TestDb,
     drain: Option<AuditHandle>,
-    sender: AuditSender,
-    checkpoints: Checkpoints,
+    pub(crate) sender: AuditSender,
+    pub(crate) checkpoints: Checkpoints,
 }
 
 impl Drop for Seeded {
@@ -120,7 +120,7 @@ impl Drop for Seeded {
 }
 
 /// A fresh log holding the [`REQUESTS`] requests, every record written.
-async fn seed() -> Seeded {
+pub(crate) async fn seed() -> Seeded {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let pools = DomainPools::from_shared(&pool);
@@ -152,10 +152,7 @@ async fn seed() -> Seeded {
     let expected = i64::from(REQUESTS * (1 + PER_REQUEST));
     let deadline = std::time::Instant::now() + Duration::from_secs(60);
     loop {
-        let records: i64 = sqlx::query_scalar("SELECT count(*) FROM audit.access_log_record")
-            .fetch_one(&pool)
-            .await
-            .expect("the access log is counted");
+        let records = written(&pool).await;
         if records == expected {
             break;
         }
@@ -173,8 +170,16 @@ async fn seed() -> Seeded {
     }
 }
 
+/// How many records the access log holds, entries and members.
+pub(crate) async fn written(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM audit.access_log_record")
+        .fetch_one(pool)
+        .await
+        .expect("the access log is counted")
+}
+
 /// The ITI-81 total of the records `criteria` match.
-async fn found(store: &AuditStore, criteria: Vec<AuditCriterion>) -> i64 {
+pub(crate) async fn found(store: &AuditStore, criteria: Vec<AuditCriterion>) -> i64 {
     store
         .search(&AuditSearchFilter {
             criteria,
@@ -189,12 +194,12 @@ async fn found(store: &AuditStore, criteria: Vec<AuditCriterion>) -> i64 {
 }
 
 /// How many requests reached EHR `n`.
-fn reaching(n: u32) -> i64 {
+pub(crate) fn reaching(n: u32) -> i64 {
     i64::try_from((0..REQUESTS).filter(|r| reached(*r).contains(&n)).count()).expect("a count")
 }
 
 /// An erasure ground.
-fn ground() -> NonEmptyVec<DvCodedText> {
+pub(crate) fn ground() -> NonEmptyVec<DvCodedText> {
     NonEmptyVec::new(vec![
         serde_json::from_value(serde_json::json!({
             "_type": "DV_CODED_TEXT", "value": "erasure",
@@ -206,7 +211,7 @@ fn ground() -> NonEmptyVec<DvCodedText> {
 }
 
 /// The time of an erasure.
-fn removed() -> DvDateTime {
+pub(crate) fn removed() -> DvDateTime {
     serde_json::from_value(serde_json::json!({
         "_type": "DV_DATE_TIME", "value": "2031-11-08T00:00:00Z"
     }))
@@ -382,7 +387,7 @@ async fn a_grouped_log_reads_searches_erases_and_verifies_per_ehr() {
     clippy::disallowed_methods,
     reason = "a test changes the log on a raw pool connection, outside any request"
 )]
-async fn tamper(pool: &PgPool, statement: &str) {
+pub(crate) async fn tamper(pool: &PgPool, statement: &str) {
     let mut conn = pool.acquire().await.expect("connection");
     let mut tx = conn.begin().await.expect("begin");
     for statement in [

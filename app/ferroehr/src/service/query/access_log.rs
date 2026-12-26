@@ -6,12 +6,15 @@
 //!
 //! A reviewer the admin class admits reads every entry in the full view,
 //! narrowed by the request's `ehr_id` scope; the subject of care and their
-//! representative read the entries of the EHR they are confined to, in the
+//! representative read the entries of the EHR they are confined to and those
+//! that name their `PERSON`, which a person without an EHR reads alone, in the
 //! subject view, without those about data held from them under EHDS Art. 3(3)
 //! (`docs/law/eu/ehds/text.html`); any other caller is refused. The log's
 //! access control is its own, so no clinical grant reaches it (the draft's
 //! recording rule 8). No openEHR spec governs AQL over the access log: our own
 //! design.
+
+use std::borrow::Cow;
 
 use jiff::Timestamp;
 
@@ -19,7 +22,9 @@ use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId
 use openehr_its::rest::stored_query::QualifiedQueryName;
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
 
-use crate::access_log::view::{LOG_REFUSED, LogReader, LogStanding, Restrictions, withheld};
+use crate::access_log::view::{
+    LOG_REFUSED, LogReader, LogStanding, OwnLog, Restrictions, withheld,
+};
 use crate::aql::access_log::project::{Shown, cell, literal};
 use crate::aql::access_log::shapes::shaped_statement;
 use crate::aql::access_log::sql::LogScope;
@@ -61,7 +66,10 @@ impl FerroEhrService {
         request: &AqlQueryRequest,
         params: &Params,
     ) -> Result<QueryOutcome, Failure> {
-        let (reader, ehrs) = reader_of(request)?;
+        let standing = self
+            .known_standing(&request.log_standing, request.log_alone)
+            .await?;
+        let (reader, OwnLog { ehrs, person, .. }) = reader_of(&standing, &request.ehr_ids)?;
         let log = self.access_log_store().map_err(Failure::analysis)?;
         if reader == LogReader::Reviewer {
             self.check_ehr_ids(&ehrs).await?;
@@ -70,12 +78,13 @@ impl FerroEhrService {
         let bounds = apply_result_ceiling(limit, self.query_result_ceiling)?;
         let limit = bounds.limit;
         let now = Timestamp::now();
-        let holds = match (reader, ehrs.as_slice()) {
-            (LogReader::Person, [own]) => self
-                .person_holds(&[own.to_string()], now)
+        let holds = if reader == LogReader::Person && !ehrs.is_empty() {
+            let own: Vec<String> = ehrs.iter().map(EhrId::to_string).collect();
+            self.person_holds(&own, now)
                 .await
-                .map_err(Failure::analysis)?,
-            _ => None,
+                .map_err(Failure::analysis)?
+        } else {
+            None
         };
         // NOTE: EHDS Art. 3(3), while a hold of the person is in force every entry the
         // query selects is read, so the page is cut from what the person is shown.
@@ -89,6 +98,7 @@ impl FerroEhrService {
             reader,
             restrictions: &restrictions,
             ehrs: &ehrs,
+            person,
             limit: window.0,
             offset: window.1,
         };
@@ -138,27 +148,71 @@ impl FerroEhrService {
         outcome.log_read = Some(log_read);
         Ok(outcome)
     }
+
+    /// `standing` with the EHRs of a person known by their `PERSON` alone:
+    /// each whose subject names them, as the evaluator finds the records of a
+    /// login with no launch context. Without them the person would read the
+    /// entries that name their `PERSON` and not that others are missing. A
+    /// caller whose grants reach an EHR through a launch context alone, which
+    /// names none here, is refused when the person has one, and so is a query
+    /// that names no EHR where it has to (`log_alone`,
+    /// [`AqlQueryRequest::log_alone`]).
+    ///
+    /// # Errors
+    /// The failures of the party and the clinical store.
+    async fn known_standing<'s>(
+        &self,
+        standing: &'s LogStanding,
+        log_alone: bool,
+    ) -> Result<Cow<'s, LogStanding>, Failure> {
+        let LogStanding::Person(own) = standing else {
+            return Ok(Cow::Borrowed(standing));
+        };
+        let Some(person) = own.person.filter(|_| own.ehrs.is_empty()) else {
+            return Ok(Cow::Borrowed(standing));
+        };
+        let mut records = self
+            .subject_records(&[person])
+            .await
+            .map_err(Failure::analysis)?;
+        let ehrs = records.remove(&person).unwrap_or_default();
+        if (own.launch_only || log_alone) && !ehrs.is_empty() {
+            return Ok(Cow::Owned(LogStanding::Refused));
+        }
+        Ok(Cow::Owned(LogStanding::person(ehrs, Some(person))))
+    }
 }
 
-/// The reader `request`'s standing makes the caller, and the EHRs whose log
-/// they read; empty reads every EHR's.
+/// The reader `standing` makes the caller, and whose log they read: for a
+/// reviewer the EHRs `scope` names, with none every entry, and for the person
+/// their own, or of it the EHRs named.
 ///
 /// # Errors
-/// A `403` for a refused caller, and a `404` for the person scoping an EHR
-/// other than their own.
-fn reader_of(request: &AqlQueryRequest) -> Result<(LogReader, Vec<EhrId>), Failure> {
-    match &request.log_standing {
+/// A `403` for a refused caller and for a person of whom neither an EHR nor a
+/// `PERSON` is known, and a `404` for the person scoping an EHR other than
+/// their own.
+fn reader_of(standing: &LogStanding, scope: &[EhrId]) -> Result<(LogReader, OwnLog), Failure> {
+    let named = || OwnLog {
+        ehrs: scope.to_vec(),
+        ..OwnLog::default()
+    };
+    match standing {
+        // NOTE: our own design, a scope that names nothing reads every entry, so a person of whom
+        // nothing is known is refused here and never reaches a statement.
+        LogStanding::Person(own) if own.ehrs.is_empty() && own.person.is_none() => {
+            Err(Failure::analysis(ServiceError::not_permitted(LOG_REFUSED)))
+        }
         LogStanding::Refused => Err(Failure::analysis(ServiceError::not_permitted(LOG_REFUSED))),
-        LogStanding::Person(own) => match request.ehr_ids.iter().find(|ehr| !own.contains(ehr)) {
+        LogStanding::Person(own) => match scope.iter().find(|ehr| !own.ehrs.contains(ehr)) {
             // NOTE: EHDS Art. 9(2), another EHR answers as an unknown one does.
             Some(other) => Err(Failure::analysis(ServiceError::not_found(
                 Missing::Ehr,
                 format!("no EHR with id {other}"),
             ))),
-            None if request.ehr_ids.is_empty() => Ok((LogReader::Person, own.to_vec())),
-            None => Ok((LogReader::Person, request.ehr_ids.clone())),
+            None if scope.is_empty() => Ok((LogReader::Person, OwnLog::clone(own))),
+            None => Ok((LogReader::Person, named())),
         },
-        LogStanding::Reviewer => Ok((LogReader::Reviewer, request.ehr_ids.clone())),
+        LogStanding::Reviewer => Ok((LogReader::Reviewer, named())),
     }
 }
 

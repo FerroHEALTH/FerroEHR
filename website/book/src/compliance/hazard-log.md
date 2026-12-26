@@ -112,13 +112,13 @@ unless it is accepted by name.
 audit cluster, so a process that dies between the two commits loses that
 write's record until the durable reservation of
 [#5762](https://github.com/FerroHEALTH/FerroEHR/issues/5762) closes the
-window. An AQL query over parties (`FROM PERSON`, `FROM PARTY` and the other
-demographic classes) and a `SELECT DISTINCT` are recorded with who asked, when
+window. A `SELECT DISTINCT` and an aggregate over more than 10,000 parties are recorded with who asked, when
 and how many rows were served, and without whose data they read
 ([what the record holds](../audit.md#what-a-querys-record-does-not-name)),
 so the effect above stands for them: the person cannot learn of that access from
-their log, and it cannot be established afterwards. The first is a known fault, in
-every release since 5.1.0, whose repair comes with the next release candidate.
+their log, and it cannot be established afterwards. In the releases from 5.1.0 to
+6.0.0-rc17 it stands for every AQL query over parties (`FROM PERSON`, `FROM PARTY`
+and the other demographic classes).
 Database access outside the server is recorded nowhere.
 
 ## H2: a record names the wrong person, organisation or patient

@@ -60,6 +60,14 @@ impl RestError {
         self.error.status()
     }
 
+    /// Whether the access evaluator refused, under a `refused-*` code.
+    #[must_use]
+    pub(crate) fn is_the_evaluators(&self) -> bool {
+        self.details
+            .iter()
+            .any(|detail| matches!(detail, Detail::Refusal(_)))
+    }
+
     /// This refusal as a problem of `kind`.
     #[must_use]
     pub fn of_kind(mut self, kind: Kind) -> Self {

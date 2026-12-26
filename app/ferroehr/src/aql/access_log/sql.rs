@@ -16,7 +16,10 @@
 
 use jiff::Timestamp;
 use openehr_query::lexer::CompOp;
-use sea_query::{Alias, Expr, ExprTrait as _, Order, PostgresQueryBuilder, Query};
+use sea_query::{
+    Alias, Asterisk, Expr, ExprTrait, Order, PostgresQueryBuilder, Query, SelectStatement,
+    UnionType,
+};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 
 use super::path::{Leaf, LogPath};
@@ -37,8 +40,12 @@ pub struct LogScope<'a> {
     pub reader: LogReader,
     /// The access policy's restrictions of the subject view (EHDS Art. 9(3)).
     pub restrictions: &'a Restrictions,
-    /// The EHRs whose entries are read; empty reads every entry.
+    /// The EHRs whose entries are read; empty with no [`Self::person`] reads
+    /// every entry.
     pub ehrs: &'a [EhrId],
+    /// The `PERSON` whose own entries are read beside those of the EHRs: the
+    /// members that name them ([`crate::access_log::member`]).
+    pub person: Option<uuid::Uuid>,
     /// The most entries answered.
     pub limit: Option<i64>,
     /// The entries skipped.
@@ -110,7 +117,20 @@ enum Reach {
     Withheld,
 }
 
+impl LogScope<'_> {
+    /// How many entries, the first in the order asked for, hold the page: all
+    /// up to its end. `None` for a scope that is not limited.
+    pub(super) fn page_end(&self) -> Option<i64> {
+        let skipped = self.offset.filter(|offset| *offset > 0).unwrap_or(0);
+        self.limit.map(|limit| limit.saturating_add(skipped))
+    }
+}
+
 /// The statement `plan` runs for `scope`, its values bound from `params`.
+///
+/// The entries of a person's EHRs and those that name their `PERSON` are two
+/// lookups, each with the order and the end of the page, whose rows are merged:
+/// under one condition for both, neither index would hold the order asked for.
 ///
 /// # Errors
 /// [`AqlError::Feature`] for a value of another type than its path's, a
@@ -125,53 +145,81 @@ pub fn statement(
         restrictions: scope.restrictions,
         params,
     };
-    let mut select = Query::select();
-    select
-        .column((Alias::new(RECORD), Alias::new("chain_seq")))
-        .expr(Expr::cust(crate::access_log::store::entry_parts!()))
-        .expr_as(column("content_digest"), Alias::new("content_digest"))
-        .from_as(
-            (Alias::new("audit"), Alias::new("access_log_record")),
-            Alias::new(RECORD),
-        )
-        .and_where(column("record_type").eq("ACCESS_LOG_ENTRY"));
-    match scope.ehrs {
-        [] => {}
-        [one] => {
-            select.and_where(Expr::col((Alias::new(RECORD), Alias::new("ehr_id"))).eq(one.0));
-        }
-        many => {
-            select.and_where(
-                Expr::col((Alias::new(RECORD), Alias::new("ehr_id")))
-                    .is_in(many.iter().map(|ehr| ehr.0)),
-            );
-        }
-    }
-    if let Some(filter) = &plan.filter {
-        select.and_where(builder.condition(filter)?);
-    }
-    let tie = match plan.order.last() {
-        None => {
-            select.order_by_expr(column("time_recorded"), Order::Desc);
-            Order::Desc
-        }
-        Some((_, descending)) => {
-            for (path, descending) in &plan.order {
-                select.order_by_expr(builder.key(path), direction(*descending));
-            }
-            direction(*descending)
-        }
+    let ehr_id = || Expr::col((Alias::new(RECORD), Alias::new("ehr_id")));
+    let ehrs = match scope.ehrs {
+        [] => None,
+        [one] => Some(ehr_id().eq(one.0)),
+        many => Some(ehr_id().is_in(many.iter().map(|ehr| ehr.0))),
     };
-    // NOTE: our own design (#5968), the entry id breaks a tie, which the (ehr_id, time_recorded,
-    // id) index keeps in order, so a person's lookup by time reads the index in order.
-    select.order_by_expr(column("entry_id"), tie);
-    if let Some(limit) = scope.limit.and_then(|limit| u64::try_from(limit).ok()) {
+    // NOTE: our own design, a member that names a PERSON has it as its subject, whose index reads
+    // it; the member of an EHR has the same subject and no class.
+    let person = scope.person.map(|person| {
+        Expr::cust("r.member_class = 'PERSON'").and(column("member_subject").eq(person.to_string()))
+    });
+    let mut select = match (ehrs, person) {
+        (Some(ehrs), Some(person)) => {
+            let first = builder.lookup(plan, Some(ehrs), Keys::Selected)?;
+            let second = builder.lookup(plan, Some(person), Keys::Selected)?;
+            let page = |mut lookup: SelectStatement| {
+                paged(&mut lookup, scope.page_end(), None);
+                lookup
+            };
+            let mut merged = Query::select();
+            merged
+                .column(Asterisk)
+                .from_subquery(page(first), Alias::new("own"))
+                .union(UnionType::All, page(second));
+            for (at, order) in directions(plan).into_iter().enumerate() {
+                merged.order_by(Alias::new(key_name(at)), order);
+            }
+            merged
+        }
+        (about, None) | (None, about) => builder.lookup(plan, about, Keys::Read)?,
+    };
+    paged(&mut select, scope.limit, scope.offset);
+    Ok(select.build_sqlx(PostgresQueryBuilder))
+}
+
+/// Cuts `select` to the `limit` entries after the first `offset`.
+fn paged(select: &mut SelectStatement, limit: Option<i64>, offset: Option<i64>) {
+    if let Some(limit) = limit.and_then(|limit| u64::try_from(limit).ok()) {
         select.limit(limit);
     }
-    if let Some(offset) = scope.offset.and_then(|offset| u64::try_from(offset).ok()) {
+    if let Some(offset) = offset.and_then(|offset| u64::try_from(offset).ok()) {
         select.offset(offset);
     }
-    Ok(select.build_sqlx(PostgresQueryBuilder))
+}
+
+/// How a lookup orders its entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Keys {
+    /// By the keys as it reads them.
+    Read,
+    /// By the keys it also selects, as [`key_name`] names each, so its rows
+    /// merge with those of another lookup.
+    Selected,
+}
+
+/// The name of the sort key at `at` of a lookup that selects its keys.
+fn key_name(at: usize) -> String {
+    format!("sort_{at}")
+}
+
+/// The direction of each sort key of `plan`, the entry id's last.
+fn directions(plan: &LogPlan) -> Vec<Order> {
+    let mut orders: Vec<Order> = plan
+        .order
+        .iter()
+        .map(|(_, descending)| direction(*descending))
+        .collect();
+    if orders.is_empty() {
+        orders.push(Order::Desc);
+    }
+    // NOTE: our own design (#5968), the entry id breaks a tie, which the (ehr_id, time_recorded,
+    // id) index keeps in order, so a person's lookup by time reads the index in order.
+    let tie = orders.last().cloned().unwrap_or(Order::Desc);
+    orders.push(tie);
+    orders
 }
 
 /// The column `name` of the record table, as the entry's path reads it: a
@@ -204,6 +252,50 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
+    /// The entries `plan` selects of those `about` holds for, every entry with
+    /// none, in the plan's order.
+    fn lookup(
+        &self,
+        plan: &LogPlan,
+        about: Option<Expr>,
+        keys: Keys,
+    ) -> Result<SelectStatement, AqlError> {
+        let mut select = Query::select();
+        select
+            .column((Alias::new(RECORD), Alias::new("chain_seq")))
+            .expr(Expr::cust(crate::access_log::store::entry_parts!()))
+            .expr_as(column("content_digest"), Alias::new("content_digest"))
+            .from_as(
+                (Alias::new("audit"), Alias::new("access_log_record")),
+                Alias::new(RECORD),
+            )
+            .and_where(column("record_type").eq("ACCESS_LOG_ENTRY"));
+        if let Some(about) = about {
+            select.and_where(about);
+        }
+        if let Some(filter) = &plan.filter {
+            select.and_where(self.condition(filter)?);
+        }
+        let mut read: Vec<Expr> = plan.order.iter().map(|(path, _)| self.key(path)).collect();
+        if read.is_empty() {
+            read.push(column("time_recorded"));
+        }
+        read.push(column("entry_id"));
+        for (at, (key, order)) in read.into_iter().zip(directions(plan)).enumerate() {
+            match keys {
+                Keys::Read => {
+                    select.order_by_expr(key, order);
+                }
+                Keys::Selected => {
+                    let name = key_name(at);
+                    select.expr_as(key, Alias::new(name.as_str()));
+                    select.order_by(Alias::new(name), order);
+                }
+            }
+        }
+        Ok(select)
+    }
+
     /// Where `path` is read for this reader.
     fn reach(&self, path: &LogPath) -> Reach {
         let names = path.names();
@@ -440,11 +532,11 @@ macro_rules! document {
         "CASE WHEN r.member_group IS NULL \
               THEN audit.access_log_document(r.content, r.shared_content, r.record_type, \
                    r.uid, r.time_recorded, r.ehr_id, r.request_id, r.resource_id) \
-              ELSE audit.access_log_member_document( \
+              ELSE audit.access_log_party_document(audit.access_log_member_document( \
                    audit.access_log_document(r.content, r.shared_content, r.record_type, \
                    r.uid, r.time_recorded, r.ehr_id, r.request_id, r.resource_id), \
                    r.member_subject, r.member_namespace, r.member_failed, r.member_count, \
-                   r.member_categories) END"
+                   r.member_categories), r.member_class, r.resource_id) END"
     };
 }
 
@@ -572,6 +664,7 @@ mod tests {
             reader,
             restrictions: &Restrictions::default(),
             ehrs,
+            person: None,
             limit: Some(10),
             offset: None,
         };
@@ -598,6 +691,41 @@ mod tests {
             text.contains(r#"ORDER BY "r"."time_recorded" DESC"#),
             "{text}"
         );
+    }
+
+    /// A person with an EHR and a `PERSON` has a lookup for each, with the order
+    /// and the end of the page in both, merged into the page.
+    #[test]
+    fn a_person_and_their_ehr_are_two_lookups_of_one_page() {
+        let aql = "SELECT l FROM ACCESS_LOG_ENTRY l";
+        let plan = plan(&parse_str(aql).expect("parses"))
+            .expect("plans")
+            .expect("a log query");
+        let ehrs = [EhrId(Uuid::from_u128(1))];
+        let scope = LogScope {
+            reader: LogReader::Person,
+            restrictions: &Restrictions::default(),
+            ehrs: &ehrs,
+            person: Some(Uuid::from_u128(2)),
+            limit: Some(10),
+            offset: Some(20),
+        };
+        let (text, values) = statement(&plan, &Params::default(), &scope).expect("builds");
+        let order = r#"ORDER BY "sort_0" DESC, "sort_1" DESC LIMIT"#;
+        assert_eq!(text.matches(order).count(), 3, "{text}");
+        assert_eq!(text.matches(" OFFSET ").count(), 1, "{text}");
+        let (own, named) = text.split_once("UNION ALL").expect("two lookups");
+        assert!(own.contains(r#""r"."ehr_id" = $"#), "{text}");
+        assert!(!own.contains("member_class = 'PERSON'"), "{text}");
+        assert!(named.contains("r.member_class = 'PERSON'"), "{text}");
+        assert!(!named.contains(r#""r"."ehr_id" = $"#), "{text}");
+        let ends = values
+            .0
+            .0
+            .iter()
+            .filter(|value| **value == sea_query::Value::from(30_u64))
+            .count();
+        assert_eq!(ends, 2, "each lookup reads to the end of the page: {text}");
     }
 
     #[test]
@@ -631,6 +759,7 @@ mod tests {
             reader: LogReader::Reviewer,
             restrictions: &Restrictions::default(),
             ehrs: &[],
+            person: None,
             limit: None,
             offset: None,
         };

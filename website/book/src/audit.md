@@ -145,22 +145,39 @@ every EHR whose data its aggregate read, so a population `COUNT` writes one
 access record per contributing EHR. A query the access evaluator refuses is
 recorded against the EHR it asked for.
 
+A request that serves several parties of the demographic model is recorded the
+same way: an AQL query over `PERSON` or another party class, a party's
+relationships and `reverse_relationships`, a list of care relationships, and
+the party and patient lists write one access-log entry with a member per
+party. A member keeps the party's id and class in `party_id` and `party_class`
+of `audit.access_log_member`, and `audit.access_trail` shows it as a read with
+`resource_class` `demographic`, `domain` `party` and the party's id as
+`resource_id`. The member of a `PERSON` has that `PERSON` as its subject, so
+the ITI-81 search by `patient` finds it for a person without an EHR too. A
+request that serves one party writes the system record a read of it by id
+writes, which names the party as its `resource_id` and no patient.
+
 ### What a query's record does not name
 
 Two kinds of AQL query are recorded without whose data they read. The record
 says who asked, when, the outcome and how many rows were served, so the access
 log of the person concerned does not show the query:
 
-- **A query over parties:** one that starts at a demographic class, such as
-  `FROM PERSON` or `FROM PARTY`. Its record names no party. A care relationship
-  it serves is recorded for its subject, and a query that joins a party to its
-  EHR is recorded against that EHR. This is a known fault, in every release
-  since 5.1.0.
 - **`SELECT DISTINCT`,** where an extra column changes which rows are distinct.
   Its record names an EHR only where the query itself names it by its `ehr_id`.
+  Over parties it names none.
+- **An aggregate that read more than 10,000 rows of parties,** such as a `COUNT`
+  over `FROM PERSON`, and one whose parties could not be read back. Its record
+  names none of them. A row is a party, or with `CONTAINS` one thing found
+  inside it, so a party with three identities is three rows of
+  `FROM PERSON p CONTAINS PARTY_IDENTITY i`.
 
-Whose data an earlier query of these kinds read cannot be established
-afterwards.
+Where the parties are unnamed, the record says so: `parties_unnamed` in its
+`summary`.
+
+In every release from 5.1.0 to 6.0.0-rc17 no query over parties named the
+parties it served. Whose data
+such a query read cannot be established afterwards.
 
 ### NEN 7513 content, field by field
 

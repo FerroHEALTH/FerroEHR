@@ -217,7 +217,7 @@ async fn a_reviewer_queries_across_ehrs() {
 #[tokio::test]
 async fn the_person_queries_their_own_redacted_entries() {
     let fx = logged().await;
-    let person = request(LogStanding::Person(vec![fx.first].into()));
+    let person = request(LogStanding::person(vec![fx.first], None));
     let own = rows(
         &fx.svc,
         "SELECT l, l/ehr_id/value, l/accessor/credential/subject, l/channel \
@@ -253,7 +253,7 @@ async fn the_person_queries_their_own_redacted_entries() {
             None,
             &AqlQueryRequest {
                 ehr_ids: vec![fx.second],
-                ..request(LogStanding::Person(vec![fx.first].into()))
+                ..request(LogStanding::person(vec![fx.first], None))
             },
         )
         .await
@@ -306,33 +306,78 @@ async fn a_refused_caller_and_a_containment_are_refused() {
 /// `(ehr_id, time_recorded)` index, in the order the index keeps (#6319,
 /// #7552).
 #[tokio::test]
+async fn the_persons_lookup_by_time_reads_the_ehr_index() {
+    let fx = logged().await;
+    let scans = lookup_scans(&fx, None).await;
+    assert!(
+        reads(&scans, "ix_access_log_entry_ehr"),
+        "the lookup reads ix_access_log_entry_ehr: {scans:?}"
+    );
+    assert!(
+        scans.iter().all(|(node, _)| node != "Seq Scan"),
+        "no sequential scan: {scans:?}"
+    );
+}
+
+/// The lookup of a person whose `PERSON` is known still reads the entries by
+/// their EHR: those that name the `PERSON` are a lookup of their own.
+#[tokio::test]
+async fn the_lookup_by_ehr_and_person_reads_the_entries_as_before() {
+    let fx = logged().await;
+    let scans = lookup_scans(&fx, Some(uuid::Uuid::now_v7())).await;
+    assert!(
+        reads(&scans, "ix_access_log_entry_ehr"),
+        "the lookup reads ix_access_log_entry_ehr: {scans:?}"
+    );
+    assert!(
+        scans.iter().all(|(node, _)| node != "Seq Scan"),
+        "no sequential scan: {scans:?}"
+    );
+}
+
+/// Whether one of `scans` reads the index `name`.
+pub(crate) fn reads(scans: &[(String, Option<String>)], name: &str) -> bool {
+    scans
+        .iter()
+        .any(|(node, index)| node.contains("Index") && index.as_deref() == Some(name))
+}
+
+/// The scans the lookup by time runs for the person of the first EHR of
+/// `fx`, whose `PERSON` is `person`.
+async fn lookup_scans(fx: &Logged, person: Option<uuid::Uuid>) -> Vec<(String, Option<String>)> {
+    let aql = "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value >= $from \
+               AND l/time_recorded/value < '2026-11-08T00:00:00Z'";
+    persons_scans(&fx.db.pool(), aql, &[fx.first], person).await
+}
+
+/// The scans the query `aql`, with `$from` the 7th of November 2026, runs for
+/// the person of `ehrs`, whose `PERSON` is `person`.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test reads the database on a raw pool connection, outside any request"
 )]
-async fn the_persons_lookup_by_time_reads_the_ehr_index() {
-    let fx = logged().await;
-    let query = parse_str(
-        "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value >= $from \
-         AND l/time_recorded/value < '2026-11-08T00:00:00Z'",
-    )
-    .expect("parses");
+pub(crate) async fn persons_scans(
+    pool: &sqlx::PgPool,
+    aql: &str,
+    ehrs: &[EhrId],
+    person: Option<uuid::Uuid>,
+) -> Vec<(String, Option<String>)> {
+    let query = parse_str(aql).expect("parses");
     let plan = ferroehr::aql::access_log::plan(&query)
         .expect("plans")
         .expect("a log query");
     let params = Params::default().with("from", ParamValue::Str("2026-11-07T00:00:00Z".to_owned()));
-    let ehrs = [fx.first];
     let restrictions = Restrictions::default();
     let scope = LogScope {
         reader: LogReader::Person,
         restrictions: &restrictions,
-        ehrs: &ehrs,
+        ehrs,
+        person,
         limit: Some(100),
         offset: None,
     };
     let (sql, values) = statement(&plan, &params, &scope).expect("builds");
 
-    let pool = fx.db.pool();
     let mut conn = pool.acquire().await.expect("connection");
     let mut tx = conn.begin().await.expect("begin");
     tx.execute("SET LOCAL enable_seqscan = off")
@@ -349,15 +394,7 @@ async fn the_persons_lookup_by_time_reads_the_ehr_index() {
 
     let mut scans = Vec::new();
     collect_scans(&explained[0]["Plan"], &mut scans);
-    assert!(
-        scans.iter().any(|(node, index)| node.contains("Index")
-            && index.as_deref() == Some("ix_access_log_entry_ehr")),
-        "the lookup reads ix_access_log_entry_ehr: {scans:?}\n{explained:#}"
-    );
-    assert!(
-        scans.iter().all(|(node, _)| node != "Seq Scan"),
-        "no sequential scan: {scans:?}"
-    );
+    scans
 }
 
 /// Every scan node of `plan` with the index it reads.

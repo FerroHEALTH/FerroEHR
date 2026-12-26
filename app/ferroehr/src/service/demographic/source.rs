@@ -47,8 +47,8 @@ pub struct SourceRelationships {
     /// The relationship bodies the read shows, ordered by container.
     pub bodies: Vec<Value>,
     /// The containers of the shown relationships that are no care
-    /// relationship, each an access record of its own.
-    pub containers: Vec<String>,
+    /// relationship, which the access record names.
+    pub containers: Vec<Uuid>,
     /// The subjects the shown care relationships reveal.
     pub revealed: Revealed,
 }
@@ -178,7 +178,7 @@ impl FerroEhrService {
                 }
                 continue;
             }
-            out.containers.push(container.to_string());
+            out.containers.push(container.0);
             out.bodies.push(body);
         }
         Ok(out)

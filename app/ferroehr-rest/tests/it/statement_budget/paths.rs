@@ -367,6 +367,8 @@ struct Budget {
 // allocations are 650 and 716, the seal of the epoch bag among them on every request.
 // NOTE: our own design (#7958), without PostgreSQL 19's visibility-map block the EHR_STATUS commit,
 // update JSON and contribution representation WAL come down to their measure, with no margin.
+// NOTE: owner decision of 2026-12-26 (#8429), the demographic AQL ceilings rise to what naming the
+// 18 persons it serves costs, about 873 WAL bytes each, as an EHR a population AQL names costs 786.
 const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitJson,
@@ -600,15 +602,15 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::AqlParty,
         conversions: 2,
-        least: 1_934,
-        allocations: 1_994,
+        least: 2_154,
+        allocations: 2_214,
         peak_bytes: 107_199,
         round_trips: 1,
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 1005,
-        wire: 8288,
+        wal: 16_838,
+        wire: 11_948,
     },
     Budget {
         path: Path::CommitPartyScored,

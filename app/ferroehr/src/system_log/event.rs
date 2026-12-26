@@ -237,7 +237,8 @@ pub struct AuditEvent {
     /// and (b)); `None` when no caller was authenticated.
     pub binding: Option<crate::system_log::binding::BindingRecord>,
     /// For a summary record, the count of the refusals it stands for and the
-    /// EHR ids they named; `None` on every other record.
+    /// EHR ids they named; for a query that served parties the record does not
+    /// name, that it did; `None` on every other record.
     pub summary: Option<crate::system_log::binding::Summary>,
     /// What the access token states about the professional under its
     /// issuer's `[auth.issuer.<name>.attributes]` table: the purposes of use and the
@@ -251,6 +252,10 @@ pub struct AuditEvent {
     /// Whether, and as what, this record also writes an openEHR access-log
     /// entry (`crate::access_log::entry`).
     pub entry: EntryScope,
+    /// The parties the access served, when it served several: the members of
+    /// its entry, which it writes whatever its domain; `None` for one that
+    /// served one, whose record names it, or none.
+    pub parties: Option<std::sync::Arc<ServedParties>>,
     /// The query the access ran, named and never quoted: a stored query by
     /// its name, an ad-hoc one by the digest of its text.
     pub query: Option<QueryNaming>,
@@ -557,6 +562,17 @@ impl AuditEvent {
         self.origins = set;
     }
 
+    /// Whether the renderings name `subject` as the patient of this record: a
+    /// record of EHR data does, and the read of a party that is that very
+    /// person, which only a member of a grouped record holds a subject for
+    /// ([`crate::access_log::member`]).
+    pub(crate) fn names_patient(&self, subject: Option<&str>) -> bool {
+        self.object.is_patient_centric()
+            || (self.object == ObjectClass::Demographic
+                && subject.is_some()
+                && subject == self.object_id.as_deref())
+    }
+
     /// Construct an event with the given class + outcome, defaulting the runtime
     /// fields (the caller fills user/ip/ids). `timestamp` is set to now.
     #[must_use]
@@ -596,6 +612,7 @@ impl AuditEvent {
             token: None,
             decision: AccessDecision::Admitted,
             entry: EntryScope::ByDomain,
+            parties: None,
             query: None,
             decided: None,
             timestamp: Timestamp::now(),
@@ -613,6 +630,20 @@ pub enum AccessDecision {
     Refused,
 }
 
+/// The parties one access served, each a member of its one entry
+/// ([`crate::access_log::member`]).
+///
+/// They stand in the record of the operation, never as a record each, so an
+/// access that served a hundred thousand holds its caller once.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ServedParties {
+    /// The namespace this CDR names its parties under, which a `PERSON` is a
+    /// subject of care in.
+    pub namespace: std::sync::Arc<str>,
+    /// Each party's container and class, once, in the order served.
+    pub parties: Vec<(uuid::Uuid, crate::access_log::member::PartyClass)>,
+}
+
 /// Whether a record also writes an openEHR access-log entry, and as what.
 ///
 /// No openEHR spec governs which records do: our own design (#5121), every
@@ -620,7 +651,8 @@ pub enum AccessDecision {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EntryScope {
     /// An entry when the record is an access to EHR data
-    /// ([`AccessDomain::Ehr`]), none otherwise.
+    /// ([`AccessDomain::Ehr`]) or served several parties
+    /// ([`AuditEvent::parties`]), none otherwise.
     #[default]
     ByDomain,
     /// An entry for a refusal no operation record of its request covers.

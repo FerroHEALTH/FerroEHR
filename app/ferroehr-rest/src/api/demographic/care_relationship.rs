@@ -54,6 +54,7 @@ use crate::overview::error::RestError;
 use crate::overview::negotiate::resource::Tree;
 use crate::state::AppState;
 use crate::system_log::served::{AuditServedEhrs, AuditServedParties};
+use ferroehr::access_log::member::PartyClass;
 
 /// The path of the relationship resources below the extensions root.
 const RESOURCE: &str = "care_relationship";
@@ -508,7 +509,7 @@ pub(super) fn audit_revealed(out: &mut Response, revealed: Revealed) {
         revealed
             .persons
             .into_iter()
-            .map(|person| person.to_string()),
+            .map(|person| (person, PartyClass::Person)),
     );
 }
 

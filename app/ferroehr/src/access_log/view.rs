@@ -69,12 +69,41 @@ pub enum LogStanding {
     /// Neither the person nor a reviewer: the log is refused.
     #[default]
     Refused,
-    /// The subject of care or their representative, confined to these EHRs:
-    /// the one of a patient's launch context, or each EHR whose subject
-    /// reference names the represented `PERSON`.
-    Person(std::sync::Arc<[EhrId]>),
+    /// The subject of care or their representative, confined to what the log
+    /// holds about that person.
+    Person(std::sync::Arc<OwnLog>),
     /// A reviewer, who reads the whole log in the full view.
     Reviewer,
+}
+
+/// What of the access log is about one person: the entries of their EHRs and
+/// those that name their `PERSON`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OwnLog {
+    /// The EHRs: the one of a patient's launch context, or each EHR whose
+    /// subject reference names the represented `PERSON`; none for a person
+    /// without one here.
+    pub ehrs: Vec<EhrId>,
+    /// The person's `PERSON`, when their login is bound to one, whom an access
+    /// to the demographic model names ([`crate::access_log::member`]).
+    pub person: Option<uuid::Uuid>,
+    /// Whether the caller's query grants are `patient/` grants alone, which
+    /// reach an EHR only through the launch context (SMART on openEHR
+    /// `master08` §Resource Scopes).
+    pub launch_only: bool,
+}
+
+impl LogStanding {
+    /// The standing of the person of `ehrs` and `person`, or of who acts for
+    /// them, whose grants are not confined to a launch context.
+    #[must_use]
+    pub fn person(ehrs: Vec<EhrId>, person: Option<uuid::Uuid>) -> Self {
+        Self::Person(std::sync::Arc::new(OwnLog {
+            ehrs,
+            person,
+            launch_only: false,
+        }))
+    }
 }
 
 /// `record` as `reader` reads it: the full ITS-JSON record for a reviewer,

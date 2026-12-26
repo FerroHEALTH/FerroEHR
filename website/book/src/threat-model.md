@@ -322,8 +322,8 @@ node authentication.
 
 **Residual risk.**
 
-- **Two kinds of query are recorded without whose data they read:** AQL over
-  parties and `SELECT DISTINCT`
+- **Two kinds of query are recorded without whose data they read:** a
+  `SELECT DISTINCT` and an aggregate over more than 10,000 parties
   ([what the record holds](audit.md#what-a-querys-record-does-not-name)).
 - **Tamper *evidence*, not tamper *proof*.** The chain proves alteration
   happened; it does not prevent it. An attacker with write access to the audit

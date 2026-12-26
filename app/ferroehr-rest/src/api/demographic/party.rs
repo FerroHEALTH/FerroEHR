@@ -250,16 +250,6 @@ pub(super) async fn add_reverse_relationships(
     Ok(reverse)
 }
 
-/// Records what the references `served` disclosed on the response `out`:
-/// the references name each source's container and relationship, so each
-/// source gets its own access record beside the addressed party's, and each
-/// subject a listed care relationship reveals gets the access record a read
-/// of the care relationship resources writes.
-pub(super) fn audit_served(out: &mut Response, served: ReverseRelationships) {
-    super::care_relationship::audit_revealed(out, served.revealed);
-    crate::system_log::served::AuditServedParties::add(out, served.sources);
-}
-
 /// Adds `reverse_relationships` to the representation a stable-profile
 /// create or update returns, as they stood at the commit it made, so the
 /// written document is the one a read of that version serves.
@@ -540,47 +530,4 @@ fn read_party(
     }
     super::set_item_tag_headers(&mut out, resp);
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A read that lists a source party and a care relationship whose subject
-    /// has no EHR records both parties, and the EHR of a second subject (#7232).
-    #[test]
-    fn a_read_revealing_a_person_and_serving_a_source_records_both() {
-        use ferroehr::ids::EhrId;
-        use ferroehr::service::demographic::care_relationship::Revealed;
-
-        use crate::system_log::served::{AuditServedEhrs, AuditServedParties};
-
-        let person = uuid::Uuid::from_u128(1);
-        let ehr = EhrId(uuid::Uuid::from_u128(2));
-        let mut out = Response::new(axum::body::Body::empty());
-        audit_served(
-            &mut out,
-            ReverseRelationships {
-                sources: vec!["source::ferroehr".to_owned()],
-                revealed: Revealed {
-                    ehrs: vec![(ehr, 1)],
-                    persons: vec![person],
-                },
-                ..ReverseRelationships::default()
-            },
-        );
-        let parties = out
-            .extensions()
-            .get::<AuditServedParties>()
-            .expect("the served parties");
-        assert_eq!(
-            parties.parties(),
-            [person.to_string(), "source::ferroehr".to_owned()]
-        );
-        let ehrs = out
-            .extensions()
-            .get::<AuditServedEhrs>()
-            .expect("the served EHRs");
-        assert_eq!(ehrs.served(), [(ehr.0.to_string(), 1)]);
-    }
 }

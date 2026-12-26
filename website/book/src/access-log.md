@@ -13,8 +13,8 @@ Every access to EHR data is recorded as an openEHR access-log entry: an
 FerroEHR's proposal to openEHR, which no openEHR release defines yet. Reads,
 writes, AQL queries, exports, refusals and reads of the access log itself each
 write one. An AQL statement that served one EHR writes its own entry and the
-entry of that EHR. A `SELECT DISTINCT`, and a query over parties, writes its own
-entry or record alone, without [whose data it read](audit.md#what-a-querys-record-does-not-name).
+entry of that EHR. A `SELECT DISTINCT`, and an aggregate over more
+than 10,000 rows of parties, writes its own entry or record alone, without [whose data it read](audit.md#what-a-querys-record-does-not-name).
 One that served several writes one entry for the request,
 which names no EHR and carries one member per EHR that contributed a row, a
 statement that projects only the EHR (`SELECT e/ehr_id/value FROM EHR e`)
@@ -31,6 +31,15 @@ categories, the origins, the row count, the confidentiality and the review
 level), so one person's record never shows what another's held; the
 request's entry keeps them, and each member keeps its own categories and
 row count (EHDS Annex II 3.2(c)).
+
+A request that serves several parties of the demographic model, such as an AQL
+query over `PERSON` or the party list, writes one entry with a member per
+party. The member of a `PERSON` names that `PERSON` as its subject of care, so
+who was shown their data is found whether or not they have an EHR here: by the
+ITI-81 search with their id as `patient`, and by a reviewer's AQL over
+`ACCESS_LOG_ENTRY`. The member names neither the other parties nor how many
+there were. A request that serves one party writes the record a read of that
+party by its id does, in the system records and with no entry here.
 
 The administrative routes that touch an EHR write entries the same way, one
 per EHR they touched: the physical EHR delete, one EHR or in bulk; the
@@ -297,7 +306,10 @@ value outside its form, is a `400`.
   representative, bound through the party binding: the person reads the EHRs
   whose subject is their `PERSON`, and a representative reads the EHR of the
   subject the representation names
-  ([Operational policy](operational-policy.md)). It shows who accessed (the
+  ([Operational policy](operational-policy.md)). A person
+  without an EHR here reads by AQL, with no `ehr_id`, the entries that name
+  their `PERSON`, such as an AQL query that served them beside others. The
+  subject view shows who accessed (the
   provider and the party), when, the action and outcome, the items and their
   categories, the purposes and the emergency mark, and leaves out the
   credential, the delegation chain, the binding outcome, the channel, the

@@ -25,7 +25,8 @@ use super::cell::Cell;
 use super::error::{AqlError, ExecError};
 use super::ir::{Params, QueryIr};
 use super::sql::shape::Shapes;
-use super::sql::{CellKind, ColumnSpec, Layout, PreparedQuery, SqlCtx};
+use super::sql::{CellKind, ColumnSpec, Layout, PreparedQuery, ServedClass, SqlCtx};
+use crate::access_log::member::PartyClass;
 use crate::db::acquire::lease;
 use crate::ids::VoId;
 
@@ -86,10 +87,20 @@ pub struct QueryResult {
     /// an answer that carries no version: leaf columns of a `DISTINCT` or
     /// aggregate projection, or zero rows.
     pub constraints: crate::system_log::categories::QueryConstraints,
-    /// The version containers a demographic statement served rows of, each
-    /// once, in first appearance; `None` when the statement is clinical or
-    /// carries no version locator (`DISTINCT`, an aggregate).
-    pub served_objects: Option<Vec<Uuid>>,
+    /// What a demographic statement served; `None` for a clinical one.
+    pub served_objects: Option<Box<ServedObjects>>,
+}
+
+/// The demographic objects a statement served.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ServedObjects {
+    /// The version containers its rows came from, by container and class, each
+    /// once, in first appearance, an aggregate's from the arrays it carries;
+    /// `None` when the statement names none (`DISTINCT`).
+    pub named: Option<Vec<(Uuid, PartyClass)>>,
+    /// Whether its rows came from objects [`Self::named`] does not hold every
+    /// one of, which its access record says.
+    pub unnamed: bool,
 }
 
 impl QueryResult {
@@ -223,32 +234,99 @@ pub async fn execute(
         origin_count: served.origin_count,
         served_content: served.content,
         constraints: super::constraints::positive_constraints(ir, params),
-        served_objects: served_objects(ir, &rows, &layout.access_version_cols)?,
+        served_objects: served_objects(ir, &rows, &layout)?.map(Box::new),
     })
 }
 
-/// The version containers the rows of a demographic statement name in the
-/// version-locator columns `version_cols`, each once, in first appearance;
-/// `None` for a clinical statement or one that carries no locator.
+/// The version containers the rows of a demographic statement name in its
+/// version-locator columns, or an aggregate's in its container arrays, each
+/// once with its class, in first appearance; `None` for a clinical statement.
+///
+/// Naming what was served never decides the answer: a class or an array that
+/// does not read leaves the statement answered and says so.
 ///
 /// # Errors
-/// [`ExecError`] when a column the builder declared cannot be read back.
+/// [`ExecError`] when a version locator cannot be read back, which the judging
+/// of served care relationships needs too.
 fn served_objects(
     ir: &QueryIr,
     rows: &[PgRow],
-    version_cols: &[(String, String)],
-) -> Result<Option<Vec<Uuid>>, AqlError> {
-    if ir.domain != crate::aql::ir::QueryDomain::Demographic || version_cols.is_empty() {
+    layout: &Layout,
+) -> Result<Option<ServedObjects>, AqlError> {
+    let (versions, arrays) = (&layout.access_version_cols, &layout.access_object_cols);
+    if ir.domain != crate::aql::ir::QueryDomain::Demographic {
         return Ok(None);
     }
-    let mut served: indexmap::IndexSet<Uuid> = indexmap::IndexSet::new();
+    if versions.is_empty() && arrays.is_empty() {
+        return Ok(Some(ServedObjects {
+            named: None,
+            unnamed: !rows.is_empty(),
+        }));
+    }
+    let mut unnamed = false;
+    let mut served: indexmap::IndexMap<Uuid, PartyClass> = indexmap::IndexMap::new();
     for row in rows {
-        for (vo, _) in version_cols {
+        for ((vo, _), class) in versions.iter().zip(&layout.access_class_cols) {
             let object: Option<Uuid> = row.try_get(vo.as_str()).map_err(ExecError::from)?;
-            served.extend(object);
+            let Some(object) = object else {
+                continue;
+            };
+            let class = match class {
+                ServedClass::Known(class) => *class,
+                ServedClass::Column(name) => class_of(told::<&str>(row, name).unwrap_or_default()),
+            };
+            served.insert(object, class);
+        }
+        for (name, class) in arrays {
+            let objects = match class {
+                Some(class) => told::<Option<Vec<Uuid>>>(row, name)
+                    .flatten()
+                    .map(|ids| ids.into_iter().map(|id| (id, *class)).collect()),
+                None => told::<Option<Vec<String>>>(row, name)
+                    .flatten()
+                    .and_then(|named| classed(&named)),
+            };
+            match objects {
+                Some(objects) => served.extend(objects),
+                None => unnamed = true,
+            }
         }
     }
-    Ok(Some(served.into_iter().collect()))
+    Ok(Some(ServedObjects {
+        named: Some(served.into_iter().collect()),
+        unnamed,
+    }))
+}
+
+/// The hidden column `name` of `row`; `None`, logged, when it does not read.
+fn told<'r, T>(row: &'r PgRow, name: &str) -> Option<T>
+where
+    T: sqlx::Decode<'r, sqlx::Postgres> + sqlx::Type<sqlx::Postgres>,
+{
+    row.try_get(name)
+        .inspect_err(|error| tracing::warn!("a query's served parties do not read: {error}"))
+        .ok()
+}
+
+/// The objects `named` holds, each its class, a `/` and its id; `None` when
+/// one names no id.
+fn classed(named: &[String]) -> Option<Vec<(Uuid, PartyClass)>> {
+    named
+        .iter()
+        .map(|object| {
+            let (class, id) = object.split_once('/')?;
+            // NOTE: an id that does not parse leaves the statement answered and the record says
+            // that it does not name every party, so the failure is told and not lost.
+            Some((Uuid::parse_str(id).ok()?, class_of(class)))
+        })
+        .collect()
+}
+
+/// The class the stored `kind` of a demographic container names.
+fn class_of(kind: &str) -> PartyClass {
+    // NOTE: `ck_version_kind` of the party store admits the classes `PartyClass` names and no
+    // other, so the abstract class stands for none that is stored.
+    PartyClass::of_name(kind).unwrap_or(PartyClass::Party)
 }
 
 /// The EHRs the served rows came from, each with its served-row count, ordered

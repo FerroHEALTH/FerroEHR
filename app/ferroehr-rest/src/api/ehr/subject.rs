@@ -12,6 +12,7 @@
 //! ITS-REST operation governs it.
 
 use axum::response::Response;
+use ferroehr::access_log::member::PartyClass;
 use ferroehr::party_binding::card::Untold;
 use ferroehr::privacy::masked;
 use ferroehr::service::ehr::subject::RecordSubject;
@@ -145,7 +146,7 @@ async fn read(state: &AppState, parts: &RequestParts) -> Result<Response, RestEr
     })?;
     let ehr_id = parse_ehr_id(ehr_id)?;
     let about = state.backend().record_subject(ehr_id).await?;
-    let person = about.person.map(|person| person.0.to_string());
+    let person = about.person.map(|person| (person.0, PartyClass::Person));
     let mut response =
         negotiate::body::respond(&parts.headers, StatusCode::OK, &answer(ehr_id.0, about));
     AuditServedParties::add(&mut response, person);
