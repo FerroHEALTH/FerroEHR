@@ -155,6 +155,7 @@ static OPERATIONS: &[Operation] = operations! {
     "admin_dump" => Read, None, ApplicationActivity, None;
     "admin_ehr_access_commit" => Update, None, ApplicationActivity, None;
     "admin_ehr_access_repair" => Update, None, ApplicationActivity, None;
+    "admin_ehr_access_versions" => Read, None, ApplicationActivity, None;
     "admin_ehr_delete" => Delete, Admin, Ehr, None;
     "admin_ehr_delete_all" => Delete, Admin, Ehr, None;
     "admin_forget_audit_sink" => Delete, None, ApplicationActivity, None;

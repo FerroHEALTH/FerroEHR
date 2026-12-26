@@ -95,13 +95,12 @@ async fn the_ehrs_naming_a_party_are_found_by_index_among_many_settings() {
     let pool = db.pool();
     let subject = SubjectRef::person("PATIENT-FACTS", "test.patients");
     let ehr = crate::fixtures::create_ehr_subject(&svc, &subject).await;
-    let current = svc
-        .ehr_object_latest_meta(ehr, ferroehr::service::ehr::object::EhrObject::Access)
+    let versions = svc
+        .ehr_access_versions(ehr)
         .await
-        .expect("the EHR_ACCESS reads")
-        .expect("a current EHR_ACCESS version")
-        .uid;
-    svc.commit_ehr_access_settings(ehr, &current, crate::service_ehr_access::kept(guardian))
+        .expect("the EHR_ACCESS versions");
+    let (current, _) = versions.first().expect("a current EHR_ACCESS version");
+    svc.commit_ehr_access_settings(ehr, current, crate::service_ehr_access::kept(guardian))
         .await
         .expect("the settings naming the guardian commit");
     let party = fact_naming(&pool, ehr, guardian).await;

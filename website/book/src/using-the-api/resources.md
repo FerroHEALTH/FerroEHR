@@ -214,6 +214,11 @@ FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a
 ORDER BY v/commit_audit/time_committed DESC
 ```
 
+AQL applies the access decision, so an EHR that a restriction hides from an
+administrator answers no row. `GET /ferroehr/rest/extensions/v1/admin/ehr-access?ehr_id=…` reads the
+versions of such an EHR
+([the routes](../operations-admin-apis.md#legal-marks-restriction-objection-and-retention)).
+
 The access evaluator judges these reads as it judges any read of the EHR, and
 each writes an access-log entry. Only the administrator, the record's person
 and the gate-keepers read the settings; to anyone else the EHR reads as one

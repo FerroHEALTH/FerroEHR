@@ -340,7 +340,7 @@ async fn an_external_person_reads_its_token_bound_patient_within_its_agreement()
     let admin = professional(Some(&mine), &json!({ "roles": ["ADMIN"] }));
     let (status, body) = common::send_body(
         &app,
-        common::req("GET", common::full("/admin/access_policy"))
+        common::req("GET", common::full("/admin/ehr-access"))
             .auth(&admin)
             .accept("application/json")
             .build(),
