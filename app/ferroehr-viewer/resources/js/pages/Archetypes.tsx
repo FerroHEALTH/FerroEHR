@@ -105,9 +105,7 @@ export default function ArchetypesPage({ archetypes }: Readonly<{ archetypes: Ar
                         onSubmit: (value) => visit(value.trim()),
                         placeholder: t.search,
                     }}
-                    filters={
-                        <AdlFilter adl={adl} words={t} onChange={(next) => visit(search, 0, read?.size, next)} />
-                    }
+                    filters={<AdlFilter adl={adl} words={t} onChange={(next) => visit(search, 0, read?.size, next)} />}
                     rowActions={(row) => [{ id: 'open', label: t.open, href: archetypeHref(row.id) }]}
                     optionalColumns={[]}
                     hiddenColumns={[]}

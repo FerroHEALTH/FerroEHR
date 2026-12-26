@@ -119,8 +119,8 @@ pub(crate) async fn ehr_delete_all(
 }
 
 /// The ADMIN group's config gate, shared by every handler mounted under
-/// `/admin/`: these, and those of the [`archive`](super::archive) and
-/// [`report`](super::report) extension groups.
+/// `/admin/`: these, and those of the [`archive`](super::archive) extension
+/// group.
 ///
 /// `Some(refusal)` while `AppConfig::api.admin` is off, `None` when the
 /// group serves. One decision in one place, so no route under `/admin/` can

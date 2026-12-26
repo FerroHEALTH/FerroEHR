@@ -69,9 +69,7 @@ function IdentityCard({ identity }: Readonly<{ identity: Part<RepositoryIdentity
                             </Fact>
                         ) : null}
                         {identity.value.profile ? (
-                            <Fact term={r.profile}>
-                                {t.profiles[identity.value.profile] ?? identity.value.profile}
-                            </Fact>
+                            <Fact term={r.profile}>{t.profiles[identity.value.profile] ?? identity.value.profile}</Fact>
                         ) : null}
                     </dl>
                 )}
