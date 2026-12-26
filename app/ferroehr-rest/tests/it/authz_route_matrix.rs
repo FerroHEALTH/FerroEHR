@@ -244,8 +244,6 @@ const CLINICAL_READ: &[(&str, &str)] = &[
         "GET",
         "/versioned_care_relationship/{relationship_uid}/version/{version_uid}",
     ),
-    // The party list discloses parties and writes no record, so its POST is a
-    // search (#8350).
     ("GET", "/demographic/versioned_party/{versioned_object_uid}"),
     (
         "GET",

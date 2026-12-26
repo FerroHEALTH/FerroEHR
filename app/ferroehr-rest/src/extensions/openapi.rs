@@ -155,7 +155,6 @@ const SECURITY_SCHEME: &str = "openehr_auth";
         (name = "openapi", description = "`OpenAPI` document + Swagger UI discoverability (config-gated: FERROEHR__API__OPENAPI_UI)."),
         (name = "management", description = "Ops-introspection surface — info/prometheus/metrics/env/loggers/flamegraph, the per-indicator health detail and the full status document (config-gated: FERROEHR__MANAGEMENT__*); each endpoint opt-in via its access level. The orchestrator probes are NOT here: see the `status` tag."),
         (name = "demographic-relationship", description = "PARTY_RELATIONSHIP demographic extension (no ITS-REST contract)."),
-        (name = "demographic-party", description = "The party list and its search, each party with its type, its own name, its identifiers, what a role grants and who performs it. OUR OWN EXTENSION: the released Demographic API reads one party by its id and publishes no list."),
         (name = "definition-archetype", description = "ADL 1.4 / ADL 2 archetype provisioning, which the released Definition API does not cover (it provisions operational templates only). OUR OWN EXTENSION: no ITS-REST operation governs these routes."),
         (name = "EHR_ACCESS", description = "The EHR_ACCESS reads and their revision history, shaped on the EHR_STATUS reads: the access directives a CONTRIBUTION wrote, for the administrator, the record's person and the gate-keepers. OUR OWN EXTENSION: ITS-REST 1.1.0 publishes no EHR_ACCESS operation."),
         (name = "admin-access-log", description = "The review of the access log: its records across EHRs, for a reviewer. OUR OWN EXTENSION: no ITS-REST operation governs this route, and the access log is a draft openEHR package FerroEHR proposes (same admin gate + RBAC Admin class)."),
@@ -562,9 +561,9 @@ const FAMILIES: &[(&str, &str, Members)] = &[
         Members::Tags(&["status", "management", "openapi", "system"]),
     ),
     (
-        "FerroEHR: Parties and Relationships",
+        "FerroEHR: Party Relationships",
         "relationships",
-        Members::Tags(&["demographic-party", "demographic-relationship"]),
+        Members::Tags(&["demographic-relationship"]),
     ),
     (
         "FerroEHR: Messaging",

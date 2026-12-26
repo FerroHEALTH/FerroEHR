@@ -4,7 +4,8 @@
 //! A patient's card: the name, date of birth and sex of whom a record is about.
 //!
 //! The card of a `PERSON` of the patient template is read at the paths of
-//! `[authz.party_binding.patient]`. A `PERSON` of any other template gives the name its identities hold (`super::name`).
+//! `[authz.party_binding.patient]`. A `PERSON` of any other template gives the
+//! name its identities hold (`super::name`).
 //!
 //! The name is a `DV_TEXT` in `identities` and the date of birth and the sex
 //! are data values in `details` (RM demographic

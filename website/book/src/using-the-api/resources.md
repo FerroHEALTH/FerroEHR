@@ -747,8 +747,9 @@ WHERE e/ehr_status/subject/external_ref/id/value = $s0
 These paths name no archetype, so they read a `PERSON` of your own templates
 too. Name the nodes of your archetype to compare the date of birth alone. The
 server enters by an index for a comparison that stands on its own and reads far
-more for one under an `OR`, so send a query for each path you search. Fetch one
-person more than you go on with, and say so when a search finds more.
+more for one under an `OR`, so send a query for each path you search. No index
+serves a part of a name, so that search can read the name of every person. Fetch
+one person more than you go on with, and say so when a search finds more.
 
 A query over the population leaves out a record that is archived, that is under
 a restriction or that is not queryable, and so does its count. Tell your users
