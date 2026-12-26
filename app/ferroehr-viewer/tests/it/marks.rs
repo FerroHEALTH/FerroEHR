@@ -562,19 +562,9 @@ async fn a_hold_the_cdr_refuses_comes_back_with_its_status() {
         .assert_invalid_messages(&[("cdr", "refused:400")]);
 }
 
-/// Answers the record as the CDR does one it names to nobody, and its access
-/// settings to an administrator.
+/// Refuses whom the record is about, as the CDR does of one under a restriction
+/// of processing.
 async fn serve_unnamed(viewer: &Viewer) {
-    Mock::given(method("GET"))
-        .and(path(admin("ehr-access")))
-        .and(query_param("ehr_id", EHR))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            format!(r#"{{"ehr_id":"{EHR}","versions":[]}}"#),
-            "application/json",
-        ))
-        .expect(1)
-        .mount(&viewer.cdr)
-        .await;
     Mock::given(method("GET"))
         .and(path_regex(SUBJECT))
         .respond_with(ResponseTemplate::new(403))
@@ -611,7 +601,6 @@ async fn an_absent_record_is_not_found_without_its_registers() {
         let viewer = Viewer::start().await.expect("the viewer starts");
         let (session, _) = viewer.sign_in().await.expect("the user signs in");
         for route in [
-            "ehr-access",
             "restriction",
             "research-objection",
             "access-delay",

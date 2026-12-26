@@ -240,12 +240,11 @@ async fn an_ehr_id_opens_the_record_the_cdr_does_not_name() {
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     viewer.serve_queried(&[RECORDS], NONE).await;
     Mock::given(method("GET"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/ehr-access"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/restriction"))
         .and(query_param("ehr_id", EHR))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            format!(r#"{{"ehr_id":"{EHR}","versions":[]}}"#),
-            "application/json",
-        ))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(r#"{"restrictions":[]}"#, "application/json"),
+        )
         .mount(&viewer.cdr)
         .await;
     searched(&viewer, &session, EHR)
