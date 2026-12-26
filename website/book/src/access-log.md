@@ -306,9 +306,10 @@ value outside its form, is a `400`.
   representative, bound through the party binding: the person reads the EHRs
   whose subject is their `PERSON`, and a representative reads the EHR of the
   subject the representation names
-  ([Operational policy](operational-policy.md)). Both also read the entries
-  that name that `PERSON`, such as an AQL query that served them beside
-  others, so a person without an EHR reads who saw their data too. It shows who accessed (the
+  ([Operational policy](operational-policy.md)). A person
+  without an EHR here reads by AQL, with no `ehr_id`, the entries that name
+  their `PERSON`, such as an AQL query that served them beside others. The
+  subject view shows who accessed (the
   provider and the party), when, the action and outcome, the items and their
   categories, the purposes and the emergency mark, and leaves out the
   credential, the delegation chain, the binding outcome, the channel, the

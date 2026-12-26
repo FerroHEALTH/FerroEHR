@@ -274,6 +274,25 @@ async fn a_person_without_an_ehr_reads_who_queried_them() {
         unnamed.body
     );
 
+    for aql in ["SELECT p FROM PERSON p", "SELECT e/ehr_id/value FROM EHR e"] {
+        let refused = call(
+            &world.app,
+            "noor:",
+            "POST",
+            &format!("{BASE}/query/aql"),
+            Some("TREAT"),
+            Some(&json!({ "q": aql })),
+        )
+        .await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+        assert_eq!(
+            refused.json()["refusal"],
+            json!("refused-not-subject"),
+            "she queries the access log alone: {}",
+            refused.body
+        );
+    }
+
     for (person, other) in [(&noor, &world.eva), (&world.eva, &noor)] {
         let found = call(
             &world.app,
@@ -402,10 +421,12 @@ async fn a_stored_query_names_its_parties_and_a_distinct_one_says_it_cannot() {
         expected
     );
 
+    // NOTE: RM common LOCATABLE.name, the two hold one name, that of their template, so a row for
+    // each is their uid.
     let distinct = query(
         &world,
         "root",
-        &format!("SELECT DISTINCT p/name/value {of_two}"),
+        &format!("SELECT DISTINCT p/uid/value {of_two}"),
     )
     .await;
     assert_eq!(distinct.json()["rows"].as_array().map(Vec::len), Some(2));

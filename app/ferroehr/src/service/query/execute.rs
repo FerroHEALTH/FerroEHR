@@ -26,12 +26,13 @@ use serde_json::Value;
 use openehr_query::parser::parse_str;
 
 use crate::access_eval::condition::{AccessCondition, current};
+use crate::access_eval::procedure::Outcome;
 use crate::aql;
 use crate::aql::error::{AqlError, ExecError};
 use crate::aql::ir::{Params, QueryDomain, QueryIr};
 use crate::aql::sql::SqlCtx;
 use crate::aql::sql::readers::PolicyParties;
-use crate::error::refusal::{Missing, Refusal};
+use crate::error::refusal::{Missing, Refusal, Refused};
 use crate::error::{ErrorChain, ServiceError};
 use crate::service::FerroEhrService;
 use crate::service::demographic::care_query::QueryCare;
@@ -111,6 +112,9 @@ impl FerroEhrService {
             record_phase("plan", plan_start);
         });
         let outcome = match planned {
+            Ok(Planned::Single(_) | Planned::Joined(_)) if request.log_alone => {
+                Err(Failure::analysis(names_no_ehr()))
+            }
             Ok(Planned::Single(plan)) => {
                 self.execute_single(&plan, aql, name, request, &params)
                     .await
@@ -416,6 +420,30 @@ impl FerroEhrService {
         }
         Ok(())
     }
+}
+
+/// The refusal of a query of EHR or party data by a person who names no EHR,
+/// noted for the access record as the evaluator's own
+/// ([`crate::access_eval::condition::RequestAccess::judge_unnamed`]).
+fn names_no_ehr() -> ServiceError {
+    use openehr_rm::draft::access_control::terminology::{Refusal as Code, Term as _};
+    let access = current();
+    let code = match access.as_ref().map(|access| access.judge_unnamed()) {
+        Some(Outcome::Refused(code) | Outcome::Absent(code)) => code,
+        Some(Outcome::Admit) | None => Code::NotSubject,
+    };
+    let legal_grounds = access.map_or_else(Vec::new, |access| access.refusal_grounds(None));
+    ServiceError::refused(
+        Refused {
+            code,
+            legal_grounds,
+        },
+        format!(
+            "access denied: {}: the query names no EHR, and without one a person queries the \
+             access log alone",
+            code.code()
+        ),
+    )
 }
 
 /// Notes the pinned EHR's revision as read in the store when the statement

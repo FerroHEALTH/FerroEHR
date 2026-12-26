@@ -769,7 +769,7 @@ apart from any clinical query right, and the query follows the rules of the
 | Caller | Reads |
 |---|---|
 | A caller the admin class admits | every EHR's entries in the full view; an `ehr_id` scope narrows them |
-| The patient, or a representative bound to them | the entries of the EHR they are confined to and those that name their `PERSON`, in the subject view, without those about data held from them |
+| The patient, or a representative bound to them | the entries of the EHR they are confined to, named by `ehr_id`, or for a person without an EHR those that name their `PERSON`, in the subject view, without those about data held from them |
 | Anyone else | nothing: `403` |
 
 In the subject view a path the view leaves out (the credential, the delegation,
@@ -781,10 +781,9 @@ restrictions withhold is left out of the column for the accessor kinds they
 name, and reads as absent in a condition for every entry, since a condition
 cannot tell the kinds apart without reading the member. A person without an
 EHR, whose login is bound to a `PERSON`, reads the entries that name that
-`PERSON`; one whose token names no EHR also reads those of each EHR whose
-subject they are. An app with `patient/` scopes alone reaches an EHR only through
-its launch context, so it is refused for a person who has an EHR when it names
-none. A person who scopes
+`PERSON` with a query that names no `ehr_id`. For a person who has an EHR such a
+query is refused with `403`, whatever they sign in with, and so is any other
+query of a person that names no EHR. A person who scopes
 another EHR gets `404`. The SMART `aql-…`
 scopes that govern every query still apply.
 

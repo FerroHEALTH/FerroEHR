@@ -75,7 +75,7 @@ pub(crate) fn standing(state: &AppState) -> LogStanding {
     let Some(principal) = current_principal() else {
         return LogStanding::Reviewer;
     };
-    let caller = crate::extensions::access::caller::current_caller(state, LOG_READ);
+    let caller = crate::extensions::access::caller::current_caller(state);
     if matches!(
         caller.kind,
         CallerKind::Subject | CallerKind::Representative
@@ -87,7 +87,10 @@ pub(crate) fn standing(state: &AppState) -> LogStanding {
             LogStanding::Person(Arc::new(OwnLog {
                 ehrs: caller.own_ehrs,
                 person,
-                launch_only: caller.patient_grants_only,
+                launch_only: crate::extensions::access::caller::patient_grants_only(
+                    Some(&principal),
+                    LOG_READ,
+                ),
             }))
         };
     }
