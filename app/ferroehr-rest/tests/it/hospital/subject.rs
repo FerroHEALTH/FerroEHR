@@ -81,30 +81,32 @@ async fn a_clinician_reads_whose_record_she_opens() {
 const PAGE: &str = "SELECT e/ehr_id/value, e/ehr_status/subject/external_ref/id/value \
      FROM EHR e ORDER BY e/time_created/value DESC LIMIT 50";
 
-/// AQL lists Eva's record to each caller who may read it and to nobody else (#8418).
-/// An administrator who may read it finds it as in the patient list, and one who
-/// may not is told of it by neither its row nor its subject.
+/// AQL lists each record of the hospital, Eva's and the one Gina has as a patient,
+/// to the callers who may read its `EHR_STATUS` and to nobody else (#8418). A caller
+/// who may not is told of a record by neither its row nor its subject.
 #[tokio::test]
 async fn a_page_of_records_in_aql_holds_those_the_caller_reads() {
     let world = Box::pin(world()).await;
     let body = json!({ "q": PAGE });
-    for (caller, purpose, listed) in [
-        ("jansen", "TREAT", true),
-        ("devries", "TREAT", true),
-        ("smit", "TREAT", true),
-        ("bakker", "TREAT", false),
-        ("gina", "TREAT", false),
-        ("hans", "HOPERAT", true),
-        ("root", "HOPERAT", true),
+    let records = [&world.other_ehr, &world.ehr];
+    for (caller, purpose, readable) in [
+        ("jansen", "TREAT", vec![&world.ehr]),
+        ("devries", "TREAT", vec![&world.ehr]),
+        ("smit", "TREAT", vec![&world.ehr]),
+        ("bakker", "TREAT", vec![]),
+        ("gina", "TREAT", vec![]),
+        ("hans", "HOPERAT", records.to_vec()),
+        ("root", "HOPERAT", records.to_vec()),
     ] {
-        let status = format!("{BASE}/ehr/{}/ehr_status", world.ehr);
-        let single = call(&world.app, caller, "GET", &status, Some(purpose), None).await;
-        assert_eq!(
-            single.status == StatusCode::OK,
-            listed,
-            "{caller}: {}",
-            single.body
-        );
+        let mut read = Vec::new();
+        for ehr in records {
+            let status = format!("{BASE}/ehr/{ehr}/ehr_status");
+            let single = call(&world.app, caller, "GET", &status, Some(purpose), None).await;
+            if single.status == StatusCode::OK {
+                read.push(ehr);
+            }
+        }
+        assert_eq!(read, readable, "{caller} reads these one by one");
         let query = format!("{BASE}/query/aql");
         let page = call(
             &world.app,
@@ -116,12 +118,23 @@ async fn a_page_of_records_in_aql_holds_those_the_caller_reads() {
         )
         .await;
         assert_eq!(page.status, StatusCode::OK, "{caller}: {}", page.body);
-        let expected = if listed {
-            json!([[world.ehr, world.eva]])
-        } else {
-            json!([])
-        };
-        assert_eq!(page.json()["rows"], expected, "{caller}: {}", page.body);
+        let expected: Vec<Value> = readable
+            .into_iter()
+            .map(|ehr| {
+                let subject = if *ehr == world.ehr {
+                    &world.eva
+                } else {
+                    &world.people["gina"].person
+                };
+                json!([ehr, subject])
+            })
+            .collect();
+        assert_eq!(
+            page.json()["rows"],
+            json!(expected),
+            "{caller}: {}",
+            page.body
+        );
     }
 }
 
