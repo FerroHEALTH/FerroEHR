@@ -7,7 +7,7 @@
 //! (`POST {ext}/query/cohort`, the CDR's own extension).
 
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
-use wiremock::matchers::{body_string_contains, method, path, path_regex};
+use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer};
