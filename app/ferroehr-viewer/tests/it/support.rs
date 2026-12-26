@@ -626,15 +626,18 @@ impl Viewer {
         Ok(())
     }
 
-    /// Mounts whom a record is about, the invented patient for each EHR.
+    /// Mounts whom a record is about, the invented patient for each EHR, under
+    /// the id the request names.
     pub(crate) async fn serve_subject(&self) -> Result<(), Box<dyn Error>> {
+        let subject = fixture("record-subject.json")?;
         Mock::given(method("GET"))
             .and(path_regex(SUBJECT))
             .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_raw(fixture("record-subject.json")?, "application/json"),
-            )
+            .respond_with(move |request: &wiremock::Request| {
+                let asked = request.url.path().rsplit('/').nth(1).expect("an EHR id");
+                let named = subject.replace("7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821", asked);
+                ResponseTemplate::new(200).set_body_raw(named, "application/json")
+            })
             .mount(&self.cdr)
             .await;
         Ok(())
