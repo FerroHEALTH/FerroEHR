@@ -43,7 +43,6 @@ pub mod membership;
 pub mod parties;
 pub mod party;
 pub mod party_edit;
-pub mod party_list;
 pub mod party_name;
 pub mod party_relate;
 pub mod party_write;

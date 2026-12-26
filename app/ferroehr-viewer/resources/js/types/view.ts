@@ -195,11 +195,9 @@ export type NamedParty = {
     /** The type of party, null when its name or its kind says the same. */
     type: string | null;
     name: string | null;
-    nameUnknown: NameUnknown | null;
     identifier: ShownIdentifier | null;
     /** The codes of the operations a role grants. */
     grants: string[];
-    archived: boolean;
 };
 
 /** One row of the party list (`views::party_list::Row`). */

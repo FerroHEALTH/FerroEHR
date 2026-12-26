@@ -57,13 +57,20 @@ fn full_name<'a>(held: &Parts<'a>) -> Option<&'a str> {
         })
 }
 
-/// The name of `party`: the full name its archetype holds, else the texts of
-/// its first identity joined, else its own name.
+/// The name of `party`: the name its identities hold, else its own name.
 #[must_use]
 pub fn party_name(party: &Party) -> String {
+    identity_name(party).unwrap_or_else(|| text_of(parts(party).name).to_owned())
+}
+
+/// The name the identities of `party` hold: the full name its archetype
+/// puts there, else the texts of the first identity joined; `None` when it
+/// holds none, since its own name says its type (RM `PARTY.type()`).
+#[must_use]
+pub fn identity_name(party: &Party) -> Option<String> {
     let held = parts(party);
     if let Some(full) = full_name(&held) {
-        return full.to_owned();
+        return Some(full.to_owned());
     }
     let words: Vec<&str> = held
         .identities
@@ -75,11 +82,7 @@ pub fn party_name(party: &Party) -> String {
             _ => None,
         })
         .collect();
-    if words.is_empty() {
-        text_of(held.name).to_owned()
-    } else {
-        words.join(" ")
-    }
+    (!words.is_empty()).then(|| words.join(" "))
 }
 
 /// The elements of `identity` that hold a text.

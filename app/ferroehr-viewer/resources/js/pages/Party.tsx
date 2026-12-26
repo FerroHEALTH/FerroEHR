@@ -305,7 +305,7 @@ function DetailsTab({ details }: Readonly<{ details: Details }>) {
 /** The header every tab shares: what the party is called, its type or whose role it is, what identifies it, its kind and version. */
 function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps['tab'] }>) {
     const t = useViewerMessages().party;
-    const { kinds, grant, archived, scopes } = useViewerMessages().parties;
+    const { kinds, grant, scopes } = useViewerMessages().parties;
     const words = usePartyWords();
     // The refusal of a move alone: a dialog of the page draws its own, and the page's errors hold either.
     const [refused, setRefused] = useState<string>();
@@ -417,7 +417,6 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
                     <StatusBadge tone="neutral">
                         {header.grants.length > 0 ? grant : (kinds[header.kind] ?? header.kind)}
                     </StatusBadge>
-                    {header.archived ? <StatusBadge tone="warn">{archived}</StatusBadge> : null}
                 </div>
             </PageHeader>
             <ConfirmDialog

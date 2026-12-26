@@ -299,7 +299,6 @@ static OPERATIONS: &[Operation] = operations! {
     "organisation_tags_get" => Read, Clinical, Demographic, None;
     "organisation_tags_update" => Update, Clinical, Demographic, None;
     "organisation_update" => Update, Clinical, Demographic, None;
-    "party_list" => Read, None, Demographic, None;
     "party_relationship_create" => Create, None, Demographic, None;
     "party_relationship_delete" => Delete, None, Demographic, None;
     "party_relationship_get" => Read, None, Demographic, None;

@@ -12,6 +12,7 @@ use ferroehr::aql::sql::PreparedQuery;
 use ferroehr::db::domain::DomainPools;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::service::query::request::AqlQueryRequest;
 use serde_json::Value;
 use sqlx::{Executor as _, PgPool};
 
@@ -140,4 +141,51 @@ async fn a_search_by_date_of_birth_reads_those_persons() {
         Some(PAGE.into()),
     );
     assert_reads_its_page("a date of birth", &pools.party, search).await;
+}
+
+/// The search an application sends finds a person by a part of the name and
+/// by a whole identifier, never by a part of one.
+#[tokio::test]
+async fn a_party_search_matches_a_name_part_or_a_whole_identifier() {
+    let (_db, svc) = service().await;
+    let mut ada = patient("Ada Proef", "1980-01-01", FEMALE);
+    ada["details"]["items"]
+        .as_array_mut()
+        .expect("the details hold items")
+        .push(serde_json::json!({
+            "_type": "ELEMENT", "archetype_node_id": "id3",
+            "name": { "_type": "DV_TEXT", "value": "Identifier" },
+            "value": { "_type": "DV_IDENTIFIER", "id": "SYN-4410",
+                       "issuer": "urn:example:register", "type": "registration" }
+        }));
+    let bram = patient("Bram Voorbeeld", "1981-01-01", FEMALE);
+    let mut created = Vec::new();
+    for body in [&ada, &bram] {
+        let (_, uid) = create(&svc, PartyKind::Person, body)
+            .await
+            .expect("the person is created");
+        created.push(uid);
+    }
+    for (term, found) in [
+        ("Voorb", created.get(1)),
+        ("SYN-4410", created.first()),
+        ("SYN-44", None),
+    ] {
+        let aql = format!(
+            "SELECT p/uid/value FROM PARTY p \
+             WHERE p/identities/details/items/value/value LIKE '*{term}*' \
+                OR p/details/items/value/id = '{term}' \
+                OR p/details/items/items/value/id = '{term}' \
+             ORDER BY p/uid/value DESC LIMIT 25"
+        );
+        let answered = svc
+            .execute_aql(&aql, None, &AqlQueryRequest::default())
+            .await
+            .expect("the search is answered")
+            .result_set
+            .to_value()
+            .expect("a result set");
+        let expected: Vec<Value> = found.iter().map(|uid| serde_json::json!([uid])).collect();
+        assert_eq!(answered["rows"], Value::Array(expected), "searched {term}");
+    }
 }

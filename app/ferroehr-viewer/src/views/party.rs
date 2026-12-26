@@ -22,14 +22,16 @@ use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::Serialize;
 
+use crate::cdr::CdrError;
 use crate::cdr::membership::membership_uid;
-use crate::cdr::parties::{PartyKind, elements, id_text, object_id, parts, text_of};
+use crate::cdr::parties::{
+    Parts, elements, id_text, identifiers, object_id, parts, shows_whole, text_of,
+};
 use crate::cdr::party::Rows;
-use crate::cdr::party_list::{Entry, Identified};
 use crate::views::composition::Revision;
 use crate::views::part::Part;
 use crate::views::parties::last_of;
-use crate::views::party_list::Named;
+use crate::views::party_list::{Named, named};
 use crate::views::patients::Window;
 
 /// What every tab of a party page shows above it.
@@ -290,30 +292,21 @@ fn lines(structure: &ItemStructure) -> Vec<Line> {
         .collect()
 }
 
-/// The identifiers of `structure`, a person's masked but for those `listed`
-/// shows whole, which sign the person in.
-fn identifiers(
-    structure: &ItemStructure,
-    person: bool,
-    listed: &[Identified],
-) -> Vec<IdentifierRow> {
-    elements(structure)
+/// The identifiers of the party `held`, those that may be a patient's
+/// masked.
+fn identifier_rows(held: &Parts<'_>) -> Vec<IdentifierRow> {
+    held.details
         .into_iter()
-        .filter_map(|element| match element.value.as_deref()? {
-            DataValue::DvIdentifier(identifier) => {
-                let whole = !person
-                    || listed.iter().any(|one| {
-                        !one.masked && one.id == identifier.id && one.issuer == identifier.issuer
-                    });
-                Some(IdentifierRow {
-                    kind: identifier.r#type.clone(),
-                    id: whole.then(|| identifier.id.clone()),
-                    last: (!whole).then(|| last_of(&identifier.id)),
-                    issuer: identifier.issuer.clone(),
-                    assigner: identifier.assigner.clone(),
-                })
+        .flat_map(identifiers)
+        .map(|identifier| {
+            let whole = shows_whole(held, identifier);
+            IdentifierRow {
+                kind: identifier.r#type.clone(),
+                id: whole.then(|| identifier.id.clone()),
+                last: (!whole).then(|| last_of(&identifier.id)),
+                issuer: identifier.issuer.clone(),
+                assigner: identifier.assigner.clone(),
             }
-            _ => None,
         })
         .collect()
 }
@@ -380,16 +373,20 @@ fn row(relationship: &PartyRelationship, other: &str, direction: Direction) -> R
 }
 
 impl Header {
-    /// The header of `party`, of which the CDR's list says `listed`.
-    #[must_use]
-    pub fn of(party: &Party, listed: Entry) -> Self {
-        Self {
-            party: listed.party.into(),
-            performer: listed.performer.map(Named::from),
+    /// The header of `party`, its performer told from the parties `read`.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] when a party carries no version id.
+    pub fn of(party: &Party, read: &BTreeMap<String, Party>) -> Result<Self, CdrError> {
+        Ok(Self {
+            party: Named::of(party)?,
+            performer: parts(party)
+                .performer
+                .map_or(Ok(None), |performer| named(performer, read))?,
             version: parts(party)
                 .uid
                 .and_then(|uid| uid.value().rsplit("::").next()?.parse().ok()),
-        }
+        })
     }
 }
 
@@ -517,17 +514,13 @@ pub fn relationships(
 }
 
 impl Details {
-    /// The details of `party`, whose identifiers the CDR's list says as
-    /// `listed`, with `versions`.
+    /// The details of `party`, with `versions`.
     #[must_use]
-    pub fn of(party: &Party, listed: &[Identified], versions: Part<Vec<Revision>>) -> Self {
+    pub fn of(party: &Party, versions: Part<Vec<Revision>>) -> Self {
         let held = parts(party);
-        let person = held.class == PartyKind::Person;
         Self {
             values: held.details.map_or_else(Vec::new, lines),
-            identifiers: held
-                .details
-                .map_or_else(Vec::new, |details| identifiers(details, person, listed)),
+            identifiers: identifier_rows(&held),
             contacts: held
                 .contacts
                 .iter()
@@ -576,7 +569,6 @@ mod tests {
     use openehr_its::rest::generated::query::ResultSet;
 
     use crate::cdr::party::parties;
-    use crate::cdr::party_list::{Identified, PartyList};
     use crate::views::part::Part;
 
     use super::{Details, Direction, Header, Rows, Slots, held, own, relationships, targets};
@@ -606,11 +598,7 @@ mod tests {
     #[test]
     fn a_persons_header_masks_the_identifier_and_names_the_version() {
         let person = page().swap_remove(2);
-        let list: PartyList =
-            serde_json::from_str(include_str!("../../tests/fixtures/cdr/party-list.json"))
-                .expect("a party list");
-        let listed = list.parties.into_iter().nth(2).expect("the person");
-        let header = Header::of(&person, listed);
+        let header = Header::of(&person, &BTreeMap::new()).expect("a header");
         let identifier = header.party.identifier.expect("an identifier");
         assert_eq!(identifier.id, None);
         assert_eq!(identifier.last.as_deref(), Some("2210"));
@@ -618,23 +606,23 @@ mod tests {
     }
 
     #[test]
-    fn an_identifier_that_signs_a_person_in_is_shown_whole() {
-        let person = page().swap_remove(2);
-        let account = Identified {
-            issuer: Some(String::from("acme.big")),
-            id: String::from("SYN-BIG-2210"),
-            masked: false,
-        };
-        let details = Details::of(&person, &[account], Part::Read { value: Vec::new() });
+    fn a_login_of_a_professional_is_shown_whole() {
+        let logins: BTreeMap<String, openehr_rm::v1_2::demographic::party::Party> =
+            serde_json::from_str(include_str!("../../tests/fixtures/cdr/login-parties.json"))
+                .expect("the parties");
+        let ada = logins
+            .get("1f00aa00-0000-4000-8000-000000000021")
+            .expect("the professional");
+        let details = Details::of(ada, Part::Read { value: Vec::new() });
         let identifier = details.identifiers.first().expect("an identifier");
-        assert_eq!(identifier.id.as_deref(), Some("SYN-BIG-2210"));
+        assert_eq!(identifier.id.as_deref(), Some("ada"));
         assert_eq!(identifier.last, None);
     }
 
     #[test]
     fn a_persons_details_mask_every_identifier() {
         let person = page().swap_remove(2);
-        let details = Details::of(&person, &[], Part::Read { value: Vec::new() });
+        let details = Details::of(&person, Part::Read { value: Vec::new() });
         let identifier = details.identifiers.first().expect("an identifier");
         assert_eq!(identifier.id, None);
         assert_eq!(identifier.last.as_deref(), Some("2210"));

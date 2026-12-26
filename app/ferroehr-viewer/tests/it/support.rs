@@ -725,14 +725,20 @@ pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dy
         .respond_with(ResponseTemplate::new(200).set_body_json(version))
         .mount(&viewer.cdr)
         .await;
-    let mut listed: serde_json::Value = serde_json::from_str(&fixture("party-list.json")?)?;
-    let rows = listed["parties"].as_array_mut().ok_or("no parties")?;
-    rows.retain(|row| row["uid"] == uid);
-    listed["total"] = 1.into();
+    let Some(holder) = party["performer"]["id"]["value"]
+        .as_str()
+        .and_then(|performer| logins.get(performer))
+    else {
+        return Ok(());
+    };
     Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/demographic/party-list"))
-        .and(body_partial_json(serde_json::json!({ "uid": uid })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(listed))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .and(body_string_contains("p/uid/value LIKE $p0"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({ "columns": [], "rows": [[holder]] })),
+        )
         .mount(&viewer.cdr)
         .await;
     Ok(())

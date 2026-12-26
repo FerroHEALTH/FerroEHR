@@ -39,7 +39,6 @@ pub mod shipped;
 pub mod source;
 mod step;
 pub mod store;
-pub mod summary;
 
 use std::collections::{BTreeMap, BTreeSet};
 
