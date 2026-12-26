@@ -638,9 +638,8 @@ the marker is the RM's own.
   `PERSON` and the coded relationship. FerroEHR writes this committer itself
   and refuses one the request states that differs, in the
   `openehr-audit-details` header or in a CONTRIBUTION body. Every read of the version carries it, an AQL query reads it with
-  `v/commit_audit/committer`, the contribution list extension flags the change
-  set with `inserted_by_person`, and the viewer names the committer "The patient"
-  or "A representative of the patient". The marker is part of the stored version, so a
+  `v/commit_audit/committer`, and the viewer names the committer "The patient" or
+  "A representative of the patient". The marker is part of the stored version, so a
   dump and its restore keep it.
 - **The composer.** A COMPOSITION the person or the representative commits
   names the person (`PARTY_SELF`) or their representative (`PARTY_RELATED`)

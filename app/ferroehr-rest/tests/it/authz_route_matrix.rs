@@ -152,19 +152,11 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     ("GET", "/ehr/{ehr_id}/tags"),
     ("GET", "/ehr/{ehr_id}/composition/{uid_based_id}"),
     ("GET", "/ehr/{ehr_id}/composition/{uid_based_id}/tags"),
-    // The paged list is an extension, so it is spelled at its full path:
-    // `common::full` places `/ehr/...` under the openEHR base.
-    (
-        "GET",
-        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/contribution",
-    ),
+    // An extension is spelled at its full path: `common::full` places
+    // `/ehr/...` under the openEHR base.
     (
         "GET",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/composition/{uid_based_id}/notices",
-    ),
-    (
-        "GET",
-        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_directory/revision_history",
     ),
     ("GET", "/ehr/{ehr_id}/contribution/{contribution_uid}"),
     ("GET", "/ehr/{ehr_id}/directory"),
@@ -282,25 +274,6 @@ const CLINICAL_READ: &[(&str, &str)] = &[
         "GET",
         "/demographic/versioned_party_relationship/{versioned_object_uid}/version/{version_uid}",
     ),
-    ("GET", "/terminology"),
-    ("GET", "/terminology/{terminology_id}"),
-    ("GET", "/terminology/{terminology_id}/concept"),
-    ("GET", "/terminology/{terminology_id}/concept/{code}"),
-    ("GET", "/terminology/{terminology_id}/subsumes"),
-    ("GET", "/terminology/{terminology_id}/term/{code}"),
-    ("GET", "/terminology/{terminology_id}/value_set"),
-    (
-        "GET",
-        "/terminology/{terminology_id}/value_set/{value_set_id}",
-    ),
-    (
-        "GET",
-        "/terminology/{terminology_id}/value_set/{value_set_id}/count",
-    ),
-    (
-        "GET",
-        "/terminology/{terminology_id}/value_set/{value_set_id}/validate",
-    ),
     ("GET", "/message/export/{ehr_id}"),
     ("POST", "/message/export"),
     ("POST", "/message/import-check"),
@@ -407,9 +380,6 @@ const CLINICAL_WRITE: &[(&str, &str)] = &[
 /// Admin-class reads (relative to their namespace) — every one under the `/admin/` prefix
 /// the coarse gate keys on.
 const ADMIN_READ: &[(&str, &str)] = &[
-    ("GET", "/admin/config"),
-    ("GET", "/admin/report/contribution/count"),
-    ("GET", "/admin/report/composition_version/count"),
     // The storage-parity sweep mutates nothing and answers identifiers +
     // defect classes only — a pinned EXTENSION_READ_ROUTES read despite the
     // POST verb, so a read-only integrity auditor can run it (#2692).
@@ -448,8 +418,6 @@ const ADMIN_READ: &[(&str, &str)] = &[
     // The patient list reads each subject's name, birth date and sex across
     // EHRs and writes no record, so its POST is a search (#7762).
     ("POST", "/admin/patient-list"),
-    // The refused PMIR feed messages, by ids and counts (#5725).
-    ("GET", "/admin/pmir/messages"),
     // What was written while two patients were merged, by version ids (#8332).
     ("GET", "/admin/pmir/undone-merges"),
     ("GET", "/admin/pmir/undone-merges/{merge_id}"),
@@ -519,10 +487,6 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
     // A checkpoint of the access log is a new, signed record (#5129).
     // The outbox acknowledgement moves the reader's cursor (#4786).
     ("POST", "/admin/outbox/{reader}/ack"),
-    // A retry puts a refused PMIR feed message back in the queue, and a
-    // settlement closes it, lifting its splits on a recorded decision (#5725).
-    ("POST", "/admin/pmir/messages/{message_id}/retry"),
-    ("POST", "/admin/pmir/messages/{message_id}/settle"),
     // A decision on a document written while two patients were merged is a
     // recorded act of an administrator (#8332).
     ("POST", "/admin/pmir/undone-merges/{merge_id}/decisions"),

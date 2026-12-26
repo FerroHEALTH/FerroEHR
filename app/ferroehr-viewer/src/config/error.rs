@@ -75,6 +75,9 @@ pub enum Error {
     /// The OpenID Provider could not be read at start.
     #[error("the OpenID Provider could not be read")]
     Provider(#[source] Box<ferrohealth_session::config::ConfigError>),
+    /// `[terminology]` is refused.
+    #[error("the terminology server's configuration is refused")]
+    Terminology(#[source] Box<ferrobridge_term::error::Error>),
     /// `[launch]` is refused.
     #[error("the SMART launch configuration is refused")]
     Launch(#[from] crate::launch::LaunchConfigError),

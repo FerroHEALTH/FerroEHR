@@ -7,16 +7,15 @@ Everything here is gated on `terminology.enabled`, so the default render is
 byte-identical to a chart without this file. FerroTERM is the Ferro family's
 FHIR terminology server (R4 /r4, R4B /r4b, R5 /r5; no JVM, no database): the
 CDR resolves archetype value-set bindings against it at commit and expands AQL
-TERMINOLOGY() through it. The CDR's own /terminology/* extension routes are a
-separate switch — they answer only with config.api.terminology=true,
-which is off by default — so enabling this workload does not mount them.
+TERMINOLOGY() through it. The viewer, when it runs, takes the care roles of
+its forms from it.
 
 The pod-security posture is NOT inherited from the server's values: a second
 workload is exactly where a hardened posture is quietly lost, so this one
 carries its own copy and the chart's security gate checks all of them.
 
-No Ingress is rendered, and there is no value that renders one. The CDR is the
-only caller, which is the posture the hosted sandbox runs and the reading the
+No Ingress is rendered, and there is no value that renders one. The CDR,
+the viewer and FerroBRIDGE are the only callers, which is the posture the hosted sandbox runs and the reading the
 SNOMED CT Affiliate Licence requires of a public deployment: clause 2.2.4
 permits a public system to serve SNOMED-encoded data provided users cannot
 extract a substantial portion of the release and no fee is charged, and clause
@@ -332,7 +331,7 @@ metadata:
   name: {{ include "ferroehr.terminologyFullname" . }}
   annotations:
     kubernetes.io/description: >-
-      Ingress for FerroTERM: only its HTTP port, and only from the CDR's pods{{ if .Values.bridge.enabled }}, FerroBRIDGE's pods{{ end }}{{ if .Values.terminology.networkPolicy.extraIngressFrom }} and the terminology.networkPolicy.extraIngressFrom peers{{ end }}. Egress admits DNS only.
+      Ingress for FerroTERM: only its HTTP port, and only from the CDR's pods{{ if .Values.viewer.enabled }}, the viewer's pods{{ end }}{{ if .Values.bridge.enabled }}, FerroBRIDGE's pods{{ end }}{{ if .Values.terminology.networkPolicy.extraIngressFrom }} and the terminology.networkPolicy.extraIngressFrom peers{{ end }}. Egress admits DNS only.
   labels:
     {{- include "ferroehr.terminologyLabels" . | nindent 4 }}
 spec:
@@ -350,6 +349,13 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "ferroehr.selectorLabels" . | nindent 14 }}
+        {{- /* The viewer, when it runs: viewer.yaml points its [terminology]
+               at this Service for the care roles of its forms. */}}
+        {{- if .Values.viewer.enabled }}
+        - podSelector:
+            matchLabels:
+              {{- include "ferroehr.viewerSelectorLabels" . | nindent 14 }}
+        {{- end }}
         {{- /* FerroBRIDGE, when it runs: bridge.yaml points its [terminology]
                at this Service, so it is the second caller the chart knows. */}}
         {{- if .Values.bridge.enabled }}

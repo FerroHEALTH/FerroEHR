@@ -42,9 +42,6 @@ use ferroehr::telemetry::stage::{self, Stage};
 /// judged patient data.
 const NO_PATIENT_DATA: &[&str] = &[
     "/definition",
-    "/terminology",
-    "/admin/report",
-    "/admin/config",
     "/admin/retention/policy",
     "/admin/template",
     "/admin/query",
@@ -297,7 +294,7 @@ mod tests {
             "/message/export",
             "/fhir/r4/AuditEvent",
             "/admin/retention/due",
-            "/admin/configuration-of-something-new",
+            "/admin/templates-of-something-new",
         ] {
             assert!(is_patient_data_path(patient), "{patient}");
         }
@@ -307,8 +304,6 @@ mod tests {
             "/definition/template/adl1.4",
             "/definition/query/{qualified_query_name}",
             "/terminology/{terminology_id}",
-            "/admin/report/contribution/count",
-            "/admin/config",
             "/admin/template/{template_id}",
             "/admin/query/{qualified_query_name}/{version}",
             "/admin/retention/policy",
@@ -534,7 +529,7 @@ mod tests {
             gate.judge(&basic, Some(EHR)).expect_err("refused").0,
             PatientDataRefusal::InsufficientAssurance
         );
-        gate.judge(&basic, Some("/ferroehr/rest/extensions/v1/terminology/x"))
+        gate.judge(&basic, Some("/ferroehr/rest/extensions/v1/admin/retention/policy"))
             .expect("not patient data");
     }
 

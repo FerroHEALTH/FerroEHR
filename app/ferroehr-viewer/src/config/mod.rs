@@ -5,8 +5,8 @@
 //!
 //! It holds `[server]`, the proxies in front of the viewer, `[site]`, what
 //! the frame names, `[cdr]`, the FerroEHR CDR it is a client of, `[sign_in]`,
-//! the ways a user signs in, and `ferrohealth-session`'s `[oidc]` and
-//! `[session]`.
+//! the ways a user signs in, `[terminology]`, the server a form takes its
+//! codes from, and `ferrohealth-session`'s `[oidc]` and `[session]`.
 //!
 //! The file is the one `FERROEHR_VIEWER_CONFIG` names, with
 //! `FERROEHR_VIEWER__<SECTION>__<KEY>` overrides and the `_file` rule for
@@ -54,6 +54,9 @@
 //! store = "memory"
 //! idle_timeout = "30min"
 //! absolute_timeout = "12h"
+//!
+//! [terminology.endpoint]
+//! url = "https://terminology.example.org/r4b"
 //! ```
 
 pub mod error;
@@ -73,6 +76,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::config::error::Error;
+use crate::terminology::{Terminology, TerminologySection};
 
 /// The prefix of the viewer's variables: `FERROEHR_VIEWER_CONFIG` names the
 /// file and `FERROEHR_VIEWER__` overrides a key.
@@ -100,6 +104,10 @@ pub struct Config {
     /// `[launch]`: the SMART apps a patient's record launches through
     /// FerroSMART, under the `[oidc]` client.
     pub launch: crate::launch::LaunchSection,
+    /// `[terminology]`: the FHIR terminology server the care role field takes
+    /// its codes from; without it the field offers the general role alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminology: Option<TerminologySection>,
 }
 
 /// `[server]`, what the viewer knows of the proxy that ends its TLS.
@@ -281,6 +289,8 @@ pub struct Settings {
     pub oidc: Option<OidcSettings>,
     /// The launcher of SMART apps, when `[launch]` lists one.
     pub launch: Option<crate::launch::Launcher>,
+    /// The terminology server, when `[terminology]` names one.
+    pub terminology: Terminology,
 }
 
 /// How long the viewer works on one request before it ends it with its error
@@ -347,8 +357,9 @@ impl Config {
     /// [`Error::Tls`] for a `[cdr.tls]` file that does not read,
     /// [`Error::NoSignIn`] when neither a provider nor the Basic form is
     /// offered, [`Error::DemoAccount`] for a demo account no visitor can use,
-    /// [`Error::Session`] for a refused `[oidc]` or `[session]`, and
-    /// [`Error::Launch`] for a refused `[launch]`.
+    /// [`Error::Session`] for a refused `[oidc]` or `[session]`,
+    /// [`Error::Launch`] for a refused `[launch]`, and [`Error::Terminology`]
+    /// for a refused `[terminology]`.
     pub fn resolve(&self) -> Result<Settings, Error> {
         let root = base_url("cdr.base_url", &self.cdr.base_url)?;
         let public_root = self
@@ -426,6 +437,8 @@ impl Config {
             session: self.session.check()?,
             oidc,
             launch,
+            terminology: Terminology::from_section(self.terminology.as_ref())
+                .map_err(|source| Error::Terminology(Box::new(source)))?,
         })
     }
 }
@@ -687,6 +700,15 @@ mod tests {
     fn a_cdr_tls_table_with_an_unknown_key_is_refused() {
         let refused = Config::from_sources(Some("[cdr.tls]\ntrust = \"x\"\n"), &BTreeMap::new());
         assert!(matches!(refused, Err(Error::Load(_))), "{refused:?}");
+    }
+
+    #[test]
+    fn a_terminology_server_without_an_address_is_refused() {
+        let refused = resolved("[terminology]\n");
+        assert!(matches!(refused, Err(Error::Terminology(_))), "{refused:?}");
+        let held =
+            resolved("[terminology.endpoint]\nurl = \"https://terminology.example.org/r4b\"\n");
+        assert!(held.is_ok(), "{held:?}");
     }
 
     #[test]

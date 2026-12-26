@@ -167,24 +167,9 @@ async fn a_cdr_that_does_not_answer_is_drawn_as_down_beside_its_failed_health() 
 async fn the_repository_names_its_identity_and_counts_what_it_holds() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    serve(
-        &viewer,
-        "/ferroehr/rest/extensions/v1/admin/config",
-        200,
-        "admin-config.json",
-    )
-    .await;
-    serve(
-        &viewer,
-        "/ferroehr/rest/extensions/v1/admin/report/composition_version/count",
-        200,
-        "report-composition-versions.json",
-    )
-    .await;
+    serve(&viewer, "/management/env", 200, "management-env.json").await;
     Mock::given(method("GET"))
-        .and(path(
-            "/ferroehr/rest/extensions/v1/admin/report/contribution/count",
-        ))
+        .and(path("/ferroehr/rest/openehr/v1/definition/query"))
         .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
         .await;
@@ -207,10 +192,9 @@ async fn the_repository_names_its_identity_and_counts_what_it_holds() {
         .component("Server/Repository")
         .equals("identity.value.systemId", "cdr.example.org")
         .equals("identity.value.profile", "sandbox")
-        .equals("versions.value", 1_204_880)
         .equals("parties.value", 1_206)
-        .equals("contributions.state", "failed")
-        .equals("contributions.failure.status", 403);
+        .equals("storedQueries.state", "failed")
+        .equals("storedQueries.failure.status", 403);
 }
 
 #[tokio::test]
@@ -629,13 +613,7 @@ async fn the_activity_page_reads_each_gauge_on_its_own() {
 async fn the_settings_page_lists_each_section_of_the_configuration() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    serve(
-        &viewer,
-        "/ferroehr/rest/extensions/v1/admin/config",
-        200,
-        "admin-config.json",
-    )
-    .await;
+    serve(&viewer, "/management/env", 200, "management-env.json").await;
     let page = viewer
         .app
         .get("/settings")
@@ -657,8 +635,8 @@ async fn a_configuration_the_cdr_refuses_is_drawn_as_its_refusal() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("GET"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/config"))
-        .respond_with(ResponseTemplate::new(405))
+        .and(path("/management/env"))
+        .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
         .await;
     let page = viewer
@@ -669,7 +647,7 @@ async fn a_configuration_the_cdr_refuses_is_drawn_as_its_refusal() {
     page.assert_ok();
     page.assert_inertia()
         .equals("sections.state", "failed")
-        .equals("sections.failure.status", 405);
+        .equals("sections.failure.status", 403);
 }
 
 #[tokio::test]
@@ -714,6 +692,8 @@ async fn a_page_names_the_setting_of_each_endpoint_that_is_off() {
         ("/server/metrics", "metrics", "metrics"),
         ("/server/activity", "metrics", "inFlight"),
         ("/server/logging", "loggers", "loggers"),
+        ("/server/repository", "env", "identity"),
+        ("/settings", "env", "sections"),
     ] {
         let answer = viewer.app.get(page).cookie(SESSION_COOKIE, &session).await;
         answer.assert_ok();

@@ -14,8 +14,6 @@ export const serverRepository = {
     contentsLine: 'EHRs and compositions leave out every record that is not queryable.',
     ehrs: 'EHRs',
     compositions: 'Compositions',
-    versions: 'Composition versions',
-    contributions: 'Contributions',
     parties: 'Parties',
     templates: 'Templates',
     storedQueries: 'Stored queries',

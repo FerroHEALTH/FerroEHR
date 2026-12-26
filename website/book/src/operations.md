@@ -252,9 +252,8 @@ JSON, and `usageReport.enabled=false` (Helm) or
 Two operator-facing HTTP surfaces have a page of their own, because each route
 carries its own switch, authorization class and status-code contract:
 
-- **The admin API** (`{base}/admin/…`, off by default): physical deletion, the
-  activity report, archiving to the cold tier, and whole-repository dump and
-  load.
+- **The admin API** (`{base}/admin/…`, off by default): physical deletion,
+  archiving to the cold tier, and whole-repository dump and load.
 - **The messaging API** (`/ferroehr/rest/extensions/v1/message/…`, always mounted): EHR Extract
   export and import.
 
@@ -406,6 +405,20 @@ answers `403` to a caller without `authz.rbac.admin_role`.
 > `/management/env` and `/management/loggers` expose and change server
 > internals; keep them `admin_only`, and prefer binding the surface to an
 > internal-only port.
+
+**`/management/env` is redacted structurally, not by key name.** Passwords and
+password hashes, signing-key secrets and S3 secret keys render as
+`***`; every URL that can carry credentials (database, the FHIR audit
+feed, the syslog audit repository, the terminology server and its token
+endpoint, the OTLP collector, the object store,
+the SMART platform and public base URLs, the SCIM public base URL) keeps
+its host and path and masks the embedded credentials and query
+(`postgres://***@host:5432/db`). The usage-report endpoint refuses
+credentials, and the OIDC issuer and the SMART URLs are refused at boot
+when they carry them. Non-secret identifiers (usernames, roles, an OIDC
+issuer) stay visible. Redaction is a property of the configuration's
+secret types alone, with no key-name scan beside them, so no secret value
+can reach this response.
 
 ### Profiling: the on-demand CPU flamegraph
 

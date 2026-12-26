@@ -43,7 +43,7 @@ async fn validate_code_member_is_accepted() {
 
     let p = provider(&server.uri());
     let ok = p
-        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B", None)
+        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B")
         .await
         .expect("call");
     assert!(ok, "member code B is valid in ValueSet/surface");
@@ -62,7 +62,7 @@ async fn validate_code_non_member_is_rejected() {
 
     let p = provider(&server.uri());
     let ok = p
-        .value_set_validate(SURFACE_SYS, SURFACE_VS, "Z", None)
+        .value_set_validate(SURFACE_SYS, SURFACE_VS, "Z")
         .await
         .expect("call");
     assert!(!ok, "non-member code Z is not valid");
@@ -78,7 +78,7 @@ async fn validate_code_unknown_valueset_is_not_found() {
 
     let p = provider(&server.uri());
     let err = p
-        .value_set_validate(SURFACE_SYS, "http://x/ValueSet/nope", "B", None)
+        .value_set_validate(SURFACE_SYS, "http://x/ValueSet/nope", "B")
         .await
         .expect_err("404 → not found");
     assert!(
@@ -94,7 +94,7 @@ async fn validate_code_unknown_valueset_is_not_found() {
 }
 
 #[tokio::test]
-async fn get_value_set_maps_expansion_to_extract() {
+async fn get_value_set_answers_the_codes_of_the_expansion() {
     let server = MockServer::start().await;
     operation("/ValueSet/$expand")
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -109,14 +109,8 @@ async fn get_value_set_maps_expansion_to_extract() {
         .await;
 
     let p = provider(&server.uri());
-    let extract = p
-        .get_value_set(SURFACE_SYS, SURFACE_VS)
-        .await
-        .expect("call");
-    let terms = extract.terms.expect("terms");
-    assert_eq!(terms.len(), 2);
-    assert!(terms.contains_key("B"));
-    assert!(terms.contains_key("O"));
+    let codes = p.get_value_set(SURFACE_VS).await.expect("call");
+    assert_eq!(codes, ["B", "O"]);
 }
 
 #[tokio::test]
@@ -147,7 +141,7 @@ async fn subsumes_true_only_on_strict_subsumption() {
 }
 
 #[tokio::test]
-async fn lookup_drives_has_term_and_get_term() {
+async fn lookup_answers_the_display_of_a_term() {
     let server = MockServer::start().await;
     operation("/CodeSystem/$lookup")
         .and(parameter("code", "B"))
@@ -162,26 +156,14 @@ async fn lookup_drives_has_term_and_get_term() {
         .await;
 
     let p = provider(&server.uri());
-    assert!(p.has_term(SURFACE_SYS, "B", None).await.expect("has_term"));
-
-    let extract = p
-        .get_term(SURFACE_SYS, "B", &[], None)
-        .await
-        .expect("get_term");
-    let terms = extract.terms.expect("terms");
-    let entry = terms.get("B").expect("B");
-    match entry {
-        ferroehr::service::terminology::types::TermEntry::Defined(d) => {
-            assert_eq!(d.text, "Buccal");
-        }
-        ferroehr::service::terminology::types::TermEntry::Bare(_) => {
-            panic!("expected a defined term");
-        }
-    }
+    assert_eq!(
+        p.display(SURFACE_SYS, "B").await.expect("display"),
+        "Buccal"
+    );
 }
 
 #[tokio::test]
-async fn has_term_false_when_lookup_404() {
+async fn a_lookup_answered_404_is_an_unknown_term() {
     let server = MockServer::start().await;
     operation("/CodeSystem/$lookup")
         .respond_with(ResponseTemplate::new(404))
@@ -189,10 +171,13 @@ async fn has_term_false_when_lookup_404() {
         .await;
 
     let p = provider(&server.uri());
+    let err = p
+        .display(SURFACE_SYS, "nope")
+        .await
+        .expect_err("an unknown term");
     assert!(
-        !p.has_term(SURFACE_SYS, "nope", None)
-            .await
-            .expect("has_term")
+        matches!(&err, ServiceError::NotFound(r) if r.kind == Missing::VersionedObject),
+        "got {err:?}"
     );
 }
 
@@ -208,7 +193,7 @@ async fn server_5xx_is_an_exception() {
 
     let p = provider(&server.uri());
     let err = p
-        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B", None)
+        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B")
         .await
         .expect_err("5xx → exception");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
@@ -236,7 +221,7 @@ async fn malformed_body_is_an_exception() {
 
     let p = provider(&server.uri());
     let err = p
-        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B", None)
+        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B")
         .await
         .expect_err("malformed → exception");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
@@ -255,7 +240,7 @@ async fn missing_result_field_is_an_exception() {
 
     let p = provider(&server.uri());
     let err = p
-        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B", None)
+        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B")
         .await
         .expect_err("no result → exception");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
@@ -279,7 +264,7 @@ async fn timeout_is_an_exception() {
 
     let p = provider(&server.uri());
     let err = p
-        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B", None)
+        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B")
         .await
         .expect_err("timeout → exception");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
@@ -304,32 +289,10 @@ fn lookup_found(display: &str) -> serde_json::Value {
     })
 }
 
-/// The `at_date` reaches `$lookup` as its FHIR `date` input
-/// (<https://hl7.org/fhir/R4B/codesystem-operation-lookup.html>).
-#[tokio::test]
-async fn at_date_is_sent_as_the_lookup_date() {
-    let server = MockServer::start().await;
-    operation("/CodeSystem/$lookup")
-        .and(parameter("system", SURFACE_SYS))
-        .and(parameter("code", "B"))
-        .and(parameter("date", "2026-01-01"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(lookup_found("Buccal")))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let p = provider(&server.uri());
-    assert!(
-        p.has_term(SURFACE_SYS, "B", Some("2026-01-01".to_owned()))
-            .await
-            .expect("has_term")
-    );
-}
-
-/// Without an `at_date` the request names no `date`, so the server answers for
+/// A lookup names no `date`, so the server answers for
 /// the current state of the code system.
 #[tokio::test]
-async fn no_date_is_sent_without_at_date() {
+async fn a_lookup_sends_no_date() {
     let server = MockServer::start().await;
     operation("/CodeSystem/$lookup")
         .and(Absent("date"))
@@ -339,32 +302,9 @@ async fn no_date_is_sent_without_at_date() {
         .await;
 
     let p = provider(&server.uri());
-    assert!(p.has_term(SURFACE_SYS, "B", None).await.expect("has_term"));
-}
-
-/// The `at_date` reaches `$validate-code` as its FHIR `date` input
-/// (<https://hl7.org/fhir/R4B/valueset-operation-validate-code.html>).
-#[tokio::test]
-async fn at_date_is_sent_as_the_validate_code_date() {
-    let server = MockServer::start().await;
-    operation("/ValueSet/$validate-code")
-        .and(parameter("url", SURFACE_VS))
-        .and(parameter("system", SURFACE_SYS))
-        .and(parameter("code", "B"))
-        .and(parameter("date", "2026-01-01"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "resourceType": "Parameters",
-            "parameter": [{"name": "result", "valueBoolean": true}]
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let p = provider(&server.uri());
-    assert!(
-        p.value_set_validate(SURFACE_SYS, SURFACE_VS, "B", Some("2026-01-01".to_owned()))
-            .await
-            .expect("call")
+    assert_eq!(
+        p.display(SURFACE_SYS, "B").await.expect("display"),
+        "Buccal"
     );
 }
 
@@ -418,7 +358,7 @@ async fn a_server_failure_is_tried_as_the_endpoint_retry_says() {
         )
         .expect("build provider");
         let err = p
-            .value_set_validate(SURFACE_SYS, SURFACE_VS, "B", None)
+            .value_set_validate(SURFACE_SYS, SURFACE_VS, "B")
             .await
             .expect_err("5xx → exception");
         assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
@@ -442,10 +382,13 @@ async fn a_404_outcome_without_details_is_an_unknown_term() {
         .await;
 
     let p = provider(&server.uri());
+    let err = p
+        .display(SURFACE_SYS, "nope")
+        .await
+        .expect_err("an unknown term");
     assert!(
-        !p.has_term(SURFACE_SYS, "nope", None)
-            .await
-            .expect("has_term")
+        matches!(&err, ServiceError::NotFound(r) if r.kind == Missing::VersionedObject),
+        "got {err:?}"
     );
 }
 
@@ -468,7 +411,7 @@ async fn a_tx_code_under_another_system_does_not_classify() {
 
     let p = provider(&server.uri());
     let err = p
-        .has_term(SURFACE_SYS, "B", None)
+        .display(SURFACE_SYS, "B")
         .await
         .expect_err("an unclassified 400 is a fault");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
@@ -493,7 +436,7 @@ async fn an_invalid_code_refusal_is_an_unknown_term() {
 
     let p = provider(&server.uri());
     let err = p
-        .get_term(SURFACE_SYS, "nope", &[], None)
+        .display(SURFACE_SYS, "nope")
         .await
         .expect_err("an unknown term");
     assert!(
@@ -512,15 +455,18 @@ async fn a_gone_value_set_is_unknown() {
         .await;
 
     let p = provider(&server.uri());
+    let err = p
+        .get_value_set(SURFACE_VS)
+        .await
+        .expect_err("an unknown value set");
     assert!(
-        !p.has_value_set(SURFACE_SYS, SURFACE_VS)
-            .await
-            .expect("has_value_set")
+        matches!(&err, ServiceError::NotFound(r) if r.kind == Missing::VersionedObject),
+        "got {err:?}"
     );
 }
 
-/// The nested `contains` tree of an `$expand` answer survives as the extract's
-/// membership, an abstract grouper without a code included.
+/// The nested `contains` tree of an `$expand` answer is the value
+/// set's membership, an abstract grouper without a code included.
 #[tokio::test]
 async fn get_value_set_keeps_the_nested_members() {
     let server = MockServer::start().await;
@@ -542,18 +488,8 @@ async fn get_value_set_keeps_the_nested_members() {
         .await;
 
     let p = provider(&server.uri());
-    let extract = p
-        .get_value_set(SURFACE_SYS, SURFACE_VS)
-        .await
-        .expect("call");
-    let terms = extract.terms.expect("terms");
-    assert_eq!(
-        terms.keys().map(String::as_str).collect::<Vec<_>>(),
-        vec!["L", "LD", "O"]
-    );
-    let relationships = extract.relationships.expect("relationships");
-    assert_eq!(relationships.len(), 1);
-    assert_eq!(relationships[0].origin_code, "L");
+    let codes = p.get_value_set(SURFACE_VS).await.expect("call");
+    assert_eq!(codes, ["L", "LD", "O"]);
 }
 
 /// A `$validate-code` answered with another resource is the wrong answer, a
@@ -571,7 +507,7 @@ async fn a_validate_code_answered_with_another_resource_is_a_fault() {
 
     let p = provider(&server.uri());
     let err = p
-        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B", None)
+        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B")
         .await
         .expect_err("a ValueSet is not a $validate-code answer");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
@@ -591,7 +527,7 @@ async fn an_expand_answered_with_another_resource_is_a_fault() {
 
     let p = provider(&server.uri());
     let err = p
-        .get_value_set(SURFACE_SYS, SURFACE_VS)
+        .get_value_set(SURFACE_VS)
         .await
         .expect_err("a Parameters is not an expansion");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
@@ -612,7 +548,7 @@ async fn a_parameter_without_a_name_is_a_fault() {
 
     let p = provider(&server.uri());
     let err = p
-        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B", None)
+        .value_set_validate(SURFACE_SYS, SURFACE_VS, "B")
         .await
         .expect_err("a nameless parameter is malformed");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
@@ -634,7 +570,7 @@ async fn a_value_set_the_r4b_model_refuses_is_a_fault() {
 
         let p = provider(&server.uri());
         let err = p
-            .get_value_set(SURFACE_SYS, SURFACE_VS)
+            .get_value_set(SURFACE_VS)
             .await
             .expect_err("a ValueSet the R4B model refuses");
         assert!(
@@ -660,7 +596,7 @@ async fn an_expand_answer_without_an_expansion_is_a_fault() {
 
     let p = provider(&server.uri());
     let err = p
-        .get_value_set(SURFACE_SYS, SURFACE_VS)
+        .get_value_set(SURFACE_VS)
         .await
         .expect_err("a ValueSet without an expansion");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
@@ -682,7 +618,7 @@ async fn a_lookup_answer_without_a_display_is_a_fault() {
 
     let p = provider(&server.uri());
     let err = p
-        .get_term(SURFACE_SYS, "B", &[], None)
+        .display(SURFACE_SYS, "B")
         .await
         .expect_err("a lookup without its display");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
@@ -708,68 +644,4 @@ async fn a_subsumes_outcome_outside_its_value_set_is_a_fault() {
         .await
         .expect_err("an outcome outside the value set");
     assert!(matches!(&err, ServiceError::Fault(_)), "got {err:?}");
-}
-
-/// UCUM's code system URI, the terminology id that routes to the server.
-const UCUM: &str = "http://unitsofmeasure.org";
-
-/// A UCUM `$lookup` answer for `mm[Hg]` carrying its `printSymbol` property,
-/// as FHIR R4B `CodeSystem/$lookup` returns a property
-/// (<https://hl7.org/fhir/R4B/codesystem-operation-lookup.html>).
-fn ucum_found() -> serde_json::Value {
-    json!({
-        "resourceType": "Parameters",
-        "parameter": [
-            {"name": "name", "valueString": "UCUM"},
-            {"name": "display", "valueString": "mm[Hg]"},
-            {"name": "property", "part": [
-                {"name": "code", "valueCode": "printSymbol"},
-                {"name": "value", "valueString": "mm\u{a0}Hg"}
-            ]}
-        ]
-    })
-}
-
-/// The defined term `get_term` answers for `mm[Hg]` with `attributes` named.
-async fn mm_hg(attributes: &[String]) -> ferroehr::service::terminology::types::DefinedTerm {
-    let server = MockServer::start().await;
-    operation("/CodeSystem/$lookup")
-        .and(parameter("system", UCUM))
-        .and(parameter("code", "mm[Hg]"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(ucum_found()))
-        .mount(&server)
-        .await;
-    let extract = provider(&server.uri())
-        .get_term(UCUM, "mm[Hg]", attributes, None)
-        .await
-        .expect("get_term");
-    match extract.terms.expect("terms").remove("mm[Hg]") {
-        Some(ferroehr::service::terminology::types::TermEntry::Defined(term)) => term,
-        other => panic!("expected a defined term, got {other:?}"),
-    }
-}
-
-#[tokio::test]
-async fn a_named_attribute_carries_the_lookup_property_as_the_server_wrote_it() {
-    let term = mm_hg(&["printSymbol".to_owned()]).await;
-    assert_eq!(term.text, "mm[Hg]");
-    assert_eq!(
-        term.attributes
-            .expect("the named attributes")
-            .get("printSymbol")
-            .map(String::as_str),
-        Some("mm\u{a0}Hg")
-    );
-}
-
-#[tokio::test]
-async fn an_attribute_the_server_did_not_return_is_absent() {
-    let term = mm_hg(&["definition".to_owned()]).await;
-    assert_eq!(term.attributes, Some(std::collections::BTreeMap::new()));
-}
-
-#[tokio::test]
-async fn a_term_read_naming_no_attribute_carries_no_attributes() {
-    let term = mm_hg(&[]).await;
-    assert_eq!(term.attributes, None);
 }

@@ -63,6 +63,8 @@ ferrohealth-secret.workspace = true
 ferrohealth-server = { workspace = true, features = ["console"] }
 # The log's section, which `src/log.rs` fills from the LOG_* variables.
 ferrohealth-telemetry.workspace = true
+# The care role field takes its codes from the site's FHIR terminology server.
+ferrobridge-term.workspace = true
 rustls.workspace = true
 axum.workspace = true
 http.workspace = true

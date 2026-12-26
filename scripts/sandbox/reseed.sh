@@ -26,7 +26,9 @@
 # professional who reads outside a care relationship and attests),
 # SANDBOX_PROXY (default ferroehr-proxy, whose PERSON the seed writes as a
 # patient's representative), each with its `_PASS` (default ferroehr), an
-# empty SANDBOX_CLINICIAN skipping the clinician's steps, SANDBOX_IDS_OUT (a
+# empty SANDBOX_CLINICIAN skipping the clinician's steps, SANDBOX_PROVIDER_ISSUER
+# and SANDBOX_PROVIDER_ID (the `[authz.party_binding] provider` of the CDR,
+# default the one of deploy/hosted/ferroehr.sandbox.toml), SANDBOX_IDS_OUT (a
 # file the seeded EHR ids and tokens are written to), and SANDBOX_IDENTITIES:
 # the file the box's `identities` verb answered (deploy/hosted/ferropix-seed.sh). Under an IHE patient identity source it maps
 # each manifest subject to the pseudonym FerroPIX minted for it, and every
@@ -69,6 +71,8 @@ CLINICIAN="${SANDBOX_CLINICIAN-ferroehr-clinician}"
 CLINICIAN_PASS="${SANDBOX_CLINICIAN_PASS:-ferroehr}"
 PROXY="${SANDBOX_PROXY:-ferroehr-proxy}"
 PROXY_PASS="${SANDBOX_PROXY_PASS:-ferroehr}"
+PROVIDER_ISSUER="${SANDBOX_PROVIDER_ISSUER:-urn:oid:2.999.7.9}"
+PROVIDER_ID="${SANDBOX_PROVIDER_ID:-sandbox}"
 IDS_OUT="${SANDBOX_IDS_OUT:-}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SEED_DIR="$ROOT_DIR/scripts/sandbox/seed"
@@ -786,14 +790,8 @@ current_version() {
 # The provider the deployment acts for (`[authz.party_binding] provider`): the
 # demo hospital is that provider, so its care relationships and
 # representations are the deployment's own.
-code=$(request "deployment provider" GET "$EXT/admin/config")
-expect "deployment provider" "$code" 200
-token "__PROVIDER_ISSUER__" "$(jq -r '.authz.party_binding.provider.issuer // empty' "$BODY")"
-token "__PROVIDER_ID__" "$(jq -r '.authz.party_binding.provider.id // empty' "$BODY")"
-jq -e '.["__PROVIDER_ID__"] != ""' "$TOKENS" > /dev/null || {
-  echo "::error::the deployment names no [authz.party_binding] provider; the world's care relationships need one" >&2
-  exit 1
-}
+token "__PROVIDER_ISSUER__" "$PROVIDER_ISSUER"
+token "__PROVIDER_ID__" "$PROVIDER_ID"
 login_person seed-admin "$SEED_LOGIN"
 [[ -n "$CLINICIAN" ]] && login_person clinician "$CLINICIAN"
 token "__LOGIN:clinician__" "$CLINICIAN"

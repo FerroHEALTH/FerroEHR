@@ -805,7 +805,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     sampled.extend(audit_handle.as_ref().map(AuditHandle::runtime_pool));
     telemetry.start_samplers(sampled);
 
-    // `/management/env` and `GET {base}/admin/config` serve the whole config
+    // `/management/env` serves the whole config
     // tree, redacted by its `Secret`/`SecretUrl` leaf types.
     let env_snapshot = Arc::new(
         config

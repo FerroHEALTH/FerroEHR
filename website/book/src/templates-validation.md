@@ -285,7 +285,6 @@ below is relative to it:
 | `GET|DELETE /definition/archetype/adl1.4/{archetype_id}` | Retrieve the stored source verbatim; remove it |
 | `GET|POST /definition/archetype/adl2` | List the stored ADL 2 archetypes; upload one as `text/plain` ADL source |
 | `GET /definition/archetype/adl2/{archetype_id}` | Retrieve the stored source verbatim |
-| `GET /definition/archetype/adl1.4/summaries`, `…/adl2/summaries` | List the stored archetypes of either release with each one's concept, lifecycle state, upload time and the ids of the templates that use it, paged by `offset` and `fetch` |
 | `DELETE /definition/artefact/adl2/{artefact_id}` | Remove one ADL 2 artefact no other stored artefact needs |
 
 Properties worth knowing before you build on these:

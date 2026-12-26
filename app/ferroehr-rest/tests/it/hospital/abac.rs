@@ -332,7 +332,6 @@ async fn reaches(
         format!("{ehr}/versioned_composition/{vo}/version/{version}"),
         format!("{ehr}/contribution/{contribution}"),
         format!("{ehr}/tags"),
-        format!("{EXT}/ehr/{}/contribution?fetch=100", world.ehr),
     ] {
         let answer = call(&world.app, caller, "GET", &route, Some("TREAT"), None).await;
         let mut body = answer.json();

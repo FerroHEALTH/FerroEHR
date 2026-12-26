@@ -3,4 +3,4 @@
 # The operations under /extensions/v1/ that scripts/checks/extension-operations.sh
 # counts in the served OpenAPI snapshot. It may fall and never rise; --update
 # writes a lower one, and a higher one is a hand edit that says why.
-111
+91

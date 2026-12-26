@@ -9,8 +9,7 @@
 //! every lookup compares `lower(archetype_id) = lower($1)`. No openEHR spec
 //! governs the SQL: our own design.
 
-use sqlx::postgres::PgRow;
-use sqlx::{PgConnection, PgPool, Row as _};
+use sqlx::{PgConnection, PgPool};
 
 use crate::db::acquire::acquire;
 use crate::storage::error::StorageError;
@@ -71,53 +70,6 @@ pub async fn archetype_ids(
     .bind(limit)
     .fetch_all(&mut *acquire(pool).await?)
     .await?)
-}
-
-/// A stored archetype: its id, its source and when it was stored.
-#[derive(Debug, Clone)]
-pub struct StoredArchetype {
-    /// The archetype id as stored, case preserved.
-    pub id: String,
-    /// The source text.
-    pub adl: String,
-    /// When the store took the source.
-    pub created_at: jiff::Timestamp,
-}
-
-/// Decode a row of `id`, `adl` and `created_at` columns.
-///
-/// # Errors
-/// [`StorageError::Database`] when a column does not decode.
-pub(crate) fn stored_archetype(row: &PgRow) -> Result<StoredArchetype, StorageError> {
-    Ok(StoredArchetype {
-        id: row.try_get("id")?,
-        adl: row.try_get("adl")?,
-        created_at: row
-            .try_get::<jiff_sqlx::Timestamp, _>("created_at")?
-            .to_jiff(),
-    })
-}
-
-/// The stored ADL 1.4 archetypes in id order, `offset` rows skipped and at
-/// most `limit` returned (`None` returns every row).
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure or a column that does not
-/// decode.
-pub async fn archetypes(
-    pool: &PgPool,
-    offset: i64,
-    limit: Option<i64>,
-) -> Result<Vec<StoredArchetype>, StorageError> {
-    let rows = sqlx::query(
-        "SELECT archetype_id AS id, adl, created_at FROM archetype_store \
-         ORDER BY archetype_id OFFSET $1 LIMIT $2",
-    )
-    .bind(offset)
-    .bind(limit)
-    .fetch_all(&mut *acquire(pool).await?)
-    .await?;
-    rows.iter().map(stored_archetype).collect()
 }
 
 /// Delete the archetype stored under `archetype_id`; `false` when none was.

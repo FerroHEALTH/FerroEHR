@@ -16,7 +16,7 @@ use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::query::request::AqlQueryRequest;
 use openehr_base::prelude::ObjectVersionId;
 
-use crate::fixtures::{composition, create_ehr, deleting, uv, vo_of};
+use crate::fixtures::{composition, create_ehr, deleting, folder, uv, vo_of};
 
 /// The rows `aql` answers, over the EHR `ehr` or over every one.
 async fn rows(svc: &FerroEhrService, aql: &str, ehr: Option<EhrId>, params: Value) -> Vec<Value> {
@@ -185,17 +185,28 @@ async fn every_version_path_answers_as_it_does_below_a_class() {
     }
 }
 
-/// The CONTRIBUTIONs of the EHRs and their versioned COMPOSITIONs are listed
-/// and counted by AQL, over the change sets the activity report counts.
+/// AQL lists and counts the CONTRIBUTIONs of the EHRs, their versioned
+/// COMPOSITIONs and the versions of those: the creation of the EHR is one
+/// change set, and each commit after it is one more.
 #[tokio::test]
-async fn contributions_and_versioned_compositions_are_listed_and_counted() {
+async fn contributions_and_composition_versions_are_listed_and_counted() {
     let (_db, svc) = crate::fixtures::service().await;
     let ehr = create_ehr(&svc).await;
-    for name in ["first", "second"] {
-        svc.create_composition(ehr, uv(&composition(name), "249", None))
-            .await
-            .expect("a composition commits");
-    }
+    svc.create_composition(ehr, uv(&composition("first"), "249", None))
+        .await
+        .expect("the first composition commits");
+    let second = svc
+        .create_composition(ehr, uv(&composition("second"), "249", None))
+        .await
+        .expect("the second composition commits");
+    let tip = second.version_uid();
+    svc.update_composition(
+        ehr,
+        second.vo_id,
+        uv(&composition("second"), "251", Some(&tip)),
+    )
+    .await
+    .expect("the second composition is amended");
     let contributions = rows(
         &svc,
         "SELECT DISTINCT v/contribution/id/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]",
@@ -203,18 +214,25 @@ async fn contributions_and_versioned_compositions_are_listed_and_counted() {
         json!({}),
     )
     .await;
-    let reported = svc
-        .admin_contribution_count(
-            ferroehr::service::platform_service::PlatformService::Ehr,
-            None,
-        )
-        .await
-        .expect("the report counts");
-    assert_eq!(
-        i64::try_from(contributions.len()).expect("a count"),
-        reported,
-        "{contributions:?}"
-    );
+    assert_eq!(contributions.len(), 4, "{contributions:?}");
+    for (counted, expected) in [
+        (
+            "SELECT COUNT(DISTINCT v/contribution/id/value) \
+             FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]",
+            4,
+        ),
+        (
+            "SELECT COUNT(v/uid/value) \
+             FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c",
+            3,
+        ),
+    ] {
+        assert_eq!(
+            rows(&svc, counted, None, json!({})).await,
+            [json!([expected])],
+            "{counted}"
+        );
+    }
     let versioned = rows(
         &svc,
         "SELECT COUNT(DISTINCT vo/uid/value) FROM EHR e \
@@ -224,4 +242,44 @@ async fn contributions_and_versioned_compositions_are_listed_and_counted() {
     )
     .await;
     assert_eq!(versioned[0][0].as_f64(), Some(2.0), "{versioned:?}");
+}
+
+/// The versions of a directory are found by the id of its versioned object,
+/// oldest first, the one that deletes it last; the `FOLDER` a version holds
+/// names that object.
+#[tokio::test]
+async fn the_versions_of_a_directory_are_listed_with_its_deletion() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let ehr = create_ehr(&svc).await;
+    let created = Box::pin(svc.create_directory(ehr, uv(&folder("root"), "249", None)))
+        .await
+        .expect("the directory is created")
+        .uid;
+    let renamed = uv(&folder("renamed"), "251", Some(&created));
+    let updated = Box::pin(svc.update_directory(ehr, renamed))
+        .await
+        .expect("the directory is renamed")
+        .uid;
+    let current: ObjectVersionId = updated.parse().expect("a version uid");
+    Box::pin(svc.delete_directory(ehr, deleting(Some(current))))
+        .await
+        .expect("the directory is deleted");
+    let newest = "SELECT v/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS FOLDER f \
+         ORDER BY v/commit_audit/time_committed/value DESC LIMIT 1";
+    let held = rows(&svc, newest, Some(ehr), json!({})).await;
+    assert_eq!(held, [json!([updated])], "the deletion holds no FOLDER");
+    let history = "SELECT v/uid/value, v/commit_audit/change_type/defining_code/code_string \
+         FROM EHR e CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS] \
+         WHERE vo/uid/value = $directory ORDER BY v/commit_audit/time_committed/value";
+    let versions = rows(
+        &svc,
+        history,
+        Some(ehr),
+        json!({ "directory": vo_of(&created) }),
+    )
+    .await;
+    assert_eq!(versions.len(), 3, "{versions:?}");
+    assert_eq!(versions[0], json!([created, "249"]));
+    assert_eq!(versions[1], json!([updated, "251"]));
+    assert_eq!(versions[2][1], "523", "{versions:?}");
 }

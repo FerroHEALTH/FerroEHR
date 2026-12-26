@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A record's contributions over a `wiremock` CDR: the page reads the CDR's
-//! list until it leaves the window, each contribution's versions, and the
-//! names of the composition versions with one AQL query.
+//! A record's contributions over a `wiremock` CDR: the page reads the
+//! contributions of the window and the names of the composition versions with
+//! one AQL query each, and each contribution's versions.
 
-use app::cdr::contributions::NAMES_SINCE;
+use app::cdr::contributions::{COMMITTED_SINCE, NAMES_SINCE};
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
-use wiremock::matchers::{body_partial_json, method, path, query_param};
+use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
@@ -16,9 +16,9 @@ use crate::support::{SESSION_COOKIE, Viewer, fixture};
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 
-/// The part of the names query's body a mock matches.
+/// The part of a query's body a mock matches.
 #[derive(Serialize)]
-struct Names<'a> {
+struct Asked<'a> {
     q: &'a str,
 }
 
@@ -37,14 +37,11 @@ async fn answer(viewer: &Viewer, at: String, name: &str) {
 /// Mounts the list, the two contributions in the window and the names.
 async fn serve_contributions(viewer: &Viewer) {
     viewer.serve_record().await.expect("the record's reads");
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/ferroehr/rest/extensions/v1/ehr/{EHR}/contribution"
-        )))
-        .and(query_param("offset", "0"))
-        .and(query_param("fetch", "100"))
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .and(body_partial_json(Asked { q: COMMITTED_SINCE }))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
-            fixture("contribution-page.json").expect("a fixture"),
+            fixture("contributions-since.json").expect("a fixture"),
             "application/json",
         ))
         .expect(1)
@@ -65,7 +62,7 @@ async fn serve_contributions(viewer: &Viewer) {
     .await;
     Mock::given(method("POST"))
         .and(path("/ferroehr/rest/openehr/v1/query/aql"))
-        .and(body_partial_json(Names { q: NAMES_SINCE }))
+        .and(body_partial_json(Asked { q: NAMES_SINCE }))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
             fixture("contribution-names.json").expect("a fixture"),
             "application/json",
@@ -99,11 +96,12 @@ async fn the_window_lists_each_contribution_with_its_versions_by_name() {
         .component("Record/Contributions")
         .equals("contributions.state", "read")
         .equals("contributions.value.days", 30)
-        .equals("contributions.value.total", 3)
         .equals("contributions.value.capped", false)
         .has_count("contributions.value.rows", 2)
         .equals("contributions.value.rows.0.committer", "Sam Example")
         .equals("contributions.value.rows.0.change", "creation")
+        .equals("contributions.value.rows.0.byPerson", false)
+        .equals("contributions.value.rows.1.byPerson", true)
         .equals(
             "contributions.value.rows.0.versions.value.0.kind",
             "composition",
@@ -147,10 +145,9 @@ async fn a_list_the_cdr_refuses_is_drawn_as_its_failure() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     viewer.serve_record().await.expect("the record's reads");
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/ferroehr/rest/extensions/v1/ehr/{EHR}/contribution"
-        )))
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .and(body_partial_json(Asked { q: COMMITTED_SINCE }))
         .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
         .await;

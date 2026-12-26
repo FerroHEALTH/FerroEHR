@@ -65,7 +65,6 @@ pub fn web(route: &mut Router) {
         handlers::give::routes(route);
         handlers::party_offers::routes(route);
         handlers::help::routes(route);
-        handlers::identity::routes(route);
         handlers::integrity::routes(route);
         handlers::justification::routes(route);
         handlers::launch::routes(route);
@@ -91,8 +90,6 @@ pub fn web(route: &mut Router) {
         handlers::template_compositions::routes(route);
         handlers::template_upload::routes(route);
         handlers::templates::routes(route);
-        handlers::terminology::routes(route);
-        handlers::value_set::routes(route);
         handlers::your_access::routes(route);
     });
     route.fallback(handlers::errors::not_found);

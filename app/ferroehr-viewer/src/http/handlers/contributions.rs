@@ -17,8 +17,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use uuid::Uuid;
 
-use crate::cdr::contributions::{PAGE_ROWS, Summary, SummaryPage};
-use crate::cdr::{Cdr, CdrError, Credential};
+use crate::cdr::Cdr;
 use crate::http::handlers::record::header;
 use crate::views::contributions::{Row, Window};
 use crate::views::part::Part;
@@ -38,43 +37,6 @@ const MOST: usize = 200;
 /// The contribution reads the page runs at once.
 const AT_ONCE: usize = 8;
 
-/// The record's contributions committed at or after `from`, newest first,
-/// at most [`MOST`], whether the window holds more, and the record's total.
-///
-/// # Errors
-/// Returns the first page read the CDR refused or failed.
-async fn window(
-    cdr: &Cdr,
-    credential: &Credential,
-    ehr_id: Uuid,
-    from: jiff::Timestamp,
-) -> Result<(Vec<Summary>, bool, u64), CdrError> {
-    let mut rows = Vec::new();
-    let mut offset = 0_u64;
-    loop {
-        let SummaryPage { rows: page, total } =
-            cdr.contribution_page(credential, ehr_id, offset).await?;
-        let full = page.len() == usize::from(PAGE_ROWS);
-        let mut left = false;
-        for row in page {
-            let at: jiff::Timestamp = row.time_committed.parse().ok().ok_or(CdrError::Shape)?;
-            if at < from {
-                left = true;
-                break;
-            }
-            rows.push(row);
-        }
-        if rows.len() > MOST {
-            rows.truncate(MOST);
-            return Ok((rows, true, total));
-        }
-        if left || !full {
-            return Ok((rows, false, total));
-        }
-        offset = offset.saturating_add(u64::from(PAGE_ROWS));
-    }
-}
-
 /// `GET /patients/{ehr_id}/contributions`: the contributions of the last
 /// thirty days with the versions each commits.
 ///
@@ -91,7 +53,7 @@ pub async fn index(
     let from = start.to_string();
     let (head, listed, names) = futures::join!(
         cdr.record(&credential, ehr_id),
-        window(&cdr, &credential, ehr_id, start),
+        cdr.contributions_since(&credential, ehr_id, &from),
         cdr.version_names(&credential, ehr_id, &from),
     );
     let record = header(head)?;
@@ -101,7 +63,9 @@ pub async fn index(
         Part::Failed { .. } => BTreeMap::new(),
     };
     let contributions = match listed {
-        Ok((rows, capped, total)) => {
+        Ok((mut rows, more)) => {
+            let capped = more || rows.len() > MOST;
+            rows.truncate(MOST);
             let rows: Vec<Row> = stream::iter(rows)
                 .map(|summary| {
                     let (cdr, credential, known) = (&cdr, &credential, &known);
@@ -119,7 +83,6 @@ pub async fn index(
                     from: from.clone(),
                     rows,
                     capped,
-                    total,
                 },
             }
         }

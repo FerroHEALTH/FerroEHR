@@ -1058,8 +1058,8 @@ clinical classes is refused.
 Base path `/ferroehr/rest/openehr/v1`, implementing the generated ITS-REST
 1.1.0 server traits over `axum` with a `tower-http` middleware stack and
 content negotiation (canonical JSON/XML via `openehr-its`). Extensions: admin
-API (plus the own-design activity-report, archive/restore and dump/load routes under
-the same gate), the `/message` group (EHR-Extract export/import over the RM EHR
+API (plus the own-design archive/restore and dump/load routes under the same
+gate), the `/message` group (EHR-Extract export/import over the RM EHR
 Extract model; ITS-REST publishes no such API, so the routes are our own design),
 the always-on public health family (`/health`, `/health/liveness`,
 `/health/readiness`), `/rest/status`, the ops-introspection `/management/*`
@@ -2543,9 +2543,8 @@ with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
 pseudonym of another `PERSON`, a record subject or identifier with no live `PERSON` to hold it or a refused
 commit refuses the message: it keeps its splits and is logged, and
 the next message applies. An operator then acts on it (#5725,
-`identity_feed::operator`, `GET /admin/pmir/messages`, `POST
-…/{message_id}/retry` and `…/settle`, `ferroehr pmir`): a retry puts it back
-to `received` at its own `sequence`, so it applies next, under the
+`identity_feed::operator`, `ferroehr pmir`): a retry puts it back to `received`
+at its own `sequence`, so it applies next, under the
 transaction-level advisory lock every apply holds, and is refused when an
 applied message with a higher `sequence` names one of its `identities` (the
 Registry `Patient.id`s each row keeps after it applies), since each

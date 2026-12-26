@@ -129,7 +129,7 @@ fn an_address_below_the_wrong_base_is_not_served() {
         ("GET", "admin/restriction"),
         ("GET", "ehr/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/ehr_access"),
         ("DELETE", "admin/template/Vital%20signs"),
-        ("GET", "definition/archetype/adl2/summaries"),
+        ("GET", "definition/archetype/adl2"),
     ] {
         let at = |base: &str| format!("/ferroehr/rest/{base}/{path}");
         assert!(served.serves(method, &at("extensions/v1")), "{path}");

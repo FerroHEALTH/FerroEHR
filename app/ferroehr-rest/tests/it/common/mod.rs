@@ -52,7 +52,6 @@ const EXTENSION_ROOTS: &[&str] = &[
     "/admin/audit-delivery",
     "/admin/access_policy",
     "/admin/archive",
-    "/admin/config",
     "/admin/dump",
     "/admin/ehr-access",
     "/admin/ehr-existence",
@@ -64,7 +63,6 @@ const EXTENSION_ROOTS: &[&str] = &[
     "/admin/pmir",
     "/admin/query",
     "/admin/registers",
-    "/admin/report",
     "/admin/research-objection",
     "/admin/restriction",
     "/admin/retention",
@@ -77,7 +75,6 @@ const EXTENSION_ROOTS: &[&str] = &[
     "/demographic/versioned_party_relationship",
     "/message",
     "/query/cohort",
-    "/terminology",
     "/versioned_care_relationship",
 ];
 

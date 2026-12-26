@@ -27,7 +27,5 @@ pub(crate) mod openapi_routes;
 pub(crate) mod operations;
 pub mod outbox;
 pub mod patient_list;
-pub mod pmir_messages;
 pub mod registers;
-pub mod report;
 pub mod undone_merges;

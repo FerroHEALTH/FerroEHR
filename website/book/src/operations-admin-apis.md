@@ -1,8 +1,8 @@
 # Admin & messaging APIs
 
 Two groups of routes sit beside the clinical API for operators rather than for
-clinical clients: the **admin API**, which physically deletes, reports on, and
-moves repository content, and the **messaging API**, which exports and imports
+clinical clients: the **admin API**, which physically deletes and moves
+repository content, and the **messaging API**, which exports and imports
 whole records as openEHR EHR Extracts. This page is the operator's reference
 for both: every path, what gates it, what it accepts, and every status code it
 answers. Storage integrity, dump and load and the EHR Extract routes are on
@@ -64,7 +64,6 @@ erasure requests and test-data cleanup.
 | `DELETE {ext}/admin/party/{party_id}` | **204**: the demographic party, every `PARTY_RELATIONSHIP` naming it as source or target, and all their versions, contributions and commit audits are physically gone | **400** malformed id, **404** no party with that id (a relationship id is refused the same way) |
 | `DELETE {ext}/admin/template/{template_id}` | **204** | **404** unknown template, **409** a committed version still references it |
 | `DELETE {ext}/admin/query/{qualified_query_name}/{version}` | **204** | **400** a name outside `[{namespace}::]{query-name}` or a version that is no exact `major.minor.patch`, **404** unknown name, or a known name with no such version |
-| `GET {ext}/admin/config` | **200**: the effective configuration as a redacted JSON tree | — |
 | `POST {ext}/admin/patient-list` | **200**: a page of EHRs with each subject's name, date of birth and sex ([The patient list](#the-patient-list)) | **400** a malformed body or a search matching more than 1,000 patients, **415** a body that is not JSON |
 
 Every route additionally answers **401** unauthenticated, **403** for an
@@ -114,66 +113,38 @@ Details that decide behaviour:
   versions still hold the reference. Delete those compositions first.
 - **A stored-query delete removes exactly one `(name, version)` row.** The
   query's other versions survive.
-- **The config view is redacted structurally, not by key name.** Passwords and
-  password hashes, signing-key secrets and S3 secret keys render as
-  `***`; every URL that can carry credentials (database, the FHIR audit
-  feed, the syslog audit repository, the terminology server and its token
-  endpoint, the OTLP collector, the object store,
-  the SMART platform and public base URLs, the SCIM public base URL) keeps
-  its host and path and masks the embedded credentials and query
-  (`postgres://***@host:5432/db`). The usage-report endpoint refuses
-  credentials, and the OIDC issuer and the SMART URLs are refused at boot
-  when they carry them. Non-secret identifiers (usernames, roles, an OIDC
-  issuer) stay visible. Redaction is a property of the configuration's
-  secret types alone, with no key-name scan beside them, so no secret value
-  can reach this response.
 
 > [!NOTE]
-> The template delete, the stored-query delete and the config view are FerroEHR
+> The template, party and stored-query deletes are FerroEHR
 > extensions: the openEHR admin API defines only the two EHR deletes. They
 > share the same switch and the same authorization as those deletes.
 
-## The activity report
+## Counting changes with AQL
 
-Two **read-only** counters over the repository's change history, behind the
-same switch and role as the deletes.
-
-Both routes take two query parameters:
-
-| Parameter | Required | Meaning |
-|---|---|---|
-| `a_service` | yes | the service whose versioned content to report on: one of `Admin`, `Definitions`, `Ehr`, `Ehr_index`, `Demographic`, `Message`, `Query`, `System_log`, matched case-insensitively |
-| `time_interval` | no | `<lower>/<upper>`, two ISO 8601 date-times matched **inclusively** against each commit time |
-
-Either bound may be left empty for an open interval
-(`?time_interval=2026-01-01T00:00:00Z/`); an absent parameter reports over all
-time. A service that holds no versioned content reports `0` rather than
-failing.
-
-| Route | **200** body |
-|---|---|
-| `GET {ext}/admin/report/contribution/count` | how many CONTRIBUTIONs match, as a bare JSON number |
-| `GET {ext}/admin/report/composition_version/count` | how many individual COMPOSITION versions were committed in the interval |
-
-AQL lists the CONTRIBUTIONs of the EHRs and counts their versioned
-COMPOSITIONs:
+No route counts what the repository holds: AQL does. This lists the
+CONTRIBUTIONs of the EHRs, and `COUNT(DISTINCT v/contribution/id/value)`
+counts them:
 
 ```sql
 SELECT DISTINCT v/contribution/id/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]
 ```
+
+These count the versioned COMPOSITIONs and the versions of them:
 
 ```sql
 SELECT COUNT(DISTINCT vo/uid/value)
 FROM EHR e CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c
 ```
 
-**400** covers an absent `a_service`, one that names no known service, a
-`time_interval` that is not `<lower>/<upper>`, a bound that is not a valid ISO
-8601 date-time, and an interval bounded on **both** sides whose lower bound is
-after its upper bound: that is not an interval, and answering it with the
-`0` it would select would hand back a truthful-looking count for a
-window nobody asked for. Equal bounds are a legitimate single-instant interval
-and are reported normally.
+```sql
+SELECT COUNT(v/uid/value)
+FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c
+```
+
+A condition on `v/commit_audit/time_committed/value` counts a period. AQL
+answers over the EHRs the caller may read whose `EHR_STATUS.is_queryable` is
+true, and a version that deletes a COMPOSITION has no content, so it is not
+counted.
 
 ## Archiving
 

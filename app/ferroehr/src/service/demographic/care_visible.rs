@@ -313,7 +313,7 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// `503` when a store cannot be read.
-    pub(super) async fn care_hidden(&self, vo_id: VoId) -> Result<bool, ServiceError> {
+    pub(in crate::service) async fn care_hidden(&self, vo_id: VoId) -> Result<bool, ServiceError> {
         // NOTE: draft access control, ITS-REST Resources, Care Relationships, a relationship the
         // caller may not read is answered as one that does not exist, on a write too (#7216).
         match self.relationship_object_revealed(vo_id).await {

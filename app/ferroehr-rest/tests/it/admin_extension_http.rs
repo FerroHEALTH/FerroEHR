@@ -1,17 +1,14 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! End-to-end HTTP tests for the two ADMIN **extension** groups — the
-//! activity report (`/admin/report/*`) and the archive pair
-//! (`/admin/archive/*`) — driven through the
-//! assembled router over a real `FerroEhrService` on a real `PostgreSQL`.
+//! End-to-end HTTP tests for the ADMIN archive and dump/load extensions,
+//! driven through the assembled router over a real `FerroEhrService` on a real
+//! `PostgreSQL`.
 //!
 //! **No openEHR spec governs these routes** (the released Admin API is exactly
 //! `admin_ehr_delete` + `admin_ehr_delete_all`); the operations and their wire
-//! shape are our own design/extension. What
-//! is asserted here is exactly what the CNF extension bindings drive:
-//! `admin-activity-report` and `admin-archive` in
-//! Veredictum's `artifacts/vocab/wire_surface.yaml`.
+//! shape are our own design/extension. What is asserted here is what the CNF
+//! extension binding drives: `admin-archive` in Veredictum's `artifacts/vocab/wire_surface.yaml`.
 use axum::Router;
 use axum::body::Body;
 use http::{Request, StatusCode, header};
@@ -32,116 +29,6 @@ fn get(path: &str) -> Request<Body> {
 /// A JSON `POST` of `body` to the [`BASE`]-relative `path`.
 fn post_json(path: &str, body: &str) -> Request<Body> {
     common::post_json(&common::full(path), body)
-}
-
-// ── the activity report ──────────────────────────────────────────────────────
-
-/// The two reporting routes answer `200` with a bare `Integer` count. An EHR created through
-/// the released wire commits one CONTRIBUTION, so the count is observable
-/// rather than trivially zero.
-#[tokio::test]
-async fn the_activity_report_counts_what_the_released_wire_committed() {
-    let (_pg, app) = common::app(common::api_config(true)).await;
-
-    let (status, body) =
-        send_body(&app, get("/admin/report/contribution/count?a_service=Ehr")).await;
-    assert_eq!(status, StatusCode::OK, "empty-server count: {body}");
-    assert_eq!(body, "0", "an empty server has committed nothing");
-
-    let _ehr_id = create_ehr(&app).await;
-
-    let (status, body) =
-        send_body(&app, get("/admin/report/contribution/count?a_service=Ehr")).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, "1", "the count is a bare JSON integer");
-
-    // COMPOSITIONs are EHR-scoped and none was committed, so the COMPOSITION
-    // counter is zero — and a service that is not a versioned-content
-    // service reports zero for everything.
-    for path in [
-        "/admin/report/composition_version/count?a_service=Ehr",
-        "/admin/report/contribution/count?a_service=Query",
-    ] {
-        let (status, body) = send_body(&app, get(path)).await;
-        assert_eq!(status, StatusCode::OK, "{path}");
-        assert_eq!(body, "0", "{path}");
-    }
-}
-
-/// The `time_interval` filter reaches the query: a range that
-/// cannot contain the commit answers zero, an open-ended one containing it
-/// answers one.
-#[tokio::test]
-async fn the_report_time_interval_filters_the_commit_window() {
-    let (_pg, app) = common::app(common::api_config(true)).await;
-    let _ehr_id = create_ehr(&app).await;
-
-    let (status, body) = send_body(
-        &app,
-        get("/admin/report/contribution/count?a_service=Ehr&time_interval=2000-01-01T00:00:00Z/2000-12-31T00:00:00Z"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, "0", "the commit is outside the range");
-
-    let (status, body) = send_body(
-        &app,
-        get("/admin/report/contribution/count?a_service=Ehr&time_interval=2000-01-01T00:00:00Z/"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, "1", "an open upper bound contains the commit");
-}
-
-/// The two parameter refusals: an `a_service` that names no platform service,
-/// and a `time_interval` that is not `<lower>/<upper>`.
-#[tokio::test]
-async fn the_report_refuses_an_unknown_service_and_a_malformed_interval() {
-    let (_pg, app) = common::app(common::api_config(true)).await;
-
-    for path in [
-        "/admin/report/contribution/count",
-        "/admin/report/contribution/count?a_service=Terminology",
-        "/admin/report/contribution/count?a_service=Ehr&time_interval=2020-01-01T00:00:00Z",
-        "/admin/report/contribution/count?a_service=Ehr&time_interval=not-a-date/",
-    ] {
-        let (status, body) = send_body(&app, get(path)).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
-    }
-}
-
-/// A `time_interval` bounded on both sides with `lower > upper` is no
-/// `Interval` at all — BASE
-/// `docs/specs/openehr/BASE/docs/UML/classes/org.openehr.base.foundation_types.interval.adoc`
-/// §Invariants, `Limits_consistent`: `(not upper_unbounded and not
-/// lower_unbounded) implies lower <= upper`. The parameter IS an interval of
-/// ISO 8601 date-times, so the value
-/// violates its own type and the call is refused rather than answered with the
-/// empty result an inverted range would select. Both reporting routes share the
-/// one boundary parser, so both refuse.
-#[tokio::test]
-async fn the_report_refuses_an_interval_whose_lower_bound_is_after_its_upper() {
-    let (_pg, app) = common::app(common::api_config(true)).await;
-
-    let inverted = "time_interval=2026-12-31T00:00:00Z/2020-01-01T00:00:00Z";
-    for route in [
-        "/admin/report/contribution/count",
-        "/admin/report/composition_version/count",
-    ] {
-        let path = format!("{route}?a_service=Ehr&{inverted}");
-        let (status, body) = send_body(&app, get(&path)).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
-    }
-
-    // The equal-bounds pair satisfies `lower <= upper` and is a legitimate
-    // (closed, single-instant) interval — the refusal must not swallow it.
-    let (status, body) = send_body(
-        &app,
-        get("/admin/report/contribution/count\
-             ?a_service=Ehr&time_interval=2026-01-01T00:00:00Z/2026-01-01T00:00:00Z"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "equal bounds: {body}");
 }
 
 // ── the archive pair ─────────────────────────────────────────────────────────
@@ -887,15 +774,12 @@ async fn dump_serves_every_declared_enumeration_member() {
     }
 }
 
-/// Every route of all three extension groups inherits the ADMIN group's config
+/// Every route of both extension groups inherits the ADMIN group's config
 /// gate: with `api.admin` off they answer `405` with an empty `Allow`,
 /// before the backend is touched.
 #[tokio::test]
 async fn the_admin_gate_covers_the_extension_groups() {
     let (_pg, app) = common::app(common::api_config(false)).await;
-
-    let (status, _) = send_body(&app, get("/admin/report/contribution/count?a_service=Ehr")).await;
-    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
 
     let (status, _) = send_body(&app, post_json("/admin/archive/ehrs", r#"{"ehr_ids":[]}"#)).await;
     assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);

@@ -10,10 +10,10 @@
 //! cascade of every owned resource, `204` sync / `202` async / `404` for an
 //! unknown id) and
 //! `admin_ehr_delete_all` (`operations/admin_ehr_delete_all.yaml` — all EHRs or
-//! the `ehr_id` subset, same status set). Beside them sit four of our own
+//! the `ehr_id` subset, same status set). Beside them sit three of our own
 //! extension routes that no ITS-REST operation governs: template delete,
-//! physical party delete,
-//! stored-query-version delete, and the redacted config read.
+//! physical party delete
+//! and stored-query-version delete.
 //!
 //! The group is config-gated (`AppConfig::api.admin`, default false): while
 //! disabled every admin route answers `405 Method Not Allowed` with an empty
@@ -24,8 +24,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use axum::Json;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use http::StatusCode;
 
 use openehr_its::rest::decode::query_component_octets;
@@ -95,18 +94,6 @@ pub(crate) async fn query_delete(
         .admin_query_delete(&qualified_name, version)
         .await?;
     Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
-}
-
-/// The `admin_config` operation.
-pub(crate) fn config(state: &AppState) -> Response {
-    if let Some(refusal) = admin_group_gate(state) {
-        return refusal;
-    }
-    // NOTE: no openEHR spec governs configuration — our own extension.
-    // The binary builds this snapshot at boot, so every secret leaf is
-    // already redacted by its own `Secret`/`SecretUrl` type.
-    let snapshot = state.observability().env_snapshot.as_ref().clone();
-    (StatusCode::OK, Json(snapshot)).into_response()
 }
 
 /// The `admin_ehr_delete_all` operation.

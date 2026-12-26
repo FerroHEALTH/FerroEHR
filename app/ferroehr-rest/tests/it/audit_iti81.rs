@@ -151,7 +151,6 @@ async fn the_retrieval_is_served_at_the_fhir_root_only() {
     for old in [
         format!("{BASE}/fhir/r4/AuditEvent?date=ge2026-07-01"),
         format!("{BASE}/terminology"),
-        format!("{BASE}/admin/config"),
     ] {
         let gone = app
             .clone()
@@ -364,6 +363,17 @@ async fn disabled_store_answers_404() {
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
     let outcome = body_json(resp).await;
     assert_eq!(outcome["resourceType"], "OperationOutcome");
+}
+
+/// Authentication runs before the group's own gate, so an anonymous caller is
+/// answered `401` and never learns that the group is disabled (ITS-REST
+/// `Requests_and_responses.md` §Authentication and authorization).
+#[tokio::test]
+async fn a_disabled_store_answers_an_anonymous_caller_401() {
+    let (_pg, app, _store) = app(false, false).await;
+    let anonymous = common::req("GET", common::full("/fhir/r4/AuditEvent")).build();
+    let resp = app.oneshot(anonymous).await.expect("resp");
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]

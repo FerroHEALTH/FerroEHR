@@ -266,7 +266,7 @@ impl SmartRoutes {
                 resource: None,
             };
         }
-        if under("/terminology") || under("/fhir") {
+        if under("/fhir") {
             return Requirement::Caller;
         }
         if under("/access/purposes") || under("/access/reach") {

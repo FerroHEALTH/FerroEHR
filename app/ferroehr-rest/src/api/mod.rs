@@ -28,7 +28,7 @@
 //!   `ferroehr::config::rest::SystemOptionsConfig`), assembled and mounted by [`crate::router::router`].
 //!
 //! Every group — the standardised ITS-REST groups above and the own-design
-//! extension surfaces ([`crate::extensions`]: terminology, event subscription,
+//! extension surfaces ([`crate::extensions`]: event subscription,
 //! the ITI-81 audit retrieval) — is built as a native `utoipa-axum`
 //! router ([`OpenApiRouter`] + `routes!`), so each operation's route and its
 //! `OpenAPI` path metadata come from ONE `#[utoipa::path]` handler. They are
@@ -69,7 +69,6 @@ use utoipa_axum::router::OpenApiRouter;
 
 #[cfg(feature = "fhir")]
 use crate::extensions::fhir;
-use crate::extensions::terminology;
 use crate::overview::error::RestError;
 use crate::state::AppState;
 
@@ -202,7 +201,7 @@ impl Namespaces {
 
     /// A matched route's path relative to the namespace it sits in: below the
     /// openEHR base path for an ITS-REST route (`/ehr/{ehr_id}`), below the
-    /// extensions root for an extension (`/admin/config`, `/terminology`), and
+    /// extensions root for an extension (`/admin/load`, `/query/cohort`), and
     /// below the REST root for a FHIR route (`/fhir/r4/AuditEvent`); `None`
     /// outside all three.
     #[must_use]
@@ -272,8 +271,8 @@ pub(crate) fn its_openapi_router() -> OpenApiRouter<AppState> {
 /// or IHE interface, as one native `utoipa-axum` router (paths relative to the
 /// extensions root): the ADMIN extensions, the `EHR_ACCESS` reads, the archetype
 /// and artefact library with its ADL 1.4 to ADL 2 conversion,
-/// `PARTY_RELATIONSHIP` and the care relationship resources, the EHR Extract messages, the cohort query,
-/// terminology and the outbox feed. They are mounted under
+/// `PARTY_RELATIONSHIP` and the care relationship resources, the EHR Extract messages, the cohort query
+/// and the outbox feed. They are mounted under
 /// `{rest_root}/extensions/v1`, beside the openEHR base path, on their own
 /// version line.
 ///
@@ -284,7 +283,6 @@ pub(crate) fn its_openapi_router() -> OpenApiRouter<AppState> {
 pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(ehr::openapi_routes::extension_routes())
-        .merge(ehr::directory::extension_routes())
         .merge(ehr::ehr_access::routes())
         .merge(ehr::subject::routes())
         .merge(ehr::access_delay::routes())
@@ -298,11 +296,9 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(demographic::caller::routes())
         .merge(definition::archetype::archetype_routes())
         .merge(definition::conversion::conversion_routes())
-        .merge(definition::archetype_summary::summary_routes())
         .merge(query::openapi_routes::cohort_routes())
         .merge(admin::openapi_routes::extension_routes())
         .merge(admin::archive::archive_routes())
-        .merge(admin::report::report_routes())
         .merge(admin::dump_load::dump_load_routes())
         .merge(admin::integrity::integrity_routes())
         .merge(admin::access_log::access_log_routes())
@@ -313,7 +309,6 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(admin::access_repair::access_repair_routes())
         .merge(admin::access_log_erasure::access_log_erasure_routes())
         .merge(admin::binding_key::binding_key_routes())
-        .merge(admin::pmir_messages::pmir_message_routes())
         .merge(admin::undone_merges::undone_merge_routes())
         .merge(admin::outbox::outbox_routes())
         .merge(admin::existence::existence_routes())
@@ -321,7 +316,6 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(admin::registers::register_routes())
         .merge(admin::access_policy::access_policy_routes())
         .merge(message::extract::extract_routes())
-        .merge(terminology::routes())
 }
 
 /// The standard FHIR and IHE interfaces: the `RESTful` ATNA ITI-81 retrieval,
@@ -341,7 +335,7 @@ pub(crate) fn fhir_openapi_router() -> OpenApiRouter<AppState> {
 /// The full API surface's `OpenAPI` document at full server paths: the
 /// ITS-REST groups under the openEHR base path
 /// (`/ferroehr/rest/openehr/v1/ehr`), the extensions under the extensions root
-/// (`/ferroehr/rest/extensions/v1/terminology`) and the FHIR routes under the
+/// (`/ferroehr/rest/extensions/v1/query/cohort`) and the FHIR routes under the
 /// REST root (`/ferroehr/rest/fhir/r4/AuditEvent`). Built from the same
 /// routers that mount the routes, so the document cannot drift from the
 /// router.
@@ -632,8 +626,8 @@ mod tests {
 
         // The detector itself: an extension route under the openEHR base, and a
         // non-FHIR route under the FHIR root, are what the sweep reports.
-        assert!(!its.contains(&("GET".to_owned(), "/admin/config".to_owned())));
-        assert!(!FHIR_RESOURCES.contains(&"terminology"));
+        assert!(!its.contains(&("POST".to_owned(), "/admin/load".to_owned())));
+        assert!(!FHIR_RESOURCES.contains(&"query"));
         assert!(
             doc.paths
                 .paths
@@ -644,8 +638,8 @@ mod tests {
         assert!(
             doc.paths
                 .paths
-                .contains_key("/ferroehr/rest/extensions/v1/terminology"),
-            "terminology is an extension"
+                .contains_key("/ferroehr/rest/extensions/v1/query/cohort"),
+            "the cohort query is an extension"
         );
     }
 }

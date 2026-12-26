@@ -2562,6 +2562,7 @@ dependencies = [
  "anyhow",
  "aws-lc-rs",
  "axum",
+ "ferrobridge-term",
  "ferrohealth-config",
  "ferrohealth-health",
  "ferrohealth-secret",

@@ -743,11 +743,8 @@ async fn ehr_read_with_its_counts() {
             .is_some_and(|t| t.parse::<jiff::Timestamp>().is_ok()),
         "time_created is ISO 8601"
     );
-    let listed = svc
-        .ehr_contribution_list_page(ehr_id, 0, 10)
-        .await
-        .expect("ehr_contribution_list_page");
-    assert_eq!(listed["total"], json!(3));
+    let contributions = crate::fixtures::contributions(&svc, ehr_id).await;
+    assert_eq!(contributions.len(), 3, "{contributions:?}");
     let compositions = svc
         .execute_aql(
             "SELECT COUNT(*) FROM EHR e CONTAINS COMPOSITION c",
@@ -766,105 +763,6 @@ async fn ehr_read_with_its_counts() {
         compositions["rows"][0][0],
         json!(1),
         "one versioned COMPOSITION (versioned objects, not versions)"
-    );
-}
-
-/// The EHR contribution-list extension (`GET /ehr/{ehr_id}/contribution`, no
-/// uid) — OUR OWN EXTENSION (no openEHR spec governs it). Asserts the
-/// newest-first order, the `{rows, total}` shape (uid / `time_committed` /
-/// committer / `change_type` / `change_type_rubric`), pagination, and the
-/// unknown-EHR 404.
-#[tokio::test]
-async fn ehr_contribution_list_page_extension() {
-    let (_db, svc) = crate::fixtures::service().await;
-
-    // Unknown EHR → NotFound (404, `ehr_id_does_not_exist`), like the
-    // sibling EHR reads.
-    let ghost = "00000000-0000-7000-8000-0000000000ee";
-    assert!(matches!(
-        svc.ehr_contribution_list_page(ghost.parse().expect("uuid"), 0, 20)
-            .await,
-        Err(ServiceError::NotFound(Refusal {
-            kind: Missing::Ehr,
-            ..
-        }))
-    ));
-
-    // Seed three contributions: EHR create, an EHR_STATUS update, a composition.
-    let ehr_id = crate::fixtures::create_ehr(&svc).await;
-    let status_uid = svc
-        .ehr_object(ehr_id, EhrObject::Status, None)
-        .await
-        .map(|r| r.body)
-        .expect("get current EHR_STATUS")["uid"]["value"]
-        .as_str()
-        .expect("status uid")
-        .to_owned();
-    Box::pin(svc.replace_ehr_status(ehr_id, uv(&ehr_status(false), "251", Some(&status_uid))))
-        .await
-        .map(|m| m.uid)
-        .expect("EHR_STATUS update");
-    svc.create_composition(ehr_id, uv(&composition("obs"), "249", None))
-        .await
-        .expect("composition_create");
-
-    // Full page: total = 3, three rows, newest first (the composition last).
-    let page = svc
-        .ehr_contribution_list_page(ehr_id, 0, 20)
-        .await
-        .expect("list page");
-    assert_eq!(page["total"], 3);
-    let rows = page["rows"].as_array().expect("rows array").clone();
-    assert_eq!(rows.len(), 3, "three contribution rows");
-    // The latest commit (the composition) is first: change_type 249 with its
-    // bundle-resolved rubric, its committer name, a UUID uid, and an ISO-8601
-    // time_committed.
-    assert_eq!(rows[0]["change_type"], "249");
-    assert_eq!(rows[0]["change_type_rubric"], "creation");
-    assert_eq!(rows[0]["committer"], "conformance tester");
-    assert!(
-        rows[0]["uid"]
-            .as_str()
-            .expect("uid")
-            .parse::<uuid::Uuid>()
-            .is_ok(),
-        "uid is a UUID"
-    );
-    assert!(
-        rows[0]["time_committed"]
-            .as_str()
-            .expect("time")
-            .parse::<jiff::Timestamp>()
-            .is_ok(),
-        "time_committed is ISO 8601"
-    );
-    // Rows are newest-first by time_committed, compared as instants: the
-    // RFC 3339 text drops trailing fractional zeros, so its string order
-    // disagrees with time order within one second.
-    let times: Vec<jiff::Timestamp> = rows
-        .iter()
-        .map(|r| {
-            r["time_committed"]
-                .as_str()
-                .expect("time")
-                .parse::<jiff::Timestamp>()
-                .expect("time_committed is RFC 3339")
-        })
-        .collect();
-    let mut desc = times.clone();
-    desc.sort_unstable_by(|a, b| b.cmp(a));
-    assert_eq!(times, desc, "rows are newest-first");
-
-    // Pagination: offset 1 / fetch 1 → exactly the second row; total unchanged.
-    let paged = svc
-        .ehr_contribution_list_page(ehr_id, 1, 1)
-        .await
-        .expect("paged list");
-    assert_eq!(paged["total"], 3);
-    assert_eq!(paged["rows"].as_array().expect("rows").len(), 1);
-    assert_eq!(
-        paged["rows"][0]["uid"], rows[1]["uid"],
-        "offset 1 yields the second row"
     );
 }
 
@@ -1252,12 +1150,9 @@ async fn contribution_resolve_refs() {
         .expect("composition_create")
         .version_uid();
 
-    let newest = svc
-        .ehr_contribution_list_page(ehr_id, 0, 1)
-        .await
-        .expect("list");
-    let cid = newest["rows"][0]["uid"]
-        .as_str()
+    let newest = crate::fixtures::contributions(&svc, ehr_id).await;
+    let cid = newest
+        .first()
         .expect("a contribution")
         .parse::<uuid::Uuid>()
         .expect("contribution uuid");
