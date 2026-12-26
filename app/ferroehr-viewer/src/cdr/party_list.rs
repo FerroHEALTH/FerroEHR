@@ -15,6 +15,7 @@ use std::fmt;
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{ClientError, Request};
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::cdr::parties::PartyKind;
 use crate::cdr::patients::NameUnknown;
@@ -26,6 +27,9 @@ pub struct PartyQuery {
     /// A part of a name, or a whole identifier.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub search: Option<String>,
+    /// One party, by its versioned-object id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uid: Option<Uuid>,
     /// One kind, every kind when `None`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<PartyKind>,
@@ -39,6 +43,7 @@ impl fmt::Debug for PartyQuery {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PartyQuery")
             .field("search", &self.search.is_some())
+            .field("uid", &self.uid)
             .field("kind", &self.kind)
             .field("offset", &self.offset)
             .field("limit", &self.limit)
@@ -145,5 +150,24 @@ impl Cdr {
                 .answer(&self.extensions, request, credential, StatusCode::OK)
                 .await?,
         )
+    }
+
+    /// Reads what the list says of the party `uid`, `None` when the CDR lists
+    /// no such party for the user.
+    ///
+    /// # Errors
+    /// Returns the errors of [`Cdr::party_list`].
+    pub async fn listed_party(
+        &self,
+        credential: &Credential,
+        uid: Uuid,
+    ) -> Result<Option<Entry>, CdrError> {
+        let query = PartyQuery {
+            uid: Some(uid),
+            limit: 1,
+            ..PartyQuery::default()
+        };
+        let list = self.party_list(credential, &query).await?;
+        Ok(list.parties.into_iter().next())
     }
 }

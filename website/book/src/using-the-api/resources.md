@@ -671,7 +671,7 @@ Content-Type: application/json
 ```
 
 Every member is optional: a part of a name in any case or a whole identifier
-as `search`, one RM class as `kind`, the parties before the page as `offset`,
+as `search`, the versioned object id of one party as `uid`, one RM class as `kind`, the parties before the page as `offset`,
 and `limit`, 1 to 100 parties, 25 when absent.
 
 ```json

@@ -664,7 +664,7 @@ fn preferring(named: String, unnamed: String) -> impl wiremock::Respond {
     }
 }
 
-/// Serves the invented party `uid` of `parties.json` as the latest version
+/// Serves the invented party `uid` of `parties.json` or `login-parties.json` as the latest version
 /// of its `VERSIONED_PARTY`.
 #[expect(
     clippy::disallowed_types,
@@ -672,6 +672,7 @@ fn preferring(named: String, unnamed: String) -> impl wiremock::Respond {
 )]
 pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dyn Error>> {
     let set: serde_json::Value = serde_json::from_str(&fixture("parties.json")?)?;
+    let logins: serde_json::Value = serde_json::from_str(&fixture("login-parties.json")?)?;
     let party = set["rows"]
         .as_array()
         .and_then(|rows| {
@@ -681,6 +682,7 @@ pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dy
                     .is_some_and(|version| version.starts_with(uid))
             })
         })
+        .or_else(|| logins.get(uid))
         .ok_or("no such party")?;
     let mut version: serde_json::Value = serde_json::from_str(&fixture("party-version.json")?)?;
     version["uid"] = party["uid"].clone();
@@ -691,6 +693,16 @@ pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dy
         )))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
         .respond_with(ResponseTemplate::new(200).set_body_json(version))
+        .mount(&viewer.cdr)
+        .await;
+    let mut listed: serde_json::Value = serde_json::from_str(&fixture("party-list.json")?)?;
+    let rows = listed["parties"].as_array_mut().ok_or("no parties")?;
+    rows.retain(|row| row["uid"] == uid);
+    listed["total"] = 1.into();
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/extensions/v1/demographic/party-list"))
+        .and(body_partial_json(serde_json::json!({ "uid": uid })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(listed))
         .mount(&viewer.cdr)
         .await;
     Ok(())

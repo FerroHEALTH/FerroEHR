@@ -30,6 +30,8 @@ use crate::storage::party_list::{self, PartyFilter, PartyRow};
 pub struct PartyListRequest {
     /// A part of a name in any case, or a whole identifier.
     pub search: Option<String>,
+    /// One party, by its version container.
+    pub uid: Option<Uuid>,
     /// One kind of party, every kind when `None`.
     pub kind: Option<PartyKind>,
     /// How many parties of the list come before the page.
@@ -42,6 +44,7 @@ impl fmt::Debug for PartyListRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PartyListRequest")
             .field("search", &self.search.is_some())
+            .field("uid", &self.uid)
             .field("kind", &self.kind)
             .field("offset", &self.offset)
             .field("limit", &self.limit)
@@ -95,6 +98,7 @@ impl FerroEhrService {
         let filter = PartyFilter {
             name: name.as_deref(),
             identifier: request.search.as_deref(),
+            id: request.uid,
             kind: request.kind,
             policy_parties,
         };

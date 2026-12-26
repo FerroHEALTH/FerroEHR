@@ -37,7 +37,8 @@ clinical user interface of its own: health professionals reach it through the
 clinical applications the provider connects to it.
 
 FerroEHR records every access to the records it holds in its access log, the
-European logging software component of EHDS Art. 2(2)(o).
+European logging software component of EHDS Art. 2(2)(o). For two kinds of query
+the record does [not say whose data was read](../audit.md#what-a-querys-record-does-not-name).
 
 Its essential functions, in the sense of CRA Annex II point 4:
 
