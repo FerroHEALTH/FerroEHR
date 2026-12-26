@@ -426,11 +426,11 @@ impl FerroEhrService {
 /// noted for the access record as the evaluator's own
 /// ([`crate::access_eval::condition::RequestAccess::judge_unnamed`]).
 fn names_no_ehr() -> ServiceError {
-    use openehr_rm::draft::access_control::terminology::{Refusal as Code, Term as _};
+    use openehr_rm::draft::access_control::terminology::{self, Term as _};
     let access = current();
     let code = match access.as_ref().map(|access| access.judge_unnamed()) {
         Some(Outcome::Refused(code) | Outcome::Absent(code)) => code,
-        Some(Outcome::Admit) | None => Code::NotSubject,
+        Some(Outcome::Admit) | None => terminology::Refusal::NotSubject,
     };
     let legal_grounds = access.map_or_else(Vec::new, |access| access.refusal_grounds(None));
     ServiceError::refused(
