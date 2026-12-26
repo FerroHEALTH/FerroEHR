@@ -635,7 +635,7 @@ pub enum AccessDecision {
 ///
 /// They stand in the record of the operation, never as a record each, so an
 /// access that served a hundred thousand holds its caller once.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ServedParties {
     /// The namespace this CDR names its parties under, which a `PERSON` is a
     /// subject of care in.

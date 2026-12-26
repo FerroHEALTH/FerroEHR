@@ -78,7 +78,7 @@ fn decided(event: &mut AuditEvent) -> &mut Decision {
 pub(crate) type Change = (&'static str, fn(&mut AuditEvent));
 
 /// One change of each fact the key holds.
-pub(crate) const KEY_CHANGES: [Change; 34] = [
+pub(crate) const KEY_CHANGES: [Change; 35] = [
     ("action", |e| {
         e.action = if e.action == EventActionCode::Read {
             EventActionCode::Update
@@ -211,6 +211,12 @@ pub(crate) const KEY_CHANGES: [Change; 34] = [
             Some("not an EHR id".to_owned())
         } else {
             Some(EHR.to_owned())
+        };
+    }),
+    ("serves parties", |e| {
+        e.parties = match e.parties.take() {
+            Some(_) => None,
+            None => Some(std::sync::Arc::default()),
         };
     }),
     ("decided", |e| {
