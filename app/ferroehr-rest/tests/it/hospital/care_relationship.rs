@@ -98,7 +98,7 @@ pub(super) async fn entries_of(world: &World, request_id: &str) -> Vec<String> {
 }
 
 /// `GET` of `uri` as `caller`, declaring treatment.
-async fn read(world: &World, caller: &str, uri: &str) -> Answer {
+pub(super) async fn read(world: &World, caller: &str, uri: &str) -> Answer {
     call(&world.app, caller, "GET", uri, Some("TREAT"), None).await
 }
 
