@@ -4,7 +4,7 @@
 
 - **For everyone: records stay open when the patient index is down.** FerroEHR starts and serves records without it. Only a request that names a patient of another domain is refused (#8336).
 - **For administrators: an undone merge.** What was written while two patients were merged is named once the merge is undone, and an administrator decides on each document (#8332). A lookup says when a person has another record (#8330).
-- **For operators: backup and restore as the book says.** The commands of the book bring back the records, the patient index and its key, and CI tries them when something they use changes (#8340, #8366, #8410). In the viewer a dump, a load and an integrity check of a large repository run to their end; over the API a dump and a load do when the client asks for a stream (#8162, #8163).
+- **For operators: backup and restore as the book says.** The commands of the book bring back the records, the patient index and its key, and CI tries them (#8340, #8366, #8410). In the viewer a dump, a load and an integrity check of a large repository run to their end, and over the API as a stream (#8162, #8163).
 - **For operators: a login that cannot change the database** is enough for a server that only checks its schema (#8391).
 - **For a new user: the quickstart** goes from an empty folder to a stored document and a query, with the files of the release alone (#8339).
 - **A patient's record has a place for a death** (#8399).
