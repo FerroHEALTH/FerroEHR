@@ -34,13 +34,12 @@ fn settings(level: Option<&str>) -> Value {
 
 /// Commits `level` as the marking of `ehr` as the controller.
 async fn mark(svc: &FerroEhrService, ehr: EhrId, level: Option<&str>) {
-    let current = svc
-        .ehr_object_latest_meta(ehr, ferroehr::service::ehr::object::EhrObject::Access)
+    let versions = svc
+        .ehr_access_versions(ehr)
         .await
-        .expect("the EHR_ACCESS reads")
-        .expect("a current EHR_ACCESS version")
-        .uid;
-    svc.commit_ehr_access_settings(ehr, &current, settings(level))
+        .expect("the EHR_ACCESS versions read");
+    let (current, _) = versions.first().expect("a current EHR_ACCESS version");
+    svc.commit_ehr_access_settings(ehr, current, settings(level))
         .await
         .expect("the controller marks the record");
 }

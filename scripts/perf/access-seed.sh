@@ -342,7 +342,7 @@ access_patient_ehr() {
 access_directives() {
   local ehr="$1"
   local version body="$OUT/access-settings.$BASHPID.json"
-  version=$(call GET "$EXT/ehr/$ehr/ehr_access" "" - 200 | jq -r '.uid.value // empty')
+  version=$(call GET "$EXT/admin/ehr-access?ehr_id=$ehr" "" - 200 | jq -r '.versions[0].version_uid // empty')
   jq -cn --arg ehr "$ehr" --arg v "$version" --argjson s "$(settings_json)" \
     '{ehr_id: $ehr, preceding_version_uid: (if $v == "" then null else $v end), settings: $s}' \
     >"$body"

@@ -186,13 +186,12 @@ impl Reader {
 
 /// Commits `settings` as the EHR's next `EHR_ACCESS` version.
 pub(crate) async fn commit_settings(svc: &FerroEhrService, ehr: EhrId, settings: Value) {
-    let current = svc
-        .ehr_object_latest_meta(ehr, ferroehr::service::ehr::object::EhrObject::Access)
+    let versions = svc
+        .ehr_access_versions(ehr)
         .await
-        .expect("the EHR_ACCESS reads")
-        .expect("a current EHR_ACCESS version")
-        .uid;
-    svc.commit_ehr_access_settings(ehr, &current, settings)
+        .expect("the EHR_ACCESS versions");
+    let (current, _) = versions.first().expect("a current EHR_ACCESS version");
+    svc.commit_ehr_access_settings(ehr, current, settings)
         .await
         .expect("the settings commit");
 }

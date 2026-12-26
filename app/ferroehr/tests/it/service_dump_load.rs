@@ -1965,14 +1965,13 @@ async fn an_archive_whose_head_directive_names_an_unknown_party_is_refused() {
                     "type": "PERSON", "id": { "_type": "HIER_OBJECT_ID", "value": id } } }] }] })
     };
     let ehr = seed_full_ehr(&source).await;
-    let first = source
-        .ehr_object_latest_meta(ehr, EhrObject::Access)
+    let versions = source
+        .ehr_access_versions(ehr)
         .await
-        .expect("the EHR_ACCESS reads")
-        .expect("a current EHR_ACCESS version")
-        .uid;
+        .expect("the EHR_ACCESS versions");
+    let (first, _) = versions.first().expect("the default EHR_ACCESS");
     source
-        .commit_ehr_access_settings(ehr, &first, naming(&person.0.to_string()))
+        .commit_ehr_access_settings(ehr, first, naming(&person.0.to_string()))
         .await
         .expect("a second EHR_ACCESS version");
     let dir = archive_dir();
@@ -2272,12 +2271,12 @@ async fn an_archive_whose_settings_name_a_role_outside_its_value_set_loads_and_i
             ehr_row_exists(&dst_pool, ehr.into()).await,
             "the EHR loaded"
         );
-        let held = target
-            .ehr_object(ehr, EhrObject::Access, None)
+        let versions = target
+            .ehr_access_versions(ehr)
             .await
-            .expect("the EHR_ACCESS reads")
-            .body;
-        assert_eq!(held["settings"], settings, "the settings are the archive's");
+            .expect("the EHR_ACCESS versions");
+        let (_, held) = versions.first().expect("a current version");
+        assert_eq!(held, &settings, "the settings are the archive's");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

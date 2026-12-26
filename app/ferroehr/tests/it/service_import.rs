@@ -453,14 +453,13 @@ async fn import_ehr_refuses_a_head_directive_naming_an_unknown_party() {
         value
     };
     let open = json!({ "_type": "ACCESS_DIRECTIVE_SETTINGS", "default_access": term("open") });
-    let first = source
-        .ehr_object_latest_meta(ehr, EhrObject::Access)
+    let versions = source
+        .ehr_access_versions(ehr)
         .await
-        .expect("the EHR_ACCESS reads")
-        .expect("a current EHR_ACCESS version")
-        .uid;
+        .expect("the EHR_ACCESS versions");
+    let (first, _) = versions.first().expect("the default EHR_ACCESS");
     source
-        .commit_ehr_access_settings(ehr, &first, open.clone())
+        .commit_ehr_access_settings(ehr, first, open.clone())
         .await
         .expect("a second EHR_ACCESS version");
     let exported = openehr_its::json::to_canonical_value(&export_one(&source, ehr).await);

@@ -272,15 +272,13 @@ async fn the_caseload_never_widens_the_decision() {
             "defining_code": { "terminology_id": { "value": TERMINOLOGY }, "code_string": "open" } },
         "directives": [deny] });
     let (mr_a, _) = &ward.records[0];
-    let current = ward
+    let versions = ward
         .svc
-        .ehr_object_latest_meta(*mr_a, ferroehr::service::ehr::object::EhrObject::Access)
+        .ehr_access_versions(*mr_a)
         .await
-        .expect("the EHR_ACCESS reads")
-        .expect("a current EHR_ACCESS version")
-        .uid;
+        .expect("the versions read");
     ward.svc
-        .commit_ehr_access_settings(*mr_a, &current, settings)
+        .commit_ehr_access_settings(*mr_a, &versions[0].0, settings)
         .await
         .expect("the controller commits the deny");
     let doctor = ward.doctor(&json!({}));

@@ -366,14 +366,13 @@ async fn the_controllers_commit_refuses_a_gate_keeper_naming_nobody() {
     let nobody = STRANGER.to_string();
     let mut unknown = kept(guardian);
     unknown["gate_keepers"][1]["external_ref"]["id"]["value"] = json!(nobody);
-    let current = svc
-        .ehr_object_latest_meta(ehr_id, ferroehr::service::ehr::object::EhrObject::Access)
+    let versions = svc
+        .ehr_access_versions(ehr_id)
         .await
-        .expect("the EHR_ACCESS reads")
-        .expect("a current EHR_ACCESS version")
-        .uid;
+        .expect("the EHR_ACCESS versions");
+    let (current, _) = versions.first().expect("a current EHR_ACCESS version");
     let refused = svc
-        .commit_ehr_access_settings(ehr_id, &current, unknown)
+        .commit_ehr_access_settings(ehr_id, current, unknown)
         .await
         .expect_err("a gate-keeper naming nobody is refused");
     let detail = format!("{refused:?}");
@@ -385,7 +384,7 @@ async fn the_controllers_commit_refuses_a_gate_keeper_naming_nobody() {
         detail.contains("gate-keeper gate_keepers[1]") && detail.contains(&nobody),
         "the gate-keeper and the party are named: {detail}"
     );
-    svc.commit_ehr_access_settings(ehr_id, &current, kept(guardian))
+    svc.commit_ehr_access_settings(ehr_id, current, kept(guardian))
         .await
         .expect("settings kept by a stored party commit");
 }
