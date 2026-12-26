@@ -232,7 +232,7 @@ async fn a_contribution_keeps_a_care_relationship_with_its_subject() {
         "a role outside its value set: {}",
         refused.body
     );
-    let kept = rows(&world, "client:adt", &of_subject(&world.eva)).await;
+    let kept = rows(&world, ROOT, &of_subject(&world.eva)).await;
     assert_eq!(
         row(&kept, &vo_of(&first)).expect("it stays")[0],
         json!(first),
@@ -267,7 +267,7 @@ async fn a_contribution_of_a_care_relationship_needs_its_writer() {
             refused.body
         );
     }
-    let kept = rows(&world, "client:adt", &of_subject(&world.eva)).await;
+    let kept = rows(&world, ROOT, &of_subject(&world.eva)).await;
     assert_eq!(
         row(&kept, &vo_of(&first)).expect("it stays")[0],
         json!(first),
