@@ -752,8 +752,10 @@ async fn listed_contributions(app: &Router, ehr: &str) -> (Vec<String>, u64) {
 }
 
 /// The lists of a record hold what each entry's own read serves the caller:
-/// the tags of the compositions it may read, and the CONTRIBUTIONs it may
-/// open, counted alike.
+/// the tags of the compositions it may read, and the CONTRIBUTIONs of the
+/// versions it may read, counted alike. Each opens but the one that created
+/// the EHR: it commits the `EHR_ACCESS` beside the `EHR_STATUS`, so its own
+/// read answers this caller as an unknown one does.
 #[tokio::test]
 async fn the_lists_of_a_record_follow_the_access_decision() {
     let (_db, _pool, app) = Box::pin(app()).await;
@@ -800,8 +802,10 @@ async fn the_lists_of_a_record_follow_the_access_decision() {
         let (app, path) = (app.clone(), format!("{BASE}/ehr/{ehr}/contribution/{uid}"));
         async move { send(&app, "GET", &path, "clinician", None, None).await }
     };
-    for uid in uids {
-        let (status, body) = read(uid).await;
+    let (creation, opened) = uids.split_last().expect("the creation of the EHR");
+    assert_eq!(opened.len(), 1, "the kept composition's: {opened:?}");
+    for uid in opened {
+        let (status, body) = read(uid.clone()).await;
         assert_eq!(status, StatusCode::OK, "a listed one opens: {body}");
         let contribution: Value = serde_json::from_str(&body).expect("a contribution");
         let versions = contribution["versions"].as_array().expect("versions");
@@ -811,6 +815,9 @@ async fn the_lists_of_a_record_follow_the_access_decision() {
     let (unknown_status, unknown_body) = read(UNKNOWN_VO.to_owned()).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(status, unknown_status);
+    assert_eq!(error_kind(&body), error_kind(&unknown_body));
+    let (status, body) = read(creation.clone()).await;
+    assert_eq!(status, unknown_status, "the creation of the EHR: {body}");
     assert_eq!(error_kind(&body), error_kind(&unknown_body));
 
     mark(&app, &ehr, Some(&hidden), true).await;

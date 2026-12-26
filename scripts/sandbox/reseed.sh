@@ -1101,9 +1101,11 @@ echo "==> $queries stored AQL queries, each answering rows"
 patient_slot=$(mf '.world.logs.patient_ehr')
 patient_ehr="${ehrs[$patient_slot]}"
 if [[ -n "$PROXY" ]]; then
-  code=$(REQ_AUTH="$PROXY:$PROXY_PASS" request "the representative's view of the access log" GET \
-    "$BASE/query/aql" -G --data-urlencode "ehr_id=$patient_ehr" --data-urlencode \
-    "q=SELECT l/uid/value FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = '$patient_ehr'")
+  jq -n --arg ehr "$patient_ehr" '{
+      q: "SELECT l/uid/value FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr_id",
+      query_parameters: {ehr_id: $ehr}}' > "$WORK/q.json"
+  code=$(REQ_AUTH="$PROXY:$PROXY_PASS" request "the representative's view of the access log" POST \
+    "$BASE/query/aql?ehr_id=$patient_ehr" -H "$CT_JSON" --data-binary @"$WORK/q.json")
   expect "the representative's view of the access log" "$code" 200
   [[ "$(jq '.rows | length' "$BODY")" -gt 0 ]] || {
     echo "::error::the subject view of EHR $patient_ehr's access log lists no entry" >&2

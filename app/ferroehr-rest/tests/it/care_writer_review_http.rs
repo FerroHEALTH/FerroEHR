@@ -133,7 +133,9 @@ async fn relate(app: &Router, route: Route, body: &Value) -> (StatusCode, String
         ),
         Route::Contribution => {
             let audit = json!({ "change_type": openehr("249", "creation"),
-                "committer": { "_type": "PARTY_IDENTIFIED", "name": "ADT" } });
+                "committer": { "_type": "PARTY_IDENTIFIED",
+                    "identifiers": [{ "_type": "DV_IDENTIFIER",
+                        "issuer": ferroehr::service::DEFAULT_SYSTEM_ID, "id": "root" }] } });
             let version = json!({ "data": body, "commit_audit": audit,
                 "lifecycle_state": openehr("532", "complete") });
             (

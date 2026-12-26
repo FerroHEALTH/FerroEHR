@@ -134,8 +134,12 @@ is_found() {
 
 # How many entries the access log of the EHR `$1` lists.
 logged() {
-  curl -fsS -u ferroehr:ferroehr -H "openEHR-EHR-id: $1" -G "$REST/openehr/v1/query/aql" \
-    --data-urlencode "q=SELECT l/uid/value FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = '$1'" | jq '.rows | length'
+  jq -nc --arg ehr "$1" '{
+      q: "SELECT l/uid/value FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr_id",
+      query_parameters: {ehr_id: $ehr}}' \
+    | curl -fsS -u ferroehr:ferroehr -H "openehr-ehr-id: $1" -H 'Content-Type: application/json' \
+      --data-binary @- "$REST/openehr/v1/query/aql" \
+    | jq '.rows | length'
 }
 
 # Erases the EHR `$1`, as an operator does for a patient (GDPR Art. 17).

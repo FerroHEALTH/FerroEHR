@@ -140,6 +140,32 @@ async fn a_contribution_the_cdr_refuses_is_drawn_as_its_failure() {
         .equals("contributions.value.rows.1.versions.failure.status", 403);
 }
 
+/// The contribution that created a record commits its `EHR_ACCESS` too, so the
+/// CDR answers it as unknown to a user who may not read those settings.
+#[tokio::test]
+async fn a_contribution_that_reads_as_absent_is_not_listed() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/contribution/f4d8a0b1-2c3d-4e5f-8a9b-0c1d2e3f02ac"
+        )))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&viewer.cdr)
+        .await;
+    serve_contributions(&viewer).await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/contributions"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("contributions.state", "read")
+        .has_count("contributions.value.rows", 1)
+        .equals("contributions.value.rows.0.versions.state", "read");
+}
+
 #[tokio::test]
 async fn a_list_the_cdr_refuses_is_drawn_as_its_failure() {
     let viewer = Viewer::start().await.expect("the viewer starts");

@@ -16,7 +16,9 @@ use serde_json::{Value, json};
 use crate::common::BASE;
 use crate::hospital::build::world;
 use crate::hospital::care_relationship::{direct, entries_of, query_as, role_of};
-use crate::hospital::world::{Answer, ROOT, World, call, coded_in, day, party_ref, vo_of};
+use crate::hospital::world::{
+    Answer, MACHINES, PERSONS, ROOT, World, call, coded_in, day, party_ref, vo_of,
+};
 
 /// The term `code` of the openEHR terminology, whose text is `rubric`.
 fn openehr(code: &str, rubric: &str) -> Value {
@@ -33,10 +35,7 @@ fn contribution(data: Option<&Value>, preceding: Option<&str>) -> Value {
         (Some(_), Some(_)) => openehr("251", "modification"),
         (Some(_), None) => openehr("249", "creation"),
     };
-    let audit = json!({
-        "change_type": change,
-        "committer": { "_type": "PARTY_IDENTIFIED", "name": "ADT" }
-    });
+    let audit = json!({ "change_type": change });
     let state = if data.is_some() {
         openehr("532", "complete")
     } else {
@@ -57,15 +56,25 @@ fn contribution(data: Option<&Value>, preceding: Option<&str>) -> Value {
 }
 
 /// `body` posted as a demographic CONTRIBUTION by `caller`, declaring
-/// treatment.
+/// treatment, each audit stating the placeholder that names the caller's own
+/// login (ITS-REST `UpdateAudit`).
 async fn commit(world: &World, caller: &str, body: &Value) -> Answer {
+    let (issuer, login) = match caller.strip_prefix("client:") {
+        Some(client) => (MACHINES, client),
+        None => (PERSONS, caller),
+    };
+    let committer = json!({ "_type": "PARTY_IDENTIFIED",
+        "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": issuer, "id": login }] });
+    let mut body = body.clone();
+    body["audit"]["committer"] = committer.clone();
+    body["versions"][0]["commit_audit"]["committer"] = committer;
     call(
         &world.app,
         caller,
         "POST",
         &format!("{BASE}/demographic/contribution"),
         Some("TREAT"),
-        Some(body),
+        Some(&body),
     )
     .await
 }

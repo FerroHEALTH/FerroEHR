@@ -635,7 +635,9 @@ Filter the list by text, and narrow it by **Change type** and
 **Committer**; the filtering runs in your browser, so no name reaches an
 address. The list and the composition names are one AQL query each over the
 record's versions of the window, and each contribution's versions are ITS-REST
-1.1.0's `GET /ehr/{ehr_id}/contribution/{uid}`. A window with more than 200
+1.1.0's `GET /ehr/{ehr_id}/contribution/{uid}`. One you may not open is left out, such
+as the one that created the record when you may not read its access settings. A
+window with more than 200
 contributions lists the newest 200, draws its chart from the oldest of those and
 says so.
 

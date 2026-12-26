@@ -4,8 +4,9 @@
 //! The viewer a test drives: signed in at the suite's OpenID Provider and
 //! calling a `wiremock` CDR.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
+use std::sync::Mutex;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
@@ -113,6 +114,32 @@ fn unnamed(request: &wiremock::Request) -> bool {
         .get("openehr-ehr-id")
         .and_then(|value| value.to_str().ok());
     reads.q.contains("$ehr_id") && (compared.is_none() || named != compared.as_deref())
+}
+
+/// The queries over the access log that named their EHR as the scope.
+///
+/// A record its subject restricted answers `404` to such a query, and an
+/// administrator reads its log with the EHR in the query alone, so the same
+/// query asked after it may leave the scope out.
+#[derive(Default)]
+struct ScopedLog(Mutex<BTreeSet<Vec<u8>>>);
+
+impl ScopedLog {
+    /// Whether `request` asks one of them again without a scope; a query that
+    /// names one is held for the next.
+    fn asked_again(&self, request: &wiremock::Request) -> bool {
+        let over_log = std::str::from_utf8(&request.body)
+            .is_ok_and(|body| body.contains("FROM ACCESS_LOG_ENTRY"));
+        if !over_log {
+            return false;
+        }
+        let mut held = self.0.lock().expect("the lock is not poisoned");
+        if request.headers.contains_key("openehr-ehr-id") {
+            held.insert(request.body.clone());
+            return false;
+        }
+        held.contains(&request.body)
+    }
 }
 
 /// A CDR that never answers: a loopback port of its own, which no other server is
@@ -369,14 +396,17 @@ impl Viewer {
         // NOTE: RM 1.2.0 EHR_STATUS.is_queryable and ITS-REST 1.1.0 docs/query/Request.md: a CDR
         // reads a query that names no EHR as one over the population, so a stub that answered it
         // would hide a record drawn as empty.
-        Mock::given(unnamed)
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_raw(r#"{"q":"","columns":[],"rows":[]}"#, "application/json"),
-            )
-            .with_priority(1)
-            .mount(&cdr)
-            .await;
+        let log = ScopedLog::default();
+        Mock::given(move |request: &wiremock::Request| {
+            !log.asked_again(request) && unnamed(request)
+        })
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(r#"{"q":"","columns":[],"rows":[]}"#, "application/json"),
+        )
+        .with_priority(1)
+        .mount(&cdr)
+        .await;
         Mock::given(method("GET"))
             .and(path_regex(
                 "^/ferroehr/rest/openehr/v1/ehr/[0-9a-f-]{36}/ehr_status$",

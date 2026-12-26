@@ -13,11 +13,12 @@ use std::collections::BTreeMap;
 
 use axum::extract::Path;
 use futures::{StreamExt as _, stream};
+use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use uuid::Uuid;
 
-use crate::cdr::Cdr;
+use crate::cdr::{Cdr, CdrError};
 use crate::http::handlers::record::header;
 use crate::views::contributions::{Row, Window};
 use crate::views::part::Part;
@@ -71,10 +72,16 @@ pub async fn index(
                     let (cdr, credential, known) = (&cdr, &credential, &known);
                     async move {
                         let read = cdr.contribution(credential, ehr_id, &summary.uid).await;
-                        Row::of(summary, read, known)
+                        // NOTE: our own design, a contribution that commits an EHR_ACCESS, as the
+                        // one creating the record does, reads as absent to a user who may not
+                        // read those settings, and is left out.
+                        let absent = read.as_ref().err().and_then(CdrError::refused)
+                            == Some(StatusCode::NOT_FOUND);
+                        (!absent).then(|| Row::of(summary, read, known))
                     }
                 })
                 .buffered(AT_ONCE)
+                .filter_map(std::future::ready)
                 .collect()
                 .await;
             Part::Read {

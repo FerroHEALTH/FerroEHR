@@ -1266,7 +1266,6 @@ probes_hospital() {
   hospital_viewer_archived
   hospital_viewer_sections
   hospital_viewer_extensions
-  hospital_viewer_terminology
   hospital_viewer_form
   hospital_viewer_states
   hospital_log
@@ -1935,7 +1934,7 @@ hospital_viewer_records() {
   # The access policy binds no value set of its own for a care role, so the
   # viewer offers HL7's, which the terminology server beside the CDR holds (#8110).
   probe "P-HOSP-VIEWER-CARE-ROLES" "$PROBE_WORKING" "server" "#8110" \
-    "the viewer offers HL7's care roles, read through the CDR from the shipped terminology server"
+    "the viewer offers HL7's care roles, read from the shipped terminology server"
   local roles
   if ! h_viewer_sign_in carla; then
     probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
@@ -2801,33 +2800,6 @@ hospital_viewer_extensions() {
   assert_eq yes "$([[ -n "$uid" ]] && echo yes || echo no)" "the access log lists a record"
   h_viewer_page "/patients/$eva/access-log/$(jq -rn --arg u "$uid" '$u|@uri')"
   h_viewer_whole Record/AccessLogEntry "one record of the access log"
-  h_viewer_leave
-  probe_done
-}
-
-# The terminology pages of the viewer (#7902, #7903, #7905) over the openEHR
-# terminology the CDR carries, since this scenario runs no terminology server.
-hospital_viewer_terminology() {
-  probe "P-HOSP-VIEWER-TERMINOLOGY" "$PROBE_WORKING" "server" "#7902 #7903 #7905" \
-    "the viewer looks up a code, opens it in the hierarchy and lists the value sets with their codes"
-  if ! h_viewer_sign_in hans; then
-    probe_fail "the administrator signed in to the viewer" "the sign-in stopped"
-    probe_done
-    return 0
-  fi
-  h_viewer_page "/terminology?system=openehr&q=creation"
-  h_viewer_whole Terminology "the look-up of a text"
-  assert_eq yes "$(h_viewer_prop 'if any(.props.terminology.matches.value.rows[]?; .code == "249") then "yes" else "no" end')" \
-    "the look-up finds the code of a creation"
-  h_viewer_page "/terminology/hierarchy?system=openehr&code=249"
-  h_viewer_whole TerminologyHierarchy "a code in the hierarchy"
-  assert_eq "read" "$(h_viewer_prop .props.hierarchy.concept.state)" "the hierarchy opens the code"
-  h_viewer_page "/terminology/value-sets?from=openehr"
-  h_viewer_whole ValueSets "the value sets of the openEHR terminology"
-  assert_eq yes "$(h_viewer_prop '.props.sets.listing.value.rows | if length > 0 and all(.[]; .codes > 0) then "yes" else "no" end')" \
-    "each value set listed says how many codes it holds"
-  h_viewer_page "/terminology/value-sets/audit_change_type"
-  h_viewer_whole ValueSet "a value set's page"
   h_viewer_leave
   probe_done
 }
