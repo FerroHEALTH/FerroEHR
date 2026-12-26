@@ -319,7 +319,7 @@ Preview an upgrade against what you have installed with
 `helm diff`, or render the new chart version and read it:
 
 ```shell
-helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc17 \
+helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc18 \
   -n ferroehr -f my-values.yaml | less
 ```
 
@@ -343,7 +343,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc16 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc17 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 

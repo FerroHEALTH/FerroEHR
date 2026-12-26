@@ -385,17 +385,19 @@ hp_feed_stopped() {
 # Waits until instance `n` holds the feed for whole, and asserts that it says it
 # was not (#8342).
 hp_feed_whole() {
-  local n="$1" tries=0 standing=""
+  local n="$1" service=ferroehr tries=0 standing=""
+  [[ "$n" = 1 ]] || service="ferroehr-$n"
   while (( tries < 60 )); do
-    h_call "$n" admin GET /ferroehr/rest/extensions/v1/admin/pmir/messages
-    standing="$(jq -r '.feed | if . == null then "unchecked"
+    standing="$(hdc exec -T "$service" /usr/local/bin/ferroehr pmir list --operator probe 2>/dev/null \
+      | jq -r '.feed | if . == null then "unchecked"
       elif .stopped_since then "stopped" elif .reading_since then "reading"
-      elif .behind_until then "whole again" else "whole" end' <<<"$H_BODY")"
+      elif .behind_until then "whole again" else "whole" end' || true)"
     [[ "$standing" = "whole again" ]] && break
     tries=$((tries + 1))
     sleep 2
   done
-  assert_eq "200 whole again" "$H_CODE $standing" "the feed is whole again on instance $n"
+  [[ "$standing" = "whole again" ]] || hp_feed_log
+  assert_eq "whole again" "$standing" "the feed is whole again on instance $n"
 }
 
 hospital_pix_merge() {
@@ -465,6 +467,5 @@ hospital_pix_merge() {
       "the missed revert is applied, and Dr. Jansen is refused the duplicate record on instance $n"
     hp_feed_whole "$n"
   done
-  [[ "$H_CODE" = 200 ]] || hp_feed_log
   probe_done
 }

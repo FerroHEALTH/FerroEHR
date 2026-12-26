@@ -54,7 +54,6 @@ mod party;
 mod party_body;
 pub(crate) mod party_list;
 pub(crate) mod relationship;
-pub(crate) mod reverse;
 mod source;
 mod tags;
 mod versioned_party;

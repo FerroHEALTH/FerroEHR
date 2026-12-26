@@ -181,11 +181,20 @@ attribute:
   representation a create or update returns.
 - Under **`development`**, the attribute is not part of the model and a body
   carrying it is refused as an undeclared field, like any other unknown key.
-  RM 1.2.0 keeps `reverse_relationships()` as a function, and FerroEHR
-  evaluates it on its own route, in either profile:
-  `GET /ferroehr/rest/extensions/v1/demographic/party/{uid_based_id}/reverse_relationships`
-  answers a JSON array of the same `LOCATABLE_REF`s, `[]` when no relationship
-  targets the party. It takes `version_at_time` like a party read.
+  RM 1.2.0 keeps `reverse_relationships()` as a function. In either profile
+  you ask for the relationships that target a party with AQL, in two queries,
+  because a relationship lives inside its source party or in a container of its
+  own. `$party` is the party's container id:
+
+  ```sql
+  SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party
+  ```
+
+  ```sql
+  SELECT r FROM PARTY_RELATIONSHIP r WHERE r/target/id/value = $party
+  ```
+
+  Both answer the relationships as they stand now.
 
 Which relationships a read lists depends on what it addresses. A read by the
 party's container id lists them as they stand now. A read of one version, by

@@ -440,7 +440,7 @@ fn known_items(shape: Shape) -> &'static str {
 /// `EHR_STATUS` found by its kind ([`Shape::Status`]), as `meta::current_vo`
 /// finds it, its directory found by its slot ([`Shape::Directory`]), the
 /// lowest-rank live hierarchy, else the lowest-rank one, as
-/// `ehr_repo::directory_vo` finds it, the array `$2` of several, or the one
+/// `ehr_repo::directory_current_meta` finds it, the array `$2` of several, or the one
 /// target `$2`, none when it is `NULL`.
 ///
 /// A scalar and `generate_subscripts` give the custom and generic plans one

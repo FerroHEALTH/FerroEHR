@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! An archetype page's props: its header, the nodes of its definition in
-//! tree order with what each constrains, the templates that use it and its
-//! description.
+//! An archetype page's props: its release, the nodes of its definition in
+//! tree order with what each constrains, and its description.
 //!
 //! The facts are the archetype object model's (AM 2 AOM, `ARCHETYPE`,
 //! `C_OBJECT`, `ARCHETYPE_TERMINOLOGY`, `RESOURCE_DESCRIPTION`), an ADL 1.4
@@ -31,7 +30,6 @@ use openehr_base::prelude::Interval;
 use serde::Serialize;
 
 use crate::cdr::dashboard::Adl;
-use crate::views::archetypes::Row;
 use crate::views::part::Part;
 
 /// A range a node constrains its value to.
@@ -96,6 +94,8 @@ pub struct Node {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Description {
+    /// Its `RESOURCE_DESCRIPTION.lifecycle_state`.
+    pub lifecycle: Option<String>,
     /// Its purpose, in its original language.
     pub purpose: Option<String>,
     /// Its author, by name and organisation.
@@ -116,35 +116,15 @@ pub struct Definition {
     pub description: Description,
 }
 
-/// One template that uses the archetype.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct User {
-    /// The template id.
-    pub id: String,
-    /// The compositions that use it, `None` when the CDR did not answer.
-    pub compositions: Option<u64>,
-}
-
-/// The header of the page and the templates that use the archetype.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Header {
-    /// The archetype as the list draws it.
-    pub archetype: Row,
-    /// The templates that use it.
-    pub templates: Vec<User>,
-}
-
 /// The archetype page's props.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ArchetypePage {
     /// The archetype id.
     pub id: String,
-    /// The header.
-    pub header: Part<Header>,
-    /// The definition, `None` when the header did not read.
+    /// Its ADL release, by the list of the CDR that holds it.
+    pub adl: Part<Adl>,
+    /// The definition, `None` when the lists did not read.
     pub definition: Option<Part<Definition>>,
 }
 
@@ -490,6 +470,7 @@ fn describe(archetype: &AuthoredArchetypeData) -> Description {
             .filter(|part| !part.is_empty())
             .collect();
         description.author = (!author.is_empty()).then(|| author.join(", "));
+        description.lifecycle = Some(resource.lifecycle_state.clone());
         description.licence.clone_from(&resource.licence);
         description.purpose = resource
             .details
@@ -630,6 +611,7 @@ mod tests {
                 .is_some_and(|purpose| purpose.starts_with("To record"))
         );
         assert!(description.author.is_some());
+        assert_eq!(description.lifecycle.as_deref(), Some("published"));
         assert_eq!(
             description.languages.first().map(String::as_str),
             Some("en")

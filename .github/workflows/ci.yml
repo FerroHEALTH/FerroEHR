@@ -625,6 +625,17 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/checks/forwarders.sh
 
+      # ---- extension-operations ----------------------------------------
+      # Applications reach the record through AQL and ITS-REST (#8418): the
+      # operations under /extensions/v1/ in the served OpenAPI snapshot may fall
+      # and never rise. ratchet-tighten.yml lowers the count on main.
+      - name: extension-operations / Extension-operation ratchet self-test
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/extension-operations.sh --self-test
+      - name: extension-operations / The extension operations have not risen
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/extension-operations.sh
+
       # ---- test-modules ------------------------------------------------
       # Every file under a tests/it/ directory is a module its main.rs
       # reaches: an undeclared file compiles nowhere and its tests never run

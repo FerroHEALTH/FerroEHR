@@ -144,9 +144,7 @@ foetus, a donor or a family member is left out (RM 1.2.0 `ENTRY.subject`).
 A result stored with a bound counts only when the bound puts it above the
 value: "< 150" does not count as above 100, and "> 100" does.
 
-A problem shows its name beside its code, as the CDR's terminology server
-answers it (`GET /terminology/{terminology_id}/term/{code}`). Without a
-terminology server, or for a concept it does not know, the code stands alone.
+A problem is named by its SNOMED CT code alone.
 
 A problem and a result are counted with one AQL count over the EHRs, which
 **Show the AQL** shows and **Save as stored query** saves. An EHR holds no

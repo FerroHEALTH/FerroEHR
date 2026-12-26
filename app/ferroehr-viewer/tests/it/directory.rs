@@ -4,10 +4,11 @@
 //! A record's directory over a `wiremock` CDR: the folder tree, its versions,
 //! an edit and a restore, each with the CDR's refusals.
 
+use app::cdr::directory::{COMPOSITIONS, HELD, VERSIONS};
 use laravel::testing::MakesHttpRequests as _;
 use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
-use wiremock::matchers::{body_string_contains, header, headers, method, path};
+use wiremock::matchers::{body_partial_json, body_string_contains, header, headers, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
@@ -20,6 +21,12 @@ const CURRENT: &str = "d9b2c3f4-1a5e-4b7c-8f60-3c4d5e6f7a80::example.cdr::3";
 
 /// An older version of it.
 const OLDER: &str = "d9b2c3f4-1a5e-4b7c-8f60-3c4d5e6f7a80::example.cdr::2";
+
+/// The part of a query's body a mock matches.
+#[derive(Serialize)]
+struct Asked {
+    q: &'static str,
+}
 
 /// A `200` answer carrying the fixture `name`.
 fn answer(name: &str) -> ResponseTemplate {
@@ -56,15 +63,25 @@ async fn serve_current(viewer: &Viewer, state: VersionLifecycleState) {
 /// record's compositions.
 async fn serve_around(viewer: &Viewer) {
     viewer.serve_record().await.expect("the record's reads");
-    serve(
-        viewer,
-        format!("/ferroehr/rest/extensions/v1/ehr/{EHR}/versioned_directory/revision_history"),
-        answer("directory-history.json"),
-    )
-    .await;
+    let held = format!(r#"{{"q":"","rows":[["{CURRENT}"]]}}"#);
+    for (query, response) in [
+        (
+            HELD,
+            ResponseTemplate::new(200).set_body_raw(held, "application/json"),
+        ),
+        (VERSIONS, answer("directory-versions.json")),
+    ] {
+        Mock::given(method("POST"))
+            .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+            .and(body_partial_json(Asked { q: query }))
+            .respond_with(response)
+            .with_priority(1)
+            .mount(&viewer.cdr)
+            .await;
+    }
     Mock::given(method("POST"))
         .and(path("/ferroehr/rest/openehr/v1/query/aql"))
-        .and(body_string_contains("v/commit_audit/time_committed/value"))
+        .and(body_partial_json(Asked { q: COMPOSITIONS }))
         .respond_with(answer("directory-compositions.json"))
         .with_priority(1)
         .mount(&viewer.cdr)

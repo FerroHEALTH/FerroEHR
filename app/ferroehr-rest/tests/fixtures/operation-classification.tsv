@@ -1,11 +1,9 @@
 # op	generated	class	is_write	audit	smart_permission	smart_read	smart_write
 admin_access_delay_register	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_access_log_erase	false	-	-	Some((Delete, ApplicationActivity))	-	false	false
-admin_access_log_seals	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_archive_ehrs	false	-	-	Some((Update, ApplicationActivity))	-	false	false
 admin_archive_parties	false	-	-	Some((Update, ApplicationActivity))	-	false	false
 admin_audit_delivery	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-admin_config	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_delay_access	false	-	-	Some((Create, ApplicationActivity))	-	false	false
 admin_dismiss_parked_audit_record	false	-	-	Some((Update, ApplicationActivity))	-	false	false
 admin_dump	false	-	-	Some((Read, ApplicationActivity))	-	false	false
@@ -14,9 +12,7 @@ admin_ehr_access_repair	false	-	-	Some((Update, ApplicationActivity))	-	false	fa
 admin_ehr_access_versions	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_ehr_delete	true	Some(Admin)	true	Some((Delete, Ehr))	Delete	false	false
 admin_ehr_delete_all	true	Some(Admin)	true	Some((Delete, Ehr))	Delete	false	false
-admin_export_access_log	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_forget_audit_sink	false	-	-	Some((Delete, ApplicationActivity))	-	false	false
-admin_get_access_log_checkpoint	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_lift_restriction	false	-	-	Some((Update, ApplicationActivity))	-	false	false
 admin_list_access_log	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_load	false	-	-	Some((Create, ApplicationActivity))	-	false	false
@@ -29,10 +25,6 @@ admin_query_delete	false	-	-	Some((Delete, Query))	-	false	false
 admin_rebuild_version_nodes	false	-	-	Some((Update, ApplicationActivity))	-	false	false
 admin_rekey_party	false	-	-	Some((Update, ApplicationActivity))	-	false	false
 admin_release_access_delay	false	-	-	Some((Update, ApplicationActivity))	-	false	false
-admin_report_composition_version_count	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-admin_report_contribution_count	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-admin_report_contributions	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-admin_report_versioned_composition_count	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_research_objection	false	-	-	Some((Create, ApplicationActivity))	-	false	false
 admin_research_objection_read	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_restore_archived_ehrs	false	-	-	Some((Update, ApplicationActivity))	-	false	false
@@ -46,9 +38,7 @@ admin_retention_hold	false	-	-	Some((Create, ApplicationActivity))	-	false	false
 admin_retention_hold_register	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_retention_policies	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_retry_parked_audit_record	false	-	-	Some((Update, ApplicationActivity))	-	false	false
-admin_seal_access_log_checkpoint	false	-	-	Some((Create, ApplicationActivity))	-	false	false
 admin_template_delete	false	-	-	Some((Delete, Template))	-	false	false
-admin_verify_access_log	false	-	-	Some((Execute, ApplicationActivity))	-	false	false
 admin_verify_storage_parity	false	-	-	Some((Execute, ApplicationActivity))	-	false	false
 agent_create	true	Some(Clinical)	true	Some((Create, Demographic))	Create	false	false
 agent_delete	true	Some(Clinical)	true	Some((Delete, Demographic))	Delete	false	false
@@ -76,19 +66,13 @@ composition_tags_update	true	Some(Clinical)	true	Some((Update, Composition))	Upd
 composition_update	true	Some(Clinical)	true	Some((Update, Composition))	Update	true	true
 contribution_create	true	Some(Clinical)	true	Some((Create, Contribution))	Create	false	false
 contribution_get	true	Some(Clinical)	false	Some((Read, Contribution))	Read	false	false
-contribution_list	false	-	-	Some((Read, Contribution))	-	false	false
 definition_archetype_adl14_convert	false	-	-	Some((Read, Template))	-	false	false
 definition_archetype_adl14_delete	false	-	-	Some((Delete, Template))	-	false	false
 definition_archetype_adl14_get	false	-	-	Some((Read, Template))	-	false	false
 definition_archetype_adl14_list	false	-	-	Some((Read, Template))	-	false	false
-definition_archetype_adl14_summaries	false	-	-	Some((Read, Template))	-	false	false
 definition_archetype_adl14_upload	false	-	-	Some((Create, Template))	-	false	false
-definition_archetype_adl2_count	false	-	-	Some((Read, Template))	-	false	false
 definition_archetype_adl2_list	false	-	-	Some((Read, Template))	-	false	false
-definition_archetype_adl2_summaries	false	-	-	Some((Read, Template))	-	false	false
-definition_artefact_adl2_count	false	-	-	Some((Read, Template))	-	false	false
 definition_artefact_adl2_delete	false	-	-	Some((Delete, Template))	-	false	false
-definition_artefact_adl2_list	false	-	-	Some((Read, Template))	-	false	false
 definition_query_list	true	Some(Clinical)	false	Some((Read, QueryDefinition))	Read	false	false
 definition_query_list_all	false	-	-	Some((Read, QueryDefinition))	-	false	false
 definition_query_store.yaml	true	Some(Clinical)	true	Some((Create, QueryDefinition))	Create	false	false
@@ -114,8 +98,6 @@ directory_get_by_version_id	true	Some(Clinical)	false	Some((Read, Directory))	Re
 directory_update	true	Some(Clinical)	true	Some((Update, Directory))	Update	false	false
 ehr_access_get_at_time	false	-	-	Some((Read, Ehr))	-	false	false
 ehr_access_get_by_version_id	false	-	-	Some((Read, Ehr))	-	false	false
-ehr_access_log_get	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-ehr_access_log_list	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 ehr_access_update	false	-	-	Some((Update, Ehr))	-	false	false
 ehr_create	true	Some(Clinical)	true	Some((Create, Ehr))	Create	false	false
 ehr_create_with_id	true	Some(Clinical)	true	Some((Create, Ehr))	Create	false	false
@@ -177,11 +159,7 @@ party_relationship_delete	false	-	-	Some((Delete, Demographic))	-	false	false
 party_relationship_get	false	-	-	Some((Read, Demographic))	-	false	false
 party_relationship_revision_history	false	-	-	Some((Read, Demographic))	-	false	false
 party_relationship_update	false	-	-	Some((Update, Demographic))	-	false	false
-party_relationship_version_get_at_time	false	-	-	Some((Read, Demographic))	-	false	false
 party_relationship_version_get_by_id	false	-	-	Some((Read, Demographic))	-	false	false
-party_reverse_relationships_get	false	-	-	Some((Read, Demographic))	-	false	false
-person_care_relationship_create	false	-	-	Some((Create, Demographic))	-	false	false
-person_care_relationship_list	false	-	-	Some((Read, Demographic))	-	false	false
 person_create	true	Some(Clinical)	true	Some((Create, Demographic))	Create	false	false
 person_delete	true	Some(Clinical)	true	Some((Delete, Demographic))	Delete	false	false
 person_get	true	Some(Clinical)	false	Some((Read, Demographic))	Read	false	false
@@ -221,22 +199,12 @@ scim_user_replace	false	-	-	Some((Update, Demographic))	-	false	false
 status	false	-	-	None	-	false	false
 status_view	false	-	-	None	-	false	false
 swagger_ui_index	false	-	-	None	-	false	false
-terminology_description	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-terminology_get_term	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-terminology_ids	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-terminology_subsumes	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-terminology_value_set	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-terminology_value_set_validate	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 versioned_care_relationship_get	false	-	-	Some((Read, Demographic))	-	false	false
 versioned_composition_get	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
 versioned_composition_revision_history	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
 versioned_composition_version_get_at_time	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
 versioned_composition_version_get_by_id	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
-versioned_directory_revision_history	false	-	-	Some((Read, Directory))	-	false	false
-versioned_ehr_access_get	false	-	-	Some((Read, Ehr))	-	false	false
 versioned_ehr_access_revision_history	false	-	-	Some((Read, Ehr))	-	false	false
-versioned_ehr_access_version_get_at_time	false	-	-	Some((Read, Ehr))	-	false	false
-versioned_ehr_access_version_get_by_id	false	-	-	Some((Read, Ehr))	-	false	false
 versioned_ehr_status_get	true	Some(Clinical)	false	Some((Read, Ehr))	Read	false	false
 versioned_ehr_status_revision_history	true	Some(Clinical)	false	Some((Read, Ehr))	Read	false	false
 versioned_ehr_status_version_get_at_time	true	Some(Clinical)	false	Some((Read, Ehr))	Read	false	false

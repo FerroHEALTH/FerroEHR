@@ -75,17 +75,6 @@ impl CareQuery {
     }
 }
 
-/// The span the query string `query` of a list addressed by the subject's
-/// `PERSON` names, which takes `at` and `all` alone.
-///
-/// # Errors
-/// A `400` naming the first parameter outside that form, or given twice.
-pub(super) fn span(query: Option<&str>) -> Result<CareSpan, RestError> {
-    let pairs = query.map_or_default(query_pairs);
-    checked(&pairs, &["at", "all"])?;
-    span_of(&pairs)
-}
-
 /// Refuses a parameter of `pairs` outside `form` or given twice.
 fn checked(pairs: &[(String, String)], form: &[&str]) -> Result<(), RestError> {
     let mut seen: Vec<&str> = Vec::new();
@@ -240,17 +229,6 @@ mod tests {
         );
         assert_eq!(query.path, Some(CarePath::Team));
         assert_eq!((query.offset, query.fetch), (5, 10));
-    }
-
-    #[test]
-    fn a_person_list_takes_at_and_all_alone() {
-        let Ok(span) = span(Some("all=true")) else {
-            panic!("the span form");
-        };
-        assert!(span.all && span.at.is_none());
-        for query in ["subject_id=p1", "carer=x", "all=true&all=false", "at=today"] {
-            assert!(super::span(Some(query)).is_err(), "{query:?} is refused");
-        }
     }
 
     #[test]

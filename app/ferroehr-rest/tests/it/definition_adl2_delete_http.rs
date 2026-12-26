@@ -52,12 +52,19 @@ async fn delete(app: &Router, hrid: &str) -> (StatusCode, String) {
     send_body(app, req).await
 }
 
-/// The stored artefact ids.
+/// The ids of the stored archetypes and templates, the two lists one after the
+/// other.
 async fn stored(app: &Router) -> String {
-    let req = common::req("GET", common::full("/definition/artefact/adl2")).build();
-    let (status, body) = send_body(app, req).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    body
+    let mut listed = String::new();
+    for uri in [
+        common::full("/definition/archetype/adl2"),
+        format!("{}/definition/template/adl2", common::BASE),
+    ] {
+        let (status, body) = send_body(app, common::req("GET", uri).build()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        listed.push_str(&body);
+    }
+    listed
 }
 
 /// An ADL2 source of `keyword` with id `hrid` and root node `root`

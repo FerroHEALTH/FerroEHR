@@ -203,46 +203,6 @@ pub(crate) async fn get(
     Ok(out)
 }
 
-/// One party version a read addressed.
-pub(super) struct Addressed {
-    /// The party's version container.
-    pub(super) vo_id: VoId,
-    /// Whether the read named one version, by its id or at a time.
-    pub(super) pinned: bool,
-    /// The version read.
-    pub(super) resp: RawServiceResponse,
-}
-
-/// Reads the party version the `uid_based_id` and `version_at_time` of
-/// `parts` address, of `kind` or, when `None`, of the kind it is stored as;
-/// `None` when that version is a deletion marker.
-///
-/// # Errors
-/// The `400` of a malformed address and the read's own refusals.
-pub(super) async fn read_addressed(
-    state: &AppState,
-    kind: Option<PartyKind>,
-    parts: &RequestParts,
-) -> Result<Option<Addressed>, RestError> {
-    let p = parts.decode(AgentGetParams::from_request, AgentGetParams::PARAMS)?;
-    let address = parse_uid_based_id(&p.uid_based_id)?;
-    let vo_id = address.vo_id;
-    let pinned = address.tree().is_some() || p.version_at_time.is_some();
-    let kind = match kind {
-        Some(kind) => kind,
-        None => state.backend().party_kind(vo_id).await?,
-    };
-    let (resp, _) = state
-        .backend()
-        .party_get(kind, address, p.version_at_time)
-        .await?;
-    Ok((!resp.body.is_null()).then_some(Addressed {
-        vo_id,
-        pinned,
-        resp,
-    }))
-}
-
 /// The instant a party read serves `reverse_relationships` at: `None`, now,
 /// for a read of the current version by its container id, else the commit
 /// instant of the version a read by version id or at a time serves.
@@ -252,7 +212,7 @@ pub(super) async fn read_addressed(
 /// Pinning a version-addressed read to its version's commit gives every
 /// representation of one version, whose `ETag` names that version, one list:
 /// our own design (#5473).
-pub(super) fn pinned_instant(pinned: bool, meta: Option<&ResourceMeta>) -> Option<jiff::Timestamp> {
+fn pinned_instant(pinned: bool, meta: Option<&ResourceMeta>) -> Option<jiff::Timestamp> {
     if !pinned {
         return None;
     }
@@ -288,16 +248,6 @@ pub(super) async fn add_reverse_relationships(
         serde_json::Value::Array(std::mem::take(&mut reverse.references)),
     );
     Ok(reverse)
-}
-
-/// Records what the references `served` disclosed on the response `out`:
-/// the references name each source's container and relationship, so each
-/// source gets its own access record beside the addressed party's, and each
-/// subject a listed care relationship reveals gets the access record a read
-/// of the care relationship resources writes.
-pub(super) fn audit_served(out: &mut Response, served: ReverseRelationships) {
-    super::care_relationship::audit_revealed(out, served.revealed);
-    crate::system_log::served::AuditServedParties::add(out, served.sources);
 }
 
 /// Adds `reverse_relationships` to the representation a stable-profile
@@ -580,56 +530,4 @@ fn read_party(
     }
     super::set_item_tag_headers(&mut out, resp);
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A read that lists a source party and a care relationship whose subject
-    /// has no EHR records both parties, and the EHR of a second subject (#7232).
-    #[test]
-    fn a_read_revealing_a_person_and_serving_a_source_records_both() {
-        use ferroehr::access_log::member::PartyClass;
-        use ferroehr::ids::EhrId;
-        use ferroehr::service::demographic::care_relationship::Revealed;
-
-        use crate::system_log::served::{AuditServedEhrs, AuditServedParties};
-
-        let person = uuid::Uuid::from_u128(1);
-        let source = uuid::Uuid::from_u128(3);
-        let ehr = EhrId(uuid::Uuid::from_u128(2));
-        let mut out = Response::new(axum::body::Body::empty());
-        audit_served(
-            &mut out,
-            ReverseRelationships {
-                sources: vec![(source, PartyClass::Organisation)],
-                revealed: Revealed {
-                    ehrs: vec![(ehr, 1)],
-                    persons: vec![person],
-                },
-                ..ReverseRelationships::default()
-            },
-        );
-        let parties = out
-            .extensions()
-            .get::<AuditServedParties>()
-            .expect("the served parties");
-        assert_eq!(
-            parties
-                .parties()
-                .iter()
-                .map(|(id, class)| (*id, *class))
-                .collect::<Vec<_>>(),
-            [
-                (person, PartyClass::Person),
-                (source, PartyClass::Organisation)
-            ]
-        );
-        let ehrs = out
-            .extensions()
-            .get::<AuditServedEhrs>()
-            .expect("the served EHRs");
-        assert_eq!(ehrs.served(), [(ehr.0.to_string(), 1)]);
-    }
 }

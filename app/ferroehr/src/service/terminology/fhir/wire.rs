@@ -3,7 +3,7 @@
 
 //! The calls to the FHIR terminology server through `ferrobridge-term`.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use ferrobridge_term::client::Client;
 use ferrobridge_term::config::WireVersion;
@@ -14,16 +14,11 @@ use ferrobridge_term::outcome::{
 use ferrobridge_term::request::{Coded, Subsumption, Validation};
 use ferrohealth_smart::config::ServerTls;
 use http::StatusCode;
-use openehr_rm::draft::access_control::terminology::hl7;
 
-use super::{
-    Absence, CHILD_RELATION, ENDPOINT_REFUSED, Expansion, FhirTerminologyProvider, Looked,
-    TerminologyServerConfig,
-};
+use super::{Absence, ENDPOINT_REFUSED, FhirTerminologyProvider, TerminologyServerConfig};
 // NOTE: our own design (#5774), a request keeps no connection while the server answers.
 use crate::db::acquire::handoff;
 use crate::error::{ErrorChain, INTERNAL_MESSAGE, ServiceError};
-use crate::service::terminology::types::{DefinedTerm, TermCode, TermEntry, TermRelationship};
 
 /// The `tx-issue-type` code for "the code system is not known to the
 /// server" (<https://build.fhir.org/ig/HL7/fhir-tools-ig/CodeSystem-tx-issue-type.html>).
@@ -46,18 +41,6 @@ pub(super) fn connect(cfg: &TerminologyServerConfig) -> Result<Client, ServiceEr
         Error::Endpoint { .. } => ServiceError::fault_caused(ENDPOINT_REFUSED, e),
         other => ServiceError::fault_caused("building the terminology client failed", other),
     })
-}
-
-/// The base URL of the server `cfg` names, without its userinfo: the client
-/// sends the credentials itself.
-pub(super) fn base(cfg: &TerminologyServerConfig) -> Result<url::Url, ServiceError> {
-    let refused = |source| ServiceError::fault_caused(ENDPOINT_REFUSED, source);
-    let mut base = url::Url::parse(cfg.endpoint.url.expose()).map_err(refused)?;
-    // NOTE: URL Standard §6.1: only a URL that cannot have credentials refuses to clear them.
-    if base.set_username("").is_err() || base.set_password(None).is_err() {
-        return Err(ServiceError::fault(ENDPOINT_REFUSED));
-    }
-    Ok(base)
 }
 
 /// Why a refusal says the asked-about thing is unknown, from the
@@ -121,35 +104,14 @@ impl FhirTerminologyProvider {
         ServiceError::fault(INTERNAL_MESSAGE)
     }
 
-    /// `CodeSystem/$lookup`: the concept's display and properties, or why
-    /// it is absent.
+    /// `CodeSystem/$lookup`: the concept's display, or why it is absent.
     pub(super) async fn lookup(
         &self,
         system: &str,
         code: &str,
-        at_date: Option<&str>,
-    ) -> Result<Result<Looked, Absence>, ServiceError> {
-        let answer = match at_date {
-            Some(date) => handoff(self.wire.lookup_at(system, code, None, date)).await,
-            None => handoff(self.wire.lookup(system, code, None)).await,
-        };
-        match answer {
-            Ok(LookupOutcome::Found {
-                display,
-                properties,
-                ..
-            }) => Ok(Ok(Looked {
-                display,
-                // NOTE: FHIR R4 CodeSystem/$lookup types property.value as Element; one
-                // that is no JSON string has no text form, so it names no attribute.
-                properties: properties
-                    .into_iter()
-                    .filter_map(|property| {
-                        let text = property.value.as_ref()?.as_str()?.to_owned();
-                        Some((property.code, text))
-                    })
-                    .collect(),
-            })),
+    ) -> Result<Result<String, Absence>, ServiceError> {
+        match handoff(self.wire.lookup(system, code, None)).await {
+            Ok(LookupOutcome::Found { display, .. }) => Ok(Ok(display)),
             Ok(LookupOutcome::NotFound { outcome }) => {
                 Ok(Err(absence(&outcome).unwrap_or(Absence::Unclassified)))
             }
@@ -168,10 +130,8 @@ impl FhirTerminologyProvider {
         value_set_url: &str,
         system: &str,
         code: &str,
-        at_date: Option<String>,
     ) -> Result<Result<bool, Absence>, ServiceError> {
-        let mut validation = question(value_set_url, system, code);
-        validation.date = at_date;
+        let validation = question(value_set_url, system, code);
         let answer = handoff(self.wire.validate(&validation)).await;
         self.membership_of(answer)
     }
@@ -243,19 +203,17 @@ impl FhirTerminologyProvider {
         }
     }
 
-    /// `ValueSet/$expand`: the expansion, or why the value set is absent.
+    /// `ValueSet/$expand`: the codes of the expansion, or why the value set is absent.
     pub(super) async fn expand(
         &self,
         value_set_url: &str,
-    ) -> Result<Result<Expansion, Absence>, ServiceError> {
+    ) -> Result<Result<BTreeSet<String>, Absence>, ServiceError> {
         let asked = ferrobridge_term::request::Expansion::new(value_set_url);
         match handoff(self.wire.expand(&asked)).await {
             Ok(ExpandOutcome::Expanded(expanded)) => {
-                let mut expansion = Expansion::default();
-                for member in &expanded.contains {
-                    collect(member, &mut expansion);
-                }
-                Ok(Ok(expansion))
+                let mut codes = BTreeSet::new();
+                collect(&expanded.contains, &mut codes);
+                Ok(Ok(codes))
             }
             Ok(ExpandOutcome::NotFound { outcome }) => {
                 Ok(Err(absence(&outcome).unwrap_or(Absence::Unclassified)))
@@ -278,52 +236,13 @@ impl FhirTerminologyProvider {
     }
 }
 
-/// The term of the expansion member `member`, whose code is `code`; an
-/// abstract one says so in its `abstract` attribute.
-fn term_entry(member: &ExpansionContains, code: &str) -> TermEntry {
-    let code_system = member
-        .system
-        .as_deref()
-        .map(|system| hl7::identifier(system).unwrap_or(system).to_owned());
-    match &member.display {
-        Some(text) => TermEntry::Defined(DefinedTerm {
-            code: code.to_owned(),
-            code_system,
-            text: text.clone(),
-            language: None,
-            is_preferred_term: None,
-            // NOTE: FHIR R4 ValueSet.expansion.contains.abstract: no user selects such a code, which
-            // "should not be understood to exclude its use for searching", so it stays a member.
-            attributes: (member.r#abstract == Some(true))
-                .then(|| BTreeMap::from([("abstract".to_owned(), "true".to_owned())])),
-        }),
-        None => TermEntry::Bare(TermCode {
-            code: code.to_owned(),
-            code_system,
-        }),
-    }
-}
-
-/// Collect one expansion member (and its descendants) into the flat `terms`
-/// map, recording a `Term_relationship` from the member to each direct child
-/// so the `$expand` hierarchy is not lost.
-pub(super) fn collect(member: &ExpansionContains, out: &mut Expansion) {
-    if let Some(code) = &member.code {
-        out.terms.insert(code.clone(), term_entry(member, code));
-        let child_codes: Vec<String> = member
-            .contains
-            .iter()
-            .filter_map(|c| c.code.clone())
-            .collect();
-        if !child_codes.is_empty() {
-            out.relationships.push(TermRelationship {
-                origin_code: code.clone(),
-                relation_name: CHILD_RELATION.to_owned(),
-                target_codes: Some(child_codes),
-            });
-        }
-    }
-    for child in &member.contains {
-        collect(child, out);
+/// Collects the codes of `members` and of every member below them.
+///
+/// An abstract member is one too: FHIR R4 `ValueSet.expansion.contains.abstract`
+/// "should not be understood to exclude its use for searching".
+pub(super) fn collect(members: &[ExpansionContains], codes: &mut BTreeSet<String>) {
+    for member in members {
+        codes.extend(member.code.clone());
+        collect(&member.contains, codes);
     }
 }

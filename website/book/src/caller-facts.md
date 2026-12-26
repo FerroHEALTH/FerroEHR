@@ -257,8 +257,7 @@ these resources and on `/demographic/party_relationship`.
 | Resource | What it does |
 | --- | --- |
 | `GET /care_relationship?subject_id=&subject_namespace=` | The care relationships of the subject that reference names, live ones by default; `at=YYYY-MM-DD` the day they are live on, `all=true` ended ones too |
-| `GET /demographic/person/{uid_based_id}/care_relationship` | The same, for the subject this `PERSON` is |
-| `POST` on either | Adds a relationship whose `source` is that subject's `PERSON`: `201` with `ETag` and `Location`; `422` for a body that is no care relationship of that subject |
+| `POST` on the same | Adds a relationship whose `source` is that subject's `PERSON`: `201` with `ETag` and `Location`; `422` for a body that is no care relationship of that subject |
 | `GET /care_relationship/{relationship_uid}` | One relationship, its current version or the version the uid names; `204` once it is deleted |
 | `PUT /care_relationship/{relationship_uid}` | Changes the role or the period, with `If-Match` naming the current version (`400` without it, `412` with `ETag` naming the current one when it is stale); closing `time_validity` ends it |
 | `DELETE /care_relationship/{relationship_uid}` | Removes one written in error, with `If-Match`; its earlier versions keep it |
@@ -319,10 +318,15 @@ it out, and a query with `DISTINCT` or an aggregate, which cannot name the
 versions it served, serves no care relationship at all. The
 `reverse_relationships` of a carer or a care team leave it out too. A `PUT` or
 `DELETE` of one, on either route, answers `404` with no `ETag`, as for a
-relationship that does not exist, before its `If-Match` is judged.
+relationship that does not exist, before its `If-Match` is judged. A version in a
+`POST …/demographic/contribution` that changes, deletes or attests one answers
+`400`, as for a relationship that does not exist.
+
+A later version of a care relationship keeps its subject on every route: another
+`source`, or a `name` that is no longer `under_care_of`, is refused `422`.
 
 ```sh
-curl "$BASE/ferroehr/rest/extensions/v1/demographic/person/$PATIENT/care_relationship" \
+curl "$BASE/ferroehr/rest/extensions/v1/care_relationship?subject_id=$PATIENT&subject_namespace=demographic" \
   -H "Authorization: Bearer $ADT_TOKEN"
 ```
 

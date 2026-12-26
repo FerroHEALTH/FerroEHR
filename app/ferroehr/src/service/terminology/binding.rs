@@ -128,7 +128,6 @@ async fn resolve_binding(
             &check.instance_terminology,
             &check.query_uri,
             &check.instance_code,
-            None,
         )
         .await
 }

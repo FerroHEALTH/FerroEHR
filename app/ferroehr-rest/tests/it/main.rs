@@ -8,8 +8,7 @@
 //! query, admin, message), the Simplified Formats surface, authentication
 //! (Basic + Bearer) with the RBAC/ABAC PEP and SMART scope enforcement, the ATNA
 //! audit middleware, and the flagged extensions (the ITI-81 audit retrieval,
-//! terminology, management,
-//! tenancy, event subscriptions, TLS).
+//! management, tenancy, event subscriptions, TLS).
 //!
 //! One binary per crate, split into topic modules
 //! (`.claude/rules/testing.md` §One integration-test binary per crate).
@@ -65,7 +64,6 @@ mod access_reach_http;
 mod access_record_served_facts;
 mod access_restriction_http;
 mod access_writes_http;
-mod admin_access_log_http;
 mod admin_extension_http;
 mod admin_http;
 mod admin_integrity_http;
@@ -110,7 +108,6 @@ mod definition_adl2_delete_http;
 mod definition_adl2_http;
 mod definition_adl2_opt2_http;
 mod definition_archetype_http;
-mod definition_archetype_summary_http;
 mod definition_conversion_http;
 mod demographic_aql_access_http;
 mod demographic_contribution_answer_http;
@@ -120,7 +117,6 @@ mod demographic_refusals_http;
 mod demographic_tags_http;
 mod demographic_template_http;
 mod directory_http;
-mod directory_revision_history_http;
 mod dpop_public_url;
 mod dpop_replay;
 mod ehds_person_inserted_http;
@@ -164,7 +160,6 @@ mod party_source_relationships_http;
 mod patient_data_assurance;
 mod pdf_original_http;
 mod pmir_feed_http;
-mod pmir_messages_http;
 mod policy_fixture;
 mod policy_grants_http;
 mod policy_registers_http;
@@ -202,7 +197,6 @@ mod stored_query_definition_http;
 mod subject_query_privacy;
 mod system_grants;
 mod template_adl14_http;
-mod terminology_http;
 mod trace_shape;
 mod unread_write_http;
 mod version_id_argument_http;

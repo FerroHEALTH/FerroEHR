@@ -13,7 +13,9 @@ Every access to EHR data is recorded as an openEHR access-log entry: an
 FerroEHR's proposal to openEHR, which no openEHR release defines yet. Reads,
 writes, AQL queries, exports, refusals and reads of the access log itself each
 write one. An AQL statement that served one EHR writes its own entry and the
-entry of that EHR. One that served several writes one entry for the request,
+entry of that EHR. A `SELECT DISTINCT`, and an aggregate over more
+than 10,000 parties, writes its own entry or record alone, without [whose data it read](audit.md#what-a-querys-record-does-not-name).
+One that served several writes one entry for the request,
 which names no EHR and carries one member per EHR that contributed a row, a
 statement that projects only the EHR (`SELECT e/ehr_id/value FROM EHR e`)
 included. A member
@@ -268,25 +270,37 @@ not classify is a BALP exchange without the EHDS entities. Each row is a test
 
 ## Reading the access log over ITS-REST
 
-The openEHR access-log entries are served under the extensions root,
-`/ferroehr/rest/extensions/v1`. No openEHR ITS-REST release defines these
-resources: they are part of FerroEHR's access-log proposal to openEHR, and they
-follow the ITS-REST 1.1.0 conventions, `offset` and `fetch` paging as the Query
+One EHR's log is read with AQL, on the ITS-REST query endpoint, by the person it
+is about, their representative and a reviewer. Name the EHR as the query's
+`ehr_id`; a patient's token needs the scope `patient/aql-*.s`, and a reviewer's
+`user/aql-*.s`:
+
+```sql
+SELECT l FROM ACCESS_LOG_ENTRY l
+WHERE l/ehr_id/value = $ehr_id AND l/time_recorded/value >= $from
+ORDER BY l/time_recorded/value DESC
+```
+
+Add `AND l/uid/value = $uid` for one entry, and compare a `defining_code` to
+select an action, an outcome or a kind of accessor
+([Querying the access log](querying-aql.md#querying-the-access-log)). An EHR
+whose subject restricted access answers `404` to a query scoped to it; a
+reviewer reads its log with the EHR in the `WHERE` alone.
+
+The review across EHRs is served under the extensions root,
+`/ferroehr/rest/extensions/v1`. No openEHR ITS-REST release defines this
+resource: it is part of FerroEHR's access-log proposal to openEHR, and it
+follows the ITS-REST 1.1.0 conventions, `offset` and `fetch` paging as the Query
 API's and ISO 8601 date-times.
 
 | Method and path | Who | What |
 |---|---|---|
-| `GET /ehr/{ehr_id}/access_log` | the subject of care, their representative, a reviewer | The entries of one EHR, newest first. Filters: `from`, `to`, `action`, `outcome`, `accessor_kind` (each a term by its coded content, the token `terminology_id\|code`, such as `HL7_AuditEventAction\|R`, `openehr_access\|refused` or `HL7_SecurityRoleType\|datasubject`; a rubric or a bare code is a `400`), `emergency`, `include_self`; `offset`, `fetch` (1 to 1000, default 100). |
-| `GET /ehr/{ehr_id}/access_log/{uid}` | as above | One entry. |
 | `GET /admin/access-log` | a reviewer | Records across EHRs, entries and tombstones. Filters: `ehr_id`, `party_namespace`, `party_type`, `party_id`, `issuer`, `subject`, `request_id`, `from`, `to`, `outcome`, `emergency`; `offset`, `fetch`. Answers `total`, the records the filter selects, and `counts` of the emergency and refused ones among them. |
-| `GET /admin/access-log/seals` | a reviewer | The seal of each window that covers an entry id from `from_id` to `to_id` (less than 10000 apart), with whether the window was folded, for verification. |
-| `GET /admin/access-log/checkpoint` | a reviewer | The newest stored checkpoint, or the one at `sequence`. |
 
-A list answers `offset`, `fetch` and `entries`, and no total count, since a
-count over a large log costs a scan. A parameter a resource does not take, or a
+The review answers `offset`, `fetch` and `entries`. A parameter it does not take, or a
 value outside its form, is a `400`.
 
-**The caller's authorisation selects the view, and no parameter widens it.**
+**The caller's authorisation selects the view, and no query widens it.**
 
 - The **subject view** goes to the person the EHR is about and to their
   representative, bound through the party binding: the person reads the EHRs
@@ -300,8 +314,8 @@ value outside its form, is a `400`.
   accessor members a
   [restriction](#restricting-the-subject-view-ehds-art-93) withholds. An entry about a composition held from the person under EHDS Art.
   3(3) is left out until the hold ends, as in the [subject-scoped ITI-81
-  read](audit.md#while-a-composition-is-held-from-the-person). Any other EHR answers
-  `404`, the same as an unknown one, so its existence is not disclosed.
+  read](audit.md#while-a-composition-is-held-from-the-person). A query scoped to any
+  other EHR is refused, as every read of it is.
 - The **full view**, each record in its ITS-JSON form, goes to
   a reviewer: a caller the admin class admits (`admin_role` under RBAC), the
   same caller `GET /admin/access-log` admits.
@@ -309,17 +323,11 @@ value outside its form, is a `400`.
   control: a clinical grant such as `patient/composition-*.r` or
   `user/composition-*.r` reaches none of it.
 
-A successful read of `GET /ehr/{ehr_id}/access_log` or of one entry names the
-view it served in the `FerroEHR-Access-Log-View` response header: `subject`
-or `full`. A client such as the viewer reads it to tell the person they are
-looking at their own view, since it cannot see the caller's standing. The
-header is FerroEHR's own extension, and a refusal carries none.
-
-The person's own reads of their log are recorded like every other read and
-are left out of their default view; `include_self=true` adds them. Every read
-of these resources, refused and failed ones included, writes an access-log
-entry whose item names the log it read (`ACCESS_LOG_RECORD` for an entry,
-`ACCESS_LOG` for an EHR's whole log), with the filter named by its digest. A
+The person's own reads of their log are recorded like every other read; leave
+them out with `AND NOT (l/accessor/kind/defining_code/code_string =
+'datasubject' AND l/items/rm_type = 'ACCESS_LOG_RECORD')`. Every read of the log
+writes an access-log entry whose item names the log it read, with the query named
+by its digest, and a refused read writes one too. A
 tombstone keeps no EHR, so a removed entry is read through the review.
 
 ### Restricting the subject view (EHDS Art. 9(3))
@@ -370,9 +378,7 @@ jurisdiction's terminology. FerroEHR ships no country's restriction.
 ```bash
 # Who accessed my record this month? (the person's own token)
 curl -H "Authorization: Bearer $PATIENT_TOKEN" \
-  "https://cdr.example.org/ferroehr/rest/extensions/v1/ehr/$EHR_ID/access_log?from=2026-11-01T00:00:00Z"
+  -H "openEHR-EHR-id: $EHR_ID" -H "Content-Type: application/json" \
+  -d "{\"q\": \"SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = '$EHR_ID' AND l/time_recorded/value >= '2026-11-01T00:00:00Z' ORDER BY l/time_recorded/value DESC\"}" \
+  "https://cdr.example.org/ferroehr/rest/openehr/v1/query/aql"
 ```
-
-The same entries are queryable with AQL as the top-level class
-`ACCESS_LOG_ENTRY`, under the same rules of who reads which view, and each such
-query writes its own entry ([Querying the access log](querying-aql.md#querying-the-access-log)).

@@ -63,13 +63,11 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(ehr_status_tags_delete))
 }
 
-/// The EHR routes ITS-REST does not define: the paged CONTRIBUTION list and
-/// the notices of a COMPOSITION version, mounted beside the openEHR base path
+/// The EHR route ITS-REST does not define: the notices of a COMPOSITION
+/// version, mounted beside the openEHR base path
 /// ([`crate::api::extension_openapi_router`]).
 pub(crate) fn extension_routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
-        .routes(routes!(contribution_list))
-        .routes(routes!(composition_notices))
+    OpenApiRouter::new().routes(routes!(composition_notices))
 }
 
 // Every handler snapshots the request into `RequestParts` and runs it through
@@ -3531,83 +3529,6 @@ guarded_handler! {
         )
     )]
     composition_notices => super::composition_notices::notices
-}
-
-guarded_handler! {
-    /// List an EHR's CONTRIBUTIONs, newest-first, paged
-    /// (`GET /ehr/{ehr_id}/contribution`).
-    ///
-    /// Our own extension: ITS-REST 1.1.0 defines only the by-uid CONTRIBUTION
-    /// GET. It answers a summary row per CONTRIBUTION.
-    ///
-    /// Rows `{ uid, time_committed, committer, inserted_by_person, change_type,
-    /// change_type_rubric }` and the `total` of ALL the EHR's CONTRIBUTIONs: the
-    /// committer's name only (the by-uid GET returns the `PARTY_PROXY`), whether it
-    /// is `PARTY_SELF` (the record's person, EHDS Art. 5), the stored
-    /// `audit_change_type` code and its rubric from the by-uid GET's bundle.
-    #[utoipa::path(
-        get, path = "/ehr/{ehr_id}/contribution", tag = "CONTRIBUTION",
-        params(
-            ("ehr_id" = String, Path,
-             description = "EHR identifier, taken from EHR.ehr_id.value — a UUID \
-                            (`Resources.md` §\"Identifier types\"). The one part of \
-                            this route that is spec-shaped.",
-             example = "7d44b88c-4199-4bad-97dc-d78268e01398"),
-            ("offset" = Option<i64>, Query,
-             description = "OUR EXTENSION (no openEHR spec governs it) — row offset \
-                            into the newest-first list; default 0. A value that is \
-                            no non-negative integer is a `400`.",
-             example = json!(0)),
-            ("fetch" = Option<i64>, Query,
-             description = "OUR EXTENSION (no openEHR spec governs it) — maximum \
-                            rows to return; default 20, which `0` asks for too, and \
-                            a larger value than 100 is capped at 100. A value that \
-                            is no non-negative integer is a `400`.",
-             example = json!(20))
-        ),
-        responses(
-            (status = 200, description = "The EHR's CONTRIBUTIONs, newest first — \
-                                          OUR OWN payload shape, canonical \
-                                          `application/json` only. No `ETag` / \
-                                          `Last-Modified`: a paged list is not a \
-                                          resource with a version or a unique state \
-                                          identifier (§\"ETag and Last-Modified\" \
-                                          scopes the SHOULD to those).",
-             body = serde_json::Value,
-             example = json!({
-                 "rows": [ {
-                     "uid": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
-                     "time_committed": "2026-07-26T09:12:44.512331Z",
-                     "committer": "Dr Jane Roe",
-                     "inserted_by_person": false,
-                     "change_type_rubric": "modification",
-                     "change_type": "251"
-                 } ],
-                 "total": 1
-             })),
-            (status = 400, description = "`ehr_id` is not a UUID, or `offset` or \
-                                          `fetch` is no non-negative integer \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\", the `400` row: \"malformed \
-                                          request syntax, syntactically invalid \
-                                          content\").",
-             body = serde_json::Value),
-            (status = 404, description = "Unknown `ehr_id` — the EHR is checked \
-                                          before the page is read, so a missing EHR \
-                                          is a clean `404` rather than an empty \
-                                          list."),
-            (status = 406, description = "The `Accept` header cannot be satisfied: \
-                                          this extension DTO is served as \
-                                          `application/json` only — it is not an RM \
-                                          type, so it has neither a canonical-XML \
-                                          shape nor a Simplified-Format mapping \
-                                          (`Resources.md` §\"JSON Format\": \"If the \
-                                          service cannot fulfill this aspect of the \
-                                          request, it MUST respond with HTTP status \
-                                          code `406 Not Acceptable`\").")
-        )
-    )]
-    contribution_list => super::contribution::list
 }
 
 guarded_handler! {

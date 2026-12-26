@@ -6,13 +6,12 @@
 //! ITS-REST 1.1.0 has no resource for a relationship. These follow the draft
 //! access control package (ITS-REST Resources, Care Relationships): the care
 //! relationships of a subject addressed by its subject reference
-//! (`subject_id` and `subject_namespace`, as `GET /ehr` addresses an EHR) or
-//! by its `PERSON`, one relationship by its uid, and the reverse reading by
-//! carer. A care relationship is the standalone `under_care_of`
-//! `PARTY_RELATIONSHIP` of `/demographic/party_relationship`, so each change
-//! commits a version with its `AUDIT_DETAILS` in a `CONTRIBUTION`; `PUT` and
-//! `DELETE` take `If-Match` with the relationship's version uid and every
-//! answer carries its `ETag` (overview `Requests_and_responses.md` §"If-Match
+//! (`subject_id` and `subject_namespace`, as `GET /ehr` addresses an EHR), one
+//! relationship by its uid, and the reverse reading by carer. A care
+//! relationship is the standalone `under_care_of` `PARTY_RELATIONSHIP` of
+//! `/demographic/party_relationship`, so each change commits a version
+//! with its `AUDIT_DETAILS` in a `CONTRIBUTION`; `PUT` and `DELETE` take `If-Match`
+//! with the relationship's version uid and every answer carries its `ETag` (overview `Requests_and_responses.md` §"If-Match
 //! and accidental overwrites", §"`ETag` and Last-Modified"). Every read is
 //! decided per subject it reveals and writes one access record, and so one
 //! access-log entry, per subject it reveals
@@ -39,7 +38,6 @@ use ferroehr::error::ServiceError;
 use ferroehr::ids::VoId;
 use ferroehr::service::demographic::care_relationship::{CareRead, Revealed};
 use ferroehr::service::demographic::precondition::Precondition;
-use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 use ferroehr::versioning::object_version_id::parse_uid_based_id;
 use openehr_base::prelude::{HierObjectId, ObjectId, PartyRef};
@@ -70,10 +68,6 @@ pub(crate) fn care_relationship_routes() -> OpenApiRouter<AppState> {
             care_relationship_get,
             care_relationship_update,
             care_relationship_delete
-        ))
-        .routes(routes!(
-            person_care_relationship_list,
-            person_care_relationship_create
         ))
 }
 
@@ -214,56 +208,6 @@ guarded_handler! {
     care_relationship_delete => delete
 }
 
-guarded_handler! {
-    /// List the care relationships of a `PERSON`
-    /// (`GET /demographic/person/{uid_based_id}/care_relationship`).
-    ///
-    /// **An extension of ITS-REST: no ITS-REST operation governs this.** As
-    /// the list by subject reference, for the subject this `PERSON` is.
-    #[utoipa::path(
-        get, path = "/demographic/person/{uid_based_id}/care_relationship", tag = "demographic-relationship",
-        params(
-            ("uid_based_id" = String, Path, description = "The subject's PERSON, by its container id or a version uid."),
-            ("at" = Option<String>, Query, description = "The day `YYYY-MM-DD` the relationships are live on; today when absent."),
-            ("all" = Option<bool>, Query, description = "`true` lists ended relationships too.")
-        ),
-        responses(
-            (status = 200, description = "A JSON array of PARTY_RELATIONSHIPs, each with its uid.", body = serde_json::Value),
-            (status = 400, description = "A malformed uid or parameter.", body = serde_json::Value),
-            NoCredential,
-            (status = 404, description = "No PERSON has this id.", body = serde_json::Value)
-        )
-    )]
-    person_care_relationship_list => person_list
-}
-
-guarded_handler! {
-    /// Create a care relationship of a `PERSON`
-    /// (`POST /demographic/person/{uid_based_id}/care_relationship`).
-    ///
-    /// **An extension of ITS-REST: no ITS-REST operation governs this.** As
-    /// the create by subject reference, for the subject this `PERSON` is: the
-    /// body carries no `source`, and the server sets it to this `PERSON`.
-    #[utoipa::path(
-        post, path = "/demographic/person/{uid_based_id}/care_relationship", tag = "demographic-relationship",
-        params(
-            ("uid_based_id" = String, Path, description = "The subject's PERSON, by its container id."),
-            ("Prefer" = Option<String>, Header, description = "`return=representation`, `return=identifier` or `return=minimal` (the default).")
-        ),
-        request_body(content = serde_json::Value, description = "An under_care_of PARTY_RELATIONSHIP as canonical JSON with no source; the server sets source to this PERSON."),
-        responses(
-            (status = 201, description = "Created; ETag and Location name the new version.", body = serde_json::Value),
-            (status = 400, description = "A malformed body or uid, or a body that carries source.", body = serde_json::Value),
-            NoCredential,
-            (status = 403, description = "The writer's authority does not cover the provider or the target kind.", body = serde_json::Value),
-            (status = 404, description = "No PERSON has this id.", body = serde_json::Value),
-            (status = 415, description = "A body in any form but canonical JSON.", body = serde_json::Value),
-            (status = 422, description = "No care relationship of this PERSON, or a target, provider or bound it breaks.", body = serde_json::Value)
-        )
-    )]
-    person_care_relationship_create => person_create
-}
-
 /// The `care_relationship_list` operation.
 pub(crate) async fn list(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
     let backend = state.backend();
@@ -277,17 +221,6 @@ pub(crate) async fn list(state: AppState, parts: RequestParts) -> Result<Respons
         },
         CareQuery::Carer(query) => backend.care_relationships_reaching(&query).await?,
     };
-    Ok(listed(&parts.headers, read))
-}
-
-/// The `person_care_relationship_list` operation.
-pub(crate) async fn person_list(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let span = super::care_query::span(parts.query.as_deref())?;
-    let person = person_of(&state, &parts).await?;
-    let read = state.backend().care_relationships_of(person, span).await?;
     Ok(listed(&parts.headers, read))
 }
 
@@ -313,15 +246,6 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
             ),
         ])));
     };
-    created(&state, &parts, person).await
-}
-
-/// The `person_care_relationship_create` operation.
-pub(crate) async fn person_create(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let person = person_of(&state, &parts).await?;
     created(&state, &parts, person).await
 }
 
@@ -479,24 +403,6 @@ fn addressed(h: &HeaderMap, body: &Bytes, person: Uuid) -> Result<PartyRelations
             &error,
         ))
     })
-}
-
-/// The `PERSON` the `uid_based_id` of `parts` names.
-///
-/// # Errors
-/// A `400` when malformed; a `404` when it names no `PERSON`.
-async fn person_of(state: &AppState, parts: &RequestParts) -> Result<Uuid, RestError> {
-    let raw = parts
-        .path
-        .get("uid_based_id")
-        .ok_or_else(|| malformed("the PERSON's uid_based_id is missing"))?;
-    let vo_id = parse_uid_based_id(raw)?.vo_id;
-    match state.backend().party_kind(vo_id).await? {
-        PartyKind::Person => Ok(vo_id.0),
-        _ => Err(RestError::from(ApiError::NotFound(format!(
-            "no PERSON has the id {vo_id}"
-        )))),
-    }
 }
 
 /// The `relationship_uid` of `parts`.

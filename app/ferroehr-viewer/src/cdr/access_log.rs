@@ -2,39 +2,64 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A record's access log: the CDR's newest-first page of its records between
-//! two instants, and one record.
+//! two instants, and one record, read with AQL over `ACCESS_LOG_ENTRY`.
 //!
-//! Both are FerroEHR's ITS-REST resources of the draft access log package
-//! (`docs/specifications/access-log`, the ITS-REST page):
-//! `GET {ext}ehr/{ehr_id}/access_log` with `from`, `to`, `include_self`,
-//! `offset` and `fetch`, and `GET {ext}ehr/{ehr_id}/access_log/{uid}`. Each record is
-//! the package's own `ACCESS_LOG_RECORD` in its ITS-JSON form, and every read
-//! of either resource is itself recorded in the log.
+//! The class is the draft access log package's (`docs/specifications/access-log`),
+//! and each row is its `ACCESS_LOG_RECORD` in ITS-JSON. The CDR shows the
+//! subject of care and their representative the subject view, an
+//! administrator the full view and anyone else nothing, and it records every
+//! one of these queries in the log.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use http::{Method, StatusCode};
-use openehr_its::rest::client::{Request, path_segment};
+use openehr_its::rest::client::{ClientError, Request};
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use uuid::Uuid;
 
+use crate::cdr::query::EHR;
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
-/// The most records the CDR answers in one page: the resource's own ceiling.
+/// The most records the viewer asks the CDR for in one page.
 pub const PAGE_ROWS: u16 = 1000;
 
-/// A page of the log: the records, newest first. The resource answers no
-/// total count.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct LogPage {
-    /// The records of the page, newest first.
-    pub entries: Vec<AccessLogRecord>,
+/// Every record of the log, newest first.
+const WHOLE: &str = "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr_id \
+     ORDER BY l/time_recorded/value DESC";
+
+/// The records up to an instant, newest first.
+const UNTIL: &str = "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr_id \
+     AND l/time_recorded/value <= $to ORDER BY l/time_recorded/value DESC";
+
+/// The records between two instants, newest first.
+const BETWEEN: &str = "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr_id \
+     AND l/time_recorded/value >= $from AND l/time_recorded/value <= $to \
+     ORDER BY l/time_recorded/value DESC";
+
+/// One record.
+const ONE: &str = "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr_id \
+     AND l/uid/value = $uid";
+
+/// The body of a query over the log.
+#[derive(Serialize)]
+struct Asked<'a> {
+    q: &'a str,
+    offset: u64,
+    fetch: u16,
+    query_parameters: BTreeMap<&'a str, &'a str>,
+}
+
+/// The result set of a query that selects the record alone.
+#[derive(Deserialize)]
+struct Rows<T> {
+    rows: Vec<(T,)>,
 }
 
 /// The records of a log, each in the text the CDR sent.
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Serialize)]
 pub struct WholeLog {
     /// The records, newest first.
     pub entries: Vec<Box<RawValue>>,
@@ -71,8 +96,7 @@ pub struct Span {
 
 impl Cdr {
     /// Reads every record of the record's access log, the subject's own reads of
-    /// their log among them, page after page of
-    /// `GET {extensions}ehr/{ehr_id}/access_log`.
+    /// their log among them, page after page.
     ///
     /// The log grows while it is read, by each of these reads as well. It is
     /// answered newest first, so a new record moves the older ones down: a page
@@ -91,82 +115,131 @@ impl Cdr {
         let mut held = BTreeSet::new();
         let mut offset = 0;
         loop {
-            let mut request = Request::new(Method::GET, format!("/ehr/{ehr_id}/access_log"));
-            request.query("include_self", true);
-            request.query("offset", offset);
-            request.query("fetch", PAGE_ROWS);
-            let page: WholeLog = self
-                .answer(&self.extensions, request, credential, StatusCode::OK)
-                .await?
-                .json()
-                .map_err(|source| CdrError::Call { source })?;
-            let read = page.entries.len();
-            for entry in page.entries {
+            let page: Vec<Box<RawValue>> = self
+                .log_rows(credential, ehr_id, (WHOLE, &[]), offset)
+                .await?;
+            let last = page.len() < usize::from(PAGE_ROWS);
+            for entry in page {
                 let Identified { uid } =
                     serde_json::from_str(entry.get()).map_err(|_unnamed| CdrError::Shape)?;
                 if held.insert(uid.value) {
                     whole.entries.push(entry);
                 }
             }
-            if read < usize::from(PAGE_ROWS) {
+            if last {
                 return Ok(whole);
             }
-            offset += read;
+            offset += u64::from(PAGE_ROWS);
         }
     }
 
     /// Reads the page of the record's access log at `offset` recorded in
-    /// `span`, the subject's own reads of their log among them.
-    ///
-    /// The request is `GET {ext}ehr/{ehr_id}/access_log` with `from`, `to`,
-    /// `include_self=true`, `offset` and `fetch`.
+    /// `span`, newest first, the subject's own reads of their log among them.
     ///
     /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of an
-    /// EHR the caller may not see and the `409` of a CDR whose audit store is
-    /// off among them, and the errors of the call.
+    /// Returns [`CdrError::Status`] for any answer but `200`, the `403` or
+    /// `404` of an EHR the caller may not see and the `409` of a CDR whose
+    /// audit store is off among them, and the errors of the call.
     pub async fn access_log_page(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
         span: &Span,
         offset: u64,
-    ) -> Result<LogPage, CdrError> {
-        let mut request = Request::new(Method::GET, format!("/ehr/{ehr_id}/access_log"));
-        if let Some(from) = &span.from {
-            request.query("from", from);
+    ) -> Result<Vec<AccessLogRecord>, CdrError> {
+        let to = ("to", span.to.as_str());
+        match &span.from {
+            Some(from) => {
+                let between = [("from", from.as_str()), to];
+                self.log_rows(credential, ehr_id, (BETWEEN, &between), offset)
+                    .await
+            }
+            None => {
+                self.log_rows(credential, ehr_id, (UNTIL, &[to]), offset)
+                    .await
+            }
         }
-        request.query("to", &span.to);
-        request.query("include_self", true);
-        request.query("offset", offset);
-        request.query("fetch", PAGE_ROWS);
-        decode(
-            &self
-                .answer(&self.extensions, request, credential, StatusCode::OK)
-                .await?,
-        )
     }
 
-    /// Reads the record `uid` of the record's access log
-    /// (`GET {ext}ehr/{ehr_id}/access_log/{uid}`).
+    /// Reads the record `uid` of the record's access log, `None` when the log
+    /// holds none the user may read.
     ///
     /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of a
-    /// record the log does not hold among them, and the errors of the call.
+    /// The errors of [`Cdr::access_log_page`].
     pub async fn access_log_record(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
         uid: &str,
-    ) -> Result<AccessLogRecord, CdrError> {
-        let request = Request::new(
-            Method::GET,
-            format!("/ehr/{ehr_id}/access_log/{}", path_segment(&uid)),
-        );
-        decode(
-            &self
-                .answer(&self.extensions, request, credential, StatusCode::OK)
-                .await?,
-        )
+    ) -> Result<Option<AccessLogRecord>, CdrError> {
+        let rows = self
+            .log_rows(credential, ehr_id, (ONE, &[("uid", uid)]), 0)
+            .await?;
+        Ok(rows.into_iter().next())
+    }
+
+    /// The records the query and its values `asked` select in the log of
+    /// `ehr_id`, from `offset`.
+    ///
+    /// The request names the EHR as its scope, which a patient's token needs.
+    /// A record its subject restricted answers `404` to that scope, and its
+    /// log stays open to an administrator, so the `404` is asked again with
+    /// the EHR in the query alone; it stands when that finds nothing.
+    async fn log_rows<T: DeserializeOwned>(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        asked: (&str, &[(&str, &str)]),
+        offset: u64,
+    ) -> Result<Vec<T>, CdrError> {
+        let absent = match self
+            .log_query(credential, ehr_id, true, asked, offset)
+            .await
+        {
+            Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => error,
+            answered => return answered,
+        };
+        match self
+            .log_query(credential, ehr_id, false, asked, offset)
+            .await
+        {
+            Ok(rows) if rows.is_empty() && offset == 0 => Err(absent),
+            Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => Err(absent),
+            answered => answered,
+        }
+    }
+
+    /// Runs the query of `log_rows`, the EHR its scope when `scoped`.
+    async fn log_query<T: DeserializeOwned>(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        scoped: bool,
+        (q, values): (&str, &[(&str, &str)]),
+        offset: u64,
+    ) -> Result<Vec<T>, CdrError> {
+        let ehr_id = ehr_id.to_string();
+        let mut request = Request::new(Method::POST, String::from("/query/aql"));
+        if scoped {
+            request
+                .header(EHR, &ehr_id)
+                .map_err(|source: ClientError| CdrError::Call { source })?;
+        }
+        let mut query_parameters: BTreeMap<&str, &str> = values.iter().copied().collect();
+        query_parameters.insert("ehr_id", &ehr_id);
+        let body = Asked {
+            q,
+            offset,
+            fetch: PAGE_ROWS,
+            query_parameters,
+        };
+        request
+            .json_body(&body, None)
+            .map_err(|source: ClientError| CdrError::Call { source })?;
+        let answer = self
+            .answer(&self.api, request, credential, StatusCode::OK)
+            .await?;
+        let Rows { rows } = decode(&answer)?;
+        Ok(rows.into_iter().map(|(record,)| record).collect())
     }
 }

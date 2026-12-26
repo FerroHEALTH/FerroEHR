@@ -169,7 +169,7 @@ guide beside it.
 - [Sign-in](https://ferroehr.eu/docs/latest/identity-providers.html) with Basic or OpenID Connect (Keycloak, Active Directory), with [SMART scopes](https://ferroehr.eu/docs/latest/smart-app-launch.html)
 - [Access control](https://ferroehr.eu/docs/latest/security.html#authorization) by role and by attribute-based policy
 - [Pseudonymisation](https://ferroehr.eu/docs/latest/security.html#the-pseudonymisation-boundary): clinical data and identities kept apart in the database
-- [Audit trail](https://ferroehr.eu/docs/latest/audit.html) of every access and refusal, in the IHE ATNA format
+- [Audit trail](https://ferroehr.eu/docs/latest/audit.html) of accesses and refusals, in the IHE ATNA format; the page names two kinds of query it records without whose data they read
 - [One instance per organisation](https://ferroehr.eu/docs/latest/security.html#one-instance-one-organisation), each with its own database
 
 Every release is signed and comes with a software bill of materials and

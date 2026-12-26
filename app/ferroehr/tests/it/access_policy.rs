@@ -109,12 +109,6 @@ async fn the_policy_is_a_versioned_object_with_contributions_and_audit() {
             .expect("a read")
             .is_empty()
     );
-    assert!(
-        svc.access_policy_versioned()
-            .await
-            .expect("a read")
-            .is_none()
-    );
     assert_eq!(svc.access_policy().in_force().version, 0);
 
     let first = create(&svc, &policy(false)).await;
@@ -164,18 +158,6 @@ async fn the_policy_is_a_versioned_object_with_contributions_and_audit() {
     assert_ne!(
         newest["contribution"]["id"]["value"], oldest["contribution"]["id"]["value"],
         "one contribution per version"
-    );
-
-    let versioned = svc
-        .access_policy_versioned()
-        .await
-        .expect("a read")
-        .expect("the versioned object");
-    assert_eq!(versioned.body["_type"], "VERSIONED_ACCESS_POLICY");
-    assert_eq!(versioned.body["owner_id"]["type"], "ORGANISATION");
-    assert!(
-        first.starts_with(&versioned.uid),
-        "the version names the versioned object"
     );
 }
 

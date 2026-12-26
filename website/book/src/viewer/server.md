@@ -67,12 +67,10 @@ page still draws. **Check again** reads both once more.
 
 The repository page at `/server/repository` names the repository's system id,
 the version id scheme it gives every version and the deployment profile, from
-the redacted effective configuration (`GET /admin/config`), and counts what it
-holds: EHRs, compositions and parties with AQL counts, composition versions
-and contributions with the admin reports (`GET /admin/report/{report}/count`),
-and the templates and stored queries the CDR lists. The counts of EHRs and
-compositions leave out every EHR whose `EHR_STATUS.is_queryable` is false; the
-admin reports do not.
+the redacted effective configuration (`GET /management/env`), and counts what it
+holds: EHRs, compositions and parties with AQL counts, and the templates and
+stored queries the CDR lists. The counts of EHRs and compositions leave out
+every EHR whose `EHR_STATUS.is_queryable` is false.
 
 **Dump…** writes every EHR and every party to an archive on the CDR's own file system
 (`POST /admin/dump`), as canonical JSON or XML, in loose files, a ZIP or a 7z
@@ -96,20 +94,6 @@ that stopped keeps the EHRs it had finished; run it again for the rest.
 ![The Repository page: the system id and version id scheme, what the repository holds in numbers, and Dump and Load](img/server-repository.png)
 
 [The same page in the dark theme](img/server-repository-dark.png)
-
-## Identity feed
-
-The identity feed at `/server/identity` lists the patient identity messages
-from the master patient index that the CDR refused
-(`GET /admin/pmir/messages`): when each arrived, its refusal code, how often
-it was applied and the identifiers and subjects it keeps split, as counts.
-The CDR answers no identifier value, so the page shows none. Retry applies a
-message again; Settle closes it unapplied, keeping its splits or lifting
-them, with your reason.
-
-![The Identity feed page: two refused messages with their reason, the attempts and what they keep split, each with Retry and Settle](img/server-identity.png)
-
-[The same page in the dark theme](img/server-identity-dark.png)
 
 ## Integrity
 
@@ -187,8 +171,9 @@ the CDR keeps no record of them.
 ## Settings
 
 The Settings page at `/settings` lists the configuration the CDR runs with,
-redacted, one card per section (`GET /admin/config`), each setting under its
-dotted key. Every value carries the From file badge: it comes from
+redacted, one card per section (`GET /management/env`), each setting under its
+dotted key. That endpoint is off by default, and the page then names the
+setting that opens it. Every value carries the From file badge: it comes from
 `ferroehr.toml` or the CDR's environment, so the page shows it read-only, and
 you change one in the file and restart the CDR.
 

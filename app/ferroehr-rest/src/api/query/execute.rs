@@ -15,7 +15,8 @@
 //! The request-normalization + response-rendering shared by both paths lives in
 //! [`super::response`].
 
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
+use http::StatusCode;
 
 use crate::api::RequestParts;
 use crate::overview::error::RestError;
@@ -23,6 +24,7 @@ use crate::overview::error::RestError;
 use super::response::{self, QueryScope};
 use super::{adhoc, cohort, stored};
 use crate::overview::negotiate;
+use crate::overview::params::query_param;
 use crate::state::AppState;
 use ferroehr::telemetry::stage::Stage;
 
@@ -60,13 +62,13 @@ pub(crate) async fn serve(
         composition_reads: crate::extensions::access::pep::composition_reads(),
     };
 
-    let outcome = match execution {
-        Execution::Adhoc => adhoc::get(&state, &parts, &scope).await?,
-        Execution::AdhocBody => adhoc::post(&state, &parts, &scope).await?,
-        Execution::Stored => stored::get(&state, &parts, &scope).await?,
-        Execution::StoredBody => stored::post(&state, &parts, &scope).await?,
-        Execution::StoredVersion => stored::version_get(&state, &parts, &scope).await?,
-        Execution::StoredVersionBody => stored::version_post(&state, &parts, &scope).await?,
+    let answered = match execution {
+        Execution::Adhoc => adhoc::get(&state, &parts, &scope).await,
+        Execution::AdhocBody => adhoc::post(&state, &parts, &scope).await,
+        Execution::Stored => stored::get(&state, &parts, &scope).await,
+        Execution::StoredBody => stored::post(&state, &parts, &scope).await,
+        Execution::StoredVersion => stored::version_get(&state, &parts, &scope).await,
+        Execution::StoredVersionBody => stored::version_post(&state, &parts, &scope).await,
         // The cohort extension: the same access condition, rendering and access
         // extensions as the released operations, over a scope resolved across
         // the pseudonymisation boundary rather than supplied.
@@ -80,8 +82,15 @@ pub(crate) async fn serve(
                 // layer writes one access per served record from.
                 query.served_ehrs.clear();
             }
-            query
+            Ok(query)
         }
+    };
+    let outcome = match answered {
+        Ok(outcome) => outcome,
+        Err(refused) if refused.status() == StatusCode::FORBIDDEN => {
+            return Ok(refused_log_read(&parts, refused));
+        }
+        Err(error) => return Err(error),
     };
 
     let mut resp = {
@@ -136,4 +145,23 @@ pub(crate) async fn serve(
         outcome.statement,
     );
     Ok(resp)
+}
+
+/// The answer to a query over the access log that `refused` its caller, the
+/// one query the service refuses with a `403`, its record naming the EHR the
+/// request scoped, so the subject of care reads of the attempt in their log.
+fn refused_log_read(parts: &RequestParts, refused: RestError) -> Response {
+    // NOTE: our own design, a scope that does not read was refused `400` before the query ran.
+    let scoped = query_param(parts.query.as_deref(), "ehr_id")
+        .map_err(RestError::from)
+        .and_then(|named| response::ehr_scope(named, &parts.headers))
+        .unwrap_or_default();
+    let mut resp = refused.into_response();
+    resp.extensions_mut()
+        .insert(crate::system_log::middleware::AuditObject {
+            ehr_id: scoped.first().map(ToString::to_string),
+            entry: ferroehr::system_log::event::EntryScope::LogRead,
+            ..crate::system_log::middleware::AuditObject::default()
+        });
+    resp
 }

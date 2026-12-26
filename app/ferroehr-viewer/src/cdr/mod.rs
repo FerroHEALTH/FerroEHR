@@ -36,7 +36,6 @@ pub mod ehrs;
 pub mod filed;
 pub mod give;
 pub mod grants;
-pub mod identity;
 pub mod integrity;
 pub mod lifecycle;
 pub mod marks;
@@ -69,8 +68,6 @@ pub mod tags;
 pub mod template;
 pub mod template_compositions;
 pub mod templates;
-pub mod terminology;
-pub mod units;
 pub mod work;
 
 use std::net::IpAddr;

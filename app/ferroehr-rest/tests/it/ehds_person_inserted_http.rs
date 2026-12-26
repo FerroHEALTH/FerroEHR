@@ -22,7 +22,7 @@ use wiremock::{Mock, ResponseTemplate};
 
 use ferroehr_rest::config::AppConfig;
 
-use crate::common::{self, BASE, EXT};
+use crate::common::{self, BASE};
 
 const AUDIENCE: &str = "ferroehr";
 
@@ -354,28 +354,6 @@ async fn a_persons_commit_is_marked_as_theirs_and_reads_back_marked() {
         .collect();
     by_person.sort_unstable();
     assert_eq!(by_person, vec![persons_entry.as_str()], "{text}");
-
-    // The contribution list says which change set the person inserted.
-    let (status, text) = common::send_body(
-        &r.app,
-        call(
-            "GET",
-            &format!("{EXT}/ehr/{}/contribution", r.ehr),
-            &r.professional,
-            None,
-            None,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{text}");
-    let list: Value = serde_json::from_str(&text).unwrap();
-    let flags: Vec<bool> = list["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|row| row["inserted_by_person"].as_bool().expect("a flag"))
-        .collect();
-    assert_eq!(flags.iter().filter(|person| **person).count(), 1, "{text}");
 }
 
 /// A person may amend and delete what they inserted.

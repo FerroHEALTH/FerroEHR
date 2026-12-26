@@ -292,15 +292,6 @@ async fn relationship_lifecycle_end_to_end() {
         .body;
     assert_eq!(ov.body["_type"], "ORIGINAL_VERSION");
 
-    // version at-time (VERSION resource + ETag/Location meta)
-    let vat = svc
-        .party_relationship_version_get_at_time(crate::fixtures::object(vo.clone()), None)
-        .await
-        .expect("version at time")
-        .body;
-    assert_eq!(vat.body["_type"], "ORIGINAL_VERSION");
-    assert!(vat.meta.is_some());
-
     // delete (mandatory OBJECT_VERSION_ID) → 204; subsequent get → 204 (Null)
     let deleted = svc
         .party_relationship_delete(

@@ -513,10 +513,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
     from the BMM properties with `additionalProperties: false`, and the 1.2.0
     BMM lists `reverse_relationships` among the functions, so a member in the
     body would be refused by a development reader, FerroEHR's own included,
-    when the document comes back. The evaluated function is served instead on
-    the extension route `GET {extensions}/demographic/party/{uid_based_id}/reverse_relationships`
-    (optional `version_at_time`), under the same pinning rule, in both
-    profiles: a JSON array of `LOCATABLE_REF`s, `[]` when none.
+    when the document comes back. In both profiles AQL answers the question the
+    function asks: `SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party`
+    for the relationships held inside a party, and
+    `SELECT r FROM PARTY_RELATIONSHIP r WHERE r/target/id/value = $party` for
+    those in a container of their own.
 - **Which EHR belongs to which subject** is the `ehr` table's subject columns,
   promoted from `EHR_STATUS.subject.external_ref` on every EHR create and
   `EHR_STATUS` update. A cohort, the AQL demographic join and the EHR index
@@ -855,17 +856,14 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   replaces a record a configured sink has not delivered only a day after its
   end (`DELIVERY_GRACE_DAYS`), and parks it then ('reaped', 'tombstoned');
   a tombstone has no projection to deliver. Our own design.
-  The log is read over ITS-REST (#5130): `GET {ext}/ehr/{ehr_id}/access_log`
-  and its `/{uid}` serve the subject view (`access_log::view`) to the
-  patient token's launch-context EHR and a bound representative's
-  represented EHR, and the full view to the caller the admin class admits;
-  `GET {ext}/admin/access-log`, `/chain` and `/checkpoint` serve the review.
-  `access_log::search` pages the records over the trigger's search columns,
-  the coded filters (`action`, `outcome`, `accessor_kind`) taken as a FHIR
-  token `terminology_id|code` and compared by `defining_code`, never by
-  rubric (#5687, our own design),
-  `service::admin::access_log_read` holds the EHR check and the EHDS Art.
-  3(3) holds the person's view leaves out, the subject view withholds what
+  One EHR's log is read with AQL (#5130, #8418), which serves the subject
+  view (`access_log::view`) to the patient token's launch-context EHR and a
+  bound representative's represented EHR, and the full view to the caller the
+  admin class admits; `GET {ext}/admin/access-log` serves the review.
+  `access_log::search` pages the review over the trigger's search columns,
+  the coded filter `outcome` taken as a FHIR token `terminology_id|code` and
+  compared by `defining_code`, never by rubric (#5687, our own design).
+  The person's view leaves out the EHDS Art. 3(3) holds and withholds what
   the access policy's Art. 9(3) `log_restrictions` name (#5570), and every
   read writes its own `LogRead` entry naming the log it read. AQL reads the
   log as the top-level class `ACCESS_LOG_ENTRY` (#5131): `aql::access_log`
@@ -873,8 +871,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   never inside or around an `EHR`), its `sql` statement reads the trigger's
   search columns where a path has one (the `(ehr_id, time_recorded)` index
   serves the person's lookup) and the canonical form elsewhere, and
-  `service::query::access_log` applies the caller's `LogStanding` (the REST
-  resources' rules, decided once in `api::access_log_query::standing`), reads
+  `service::query::access_log` applies the caller's `LogStanding` (decided once in `api::access_log_query::standing`), reads
   each column out of `access_log::view::view_of` under the policy's
   restrictions and reports a `LogRead` the query's record writes; a withheld
   path reads as absent in a condition (`view::subject_withholds`).
@@ -1068,8 +1065,8 @@ clinical classes is refused.
 Base path `/ferroehr/rest/openehr/v1`, implementing the generated ITS-REST
 1.1.0 server traits over `axum` with a `tower-http` middleware stack and
 content negotiation (canonical JSON/XML via `openehr-its`). Extensions: admin
-API (plus the own-design activity-report, archive/restore and dump/load routes under
-the same gate), the `/message` group (EHR-Extract export/import over the RM EHR
+API (plus the own-design archive/restore and dump/load routes under the same
+gate), the `/message` group (EHR-Extract export/import over the RM EHR
 Extract model; ITS-REST publishes no such API, so the routes are our own design),
 the always-on public health family (`/health`, `/health/liveness`,
 `/health/readiness`), `/rest/status`, the ops-introspection `/management/*`
@@ -1120,8 +1117,9 @@ which is what makes an optional stage safe to disable:
    the whole EHR (RM EHR Extract IM, `X_VERSIONED_EHR_ACCESS`). Who writes and
    reads them is our own design (`service::ehr::access_rule`). Those callers
    read them over the wire through FerroEHR's own extension,
-   `GET {extensions}/ehr/{ehr_id}/ehr_access` and `…/versioned_ehr_access`
-   with its version and revision-history reads, and replace them with
+   `GET {extensions}/ehr/{ehr_id}/ehr_access` and
+   `…/versioned_ehr_access/revision_history`, or every version through AQL
+   (`VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a`), and replace them with
    `PUT {extensions}/ehr/{ehr_id}/ehr_access`, since ITS-REST 1.1.0 has no
    `EHR_ACCESS` operation (#5517). The `PUT` commits the one-version
    CONTRIBUTION the contribution route would, so both writes meet one writer
@@ -2552,9 +2550,8 @@ with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
 pseudonym of another `PERSON`, a record subject or identifier with no live `PERSON` to hold it or a refused
 commit refuses the message: it keeps its splits and is logged, and
 the next message applies. An operator then acts on it (#5725,
-`identity_feed::operator`, `GET /admin/pmir/messages`, `POST
-…/{message_id}/retry` and `…/settle`, `ferroehr pmir`): a retry puts it back
-to `received` at its own `sequence`, so it applies next, under the
+`identity_feed::operator`, `ferroehr pmir`): a retry puts it back to `received`
+at its own `sequence`, so it applies next, under the
 transaction-level advisory lock every apply holds, and is refused when an
 applied message with a higher `sequence` names one of its `identities` (the
 Registry `Patient.id`s each row keeps after it applies), since each

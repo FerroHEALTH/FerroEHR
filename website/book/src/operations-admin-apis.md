@@ -1,8 +1,8 @@
 # Admin & messaging APIs
 
 Two groups of routes sit beside the clinical API for operators rather than for
-clinical clients: the **admin API**, which physically deletes, reports on, and
-moves repository content, and the **messaging API**, which exports and imports
+clinical clients: the **admin API**, which physically deletes and moves
+repository content, and the **messaging API**, which exports and imports
 whole records as openEHR EHR Extracts. This page is the operator's reference
 for both: every path, what gates it, what it accepts, and every status code it
 answers. Storage integrity, dump and load and the EHR Extract routes are on
@@ -64,7 +64,6 @@ erasure requests and test-data cleanup.
 | `DELETE {ext}/admin/party/{party_id}` | **204**: the demographic party, every `PARTY_RELATIONSHIP` naming it as source or target, and all their versions, contributions and commit audits are physically gone | **400** malformed id, **404** no party with that id (a relationship id is refused the same way) |
 | `DELETE {ext}/admin/template/{template_id}` | **204** | **404** unknown template, **409** a committed version still references it |
 | `DELETE {ext}/admin/query/{qualified_query_name}/{version}` | **204** | **400** a name outside `[{namespace}::]{query-name}` or a version that is no exact `major.minor.patch`, **404** unknown name, or a known name with no such version |
-| `GET {ext}/admin/config` | **200**: the effective configuration as a redacted JSON tree | — |
 | `POST {ext}/admin/patient-list` | **200**: a page of EHRs with each subject's name, date of birth and sex ([The patient list](#the-patient-list)) | **400** a malformed body or a search matching more than 1,000 patients, **415** a body that is not JSON |
 
 Every route additionally answers **401** unauthenticated, **403** for an
@@ -114,56 +113,38 @@ Details that decide behaviour:
   versions still hold the reference. Delete those compositions first.
 - **A stored-query delete removes exactly one `(name, version)` row.** The
   query's other versions survive.
-- **The config view is redacted structurally, not by key name.** Passwords and
-  password hashes, signing-key secrets and S3 secret keys render as
-  `***`; every URL that can carry credentials (database, the FHIR audit
-  feed, the syslog audit repository, the terminology server and its token
-  endpoint, the OTLP collector, the object store,
-  the SMART platform and public base URLs, the SCIM public base URL) keeps
-  its host and path and masks the embedded credentials and query
-  (`postgres://***@host:5432/db`). The usage-report endpoint refuses
-  credentials, and the OIDC issuer and the SMART URLs are refused at boot
-  when they carry them. Non-secret identifiers (usernames, roles, an OIDC
-  issuer) stay visible. Redaction is a property of the configuration's
-  secret types alone, with no key-name scan beside them, so no secret value
-  can reach this response.
 
 > [!NOTE]
-> The template delete, the stored-query delete and the config view are FerroEHR
+> The template, party and stored-query deletes are FerroEHR
 > extensions: the openEHR admin API defines only the two EHR deletes. They
 > share the same switch and the same authorization as those deletes.
 
-## The activity report
+## Counting changes with AQL
 
-Four **read-only** counters over the repository's change history, behind the
-same switch and role as the deletes.
+No route counts what the repository holds: AQL does. This lists the
+CONTRIBUTIONs of the EHRs, and `COUNT(DISTINCT v/contribution/id/value)`
+counts them:
 
-Every route takes two query parameters:
+```sql
+SELECT DISTINCT v/contribution/id/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]
+```
 
-| Parameter | Required | Meaning |
-|---|---|---|
-| `a_service` | yes | the service whose versioned content to report on: one of `Admin`, `Definitions`, `Ehr`, `Ehr_index`, `Demographic`, `Message`, `Query`, `System_log`, matched case-insensitively |
-| `time_interval` | no | `<lower>/<upper>`, two ISO 8601 date-times matched **inclusively** against each commit time |
+These count the versioned COMPOSITIONs and the versions of them:
 
-Either bound may be left empty for an open interval
-(`?time_interval=2026-01-01T00:00:00Z/`); an absent parameter reports over all
-time. A service that holds no versioned content reports an empty list or `0`
-rather than failing.
+```sql
+SELECT COUNT(DISTINCT vo/uid/value)
+FROM EHR e CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c
+```
 
-| Route | **200** body |
-|---|---|
-| `GET {ext}/admin/report/contribution` | the matching CONTRIBUTION ids as a JSON array, ordered by commit time then id |
-| `GET {ext}/admin/report/contribution/count` | how many there are, as a bare JSON number |
-| `GET {ext}/admin/report/versioned_composition/count` | how many distinct COMPOSITION version containers had a version committed in the interval |
-| `GET {ext}/admin/report/composition_version/count` | how many individual COMPOSITION versions were committed in the interval |
+```sql
+SELECT COUNT(v/uid/value)
+FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c
+```
 
-**400** covers an absent `a_service`, one that names no known service, a
-`time_interval` that is not `<lower>/<upper>`, a bound that is not a valid ISO
-8601 date-time, and an interval bounded on **both** sides whose lower bound is
-after its upper bound: that is not an interval, and answering it with the
-empty result it would select would hand back a truthful-looking count for a
-window nobody asked for. Equal bounds are a legitimate single-instant interval
-and are reported normally.
+A condition on `v/commit_audit/time_committed/value` counts a period. AQL
+answers over the EHRs the caller may read whose `EHR_STATUS.is_queryable` is
+true, and a version that deletes a COMPOSITION has no content, so it is not
+counted.
 
 ## Archiving
 
@@ -246,7 +227,7 @@ record of its own.
 
 ## The access policy
 
-Four routes behind the same switch, for `admin_role` only, carry the
+Three routes behind the same switch, for `admin_role` only, carry the
 controller's access policy. What it holds is on
 [Operational policy](access-policy.md#the-access-policy).
 
@@ -255,7 +236,6 @@ controller's access policy. What it holds is on
 | `GET {ext}/admin/access_policy` | — | **200**: the newest `ACCESS_POLICY`; the weak `ETag` is its version uid and `Last-Modified` its commit time. **404** while none is committed |
 | `PUT {ext}/admin/access_policy` | `If-Match: <version uid>`, or `If-None-Match: *` for the first version, and the whole `ACCESS_POLICY` | **200** (**201** for the first): the new version with its `ETag`; the next request on every replica runs under it. Needs a policy grant of `write_access_policy` |
 | `GET {ext}/admin/access_policy/history` | — | **200**: every `ORIGINAL_VERSION`, newest first, with its contribution and commit audit |
-| `GET {ext}/admin/access_policy/versioned` | — | **200**: the `VERSIONED_ACCESS_POLICY` |
 
 A write with neither condition is **400**, and one whose condition no longer
 holds is **412**: read the policy again and write over the version it answers.
@@ -287,8 +267,6 @@ anything.
 | `POST {ext}/ehr/{ehr_id}/versioned_composition/{versioned_object_uid}/access-delay/release` | none | **204**: the treating professional's release from the clinical surface, with the checks of a write to that EHR; **403** to a request that may be the person's |
 | `POST {ext}/admin/access-log/erase` | `{"uid": "…", "grounds": [DV_CODED_TEXT, …]}` | **200**: the `ACCESS_LOG_TOMBSTONE` that replaced the access-log entry, for an erasure a law orders before the entry's retention ends; it keeps the entry's uid, `system_id`, `time_recorded` and chain link and names these grounds ([Retention, and who chooses it](ehds-logging.md#retention-and-who-chooses-it)); **409** for a tombstone or while the local audit store is off |
 | `GET {ext}/admin/access-log` | `?ehr_id=…&from=…&to=…&outcome=…&offset=…&fetch=…` and the other filters | **200**: the access log's records across EHRs, newest first, in the full view ([Reading the access log over ITS-REST](access-log.md#reading-the-access-log-over-its-rest)); the read writes its own access-log entry |
-| `GET {ext}/admin/access-log/seals` | `?from_id=…&to_id=…` | **200**: `seals`, each window that covers an entry id of the span, less than 10000 apart, with its `window_no`, `first_id`, `last_id`, `entries`, `previous_digest`, `digest` and `folded`; **400** for a span of 10000 or longer |
-| `GET {ext}/admin/access-log/checkpoint` | `?sequence=…`? | **200**: the newest stored `ACCESS_LOG_CHECKPOINT`, or the one at `sequence`; **404** when none is stored there |
 | `POST {ext}/admin/ehr-access` | `{"ehr_id": "…", "preceding_version_uid": "…", "settings": {…} or null}` | **200** `{"ehr_id", "version_uid"}`: the `EHR_ACCESS` settings are committed on the person's instruction as a new version over `preceding_version_uid`; they hold the EHDS Art. 8 restriction and the Art. 10 opt-out as `restriction` and `opt_out` directives ([Security](access-control.md#restriction-of-access-by-health-professionals-ehds-art-8)); **400** for settings that do not parse; **422** for settings that break an invariant of the draft model, a restricted object id that names no versioned object, or an `opt_out` directive while `[authz.grants] allowed` does not allow `access_service`; **412** when `preceding_version_uid` is not the current version |
 | `GET {ext}/admin/ehr-access` | `?ehr_id=…` | **200** `{"ehr_id", "versions": [{"version_uid", "settings"}]}`: every `EHR_ACCESS` version, newest first, so the person's lifted restrictions and reversed opt-outs stay readable |
 | `POST {ext}/admin/ehr-access/repair` | `{"ehr_id": "…", "settings": {…}}` | **200** `{"ehr_id", "version_uid"}`: the `EHR_ACCESS` of an EHR held closed by settings that do not parse is committed again with these settings, which must parse; **409** for an EHR that is not held |

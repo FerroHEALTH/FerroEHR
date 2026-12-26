@@ -55,8 +55,8 @@ log; "no test" means none exists.
 **Cause:** a route the middleware does not classify; a record dropped when
 the emission queue is full or the store is unreachable; a domain-level
 access (resolving a subject to an EHR, an EHR Extract export) that skips
-the middleware; reads made straight against the
-database.
+the middleware; a query whose record does not say whose data it read; reads
+made straight against the database.
 
 **Effect:** a patient, or the organisation investigating a breach, cannot
 learn that their record was read. Under EHDS Art. 9 a patient has a right to
@@ -72,9 +72,9 @@ Every record of a request is written into the audit store before the
 response leaves, and a request whose record cannot be written is answered
 `503`; the domain-level operations withhold their result the same way. No
 record waits in memory, so a crash, a restart or overload loses none of a
-request already answered. An AQL execution names every EHR it served: the
-record of the one EHR it served, or one record with a member per EHR, each
-read as the record of that EHR. `deployment.profile = "production"` refuses audit switched off
+request already answered. An AQL execution names every EHR it served, a
+`SELECT DISTINCT` excepted: the record of the one EHR it served, or one record
+with a member per EHR, each read as the record of that EHR. `deployment.profile = "production"` refuses audit switched off
 unless it is accepted by name.
 
 **Shown by:**
@@ -112,7 +112,14 @@ unless it is accepted by name.
 audit cluster, so a process that dies between the two commits loses that
 write's record until the durable reservation of
 [#5762](https://github.com/FerroHEALTH/FerroEHR/issues/5762) closes the
-window. Database access outside the server is recorded nowhere.
+window. A `SELECT DISTINCT` and an aggregate over more than 10,000 parties are recorded with who asked, when
+and how many rows were served, and without whose data they read
+([what the record holds](../audit.md#what-a-querys-record-does-not-name)),
+so the effect above stands for them: the person cannot learn of that access from
+their log, and it cannot be established afterwards. In the releases from 5.1.0 to
+6.0.0-rc17 it stands for every AQL query over parties (`FROM PERSON`, `FROM PARTY`
+and the other demographic classes).
+Database access outside the server is recorded nowhere.
 
 ## H2: a record names the wrong person, organisation or patient
 
@@ -531,3 +538,4 @@ EHDS-side risk assessment of the component.
 | 38 | 2026-12-23 | Reviewed for release candidate 6.0.0-rc14 (6.0.0-rc13 was tagged and not published, so review 37 stands for what it carried, and what it names as corrected in 6.0.0-rc13 reaches users first in 6.0.0-rc14; since then no module of the logging component changed: the changes are the OpenVEX judgements of CVE-2026-120664 and CVE-2026-144715 in the images (#8076), the lists of a record's tags and contributions and the cohort query, which hold only what the caller may read, the tag list's `If-Match` (#8027), and in the viewer the access to a refused record on a stated purpose and reason, in an emergency too, which review 37 names as a gap (#8025): the CDR decides and records it as before; the access records these routes write stay as they were); every named test exists; no hazard added. Corrected on 2026-12-23, after the cut: against a real CDR the viewer of 6.0.0-rc14 does not offer the form for a purpose and a reason, because it does not ask for the refusal's code (#8082), so the gap review 37 names stands in 6.0.0-rc14 |
 | 39 | 2026-12-23 | Reviewed for release candidate 6.0.0-rc15 (changes since the 6.0.0-rc14 review: no module of the logging component changed. A refusal is the same for a record its person restricted as for another, and the access record still names the restriction as the step that decided (#8052). A directory names only what its reader may read, and a client's signature the server cannot store over the tree it commits writes one new kind of record, `directory-signature-not-stored`, which names the directory and no content. The gap reviews 37 and 38 name is closed: against a real CDR the viewer offers the form for a purpose and a reason, and the hospital scenario opens a refused record through it on both sign-in providers (#8082, #8060)); every named test exists; no hazard added |
 | 40 | 2026-12-24 | Reviewed for release candidate 6.0.0-rc16 (changes since the 6.0.0-rc15 review: the logging component moves to FerroAUDIT 0.50.1, which the opening now names. Each audit repository's cursor keeps its last delivery and the class of its last failure, with no record content, and the viewer shows an administrator what waits and offers it again (#7882, #7867). The audit search takes a `POST`, under the same rules and with the same access record (#8006). The log's verification could report the tombstone of an erased entry as modified when it was not, when its time ended in half a microsecond; it now reads the time as PostgreSQL stores it, so a real change stands out again (#8304). Every read of a record under a restriction of processing is refused; a few still answered (#8046). The parties and the access settings in force are the versions added last (#8318), and the entries written before keep what was decided then. The log can name the address of the person who works in the viewer, where it named the viewer's own (#8119)). Outside this component, faults of the viewer that this log does not cover were found in 6.0.0-rc15 and corrected, the gravest first: a result with a bound stood as an exact value and some kinds of result as an empty cell (#8171, #8181); an entry about a donor or a relative stood among the patient's own, and a cancelled order among the active ones (#8192); a restriction could read as wider than it is (#8226); an archived record looked empty (#8224); the audit trail could name the wrong patient where two namespaces issued one number (#8259). In each of these the CDR held the right data; every named test exists; no hazard added |
+| 41 | 2026-12-26 | Reviewed for release candidate 6.0.0-rc17 (changes since the 6.0.0-rc16 review: the pins of `ehds-logging` and `ihe-atna` stay 0.50.1. A record names what the operation addressed where the response does not, as in a refusal, and a streamed dump or load, which outlives its request, writes its records under the caller, the purpose and the reason of that request and with its own outcome (#8162). No stored column or digest changes. **H1 is corrected:** it said that an AQL execution names every EHR it served, and named neither exception. An AQL query over parties is recorded without the parties it served, in every release since 5.1.0, and a `SELECT DISTINCT` without the EHRs; the first was found by reading the code, and the second stood on the audit page and not here. Who asked, when and how many rows are recorded; the person's own log does not show the access, so H6 does not reach it either. The repair of the first comes with the next release candidate; the second has none yet). Extent: the changes of the component's modules, H1, H6 and the changed pages of this book were read; the other hazards and their tests were not read again. No hazard added |

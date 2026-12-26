@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The review and the verification of both logs' sealed windows (#6242).
+//! The verification of both logs' sealed windows (#6242).
 //!
-//! The review reads the windows back; the verification recomputes each from
-//! its records in paced steps. No specification governs it: our own design.
+//! Each window is recomputed from its records in paced steps. No
+//! specification governs it: our own design.
 
 use sqlx::Connection;
 
@@ -14,64 +14,9 @@ use crate::db::acquire::acquire;
 use crate::digest::sha256_hex;
 use crate::system_log::store::chains::AuditChain;
 
-/// A sealed window as the review reads it.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-pub struct SealView {
-    /// The window's number.
-    pub window_no: i64,
-    /// The first entry id it covers.
-    pub first_id: i64,
-    /// The last entry id it covers.
-    pub last_id: i64,
-    /// How many entries it held when sealed.
-    pub entries: i32,
-    /// The seal digest before it, lower-case hex.
-    pub previous_digest: String,
-    /// Its seal digest, lower-case hex.
-    pub digest: String,
-    /// Whether the fold removed its entries.
-    pub folded: bool,
-}
-
-/// A row of the seals and the fold, as [`super::Queries::seals`] and
-/// [`super::Queries::next_seals`] select it.
+/// A row of the seals and the fold, as [`super::Queries::next_seals`] selects
+/// it.
 type SealRow = (i64, i64, i64, i32, String, String, bool);
-
-impl AccessLogStore {
-    /// The seals of `log`'s windows that cover an id from `from` to `to`,
-    /// both included, in window order.
-    ///
-    /// # Errors
-    /// The store errors when the statement fails.
-    pub async fn seals(
-        &self,
-        log: &Log,
-        from: i64,
-        to: i64,
-    ) -> Result<Vec<SealView>, AccessLogError> {
-        let rows: Vec<SealRow> = sqlx::query_as(log.sql.seals)
-            .bind(from)
-            .bind(to)
-            .fetch_all(&mut *acquire(self.pool()).await?)
-            .await?;
-        Ok(rows
-            .into_iter()
-            .map(
-                |(window_no, first_id, last_id, entries, previous_digest, digest, folded)| {
-                    SealView {
-                        window_no,
-                        first_id,
-                        last_id,
-                        entries,
-                        previous_digest,
-                        digest,
-                        folded,
-                    }
-                },
-            )
-            .collect())
-    }
-}
 
 /// A stored seal, as the verifier reads it.
 struct StoredSeal {

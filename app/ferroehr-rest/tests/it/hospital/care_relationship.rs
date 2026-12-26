@@ -23,7 +23,7 @@ use crate::hospital::world::{
 
 /// A care relationship of Eva in the role `role`, from today, naming Dr.
 /// Jansen's `PERSON` directly.
-fn direct(world: &World, role: &str) -> Value {
+pub(super) fn direct(world: &World, role: &str) -> Value {
     let mut body = care(
         role,
         &world.eva,
@@ -35,7 +35,7 @@ fn direct(world: &World, role: &str) -> Value {
 }
 
 /// The `care_role` code of the relationship `body`.
-fn role_of(body: &Value) -> Value {
+pub(super) fn role_of(body: &Value) -> Value {
     body["details"]["items"][0]["value"]["defining_code"]["code_string"].clone()
 }
 
@@ -105,7 +105,10 @@ async fn read(world: &World, caller: &str, uri: &str) -> Answer {
 #[tokio::test]
 async fn a_care_relationship_is_written_read_and_versioned_by_party_and_by_subject() {
     let world = Box::pin(world()).await;
-    let by_party = format!("{EXT}/demographic/person/{}/care_relationship", world.eva);
+    let by_party = format!(
+        "{EXT}/care_relationship?subject_id={}&subject_namespace=demographic",
+        world.eva
+    );
     let created = call(
         &world.app,
         "client:adt",
@@ -136,72 +139,67 @@ async fn a_care_relationship_is_written_read_and_versioned_by_party_and_by_subje
     deletes(&world, (&by_party, &one), (&id, &second)).await;
 }
 
-/// The create routes of Eva, by subject reference and by `PERSON`.
-fn creates(world: &World) -> [String; 2] {
-    [
-        format!(
-            "{EXT}/care_relationship?subject_id={}&subject_namespace=demographic",
-            world.eva
-        ),
-        format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
-    ]
+/// The create route of Eva.
+fn creates(world: &World) -> String {
+    format!(
+        "{EXT}/care_relationship?subject_id={}&subject_namespace=demographic",
+        world.eva
+    )
 }
 
 #[tokio::test]
 async fn a_create_takes_its_source_from_its_address() {
     let world = Box::pin(world()).await;
-    for uri in creates(&world) {
-        let created = call(
-            &world.app,
-            "client:adt",
-            "POST",
-            &uri,
-            None,
-            Some(&addressed(direct(&world, "ATND"))),
-        )
-        .await;
-        assert_eq!(
-            created.status,
-            StatusCode::CREATED,
-            "{uri}: {}",
-            created.body
-        );
-        let one = format!("{EXT}/care_relationship/{}", vo_of(&created.etag()));
-        let got = read(&world, "client:adt", &one).await;
-        assert_eq!(got.status, StatusCode::OK, "{}", got.body);
-        assert_eq!(
-            got.json()["source"],
-            party_ref("PERSON", &world.eva),
-            "{uri}: the source is the PERSON the address names"
-        );
-    }
+    let uri = creates(&world);
+    let created = call(
+        &world.app,
+        "client:adt",
+        "POST",
+        &uri,
+        None,
+        Some(&addressed(direct(&world, "ATND"))),
+    )
+    .await;
+    assert_eq!(
+        created.status,
+        StatusCode::CREATED,
+        "{uri}: {}",
+        created.body
+    );
+    let one = format!("{EXT}/care_relationship/{}", vo_of(&created.etag()));
+    let got = read(&world, "client:adt", &one).await;
+    assert_eq!(got.status, StatusCode::OK, "{}", got.body);
+    assert_eq!(
+        got.json()["source"],
+        party_ref("PERSON", &world.eva),
+        "{uri}: the source is the PERSON the address names"
+    );
 }
 
 #[tokio::test]
 async fn a_create_whose_body_names_a_source_is_refused() {
     let world = Box::pin(world()).await;
-    for uri in creates(&world) {
-        let refused = call(
-            &world.app,
-            "client:adt",
-            "POST",
-            &uri,
-            None,
-            Some(&direct(&world, "ATND")),
-        )
-        .await;
-        assert_eq!(
-            refused.status,
-            StatusCode::BAD_REQUEST,
-            "{uri}: {}",
-            refused.body
-        );
-        assert!(
-            refused.body.contains("/source"),
-            "{uri}: the refusal names the source: {}",
-            refused.body
-        );
-    }
+    let uri = creates(&world);
+    let refused = call(
+        &world.app,
+        "client:adt",
+        "POST",
+        &uri,
+        None,
+        Some(&direct(&world, "ATND")),
+    )
+    .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::BAD_REQUEST,
+        "{uri}: {}",
+        refused.body
+    );
+    assert!(
+        refused.body.contains("/source"),
+        "{uri}: the refusal names the source: {}",
+        refused.body
+    );
 }
 
 /// Changes the relationship `one` over `first` with `If-Match` alone, and
@@ -365,14 +363,20 @@ async fn a_relationship_is_revealed_only_to_who_may_read_the_record_and_logged_p
         &world.app,
         "client:adt",
         "POST",
-        &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
+        &format!(
+            "{EXT}/care_relationship?subject_id={}&subject_namespace=demographic",
+            world.eva
+        ),
         None,
         Some(&addressed(direct(&world, "ATND"))),
     )
     .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
     let id = vo_of(&created.etag());
-    let by_party = format!("{EXT}/demographic/person/{}/care_relationship", world.eva);
+    let by_party = format!(
+        "{EXT}/care_relationship?subject_id={}&subject_namespace=demographic",
+        world.eva
+    );
     let mut all = stays(&world);
     all.push(id.clone());
     all.sort();
@@ -436,7 +440,10 @@ async fn the_reverse_reading_finds_the_relationships_that_reach_a_carer() {
         &world.app,
         "client:adt",
         "POST",
-        &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
+        &format!(
+            "{EXT}/care_relationship?subject_id={}&subject_namespace=demographic",
+            world.eva
+        ),
         None,
         Some(&addressed(direct(&world, "ATND"))),
     )
@@ -617,7 +624,10 @@ async fn every_path_to_a_care_relationship_is_decided_and_logged_per_subject() {
         &world.app,
         "client:adt",
         "POST",
-        &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
+        &format!(
+            "{EXT}/care_relationship?subject_id={}&subject_namespace=demographic",
+            world.eva
+        ),
         None,
         Some(&addressed(direct(&world, "ATND"))),
     )
@@ -646,7 +656,6 @@ async fn every_path_to_a_care_relationship_is_decided_and_logged_per_subject() {
             "the revision history",
             format!("{versioned}/revision_history"),
         ),
-        ("the version at a time", format!("{versioned}/version")),
         ("one version", format!("{versioned}/version/{first}")),
     ];
 
@@ -667,15 +676,12 @@ async fn every_path_to_a_care_relationship_is_decided_and_logged_per_subject() {
         queried.body
     );
     let reverse = format!(
-        "{EXT}/demographic/party/{}/reverse_relationships",
+        "SELECT r/uid/value, r/source/id/value FROM PARTY_RELATIONSHIP r \
+         WHERE r/target/id/value = '{}'",
         world.people["jansen"].person
     );
-    let listed = read(&world, "bakker", &reverse).await;
-    assert!(
-        !listed.body.contains(&id),
-        "reverse_relationships leaves it out: {}",
-        listed.body
-    );
+    let listed = query_as(&world, "bakker", &reverse).await;
+    assert_eq!(listed.json()["rows"], json!([]), "{}", listed.body);
 
     // Dr. Jansen treats Eva and reads each, with one entry for her record.
     for (route, uri) in &reads {
@@ -707,7 +713,7 @@ async fn every_path_to_a_care_relationship_is_decided_and_logged_per_subject() {
         "a statement that cannot name what it served serves no care relationship: {}",
         distinct.body
     );
-    let listed = read(&world, "jansen", &reverse).await;
+    let listed = query_as(&world, "jansen", &reverse).await;
     assert_eq!(listed.status, StatusCode::OK, "{}", listed.body);
     assert!(listed.body.contains(&id), "{}", listed.body);
     assert_eq!(
@@ -727,7 +733,7 @@ async fn query_relationships(world: &World, caller: &str) -> Answer {
 }
 
 /// The AQL query `aql` as `caller`, declaring treatment.
-async fn query_as(world: &World, caller: &str, aql: &str) -> Answer {
+pub(super) async fn query_as(world: &World, caller: &str, aql: &str) -> Answer {
     let body = json!({ "q": aql });
     call(
         &world.app,
@@ -747,7 +753,10 @@ async fn a_write_tells_no_one_the_reads_hide_a_relationship_from_that_it_exists(
         &world.app,
         "client:adt",
         "POST",
-        &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
+        &format!(
+            "{EXT}/care_relationship?subject_id={}&subject_namespace=demographic",
+            world.eva
+        ),
         None,
         Some(&addressed(direct(&world, "ATND"))),
     )
@@ -830,7 +839,10 @@ async fn every_write_of_a_care_relationship_needs_its_writer_whatever_it_changes
         &world.app,
         "client:adt",
         "POST",
-        &format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
+        &format!(
+            "{EXT}/care_relationship?subject_id={}&subject_namespace=demographic",
+            world.eva
+        ),
         None,
         Some(&addressed(direct(&world, "ATND"))),
     )

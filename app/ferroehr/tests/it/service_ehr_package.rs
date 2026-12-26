@@ -223,11 +223,7 @@ async fn tagging_does_not_re_version_or_contribute() {
 
     // The state a tag write must not disturb: the contribution set of the whole
     // EHR and the versioned object's revision history.
-    let contributions_before = svc
-        .ehr_contribution_list_page(ehr, 0, 1)
-        .await
-        .expect("contribution count before")["total"]
-        .clone();
+    let contributions_before = crate::fixtures::contributions(&svc, ehr).await;
     let history_before = svc
         .composition_revision_history(ehr, vo)
         .await
@@ -291,9 +287,7 @@ async fn tagging_does_not_re_version_or_contribute() {
     );
     // … and no new CONTRIBUTION anywhere in the EHR.
     assert_eq!(
-        svc.ehr_contribution_list_page(ehr, 0, 1)
-            .await
-            .expect("contribution count after")["total"],
+        crate::fixtures::contributions(&svc, ehr).await,
         contributions_before,
         "tagging must open no change set"
     );

@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The access log over ITS-REST (#5130), end to end over the assembled router,
+//! One EHR's access log read with AQL (#5130), end to end over the assembled router,
 //! the audit drain and the local store, on a real `PostgreSQL` 18.
 //!
-//! A reviewer reads an EHR's log and the whole log in the full view; the
+//! A reviewer reads an EHR's log and the review in the full view; the
 //! subject of care, signing in through the patient portal, and their parent,
 //! as the actor of the child's token (#5446), read the subject view of the
 //! child's EHR and nothing of any other; a professional the admin class does
@@ -133,12 +133,13 @@ fn parent(ehr: &str) -> String {
 }
 
 /// A portal token for `ehr` of the login `login`, the child's own when none,
-/// carrying [`PATIENT_ROLE`].
+/// carrying [`PATIENT_ROLE`] and the `aql-` search a query needs.
 pub(crate) fn token_with_role(login: Option<&str>, ehr: &str) -> String {
     token(
         login.unwrap_or(CHILD_LOGIN),
         ehr,
-        &json!({ "roles": [PATIENT_ROLE] }),
+        &json!({ "roles": [PATIENT_ROLE],
+            "scope": "patient/composition-*.cruds patient/aql-*.s" }),
     )
 }
 
@@ -155,9 +156,42 @@ pub(crate) async fn get(app: &Router, uri: &str, credential: &str) -> (StatusCod
     (status, serde_json::from_str(&body).unwrap_or(Value::Null))
 }
 
-/// The URI of `ehr`'s log, with `query`.
-fn log_of(ehr: &str, query: &str) -> String {
-    format!("{EXT}/ehr/{ehr}/access_log{query}")
+/// The condition that leaves the subject's own reads of their log out.
+const NOT_OWN_READS: &str = "NOT (l/accessor/kind/defining_code/code_string = 'datasubject' \
+                             AND l/items/rm_type = 'ACCESS_LOG_RECORD')";
+
+/// The URI of the query that reads `ehr`'s log, newest first, under
+/// `condition` when one is given.
+pub(crate) fn log_of(ehr: &str, condition: Option<&str>) -> String {
+    let and = condition.map_or_default(|condition| format!(" AND {condition}"));
+    let aql = format!(
+        "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = '{ehr}'{and} \
+         ORDER BY l/time_recorded/value DESC"
+    );
+    format!(
+        "{BASE}/query/aql?ehr_id={ehr}&q={}",
+        urlencoding::encode(&aql)
+    )
+}
+
+/// The condition that selects the entry `uid`.
+fn entry(uid: &str) -> String {
+    format!("l/uid/value = '{uid}'")
+}
+
+/// The entries of the result set of [`log_of`].
+pub(crate) fn entries(result: &Value) -> Vec<&Value> {
+    result["rows"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| row.get(0))
+        .collect()
+}
+
+/// The entries of a page of the review.
+fn reviewed(page: &Value) -> &[Value] {
+    page["entries"].as_array().map_or(&[], Vec::as_slice)
 }
 
 /// The stored entries `keep` selects, as their canonical JSON, polled until
@@ -209,59 +243,36 @@ fn log_read_by(entry: &Value, kind: &str) -> bool {
         })
 }
 
-/// The entries of a page.
-fn entries(page: &Value) -> &[Value] {
-    page["entries"].as_array().map_or(&[], Vec::as_slice)
-}
-
 /// A reviewer reads an EHR's log and the whole log in the full view, each
-/// record with its link, the links of a span of the chain, and no checkpoint
-/// where none is stored.
+/// record with its link.
 #[tokio::test]
 async fn a_reviewer_reads_the_full_view() {
     let fx = fixture().await;
-    let (status, page) = get(&fx.app, &log_of(&fx.ehr, ""), &root()).await;
+    let (status, page) = get(&fx.app, &log_of(&fx.ehr, None), &root()).await;
     assert_eq!(status, StatusCode::OK, "{page}");
-    assert_eq!(page["offset"], json!(0), "{page}");
-    let first = entries(&page).first().cloned().expect("an entry");
+    let first = entries(&page).first().copied().cloned().expect("an entry");
     assert!(first.get("channel").is_some(), "the full view: {first}");
     assert!(first["accessor"].get("binding").is_some(), "{first}");
 
     let uid = first["uid"]["value"].as_str().expect("a uid");
-    let (status, one) = get(&fx.app, &log_of(&fx.ehr, &format!("/{uid}")), &root()).await;
+    let (status, one) = get(&fx.app, &log_of(&fx.ehr, Some(&entry(uid))), &root()).await;
     assert_eq!(status, StatusCode::OK, "{one}");
-    assert_eq!(one["uid"], first["uid"]);
+    assert_eq!(entries(&one).len(), 1, "{one}");
+    assert_eq!(entries(&one)[0]["uid"], first["uid"], "{one}");
 
     let review = format!("{EXT}/admin/access-log?ehr_id={}&fetch=5", fx.ehr);
     let (status, page) = get(&fx.app, &review, &root()).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     assert_eq!(page["fetch"], json!(5));
-    assert!(!entries(&page).is_empty(), "{page}");
+    assert!(!reviewed(&page).is_empty(), "{page}");
     assert!(
-        entries(&page)
+        reviewed(&page)
             .iter()
             .all(|entry| entry["ehr_id"]["value"] == json!(fx.ehr)),
         "{page}"
     );
 
-    let seals = format!("{EXT}/admin/access-log/seals?from_id=1&to_id=100");
-    let (status, answer) = get(&fx.app, &seals, &root()).await;
-    assert_eq!(status, StatusCode::OK, "{answer}");
-    assert!(answer["seals"].is_array(), "{answer}");
-
-    let (status, _) = get(
-        &fx.app,
-        &format!("{EXT}/admin/access-log/checkpoint"),
-        &root(),
-    )
-    .await;
-    assert_eq!(
-        status,
-        StatusCode::SERVICE_UNAVAILABLE,
-        "no access log is wired for sealing"
-    );
-
-    let unknown = log_of("00000000-0000-4000-8000-000000000000", "");
+    let unknown = log_of("00000000-0000-4000-8000-000000000000", None);
     assert_eq!(
         get(&fx.app, &unknown, &root()).await.0,
         StatusCode::NOT_FOUND
@@ -274,17 +285,17 @@ async fn a_reviewer_reads_the_full_view() {
 }
 
 /// The subject reads the subject view of their own EHR's log and of nothing
-/// else, and no parameter widens it.
+/// else, and no condition widens it.
 #[tokio::test]
 async fn the_subject_reads_only_their_own_log() {
     let fx = fixture().await;
     let credential = patient(&fx.ehr);
-    let (status, page) = get(&fx.app, &log_of(&fx.ehr, ""), &credential).await;
+    let (status, page) = get(&fx.app, &log_of(&fx.ehr, None), &credential).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let professional = entries(&page)
         .iter()
         .find(|entry| entry["accessor"]["kind"]["value"] == json!("person"))
-        .cloned()
+        .copied()
         .expect("the professional's read is shown");
     for withheld in ["channel", "security_labels", "other_details"] {
         assert!(
@@ -305,78 +316,50 @@ async fn the_subject_reads_only_their_own_log() {
     assert!(professional.get("action").is_some(), "{professional}");
 
     let uid = professional["uid"]["value"].as_str().expect("a uid");
-    let (status, one) = get(&fx.app, &log_of(&fx.ehr, &format!("/{uid}")), &credential).await;
+    let (status, one) = get(&fx.app, &log_of(&fx.ehr, Some(&entry(uid))), &credential).await;
     assert_eq!(status, StatusCode::OK, "{one}");
-    assert!(one.get("link").is_none(), "the subject view: {one}");
+    let shown = entries(&one);
+    assert_eq!(shown.len(), 1, "{one}");
+    assert!(shown[0].get("link").is_none(), "the subject view: {one}");
 
-    for (case, elsewhere) in [
-        ("another EHR's log", log_of(&fx.elsewhere, "")),
+    for (case, elsewhere, refusal) in [
+        (
+            "another EHR's log",
+            log_of(&fx.elsewhere, None),
+            StatusCode::FORBIDDEN,
+        ),
         (
             "an entry under another EHR",
-            log_of(&fx.elsewhere, &format!("/{uid}")),
+            log_of(&fx.elsewhere, Some(&entry(uid))),
+            StatusCode::FORBIDDEN,
         ),
         (
             "an unknown EHR",
-            log_of("00000000-0000-4000-8000-000000000000", ""),
+            log_of("00000000-0000-4000-8000-000000000000", None),
+            StatusCode::NOT_FOUND,
         ),
     ] {
         let (status, _) = get(&fx.app, &elsewhere, &credential).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{case}");
+        assert_eq!(status, refusal, "{case}");
     }
-    for widening in ["?issuer=x", "?view=full", "?ehr_id=x", "?party_id=x"] {
-        let (status, body) = get(&fx.app, &log_of(&fx.ehr, widening), &credential).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{widening}: {body}");
-    }
-}
-
-/// The view `GET uri` as `credential` names in its `FerroEHR-Access-Log-View`
-/// header, with the status.
-async fn named_view(app: &Router, uri: &str, credential: &str) -> (StatusCode, Option<String>) {
-    let (status, headers, _) = common::send(
-        app,
-        common::req("GET", uri)
-            .auth(credential)
-            .accept("application/json")
-            .build(),
-    )
-    .await;
-    let view = headers
-        .get("ferroehr-access-log-view")
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
-    (status, view)
-}
-
-/// Each read of an EHR's log names the view it served, `subject` for the
-/// subject and their representative and `full` for a reviewer, and a refusal
-/// names none.
-#[tokio::test]
-async fn each_read_names_the_view_it_served() {
-    let fx = fixture().await;
-    let (_, page) = get(&fx.app, &log_of(&fx.ehr, ""), &root()).await;
-    let uid = entries(&page)
-        .first()
-        .and_then(|entry| entry["uid"]["value"].as_str())
-        .expect("an entry")
-        .to_owned();
-    let entry = log_of(&fx.ehr, &format!("/{uid}"));
-    for (who, credential, view) in [
-        ("a reviewer", root(), "full"),
-        ("the subject", patient(&fx.ehr), "subject"),
-        ("a representative", parent(&fx.ehr), "subject"),
+    for (case, widening) in [
+        (
+            "an EHR in the query text",
+            format!("l/ehr_id/value = '{}'", fx.elsewhere),
+        ),
+        (
+            "a withheld member",
+            "EXISTS l/channel/request_id".to_owned(),
+        ),
     ] {
-        for (read, uri) in [
-            ("the list", log_of(&fx.ehr, "")),
-            ("an entry", entry.clone()),
-        ] {
-            let (status, named) = named_view(&fx.app, &uri, &credential).await;
-            assert_eq!(status, StatusCode::OK, "{who} reading {read}");
-            assert_eq!(named.as_deref(), Some(view), "{who} reading {read}");
-        }
+        let (status, page) = get(&fx.app, &log_of(&fx.ehr, Some(&widening)), &credential).await;
+        assert_eq!(status, StatusCode::OK, "{case}: {page}");
+        assert!(entries(&page).is_empty(), "{case}: {page}");
     }
-    let (status, named) = named_view(&fx.app, &log_of(&fx.elsewhere, ""), &patient(&fx.ehr)).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(named, None, "a refusal names no view");
+    let unscoped = "SELECT l FROM ACCESS_LOG_ENTRY l";
+    let unscoped = format!("{BASE}/query/aql?q={}", urlencoding::encode(unscoped));
+    let (status, body) = get(&fx.app, &unscoped, &credential).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "no EHR named: {body}");
 }
 
 /// The parent reads the subject view of the child's log under their own
@@ -385,7 +368,7 @@ async fn each_read_names_the_view_it_served() {
 async fn a_representative_reads_the_represented_subjects_log() {
     let fx = fixture().await;
     let credential = parent(&fx.ehr);
-    let (status, page) = get(&fx.app, &log_of(&fx.ehr, ""), &credential).await;
+    let (status, page) = get(&fx.app, &log_of(&fx.ehr, None), &credential).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     assert!(!entries(&page).is_empty(), "{page}");
     assert!(
@@ -394,36 +377,46 @@ async fn a_representative_reads_the_represented_subjects_log() {
             .all(|entry| entry.get("link").is_none()),
         "the subject view: {page}"
     );
-    let (status, body) = get(&fx.app, &log_of(&fx.elsewhere, ""), &credential).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, body) = get(&fx.app, &log_of(&fx.elsewhere, None), &credential).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }
 
 /// A professional the admin class does not admit reads no EHR's log and not
-/// the review.
+/// the review, and the refusal names the EHR they asked for.
 #[tokio::test]
 async fn another_caller_is_refused() {
     let fx = fixture().await;
     let dr = common::basic_credential("dr");
-    let (status, body) = get(&fx.app, &log_of(&fx.ehr, ""), &dr).await;
+    let (status, body) = get(&fx.app, &log_of(&fx.ehr, None), &dr).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let refused = stored(&fx.pool, 1, |entry| {
+        entry["outcome"]["result"]["defining_code"]["code_string"] == json!("refused")
+    })
+    .await;
+    assert_eq!(
+        refused[0]["ehr_id"]["value"],
+        json!(fx.ehr),
+        "the subject reads of the attempt in their log: {}",
+        refused[0]
+    );
     let (status, body) = get(&fx.app, &format!("{EXT}/admin/access-log"), &dr).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }
 
 /// Every read of the log writes an entry naming the log of the EHR it read:
-/// the subject's own, which their default view leaves out and
-/// `include_self=true` shows, and the reviewer's, which the subject sees.
+/// the subject's own, which a condition leaves out and
+/// the whole log shows, and the reviewer's, which the subject sees.
 #[tokio::test]
 async fn each_read_of_the_log_is_recorded() {
     let fx = fixture().await;
     let credential = patient(&fx.ehr);
-    let (status, _) = get(&fx.app, &log_of(&fx.ehr, ""), &credential).await;
+    let (status, _) = get(&fx.app, &log_of(&fx.ehr, None), &credential).await;
     assert_eq!(status, StatusCode::OK);
     let own = stored(&fx.pool, 1, |entry| log_read_by(entry, "subject of care")).await;
     assert_eq!(own[0]["ehr_id"]["value"], json!(fx.ehr), "{}", own[0]);
     assert_eq!(own[0]["action"]["value"], json!("read"), "{}", own[0]);
 
-    let (status, _) = get(&fx.app, &log_of(&fx.ehr, ""), &root()).await;
+    let (status, _) = get(&fx.app, &log_of(&fx.ehr, None), &root()).await;
     assert_eq!(status, StatusCode::OK);
     stored(&fx.pool, 1, |entry| log_read_by(entry, "person")).await;
     let (status, _) = get(&fx.app, &format!("{EXT}/admin/access-log"), &root()).await;
@@ -433,12 +426,12 @@ async fn each_read_of_the_log_is_recorded() {
     })
     .await;
 
-    let (_, page) = get(&fx.app, &log_of(&fx.ehr, ""), &credential).await;
+    let (_, page) = get(&fx.app, &log_of(&fx.ehr, Some(NOT_OWN_READS)), &credential).await;
     assert!(
         !entries(&page)
             .iter()
             .any(|entry| log_read_by(entry, "subject of care")),
-        "the subject's own reads are left out by default: {page}"
+        "the subject's own reads are left out: {page}"
     );
     assert!(
         entries(&page)
@@ -446,12 +439,12 @@ async fn each_read_of_the_log_is_recorded() {
             .any(|entry| log_read_by(entry, "person")),
         "the reviewer's read is shown: {page}"
     );
-    let (_, page) = get(&fx.app, &log_of(&fx.ehr, "?include_self=true"), &credential).await;
+    let (_, page) = get(&fx.app, &log_of(&fx.ehr, None), &credential).await;
     assert!(
         entries(&page)
             .iter()
             .any(|entry| log_read_by(entry, "subject of care")),
-        "include_self shows them: {page}"
+        "the whole log shows them: {page}"
     );
 }
 
@@ -494,13 +487,13 @@ fn policy(restricted: bool) -> Value {
 /// The `person` entries and the `subject of care` entries of the subject
 /// view of the child's log, its own reads included.
 async fn subject_view_by_kind(fx: &Fixture, credential: &str) -> (Vec<Value>, Vec<Value>) {
-    let (status, page) = get(&fx.app, &log_of(&fx.ehr, "?include_self=true"), credential).await;
+    let (status, page) = get(&fx.app, &log_of(&fx.ehr, None), credential).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let of = |kind: &str| -> Vec<Value> {
         entries(&page)
             .iter()
             .filter(|entry| entry["accessor"]["kind"]["value"] == json!(kind))
-            .cloned()
+            .map(|entry| (*entry).clone())
             .collect()
     };
     (of("person"), of("subject of care"))
@@ -516,7 +509,7 @@ async fn subject_view_by_kind(fx: &Fixture, credential: &str) -> (Vec<Value>, Ve
 async fn an_art_9_3_restriction_applies_to_the_subject_view_alone() {
     let fx = fixture().await;
     let credential = patient(&fx.ehr);
-    let (_, _) = get(&fx.app, &log_of(&fx.ehr, ""), &credential).await;
+    let (_, _) = get(&fx.app, &log_of(&fx.ehr, None), &credential).await;
     stored(&fx.pool, 1, |entry| log_read_by(entry, "subject of care")).await;
     let (people, own) = subject_view_by_kind(&fx, &credential).await;
     assert!(!people.is_empty() && !own.is_empty(), "{people:?} {own:?}");
@@ -569,15 +562,17 @@ async fn an_art_9_3_restriction_applies_to_the_subject_view_alone() {
             "another accessor kind keeps its party: {own:?}"
         );
         let uid = people[0]["uid"]["value"].as_str().expect("a uid");
-        let (status, one) = get(&fx.app, &log_of(&fx.ehr, &format!("/{uid}")), &reader).await;
+        let (status, one) = get(&fx.app, &log_of(&fx.ehr, Some(&entry(uid))), &reader).await;
         assert_eq!(status, StatusCode::OK, "{one}");
-        assert!(one["accessor"].get("party").is_none(), "{one}");
+        let shown = entries(&one);
+        assert_eq!(shown.len(), 1, "{one}");
+        assert!(shown[0]["accessor"].get("party").is_none(), "{one}");
     }
 
-    let (status, page) = get(&fx.app, &log_of(&fx.ehr, ""), &root()).await;
+    let (status, page) = get(&fx.app, &log_of(&fx.ehr, None), &root()).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let reviewed: Vec<&Value> = entries(&page)
-        .iter()
+        .into_iter()
         .filter(|entry| entry["accessor"]["kind"]["value"] == json!("person"))
         .collect();
     assert!(!reviewed.is_empty(), "{page}");

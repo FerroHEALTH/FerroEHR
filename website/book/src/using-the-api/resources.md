@@ -204,10 +204,20 @@ curl -u ferroehr:ferroehr \
 
 - `GET …/ehr_access` (optionally `?version_at_time=`) and
   `…/ehr_access/{version_uid}`: the `EHR_ACCESS` with its settings,
-- `GET …/versioned_ehr_access`: the `VERSIONED_EHR_ACCESS` object,
-- `GET …/versioned_ehr_access/revision_history`: the revision history,
-- `GET …/versioned_ehr_access/version` (optionally `?version_at_time=`) and
-  `…/version/{version_uid}`: a specific version.
+- `GET …/versioned_ehr_access/revision_history`: the revision history.
+
+AQL reads every version with its settings and its commit audit:
+
+```sql
+SELECT v/uid/value, a/settings, v/commit_audit/change_type/defining_code/code_string, v/commit_audit/committer
+FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a
+ORDER BY v/commit_audit/time_committed DESC
+```
+
+AQL applies the access decision, so an EHR that a restriction hides from an
+administrator answers no row. `GET /ferroehr/rest/extensions/v1/admin/ehr-access?ehr_id=…` reads the
+versions of such an EHR
+([the routes](../operations-admin-apis.md#legal-marks-restriction-objection-and-retention)).
 
 The access evaluator judges these reads as it judges any read of the EHR, and
 each writes an access-log entry. Only the administrator, the record's person
@@ -391,12 +401,19 @@ curl -u ferroehr:ferroehr \
   beside each other share a name. Read the tree without `path` then.
 - `GET /ehr/{ehr_id}/directory/{version_uid}`: a specific version, optionally
   `?path=`.
-- `GET …/ehr/{ehr_id}/versioned_directory/revision_history` below the
-  extensions root (`/ferroehr/rest/extensions/v1`): the directory's revision
-  history, each version with its commit audit, in the shape of the
-  `EHR_STATUS` revision history. The openEHR REST API serves no versioned
-  directory, so this read is FerroEHR's own extension; an EHR with no
-  directory answers **404**.
+
+The openEHR REST API serves no versioned directory. AQL lists its versions, a
+deletion among them, by the id of the versioned object, the part of a version
+id before the first `::`:
+
+```sql
+SELECT v/uid/value, v/commit_audit/time_committed/value,
+       v/commit_audit/committer, v/commit_audit/change_type/value,
+       v/commit_audit/description/value
+FROM EHR e CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS]
+WHERE vo/uid/value = $directory
+ORDER BY v/commit_audit/time_committed/value
+```
 
 A folder tree names in `items` only the objects you may read, on every route
 that serves one and in AQL. An update never removes a reference its writer may
@@ -611,35 +628,22 @@ contribution, or **404**. Add `Prefer: resolve_refs` to get full VERSION objects
 instead of `OBJECT_REF`s (see
 [Content negotiation & errors](content-negotiation.md#prefer-resolve_refs)).
 
-`GET /ferroehr/rest/extensions/v1/ehr/{ehr_id}/contribution` (no uid) lists the
-EHR's contributions you may open, newest first. It is a FerroEHR extension (the
-openEHR REST API defines only the by-uid read), so it sits under the extensions
-root beside the openEHR API. Paginate with `?offset=` (default 0) and `?fetch=` (default 20, capped at
-100). It returns **200** with a JSON summary, **400** for an `offset` or `fetch`
-that is negative or no whole number, or **404** for an unknown EHR:
+AQL lists the EHR's contributions, through the versions they committed, newest
+first. Send the `ehr_id` as the `openehr-ehr-id` header:
 
-```json
-{
-  "rows": [
-    {
-      "uid": "…",
-      "time_committed": "…",
-      "committer": "…",
-      "change_type": "251",
-      "change_type_rubric": "amendment"
-    }
-  ],
-  "total": 123
-}
+```sql
+SELECT v/contribution/id/value, v/commit_audit/time_committed/value,
+       v/commit_audit/committer, v/commit_audit/change_type/value
+FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]
+WHERE e/ehr_id/value = $ehr_id
+ORDER BY v/commit_audit/time_committed/value DESC
 ```
 
-`committer` is the audit committer's *name* only; the by-uid read returns the
-full `PARTY_PROXY`. `change_type` is the openEHR audit-change-type code and
-`change_type_rubric` its display rubric from the same terminology the by-uid
-read uses, so a client never maps codes locally. `total` counts **all** of the
-contributions you may open, not just the returned window. A contribution of
-which you may read no version is neither listed nor counted, and opening it
-answers **404**.
+A contribution that committed several versions answers a row for each, and
+`COUNT(DISTINCT v/contribution/id/value)` counts them. AQL answers the versions
+you may read, so a contribution of which you may read no version is not listed,
+and opening it answers **404**. A contribution that only signed a version
+committed none, so it is found in the version's `attestations`.
 
 > [!NOTE]
 > A contribution is committed as **canonical JSON only**: no released schema
@@ -648,9 +652,8 @@ answers **404**.
 > the answer of a create with `Prefer: return=representation` honour an XML
 > `Accept` under a `<contribution>` root of the ITS-XML `CONTRIBUTION` type (see
 > [Root elements no schema publishes](content-negotiation.md#root-elements-no-schema-publishes)).
-> Two answers stay JSON only and refuse an XML `Accept` with a **406**: a read
-> with `Prefer: resolve_refs`, whose versions are no `OBJECT_REF`s, and the
-> contribution list, a FerroEHR summary no schema defines. The FLAT and
+> A read with `Prefer: resolve_refs` stays JSON only and refuses an XML `Accept`
+> with a **406**, because its versions are no `OBJECT_REF`s. The FLAT and
 > STRUCTURED formats, when used, apply only to the inner composition `data` of
 > each version, never to the envelope.
 

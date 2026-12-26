@@ -49,15 +49,12 @@ pub(crate) const READ: &str = "admin_access_policy_read";
 pub(crate) const WRITE: &str = "admin_access_policy_write";
 /// The operation id of a policy history read.
 pub(crate) const HISTORY: &str = "admin_access_policy_history";
-/// The operation id of the versioned policy read.
-pub(crate) const VERSIONED: &str = "admin_access_policy_versioned";
 
 /// The access policy routes — **no ITS-REST contract** (module docs).
 pub(crate) fn access_policy_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(admin_access_policy_read, admin_access_policy_write))
         .routes(routes!(admin_access_policy_history))
-        .routes(routes!(admin_access_policy_versioned))
 }
 
 guarded_handler! {
@@ -154,28 +151,6 @@ guarded_handler! {
     }
 }
 
-guarded_handler! {
-    /// Read the versioned access policy
-    /// (`GET /admin/access_policy/versioned`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (module docs).
-    #[utoipa::path(
-        get, path = "/admin/access_policy/versioned", tag = "admin-access-policy",
-        responses(
-            (status = 200, description = "The `VERSIONED_ACCESS_POLICY`: its `uid`, the \
-                                          controller as `owner_id`, and `time_created`. The \
-                                          weak `ETag` is its `uid`.",
-             body = serde_json::Value),
-            (status = 404, description = "No access policy is committed.",
-             body = serde_json::Value),
-            AdminRefusal
-        )
-    )]
-    admin_access_policy_versioned as VERSIONED => |state, parts| {
-        super::body::gated(state, parts, versioned)
-    }
-}
-
 /// The refusal of a read while no version is committed.
 fn none_committed() -> RestError {
     RestError::from(ApiError::NotFound(
@@ -263,17 +238,4 @@ async fn history(state: AppState, parts: RequestParts) -> Result<Response, RestE
         StatusCode::OK,
         &serde_json::Value::Array(versions),
     ))
-}
-
-/// The `admin_access_policy_versioned` operation.
-async fn versioned(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let versioned = state
-        .backend()
-        .access_policy_versioned()
-        .await?
-        .ok_or_else(none_committed)?;
-    let mut resp = negotiate::body::respond(&parts.headers, StatusCode::OK, &versioned.body);
-    negotiate::resource::set_etag(&mut resp, &versioned.uid);
-    negotiate::resource::set_last_modified(&mut resp, versioned.last_modified);
-    Ok(resp)
 }

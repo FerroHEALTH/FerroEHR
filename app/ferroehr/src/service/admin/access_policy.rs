@@ -27,8 +27,6 @@
 
 use std::sync::Arc;
 
-use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
-use openehr_base::v1_3::base_types::identification::object_ref::ObjectRef;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -46,7 +44,6 @@ use crate::versioning::lifecycle::state::COMPLETE;
 use crate::versioning::object_version_id::{TreeId, object_version_id, parse_object_version_id};
 use crate::versioning::wire::{OriginalVersionParts, build_original_version, contribution_ref};
 use openehr_rm::draft::access_control::access_control::access_policy::AccessPolicy;
-use openehr_rm::draft::access_control::access_control::versioned_access_policy::VersionedAccessPolicy;
 
 /// The `AUDIT_DETAILS.description` of a policy version.
 const DESCRIPTION: &str = "access policy written through the access policy resource";
@@ -106,17 +103,6 @@ impl PolicyVersion {
             original_version,
         })
     }
-}
-
-/// The versioned object of the policy as the resource serves it.
-#[derive(Debug, Clone)]
-pub struct VersionedPolicy {
-    /// `VERSIONED_ACCESS_POLICY.uid`, its `ETag`.
-    pub uid: String,
-    /// The canonical `VERSIONED_ACCESS_POLICY`.
-    pub body: Value,
-    /// The commit time of the newest version, its `Last-Modified`.
-    pub last_modified: jiff::Timestamp,
 }
 
 /// The uid of the version before `row`, which sits one trunk version down on
@@ -192,38 +178,6 @@ impl FerroEhrService {
                 PolicyVersion::stored(row, preceding.as_deref())
             })
             .collect()
-    }
-
-    /// The `VERSIONED_ACCESS_POLICY`, or `None` when no version is committed.
-    ///
-    /// Its `owner_id` is the controller the first version names, and
-    /// `time_created` that version's commit time (RM Common IM,
-    /// `VERSIONED_OBJECT`).
-    ///
-    /// # Errors
-    /// `exception` on a database fault or a stored version that does not
-    /// read.
-    pub async fn access_policy_versioned(&self) -> Result<Option<VersionedPolicy>, ServiceError> {
-        let pool = self.access_policy.pool();
-        let Some(newest) = access_policy::newest(pool).await? else {
-            return Ok(None);
-        };
-        let Some(first) = access_policy::at(pool, 1).await? else {
-            return Ok(None);
-        };
-        let owner = openehr_its::json::from_canonical_json::<AccessPolicy>(&first.data)
-            .map_err(|error| ServiceError::internal("read the first access policy version", error))?
-            .controller;
-        let versioned = VersionedAccessPolicy {
-            uid: HierObjectId::from(first.vo_id),
-            owner_id: ObjectRef::PartyRef(owner),
-            time_created: crate::versioning::audit::dv_date_time(&first.time_committed),
-        };
-        Ok(Some(VersionedPolicy {
-            uid: first.vo_id.to_string(),
-            body: openehr_its::json::to_canonical_value(&versioned),
-            last_modified: newest.time_committed,
-        }))
     }
 
     /// Commit `body` as the next version of the policy when `precondition`

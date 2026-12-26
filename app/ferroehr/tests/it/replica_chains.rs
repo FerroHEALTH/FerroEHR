@@ -75,8 +75,7 @@ async fn replica(pool: &sqlx::PgPool, signer: &Arc<Signer>) -> Replica {
     );
     let svc = FerroEhrService::new(&pools)
         .with_system_id(SYSTEM)
-        .with_audit(sender.clone())
-        .with_access_log(checkpoints.clone());
+        .with_audit(sender.clone());
     // NOTE: our own design (#6242), the drain's store, which seals each window it settles signed.
     let store = sender.store().clone();
     Replica {

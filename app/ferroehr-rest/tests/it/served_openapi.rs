@@ -1072,7 +1072,7 @@ async fn admin_operations_are_fully_documented() {
 
     // ── every route: the RBAC pair, the gated 405 with its Allow, no Location ─
     // The two ITS-REST deletes sit under the openEHR base; the extensions beside it.
-    let all: [(String, &str); 5] = [
+    let all: [(String, &str); 4] = [
         (format!("{BASE}/ehr/all"), "delete"),
         (format!("{BASE}/ehr/{{ehr_id}}"), "delete"),
         (format!("{EXT}/template/{{template_id}}"), "delete"),
@@ -1080,7 +1080,6 @@ async fn admin_operations_are_fully_documented() {
             format!("{EXT}/query/{{qualified_query_name}}/{{version}}"),
             "delete",
         ),
-        (format!("{EXT}/config"), "get"),
     ];
     for (path, method) in &all {
         let op = doc["paths"][path][method].clone();
@@ -1241,29 +1240,9 @@ async fn admin_operations_are_fully_documented() {
         "DELETE {path} must state that it deletes exactly one (name, version) \
          row; has: {body}"
     );
-
-    // ── the config read: 200 with a redacted tree, no versioning headers ─────
-    let path = format!("{EXT}/config");
-    let op = doc["paths"][&path]["get"].clone();
-    require(&op, &path, "GET", &["200"]);
-    for banned in ["ETag", "Last-Modified"] {
-        assert!(
-            !header_names(&op, "200").iter().any(|h| h == banned),
-            "GET {path} 200 must NOT declare {banned}: the config tree is not a \
-             versioned resource"
-        );
-    }
-    assert!(
-        op["responses"]["200"]["content"]
-            .as_object()
-            .and_then(|c| c.values().next())
-            .map(|c| c["example"].clone())
-            .is_some_and(|e| e["admin"]["enabled"].is_boolean()),
-        "GET {path} 200 must carry a worked redacted-config example"
-    );
 }
 
-/// The four admin extension routes are OUR OWN EXTENSION: the released Admin
+/// The three admin extension routes are OUR OWN EXTENSION: the released Admin
 /// API defines exactly two operations, both EHR deletes, so every other admin
 /// route must say so in its description and none may be counted towards a
 /// conformance-profile claim.
@@ -1274,17 +1253,16 @@ async fn admin_extension_operations_are_flagged_as_an_extension() {
 
     let doc = served_document().await;
 
-    // The four routes of the ADMIN group that no released operation governs
+    // The three routes of the ADMIN group that no released operation governs
     // (the other `/admin/*` surface — event subscriptions — belongs to its own
     // extension group and carries its own flag).
-    let extensions: [(String, &str); 4] = [
+    let extensions: [(String, &str); 3] = [
         (format!("{BASE}/template/{{template_id}}"), "delete"),
         (format!("{BASE}/party/{{party_id}}"), "delete"),
         (
             format!("{BASE}/query/{{qualified_query_name}}/{{version}}"),
             "delete",
         ),
-        (format!("{BASE}/config"), "get"),
     ];
     for (path, method) in &extensions {
         let op = doc["paths"][path][method].clone();
@@ -1360,14 +1338,6 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 11,
     },
     NonSpecFamily {
-        label: "the terminology extension wire",
-        prefixes: &["/ferroehr/rest/extensions/v1/terminology"],
-        flag: "no openehr spec governs this",
-        // 6 + the concept search, a concept with its parents and children, the value
-        // set list and a value set's count (#7901).
-        operations: 10,
-    },
-    NonSpecFamily {
         label: "the outbox feed extension",
         prefixes: &["/ferroehr/rest/extensions/v1/admin/outbox/"],
         flag: "no openehr spec governs this",
@@ -1412,17 +1382,16 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
             "/ferroehr/rest/extensions/v1/demographic/versioned_party_relationship",
         ],
         flag: "no its-rest operation governs this",
-        operations: 8,
+        operations: 7,
     },
     NonSpecFamily {
         label: "the care relationship resources (#6076)",
         prefixes: &[
             "/ferroehr/rest/extensions/v1/care_relationship",
             "/ferroehr/rest/extensions/v1/versioned_care_relationship",
-            "/ferroehr/rest/extensions/v1/demographic/person/",
         ],
         flag: "an extension of its-rest: no its-rest operation governs this",
-        operations: 10,
+        operations: 8,
     },
     NonSpecFamily {
         // ITS-REST publishes an ad-hoc and a stored query and nothing else;
@@ -1435,22 +1404,12 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
     NonSpecFamily {
         label: "the ADMIN group's own-design routes",
         prefixes: &[
-            "/ferroehr/rest/extensions/v1/admin/config",
             "/ferroehr/rest/extensions/v1/admin/template/",
             "/ferroehr/rest/extensions/v1/admin/party/",
             "/ferroehr/rest/extensions/v1/admin/query/",
         ],
         flag: "no its-rest operation governs this",
-        // The fifth is the binding-key re-key of #5013; the protected-identifier
-        // read went with the protection (#6092).
-        operations: 5,
-    },
-    NonSpecFamily {
-        // The four statistics calls; the released Admin API is the two EHR
-        // deletes alone.
-        label: "the ADMIN activity-report extension",
-        prefixes: &["/ferroehr/rest/extensions/v1/admin/report/"],
-        flag: "no its-rest operation governs this",
+        // The two under `/admin/party/` are the delete and the binding key.
         operations: 4,
     },
     NonSpecFamily {
@@ -1470,10 +1429,7 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
             "/ferroehr/rest/extensions/v1/definition/artefact/",
         ],
         flag: "no its-rest operation governs this",
-        // 9 + the ADL 1.4 to ADL 2 conversion of a stored archetype (#4655) + the
-        // two archetype summary lists (#7896) + the ADL 2 archetype upload and read
-        // (#7943).
-        operations: 14,
+        operations: 9,
     },
     NonSpecFamily {
         // The ADL 1.4 to ADL 2 conversion of a stored operational template;

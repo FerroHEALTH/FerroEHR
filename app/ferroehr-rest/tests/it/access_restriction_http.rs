@@ -518,6 +518,84 @@ async fn a_restricted_ehr_reads_as_absent() {
     );
 }
 
+/// The log of a restricted EHR stays open to a reviewer (EHDS Annex II 3.3):
+/// a query scoped to the EHR answers `404`, as every read of it does, and one
+/// that names the EHR in its `WHERE` reads the entries, while a clinician is
+/// refused either way.
+#[tokio::test]
+async fn a_reviewer_reads_the_log_of_a_restricted_ehr() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    commit(&app, &ehr).await;
+    mark(&app, &ehr, None, false).await;
+    crate::access_log_reads_http::stored(&pool, 1, |entry| entry["ehr_id"]["value"] == json!(ehr))
+        .await;
+    let scoped = crate::access_log_reads_http::log_of(&ehr, None);
+    let unscoped = scoped.replace(&format!("ehr_id={ehr}&"), "");
+    let (status, body) = send(&app, "GET", &scoped, "root", None, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, body) = send(&app, "GET", &unscoped, "root", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let result: Value = serde_json::from_str(&body).expect("a result set");
+    let entries = crate::access_log_reads_http::entries(&result);
+    assert!(!entries.is_empty(), "{body}");
+    assert!(
+        entries
+            .iter()
+            .all(|entry| entry["ehr_id"]["value"] == json!(ehr)),
+        "{body}"
+    );
+    let (status, body) = send(&app, "GET", &unscoped, "clinician", None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+}
+
+/// The EHR ids a page of the newest records holds for `user` in AQL.
+async fn listed_records(app: &Router, user: &str) -> Vec<Value> {
+    let aql = "SELECT e/ehr_id/value FROM EHR e ORDER BY e/time_created/value DESC LIMIT 50";
+    let (status, body) = send(
+        app,
+        "POST",
+        &format!("{BASE}/query/aql"),
+        user,
+        None,
+        Some(("application/json", json!({ "q": aql }).to_string())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{user}: {body}");
+    let result: Value = serde_json::from_str(&body).expect("RESULT_SET JSON");
+    result["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| row[0].clone())
+        .collect()
+}
+
+/// A page of records in AQL leaves a wholly restricted EHR out for an
+/// administrator as for a clinician, and holds it again once it is lifted.
+///
+/// EHDS Art. 8 lets a person restrict the access of professionals to all of
+/// their data. That an administrator who lists patients is one of them is our
+/// own design (#8418); the controller's own route still reads the settings.
+#[tokio::test]
+async fn a_page_of_records_leaves_a_restricted_ehr_out_for_an_administrator_too() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let open = ehr(&app).await;
+    let hidden = ehr(&app).await;
+    for user in ["root", "clinician"] {
+        let page = listed_records(&app, user).await;
+        assert_eq!(page, vec![json!(hidden), json!(open)], "{user}: both");
+    }
+    mark(&app, &hidden, None, false).await;
+    for user in ["root", "clinician"] {
+        let page = listed_records(&app, user).await;
+        assert_eq!(page, vec![json!(open)], "{user}: the open one alone");
+    }
+    mark(&app, &hidden, None, true).await;
+    let page = listed_records(&app, "root").await;
+    assert_eq!(page, vec![json!(hidden), json!(open)], "lifted");
+}
+
 /// Only the caller the emergency justification names, declaring its purpose
 /// with a reason, reads restricted data, and that access carries the
 /// justification and the reason. A caller it does not name, or with no
@@ -635,25 +713,49 @@ async fn listed_tags(app: &Router, ehr: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The CONTRIBUTION list as the clinician is served it: its uids, newest
-/// first, and its total.
+/// Runs `aql` over `ehr` as the clinician; its rows.
+async fn queried_rows(app: &Router, ehr: &str, aql: &str) -> Vec<Value> {
+    let query = json!({ "q": aql, "query_parameters": { "ehr_id": ehr } }).to_string();
+    let path = format!("{BASE}/query/aql");
+    let body = Some(("application/json", query));
+    let (status, body) = send(app, "POST", &path, "clinician", None, body).await;
+    assert_eq!(status, StatusCode::OK, "{aql}: {body}");
+    let answer: Value = serde_json::from_str(&body).expect("a result set");
+    answer["rows"].as_array().expect("rows").clone()
+}
+
+/// The CONTRIBUTIONs AQL answers the clinician: their uids, newest first,
+/// and their count.
 async fn listed_contributions(app: &Router, ehr: &str) -> (Vec<String>, u64) {
-    let path = format!("{EXT}/ehr/{ehr}/contribution?fetch=100");
-    let (status, body) = send(app, "GET", &path, "clinician", None, None).await;
-    assert_eq!(status, StatusCode::OK, "contributions: {body}");
-    let list: Value = serde_json::from_str(&body).expect("a list of contributions");
-    let uids = list["rows"]
-        .as_array()
-        .expect("rows")
-        .iter()
-        .map(|row| row["uid"].as_str().expect("a uid").to_owned())
-        .collect();
-    (uids, list["total"].as_u64().expect("a total"))
+    let rows = queried_rows(
+        app,
+        ehr,
+        "SELECT v/contribution/id/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
+         WHERE e/ehr_id/value = $ehr_id ORDER BY v/commit_audit/time_committed/value DESC",
+    )
+    .await;
+    let mut uids: Vec<String> = Vec::new();
+    for row in &rows {
+        let uid = row[0].as_str().expect("a uid").to_owned();
+        if !uids.contains(&uid) {
+            uids.push(uid);
+        }
+    }
+    let counted = queried_rows(
+        app,
+        ehr,
+        "SELECT COUNT(DISTINCT v/contribution/id/value) \
+         FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] WHERE e/ehr_id/value = $ehr_id",
+    )
+    .await;
+    (uids, counted[0][0].as_u64().expect("a count"))
 }
 
 /// The lists of a record hold what each entry's own read serves the caller:
-/// the tags of the compositions it may read, and the CONTRIBUTIONs it may
-/// open, counted alike.
+/// the tags of the compositions it may read, and the CONTRIBUTIONs of the
+/// versions it may read, counted alike. Each opens but the one that created
+/// the EHR: it commits the `EHR_ACCESS` beside the `EHR_STATUS`, so its own
+/// read answers this caller as an unknown one does.
 #[tokio::test]
 async fn the_lists_of_a_record_follow_the_access_decision() {
     let (_db, _pool, app) = Box::pin(app()).await;
@@ -700,8 +802,10 @@ async fn the_lists_of_a_record_follow_the_access_decision() {
         let (app, path) = (app.clone(), format!("{BASE}/ehr/{ehr}/contribution/{uid}"));
         async move { send(&app, "GET", &path, "clinician", None, None).await }
     };
-    for uid in uids {
-        let (status, body) = read(uid).await;
+    let (creation, opened) = uids.split_last().expect("the creation of the EHR");
+    assert_eq!(opened.len(), 1, "the kept composition's: {opened:?}");
+    for uid in opened {
+        let (status, body) = read(uid.clone()).await;
         assert_eq!(status, StatusCode::OK, "a listed one opens: {body}");
         let contribution: Value = serde_json::from_str(&body).expect("a contribution");
         let versions = contribution["versions"].as_array().expect("versions");
@@ -711,6 +815,9 @@ async fn the_lists_of_a_record_follow_the_access_decision() {
     let (unknown_status, unknown_body) = read(UNKNOWN_VO.to_owned()).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(status, unknown_status);
+    assert_eq!(error_kind(&body), error_kind(&unknown_body));
+    let (status, body) = read(creation.clone()).await;
+    assert_eq!(status, unknown_status, "the creation of the EHR: {body}");
     assert_eq!(error_kind(&body), error_kind(&unknown_body));
 
     mark(&app, &ehr, Some(&hidden), true).await;

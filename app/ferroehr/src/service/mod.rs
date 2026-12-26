@@ -18,9 +18,8 @@
 //!
 //! The root modules beside the chapters carry the cross-chapter service
 //! vocabulary: the CONTRIBUTION commit both chapters share
-//! (`contribution`), the version-commit envelope ([`version_update`]), the list cursor ([`list`]), the
-//! platform-service enumeration ([`platform_service`]), the
-//! protocol-adapter response envelope ([`response`]), and the crate-internal
+//! (`contribution`), the version-commit envelope ([`version_update`]), the
+//! list cursor ([`list`]), the protocol-adapter response envelope ([`response`]), and the crate-internal
 //! ITS-REST datetime-request-parameter decoder (`datetime`).
 //!
 //! NOTE: no openEHR spec governs the internal layering: our own design; every
@@ -52,7 +51,6 @@ mod contribution_set;
 pub(crate) mod datetime;
 pub mod list;
 pub mod observed;
-pub mod platform_service;
 pub mod response;
 mod unread;
 pub mod version_update;
@@ -146,10 +144,6 @@ pub struct FerroEhrService {
     /// retrieval; `crate::system_log::store`). `None` = the local store is
     /// off; the binary wires it via [`Self::with_audit_store`].
     pub(crate) audit_store: Option<crate::system_log::store::AuditStore>,
-    /// The access log's checkpoints, verification and transfer
-    /// ([`crate::access_log::checkpoint`]); `None` until the binary wires
-    /// them via [`Self::with_access_log`].
-    access_log: Option<crate::access_log::checkpoint::Checkpoints>,
     /// The optional FHIR R4B terminology server, built when a deployment opts
     /// in ([`TerminologyServerConfig`](crate::service::terminology::config::TerminologyServerConfig)).
     /// Consulted by the terminology calls the bundle does not
@@ -353,7 +347,6 @@ impl FerroEhrService {
             stamp: crate::licence::stamp::StampKey::fail_safe(),
             audit: None,
             audit_store: None,
-            access_log: None,
             terminology: None,
             #[cfg(feature = "multimedia")]
             multimedia: None,
@@ -555,19 +548,6 @@ impl FerroEhrService {
     pub fn with_audit_store(mut self, store: crate::system_log::store::AuditStore) -> Self {
         self.audit_store = Some(store);
         self
-    }
-
-    /// Install the access log's checkpoints, verification and transfer.
-    #[must_use]
-    pub fn with_access_log(mut self, log: crate::access_log::checkpoint::Checkpoints) -> Self {
-        self.access_log = Some(log);
-        self
-    }
-
-    /// The access log's checkpoints, verification and transfer, when wired.
-    #[must_use]
-    pub fn access_log(&self) -> Option<&crate::access_log::checkpoint::Checkpoints> {
-        self.access_log.as_ref()
     }
 
     /// Install the FHIR R4B terminology server (opt-in). Without it,

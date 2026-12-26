@@ -353,7 +353,8 @@ pub(crate) async fn replica(
     let mut svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool))
         .with_mapped_party_templates(sections.mapped_templates())
         .with_binding_mapping(mapping)
-        .with_grant_ceiling(GrantCeiling::new(Operation::ALL));
+        .with_grant_ceiling(GrantCeiling::new(Operation::ALL))
+        .with_spec_profile(config.spec_profile);
     if let Some(sender) = audit {
         svc = svc
             .with_audit(sender)

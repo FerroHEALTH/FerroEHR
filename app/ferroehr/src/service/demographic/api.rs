@@ -501,34 +501,6 @@ impl FerroEhrService {
         Ok(RelationshipRead { body, care })
     }
 
-    /// The relationship `ORIGINAL_VERSION` extant at `version_at_time` (or the
-    /// latest when absent), with `ETag`/`Location` metadata.
-    ///
-    /// # Errors
-    /// - [`ServiceError`] mapped from `404`: a care relationship the running
-    ///   request may not read, decided per subject as the care relationship
-    ///   resources decide it ([`RelationshipRead::care`] names each subject a
-    ///   readable one reveals).
-    /// - [`ServiceError::Forbidden`] (`403`) — a policy party and a caller who is
-    ///   no administrator.
-    /// - [`ServiceError`] `precondition_violation` — `version_at_time` does not
-    ///   parse.
-    /// - [`ServiceError`] mapped from `404` — the id is not a relationship or no
-    ///   version existed at the instant.
-    /// - [`ServiceError`] on a storage/database fault or a signing failure.
-    pub async fn party_relationship_version_get_at_time(
-        &self,
-        vo_id: VoId,
-        version_at_time: Option<String>,
-    ) -> Result<RelationshipRead<ServiceResponse>, ServiceError> {
-        let at = self.gated_at(vo_id, version_at_time.as_deref()).await?;
-        let body = self.relationship_version_at_time(vo_id, at).await?;
-        let care = self
-            .relationship_revealed(vo_id, body.body.get("data"))
-            .await?;
-        Ok(RelationshipRead { body, care })
-    }
-
     /// The relationship `ORIGINAL_VERSION` named by `version_uid`.
     ///
     /// # Errors

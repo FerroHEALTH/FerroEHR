@@ -2,18 +2,15 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The access log review's props: a page of the access log across the CDR,
-//! each patient as the patient list answers them, the newest checkpoint and
-//! the outcome of the chain's verification.
+//! each patient as the patient list answers them.
 //!
 //! No justification reason, credential subject or client address reaches the
 //! page, as on a record's own access log.
 
-use openehr_rm::draft::access_log::access_log::access_log_checkpoint::AccessLogCheckpoint;
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::cdr::access_review::Verification;
 use crate::views::access_log::{Coded, Ground, Listed};
 use crate::views::part::Part;
 use crate::views::patients::Subject;
@@ -96,46 +93,6 @@ pub struct Filters {
     pub size: u16,
 }
 
-/// What the verification of the chain found.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Verified {
-    /// Whether a checkpoint was there to verify against and nothing failed.
-    pub intact: bool,
-    /// When that checkpoint was sealed, `None` when the log has none.
-    pub sealed: Option<String>,
-}
-
-impl From<Verification> for Verified {
-    fn from(verification: Verification) -> Self {
-        Self {
-            intact: verification.intact,
-            sealed: verification
-                .checkpoint
-                .map(|checkpoint| checkpoint.time_sealed),
-        }
-    }
-}
-
-/// A signed checkpoint of the log.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Sealed {
-    /// The number of the last record it covers.
-    pub sequence: i64,
-    /// When it was signed.
-    pub sealed: String,
-}
-
-impl From<AccessLogCheckpoint> for Sealed {
-    fn from(checkpoint: AccessLogCheckpoint) -> Self {
-        Self {
-            sequence: checkpoint.sequence,
-            sealed: checkpoint.time_sealed.value,
-        }
-    }
-}
-
 /// The access log review page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -144,8 +101,4 @@ pub struct Review {
     pub filters: Filters,
     /// The page, or how its read failed.
     pub listing: Part<Listing>,
-    /// The newest checkpoint, `None` when the log has none.
-    pub checkpoint: Part<Option<Sealed>>,
-    /// What the verification found, once the user asked for it.
-    pub verified: Option<Part<Verified>>,
 }

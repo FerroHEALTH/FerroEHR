@@ -3,11 +3,13 @@
 
 //! The access records of the parties a read served beside the one it
 //! addressed, read from the audit store (#7240): a team's
-//! `reverse_relationships` serves the source of the membership that names
-//! it and reveals the subject of each care relationship under it, and each
-//! party served is recorded once, a subject without an EHR included (#7232).
+//! `reverse_relationships` serves the source of the membership that names it
+//! and reveals the subject of each care relationship under it, its
+//! `relationships` shows the relationship stored beside it (#7190), and each
+//! of them is recorded once, a subject without an EHR included (#7232).
 //! Several are the members of the request's one access-log entry, and one
-//! alone gets the record a read of it by id writes. One record per subject follows IHE BALP 1.1.4 §1:52.4.1.6 and EHDS Annex
+//! alone gets the record a read of it by id writes. One record per subject
+//! follows IHE BALP 1.1.4 §1:52.4.1.6 and EHDS Annex
 //! II 3.2 (b) and (c); the reverse relationships are ITS-REST Release-1.1.0,
 //! and the care relationships the draft access control package.
 //!
@@ -15,15 +17,20 @@
 //! them the same way. No openEHR spec governs AQL over a demographic
 //! repository: our own design.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ferroehr::config::profile::SpecProfile;
+use ferroehr::system_log::sender::start;
 use http::StatusCode;
 use serde_json::{Value, json};
 
 use crate::common::{self, BASE, EXT};
-use crate::hospital::build::world;
+use crate::hospital::build::{audit, world};
 use crate::hospital::care_relationship::entries_of;
-use crate::hospital::world::{Answer, PATIENTS, World, addressed, call, care, day, vo_of};
+use crate::hospital::world::{
+    Answer, PATIENTS, World, addressed, call, care, day, replica, router, vo_of,
+};
 
 /// The parties the request `request_id` recorded as served, sorted, once
 /// `expected` many have landed or ten seconds have passed: the ones a system
@@ -53,11 +60,14 @@ async fn served_parties(world: &World, request_id: &str, expected: usize) -> Vec
     }
 }
 
-/// Cardiology's `reverse_relationships` lists Dr. Jansen's membership, Eva's
-/// ward stay and a care relationship of Noor, who has no EHR: the ADT system,
-/// which writes the hospital's care relationships, reads all three, and the
-/// audit store holds one record for Dr. Jansen as the membership's source
-/// and one for Noor by her `PERSON`, both under the read's one entry.
+/// A standard read of Cardiology lists Dr. Jansen's membership, Eva's ward
+/// stay and a care relationship of Noor, who has no EHR, and shows the team's
+/// own membership of the hospital. The ADT system, which writes the hospital's
+/// care relationships, reads them all, and the read's one entry names the
+/// version of the team the request addressed and has three members: the
+/// container of the team's own membership, Dr. Jansen as the source of the
+/// membership that names the team, and Noor by her `PERSON`. Eva has an EHR
+/// and is recorded by it, so no member names her.
 #[tokio::test]
 async fn a_read_records_each_source_and_each_subject_without_an_ehr() {
     let world = Box::pin(world()).await;
@@ -67,17 +77,23 @@ async fn a_read_records_each_source_and_each_subject_without_an_ehr() {
         &world.app,
         "client:adt",
         "POST",
-        &format!("{EXT}/demographic/person/{noor}/care_relationship"),
+        &format!("{EXT}/care_relationship?subject_id={noor}&subject_namespace=demographic"),
         None,
         Some(&addressed(care("ATND", &noor, team, (&day(0), None)))),
     )
     .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let mut stable = world.config.clone();
+    stable.spec_profile = SpecProfile::Stable;
+    let (sender, _drain) = start(audit(), None, world.pool.clone())
+        .await
+        .expect("the audit sender");
+    let svc = Arc::new(replica(&stable, &world.pool, Some(sender)).await);
     let listed = call(
-        &world.app,
+        &router(&stable, &svc).await,
         "client:adt",
         "GET",
-        &format!("{EXT}/demographic/party/{team}/reverse_relationships"),
+        &format!("{BASE}/demographic/group/{team}"),
         Some("TREAT"),
         None,
     )
@@ -87,18 +103,37 @@ async fn a_read_records_each_source_and_each_subject_without_an_ehr() {
         listed.body.contains(&vo_of(&created.etag())),
         "Noor's care relationship is listed"
     );
-    let jansen = world.people["jansen"].person.clone();
-    let mut expected = vec![jansen, noor];
+    let body = listed.json();
+    let shown = body["relationships"].as_array().expect("relationships");
+    assert_eq!(shown.len(), 1, "one relationship starts at the team");
+    assert_eq!(shown[0]["source"]["id"]["value"], json!(team));
+    assert_eq!(shown[0]["target"]["type"], json!("ORGANISATION"));
+    let membership = shown[0]["uid"]["value"].as_str().expect("a uid");
+    let mut expected = vec![
+        vo_of(membership),
+        world.people["jansen"].person.clone(),
+        noor,
+    ];
     expected.sort();
     assert_eq!(
         served_parties(&world, &listed.request_id(), expected.len()).await,
         expected,
-        "one record for the membership's source and one for the subject without an EHR"
+        "one member each for the team's own membership, the source of the membership that \
+         names it and the subject without an EHR"
     );
+    let entries: Vec<(Option<String>, i64)> = sqlx::query_as(
+        "SELECT e.resource_id, count(*) FROM audit.access_log_entry e \
+           JOIN audit.access_log_member m ON m.entry_id = e.id \
+          WHERE e.request_id = $1 AND m.party_id IS NOT NULL GROUP BY e.id, e.resource_id",
+    )
+    .bind(listed.request_id())
+    .fetch_all(&world.pool)
+    .await
+    .expect("read the access log");
     assert_eq!(
-        entries_and_members(&world, &listed.request_id()).await,
-        (1, 2),
-        "one entry for the read with both as its members"
+        entries,
+        vec![(Some(listed.etag()), 3)],
+        "one entry for the read, which names the addressed team"
     );
 }
 
@@ -262,7 +297,7 @@ async fn a_queried_care_relationship_is_recorded_once_by_its_subject() {
         &world.app,
         "client:adt",
         "POST",
-        &format!("{EXT}/demographic/person/{noor}/care_relationship"),
+        &format!("{EXT}/care_relationship?subject_id={noor}&subject_namespace=demographic"),
         None,
         Some(&addressed(care(
             "ATND",

@@ -767,12 +767,20 @@ const ADL2_OPT_HRID: &str = "openEHR-EHR-COMPOSITION.t_clinical_info.v1.0.0";
 const ADL2_ARCH_HRID: &str = "openEHR-EHR-COMPOSITION.vitals_base.v1.0.0";
 const ADL2_TMPL_HRID: &str = "openEHR-EHR-COMPOSITION.t_vitals.v2.0.0";
 
+/// How many ADL2 artefacts `pool` stores, of every kind.
+async fn stored(pool: &sqlx::PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM adl2_artefact")
+        .fetch_one(pool)
+        .await
+        .expect("the artefacts count")
+}
+
 #[tokio::test]
 async fn adl2_upload_get_list_by_kind_delete() {
     let (db, svc) = crate::fixtures::service().await;
 
     // Preconditions: empty, and a source that is no ADL2 is refused.
-    assert_eq!(svc.artefacts_count().await.unwrap(), 0);
+    assert_eq!(stored(&db.pool()).await, 0);
     let adl2_opt = adl2_source(
         "operational_template",
         ADL2_OPT_HRID,
@@ -785,7 +793,7 @@ async fn adl2_upload_get_list_by_kind_delete() {
         Some("openEHR-EHR-COMPOSITION.vitals_base.v1"),
     );
     assert!(svc.template_adl2_upload("this is not adl2").await.is_err());
-    assert_eq!(svc.artefacts_count().await.unwrap(), 0);
+    assert_eq!(stored(&db.pool()).await, 0);
 
     // upload (OPT) → the artefact is present (keyed by ARCHETYPE_HRID).
     assert!(!crate::fixtures::artefact_stored(&db.pool(), ADL2_OPT_HRID).await);
@@ -812,15 +820,9 @@ async fn adl2_upload_get_list_by_kind_delete() {
         .await
         .expect("upload template");
 
-    // Counts: all artefacts, and the archetype kind.
-    assert_eq!(svc.artefacts_count().await.unwrap(), 3);
-    assert_eq!(svc.archetypes_count_adl2().await.unwrap(), 1);
-
-    // list_artefacts = all HRIDs; the archetype list and the template list
-    // partition them.
-    let all = svc.list_artefacts(Page::default()).await.unwrap();
-    assert_eq!(all.len(), 3);
-    assert!(all.contains(&ADL2_OPT_HRID.to_owned()));
+    // All three are stored; the archetype list and the template list partition
+    // them.
+    assert_eq!(stored(&db.pool()).await, 3);
     assert_eq!(
         svc.list_archetypes_adl2(Page::default()).await.unwrap(),
         vec![ADL2_ARCH_HRID.to_owned()]
@@ -846,7 +848,7 @@ async fn adl2_upload_get_list_by_kind_delete() {
         ),
         "a stored HRID is never replaced"
     );
-    assert_eq!(svc.artefacts_count().await.unwrap(), 3);
+    assert_eq!(stored(&db.pool()).await, 3);
     assert_eq!(
         svc.template_adl2_source(ADL2_OPT_HRID.to_owned(), None)
             .await
@@ -858,7 +860,7 @@ async fn adl2_upload_get_list_by_kind_delete() {
     // delete_artefact → Post: gone.
     svc.delete_artefact(ADL2_OPT_HRID).await.expect("delete");
     assert!(!crate::fixtures::artefact_stored(&db.pool(), ADL2_OPT_HRID).await);
-    assert_eq!(svc.artefacts_count().await.unwrap(), 2);
+    assert_eq!(stored(&db.pool()).await, 2);
 }
 
 #[tokio::test]

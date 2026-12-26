@@ -127,16 +127,14 @@ async fn a_repeated_query_parameter_is_400() {
 }
 
 /// `offset` and `fetch` count rows from `0` (`parameters/query/offset.yaml`), so
-/// a negative value and one that is no number are a `400` on the template lists
-/// and the CONTRIBUTION list, never the default.
+/// a negative value and one that is no number are a `400` on the template lists,
+/// never the default.
 #[tokio::test]
 async fn a_malformed_page_of_a_list_is_400() {
     let (_db, app) = common::app(common::api_config(false)).await;
-    let ehr = common::create_ehr(&app).await;
     for list in [
         format!("{BASE}/definition/template/adl1.4"),
         format!("{BASE}/definition/template/adl2"),
-        format!("{}/ehr/{ehr}/contribution", common::EXT),
     ] {
         for page in [
             "offset=-1",

@@ -10,9 +10,10 @@
 //! accessor's name reaches an address. The CDR records each of these reads
 //! in the log it reads. No openEHR
 //! specification governs the page: our own design over the draft access log
-//! package's ITS-REST resources.
+//! package's `ACCESS_LOG_ENTRY`, which the CDR answers to AQL.
 
 use axum::extract::{Path, Query};
+use http::StatusCode;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -21,8 +22,8 @@ use laravel::prelude::*;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::cdr::Cdr;
 use crate::cdr::access_log::{PAGE_ROWS, Span};
+use crate::cdr::{Cdr, Failure, FailureKind};
 use crate::config::Site;
 use crate::http::handlers::record::header_beside;
 use crate::views::access_log::{Listed, Record, Window};
@@ -150,8 +151,8 @@ pub async fn index(
         to,
         offset: query.offset,
         at: at.to_string(),
-        capped: page.entries.len() >= usize::from(PAGE_ROWS),
-        rows: page.entries.iter().map(Listed::from).collect(),
+        capped: page.len() >= usize::from(PAGE_ROWS),
+        rows: page.iter().map(Listed::from).collect(),
     });
     Ok(inertia::render(
         "Record/AccessLog",
@@ -223,8 +224,16 @@ pub async fn show(
         cdr.record_apart(&credential, ehr_id),
         cdr.access_log_record(&credential, ehr_id, &uid),
     );
-    let record = header_beside(head, read.is_ok())?;
-    let entry = Part::of("access log record", read, Record::from);
+    let record = header_beside(head, matches!(read, Ok(Some(_))))?;
+    let entry = match read.transpose() {
+        Some(read) => Part::of("access log record", read, Record::from),
+        None => Part::Failed {
+            failure: Failure {
+                kind: FailureKind::Refused,
+                status: Some(StatusCode::NOT_FOUND.as_u16()),
+            },
+        },
+    };
     Ok(inertia::render(
         "Record/AccessLogEntry",
         props! {

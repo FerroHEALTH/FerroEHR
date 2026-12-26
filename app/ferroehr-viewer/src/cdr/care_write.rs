@@ -13,10 +13,9 @@
 //!
 //! The care roles are the members of the value set the access policy binds
 //! for `care_role`, else of HL7's own value set of `HL7_ParticipationType`
-//! (the same package, Terminology, Value Sets), as the terminology server
-//! expands it behind the CDR. The viewer holds no list of its own.
-
-use std::collections::BTreeMap;
+//! (the same package, Terminology, Value Sets), as the site's terminology
+//! server expands it (`crate::terminology`). The viewer holds no list of its
+//! own.
 
 use http::{Method, StatusCode};
 use jiff::civil::Date;
@@ -26,7 +25,7 @@ use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
 use openehr_base::v1_3::base_types::identification::template_id::TemplateId;
 use openehr_base::v1_3::base_types::identification::terminology_id::TerminologyId;
-use openehr_its::rest::client::{ClientError, Request, path_segment};
+use openehr_its::rest::client::{ClientError, Request};
 use openehr_rm::v1_2::common::archetyped::archetyped::Archetyped;
 use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
 use openehr_rm::v1_2::data_structures::item_structure::item_tree::ItemTree;
@@ -239,46 +238,6 @@ struct Uri {
     value: String,
 }
 
-/// The extract of a value set: its members by code.
-#[derive(Deserialize)]
-struct Extract {
-    terms: Option<BTreeMap<String, Term>>,
-}
-
-/// One member of a value set.
-#[derive(Deserialize)]
-struct Term {
-    code: String,
-    text: Option<String>,
-    code_system: Option<String>,
-    #[serde(default)]
-    attributes: BTreeMap<String, String>,
-}
-
-impl Extract {
-    /// The members a user can select as care roles, by their text: FHIR R4
-    /// `ValueSet.expansion.contains.abstract` keeps the others for navigation.
-    fn roles(self) -> Vec<CareRole> {
-        let mut roles: Vec<CareRole> = self
-            .terms
-            .unwrap_or_default()
-            .into_values()
-            .filter(|term| {
-                term.attributes
-                    .get("abstract")
-                    .is_none_or(|is| is != "true")
-            })
-            .map(|term| CareRole {
-                text: term.text.unwrap_or_else(|| term.code.clone()),
-                code: term.code,
-                terminology: term.code_system.unwrap_or_else(|| PARTICIPATION.to_owned()),
-            })
-            .collect();
-        roles.sort_by_cached_key(|role| (role.text.to_lowercase(), role.code.clone()));
-        roles
-    }
-}
-
 impl Cdr {
     /// Adds `care` to `subject`
     /// (`POST {extensions}care_relationship?subject_id=&subject_namespace=`).
@@ -338,34 +297,6 @@ impl Cdr {
                 |bound| bound.value_set.value,
             ))
     }
-
-    /// Reads the care roles of the value set at `set`, those a relationship may
-    /// take
-    /// (`GET {extensions}terminology/{terminology_id}/value_set/{value_set_id}`).
-    ///
-    /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of a
-    /// CDR with no terminology extension among them, and the errors of the
-    /// calls.
-    pub async fn care_roles(
-        &self,
-        credential: &Credential,
-        set: &str,
-    ) -> Result<Vec<CareRole>, CdrError> {
-        let request = Request::new(
-            Method::GET,
-            format!(
-                "/terminology/{PARTICIPATION}/value_set/{}",
-                path_segment(&set)
-            ),
-        );
-        let extract: Extract = decode(
-            &self
-                .answer(&self.extensions, request, credential, StatusCode::OK)
-                .await?,
-        )?;
-        Ok(extract.roles())
-    }
 }
 
 #[cfg(test)]
@@ -374,7 +305,7 @@ mod tests {
     use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
     use uuid::Uuid;
 
-    use super::{CareRole, Extract, NewCare, PARTICIPATION};
+    use super::{CareRole, NewCare, PARTICIPATION};
     use crate::cdr::parties::PartyKind;
 
     /// An invented relationship open at its end.
@@ -419,32 +350,6 @@ mod tests {
         assert_eq!(
             validity.upper.map(|day| day.value).as_deref(),
             Some("2027-01-31")
-        );
-    }
-
-    #[test]
-    fn a_value_sets_members_are_roles_by_text_each_in_its_own_code_system() {
-        let extract: Extract = serde_json::from_str(
-            r#"{"terms": {
-                "RESP": {"code": "RESP", "text": "responsible party", "code_system": "HL7_ParticipationType"},
-                "A1": {"code": "A1", "text": "Attending", "code_system": "http://example.org/cs"},
-                "Z": {"code": "Z"},
-                "_G": {"code": "_G", "text": "A group", "attributes": {"abstract": "true"}}
-            }}"#,
-        )
-        .expect("an extract");
-        let roles = extract.roles();
-        let listed: Vec<_> = roles
-            .iter()
-            .map(|role| (role.text.as_str(), role.terminology.as_str()))
-            .collect();
-        assert_eq!(
-            listed,
-            [
-                ("Attending", "http://example.org/cs"),
-                ("responsible party", PARTICIPATION),
-                ("Z", PARTICIPATION)
-            ]
         );
     }
 }

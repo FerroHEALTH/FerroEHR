@@ -26,7 +26,9 @@
 # professional who reads outside a care relationship and attests),
 # SANDBOX_PROXY (default ferroehr-proxy, whose PERSON the seed writes as a
 # patient's representative), each with its `_PASS` (default ferroehr), an
-# empty SANDBOX_CLINICIAN skipping the clinician's steps, SANDBOX_IDS_OUT (a
+# empty SANDBOX_CLINICIAN skipping the clinician's steps, SANDBOX_PROVIDER_ISSUER
+# and SANDBOX_PROVIDER_ID (the `[authz.party_binding] provider` of the CDR,
+# default the one of deploy/hosted/ferroehr.sandbox.toml), SANDBOX_IDS_OUT (a
 # file the seeded EHR ids and tokens are written to), and SANDBOX_IDENTITIES:
 # the file the box's `identities` verb answered (deploy/hosted/ferropix-seed.sh). Under an IHE patient identity source it maps
 # each manifest subject to the pseudonym FerroPIX minted for it, and every
@@ -69,6 +71,8 @@ CLINICIAN="${SANDBOX_CLINICIAN-ferroehr-clinician}"
 CLINICIAN_PASS="${SANDBOX_CLINICIAN_PASS:-ferroehr}"
 PROXY="${SANDBOX_PROXY:-ferroehr-proxy}"
 PROXY_PASS="${SANDBOX_PROXY_PASS:-ferroehr}"
+PROVIDER_ISSUER="${SANDBOX_PROVIDER_ISSUER:-urn:oid:2.999.7.9}"
+PROVIDER_ID="${SANDBOX_PROVIDER_ID:-sandbox}"
 IDS_OUT="${SANDBOX_IDS_OUT:-}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SEED_DIR="$ROOT_DIR/scripts/sandbox/seed"
@@ -392,14 +396,17 @@ loinc_probe="$(mf '.adl2.archetype_library.loinc.probe')"
 loinc_named="$(mf '.adl2.archetype_library.loinc.refused_when_served[]')"
 loinc_count="$(mf '.adl2.archetype_library.loinc.refused_when_served | length')"
 loinc_outcome=refused
-code=$(request "LOINC probe $loinc_probe" GET "$EXT/terminology/http%3A%2F%2Floinc.org/term/$loinc_probe")
+# A strict subsumption of a code by itself is false, so the query answers no
+# row; an unknown code system is a 400 (AQL master03, TERMINOLOGY).
+jq -n --arg q "SELECT e/ehr_id/value FROM EHR e WHERE TERMINOLOGY('subsumes', 'hl7.org/fhir/r4', 'system=http://loinc.org&codeA=$loinc_probe&codeB=$loinc_probe') = true" '{q: $q}' > "$WORK/q.json"
+code=$(request "LOINC probe $loinc_probe" POST "$BASE/query/aql" -H "$CT_JSON" --data-binary @"$WORK/q.json")
 case "${SANDBOX_TERMINOLOGY:-}:$code" in
   :200) echo "==> the CDR resolves LOINC $loinc_probe; VETDF verifies the library's LOINC bindings" ;;
-  :404)
-    echo "::error::the CDR resolves no LOINC (GET /terminology/http://loinc.org/term/$loinc_probe answered 404). The archetype-library pin assumes a terminology server that serves LOINC (FerroTERM with the LOINC index, FERROTERM_INDEXES); without it VETDF cannot refuse ${loinc_named//$'\n'/, }, and the library loads $((want_accepted + loinc_count)) / $((want_refused - loinc_count)). Fix the terminology posture, or set SANDBOX_TERMINOLOGY=without-loinc for a run that has no LOINC." >&2
+  :400)
+    echo "::error::the CDR resolves no LOINC (AQL TERMINOLOGY on http://loinc.org $loinc_probe answered 400). The archetype-library pin assumes a terminology server that serves LOINC (FerroTERM with the LOINC index, FERROTERM_INDEXES); without it VETDF cannot refuse ${loinc_named//$'\n'/, }, and the library loads $((want_accepted + loinc_count)) / $((want_refused - loinc_count)). Fix the terminology posture, or set SANDBOX_TERMINOLOGY=without-loinc for a run that has no LOINC." >&2
     exit 1
     ;;
-  without-loinc:404)
+  without-loinc:400)
     loinc_outcome=accepted
     want_accepted=$((want_accepted + loinc_count))
     want_refused=$((want_refused - loinc_count))
@@ -414,7 +421,7 @@ case "${SANDBOX_TERMINOLOGY:-}:$code" in
       echo "::error::SANDBOX_TERMINOLOGY is '$SANDBOX_TERMINOLOGY'; want unset or without-loinc" >&2
       exit 1
     fi
-    expect "LOINC probe $loinc_probe" "$code" 200 404
+    expect "LOINC probe $loinc_probe" "$code" 200 400
     ;;
 esac
 
@@ -786,14 +793,8 @@ current_version() {
 # The provider the deployment acts for (`[authz.party_binding] provider`): the
 # demo hospital is that provider, so its care relationships and
 # representations are the deployment's own.
-code=$(request "deployment provider" GET "$EXT/admin/config")
-expect "deployment provider" "$code" 200
-token "__PROVIDER_ISSUER__" "$(jq -r '.authz.party_binding.provider.issuer // empty' "$BODY")"
-token "__PROVIDER_ID__" "$(jq -r '.authz.party_binding.provider.id // empty' "$BODY")"
-jq -e '.["__PROVIDER_ID__"] != ""' "$TOKENS" > /dev/null || {
-  echo "::error::the deployment names no [authz.party_binding] provider; the world's care relationships need one" >&2
-  exit 1
-}
+token "__PROVIDER_ISSUER__" "$PROVIDER_ISSUER"
+token "__PROVIDER_ID__" "$PROVIDER_ID"
 login_person seed-admin "$SEED_LOGIN"
 [[ -n "$CLINICIAN" ]] && login_person clinician "$CLINICIAN"
 token "__LOGIN:clinician__" "$CLINICIAN"
@@ -1095,21 +1096,22 @@ echo "==> $queries stored AQL queries, each answering rows"
 # ── 12. the logs ─────────────────────────────────────────────────────────────
 #
 # Every request above wrote its access-log entry and its system record. The
-# patient's representative reads the subject view of the patient's access log; the review across EHRs reads the full view; and, where the
-# server signs with an OpenPGP key, the log is sealed into a signed checkpoint
-# and verified.
+# patient's representative reads the subject view of the patient's access log; the review across EHRs reads the full view.
 
 patient_slot=$(mf '.world.logs.patient_ehr')
 patient_ehr="${ehrs[$patient_slot]}"
 if [[ -n "$PROXY" ]]; then
-  code=$(REQ_AUTH="$PROXY:$PROXY_PASS" request "the representative's view of the access log" GET \
-    "$EXT/ehr/$patient_ehr/access_log")
+  jq -n --arg ehr "$patient_ehr" '{
+      q: "SELECT l/uid/value FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr_id",
+      query_parameters: {ehr_id: $ehr}}' > "$WORK/q.json"
+  code=$(REQ_AUTH="$PROXY:$PROXY_PASS" request "the representative's view of the access log" POST \
+    "$BASE/query/aql?ehr_id=$patient_ehr" -H "$CT_JSON" --data-binary @"$WORK/q.json")
   expect "the representative's view of the access log" "$code" 200
-  [[ "$(jq '.entries | length' "$BODY")" -gt 0 ]] || {
+  [[ "$(jq '.rows | length' "$BODY")" -gt 0 ]] || {
     echo "::error::the subject view of EHR $patient_ehr's access log lists no entry" >&2
     exit 1
   }
-  echo "==> the subject view of a patient's access log lists $(jq '.entries | length' "$BODY") entries"
+  echo "==> the subject view of a patient's access log lists $(jq '.rows | length' "$BODY") entries"
 fi
 
 min_review=$(mf '.world.logs.min_review_ehrs')
@@ -1130,20 +1132,7 @@ expect "system records" "$code" 200
   exit 1
 }
 
-# The kind of signature the server writes, read off the seeding admin's
-# role version: an OpenPGP signature names a key the checkpoint is signed with.
-role_id=$(jq -r '.["__ID:role-privacy-officer__"]' "$TOKENS")
-code=$(request "signature kind" GET "$BASE/demographic/versioned_party/$role_id/version")
-expect "signature kind" "$code" 200
-if jq -e '.signature // "" | startswith("-----BEGIN PGP SIGNATURE-----")' "$BODY" > /dev/null; then
-  code=$(request "access-log checkpoint" POST "$EXT/admin/access-log/checkpoint")
-  expect "access-log checkpoint" "$code" 200 201
-  code=$(request "access-log verification" POST "$EXT/admin/access-log/verify")
-  expect "access-log verification" "$code" 200
-  echo "==> the access log of $reviewed EHRs, sealed into a signed checkpoint that verifies"
-else
-  echo "==> the access log of $reviewed EHRs; the server signs versions by digest, so no checkpoint is signed"
-fi
+echo "==> the access log names $reviewed EHRs"
 
 # The ids a harness needs to address the seeded records, when asked for.
 if [[ -n "$IDS_OUT" ]]; then

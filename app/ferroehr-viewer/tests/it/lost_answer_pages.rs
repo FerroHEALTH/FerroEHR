@@ -13,6 +13,7 @@
     reason = "the CDR's answers are built from the canonical JSON fixtures"
 )]
 
+use app::cdr::directory::{HELD, VERSIONS};
 use app::cdr::party_name::party_name;
 use app::views::party_form::Draft;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
@@ -20,7 +21,7 @@ use openehr_its::json::from_canonical_value;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_term::codes::VersionLifecycleState;
 use serde_json::{Value, json};
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::lost_answer::{USER, document, lose_the_answer, serve, succession};
@@ -145,7 +146,7 @@ fn directory() -> Save {
         shown: document("directory.json"),
         latest: at.clone(),
         at,
-        versions: format!("{EXTENSIONS}/ehr/{EHR}/versioned_directory"),
+        versions: format!("{API}/ehr/{EHR}/directory"),
         listed: false,
         audit: ("251", Some(REASON)),
         opens: format!("/patients/{EHR}/directory"),
@@ -241,6 +242,40 @@ enum Answered {
     Refused,
 }
 
+/// Mounts the two queries that read the versions of the directory: `held`, a
+/// version with its folders, and every version `history` lists.
+async fn serve_directory_versions(viewer: &Viewer, held: &str, history: &Value) {
+    let rows: Vec<Value> = history["items"]
+        .as_array()
+        .expect("the items")
+        .iter()
+        .map(|item| {
+            let audit = &item["audits"][0];
+            json!([
+                item["version_id"]["value"],
+                audit["system_id"],
+                audit["time_committed"],
+                audit["committer"],
+                audit["change_type"]["value"],
+                audit["change_type"]["defining_code"]["code_string"],
+                audit["description"],
+                null,
+            ])
+        })
+        .collect();
+    for (query, rows) in [(HELD, json!([[held]])), (VERSIONS, json!(rows))] {
+        Mock::given(method("POST"))
+            .and(path(format!("{API}/query/aql")))
+            .and(body_partial_json(json!({ "q": query })))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "q": "", "rows": rows })),
+            )
+            .with_priority(1)
+            .mount(&viewer.cdr)
+            .await;
+    }
+}
+
 /// The answer to `save` over a CDR whose latest version is `held`, which the
 /// user committed right after the one the page shows with the audit `audit`,
 /// and the content the write sent.
@@ -280,6 +315,7 @@ async fn over(
         &history,
     )
     .await;
+    serve_directory_versions(&viewer, save.replaces(), &history).await;
     match answered {
         Answered::Lost => lose_the_answer(&viewer, "PUT", &save.at, 412).await,
         Answered::Refused => {
