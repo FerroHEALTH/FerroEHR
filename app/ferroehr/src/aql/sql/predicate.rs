@@ -63,15 +63,23 @@ impl Builder<'_> {
                 .is_not_null()),
             crate::aql::ir::Expr::Like { path, pattern } => {
                 let pat = self.like_pattern(pattern)?;
-                Ok(self
+                let object = self.given_object(path, &pat);
+                let like = self
                     .value_expr(path, ValueMode::Value(Coercion::Text))?
-                    .like(pat))
+                    .like(pat);
+                Ok(match object {
+                    Some(object) => like.and(object),
+                    None => like,
+                })
             }
             crate::aql::ir::Expr::Matches {
                 path,
                 values,
                 coercion,
             } => {
+                if let Some(given) = self.given_ehrs(path, values)? {
+                    return Ok(given);
+                }
                 let (mode, members) = self.matches_members(values, *coercion)?;
                 Ok(self.value_expr(path, mode)?.is_in(members))
             }
