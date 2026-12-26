@@ -50,7 +50,6 @@ export const stored = {
     notRun: 'Run the query to see its rows.',
     request: 'Request',
     logged: 'The CDR logs every run.',
-    isLatest: '{version} (latest)',
     compare: 'Compare',
     compareFrom: 'Older version',
     compareTo: 'Newer version',

@@ -52,7 +52,6 @@ export const stored: typeof en.stored = {
     notRun: 'Voer de query uit om de rijen te zien.',
     request: 'Verzoek',
     logged: 'Het CDR legt elke uitvoering vast.',
-    isLatest: '{version} (laatste)',
     compare: 'Vergelijken',
     compareFrom: 'Oudere versie',
     compareTo: 'Nieuwere versie',

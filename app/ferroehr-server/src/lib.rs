@@ -151,35 +151,9 @@ pub enum Command {
         #[command(subcommand)]
         cmd: audit_chain::AuditChainCmd,
     },
-    /// Write every EHR and party to an archive on this machine, then exit.
-    Dump(dump_load::DumpArgs),
-    /// Store the EHRs and parties of an archive `dump` wrote, then exit.
-    Load(dump_load::LoadArgs),
-    /// Archival storage: move EHRs and parties there and back.
-    Archive {
-        /// Which step to run.
-        #[command(subcommand)]
-        cmd: archive::ArchiveCmd,
-    },
-    /// The two stored copies of each version: compare them, or derive the
-    /// rows AQL reads again.
-    Integrity {
-        /// Which step to run.
-        #[command(subcommand)]
-        cmd: integrity::IntegrityCmd,
-    },
-    /// The delivery of the audit records to the configured sinks.
-    AuditDelivery {
-        /// Which step to run.
-        #[command(subcommand)]
-        cmd: audit_delivery::AuditDeliveryCmd,
-    },
-    /// The demographic parties: physically delete one.
-    Party {
-        /// Which step to run.
-        #[command(subcommand)]
-        cmd: party::PartyCmd,
-    },
+    /// What whoever runs the server does to the record it holds.
+    #[command(flatten)]
+    Operator(operator::OperatorCmd),
     /// The party binding side table: `refill` it after a mapping change.
     PartyBinding {
         /// Which step to run.
@@ -239,14 +213,7 @@ pub(crate) async fn dispatch(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Definitions { cmd }) => Box::pin(definitions::run(&cmd, config, set)).await,
         Some(Command::AccessLog { cmd }) => Box::pin(access_log::run(&cmd, config, set)).await,
         Some(Command::AuditChain { cmd }) => Box::pin(audit_chain::run(&cmd, config, set)).await,
-        Some(Command::Dump(args)) => Box::pin(dump_load::dump(&args, config, set)).await,
-        Some(Command::Load(args)) => Box::pin(dump_load::load(&args, config, set)).await,
-        Some(Command::Archive { cmd }) => Box::pin(archive::run(&cmd, config, set)).await,
-        Some(Command::Integrity { cmd }) => Box::pin(integrity::run(&cmd, config, set)).await,
-        Some(Command::AuditDelivery { cmd }) => {
-            Box::pin(audit_delivery::run(&cmd, config, set)).await
-        }
-        Some(Command::Party { cmd }) => Box::pin(party::run(&cmd, config, set)).await,
+        Some(Command::Operator(cmd)) => cmd.run(config, set).await,
         Some(Command::PartyBinding { cmd }) => {
             Box::pin(party_binding::run(&cmd, config, set)).await
         }

@@ -25,7 +25,7 @@ use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::VoId;
 use crate::party_binding::IdentifierSelector;
-use crate::party_binding::protect::{Rekey, rekey};
+use crate::party_binding::protect::rekey::{Rekey, rekey};
 use crate::service::FerroEhrService;
 use crate::service::demographic::precondition::Precondition;
 use crate::service::demographic::types::PartyKind;

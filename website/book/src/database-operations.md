@@ -381,7 +381,7 @@ and on `ehr` while autovacuum has never analyzed it:
   store's serving role, so a server that starts on an empty or young store
   has its parents' statistics within minutes of its first writes.
 
-After `load_ehrs` loads an archive and after `scaleseed seed` seeds a store,
+After `ferroehr load` loads an archive and after `scaleseed seed` seeds a store,
 it analyzes every table of the stores written.
 
 Rows committed one request at a time are left to autovacuum, which analyzes

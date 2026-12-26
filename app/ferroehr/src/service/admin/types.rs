@@ -32,12 +32,10 @@ impl std::str::FromStr for ExportFormat {
 
     /// Parse a format name ASCII-case-insensitively (BASE `master05`
     /// §"Composite Identifiers and Case" — case alone must not make two spellings name different things). No openEHR spec governs how
-    /// a member is spelled on a REST wire; `export_ehrs` has no released
-    /// endpoint at all, so the transport is our own design/extension.
+    /// an operator spells a member: our own design.
     ///
     /// # Errors
-    /// `Err(())` when the text names neither member; the caller decides
-    /// the wire status.
+    /// `Err(())` when the text names neither member.
     fn from_str(raw: &str) -> Result<Self, Self::Err> {
         Self::ALL
             .iter()

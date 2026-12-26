@@ -5,17 +5,9 @@
 //! and the build come from the CDR's management surface on its origin
 //! (`GET /management/status`, `/health` and `/info`, the CDR's own
 //! extension), each read standing alone.
-#![expect(
-    clippy::disallowed_types,
-    reason = "the lines of a sweep are held to the JSON they are on the wire"
-)]
 
 use laravel::testing::MakesHttpRequests as _;
-use serde_json::{Value, json};
-use wiremock::matchers::{
-    body_json_string, body_string_contains, header, method, path, query_param,
-    query_param_is_missing,
-};
+use wiremock::matchers::{body_json_string, body_string_contains, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
@@ -219,7 +211,7 @@ async fn the_api_page_names_the_interfaces_and_the_smart_configuration() {
         .equals("bases.openehr", "/ferroehr/rest/openehr/v1")
         .equals("bases.management", "/management")
         .equals("bases.openapi", "/ferroehr/rest/api-docs/openapi.json")
-        .equals("bases.openapiUrl", Value::Null)
+        .equals("bases.openapiUrl", None::<&str>)
         .equals("smart.value.issuer", "https://auth.example.org")
         .equals("smart.value.challengeMethods.0", "S256")
         .has("build.value.spec.itsRest")

@@ -1057,9 +1057,8 @@ clinical classes is refused.
 
 Base path `/ferroehr/rest/openehr/v1`, implementing the generated ITS-REST
 1.1.0 server traits over `axum` with a `tower-http` middleware stack and
-content negotiation (canonical JSON/XML via `openehr-its`). Extensions: admin
-API (plus the own-design archive/restore and dump/load routes under the same
-gate), the `/message` group (EHR-Extract export/import over the RM EHR
+content negotiation (canonical JSON/XML via `openehr-its`). Extensions: the
+legal marks, the registers and the policy under the admin API's gate, the `/message` group (EHR-Extract export/import over the RM EHR
 Extract model; ITS-REST publishes no such API, so the routes are our own design),
 the always-on public health family (`/health`, `/health/liveness`,
 `/health/readiness`), `/rest/status`, the ops-introspection `/management/*`
@@ -3111,7 +3110,7 @@ adapter (`ferroehr-rest`) calls directly:
 | Query | `service::query` | ITS-REST Query API, AQL |
 | Validity checking | `service::validity` | RM and AM invariants at commit |
 | System log | `ferroehr::system_log` and `ferroehr::access_log` (the draft openEHR access log's store; dual DICOM PS3.15 + FHIR `AuditEvent`/BALP rendering, written and sent by the shared FerroAUDIT crates `ihe-atna` and `ehds-logging`; local Audit Record Repository in the `audit` schema, on by default; syslog + ITI-20 ATX:FHIR Feed forwarding sinks; the ITI-81 retrieval as the read side; ITI-19 mTLS via `[server.tls]`) | IHE ATNA, BALP |
-| Admin | `service::admin` (+archive/dump-load) | ITS-REST Admin API plus our own extension routes |
+| Admin | `service::admin` (+archive/dump-load) | ITS-REST Admin API plus our own extension routes; archive, dump, load, integrity and party deletion by subcommand (`service::operator` records each) |
 | EHR index | `service::ehr_index` over the `ehr` subject columns or an IHE PIX Manager | our own extension |
 | Terminology | `service::terminology` (in-process `openehr-term` bundle + one FHIR R4B terminology server, FerroTERM in every shipped deployment, reached through the published `ferrobridge-term` client with an optional OAuth2 client-credentials grant; commit-time ac-code constraint-binding resolution) | TERM, AQL terminology function |
 | Message | `service::message` | `/message` extension (RM EHR Extract) |

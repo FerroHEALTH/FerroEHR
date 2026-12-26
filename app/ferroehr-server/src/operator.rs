@@ -24,6 +24,63 @@ use ferroehr::service::operator::Act;
 use ferroehr::versioning::committer::CommitterIdentity;
 use ferroehr::versioning::signature::signer::Signer;
 
+/// The commands with which whoever runs the server acts on the record.
+#[derive(Debug, clap::Subcommand)]
+pub enum OperatorCmd {
+    /// Write every EHR and party to an archive on this machine, then exit.
+    Dump(crate::dump_load::DumpArgs),
+    /// Store the EHRs and parties of an archive `dump` wrote, then exit.
+    Load(crate::dump_load::LoadArgs),
+    /// Archival storage: move EHRs and parties there and back.
+    Archive {
+        /// Which step to run.
+        #[command(subcommand)]
+        cmd: crate::archive::ArchiveCmd,
+    },
+    /// The two stored copies of each version: compare them, or derive the
+    /// rows AQL reads again.
+    Integrity {
+        /// Which step to run.
+        #[command(subcommand)]
+        cmd: crate::integrity::IntegrityCmd,
+    },
+    /// The delivery of the audit records to the configured sinks.
+    AuditDelivery {
+        /// Which step to run.
+        #[command(subcommand)]
+        cmd: crate::audit_delivery::AuditDeliveryCmd,
+    },
+    /// The demographic parties: physically delete one.
+    Party {
+        /// Which step to run.
+        #[command(subcommand)]
+        cmd: crate::party::PartyCmd,
+    },
+}
+
+impl OperatorCmd {
+    /// Runs the command.
+    ///
+    /// # Errors
+    /// Those of the command.
+    pub(crate) async fn run(
+        &self,
+        file: Option<&Path>,
+        sets: &[(String, String)],
+    ) -> anyhow::Result<()> {
+        match self {
+            Self::Dump(args) => Box::pin(crate::dump_load::dump(args, file, sets)).await,
+            Self::Load(args) => Box::pin(crate::dump_load::load(args, file, sets)).await,
+            Self::Archive { cmd } => Box::pin(crate::archive::run(cmd, file, sets)).await,
+            Self::Integrity { cmd } => Box::pin(crate::integrity::run(cmd, file, sets)).await,
+            Self::AuditDelivery { cmd } => {
+                Box::pin(crate::audit_delivery::run(cmd, file, sets)).await
+            }
+            Self::Party { cmd } => Box::pin(crate::party::run(cmd, file, sets)).await,
+        }
+    }
+}
+
 /// Who runs the act.
 #[derive(Debug, Clone, clap::Args)]
 pub struct Operator {
