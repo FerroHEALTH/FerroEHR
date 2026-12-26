@@ -32,6 +32,17 @@ test("an archetype's page", async ({ page }) => {
     await capture(page, 'archetype');
 });
 
+for (const width of [1280, 1508]) {
+    test(`an archetype's page fits a window of ${width} px`, async ({ page }, info) => {
+        test.skip(info.project.name !== 'desktop', 'the width is the test');
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('/archetypes/openEHR-EHR-OBSERVATION.blood_pressure.v2');
+        await expect(page.getByRole('treeitem', { name: 'at0004 Systolic DV_QUANTITY' })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 2, name: 'Description' })).toBeVisible();
+        await capture(page, `archetype-${width}`);
+    });
+}
+
 /** Opens the upload from the list and chooses the invented ADL 2 archetype `id`. */
 async function choose(page: Page, id: string) {
     await page.goto('/archetypes');
