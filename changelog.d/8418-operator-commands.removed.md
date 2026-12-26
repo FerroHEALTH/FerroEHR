@@ -19,14 +19,11 @@
     `/definition/archetype/adl1.4/{archetype_id}` and
     `/definition/artefact/adl2/{artefact_id}`: `ferroehr definitions
     delete-template`, `delete-query`, `delete-archetype` and `delete-artefact`.
-
-  The viewer loses what only called them: its Integrity and Delivery pages, the
+- The viewer loses what only called them: its Integrity and Delivery pages, the
   dump and the load on its Repository page, Archive, Restore and Change binding
   key on a record or a party, and the deletion of a template or a stored query
   version. Where a user looks for them it names the command.
-
-  The access record of a re-key names the `PERSON` and the issuer and holds
+- The access record of a re-key names the `PERSON` and the issuer and holds
   neither key, since a key can be a person's number.
-
-  The problem type `archive-invalid` goes with the load. The physical delete of
+- The problem type `archive-invalid` goes with the load. The physical delete of
   an EHR is an ITS-REST operation and stays.
