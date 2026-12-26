@@ -12,14 +12,16 @@
 //! and is counted from the ids. No openEHR spec governs access paths: our own
 //! design.
 
+use openehr_query::lexer::CompOp;
 use sea_query::{Expr, ExprTrait as _, Value};
 use uuid::Uuid;
 
 use super::Builder;
 use super::expr::{cast, col};
 use crate::aql::error::AqlError;
-use crate::aql::ir::{Bind, EhrField, PathTarget, VersionField};
+use crate::aql::ir::{self, Bind, EhrField, Operand, PathTarget, TypeSet, VersionField};
 use crate::db::iden::{Ehr, VersionRow};
+use crate::versioning::Kind;
 
 /// The characters of an id's canonical text.
 const ID_TEXT: usize = uuid::fmt::Hyphenated::LENGTH;
@@ -91,6 +93,72 @@ impl Builder<'_> {
             | PathTarget::Attestations { .. } => return None,
         };
         Some(col(version, VersionRow::VoId).eq(uuid_value(id)))
+    }
+
+    /// Whether the statement binds the source `sid`, whose version alias stands,
+    /// to the roots of objects it names by their ids: the source is of the
+    /// demographic classes `types`, and the WHERE clause keeps no other object.
+    ///
+    /// A party holds another by a `PARTY_REF` (RM demographic, `ACTOR.roles`,
+    /// `ROLE.performer`) and a relationship inside a party has no row of its own
+    /// (`crate::storage::structure`), so each of these classes is a root. A
+    /// statement that names no object keeps the condition on the type, by which
+    /// it enters for the few objects of a rare class.
+    ///
+    /// # Errors
+    /// [`crate::aql::error::SqlError::UnboundParameter`] for an unbound
+    /// parameter.
+    pub(super) fn names_roots(&mut self, sid: usize, types: &TypeSet) -> Result<bool, AqlError> {
+        let ir = self.ir;
+        let demographic = !types.is_empty()
+            && types
+                .names()
+                .iter()
+                .all(|t| Kind::from_type(t).is_some_and(Kind::is_demographic));
+        match &ir.filter {
+            Some(filter) if demographic => self.keeps_named(sid, filter),
+            _ => Ok(false),
+        }
+    }
+
+    /// Whether `test` keeps only objects of the source `sid` whose ids it holds.
+    fn keeps_named(&mut self, sid: usize, test: &ir::Expr) -> Result<bool, AqlError> {
+        let (path, uids) = match test {
+            ir::Expr::And(a, b) => {
+                return Ok(self.keeps_named(sid, a)? || self.keeps_named(sid, b)?);
+            }
+            ir::Expr::Or(a, b) => {
+                return Ok(self.keeps_named(sid, a)? && self.keeps_named(sid, b)?);
+            }
+            ir::Expr::Like { path, pattern } => (path, vec![self.like_pattern(pattern)?.into()]),
+            ir::Expr::Matches { path, values, .. } => {
+                let uids: Result<Vec<Value>, AqlError> =
+                    values.iter().map(|value| self.bind_value(value)).collect();
+                (path, uids?)
+            }
+            ir::Expr::Compare {
+                lhs: Operand::Path(path),
+                op: CompOp::Eq,
+                rhs: Operand::Param(name),
+                ..
+            } => (path, vec![self.param_value(name)?]),
+            ir::Expr::Compare {
+                lhs: Operand::Path(path),
+                op: CompOp::Eq,
+                rhs: Operand::Literal(ir::TypedLit::String(uid)),
+                ..
+            } => (path, vec![uid.clone().into()]),
+            ir::Expr::Compare { .. }
+            | ir::Expr::Exists(_)
+            | ir::Expr::Const(_)
+            | ir::Expr::Not(_) => return Ok(false),
+        };
+        let of_source = matches!(path, PathTarget::Data(leaf) if leaf.source.0 == sid);
+        Ok(of_source
+            && !uids.is_empty()
+            && uids.iter().all(|uid| {
+                matches!(uid, Value::String(Some(uid)) if self.given_object(path, uid).is_some())
+            }))
     }
 }
 
