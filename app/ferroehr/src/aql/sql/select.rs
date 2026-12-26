@@ -54,10 +54,7 @@ impl Builder<'_> {
     /// carries `EHR_ACCESS` settings ([`super::ACCESS_SETTLED_PREFIX`]),
     /// returned second.
     pub(super) fn build_access_ehr_columns(&mut self, ir: &QueryIr) -> (Vec<String>, Vec<String>) {
-        let aggregates = ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
+        let aggregates = ir.aggregates();
         let served = self.served_ehr_ids();
         if ir.distinct || served.is_empty() {
             return (Vec::new(), Vec::new());
@@ -97,12 +94,8 @@ impl Builder<'_> {
     /// columns, so the origins of the served data aggregate over exactly the
     /// version rows that were served (#3212).
     pub(super) fn build_access_version_columns(&mut self, ir: &QueryIr) -> Vec<(String, String)> {
-        let aggregates = ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
         let roots = self.served_roots();
-        if ir.distinct || aggregates || roots.is_empty() {
+        if ir.distinct || ir.aggregates() || roots.is_empty() {
             return Vec::new();
         }
         let mut aliases = Vec::with_capacity(roots.len());
@@ -164,14 +157,9 @@ impl Builder<'_> {
     /// above it would make whole, and for an order that binds a value, which
     /// the window would bind apart and so sort once more.
     fn first_served_row(&self, order: &WindowStatement) -> Option<Expr> {
-        let aggregates = self
-            .ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
         let bounded_sort =
             !self.ir.order_by.is_empty() && self.ctx.limit.is_some_and(|limit| limit >= 0);
-        if self.ir.distinct || aggregates || bounded_sort {
+        if self.ir.distinct || self.ir.aggregates() || bounded_sort {
             return None;
         }
         let mut window = SqlWriterValues::new("$", true);
