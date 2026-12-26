@@ -18,6 +18,7 @@ use ferroehr::system_log::event::{
 };
 use ferroehr::system_log::recorder::{WriteFacts, WriteRecorder, with_recorder};
 use ferroehr::system_log::sender::{self, AuditSender, reconciler};
+use ferroehr::system_log::store::AuditStore;
 use ferroehr::system_log::store::intake::Chains;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -363,6 +364,62 @@ async fn records_of_a_write_that_never_committed_are_discarded() {
     assert_eq!(stored(&pool, &records).await, 0, "no record is stored");
 }
 
+/// A reservation holds every record of its write, several in one log at
+/// times: a discard removes each of them, of several reservations at once,
+/// and leaves the records and the hold of another write alone.
+#[tokio::test]
+async fn a_discard_removes_every_record_of_each_reservation() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (sender, _svc) = audited(&pool).await;
+    let entry = || {
+        let mut event = AuditEvent::new(
+            EventActionCode::Create,
+            ObjectClass::Ehr,
+            EventOutcome::Success,
+        );
+        event.ehr_id = Some(Uuid::now_v7().to_string());
+        "clinician-7".clone_into(&mut event.user_id);
+        event
+    };
+    let ids = [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()];
+    let mut written = Vec::new();
+    for id in ids {
+        sender
+            .record(
+                vec![entry(), system_record(), entry(), system_record()],
+                Some(id),
+            )
+            .await
+            .expect("the held write");
+        let (entries, records) = held(&pool, id).await;
+        assert_eq!((entries.len(), records.len()), (2, 2));
+        written.extend(records);
+    }
+    let [one, two, other] = ids;
+    let mut conn = ferroehr::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
+    let discarded = AuditStore::discard(&mut conn, &[one, two])
+        .await
+        .expect("the discard");
+    assert_eq!(discarded, 8, "both records of each log, of both writes");
+    drop(conn);
+
+    for id in [one, two] {
+        assert_eq!(held(&pool, id).await, (Vec::new(), Vec::new()));
+    }
+    let (entries, records) = held(&pool, other).await;
+    assert_eq!((entries.len(), records.len()), (2, 2), "the other write's");
+    let left: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM audit.audit_event WHERE id = ANY($1) ORDER BY id")
+            .bind(&written)
+            .fetch_all(&pool)
+            .await
+            .expect("the system records");
+    assert_eq!(left, records, "no discarded record is left");
+}
+
 /// A held write under a render policy the store has not registered yet, on an
 /// audit pool of one connection, registers the policy before it takes the
 /// connection it writes on: holding that connection, it asks the pool for no
@@ -378,7 +435,7 @@ async fn a_held_write_under_a_cold_policy_needs_one_audit_connection() {
     let audit = ferroehr::db::connect_domain(&config, ferroehr::db::domain::Domain::Audit)
         .await
         .expect("the audit pool connects");
-    let store = ferroehr::system_log::store::AuditStore::new(audit);
+    let store = AuditStore::new(audit);
     let reservation = Uuid::now_v7();
     let mut event = AuditEvent::new(
         EventActionCode::Create,
@@ -424,7 +481,7 @@ async fn a_cold_entry_gives_back_its_audit_connection_before_the_gathered_write(
     let audit = ferroehr::db::connect_domain(&config, ferroehr::db::domain::Domain::Audit)
         .await
         .expect("the audit pool connects");
-    let store = ferroehr::system_log::store::AuditStore::new(audit);
+    let store = AuditStore::new(audit);
     let mut event = AuditEvent::new(
         EventActionCode::Read,
         ObjectClass::Ehr,
@@ -617,7 +674,7 @@ async fn a_reconciliation_needs_one_audit_connection() {
     let audit = ferroehr::db::connect_domain(&config, ferroehr::db::domain::Domain::Audit)
         .await
         .expect("the audit pool connects");
-    let store = ferroehr::system_log::store::AuditStore::new(audit);
+    let store = AuditStore::new(audit);
 
     let reconciled = reconciler::reconcile(&store, &domains(&pool), Duration::ZERO)
         .await

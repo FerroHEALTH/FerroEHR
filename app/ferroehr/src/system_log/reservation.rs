@@ -266,6 +266,20 @@ pub(crate) async fn reserve(conn: &mut PgConnection, reservation: Uuid) -> Resul
         .map(drop)
 }
 
+/// Discard on `audit` the records held under `reservation`, whose write did
+/// not commit. The write's answer stands when that fails, and the
+/// reconciler discards them.
+async fn discard_now(audit: &mut PgConnection, reservation: Uuid) {
+    if let Err(error) = super::store::AuditStore::discard(audit, &[reservation]).await {
+        tracing::warn!(
+            %reservation,
+            error = %crate::error::ErrorChain::new(&error),
+            "the held records of a write that did not commit were not discarded; the reconciler \
+             discards them"
+        );
+    }
+}
+
 impl FerroEhrService {
     /// The connections of a write on `pool` whose records
     /// [`Self::commit_recorded`] reserves: an audit connection first while
@@ -399,9 +413,7 @@ impl FerroEhrService {
         .await;
         if !matches!(committed, Ok(true)) {
             unbuild();
-            // NOTE: our own design (#5762), a held record of a write that never committed
-            // records no access; the reconciler discards it when this fails.
-            let _discarded = super::store::AuditStore::discard(audit, &[reservation]).await;
+            discard_now(audit, reservation).await;
             return Err(match committed {
                 Err(error) => error.into(),
                 Ok(_refused) => ServiceError::access_refreshing(),
@@ -609,9 +621,7 @@ impl FerroEhrService {
         let Some(audit) = conn.audit.as_deref_mut() else {
             return;
         };
-        // NOTE: our own design (#5762), a held record of a write that never committed
-        // records no access; the reconciler discards it when this fails.
-        let _discarded = super::store::AuditStore::discard(audit, &[held.reservation]).await;
+        discard_now(audit, held.reservation).await;
     }
 
     /// Hand `held`, whose write committed with its reservation, to the

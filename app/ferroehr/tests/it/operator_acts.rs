@@ -268,6 +268,11 @@ async fn a_rekey_is_recorded_without_a_key() {
         .map(|(.., outcome)| outcome)
         .collect();
     assert_eq!(outcomes, [4, 4, 0], "the two refusals, then the re-key");
+    assert_eq!(
+        crate::party_commit_contention::held(&pool).await,
+        Vec::<uuid::Uuid>::new(),
+        "a refused act leaves no record held, which would stop the seal and the delivery"
+    );
     let logged: Vec<String> = sqlx::query_scalar(
         "SELECT e::text FROM audit.audit_event e \
          UNION ALL SELECT a::text FROM audit.access_log_entry a \
