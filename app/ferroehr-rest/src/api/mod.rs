@@ -290,7 +290,6 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(ehr::access_delay::routes())
         .merge(access_purposes::routes())
         .merge(access_reach::routes())
-        .merge(ehr::access_log::routes())
         .merge(demographic::relationship::relationship_routes())
         .merge(demographic::party_list::routes())
         .merge(demographic::versioned_relationship::versioned_relationship_routes())

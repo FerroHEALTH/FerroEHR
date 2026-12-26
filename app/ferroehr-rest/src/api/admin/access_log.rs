@@ -32,12 +32,11 @@ use openehr_its::rest::runtime::ApiError;
 use ferroehr::access_log::checkpoint::{Checkpoints, Verification};
 use ferroehr::access_log::search::LogQuery;
 use ferroehr::access_log::store::AccessLogError;
-use ferroehr::access_log::view::{LogReader, Restrictions};
 use ferroehr::versioning::signature::signer::AttestError;
 use openehr_rm::draft::access_control::terminology::log::{Authorisation, Outcome};
 
 use super::body::AdminRefusal;
-use crate::api::access_log_query::{REVIEW_PARAMETERS, log_query, page, recorded};
+use crate::api::access_log_query::{log_query, page, recorded};
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
 use crate::overview::error::RestError;
@@ -198,7 +197,7 @@ fn wired(state: &AppState) -> Result<Checkpoints, RestError> {
 /// The `admin_list_access_log` operation.
 async fn review(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
     let answered = async {
-        let filter = log_query(parts.query.as_deref(), REVIEW_PARAMETERS)?;
+        let filter = log_query(parts.query.as_deref())?;
         let backend = state.backend();
         let emergency = LogQuery {
             justification: Some(Authorisation::Emergency),
@@ -214,12 +213,7 @@ async fn review(state: AppState, parts: RequestParts) -> Result<Response, RestEr
         let total = backend.access_log_count(&filter).await?;
         let emergency = backend.access_log_count(&emergency).await?;
         let refused = backend.access_log_count(&refused).await?;
-        let mut answer = page(
-            &records,
-            &filter,
-            LogReader::Reviewer,
-            &Restrictions::default(),
-        )?;
+        let mut answer = page(&records, &filter)?;
         // NOTE: `page` answers an object, so the members always join it.
         if let Some(members) = answer.as_object_mut() {
             members.insert("total".to_owned(), json!(total));
@@ -232,7 +226,7 @@ async fn review(state: AppState, parts: RequestParts) -> Result<Response, RestEr
     }
     .await;
     let query = parts.query.as_deref();
-    Ok(recorded(&parts.headers, answered, None, None, query))
+    Ok(recorded(&parts.headers, answered, query))
 }
 
 /// The `admin_get_access_log_checkpoint` operation.

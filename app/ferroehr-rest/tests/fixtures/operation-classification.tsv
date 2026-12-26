@@ -106,8 +106,6 @@ directory_get_by_version_id	true	Some(Clinical)	false	Some((Read, Directory))	Re
 directory_update	true	Some(Clinical)	true	Some((Update, Directory))	Update	false	false
 ehr_access_get_at_time	false	-	-	Some((Read, Ehr))	-	false	false
 ehr_access_get_by_version_id	false	-	-	Some((Read, Ehr))	-	false	false
-ehr_access_log_get	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-ehr_access_log_list	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 ehr_access_update	false	-	-	Some((Update, Ehr))	-	false	false
 ehr_create	true	Some(Clinical)	true	Some((Create, Ehr))	Create	false	false
 ehr_create_with_id	true	Some(Clinical)	true	Some((Create, Ehr))	Create	false	false

@@ -1103,13 +1103,14 @@ patient_slot=$(mf '.world.logs.patient_ehr')
 patient_ehr="${ehrs[$patient_slot]}"
 if [[ -n "$PROXY" ]]; then
   code=$(REQ_AUTH="$PROXY:$PROXY_PASS" request "the representative's view of the access log" GET \
-    "$EXT/ehr/$patient_ehr/access_log")
+    "$BASE/query/aql" -G --data-urlencode "ehr_id=$patient_ehr" --data-urlencode \
+    "q=SELECT l/uid/value FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = '$patient_ehr'")
   expect "the representative's view of the access log" "$code" 200
-  [[ "$(jq '.entries | length' "$BODY")" -gt 0 ]] || {
+  [[ "$(jq '.rows | length' "$BODY")" -gt 0 ]] || {
     echo "::error::the subject view of EHR $patient_ehr's access log lists no entry" >&2
     exit 1
   }
-  echo "==> the subject view of a patient's access log lists $(jq '.entries | length' "$BODY") entries"
+  echo "==> the subject view of a patient's access log lists $(jq '.rows | length' "$BODY") entries"
 fi
 
 min_review=$(mf '.world.logs.min_review_ehrs')

@@ -510,6 +510,37 @@ async fn a_restricted_ehr_reads_as_absent() {
     );
 }
 
+/// The log of a restricted EHR stays open to a reviewer (EHDS Annex II 3.3):
+/// a query scoped to the EHR answers `404`, as every read of it does, and one
+/// that names the EHR in its `WHERE` reads the entries, while a clinician is
+/// refused either way.
+#[tokio::test]
+async fn a_reviewer_reads_the_log_of_a_restricted_ehr() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    commit(&app, &ehr).await;
+    mark(&app, &ehr, None, false).await;
+    crate::access_log_reads_http::stored(&pool, 1, |entry| entry["ehr_id"]["value"] == json!(ehr))
+        .await;
+    let scoped = crate::access_log_reads_http::log_of(&ehr, None);
+    let unscoped = scoped.replace(&format!("ehr_id={ehr}&"), "");
+    let (status, body) = send(&app, "GET", &scoped, "root", None, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, body) = send(&app, "GET", &unscoped, "root", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let result: Value = serde_json::from_str(&body).expect("a result set");
+    let entries = crate::access_log_reads_http::entries(&result);
+    assert!(!entries.is_empty(), "{body}");
+    assert!(
+        entries
+            .iter()
+            .all(|entry| entry["ehr_id"]["value"] == json!(ehr)),
+        "{body}"
+    );
+    let (status, body) = send(&app, "GET", &unscoped, "clinician", None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+}
+
 /// Only the caller the emergency justification names, declaring its purpose
 /// with a reason, reads restricted data, and that access carries the
 /// justification and the reason. A caller it does not name, or with no

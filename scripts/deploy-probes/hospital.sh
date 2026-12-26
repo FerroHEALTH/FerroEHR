@@ -2833,6 +2833,13 @@ hospital_viewer_terminology() {
   probe_done
 }
 
+# Reads the access log of the EHR `ehr` with AQL as `who`, through instance `n`.
+h_log_of() {
+  local n="$1" who="$2" ehr="$3"
+  h_call "$n" "$who" POST "/query/aql?ehr_id=$ehr" "$(jq -nc --arg e "$ehr" \
+    '{q: "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr", fetch: 1000, query_parameters: {ehr: $e}}')"
+}
+
 hospital_log() {
   local eva
   eva="$(hv ehr_eva)"
@@ -2845,10 +2852,10 @@ hospital_log() {
 
   probe "P-HOSP-LOG-VIEWS" "$PROBE_WORKING" "server" "#5633" \
     "Eva reads her own log without the withheld roles; Hans reads every entry in full; a clinician reads none"
-  h_call 2 "pt:eva:$eva" GET "$HX/ehr/$eva/access_log?fetch=1000"
+  h_log_of 2 "pt:eva:$eva" "$eva"
   h_assert_code 200 "Eva reads her access log: ${H_BODY:0:200}"
   local mine
-  mine="$H_BODY"
+  mine="$(jq -c '{entries: [.rows[]?[0]]}' <<<"$H_BODY")"
   assert_contains "$(jq -r '[.entries[]?.accessor.kind.value] | unique | join(",")' <<<"$mine")" "person" \
     "Eva's log names the professionals who read her record"
   assert_eq 0 "$(jq '[.entries[]? | select(.accessor.kind.value == "person") | .accessor.roles // empty] | length' \
@@ -2863,8 +2870,8 @@ hospital_log() {
   assert_contains "$(jq -c --arg p "$(hv person_anna)" '[.entries[]?
     | select(((.accessor.party.external_ref.id.value // "") | ascii_downcase) == ($p | ascii_downcase))
     | .accessor.roles // empty][0]' <<<"$H_BODY")" "CLINICIAN" "Hans's full view carries the roles"
-  h_call 2 "pt:eva:$eva" GET "$HX/ehr/$(hv ehr_gina)/access_log"
-  h_assert_code 404 "Eva reads Gina's log"
+  h_log_of 2 "pt:eva:$eva" "$(hv ehr_gina)"
+  h_assert_code 403 "Eva reads Gina's log"
   h_call 1 p:anna GET "$HX/admin/access-log?ehr_id=$eva" "" TREAT
   h_assert_code 403 "Dr. Jansen reads the review"
   probe_done

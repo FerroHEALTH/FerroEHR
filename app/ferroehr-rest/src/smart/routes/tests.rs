@@ -128,24 +128,6 @@ fn the_callers_own_routes_need_a_caller_and_no_grant() {
     }
 }
 
-/// The access log has its own access control, which its handler applies,
-/// so its routes need an authenticated caller and no clinical grant.
-#[test]
-fn the_access_log_needs_a_caller_and_no_clinical_grant() {
-    let table = routes();
-    let ext = "/ferroehr/rest/extensions/v1";
-    for template in [
-        format!("{ext}/ehr/{{ehr_id}}/access_log"),
-        format!("{ext}/ehr/{{ehr_id}}/access_log/{{uid}}"),
-    ] {
-        assert_eq!(
-            table.need(&Method::GET, Some(&template), &template),
-            Need::Now(Requirement::Caller),
-            "{template}"
-        );
-    }
-}
-
 #[test]
 fn the_families_follow_the_operation() {
     let table = routes();

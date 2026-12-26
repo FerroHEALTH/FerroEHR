@@ -284,11 +284,6 @@ impl SmartRoutes {
             // any authenticated caller reads it with no grant.
             return Requirement::Caller;
         }
-        if under("/ehr") && relative.split('/').any(|segment| segment == "access_log") {
-            // NOTE: our own design (#5130), the access log has its own access control apart
-            // from any clinical grant (the draft's recording rule 8), which its handler applies.
-            return Requirement::Caller;
-        }
         if under("/ehr") && relative.ends_with("/access-delay/release") {
             // NOTE: EHDS Art. 3(3), releasing a held composition changes what the person
             // reads of it, so it needs the `u` grant of a composition update.

@@ -308,10 +308,10 @@ as the text of its purpose of use, and an emergency its mark as the
 `ehds-emergency-access` entity. The surface answers `404` when the local
 store is disabled.
 
-The subject-scoped ITI-81 read stays beside the [access-log
-resources](access-log.md#reading-the-access-log-over-its-rest). It serves the ATNA records
+The subject-scoped ITI-81 read stays beside the [reads of the
+access log](access-log.md#reading-the-access-log-over-its-rest). It serves the ATNA records
 as FHIR `AuditEvent`s to a portal that holds a `read_subject_audit` grant and
-names the subject itself; `GET /ehr/{ehr_id}/access_log` serves the openEHR
+names the subject itself; AQL over `ACCESS_LOG_ENTRY` serves the openEHR
 access-log entries of the same accesses to the person, or their
 representative, under the person's own credential.
 

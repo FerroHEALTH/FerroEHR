@@ -849,17 +849,14 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   replaces a record a configured sink has not delivered only a day after its
   end (`DELIVERY_GRACE_DAYS`), and parks it then ('reaped', 'tombstoned');
   a tombstone has no projection to deliver. Our own design.
-  The log is read over ITS-REST (#5130): `GET {ext}/ehr/{ehr_id}/access_log`
-  and its `/{uid}` serve the subject view (`access_log::view`) to the
-  patient token's launch-context EHR and a bound representative's
-  represented EHR, and the full view to the caller the admin class admits;
-  `GET {ext}/admin/access-log`, `/chain` and `/checkpoint` serve the review.
-  `access_log::search` pages the records over the trigger's search columns,
-  the coded filters (`action`, `outcome`, `accessor_kind`) taken as a FHIR
-  token `terminology_id|code` and compared by `defining_code`, never by
-  rubric (#5687, our own design),
-  `service::admin::access_log_read` holds the EHR check and the EHDS Art.
-  3(3) holds the person's view leaves out, the subject view withholds what
+  One EHR's log is read with AQL (#5130, #8418), which serves the subject
+  view (`access_log::view`) to the patient token's launch-context EHR and a
+  bound representative's represented EHR, and the full view to the caller the
+  admin class admits; `GET {ext}/admin/access-log` serves the review.
+  `access_log::search` pages the review over the trigger's search columns,
+  the coded filter `outcome` taken as a FHIR token `terminology_id|code` and
+  compared by `defining_code`, never by rubric (#5687, our own design).
+  The person's view leaves out the EHDS Art. 3(3) holds and withholds what
   the access policy's Art. 9(3) `log_restrictions` name (#5570), and every
   read writes its own `LogRead` entry naming the log it read. AQL reads the
   log as the top-level class `ACCESS_LOG_ENTRY` (#5131): `aql::access_log`
@@ -867,8 +864,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   never inside or around an `EHR`), its `sql` statement reads the trigger's
   search columns where a path has one (the `(ehr_id, time_recorded)` index
   serves the person's lookup) and the canonical form elsewhere, and
-  `service::query::access_log` applies the caller's `LogStanding` (the REST
-  resources' rules, decided once in `api::access_log_query::standing`), reads
+  `service::query::access_log` applies the caller's `LogStanding` (decided once in `api::access_log_query::standing`), reads
   each column out of `access_log::view::view_of` under the policy's
   restrictions and reports a `LogRead` the query's record writes; a withheld
   path reads as absent in a condition (`view::subject_withholds`).
