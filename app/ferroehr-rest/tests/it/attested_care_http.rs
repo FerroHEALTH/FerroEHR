@@ -952,7 +952,9 @@ async fn a_request_two_policy_versions_would_judge_is_asked_again() {
         let (app, target) = (app.clone(), target.clone());
         async move { read(&app, &target, &attending(&target)).await }
     });
-    waiting_on_a_lock(&pool).await;
+    testkit::lock_waits::queued(&pool, 1)
+        .await
+        .expect("every write waits on the hold");
     put_through_another_replica(
         &pool,
         &PolicyPrecondition::Replace(first),
@@ -970,28 +972,6 @@ async fn a_request_two_policy_versions_would_judge_is_asked_again() {
         StatusCode::FORBIDDEN,
         "the new policy decides the next request"
     );
-}
-
-/// Waits until a session of the database waits on a lock.
-async fn waiting_on_a_lock(pool: &PgPool) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    loop {
-        let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity \
-             WHERE datname = current_database() AND wait_event_type = 'Lock'",
-        )
-        .fetch_one(pool)
-        .await
-        .expect("the waiting sessions read");
-        if waiting > 0 {
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the request reaches the EHR index and waits on it"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
 }
 
 /// The status a partner attending [`PATIENT`] gets for committing the summary its
