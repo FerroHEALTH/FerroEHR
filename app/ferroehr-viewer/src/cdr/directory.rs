@@ -267,8 +267,10 @@ fn revision_history(rows: &[Vec<Value>]) -> Result<RevisionHistory, CdrError> {
                     },
                 },
             });
-            if !description.is_null() {
-                audit["description"] = description.clone();
+            if !description.is_null()
+                && let Some(members) = audit.as_object_mut()
+            {
+                members.insert(String::from("description"), description.clone());
             }
             let mut audits = vec![audit];
             audits.extend(attestations.as_array().into_iter().flatten().cloned());

@@ -26,7 +26,6 @@ use openehr_its::rest::generated::ehr::{
     DirectoryCreateParams, DirectoryDeleteParams, DirectoryGetAtTimeParams,
     DirectoryGetByVersionIdParams, DirectoryUpdateParams,
 };
-use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::Folder;
 
 use ferroehr::error::ServiceError;

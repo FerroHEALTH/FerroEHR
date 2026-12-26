@@ -215,26 +215,6 @@ impl FerroEhrService {
             m.time_committed,
         )))
     }
-
-    /// The versioned-object id of the EHR's directory — `EHR.directory`
-    /// (= `folders.item(1)`, RM ehr §EHR Class `Directory_in_folders`).
-    /// Resolved as the lowest-`rank` LIVE hierarchy; when none is live it
-    /// falls back to the lowest-`rank` hierarchy that still exists, so a read
-    /// after a logical delete resolves to the deleted version (→ 204) rather
-    /// than 404. `None` when the EHR indexes no folder hierarchy.
-    ///
-    /// The `ehr_folder` ⋈ `version` resolution is a storage seam
-    /// ([`crate::storage::ehr_repo::directory_vo`]; no openEHR spec governs
-    /// the SQL — our own design).
-    ///
-    /// # Errors
-    /// [`ServiceError::Database`] if the slot resolution fails.
-    pub(in crate::service) async fn directory_vo_opt(
-        &self,
-        ehr_id: EhrId,
-    ) -> Result<Option<VoId>, ServiceError> {
-        Ok(crate::storage::ehr_repo::directory_vo(&self.pool, ehr_id).await?)
-    }
 }
 
 /// The segments of the wire `path` a read navigates (`a/b/c`), or `None` when it

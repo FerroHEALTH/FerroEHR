@@ -45,12 +45,6 @@
 //! and documented path is the plain `/admin/ehr/all` — the normalization
 //! [`crate::api::normalize_path`] applies to every generated template.
 
-#![expect(
-    clippy::disallowed_types,
-    reason = "owner-approved 2026-08-03 (#1694 family 8): genuinely open operational JSON (config \
-              dump, management env, validity-checker input, OpenAPI schema literals)"
-)]
-
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 

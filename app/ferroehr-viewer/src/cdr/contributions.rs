@@ -26,8 +26,8 @@ pub const NAMES_SINCE: &str = "SELECT v/uid/value, c/name/value \
      WHERE e/ehr_id/value = $ehr_id AND v/commit_audit/time_committed/value >= $from";
 
 /// Each version committed since `$from`, newest first, by the contribution
-/// that committed it, with its commit audit. One row more than
-/// [`MOST_VERSIONS`] says that there are more.
+/// that committed it, with its commit audit. The limit is one
+/// row past what a page reads, which says that there are more.
 pub const COMMITTED_SINCE: &str = "SELECT v/contribution/id/value, v/commit_audit/time_committed/value, \
      v/commit_audit/committer, v/commit_audit/change_type/value \
      FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
@@ -127,7 +127,7 @@ impl Cdr {
         let more = set.rows.len() > MOST_VERSIONS;
         let mut listed: Vec<Summary> = Vec::new();
         for row in set.rows {
-            let [uid, committed, committer, change] = row.as_slice() else {
+            let [uid, time, committer, change] = row.as_slice() else {
                 return Err(CdrError::Shape);
             };
             let uid = uid.as_str().ok_or(CdrError::Shape)?;
@@ -136,7 +136,7 @@ impl Cdr {
             }
             listed.push(Summary {
                 uid: uid.to_owned(),
-                time_committed: committed.as_str().ok_or(CdrError::Shape)?.to_owned(),
+                time_committed: time.as_str().ok_or(CdrError::Shape)?.to_owned(),
                 committer: committer["name"].as_str().map(str::to_owned),
                 by_person: matches!(
                     committer["_type"].as_str(),

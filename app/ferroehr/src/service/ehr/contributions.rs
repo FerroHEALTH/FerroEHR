@@ -23,11 +23,10 @@ use crate::ids::EhrId;
 use crate::service::ehr::access_view;
 use crate::service::response::{ContributionRead, ResourceMeta, ServiceResponse};
 use openehr_its::rest::generated::ehr::NewContribution;
+use serde_json::Value;
 use serde_json::value::RawValue;
-use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::service::FerroEhrService;

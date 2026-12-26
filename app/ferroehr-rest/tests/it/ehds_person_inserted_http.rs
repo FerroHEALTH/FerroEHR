@@ -22,7 +22,7 @@ use wiremock::{Mock, ResponseTemplate};
 
 use ferroehr_rest::config::AppConfig;
 
-use crate::common::{self, BASE, EXT};
+use crate::common::{self, BASE};
 
 const AUDIENCE: &str = "ferroehr";
 

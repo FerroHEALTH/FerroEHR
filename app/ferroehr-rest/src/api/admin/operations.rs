@@ -24,8 +24,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use axum::Json;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use http::StatusCode;
 
 use openehr_its::rest::decode::query_component_octets;

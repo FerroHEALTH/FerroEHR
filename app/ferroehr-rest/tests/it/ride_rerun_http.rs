@@ -251,12 +251,12 @@ async fn a_rerun_answers_as_a_first_run(kind: Kind, stamp: &'static str) {
     let versions = compositions(&pool, &ehr).await;
     let first = send(&app, kind.request(&ehr)).await;
     let after_first = settled_entries(&pool).await;
-    let reruns = reruns(&provider, &exporter);
+    let seen = reruns(&provider, &exporter);
     sqlx::query(stamp).execute(&pool).await.expect("the stamp");
     let again = send(&app, kind.request(&ehr)).await;
     let after_again = settled_entries(&pool).await;
     assert!(
-        reruns(&provider, &exporter) > reruns,
+        reruns(&provider, &exporter) > seen,
         "{kind:?}: the ride the stamp overtook ran again"
     );
     assert_eq!(

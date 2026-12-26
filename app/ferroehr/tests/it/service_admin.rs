@@ -29,7 +29,7 @@ use crate::fixtures::uid;
 use crate::fixtures::{qn, query_version, uv, version_pattern};
 use crate::typed_body::typed;
 use ferroehr::error::ServiceError;
-use ferroehr::error::refusal::{Clash, Malformed, Missing, Refusal};
+use ferroehr::error::refusal::{Clash, Missing, Refusal};
 use ferroehr::service::demographic::types::PartyKind;
 
 /// Row counts scoped to one EHR across every table a physical delete must clear.

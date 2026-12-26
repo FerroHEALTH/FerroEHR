@@ -1,15 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import {
-    buttonVariants,
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-    PageHeader,
-    useLocale,
-} from '@ferrohealth/ui';
+import { buttonVariants, Card, CardContent, CardHeader, CardTitle, PageHeader, useLocale } from '@ferrohealth/ui';
 import { Head } from '@inertiajs/react';
 import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';

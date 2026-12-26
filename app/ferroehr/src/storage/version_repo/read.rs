@@ -523,7 +523,7 @@ point_reads! {
 point_reads! {
     /// The statement [`read_one`] runs for [`VersionAt::Directory`]: the current
     /// version of the EHR's DIRECTORY folder, with the same slot choice
-    /// `crate::storage::ehr_repo::directory_vo` makes (prefer a live slot over a
+    /// `crate::storage::ehr_repo::directory_current_meta` makes (prefer a live slot over a
     /// logically deleted one, then the lowest `rank`, so a read after a logical
     /// delete resolves to the deleted version → 204, never 404).
     READ_CURRENT_DIRECTORY_SQL, READ_CURRENT_DIRECTORY_RIDE_SQL, READ_CURRENT_DIRECTORY ("$2") =

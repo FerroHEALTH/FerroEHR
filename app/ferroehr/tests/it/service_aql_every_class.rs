@@ -254,12 +254,12 @@ async fn the_versions_of_a_directory_are_listed_with_its_deletion() {
     let created = Box::pin(svc.create_directory(ehr, uv(&folder("root"), "249", None)))
         .await
         .expect("the directory is created")
-        .version_uid();
+        .uid;
     let renamed = uv(&folder("renamed"), "251", Some(&created));
     let updated = Box::pin(svc.update_directory(ehr, renamed))
         .await
         .expect("the directory is renamed")
-        .version_uid();
+        .uid;
     let current: ObjectVersionId = updated.parse().expect("a version uid");
     Box::pin(svc.delete_directory(ehr, deleting(Some(current))))
         .await
