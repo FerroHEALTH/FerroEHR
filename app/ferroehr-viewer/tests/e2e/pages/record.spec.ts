@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { capture } from '../capture';
 
@@ -56,10 +56,15 @@ test('the medication of a record', async ({ page }) => {
     await capture(page, 'record-medication');
 });
 
-test('the laboratory results of a record', async ({ page }) => {
+/** Opens the laboratory results of the record, which start at the C-reactive protein. */
+async function openResults(page: Page) {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821');
     await page.getByRole('link', { name: 'Results', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'C-reactive protein' })).toBeVisible();
+}
+
+test('the laboratory results of a record', async ({ page }) => {
+    await openResults(page);
     await expect(page.getByText('reference range 0 to 10', { exact: false })).toBeVisible();
     // The latest results open on their own week, and the one of three weeks earlier is a period away.
     const drawn = page.locator('[data-slot="chart"] svg text');
@@ -77,6 +82,11 @@ test('the laboratory results of a record', async ({ page }) => {
     await expect(page.locator('[data-slot="chart-bound"][data-bound="under"] .recharts-line-dot')).toHaveCount(1);
     await expect(page.getByText('At most the value shown')).toBeVisible();
     await capture(page, 'record-results-all');
+});
+
+test('a laboratory result pointed at in the chart', async ({ page }) => {
+    await openResults(page);
+    await page.getByRole('button', { name: 'All', exact: true }).click();
     await page.getByRole('button', { name: /Potassium/ }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Potassium' })).toBeVisible();
     await expect(page.getByRole('cell', { name: '4.0 mmol/L', exact: true }).first()).toBeVisible();
@@ -91,6 +101,11 @@ test('the laboratory results of a record', async ({ page }) => {
     // A full page is captured in another size, which takes the pointed value away.
     await capture(page, 'record-results-pointed', { fullPage: false });
     await capture(page, 'record-results-potassium');
+});
+
+test('laboratory results that are words or very small', async ({ page }) => {
+    await openResults(page);
+    await page.getByRole('button', { name: 'All', exact: true }).click();
     await page.getByRole('button', { name: /Troponin T/ }).click();
     await expect(page.getByRole('cell', { name: '< 5 ng/L', exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Influenza A RNA/ }).click();
@@ -101,6 +116,11 @@ test('the laboratory results of a record', async ({ page }) => {
     await page.getByRole('button', { name: /Thyrotropin/ }).click();
     await expect(page.getByRole('cell', { name: '0.0004 mIU/L', exact: true })).toBeVisible();
     await capture(page, 'record-results-small');
+});
+
+test('a laboratory result with a long name, and times that are not complete', async ({ page }) => {
+    await openResults(page);
+    await page.getByRole('button', { name: 'All', exact: true }).click();
     await page.getByRole('button', { name: /Extended-spectrum beta-lactamase/ }).click();
     await expect(page.getByRole('heading', { level: 2, name: /Extended-spectrum beta-lactamase/ })).toBeVisible();
     await capture(page, 'record-results-long');
