@@ -226,10 +226,8 @@ function EditForm({
         event.preventDefault();
         form.put(recordHref(ehrId, 'access'));
     };
-    const rowError = Object.keys(errors).some((key) => key.startsWith('directives.'))
-        ? t.directiveErrors.name
-        : undefined;
-    const directiveError = errors.directives ? t.directiveErrors[errors.directives] : rowError;
+    const refused = Object.keys(errors).find((key) => key === 'directives' || key.startsWith('directives.'));
+    const directiveError = refused && (t.directiveErrors[errors[refused] ?? ''] ?? t.directiveErrors.name);
     const reasonError = errors.reason ? t.reasonErrors[errors.reason] : undefined;
     const shown = (row: Row): AccessDirective =>
         row.kept === undefined

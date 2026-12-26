@@ -17,8 +17,6 @@
 //! access control, Reading and Writing the Settings). No directive name or
 //! note reaches a log line.
 
-use std::collections::BTreeSet;
-
 use axum::Extension;
 use axum::extract::Path;
 use jiff::civil::Date;
@@ -68,6 +66,9 @@ pub fn routes(route: &mut Router) {
 /// of a directive of an EHR (draft access control, `ACCESS_DIRECTIVE.kind`).
 const KINDS: [&str; 4] = ["consent", "restriction", "opt_out", "delegation"];
 
+/// The effects a directive has, the codes of `HL7_ConsentProvisionType`.
+const EFFECTS: [&str; 2] = ["permit", "deny"];
+
 /// One directive as the form posts it.
 #[laravel::input]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -81,9 +82,11 @@ pub struct DirectiveInput {
     name: String,
     /// The kind of an added directive.
     #[serde(default)]
+    #[validate(one_of(KINDS).message("kind"))]
     kind: Option<String>,
     /// The effect of an added directive, `permit` or `deny`.
     #[serde(default)]
+    #[validate(one_of(EFFECTS).message("effect"))]
     effect: Option<String>,
     /// The first day an added directive is in force.
     from: Sometimes<Option<Date>>,
@@ -103,6 +106,7 @@ pub struct AccessInput {
     version: String,
     /// The directives of the next version, in their order. They are always
     /// posted, since settings without one restrict nothing.
+    #[validate(distinct(kept).message("kept"))]
     directives: Vec<DirectiveInput>,
     /// Why the settings change, the version's audit description.
     // NOTE: ITS-REST 1.1.0 overview, "openehr-audit-details": the reason travels as a quoted
@@ -197,7 +201,8 @@ fn read(access: Result<EhrAccess, CdrError>) -> Result<Settings, CdrError> {
 ///
 /// # Errors
 /// Fails validation with `version` when a newer version was saved since the
-/// form was drawn, with `directives` for a directive the form cannot commit,
+/// form was drawn, with `directives` or a field of its row for a directive the
+/// form cannot commit,
 /// with `lifecycle` for settings whose state no new version keeps, with
 /// `reason` for a reason no header carries, with `scheme` for settings of
 /// another scheme, and with `cdr` for any other refusal or failure of the
@@ -293,13 +298,12 @@ fn edited(
         || String::from("at0001"),
         |directive| directive.archetype_node_id.clone(),
     );
-    let mut kept = BTreeSet::new();
     let mut directives = Vec::with_capacity(rows.len());
     for row in rows {
         let name = row.name.trim();
         let directive = match row.kept {
             Some(position) => {
-                let (Some(directive), true) = (stored.get(position), kept.insert(position)) else {
+                let Some(directive) = stored.get(position) else {
                     invalid!(directives => "kept");
                 };
                 let mut directive = directive.clone();
@@ -361,23 +365,19 @@ fn coded(code: &str, terminology: &str) -> DvCodedText {
 /// `from` to the end of `until` in the site's time zone `zone`.
 ///
 /// # Errors
-/// Fails validation with `directives` for a kind or effect outside the
-/// codes, a restriction or opt-out that permits, or a period that ends
-/// before it starts.
+/// Fails validation with `directives` for a row without a kind or an effect,
+/// a restriction or opt-out that permits, or a period that ends before it
+/// starts.
 fn added(
     row: &DirectiveInput,
     name: &str,
     node: &str,
     zone: &TimeZone,
 ) -> laravel::Result<AccessDirective> {
-    let Some(kind) = row.kind.as_deref().filter(|kind| KINDS.contains(kind)) else {
+    let Some(kind) = row.kind.as_deref() else {
         invalid!(directives => "kind");
     };
-    let Some(effect) = row
-        .effect
-        .as_deref()
-        .filter(|effect| matches!(*effect, "permit" | "deny"))
-    else {
+    let Some(effect) = row.effect.as_deref() else {
         invalid!(directives => "effect");
     };
     if matches!(kind, "restriction" | "opt_out") && effect != "deny" {

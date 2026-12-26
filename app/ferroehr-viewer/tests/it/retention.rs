@@ -236,6 +236,24 @@ async fn a_period_out_of_its_range_is_refused_before_the_cdr_is_asked() {
 }
 
 #[tokio::test]
+async fn a_kind_outside_the_four_is_refused() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    for kind in ["PARTY", "composition"] {
+        let mut form = rule("15");
+        form.insert("kind", kind);
+        let answer = viewer
+            .app
+            .post("/retention/rules")
+            .header("referer", "http://localhost/retention")
+            .form(form)
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        answer.assert_invalid_messages(&[("kind", "kind")]);
+    }
+}
+
+#[tokio::test]
 async fn a_jurisdiction_out_of_its_form_is_refused() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");

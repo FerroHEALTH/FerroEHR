@@ -101,7 +101,7 @@ pub struct RuleInput {
     /// The content kind.
     #[validate(
         required.message("kind"),
-        regex(r"\A(EHR|COMPOSITION|EHR_STATUS|FOLDER)\z").message("kind")
+        one_of(["EHR", "COMPOSITION", "EHR_STATUS", "FOLDER"]).message("kind")
     )]
     kind: String,
     /// The EHDS priority category it is keyed on; empty for every object.

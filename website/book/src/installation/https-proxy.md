@@ -67,7 +67,8 @@ An nginx, a load balancer or a Kubernetes ingress has to do the same:
 - Pass the `Host` header on unchanged. The viewer refuses a host that is not
   the one of `APP_URL` or below it.
 - Set `X-Forwarded-For` and `X-Forwarded-Proto`, and drop what the client sent
-  under those names.
+  under those names. The viewer reads no other forwarded header: it takes the
+  host from `Host` and never from `X-Forwarded-Host`.
 - Be the only way in. Keep the viewer's port and the CDR's port off every
   network a client can reach, because the hop behind the proxy is plain HTTP
   and carries session cookies.
