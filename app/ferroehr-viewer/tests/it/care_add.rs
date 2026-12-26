@@ -207,16 +207,18 @@ async fn a_period_the_policy_refuses_comes_back_at_its_last_day() {
     }
 }
 
-/// Mounts HL7's value set of participation types at the CDR's terminology
-/// extension.
+/// Mounts the expansion of HL7's value set of participation types at the
+/// terminology server (FHIR R4B `ValueSet/$expand`).
 async fn serve_roles(viewer: &Viewer) {
-    Mock::given(method("GET"))
-        .and(path(
-            "/ferroehr/rest/extensions/v1/terminology/HL7_ParticipationType/value_set/http:%2F%2Fterminology.hl7.org%2FValueSet%2Fv3-ParticipationType",
+    let expansion = include_str!("../fixtures/terminology/care-roles.json");
+    Mock::given(method("POST"))
+        .and(path("/r4b/ValueSet/$expand"))
+        .and(body_string_contains(
+            "http://terminology.hl7.org/ValueSet/v3-ParticipationType",
         ))
-        .respond_with(answer("care-roles.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(expansion, "application/fhir+json"))
         .expect(1)
-        .mount(&viewer.cdr)
+        .mount(&viewer.terminology)
         .await;
 }
 
@@ -268,6 +270,10 @@ async fn the_care_roles_are_hl7s_when_no_policy_can_be_read() {
         );
         assert!(roles.text().contains(r#""failure":null"#));
         assert!(
+            !roles.text().contains("_ParticipationAncillary"),
+            "a member kept for navigation is no role"
+        );
+        assert!(
             roles
                 .text()
                 .contains(r#""set":"http://terminology.hl7.org/ValueSet/v3-ParticipationType""#),
@@ -298,7 +304,7 @@ async fn a_policy_read_that_fails_offers_no_roles_and_names_the_failure() {
 }
 
 #[tokio::test]
-async fn a_value_set_the_cdr_cannot_find_is_named_with_the_failure() {
+async fn a_value_set_the_server_does_not_hold_is_named_with_the_failure() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("GET"))

@@ -157,38 +157,6 @@ async fn enabled_delete_all_repeated_param_reaches_backend_with_both_ids() {
 }
 
 #[tokio::test]
-async fn disabled_admin_config_is_405() {
-    // The config view shares the group gate: with the admin API disabled it
-    // answers 405 Method Not Allowed (never a 403) — the status the OAS
-    // declares for a disabled admin operation
-    // (`admin_ehr_delete_all.yaml` + `responses/405.yaml`), applied
-    // uniformly across the group.
-    let (_pg, app) = common::app(common::api_config(false)).await;
-    let (status, headers, body) =
-        common::send(&app, common::get(&format!("{EXT}/admin/config"))).await;
-    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
-    // Mandatory on every 405 (RFC 9110 §15.5.6), empty because the resource
-    // currently allows no methods at all (RFC 9110 §10.2.1) — see
-    // `disabled_admin_is_405_and_never_deletes`.
-    assert_eq!(allow_of(&headers), "");
-    // …and problem details, as on every other error path.
-    let v: serde_json::Value = serde_json::from_str(&body).expect("problem details");
-    assert_eq!(v["title"], "Method Not Allowed");
-}
-
-#[tokio::test]
-async fn enabled_admin_config_is_200_json() {
-    // With the admin API enabled (and auth off in this fixture) the config view
-    // returns 200 with a JSON body. The redaction of every secret field is
-    // proven by the unit test on `FerroEhrConfig::to_redacted_json`; here the
-    // point is the route is mounted and served under the enabled gate.
-    let (_pg, app) = common::app(common::api_config(true)).await;
-    let (status, _body) =
-        common::send_body(&app, common::get(&format!("{EXT}/admin/config"))).await;
-    assert_eq!(status, StatusCode::OK);
-}
-
-#[tokio::test]
 async fn enabled_delete_all_missing_list_deletes_all() {
     // `parameters/query/ehr_id_Admin.yaml`: `ehr_id` is "an optional parameter
     // to perform the operation on a subset of EHRs" — an absent list means

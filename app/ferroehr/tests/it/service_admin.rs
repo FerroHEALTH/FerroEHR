@@ -29,10 +29,8 @@ use crate::fixtures::uid;
 use crate::fixtures::{qn, query_version, uv, version_pattern};
 use crate::typed_body::typed;
 use ferroehr::error::ServiceError;
-use ferroehr::error::refusal::{Clash, Malformed, Missing, Refusal};
+use ferroehr::error::refusal::{Clash, Missing, Refusal};
 use ferroehr::service::demographic::types::PartyKind;
-use ferroehr::service::platform_service::PlatformService;
-use ferroehr::storage::statistics::CompositionCount;
 
 /// Row counts scoped to one EHR across every table a physical delete must clear.
 /// `audit` has no `ehr_id`, so it is counted by the audit ids the EHR's
@@ -384,137 +382,6 @@ async fn version_rows(pool: &PgPool, vo: &str) -> i64 {
         .fetch_one(pool)
         .await
         .expect("version count")
-}
-
-#[tokio::test]
-async fn admin_statistics_per_service_and_time_range() {
-    let (_db, pool, svc) = repository().await;
-    let pool = &pool;
-
-    let ehr = seed_full_ehr(&svc).await; // several EHR-scoped contributions
-    make_person(&svc, "P").await; // one demographic (ehr-less) contribution
-
-    // Directly seed COMPOSITIONs (the service fixtures here avoid COMPOSITION):
-    // one vo with two versions + one vo with a single version → 2 versioned
-    // compositions across 3 version rows. Reuse an existing audit/contribution.
-    let (cid, aid): (Uuid, Uuid) =
-        sqlx::query_as("SELECT id, commit_audit_id FROM contribution WHERE ehr_id = $1 LIMIT 1")
-            .bind(ehr)
-            .fetch_one(pool)
-            .await
-            .expect("an EHR contribution");
-    let vo_x = Uuid::now_v7();
-    let vo_y = Uuid::now_v7();
-    for (vo, ver, period) in [
-        (vo_x, 1, "now() - interval '2 seconds'"),
-        (vo_x, 2, "now() - interval '1 second'"),
-        (vo_y, 1, "now() - interval '1 second'"),
-    ] {
-        sqlx::query(AssertSqlSafe(format!(
-            "INSERT INTO version (vo_id, kind, ehr_id, sys_version, trunk_version, committed_at, contribution_id, commit_audit_id, creating_system_id) \
-             VALUES ($1, 'COMPOSITION', $2, $3, $3, {period}, $4, $5, 'ferroehr.test')"
-        )))
-        .bind(vo)
-        .bind(ehr)
-        .bind(ver)
-        .bind(cid)
-        .bind(aid)
-        .execute(pool)
-        .await
-        .expect("seed composition version");
-    }
-
-    // Contribution counts: Ehr scope has the seeded EHR's contributions;
-    // Demographic scope has the party create; a non-content service has none.
-    let ehr_count = svc
-        .admin_contribution_count(PlatformService::Ehr, None)
-        .await
-        .expect("ehr count");
-    assert!(
-        ehr_count >= 3,
-        "expected the EHR's contributions, got {ehr_count}"
-    );
-    let demo_count = svc
-        .admin_contribution_count(PlatformService::Demographic, None)
-        .await
-        .expect("demo count");
-    assert_eq!(demo_count, 1, "one demographic contribution (the party)");
-    let query_count = svc
-        .admin_contribution_count(PlatformService::Query, None)
-        .await
-        .expect("query count");
-    assert_eq!(query_count, 0, "Query is not a versioned-content service");
-
-    // list_contributions agrees with the count for the Ehr scope.
-    let listed = svc
-        .admin_list_contributions(PlatformService::Ehr, None)
-        .await
-        .expect("list contributions");
-    assert_eq!(i64::try_from(listed.len()).unwrap(), ehr_count);
-
-    // Composition statistics: 2 versioned compositions, 3 version rows (Ehr);
-    // a non-Ehr service sees neither.
-    assert_eq!(
-        svc.composition_count(
-            PlatformService::Ehr,
-            None,
-            CompositionCount::VersionedObjects
-        )
-        .await
-        .expect("versioned comp count"),
-        2
-    );
-    assert_eq!(
-        svc.composition_count(PlatformService::Ehr, None, CompositionCount::Versions)
-            .await
-            .expect("comp version count"),
-        3
-    );
-    assert_eq!(
-        svc.composition_count(
-            PlatformService::Demographic,
-            None,
-            CompositionCount::VersionedObjects
-        )
-        .await
-        .expect("demo versioned comp"),
-        0
-    );
-
-    // Time range: an upper bound before everything → 0; a lower bound in the
-    // future → 0; open bounds → all.
-    let past = Some((None, Some("2000-01-01T00:00:00Z".to_owned())));
-    assert_eq!(
-        svc.admin_contribution_count(PlatformService::Ehr, past)
-            .await
-            .expect("past range"),
-        0
-    );
-    let future = Some((Some("2999-01-01T00:00:00Z".to_owned()), None));
-    assert_eq!(
-        svc.admin_contribution_count(PlatformService::Ehr, future)
-            .await
-            .expect("future range"),
-        0
-    );
-
-    // An invalid ISO bound → 400 (validated at the adapter before the query).
-    let bad = svc
-        .admin_contribution_count(
-            PlatformService::Ehr,
-            Some((Some("not-a-date".to_owned()), None)),
-        )
-        .await;
-    assert!(
-        matches!(
-            bad,
-            Err(ServiceError::BadRequest(Refusal {
-                kind: Malformed::Precondition,
-                ..
-            }))
-        ),
-        "invalid ISO bound must be BadRequest, got {bad:?}"
-    );
 }
 
 /// A physically deleted party leaves one erasure tombstone on the party

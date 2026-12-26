@@ -65,8 +65,8 @@ impl HealthIndicator for RefusedMessagesHealth {
 fn judge(count: u64, degraded_at: u32) -> Outcome {
     if count >= u64::from(degraded_at) {
         Outcome::degraded(format!(
-            "{count} refused ITI-93 messages keep the identifiers they split unresolved: list \
-             them with GET /admin/pmir/messages or `ferroehr pmir list`, then retry or settle each"
+            "{count} refused ITI-93 messages keep the identifiers they split unresolved: \
+             list them with `ferroehr pmir list`, then retry or settle each"
         ))
     } else {
         Outcome::up()

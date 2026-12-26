@@ -59,7 +59,6 @@ x-hospital-env: &hospital-env
   FERROEHR__SERVER__PUBLIC_BASE_URL: http://localhost:8080
   # The second instance reads the same terminology server as the first, which
   # docker-compose.terminology.yml points at it.
-  FERROEHR__API__TERMINOLOGY: "true"
   FERROEHR__TERMINOLOGY__ENDPOINT__URL: http://ferroterm:8080/r4b
   # ferrohealth-smart logs why it refuses a token at debug, and nowhere else;
   # the telemetry key is set because compose sets it, which outranks RUST_LOG.
@@ -1267,7 +1266,6 @@ probes_hospital() {
   hospital_viewer_archived
   hospital_viewer_sections
   hospital_viewer_extensions
-  hospital_viewer_terminology
   hospital_viewer_form
   hospital_viewer_states
   hospital_log
@@ -1936,7 +1934,7 @@ hospital_viewer_records() {
   # The access policy binds no value set of its own for a care role, so the
   # viewer offers HL7's, which the terminology server beside the CDR holds (#8110).
   probe "P-HOSP-VIEWER-CARE-ROLES" "$PROBE_WORKING" "server" "#8110" \
-    "the viewer offers HL7's care roles, read through the CDR from the shipped terminology server"
+    "the viewer offers HL7's care roles, read from the shipped terminology server"
   local roles
   if ! h_viewer_sign_in carla; then
     probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
@@ -2806,31 +2804,11 @@ hospital_viewer_extensions() {
   probe_done
 }
 
-# The terminology pages of the viewer (#7902, #7903, #7905) over the openEHR
-# terminology the CDR carries, since this scenario runs no terminology server.
-hospital_viewer_terminology() {
-  probe "P-HOSP-VIEWER-TERMINOLOGY" "$PROBE_WORKING" "server" "#7902 #7903 #7905" \
-    "the viewer looks up a code, opens it in the hierarchy and lists the value sets with their codes"
-  if ! h_viewer_sign_in hans; then
-    probe_fail "the administrator signed in to the viewer" "the sign-in stopped"
-    probe_done
-    return 0
-  fi
-  h_viewer_page "/terminology?system=openehr&q=creation"
-  h_viewer_whole Terminology "the look-up of a text"
-  assert_eq yes "$(h_viewer_prop 'if any(.props.terminology.matches.value.rows[]?; .code == "249") then "yes" else "no" end')" \
-    "the look-up finds the code of a creation"
-  h_viewer_page "/terminology/hierarchy?system=openehr&code=249"
-  h_viewer_whole TerminologyHierarchy "a code in the hierarchy"
-  assert_eq "read" "$(h_viewer_prop .props.hierarchy.concept.state)" "the hierarchy opens the code"
-  h_viewer_page "/terminology/value-sets?from=openehr"
-  h_viewer_whole ValueSets "the value sets of the openEHR terminology"
-  assert_eq yes "$(h_viewer_prop '.props.sets.listing.value.rows | if length > 0 and all(.[]; .codes > 0) then "yes" else "no" end')" \
-    "each value set listed says how many codes it holds"
-  h_viewer_page "/terminology/value-sets/audit_change_type"
-  h_viewer_whole ValueSet "a value set's page"
-  h_viewer_leave
-  probe_done
+# Reads the access log of the EHR `ehr` with AQL as `who`, through instance `n`.
+h_log_of() {
+  local n="$1" who="$2" ehr="$3"
+  h_call "$n" "$who" POST "/query/aql?ehr_id=$ehr" "$(jq -nc --arg e "$ehr" \
+    '{q: "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr", fetch: 1000, query_parameters: {ehr: $e}}')"
 }
 
 hospital_log() {
@@ -2845,10 +2823,10 @@ hospital_log() {
 
   probe "P-HOSP-LOG-VIEWS" "$PROBE_WORKING" "server" "#5633" \
     "Eva reads her own log without the withheld roles; Hans reads every entry in full; a clinician reads none"
-  h_call 2 "pt:eva:$eva" GET "$HX/ehr/$eva/access_log?fetch=1000"
+  h_log_of 2 "pt:eva:$eva" "$eva"
   h_assert_code 200 "Eva reads her access log: ${H_BODY:0:200}"
   local mine
-  mine="$H_BODY"
+  mine="$(jq -c '{entries: [.rows[]?[0]]}' <<<"$H_BODY")"
   assert_contains "$(jq -r '[.entries[]?.accessor.kind.value] | unique | join(",")' <<<"$mine")" "person" \
     "Eva's log names the professionals who read her record"
   assert_eq 0 "$(jq '[.entries[]? | select(.accessor.kind.value == "person") | .accessor.roles // empty] | length' \
@@ -2863,18 +2841,19 @@ hospital_log() {
   assert_contains "$(jq -c --arg p "$(hv person_anna)" '[.entries[]?
     | select(((.accessor.party.external_ref.id.value // "") | ascii_downcase) == ($p | ascii_downcase))
     | .accessor.roles // empty][0]' <<<"$H_BODY")" "CLINICIAN" "Hans's full view carries the roles"
-  h_call 2 "pt:eva:$eva" GET "$HX/ehr/$(hv ehr_gina)/access_log"
-  h_assert_code 404 "Eva reads Gina's log"
+  h_log_of 2 "pt:eva:$eva" "$(hv ehr_gina)"
+  h_assert_code 403 "Eva reads Gina's log"
   h_call 1 p:anna GET "$HX/admin/access-log?ehr_id=$eva" "" TREAT
   h_assert_code 403 "Dr. Jansen reads the review"
   probe_done
 
   probe "P-HOSP-LOG-CHAINS" "$PROBE_WORKING" "server" "#5610" \
     "the access log and the system chain both instances appended to verify"
-  local n out
-  for n in 1 2; do
-    h_call "$n" p:hans POST "$HX/admin/access-log/verify"
-    h_assert_code 200 "instance $n verifies the access log: ${H_BODY:0:300}"
+  local container out
+  for container in ferroehr ferroehr-2; do
+    out="$(hdc exec -T "$container" /usr/local/bin/ferroehr access-log verify 2>&1)"
+    assert_contains "$out" "checkpoint" "$container verifies the access log: ${out:0:300}"
+    assert_eq 0 "$(grep -cE '^(chain|imported) finding' <<<"$out")" "$container finds no damage: ${out:0:300}"
   done
   hdc exec -T ferroehr /usr/local/bin/ferroehr audit-chain seal >/dev/null 2>&1
   out="$(hdc exec -T ferroehr-2 /usr/local/bin/ferroehr audit-chain verify 2>&1)"

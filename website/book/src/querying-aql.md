@@ -320,14 +320,12 @@ curl -u ferroehr:ferroehr -H 'Content-Type: application/json' -d '{
 ```
 
 On the URL, each parameter can also be its **own query-string key**, which is
-the form the openEHR request documentation shows and is usually easier to build
-by hand:
+the form the openEHR request documentation shows. Write a space as `%20`: a `+` in
+the URL is a plus sign (RFC 3986), and `curl --data-urlencode` writes a space as `+`:
 
 ```shell
-curl -u ferroehr:ferroehr --get \
-  --data-urlencode 'q=SELECT c FROM EHR e CONTAINS COMPOSITION c WHERE c/name/value = $name' \
-  --data-urlencode 'name=Vital signs' \
-  http://localhost:8080/ferroehr/rest/openehr/v1/query/aql
+curl -u ferroehr:ferroehr \
+  'http://localhost:8080/ferroehr/rest/openehr/v1/query/aql?q=SELECT%20c%20FROM%20EHR%20e%20CONTAINS%20COMPOSITION%20c%20WHERE%20c/name/value%20=%20$name&name=Vital%20signs'
 ```
 
 Four details about the URL form: the leading `$` is optional (`$name` and `name`

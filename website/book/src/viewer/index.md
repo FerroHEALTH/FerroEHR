@@ -32,8 +32,6 @@ build your own EHR on the CDR.
 - **[Archetypes](archetypes.md)**, at `/archetypes`: the ADL 1.4 and ADL 2
   archetypes, one archetype with its nodes and what each constrains, and the
   templates that use it.
-- **[Terminology](terminology.md)**, at `/terminology/value-sets/{id}`: the
-  codes of a value set, and whether it holds a code.
 - **[Queries](queries.md)**, at `/queries/build`, `/queries/aql`,
   `/queries/cohort` and `/queries/stored`: a query builder over a
   template's data points, an AQL editor the CDR's parser checks as you
@@ -275,6 +273,7 @@ secret from that file.
 | `site.profile_url` | none | The user's profile page, the user menu's **Profile**. |
 | `site.time_zone` | `UTC` | The IANA time zone dates are shown in for a user who chose none. A zone the time zone database does not hold is a startup error. |
 | `site.territory` | none | The country the site cares in, an ISO 3166-1 alpha-2 code (`NL`), which every composition the viewer writes records as its territory. Without it the viewer writes no composition. A code ISO 3166-1 does not hold is a startup error. |
+| `terminology.endpoint` | none | The FHIR R4B terminology server the care roles of a form come from: `url` (such as `http://ferroterm:8080/r4b`) with the timeout, `retry`, TLS and credential of [the endpoint table](../installation/config-integrations.md#the-endpoint-table). Without it a form offers the general role alone. |
 | `site.products` | empty | The other FerroHEALTH products the site runs, `{ id, url }` each, for the product switcher. |
 | `cdr.base_url` | `http://127.0.0.1:8080/ferroehr/rest/` | The CDR's product root. The viewer reads ITS-REST under `openehr/v1/` and the status under `status`. A URL with user information is a startup error. |
 | `cdr.public_base_url` | none | The CDR's product root as a browser reaches it. The [Server](server.md) pages link to the CDR below this address alone; without it they show paths and no link. The Helm chart sets it from `config.server.public_base_url`. A URL with user information is a startup error. |

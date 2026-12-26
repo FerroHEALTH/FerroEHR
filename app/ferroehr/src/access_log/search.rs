@@ -1,25 +1,21 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The reads of the access log its ITS-REST resources serve (#5130): a page
-//! of records under a filter, newest first, and the links of a span of the
-//! chain.
+//! The reads of the access log its review serves (#5130), a page of records
+//! under a filter, newest first, and the statement of an AQL query over it.
 //!
-//! The resources follow the ITS-REST 1.1.0 conventions the draft's ITS-REST
+//! The review follows the ITS-REST 1.1.0 conventions the draft's ITS-REST
 //! page names: `offset` and `fetch` paging as the Query API's
 //! (`docs/specs/openehr/ITS-REST/specifications/parameters/query/offset.yaml`,
-//! `fetch.yaml`). Which filters a resource offers and how a subject's own
-//! reads of their log are told apart is our own design: no openEHR spec
-//! governs the access log.
+//! `fetch.yaml`). Which filters the review offers is our own design: no openEHR
+//! spec governs the access log.
 
 use jiff::Timestamp;
 
 use crate::db::acquire::acquire;
 use crate::stored_time::{at_or_after, at_or_before};
 use openehr_rm::draft::access_control::terminology::Term;
-use openehr_rm::draft::access_control::terminology::log::{
-    AccessorKind, Action, Authorisation, Outcome,
-};
+use openehr_rm::draft::access_control::terminology::log::{Authorisation, Outcome};
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
 
 use super::store::{AccessLogError, AccessLogStore, records, stored};
@@ -29,7 +25,7 @@ use super::store::{AccessLogError, AccessLogStore, records, stored};
 pub const LOG_RECORD: &str = "ACCESS_LOG_RECORD";
 
 /// The `ACCESS_QUERY.language` of a read of the access log through its
-/// ITS-REST resources, whose filter is the query string.
+/// review, whose filter is the query string.
 pub const LOG_QUERY: &str = "ITS-REST access log filter";
 
 /// The party a filter names: the `PARTY_REF` of `ACCESSOR.party`.
@@ -52,12 +48,8 @@ pub struct LogQuery {
     pub from: Option<Timestamp>,
     /// The last instant of `time_recorded` selected.
     pub to: Option<Timestamp>,
-    /// The term of `ACCESS_LOG_ENTRY.action`.
-    pub action: Option<Action>,
     /// The term of `ACCESS_OUTCOME.result`.
     pub outcome: Option<Outcome>,
-    /// The term of `ACCESSOR.kind`.
-    pub accessor_kind: Option<AccessorKind>,
     /// The kind of the justification an entry names with a reason:
     /// `justification` or `emergency`.
     pub justification: Option<Authorisation>,
@@ -69,8 +61,6 @@ pub struct LogQuery {
     pub subject: Option<String>,
     /// `ACCESS_CHANNEL.request_id`.
     pub request_id: Option<String>,
-    /// Whether the subject of care's own reads of the log are left out.
-    pub without_own_log_reads: bool,
     /// The number of records skipped.
     pub offset: i64,
     /// The most records answered.
@@ -84,15 +74,12 @@ impl Default for LogQuery {
             ehr_id: None,
             from: None,
             to: None,
-            action: None,
             outcome: None,
-            accessor_kind: None,
             justification: None,
             party: PartyFilter::default(),
             issuer: None,
             subject: None,
             request_id: None,
-            without_own_log_reads: false,
             offset: 0,
             // NOTE: ITS-REST `fetch.yaml`, "the default depends on the implementation": ours.
             fetch: 100,
@@ -100,37 +87,27 @@ impl Default for LogQuery {
     }
 }
 
-/// The `WHERE` clause of a read of the log, its parameters `$1` to `$21` as
+/// The `WHERE` clause of a read of the log, its parameters `$1` to `$13` as
 /// [`bound`] binds them.
 macro_rules! filter {
     () => {
             " WHERE ($1::uuid IS NULL OR r.ehr_id = $1) \
-             AND ($21::text IS NULL OR (r.ehr_id IS NULL AND r.content::jsonb #>> '{ehr_id,value}' = $21)) \
+             AND ($13::text IS NULL OR (r.ehr_id IS NULL AND r.content::jsonb #>> '{ehr_id,value}' = $13)) \
              AND ($2::text IS NULL OR r.time_recorded >= $2::text::timestamptz) \
              AND ($3::text IS NULL OR r.time_recorded <= $3::text::timestamptz) \
-             AND ($4::text IS NULL OR (r.action_terminology = $4 AND r.action_code = $5)) \
-             AND ($6::text IS NULL OR (r.result_terminology = $6 AND r.result_code = $7)) \
-             AND ($8::text IS NULL \
-                  OR (r.shared_content::jsonb #>> '{accessor,kind,defining_code,terminology_id,value}' = $8 \
-                      AND r.shared_content::jsonb #>> '{accessor,kind,defining_code,code_string}' = $9)) \
-             AND ($10::text IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements( \
+             AND ($4::text IS NULL OR (r.result_terminology = $4 AND r.result_code = $5)) \
+             AND ($6::text IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements( \
                   coalesce(r.shared_content::jsonb -> 'authorisations', '[]'::jsonb)) a \
-                  WHERE a #>> '{kind,defining_code,code_string}' = $10 AND a ? 'reason')) \
-             AND ($11::text IS NULL OR r.shared_content::jsonb #>> '{accessor,party,external_ref,namespace}' = $11) \
-             AND ($12::text IS NULL OR r.shared_content::jsonb #>> '{accessor,party,external_ref,type}' = $12) \
-             AND ($13::text IS NULL OR (r.party_id = $13 \
+                  WHERE a #>> '{kind,defining_code,code_string}' = $6 AND a ? 'reason')) \
+             AND ($7::text IS NULL OR r.shared_content::jsonb #>> '{accessor,party,external_ref,namespace}' = $7) \
+             AND ($8::text IS NULL OR r.shared_content::jsonb #>> '{accessor,party,external_ref,type}' = $8) \
+             AND ($9::text IS NULL OR (r.party_id = $9 \
                   AND audit.record_keys(r.search_tokens, r.request_id, r.resource_id, r.principal, \
-                                        r.party_id) @> audit.search_key(4, $13))) \
-             AND ($14::text IS NULL OR r.shared_content::jsonb #>> '{accessor,credential,issuer}' = $14) \
-             AND ($15::text IS NULL OR r.shared_content::jsonb #>> '{accessor,credential,subject}' = $15) \
-             AND ($16::text IS NULL OR audit.access_log_row_part(r.content::jsonb, r.request_id, \
-                  r.resource_id) #>> '{channel,request_id}' = $16) \
-             AND NOT ($17::boolean \
-                  AND r.shared_content::jsonb #>> '{accessor,kind,defining_code,terminology_id,value}' \
-                      IS NOT DISTINCT FROM $18 \
-                  AND r.shared_content::jsonb #>> '{accessor,kind,defining_code,code_string}' IS NOT DISTINCT FROM $19 \
-                  AND r.content::jsonb @> jsonb_build_object('items', jsonb_build_array( \
-                      jsonb_build_object('rm_type', $20::text))))"
+                                        r.party_id) @> audit.search_key(4, $9))) \
+             AND ($10::text IS NULL OR r.shared_content::jsonb #>> '{accessor,credential,issuer}' = $10) \
+             AND ($11::text IS NULL OR r.shared_content::jsonb #>> '{accessor,credential,subject}' = $11) \
+             AND ($12::text IS NULL OR audit.access_log_row_part(r.content::jsonb, r.request_id, \
+                  r.resource_id) #>> '{channel,request_id}' = $12)"
     };
 }
 impl AccessLogStore {
@@ -150,7 +127,7 @@ impl AccessLogStore {
             concat!(
                 records!(),
                 filter!(),
-                " ORDER BY r.time_recorded DESC, r.chain_seq DESC OFFSET $22 LIMIT $23"
+                " ORDER BY r.time_recorded DESC, r.chain_seq DESC OFFSET $14 LIMIT $15"
             ),
             query,
         )
@@ -199,7 +176,7 @@ impl AccessLogStore {
     }
 }
 
-/// The statement `sql` with the filter of `query` bound to `$1` to `$21`.
+/// The statement `sql` with the filter of `query` bound to `$1` to `$13`.
 fn bound<'q>(
     sql: &'static str,
     query: &'q LogQuery,
@@ -215,12 +192,8 @@ fn bound<'q>(
         .bind(column_ehr)
         .bind(query.from.map(|from| at_or_after(from).to_string()))
         .bind(query.to.map(|to| at_or_before(to).to_string()))
-        .bind(query.action.map(Term::terminology))
-        .bind(query.action.map(Term::code))
         .bind(query.outcome.map(Term::terminology))
         .bind(query.outcome.map(Term::code))
-        .bind(query.accessor_kind.map(Term::terminology))
-        .bind(query.accessor_kind.map(Term::code))
         .bind(query.justification.map(Term::code))
         .bind(query.party.namespace.as_deref())
         .bind(query.party.class.as_deref())
@@ -228,9 +201,5 @@ fn bound<'q>(
         .bind(query.issuer.as_deref())
         .bind(query.subject.as_deref())
         .bind(query.request_id.as_deref())
-        .bind(query.without_own_log_reads)
-        .bind(AccessorKind::SubjectOfCare.terminology())
-        .bind(AccessorKind::SubjectOfCare.code())
-        .bind(LOG_RECORD)
         .bind(written_ehr)
 }

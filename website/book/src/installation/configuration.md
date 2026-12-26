@@ -96,12 +96,11 @@ holds no array of tables refuses the start.
 > [!NOTE]
 > Enum values are lowercase / `snake_case` tokens, exactly as the tables show.
 > Secret-typed keys are redacted everywhere the configuration is rendered (the
-> `/management/env` snapshot, `GET /ferroehr/rest/extensions/v1/admin/config`, `ferroehr config
-> check`, `ferroehr report`, logs), and a secret-URL key shows its host and path
-> with the embedded credentials masked. Each secret, and each database URL,
-> has a `*_file` sibling that reads the value from a
-> file, for Kubernetes and Docker secret mounts. Setting a key and its `*_file`
-> sibling at once is a boot error.
+> `/management/env` snapshot, `ferroehr config check`, `ferroehr report`, logs),
+> and a secret-URL key shows its host and path with the embedded credentials
+> masked. Each secret, and each database URL, has a `*_file` sibling that reads
+> the value from a file, for Kubernetes and Docker secret mounts. Setting a key
+> and its `*_file` sibling at once is a boot error.
 
 ### File discovery
 

@@ -128,24 +128,6 @@ fn the_callers_own_routes_need_a_caller_and_no_grant() {
     }
 }
 
-/// The access log has its own access control, which its handler applies,
-/// so its routes need an authenticated caller and no clinical grant.
-#[test]
-fn the_access_log_needs_a_caller_and_no_clinical_grant() {
-    let table = routes();
-    let ext = "/ferroehr/rest/extensions/v1";
-    for template in [
-        format!("{ext}/ehr/{{ehr_id}}/access_log"),
-        format!("{ext}/ehr/{{ehr_id}}/access_log/{{uid}}"),
-    ] {
-        assert_eq!(
-            table.need(&Method::GET, Some(&template), &template),
-            Need::Now(Requirement::Caller),
-            "{template}"
-        );
-    }
-}
-
 #[test]
 fn the_families_follow_the_operation() {
     let table = routes();
@@ -299,14 +281,6 @@ fn the_care_relationship_resources_need_what_the_demographic_api_needs() {
         ),
         (
             Method::GET,
-            format!("{ext}/demographic/person/{{uid_based_id}}/care_relationship"),
-        ),
-        (
-            Method::POST,
-            format!("{ext}/demographic/person/{{uid_based_id}}/care_relationship"),
-        ),
-        (
-            Method::GET,
             format!("{ext}/versioned_care_relationship/{{relationship_uid}}/revision_history"),
         ),
     ] {
@@ -355,8 +329,8 @@ fn the_outbox_feed_needs_the_outbox_scope_alone() {
         assert!(check(&requirement, &reader).is_ok());
         assert!(check(&requirement, &platform).is_err());
     }
-    let report = format!("{ext}/admin/report/statistics");
-    let Need::Now(requirement) = table.need(&Method::GET, Some(&report), &report) else {
+    let other = format!("{ext}/admin/retention/policy");
+    let Need::Now(requirement) = table.need(&Method::GET, Some(&other), &other) else {
         panic!("an admin route is checked at once");
     };
     assert!(
@@ -386,8 +360,8 @@ fn the_existence_check_needs_the_existence_scope_alone() {
             "{other}"
         );
     }
-    let report = format!("{ext}/admin/report/statistics");
-    let Need::Now(requirement) = table.need(&Method::GET, Some(&report), &report) else {
+    let other = format!("{ext}/admin/retention/policy");
+    let Need::Now(requirement) = table.need(&Method::GET, Some(&other), &other) else {
         panic!("an admin route is checked at once");
     };
     assert!(

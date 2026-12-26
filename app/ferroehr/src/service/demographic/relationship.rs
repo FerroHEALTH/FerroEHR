@@ -302,17 +302,4 @@ impl FerroEhrService {
         self.demographic_version_envelope(vo_id, version, "party relationship")
             .await
     }
-
-    /// The `ORIGINAL_VERSION` extant at `at` (or the latest when `None`), with
-    /// `ETag`/`Location` metadata for the VERSION resource.
-    pub(super) async fn relationship_version_at_time(
-        &self,
-        vo_id: VoId,
-        at: Option<jiff::Timestamp>,
-    ) -> Result<ServiceResponse, ServiceError> {
-        self.ensure_any_relationship(vo_id, Missing::VersionedObject)
-            .await?;
-        self.demographic_version_envelope_at(vo_id, at, "party relationship")
-            .await
-    }
 }

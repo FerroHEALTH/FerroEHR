@@ -12,13 +12,13 @@ include::partial$module_vars.adoc[]
 |writes entries by xref:semantics.adoc#_recording[Recording] and serves the full view to reviewers.
 
 |AL-2 Integrity
-|seals every record by xref:semantics.adoc#_integrity[Integrity] and serves `seals` and `checkpoint`.
+|seals every record by xref:semantics.adoc#_integrity[Integrity] and hands out its checkpoints.
 
 |AL-3 Retention
 |states and applies retention by xref:semantics.adoc#_retention[Retention].
 
 |AL-4 Subject access
-|serves the subject view through `/ehr/{ehr_id}/access_log`.
+|serves the subject view to an AQL query over `ACCESS_LOG_ENTRY`.
 
 |AL-5 Exchange
 |exports and imports an EHR's records as a signed bundle.

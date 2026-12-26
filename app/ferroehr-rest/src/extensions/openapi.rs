@@ -73,7 +73,7 @@ const SECURITY_SCHEME: &str = "openehr_auth";
         description = "The complete surface this server serves, generated natively from its \
                        handlers: the standardised ITS-REST API groups (EHR / COMPOSITION / \
                        CONTRIBUTION / DIRECTORY / DEMOGRAPHIC / DEFINITION / QUERY / ADMIN), the \
-                       own-design extensions (terminology, PARTY_RELATIONSHIP, event-subscription, \
+                       own-design extensions (PARTY_RELATIONSHIP, event-subscription, \
                        the ITI-81 audit retrieval), and the operational endpoints \
                        (health, status, management, SMART discovery, the OpenAPI endpoints). \
                        `info.version` is this product's own SemVer; the implemented openEHR \
@@ -148,25 +148,22 @@ const SECURITY_SCHEME: &str = "openehr_auth";
                                        An execution serves at most `[record.query] max_result_rows` rows: a `LIMIT` or `fetch` above it, \
                                        and a query no `LIMIT` and no `fetch` bound that selects more, are a `400` naming the ceiling, \
                                        never a shortened answer; page with `offset` and `fetch`."),
-        (name = "ADMIN", description = "The Admin API's own-design routes — template delete, stored-query-version delete, the redacted config read. The released Admin API defines only the two EHR physical deletes (tagged `EHR`); everything under this tag is OUR OWN EXTENSION (no ITS-REST operation governs it)."),
+        (name = "ADMIN", description = "The Admin API's own-design routes — template delete, party delete, stored-query-version delete. The released Admin API defines only the two EHR physical deletes (tagged `EHR`); everything under this tag is OUR OWN EXTENSION (no ITS-REST operation governs it)."),
         (name = "system", description = "The ITS-REST System API (STABLE): the single `OPTIONS` Options-and-Conformance manifest at the API base-path root."),
         (name = "audit", description = "IHE RESTful-ATNA ITI-81 Retrieve ATNA Audit Event over the local Audit Record Repository. Governed by IHE ITI TF-2 (transaction ITI-81), not by any openEHR specification — our own extension (config-gated: the `[audit.store]` local repository). Beside it, `GET /access/purposes` lists the purposes of use a caller may declare, which any authenticated caller reads (our own extension)."),
         (name = "status", description = "Public operational status + the always-on health family (unauthenticated, never config-gated); each says only what a client or probe needs, the detail is under the `management` tag."),
         (name = "smart", description = "SMART App Launch service discovery (config-gated: FERROEHR__AUTH__SMART__DISCOVERY)."),
         (name = "openapi", description = "`OpenAPI` document + Swagger UI discoverability (config-gated: FERROEHR__API__OPENAPI_UI)."),
         (name = "management", description = "Ops-introspection surface — info/prometheus/metrics/env/loggers/flamegraph, the per-indicator health detail and the full status document (config-gated: FERROEHR__MANAGEMENT__*); each endpoint opt-in via its access level. The orchestrator probes are NOT here: see the `status` tag."),
-        (name = "terminology", description = "Terminology extension wire (config-gated: FERROEHR__API__TERMINOLOGY)."),
         (name = "demographic-relationship", description = "PARTY_RELATIONSHIP demographic extension (no ITS-REST contract)."),
         (name = "demographic-party", description = "The party list and its search, each party with its type, its own name, its identifiers, what a role grants and who performs it. OUR OWN EXTENSION: the released Demographic API reads one party by its id and publishes no list."),
         (name = "definition-archetype", description = "ADL 1.4 / ADL 2 archetype + artefact provisioning, which the released Definition API does not cover (it provisions operational templates only). OUR OWN EXTENSION: no ITS-REST operation governs these routes."),
-        (name = "admin-report", description = "The activity-report calls (contribution/version statistics per platform service). OUR OWN EXTENSION: the released Admin API is the two EHR deletes alone, so no ITS-REST operation governs these routes (same admin gate + RBAC Admin class)."),
         (name = "admin-archive", description = "Move selected EHRs / parties to archival storage, and restore them from it. OUR OWN EXTENSION: no ITS-REST operation governs these routes (same admin gate + RBAC Admin class)."),
         (name = "admin-integrity", description = "The storage-parity sweep: every stored version is re-derived from its decomposed node rows and compared with its materialized body, so tampering or corruption of either copy is reported. OUR OWN EXTENSION: no ITS-REST operation governs this route, and no openEHR spec governs storage mechanics (same admin gate + RBAC Admin class)."),
-        (name = "EHR_ACCESS", description = "The EHR_ACCESS reads and their VERSIONED_EHR_ACCESS reads, shaped on the EHR_STATUS reads: the access directives a CONTRIBUTION wrote, for the administrator, the record's person and the gate-keepers. OUR OWN EXTENSION: ITS-REST 1.1.0 publishes no EHR_ACCESS operation."),
-        (name = "ACCESS_LOG", description = "One EHR's access log, newest first, and one entry of it: the subject view for the subject of care and their representative (EHDS Art. 9(2)), the full ITS-JSON records for a reviewer the admin class admits; any other EHR answers 404 to the person. Every read writes its own access-log entry. OUR OWN EXTENSION: no ITS-REST operation governs these routes, and the access log is a draft openEHR package FerroEHR proposes."),
+        (name = "EHR_ACCESS", description = "The EHR_ACCESS reads and their revision history, shaped on the EHR_STATUS reads: the access directives a CONTRIBUTION wrote, for the administrator, the record's person and the gate-keepers. OUR OWN EXTENSION: ITS-REST 1.1.0 publishes no EHR_ACCESS operation."),
         (name = "admin-audit-delivery", description = "The delivery of the audit records to the ITI-20 sinks that deliver from the local store: each sink's cursors and how far each is behind, the records a sink parked, and the retry or dismissal of a parked record and the forgetting of a sink. OUR OWN EXTENSION: no ITS-REST operation or IHE profile governs these routes (same admin gate + RBAC Admin class)."),
-        (name = "admin-access-log", description = "The review and the integrity of the access log: list its records across EHRs, read the links of a span of its chain and a stored checkpoint, seal its head in a checkpoint signed with the keyring's OpenPGP key when no append sealed it, verify the chain against a checkpoint, and export one EHR's log with the checkpoint it verifies against for a transfer to another system. OUR OWN EXTENSION: no ITS-REST operation governs these routes, and the access log is a draft openEHR package FerroEHR proposes (same admin gate + RBAC Admin class)."),
-        (name = "admin-identifiers", description = "The identifiers that bind a party: a PERSON's binding key, and the refused PMIR identity-feed messages with their retry and settle. OUR OWN EXTENSION: no ITS-REST operation governs these routes (same admin gate + RBAC Admin class)."),
+        (name = "admin-access-log", description = "The review of the access log: its records across EHRs, for a reviewer. OUR OWN EXTENSION: no ITS-REST operation governs this route, and the access log is a draft openEHR package FerroEHR proposes (same admin gate + RBAC Admin class)."),
+        (name = "admin-identifiers", description = "The identifiers that bind a party: a PERSON's binding key, and the review of an undone merge. OUR OWN EXTENSION: no ITS-REST operation governs these routes (same admin gate + RBAC Admin class)."),
         (name = "admin-marks", description = "The legal marks storage carries beside the clinical content: the GDPR Art. 18 restriction register, the Art. 21(6) research objection, and the Art. 5(1)(e) / Art. 30(1)(f) retention register with its due list. OUR OWN EXTENSION: no ITS-REST operation governs these routes, and nothing here deletes anything (same admin gate + RBAC Admin class)."),
         (name = "admin-dump-load", description = "Export every EHR to a file-system archive, and populate the repository from one. OUR OWN EXTENSION: no ITS-REST operation governs these routes (same admin gate + RBAC Admin class)."),
         (name = "message", description = "EHR-Extract export and import. OUR OWN EXTENSION: ITS-REST 1.1.0 publishes no message/extract API at all, so no released operation governs any route here; they carry the ordinary clinical authentication class, not the admin gate."),
@@ -395,8 +392,8 @@ fn redirect_to_index(ui_path: &str) -> Response {
     get, path = "/ferroehr/rest/api-docs/ferroehr-{family}.openapi.json", tag = "openapi",
     params(("family" = String, Path,
         description = "The API family slug — one of the fixed set `ehr`, `query`, `definition`, \
-                       `demographic`, `admin`, `admin-extensions`, `archetypes`, `cohort`, `contributions`, \
-                       `management`, `terminology`, `relationships`, \
+                       `demographic`, `admin`, `admin-extensions`, `archetypes`, `cohort`, `ehr-extensions`, \
+                       `management`, `relationships`, \
                        `messaging`, `audit`, `smart`. Not a free parameter: each value is \
                        its own static route.")),
     responses(
@@ -555,8 +552,8 @@ const FAMILIES: &[(&str, &str, Members)] = &[
         },
     ),
     (
-        "FerroEHR: Contribution List",
-        "contributions",
+        "FerroEHR: EHR Extensions",
+        "ehr-extensions",
         Members::Extension {
             include: "/ehr",
             exclude: &[],
@@ -569,11 +566,6 @@ const FAMILIES: &[(&str, &str, Members)] = &[
         // `system` is the ITS-REST System Options-and-Conformance manifest, the
         // one released operation with no resource path of its own.
         Members::Tags(&["status", "management", "openapi", "system"]),
-    ),
-    (
-        "FerroEHR: Terminology",
-        "terminology",
-        Members::Tags(&["terminology"]),
     ),
     (
         "FerroEHR: Parties and Relationships",
@@ -591,9 +583,8 @@ const FAMILIES: &[(&str, &str, Members)] = &[
         "FerroEHR: Audit",
         "audit",
         // The ITI-81 AuditEvent retrieval under the FHIR root `/fhir/r4`, gated
-        // by the local audit repository, `/access/purposes` (#6105) and the category
-        // map in force at `/access/categories` (#8158) and the caller's own reach
-        // at `/access/reach` (#8287).
+        // by the local audit repository, `/access/purposes` (#6105) and the caller's
+        // own reach at `/access/reach` (#8287).
         Members::Tags(&["audit"]),
     ),
     (

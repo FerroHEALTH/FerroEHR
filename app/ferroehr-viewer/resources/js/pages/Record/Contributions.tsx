@@ -46,7 +46,6 @@ type ContributionWindow = {
     from: string;
     rows: ContributionRow[];
     capped: boolean;
-    total: number;
 };
 
 /** The page's props (`handlers::contributions::index`). */

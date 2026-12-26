@@ -1,9 +1,0 @@
-{
-  "terminology_id": "http://terminology.hl7.org/ValueSet/v3-ParticipationType",
-  "terms": {
-    "ATND": { "code": "ATND", "text": "attender", "code_system": "HL7_ParticipationType" },
-    "CON": { "code": "CON", "text": "consultant", "code_system": "HL7_ParticipationType" },
-    "PART": { "code": "PART", "text": "Participation", "code_system": "HL7_ParticipationType" },
-    "RESP": { "code": "RESP", "text": "responsible party", "code_system": "HL7_ParticipationType" }
-  }
-}

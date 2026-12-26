@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! An AQL query over `ACCESS_LOG_ENTRY` (#5131), run against the access log
-//! under the rules of its ITS-REST resources (#5130).
+//! under the log's own access control (#5130).
 //!
 //! A reviewer the admin class admits reads every entry in the full view,
 //! narrowed by the request's `ehr_id` scope; the subject of care and their
@@ -126,9 +126,9 @@ impl FerroEhrService {
             })?;
         let served_rows = u64::try_from(rows.len()).unwrap_or(u64::MAX);
         let log_read = LogRead {
-            ehr_id: match reader {
-                LogReader::Person => ehrs.first().map(EhrId::to_string),
-                LogReader::Reviewer => one_ehr(&entries),
+            ehr_id: match ehrs.as_slice() {
+                [ehr] => Some(ehr.to_string()),
+                _ => one_ehr(&entries),
             },
         };
         let executed = substitute_params(aql, params);

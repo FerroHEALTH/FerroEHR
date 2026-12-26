@@ -208,7 +208,10 @@ impl Kind {
                 (
                     common::req(
                         "POST",
-                        format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
+                        format!(
+                            "{EXT}/care_relationship?subject_id={}&subject_namespace=demographic",
+                            world.eva
+                        ),
                     )
                     .auth(credential("client:adt"))
                     .accept("application/json")

@@ -149,11 +149,8 @@ FHIR terminology server: R4, R4B and R5 endpoints over a precomputed index, no
 JVM, no database, one distroless image. The overlay
 `docker-compose.terminology.yml` starts it beside the CDR and switches the CDR's
 terminology server on, so archetype value-set bindings resolve at commit and
-AQL `TERMINOLOGY()` expands through it. It also switches on the read-only
-`/terminology/*` extension API (`FERROEHR__API__TERMINOLOGY`, off by
-default): a term, subsumption or value-set call there for a terminology the
-bundled openEHR terminology does not carry is answered by FerroTERM, while
-listing and describing terminologies stays with the bundle. Beside the `docker-compose.yml` you have:
+AQL `TERMINOLOGY()` expands through it. The viewer, when
+you run it, takes the care roles of its forms from the same server. Beside the `docker-compose.yml` you have:
 
 <!-- smoke:terminology -->
 ```shell

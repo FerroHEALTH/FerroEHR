@@ -3,11 +3,11 @@
 
 # Ratchet tighten (#4554). No specification governs this: our own design.
 #
-# The ratchet guards (scripts/checks/duplication.sh, file-size.sh and
-# forwarders.sh) fail a rise and pass a fall with a note, so a pull request
-# that removes duplication, shortens a file or removes a forwarder touches
-# none of the shared ratchet files and conflicts with no other open pull
-# request. This lane does the tightening instead: once a day it runs each
+# The ratchet guards (scripts/checks/duplication.sh, file-size.sh,
+# forwarders.sh and extension-operations.sh) fail a rise and pass a fall with a
+# note, so a pull request that removes duplication, shortens a file or removes a
+# forwarder or an extension operation touches none of the shared ratchet files
+# and conflicts with no other open pull request. This lane does the tightening instead: once a day it runs each
 # guard's --update on main and opens one pull request that holds only the
 # ratchet files, or moves its open one to the new counts. When nothing fell it
 # does nothing.
@@ -104,6 +104,7 @@ jobs:
           bash scripts/checks/duplication.sh
           bash scripts/checks/file-size.sh
           bash scripts/checks/forwarders.sh
+          bash scripts/checks/extension-operations.sh
 
       # The open pull request lowers counts below what main measures now, so it
       # can no longer pass; close it so it cannot be merged by hand.
@@ -143,15 +144,16 @@ jobs:
           if [ "$forwarders_before" = "$forwarders_after" ]; then
             git checkout -- scripts/checks/forwarders.count scripts/checks/forwarders-baseline.txt
           fi
+          bash scripts/checks/extension-operations.sh --update
 
           git diff --name-only -- \
             scripts/checks/duplication.count scripts/checks/duplication-baseline.txt \
-            scripts/checks/file-size.list \
+            scripts/checks/file-size.list scripts/checks/extension-operations.count \
             scripts/checks/forwarders.count scripts/checks/forwarders-baseline.txt >changed-files.txt
           other=$(git status --porcelain --untracked-files=no | awk '{ print $2 }' | grep -vxF -f changed-files.txt || true)
           if [ -n "$other" ]; then
             echo "$other"
-            echo "::error::--update changed a file outside the six ratchet files."
+            echo "::error::--update changed a file outside the ratchet files."
             exit 1
           fi
           if [ ! -s changed-files.txt ]; then
@@ -191,7 +193,7 @@ jobs:
           branch="chore/ratchet-tighten"
           ratchet_files=(
             scripts/checks/duplication.count scripts/checks/duplication-baseline.txt
-            scripts/checks/file-size.list
+            scripts/checks/file-size.list scripts/checks/extension-operations.count
             scripts/checks/forwarders.count scripts/checks/forwarders-baseline.txt
           )
           open=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')

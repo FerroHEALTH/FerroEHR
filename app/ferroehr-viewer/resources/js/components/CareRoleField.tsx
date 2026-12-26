@@ -17,7 +17,7 @@ import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import type { CareRole, Failure } from '@/types/view';
 
-/** The care roles the CDR lists, the value set they are from and how their read failed. */
+/** The care roles the terminology server lists, the value set they are from and how their read failed. */
 export type CareRoles = { roles: CareRole[]; set: string | null; failure: Failure | null };
 
 /** The care roles a field offers; `null` while they are read. */
@@ -25,7 +25,7 @@ export type OfferedRoles = CareRoles | null;
 
 /**
  * The role of a writer that knows no other: the draft access control package, Terminology, names
- * `PART` for it, so it is offered when the CDR lists no role.
+ * `PART` for it, so it is offered when the terminology server lists no role.
  */
 const PARTICIPATION: CareRole = { text: 'Participation', code: 'PART', terminology: 'HL7_ParticipationType' };
 
@@ -33,7 +33,7 @@ const PARTICIPATION: CareRole = { text: 'Participation', code: 'PART', terminolo
 const keyOf = (role: CareRole) => `${role.terminology}::${role.code}`;
 
 /**
- * The choice of a care role among those the CDR lists. A role that is chosen and not among them, as
+ * The choice of a care role among those the server lists. A role that is chosen and not among them, as
  * a stored one can be, is offered first, so it is never replaced for want of a place in the list.
  */
 export function CareRoleField({

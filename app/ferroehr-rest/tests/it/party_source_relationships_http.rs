@@ -321,6 +321,15 @@ async fn a_party_query_leaves_out_what_a_party_read_shows() {
         assert_eq!(found, vec![json!([held])], "by its {end}");
     }
 
+    let versions = rows(
+        &app,
+        "SELECT v/uid/value FROM VERSION v[ALL_VERSIONS] CONTAINS PARTY_RELATIONSHIP r \
+         WHERE r/source/id/value = $party",
+        json!({ "party": source }),
+    )
+    .await;
+    assert_eq!(versions, vec![json!([held])], "every version of it");
+
     // The viewer pages the relationships stored on their own, and counts them with a DISTINCT.
     let page = |offset: usize| {
         format!(

@@ -10,7 +10,7 @@
 //! (`ferrohealth_server::section::ServerSection`); this module owns the API
 //! the listener serves: the openEHR API base path, the system identifier, the
 //! `OPTIONS /` System-Options identity, the `OpenAPI` UI access level, CORS,
-//! the clinical body tier, and the ADMIN and terminology API groups.
+//! the clinical body tier, and the ADMIN API group.
 
 use ferrohealth_config::units::{ByteSize, Duration};
 use serde::{Deserialize, Serialize};
@@ -92,10 +92,6 @@ pub struct ApiConfig {
     /// Allowed` with an empty `Allow`, never a `403`, without touching the
     /// backend. No openEHR spec governs the gate itself — our own design.
     pub admin: bool,
-    /// Whether the terminology extension API is mounted. Off by default — the
-    /// routes answer `404` unless enabled. The terminology server the CDR asks
-    /// is `[terminology]`.
-    pub terminology: bool,
 }
 
 impl Default for ApiConfig {
@@ -109,7 +105,6 @@ impl Default for ApiConfig {
             options: SystemOptionsConfig::default(),
             body_limit: None,
             admin: false,
-            terminology: false,
         }
     }
 }

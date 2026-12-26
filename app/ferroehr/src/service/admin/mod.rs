@@ -7,8 +7,6 @@
 //!
 //! - `delete` — `physical_ehr_delete` / `physical_party_delete`
 //!   (+ the `admin_ehr_delete_all` extension): cascade + orphan-audit sweep.
-//! - `statistics` — `list_contributions` / `contribution_count`
-//!   / `versioned_composition_count` / `composition_version_count`.
 //! - `archive` — `archive_ehrs` / `archive_parties`.
 //! - [`marks`] — the legal marks: the restriction register, the research
 //!   objection and the retention register; our own extension.
@@ -49,7 +47,6 @@
 mod archive;
 mod delete;
 pub mod dump_load;
-mod statistics;
 
 pub mod access_delay;
 pub mod access_log_erasure;
@@ -65,67 +62,10 @@ pub mod patient_list;
 pub mod policy_register;
 pub mod types;
 
-use crate::error::ServiceError;
-use crate::stored_time::{at_or_after, at_or_before};
-
 /// Whether a `version.kind` string names a demographic PARTY root (the five
 /// concrete `ACTOR`/`PARTY` leaves — RM demographic) — as opposed to a
 /// `PARTY_RELATIONSHIP` or a clinical versioned object. Shared by the physical
 /// delete ([`delete`]) and archive ([`archive`]) party guards.
 pub(super) fn is_party_kind(kind: &str) -> bool {
     matches!(kind, "AGENT" | "GROUP" | "ORGANISATION" | "PERSON" | "ROLE")
-}
-
-/// Parse the optional `(lower, upper)` ISO 8601 date-time bounds of a
-/// statistics call into validated `::timestamptz` bind strings; each bound is
-/// independently optional (open bounds → `None`). An invalid ISO bound → `400`
-/// (the invalid-date failure is the boundary's).
-///
-/// NOTE: the interval is treated as **closed** `[lo, hi]` — the default openEHR
-/// `Interval` bound inclusivity — our own design.
-///
-/// NOTE (BASE `org.openehr.base.foundation_types.interval.adoc` §Invariants,
-/// `Limits_consistent`: `(not upper_unbounded and not lower_unbounded) implies
-/// lower <= upper`): a bounded pair whose lower bound is AFTER its upper bound
-/// is not an `Interval` at all, so the parameter value violates its own type
-/// and the call is refused (`precondition_violation`) rather than silently
-/// answered with the empty result an inverted range would select.
-fn parse_range(
-    range: types::StatTimeRange,
-) -> Result<(Option<String>, Option<String>), ServiceError> {
-    let Some((lo, hi)) = range else {
-        return Ok((None, None));
-    };
-    let lower = parse_bound(lo)?;
-    let upper = parse_bound(hi)?;
-    if let (Some(lower), Some(upper)) = (lower, upper)
-        && lower > upper
-    {
-        return Err(ServiceError::precondition(format!(
-            "time_interval lower bound {lower} is after its upper bound {upper} — an \
-             Interval requires lower <= upper (BASE Interval invariant Limits_consistent)"
-        )));
-    }
-    Ok((
-        lower.map(|ts| at_or_after(ts).to_string()),
-        upper.map(|ts| at_or_before(ts).to_string()),
-    ))
-}
-
-/// Validate one optional ISO 8601 date-time bound (or `None` for an open
-/// bound). Invalid → `400`.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the mapped error already echoes the rejected token; the discarded \
-              parse error adds only its own wording, which is not part of the \
-              wire contract"
-)]
-fn parse_bound(bound: Option<String>) -> Result<Option<jiff::Timestamp>, ServiceError> {
-    match bound {
-        None => Ok(None),
-        Some(raw) => raw
-            .parse::<jiff::Timestamp>()
-            .map(Some)
-            .map_err(|_| ServiceError::precondition(format!("invalid ISO 8601 date-time: {raw}"))),
-    }
 }

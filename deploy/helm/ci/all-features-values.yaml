@@ -161,7 +161,6 @@ config:
   api:
     openapi_ui: public
     admin: true
-    terminology: true
   database:
     connection_budget: 36
     max_connections: 10

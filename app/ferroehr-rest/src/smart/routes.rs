@@ -266,17 +266,12 @@ impl SmartRoutes {
                 resource: None,
             };
         }
-        if under("/terminology") || under("/fhir") {
+        if under("/fhir") {
             return Requirement::Caller;
         }
-        if under("/access/purposes") || under("/access/categories") || under("/access/reach") {
-            // NOTE: our own design (#6105, #8158, #8287), the purposes of use, the categories in force
-            // and the caller's own reach name no person's data, so any authenticated caller reads them.
-            return Requirement::Caller;
-        }
-        if under("/access/caller") {
-            // NOTE: our own design (#8238), the route tells a caller about themself alone, so
-            // any authenticated caller reads it with no grant.
+        if under("/access/purposes") || under("/access/reach") {
+            // NOTE: our own design (#6105, #8287), the purposes of use and the caller's own reach
+            // name no person's data, so any authenticated caller reads them.
             return Requirement::Caller;
         }
         if under("/access/caller") {
@@ -284,20 +279,15 @@ impl SmartRoutes {
             // any authenticated caller reads it with no grant.
             return Requirement::Caller;
         }
-        if under("/ehr") && relative.split('/').any(|segment| segment == "access_log") {
-            // NOTE: our own design (#5130), the access log has its own access control apart
-            // from any clinical grant (the draft's recording rule 8), which its handler applies.
+        if under("/access/caller") {
+            // NOTE: our own design (#8238), the route tells a caller about themself alone, so
+            // any authenticated caller reads it with no grant.
             return Requirement::Caller;
         }
         if under("/ehr") && relative.ends_with("/access-delay/release") {
             // NOTE: EHDS Art. 3(3), releasing a held composition changes what the person
             // reads of it, so it needs the `u` grant of a composition update.
             return ehr_data(Permission::Update);
-        }
-        if under("/ehr") && relative.ends_with("/ehr_access/coverage") {
-            // NOTE: our own design (#8158), the count of what data scopes cover stores nothing,
-            // so its `POST` needs the grant of the settings read.
-            return ehr_data(Permission::Read);
         }
         if under("/ehr") && path_param(template, path, "ehr_id").is_some() {
             return ehr_data(permission_of_method(method));

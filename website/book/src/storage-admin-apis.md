@@ -409,9 +409,9 @@ to one EHR, so that EHR is reported in the response array and skipped whole
 while the rest of the archive loads.
 
 > [!NOTE]
-> The activity report, the archive routes and the dump/load pair are FerroEHR
-> extensions: the openEHR *service model* defines these operations, but the
-> released REST API surfaces no endpoint for them, so their URLs are our own.
+> The archive routes and the dump/load pair are FerroEHR extensions: the
+> openEHR *service model* defines these operations, but the released REST API
+> surfaces no endpoint for them, so their URLs are our own.
 > The two `…/restore` routes go one step further: the service model declares
 > the archive calls and no un-archive counterpart, so both the operation and its
 > URL are ours. They gate no openEHR conformance claim; see

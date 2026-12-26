@@ -27,7 +27,6 @@ system_id = "sandbox.ferroehr.eu"
 openapi_ui = "public"
 
 admin = true
-terminology = true
 # The issuer the Basic users bind under. A Basic user is a person and maps to
 # the PERSON carrying its binding key, which its party table places under the
 # identifier issuer of an issuer's party table. This one signs nothing: its key set,
@@ -151,10 +150,8 @@ allowed = ["commit_composition", "scim_provision", "hold_scopes", "write_access_
 enabled = false
 first_admin = "ferroehr"
 
-# FerroTERM beside the CDR (#3304). The read-only /terminology/* routes are on so
-# the viewer's terminology browser and code picker work; the terminology server
-# is FerroTERM at its compose-network name, the only address it answers on, and
-# every terminology the bundle does not carry goes to it. The sandbox keeps the
+# FerroTERM beside the CDR (#3304). The terminology server is FerroTERM at
+# its compose-network name, the only address it answers on, and every terminology the bundle does not carry goes to it. The sandbox keeps the
 # shipped fail-open default (register AMB-172): a binding the server cannot
 # resolve is accepted, a binding it resolves as a non-member is refused with
 # 422.

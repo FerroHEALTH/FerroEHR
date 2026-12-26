@@ -69,7 +69,8 @@ pub struct Row {
     pub committer: Option<String>,
     /// Whether the record's own person committed it.
     pub by_person: bool,
-    /// The change type's rubric.
+    /// The change type of the contribution, or of its newest version when the
+    /// contribution did not read.
     pub change: String,
     /// The versions it commits, or how their read failed.
     pub versions: Part<Vec<Committing>>,
@@ -92,6 +93,9 @@ impl Row {
         read: Result<Committed, CdrError>,
         names: &BTreeMap<String, String>,
     ) -> Self {
+        let change = read.as_ref().map_or(summary.change, |committed| {
+            committed.audit.change_type.value.clone()
+        });
         let versions = Part::of("contribution", read, |committed| {
             committed
                 .versions
@@ -103,8 +107,8 @@ impl Row {
             uid: summary.uid,
             committed: summary.time_committed,
             committer: summary.committer,
-            by_person: summary.inserted_by_person,
-            change: summary.change_type_rubric,
+            by_person: summary.by_person,
+            change,
             versions,
         }
     }
@@ -122,6 +126,4 @@ pub struct Window {
     pub rows: Vec<Row>,
     /// Whether the window holds more contributions than the page lists.
     pub capped: bool,
-    /// Every contribution of the record.
-    pub total: u64,
 }

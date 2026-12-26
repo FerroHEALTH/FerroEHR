@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! Native `utoipa-axum` routing for the **Admin API group** — the two released
-//! ITS-REST admin operations plus four of our own extension routes.
+//! ITS-REST admin operations plus three of our own extension routes.
 //!
 //! The Admin API is `DEVELOPMENT`-state within ITS-REST Release-1.1.0
 //! (`docs/admin/Description.md` §Status). That is a reporting qualifier only:
@@ -10,7 +10,7 @@
 //! every MUST and SHOULD below binds as it would on a STABLE group.
 //!
 //! `specifications/admin.openapi.yaml` mounts exactly two operations, `DELETE
-//! /admin/ehr/{ehr_id}` and `DELETE /admin/ehr/all{?ehr_id*}`. The other four
+//! /admin/ehr/{ehr_id}` and `DELETE /admin/ehr/all{?ehr_id*}`. The other three
 //! routes below are our own extension, governed by no ITS-REST operation and
 //! excluded from any conformance-profile claim.
 //!
@@ -29,7 +29,7 @@
 //! while off every route answers `405` with problem details before the
 //! backend is touched. The ground differs per route: `admin_ehr_delete_all` has
 //! released provenance (its own NOTE plus `responses/405.yaml`), while
-//! `admin_ehr_delete` and the four extensions rest on the cross-cutting "If a method is recognized but not allowed for the
+//! `admin_ehr_delete` and the three extensions rest on the cross-cutting "If a method is recognized but not allowed for the
 //! target resource, the response SHOULD be `405 Method Not Allowed`"
 //! (`Requests_and_responses.md` §"HTTP Methods"). Because that `405` comes from
 //! a matched handler, axum's allow-header machinery never runs, so the mandatory
@@ -44,12 +44,6 @@
 //! query-expansion suffix that is not part of the resource path, so the mounted
 //! and documented path is the plain `/admin/ehr/all` — the normalization
 //! [`crate::api::normalize_path`] applies to every generated template.
-
-#![expect(
-    clippy::disallowed_types,
-    reason = "owner-approved 2026-08-03 (#1694 family 8): genuinely open operational JSON (config \
-              dump, management env, validity-checker input, OpenAPI schema literals)"
-)]
 
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -66,57 +60,13 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
 }
 
 /// The ADMIN routes ITS-REST does not define (the template, party and stored
-/// query deletes and the configuration read), mounted beside the openEHR base
-/// path ([`crate::api::extension_openapi_router`]).
+/// query deletes), mounted beside the openEHR base path
+/// ([`crate::api::extension_openapi_router`]).
 pub(crate) fn extension_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(admin_template_delete))
         .routes(routes!(admin_party_delete))
         .routes(routes!(admin_query_delete))
-        .routes(routes!(admin_config))
-}
-
-guarded_handler! {
-    /// The redacted effective configuration as a JSON tree (`GET /admin/config`).
-    ///
-    /// Our own extension: no ITS-REST operation governs this. It is served
-    /// behind the admin gate (`405` when off, `401` or `403` for a caller who
-    /// is not an administrator).
-    ///
-    /// Every secret-bearing leaf is redacted by its type before the snapshot is
-    /// built.
-    #[utoipa::path(
-        get, path = "/admin/config", tag = "ADMIN",
-        params(
-            ("Accept" = Option<String>, Header,
-             description = "The tree is served as `application/json`. No openEHR \
-                            format negotiation applies — this is not an RM \
-                            resource, so neither canonical XML nor a Simplified \
-                            format is meaningful for it.",
-             example = "application/json")
-        ),
-        responses(
-            (status = 200, description = "The redacted effective configuration \
-                                          (every secret leaf already `***`/\
-                                          `scheme://***@…` by its `Secret`/\
-                                          `SecretUrl` type). No response header \
-                                          accompanies it — the tree is not a \
-                                          versioned resource, so there is no `ETag` \
-                                          or `Last-Modified` to derive, and \
-                                          §\"Deprecated headers\" deprecates \
-                                          `Location` on `GET`.",
-             body = serde_json::Value,
-             example = json!({
-                 "server": { "bind": "0.0.0.0:8080", "base_path": "/ferroehr/rest/openehr/v1" },
-                 "db": { "url": "postgres://***@db:5432/ferroehr", "max_connections": 20 },
-                 "admin": { "enabled": true }
-             })),
-            AdminRefusal
-        )
-    )]
-    admin_config => |state, _parts| async move {
-            Ok(super::operations::config(&state))
-        }
 }
 
 guarded_handler! {

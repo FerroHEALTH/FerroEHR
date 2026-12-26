@@ -313,7 +313,7 @@ async fn the_feed_needs_the_outbox_scope() {
     let (status, body) = send(
         &app,
         "GET",
-        &common::full("/admin/report/contribution/count"),
+        &common::full("/admin/retention/policy"),
         "bridge",
         None,
     )

@@ -38,11 +38,9 @@ function finish({ body }: Asked): Reply {
     return done;
 }
 
-/** What the repository page reads, the redacted configuration and two admin reports, and its dump and load. */
+/** What the repository page reads, the redacted configuration, and its dump and load. */
 export const answers: Answer[] = [
-    get('extensions/v1/admin/config', fixture('admin-config.json')),
-    get('extensions/v1/admin/report/contribution/count', fixture('report-contributions.json')),
-    get('extensions/v1/admin/report/composition_version/count', fixture('report-composition-versions.json')),
+    get('/management/env', fixture('management-env.json')),
     post('extensions/v1/admin/dump', dump),
     post(
         'extensions/v1/admin/load',

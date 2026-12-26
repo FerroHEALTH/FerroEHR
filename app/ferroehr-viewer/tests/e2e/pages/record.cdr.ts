@@ -177,12 +177,6 @@ function allergies(): Rows {
     return { ...list, rows: [...list.rows, [uid, FOETUS, 'Rhesus D antigen', 'Haemolysis']] };
 }
 
-/**
- * The print symbols the stub's terminology answers, as FerroTERM answers UCUM `$lookup`; any other
- * unit is unknown to it, so the page keeps its code.
- */
-const PRINT_SYMBOLS: Record<string, string> = { 'mm[Hg]': 'mm\u00a0Hg', Cel: '°C' };
-
 /** `reply` for a record, and no row for an archived one. */
 function listed(reply: (asked: Asked) => Reply): (asked: Asked) => Reply {
     return (asked) => (isArchived(asked.aql?.parameters.ehr_id) ? json({ columns: [], rows: [] }) : reply(asked));
@@ -191,7 +185,7 @@ function listed(reply: (asked: Asked) => Reply): (asked: Asked) => Reply {
 /** Whether `q` asks for the entries of a list, and not for the sections around them. */
 const ofRecord = (q: string) => q.startsWith('SELECT c/uid/value, ') && !q.includes(' CONTAINS SECTION s ');
 
-/** A record: its EHR, its clinical lists and newest compositions, its units, and its deletion. */
+/** A record: its EHR, its clinical lists and newest compositions, and its deletion. */
 export const answers: Answer[] = [
     get(/openehr\/v1\/ehr\/[0-9a-f-]+/, fixture('ehr.json')),
     remove(/openehr\/v1\/admin\/ehr\/[0-9a-f-]+/, done),
@@ -243,15 +237,4 @@ export const answers: Answer[] = [
         (q) => q.startsWith('SELECT c/uid/value, c/name/value, c/composer/name, c/context'),
         listed(() => fixture('record-recent.json')),
     ),
-    get(/extensions\/v1\/terminology\/http:%2F%2Funitsofmeasure\.org\/term\/(.+)/, ({ parts, search }) => {
-        const code = parts[0] ?? '';
-        const symbol = PRINT_SYMBOLS[code];
-        if (symbol === undefined || !search.getAll('attribute').includes('printSymbol')) {
-            return json({ message: 'unknown term' }, 404);
-        }
-        return json({
-            terminology_id: 'http://unitsofmeasure.org',
-            terms: { [code]: { code, text: code, attributes: { printSymbol: symbol } } },
-        });
-    }),
 ];

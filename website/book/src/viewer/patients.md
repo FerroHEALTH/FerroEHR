@@ -215,10 +215,9 @@ with the time of the latest reading and the NEWS2 total score
 (`news2.v1`, `at0028`) when the record holds one. A value is flagged
 *High* or *Low* by the normal status it carries (RM 1.2.0
 `DV_ORDERED.normal_status`); the viewer computes no flag of its own.
-A unit is written by the print symbol UCUM gives it (`mm[Hg]` as
-"mm Hg", `Cel` as "°C"), as the CDR's terminology answers it from the
-terminology server; a unit it answers no symbol for, or a CDR whose terminology extension or
-terminology server is off, keeps the UCUM code the CDR stores. A value stored
+A unit is written by the display name the value itself carries
+(`DV_QUANTITY.units_display_name`), else by the UCUM code the CDR stores, such as
+`mm[Hg]`. A value stored
 as a bound shows it, for example "< 5" (`DV_QUANTIFIED.magnitude_status`). A magnitude has
 the decimals it was stated with (`DV_QUANTITY.precision`): 5 with precision 1 is
 "5.0". Where the record states none, the page adds none, and it never rounds a
@@ -384,8 +383,7 @@ the record's laboratory results
 AQL query. The analytes are listed with their latest value and flag; pick one
 to see its results over time, each a mark at its own moment, with the normal range as
 a band between its two limits (a dashed line where it has one), and a table of each result with its time, value, flag and
-receiving laboratory. Units are written by their UCUM print symbol, as on the
-Summary. The flag is the normal status the value carries or,
+receiving laboratory. Units are written as on the Summary. The flag is the normal status the value carries or,
 when it carries none, its place against the normal range it carries
 (RM 1.2.0 `DV_ORDERED.normal_range`). Each result's time opens the
 composition that holds it.
@@ -432,7 +430,7 @@ its time, and each value of an interval what it sums up. A date or a time inside
 where they were recorded, and pointing at it gives the text as it is stored; a comparison of two
 versions shows that text where two dates read the same and are stored otherwise. The state of the
 patient, the protocol, who gave the information, the timing of an order, links
-and the source system stand as lines of their own. A quantity has its bound and the print symbol of its unit, as on
+and the source system stand as lines of their own. A quantity has its bound and its unit, as on
 the Summary. **Document** shows the composition as canonical JSON, and
 as XML, FLAT or STRUCTURED once you pick one, each read from the CDR in the
 format its `Accept` names. The version is the CDR's `ORIGINAL_VERSION`
@@ -582,8 +580,7 @@ you opened the editor.
 [The same page in the dark theme](img/record-directory-edit-dark.png)
 
 The reads and writes are ITS-REST 1.1.0's `GET` and `PUT` on
-`/ehr/{ehr_id}/directory`; the versions are FerroEHR's extension
-`GET {extensions}/ehr/{ehr_id}/versioned_directory/revision_history`.
+`/ehr/{ehr_id}/directory`; the versions are read with AQL.
 
 ## Status
 
@@ -635,11 +632,12 @@ time, committer, change type and the versions it commits, named by the
 composition they hold or as the EHR status, the access settings or the
 directory, with their count. A chart above the list counts them per day.
 Filter the list by text, and narrow it by **Change type** and
-**Committer**; the filtering runs in your browser, so no name reaches an address. The list is the CDR's own
-extension (`GET /ehr/{ehr_id}/contribution` below the extensions path), each
-contribution's versions are ITS-REST 1.1.0's
-`GET /ehr/{ehr_id}/contribution/{uid}`, and the composition names are one AQL
-query over the record's versions of the window. A window with more than 200
+**Committer**; the filtering runs in your browser, so no name reaches an
+address. The list and the composition names are one AQL query each over the
+record's versions of the window, and each contribution's versions are ITS-REST
+1.1.0's `GET /ehr/{ehr_id}/contribution/{uid}`. One you may not open is left out, such
+as the one that created the record when you may not read its access settings. A
+window with more than 200
 contributions lists the newest 200, draws its chart from the oldest of those and
 says so.
 
@@ -785,9 +783,10 @@ as the source itself (`POST {extensions}/care_relationship`).
 [The same page in the dark theme](img/record-care-add-dark.png)
 
 The care roles are the members of the value set the access policy binds for
-`care_role`, else HL7's `v3-ParticipationType`. The CDR reads them from your
-terminology server, so the list needs `FERROEHR__API__TERMINOLOGY=true` and a
-configured server. Without them the sheet offers *Participation* (`PART`)
+`care_role`, else HL7's `v3-ParticipationType`. The viewer asks your
+FHIR terminology server for them itself (`ValueSet/$expand`), at the address
+`[terminology.endpoint] url` of its configuration names
+(`FERROEHR_VIEWER__TERMINOLOGY__ENDPOINT__URL`). Without one the sheet offers *Participation* (`PART`)
 only, and says at the field which value set an administrator has to load. The
 terminology overlay, the hosted sandbox and the Helm chart load HL7's. The CDR checks every role against the bound value set when it commits,
 and a refusal shows its status with what you entered kept.
@@ -855,9 +854,8 @@ the request id, and the items it reached with their template and version.
 The page never shows a justification's reason, a query's text or the
 credential's subject.
 
-The log is the draft access log package's resource
-(`GET /ehr/{ehr_id}/access_log` and `.../access_log/{uid}` below
-`extensions/v1`, `docs/specifications/access-log`). The CDR serves it to the
+The page reads the log with AQL over `ACCESS_LOG_ENTRY`, the class of the draft
+access log package (`docs/specifications/access-log`). The CDR serves it to the
 person, their representative and a reviewer, and records each read of it in the log
 itself, so opening this page is logged.
 

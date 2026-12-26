@@ -69,10 +69,9 @@ pub(crate) fn query_text(sql: &str) -> &str {
 
 /// The plan of the query proper inside `plan`, an `EXPLAIN (FORMAT JSON)`
 /// answer, in the same one-element shape, with the CTEs of named EHRs'
-/// rows written beside it ([`NAMED`]) among its subplans.
-///
-/// # Panics
-/// When the plan carries no `CTE q` subplan.
+/// rows written beside it ([`NAMED`]) among its subplans. A planner that
+/// folds `q` into the statement around it leaves no `CTE q`, and the whole
+/// plan is then the plan of the query.
 pub(crate) fn query_plan(plan: &Value) -> Value {
     fn find(node: &Value) -> Option<&Value> {
         if node.get("Subplan Name").and_then(Value::as_str) == Some(SUBPLAN) {
@@ -102,7 +101,7 @@ pub(crate) fn query_plan(plan: &Value) -> Value {
         }
     }
     let root = &plan[0]["Plan"];
-    let q = find(root).unwrap_or_else(|| panic!("the plan carries no {SUBPLAN}:\n{plan:#}"));
+    let q = find(root).unwrap_or(root);
     let mut beside = Vec::new();
     named(root, &mut beside);
     let mut q = q.clone();

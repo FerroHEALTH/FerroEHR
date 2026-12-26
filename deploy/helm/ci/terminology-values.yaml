@@ -50,14 +50,11 @@ config:
         - user: clinician
           key_issuer: urn:example:basic-user
           key: clinician
-  # The CDR's own terminology extension API, so the routes that answer FROM
-  # FerroTERM are mounted in this render. `config.terminology.server` is NOT
+  # `config.terminology.server` is NOT
   # declared here: the chart injects it, and declaring its URL beside that is
   # refused (the refusal is probed in validate.sh).
   record:
     subject_index: local
-  api:
-    terminology: true
 
 terminology:
   enabled: true

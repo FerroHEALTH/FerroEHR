@@ -1,0 +1,6 @@
+- **One EHR's access log is read with AQL.** `GET /ehr/{ehr_id}/access_log` and `GET /ehr/{ehr_id}/access_log/{uid}` below `{extensions}` are gone, without an alias. The ITS-REST query endpoint answers `SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr_id ORDER BY l/time_recorded/value DESC`, with `AND l/uid/value = $uid` for one entry, and the same readers see the same views.
+  - The token needs the scope of a query, `patient/aql-*.s` or `user/aql-*.s`, which the removed addresses did not ask for. A patient's request names its EHR as the query's `ehr_id`.
+  - The person's own reads of their log are in the answer; `AND NOT (l/accessor/kind/defining_code/code_string = 'datasubject' AND l/items/rm_type = 'ACCESS_LOG_RECORD')` leaves them out. The header `FerroEHR-Access-Log-View` is gone.
+  - A patient who names another person's EHR is refused with `403`, as every query is, where the removed addresses answered `404`.
+  - A representative whom a directive refuses the whole EHR is refused its log too.
+  - A reviewer reads the log of an EHR whose subject restricted access with the EHR in the `WHERE` alone; as the query's `ehr_id` it answers `404`.

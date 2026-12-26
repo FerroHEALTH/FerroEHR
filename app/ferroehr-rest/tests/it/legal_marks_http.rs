@@ -803,9 +803,8 @@ async fn record(app: &axum::Router, subject: &str) -> Record {
 }
 
 /// Every read the EHR API releases answers `403 processing-restricted` for a
-/// record under a restriction of processing, the lookup by subject and
-/// FerroEHR's own contribution list among them, and reads again once it is
-/// lifted.
+/// record under a restriction of processing, the lookup by subject among them,
+/// and reads again once it is lifted.
 #[tokio::test]
 async fn every_released_read_of_a_restricted_ehr_is_refused() {
     let (_pg, app) = common::app(common::api_config(true)).await;
@@ -821,7 +820,6 @@ async fn every_released_read_of_a_restricted_ehr_is_refused() {
         "/ehr?subject_id={subject}&subject_namespace={}",
         common::TEST_SUBJECTS
     )));
-    paths.push(format!("{}/ehr/{}/contribution", common::EXT, record.ehr));
     let ask = async |expected: StatusCode, when: &str| {
         for path in &paths {
             let (status, body) = send_body(&app, common::get(path)).await;

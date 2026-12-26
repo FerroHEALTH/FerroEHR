@@ -24,21 +24,14 @@ The accesses to one record are on its own tab:
   accesses, and those a justification or an emergency admitted. They travel
   in the page's address; no patient and no accessor ever does.
 
-![The access log after a check of its chain: how many accesses, emergencies and refusals, and each access with its accessor, patient, ground and outcome](img/access-log-review.png)
+![The access log: how many accesses, emergencies and refusals, and each access with its accessor, patient, ground and outcome](img/access-log-review.png)
 
 [The same page in the dark theme](img/access-log-review-dark.png)
 
-**Verify the chain** asks the CDR to recompute the log's chain and check it
-against its newest signed checkpoint (`POST
-/ferroehr/rest/extensions/v1/admin/access-log/verify`). The page says
-whether the log is intact, does not verify, or has no checkpoint to verify
-against.
-
-**Newest checkpoint** names the CDR's newest signed checkpoint of the log, when
-it was signed and the last record it covers. **Sign a checkpoint** asks the CDR
-to sign the log as it stands (`POST
-/ferroehr/rest/extensions/v1/admin/access-log/checkpoint`). A CDR without a
-signing key refuses with `409`.
+**Check the log** names the two commands an operator runs on the server: `ferroehr
+access-log verify` recomputes the log's chain and checks it against its newest
+signed checkpoint, and `ferroehr access-log checkpoint` signs the log as it
+stands ([audit integrity](../audit-integrity.md)).
 
 **Erase** replaces one entry by a tombstone, for an erasure a law orders before
 the entry's retention ends (`POST

@@ -6,22 +6,9 @@ export const accessReview = {
     title: 'Access log',
     line: 'Every access to every record across the CDR, for the privacy officer. The patient sees the same rows for their own record.',
     caption: 'Accesses to every record',
-    verify: 'Verify the chain',
-    intact: 'The access log is intact',
-    intactLine: 'Every entry matches the chain and the checkpoint sealed {date}.',
-    damaged: 'The access log does not verify',
-    damagedLine:
-        "An entry, the chain or the checkpoint sealed {date} was changed. The CDR's verification names each one.",
-    unsealed: 'The access log has no checkpoint',
-    unsealedLine: 'Without a signed checkpoint there is nothing to verify the log against.',
-    checkpoint: 'Newest checkpoint',
-    checkpointLine: 'Signed {date}. It covers the log up to record {sequence}.',
-    noCheckpoint: 'The log has no signed checkpoint yet.',
-    sign: 'Sign a checkpoint',
-    signRefused: {
-        404: 'The log is empty.',
-        409: 'The CDR holds no key to sign with, or keeps no access log.',
-    } as Record<string, string>,
+    integrity: 'Check the log',
+    integrityLine:
+        'An operator verifies the log against its newest signed checkpoint, and signs a new one, on the server:',
     erase: 'Erase',
     eraseEntry: 'Erase the entry of {date}',
     eraseTitle: 'Erase this entry?',
@@ -68,7 +55,6 @@ export const accessReview = {
 };
 
 export const notices = {
-    checkpointSigned: 'The CDR signed a checkpoint of the access log.',
     entryErased: 'The CDR erased the entry.',
 };
 
