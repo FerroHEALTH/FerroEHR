@@ -130,7 +130,7 @@ fn an_address_below_the_wrong_base_is_not_served() {
         ("GET", "ehr/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/ehr_access"),
         (
             "DELETE",
-            "care_relationship/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+            "demographic/party_relationship/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
         ),
         ("GET", "definition/archetype/adl2"),
     ] {
