@@ -133,9 +133,9 @@ async fn a_contribution_writes_a_care_relationship_and_aql_reads_it_and_its_vers
         stale.body
     );
 
-    // The writer reads the hospital's relationships, a professional those of
-    // the patients whose record they read, and an administrator every one.
-    for caller in ["client:adt", "jansen", ROOT] {
+    // A professional reads the relationships of the patients whose record they
+    // read, and an administrator every one.
+    for caller in ["jansen", ROOT] {
         let current = rows(&world, caller, &of_subject(&world.eva)).await;
         let held = row(&current, &id).unwrap_or_else(|| panic!("{caller} reads it"));
         assert_eq!(held[0], json!(second), "{caller} reads the current version");
@@ -171,9 +171,15 @@ async fn a_contribution_writes_a_care_relationship_and_aql_reads_it_and_its_vers
         );
     }
 
+    // The writer has no `query_system_wide` grant, so its `system/aql-*` scope
+    // counts for no query: writing relationships opens no read of them all.
+    let unasked = query_as(&world, "client:adt", &of_subject(&world.eva)).await;
+    assert_eq!(unasked.status, StatusCode::FORBIDDEN, "{}", unasked.body);
+    assert!(!unasked.body.contains(&id), "{}", unasked.body);
+
     let gone = written(&commit(&world, "client:adt", &contribution(None, Some(&second))).await);
     assert!(gone.ends_with("::3"), "the deletion is the third version");
-    let left = rows(&world, "client:adt", &of_subject(&world.eva)).await;
+    let left = rows(&world, ROOT, &of_subject(&world.eva)).await;
     assert!(row(&left, &id).is_none(), "a deleted one is in no list");
 }
 
