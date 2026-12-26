@@ -277,8 +277,8 @@ mod tests {
     /// it could match names no run and has no entry.
     #[test]
     fn a_pattern_a_number_may_match_names_no_run() {
-        assert!(runs("%195%").is_empty());
-        assert!(runs(r"-1.5%").is_empty());
-        assert!(!runs("%SYN-195%").is_empty());
+        assert_eq!(runs("%195%"), Vec::<i64>::new());
+        assert_eq!(runs(r"-1.5%"), Vec::<i64>::new());
+        assert_ne!(runs("%SYN-195%"), Vec::<i64>::new());
     }
 }
