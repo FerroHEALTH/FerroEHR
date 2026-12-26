@@ -143,10 +143,24 @@ scope gets an access record whatever its rows hold, a `COUNT`, an empty page
 and a page past the end included, and an aggregate projection names, per row,
 every EHR whose data its aggregate read, so a population `COUNT` writes one
 access record per contributing EHR. A query the access evaluator refuses is
-recorded against the EHR it asked for. One shape carries no per-EHR
-breakdown, because the shape makes it underivable: `SELECT DISTINCT`, where an
-extra column changes which rows are distinct. It records the statement and its
-row count.
+recorded against the EHR it asked for.
+
+### What a query's record does not name
+
+Two kinds of AQL query are recorded without whose data they read. The record
+says who asked, when, the outcome and how many rows were served, so the access
+log of the person concerned does not show the query:
+
+- **A query over parties:** one that starts at a demographic class, such as
+  `FROM PERSON` or `FROM PARTY`. Its record names no party. A care relationship
+  it serves is recorded for its subject, and a query that joins a party to its
+  EHR is recorded against that EHR. This is a known fault, in every release
+  since 5.1.0.
+- **`SELECT DISTINCT`,** where an extra column changes which rows are distinct.
+  Its record names an EHR only where the query itself names it by its `ehr_id`.
+
+Whose data an earlier query of these kinds read cannot be established
+afterwards.
 
 ### NEN 7513 content, field by field
 

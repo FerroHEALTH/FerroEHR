@@ -2,7 +2,7 @@
 
 Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.1.0 + AQL 1.1). A single static binary that runs as a non-root, read-only-rootfs workload and connects to an EXTERNAL PostgreSQL 18 or 19 as an unprivileged app role, with schema preparation on its own credential. The default NetworkPolicy narrows ingress to the serving ports but admits every source until networkPolicy.ingressFrom is set, and the default-deny egress policy is off (networkPolicy.egress.enabled). The chart refuses to render until config.deployment.profile names the posture: sandbox, which must not hold real patient data, or production (start from values-production.yaml).
 
-![Version: 45.0.0-rc17](https://img.shields.io/badge/Version-45.0.0--rc17-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc16](https://img.shields.io/badge/AppVersion-6.0.0--rc16-informational?style=flat-square&logo=helm)
+![Version: 45.0.0-rc17](https://img.shields.io/badge/Version-45.0.0--rc17-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc17](https://img.shields.io/badge/AppVersion-6.0.0--rc17-informational?style=flat-square&logo=helm)
 
 FerroEHR is a pure-Rust openEHR Clinical Data Repository: ITS-REST 1.1.0 at the
 API, AQL 1.1 as the query language, PostgreSQL 18 and 19 storage, shipped as a
@@ -48,7 +48,7 @@ helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
   --namespace ferroehr --create-namespace \
   --set config.deployment.profile=sandbox \
   --set database.existingSecret=ferroehr-db \
-  --set image.tag=6.0.0-rc16
+  --set image.tag=6.0.0-rc17
 ```
 
 `sandbox` is for a trial; a deployment holding patient data starts from
@@ -63,7 +63,7 @@ They are independent SemVer lines and they move independently:
 | What | Set with | This release |
 |---|---|---|
 | the **chart** (templates, defaults, this document) | `--version` | `45.0.0-rc17` |
-| the **server image** | `image.tag` | `6.0.0-rc16` |
+| the **server image** | `image.tag` | `6.0.0-rc17` |
 
 `appVersion` is the image the chart defaults to; pinning `image.tag` explicitly
 is what keeps an upgrade of one from silently moving the other.
@@ -84,7 +84,7 @@ A **SLSA build provenance attestation:** what source it was built from, and how:
 ```console
 gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc17 \
   -R FerroHEALTH/FerroEHR
-gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc16 \
+gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc17 \
   -R FerroHEALTH/FerroEHR
 ```
 
