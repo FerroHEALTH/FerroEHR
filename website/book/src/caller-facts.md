@@ -318,7 +318,12 @@ it out, and a query with `DISTINCT` or an aggregate, which cannot name the
 versions it served, serves no care relationship at all. The
 `reverse_relationships` of a carer or a care team leave it out too. A `PUT` or
 `DELETE` of one, on either route, answers `404` with no `ETag`, as for a
-relationship that does not exist, before its `If-Match` is judged.
+relationship that does not exist, before its `If-Match` is judged. A version in a
+`POST …/demographic/contribution` that changes, deletes or attests one answers
+`400`, as for a relationship that does not exist.
+
+A later version of a care relationship keeps its subject on every route: another
+`source`, or a `name` that is no longer `under_care_of`, is refused `422`.
 
 ```sh
 curl "$BASE/ferroehr/rest/extensions/v1/care_relationship?subject_id=$PATIENT&subject_namespace=demographic" \

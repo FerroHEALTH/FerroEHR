@@ -13,6 +13,7 @@
               the caller facts are derived from"
 )]
 
+use openehr_base::validate::InvariantViolation;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -43,7 +44,8 @@ use openehr_rm::draft::access_control::terminology::{CareRelationship, Term};
 /// Relationships). Our own design over that procedure.
 ///
 /// # Errors
-/// The `403` of [`check_care_writer`], and a storage failure.
+/// The `403` of [`check_care_writer`], then the `422` of
+/// [`same_care_subject`], and a storage failure.
 pub(crate) async fn check_care(
     tx: &mut sqlx::PgConnection,
     mapping: &BindingMapping,
@@ -83,7 +85,44 @@ pub(crate) async fn check_care(
         return Ok(false);
     }
     check_care_writer(tx, mapping, committed.vo_id.0, &written).await?;
+    if standalone && facts.is_some() {
+        same_care_subject(before.care_source, after.care_source)?;
+    }
     Ok(!changed.is_empty() || subjects)
+}
+
+/// Refuses a version of a relationship that was a care relationship of the
+/// subject `before` when it is now one of `after`, another subject or none.
+///
+/// The record a care relationship opens is that of its subject, so a version
+/// that moved it would close one record and open another under one history
+/// (draft access control package, ITS-REST Resources, Care Relationships). Our
+/// own design over that package.
+///
+/// # Errors
+/// [`ServiceError::ValidationFailed`] (`422`) naming `/source`, or `/name`
+/// when the version is no care relationship.
+fn same_care_subject(before: Option<Uuid>, after: Option<Uuid>) -> Result<(), ServiceError> {
+    let Some(subject) = before.filter(|subject| after != Some(*subject)) else {
+        return Ok(());
+    };
+    let care = CareRelationship::UnderCareOf;
+    let violation = if after.is_some() {
+        InvariantViolation::at(
+            "/source",
+            format!("the source of a care relationship of this subject is its PERSON {subject}"),
+        )
+    } else {
+        InvariantViolation::at(
+            "/name",
+            format!(
+                "a later version of a care relationship is a PARTY_RELATIONSHIP named {}::{}",
+                care.terminology(),
+                care.code()
+            ),
+        )
+    };
+    Err(ServiceError::ValidationFailed(vec![violation]))
 }
 
 /// Whether `fact` is a care relationship, a membership or a kinship: what
