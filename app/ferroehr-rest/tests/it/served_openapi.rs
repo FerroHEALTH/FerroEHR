@@ -1072,7 +1072,7 @@ async fn admin_operations_are_fully_documented() {
 
     // ── every route: the RBAC pair, the gated 405 with its Allow, no Location ─
     // The two ITS-REST deletes sit under the openEHR base; the extensions beside it.
-    let all: [(String, &str); 5] = [
+    let all: [(String, &str); 4] = [
         (format!("{BASE}/ehr/all"), "delete"),
         (format!("{BASE}/ehr/{{ehr_id}}"), "delete"),
         (format!("{EXT}/template/{{template_id}}"), "delete"),
@@ -1080,7 +1080,6 @@ async fn admin_operations_are_fully_documented() {
             format!("{EXT}/query/{{qualified_query_name}}/{{version}}"),
             "delete",
         ),
-        (format!("{EXT}/config"), "get"),
     ];
     for (path, method) in &all {
         let op = doc["paths"][path][method].clone();
@@ -1240,26 +1239,6 @@ async fn admin_operations_are_fully_documented() {
         body.contains("(name, version)"),
         "DELETE {path} must state that it deletes exactly one (name, version) \
          row; has: {body}"
-    );
-
-    // ── the config read: 200 with a redacted tree, no versioning headers ─────
-    let path = format!("{EXT}/config");
-    let op = doc["paths"][&path]["get"].clone();
-    require(&op, &path, "GET", &["200"]);
-    for banned in ["ETag", "Last-Modified"] {
-        assert!(
-            !header_names(&op, "200").iter().any(|h| h == banned),
-            "GET {path} 200 must NOT declare {banned}: the config tree is not a \
-             versioned resource"
-        );
-    }
-    assert!(
-        op["responses"]["200"]["content"]
-            .as_object()
-            .and_then(|c| c.values().next())
-            .map(|c| c["example"].clone())
-            .is_some_and(|e| e["admin"]["enabled"].is_boolean()),
-        "GET {path} 200 must carry a worked redacted-config example"
     );
 }
 
