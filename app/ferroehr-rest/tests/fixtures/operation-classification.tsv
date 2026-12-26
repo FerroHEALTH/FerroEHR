@@ -73,10 +73,8 @@ definition_archetype_adl14_convert	false	-	-	Some((Read, Template))	-	false	fals
 definition_archetype_adl14_delete	false	-	-	Some((Delete, Template))	-	false	false
 definition_archetype_adl14_get	false	-	-	Some((Read, Template))	-	false	false
 definition_archetype_adl14_list	false	-	-	Some((Read, Template))	-	false	false
-definition_archetype_adl14_summaries	false	-	-	Some((Read, Template))	-	false	false
 definition_archetype_adl14_upload	false	-	-	Some((Create, Template))	-	false	false
 definition_archetype_adl2_list	false	-	-	Some((Read, Template))	-	false	false
-definition_archetype_adl2_summaries	false	-	-	Some((Read, Template))	-	false	false
 definition_artefact_adl2_delete	false	-	-	Some((Delete, Template))	-	false	false
 definition_query_list	true	Some(Clinical)	false	Some((Read, QueryDefinition))	Read	false	false
 definition_query_list_all	false	-	-	Some((Read, QueryDefinition))	-	false	false
