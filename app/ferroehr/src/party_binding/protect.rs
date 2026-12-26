@@ -69,7 +69,7 @@ task_local! {
 /// One key change an administrator re-key makes: on the `PERSON` `party`,
 /// the key `from` (absent when it binds a key for the first time) becomes
 /// `to`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Rekey {
     /// The `PERSON`'s container.
     pub party: Uuid,
@@ -77,6 +77,15 @@ pub struct Rekey {
     pub from: Option<(String, String)>,
     /// The canonical key `(issuer, value)` the re-key binds.
     pub to: (String, String),
+}
+
+impl std::fmt::Debug for Rekey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Rekey")
+            .field("party", &self.party)
+            .field("issuer", &self.to.0)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Runs `fut` as the administrator re-key `change`: a commit inside it may

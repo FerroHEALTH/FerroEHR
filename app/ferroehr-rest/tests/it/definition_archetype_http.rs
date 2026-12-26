@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! End-to-end HTTP tests for the DEFINITION group's **archetype + artefact
+//! End-to-end HTTP tests for the DEFINITION group's **archetype
 //! extension** routes — the ADL 1.4 archetype store
-//! (`/definition/archetype/adl1.4*`) and the ADL 2 archetype/artefact views
-//! (`/definition/archetype/adl2*`, `DELETE /definition/artefact/adl2`) — driven
+//! (`/definition/archetype/adl1.4*`) and the ADL 2 archetype list
+//! (`/definition/archetype/adl2`) — driven
 //! through the assembled router over a real `FerroEhrService` on a real
 //! `PostgreSQL`.
 //!
@@ -37,10 +37,6 @@ fn get(path: &str) -> Request<Body> {
     common::req("GET", common::full(path)).build()
 }
 
-fn delete(path: &str) -> Request<Body> {
-    common::req("DELETE", common::full(path)).build()
-}
-
 fn post_text(path: &str, body: String) -> Request<Body> {
     common::req("POST", common::full(path))
         .header(header::CONTENT_TYPE, "text/plain")
@@ -51,8 +47,7 @@ fn post_text(path: &str, body: String) -> Request<Body> {
 /// The full ADL 1.4 archetype lifecycle over the extension wire: an empty store
 /// lists `[]`, an upload answers `201` + `Location` + the stored
 /// `ARCHETYPE_ID`, the source comes back byte-identical as `text/plain`, the id
-/// appears in the list, and the delete answers `204` and makes both the read
-/// and a second delete `404` (`artefact_does_not_exist`).
+/// appears in the list.
 #[tokio::test]
 async fn the_adl14_archetype_store_round_trips_over_the_extension_wire() {
     let (_pg, app) = common::test_router().await;
@@ -98,25 +93,6 @@ async fn the_adl14_archetype_store_round_trips_over_the_extension_wire() {
     let (status, _, body) = send(&app, get("/definition/archetype/adl1.4")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, format!("[\"{ADL14_ID}\"]"));
-
-    let (status, _, body) = send(
-        &app,
-        delete(&format!("/definition/archetype/adl1.4/{ADL14_ID}")),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "delete: {body}");
-
-    for req in [
-        get(&format!("/definition/archetype/adl1.4/{ADL14_ID}")),
-        delete(&format!("/definition/archetype/adl1.4/{ADL14_ID}")),
-    ] {
-        let (status, _, body) = send(&app, req).await;
-        assert_eq!(
-            status,
-            StatusCode::NOT_FOUND,
-            "a removed archetype is gone: {body}"
-        );
-    }
 }
 
 /// The upload's two refusals: a source that is not a valid ADL 1.4 archetype is
@@ -143,22 +119,14 @@ async fn the_adl14_upload_refuses_invalid_source_and_a_wrong_media_type() {
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{body}");
 }
 
-/// The ADL 2 views on an empty store: the list answers `[]`, and a DELETE of an absent artefact is `404`
-/// (`artefact_does_not_exist`).
+/// The ADL 2 list on an empty store answers `[]`.
 #[tokio::test]
-async fn the_adl2_archetype_and_artefact_views_answer_their_shapes() {
+async fn the_adl2_archetype_list_of_an_empty_store_is_empty() {
     let (_pg, app) = common::test_router().await;
 
     let (status, _, body) = send(&app, get("/definition/archetype/adl2")).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body, "[]");
-
-    let (status, _, body) = send(
-        &app,
-        delete("/definition/artefact/adl2/openEHR-EHR-COMPOSITION.absent.v1.0.0"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }
 
 /// The `offset` / `fetch` list cursor is honoured on

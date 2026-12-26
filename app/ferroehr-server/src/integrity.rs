@@ -150,7 +150,7 @@ async fn verify(
                             println!("{}", serde_json::to_string(&found)?);
                         }
                         StorageParityEvent::Progress { counts }
-                        | StorageParityEvent::Summary { counts, .. } => read = counts,
+                        | StorageParityEvent::Summary { counts } => read = counts,
                     }
                 }
             }

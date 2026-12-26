@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 
-import { aql, done, fixture, get, remove, type Answer, type Reply } from '../answer.ts';
+import { aql, fixture, get, type Answer, type Reply } from '../answer.ts';
 
 /** The CKM vital signs operational template of the corpus, the OPT of every other ADL 1.4 template. */
 const VITAL_SIGNS = new URL('../../../../../corpus/templates/ckm/vital-signs.opt', import.meta.url);
@@ -25,13 +25,12 @@ function adl2(accept: string): Reply {
         : fixture('template-opt2.json');
 }
 
-/** One template in each form the pages read, its compositions and its deletion. */
+/** One template in each form the pages read, and its compositions. */
 export const answers: Answer[] = [
     get(/openehr\/v1\/definition\/template\/adl1\.4\/([^/]+)/, ({ parts, accept }) => adl14(parts[0] ?? '', accept)),
     get(/openehr\/v1\/definition\/template\/adl2\/[^/]+/, ({ accept }) => adl2(accept)),
     get(/extensions\/v1\/definition\/template\/adl1\.4\/[^/]+\/adl2/, fixture('template-adl2-conversion.json')),
     get(/openehr\/v1\/definition\/template\/(?:adl1\.4|adl2)\/[^/]+\/example/, fixture('template-example.json')),
-    remove(/extensions\/v1\/admin\/template\/[^/]+/, done),
     aql(
         'of the compositions of a template',
         (q) => q.startsWith('SELECT e/ehr_id/value, c/uid/value') && q.includes('$template'),

@@ -25,6 +25,7 @@ use ferroehr::service::admin::types::ExportSpec;
 use ferroehr::service::query::request::AqlQueryRequest;
 
 use crate::fixtures::uv;
+use crate::whole_repository::WholeRepository as _;
 
 /// The shared minimal valid RM COMPOSITION, carrying the given `content` list.
 fn composition(name: &str, content: &Value) -> Value {

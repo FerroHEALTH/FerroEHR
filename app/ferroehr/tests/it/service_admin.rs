@@ -28,6 +28,7 @@ use crate::admin_fixture::{
 use crate::fixtures::uid;
 use crate::fixtures::{qn, query_version, uv, version_pattern};
 use crate::typed_body::typed;
+use crate::whole_repository::WholeRepository as _;
 use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::{Clash, Missing, Refusal};
 use ferroehr::service::demographic::types::PartyKind;

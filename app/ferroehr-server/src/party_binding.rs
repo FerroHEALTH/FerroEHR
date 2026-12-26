@@ -74,8 +74,9 @@ pub enum PartyBindingCmd {
     /// lane's users.
     Grant(GrantArgs),
     /// Give a `PERSON` another binding key, so another login is taken for it.
-    /// The old key stops binding in the same commit, and one access record
-    /// holds both. Refused when the new key is bound already.
+    /// The old key stops binding in the same commit, and one access record names
+    /// the `PERSON` and the issuer, never a key. Refused when the new key is
+    /// bound already.
     Rekey {
         /// The file with the change, as JSON: `party_id`, the `PERSON`'s
         /// container id, and the new key's `issuer` and `id`; `-` reads
@@ -421,12 +422,7 @@ async fn rekey(
     file: Option<&Path>,
     sets: &[(String, String)],
 ) -> anyhow::Result<()> {
-    let RekeyRequest {
-        party_id,
-        issuer,
-        id,
-    } = serde_json::from_str(text).context("the change does not read")?;
-    let key = BindingKey { issuer, value: id };
+    let (party_id, key) = change(text)?;
     let act = Act {
         operation: "admin_rekey_party",
         action: EventActionCode::Update,
@@ -441,6 +437,27 @@ async fn rekey(
     .await?;
     eprintln!("the PERSON {party_id} carries the new binding key");
     Ok(())
+}
+
+/// The `PERSON` and the new key `text` names. A key can be a person's number,
+/// so a refusal says where the text stops reading and quotes none of it.
+///
+/// # Errors
+/// `text` is no change of a binding key.
+fn change(text: &str) -> anyhow::Result<(uuid::Uuid, BindingKey)> {
+    let RekeyRequest {
+        party_id,
+        issuer,
+        id,
+    } = serde_json::from_str(text).map_err(|refused| {
+        anyhow::anyhow!(
+            "the change does not read at line {} column {}: it is a JSON object of the texts \
+             party_id, issuer and id",
+            refused.line(),
+            refused.column()
+        )
+    })?;
+    Ok((party_id, BindingKey { issuer, value: id }))
 }
 
 /// Runs `ferroehr party-binding check` over the configured database, with
@@ -769,4 +786,35 @@ async fn judged(pools: &DomainPools, config: &FerroEhrConfig) -> anyhow::Result<
         errors.join("; ")
     );
     Ok(service)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::change;
+
+    const PARTY: &str = "7d44b88c-4199-4bad-97dc-d78268e01398";
+
+    #[test]
+    fn a_change_names_a_person_and_a_key() {
+        let text = format!(
+            "{{\"party_id\":\"{PARTY}\",\"issuer\":\"https://login.example\",\"id\":\"940001234\"}}"
+        );
+        let (party, key) = change(&text).expect("a change");
+        assert_eq!(party.to_string(), PARTY);
+        assert_eq!(key.value, "940001234");
+    }
+
+    /// A key typed as a number, or under a wrong name, refuses the change
+    /// without quoting it: it can be a person's number.
+    #[test]
+    fn a_change_that_does_not_read_is_refused_without_quoting_it() {
+        for text in [
+            format!("{{\"party_id\":\"{PARTY}\",\"issuer\":\"x\",\"id\":940001234}}"),
+            format!("{{\"party_id\":\"{PARTY}\",\"issuer\":\"x\",\"940001234\":\"id\"}}"),
+            "{\"party_id\":\"940001234\"}".to_owned(),
+        ] {
+            let refused = format!("{:?}", change(&text).expect_err("refused"));
+            assert!(!refused.contains("940001234"), "{refused}");
+        }
+    }
 }

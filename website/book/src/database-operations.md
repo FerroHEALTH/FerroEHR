@@ -775,7 +775,7 @@ done | jq -r '.entry[]?.resource
 
 - **An erased record or party** is erased again with
   `DELETE /ferroehr/rest/openehr/v1/admin/ehr/{ehr_id}` or
-  `DELETE /ferroehr/rest/extensions/v1/admin/party/{party_id}`.
+  `ferroehr party delete`.
 - **An opt-out or another access setting** (`ehr-access`), **a restriction and an
   objection:** the repository says for which patient and when, and not what the
   patient asked for. Take that from the request you keep, and set it again

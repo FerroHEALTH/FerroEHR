@@ -201,7 +201,7 @@ impl Namespaces {
 
     /// A matched route's path relative to the namespace it sits in: below the
     /// openEHR base path for an ITS-REST route (`/ehr/{ehr_id}`), below the
-    /// extensions root for an extension (`/admin/load`, `/query/cohort`), and
+    /// extensions root for an extension (`/admin/pmir`, `/query/cohort`), and
     /// below the REST root for a FHIR route (`/fhir/r4/AuditEvent`); `None`
     /// outside all three.
     #[must_use]
@@ -270,7 +270,7 @@ pub(crate) fn its_openapi_router() -> OpenApiRouter<AppState> {
 /// FerroEHR's own routes, which ITS-REST does not define and which are no FHIR
 /// or IHE interface, as one native `utoipa-axum` router (paths relative to the
 /// extensions root): the ADMIN extensions, the `EHR_ACCESS` reads, the archetype
-/// and artefact library with its ADL 1.4 to ADL 2 conversion,
+/// library with its ADL 1.4 to ADL 2 conversion,
 /// `PARTY_RELATIONSHIP` and the care relationship resources, the EHR Extract messages, the cohort query
 /// and the outbox feed. They are mounted under
 /// `{rest_root}/extensions/v1`, beside the openEHR base path, on their own
@@ -620,7 +620,7 @@ mod tests {
 
         // The detector itself: an extension route under the openEHR base, and a
         // non-FHIR route under the FHIR root, are what the sweep reports.
-        assert!(!its.contains(&("POST".to_owned(), "/admin/load".to_owned())));
+        assert!(!its.contains(&("POST".to_owned(), "/query/cohort".to_owned())));
         assert!(!FHIR_RESOURCES.contains(&"query"));
         assert!(
             doc.paths

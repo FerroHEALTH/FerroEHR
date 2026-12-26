@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The ADL 1.4 / ADL 2 **archetype + artefact** wire — **our own extension**.
+//! The ADL 1.4 / ADL 2 **archetype** wire — **our own extension**.
 //!
 //! No openEHR ITS-REST operation governs any route in this module: the released
 //! Definition API provisions operational templates only, declaring no archetype
-//! resource, generic artefact resource, count, or DELETE, for ADL 1.4 and
-//! ADL 2 alike.
+//! resource for ADL 1.4 and ADL 2 alike.
 //!
 //! Every route here is therefore excluded from ITS-REST wire conformance and
 //! gates the `Adl14ArchetypeProvisioning` / `Adl2ArchetypeProvisioning`
@@ -15,7 +14,7 @@
 //! consistent Definition API, but every branch is ours.
 //!
 //! The routes mount inside the ITS-REST API router, so the full paths are
-//! `{base_path}/definition/{archetype,artefact}/…`, which keeps the auth,
+//! `{base_path}/definition/archetype/…`, which keeps the auth,
 //! ATNA-audit and PEP middleware stack uniform. There is no separate config
 //! gate: the archetype surface lives and dies with the DEFINITION group.
 //!
@@ -39,7 +38,7 @@ use crate::overview::error::RestError;
 use crate::state::AppState;
 use crate::{negotiate, params};
 
-/// The archetype/artefact extension routes as a native `utoipa-axum` router —
+/// The archetype extension routes as a native `utoipa-axum` router —
 /// **no ITS-REST contract** (see the module docs). Group-relative paths
 /// (nested under `base_path`); every operation runs through
 /// [`guarded_dispatch`](crate::api::guarded_dispatch) onto its handler.
@@ -207,7 +206,7 @@ guarded_handler! {
     definition_archetype_adl14_get => archetype_adl14_get
 }
 
-// ── ADL 2 archetypes + artefacts ─────────────────────────────────────────────
+// ── ADL 2 archetypes ─────────────────────────────────────────────────────────
 
 guarded_handler! {
     /// List the stored ADL 2 archetypes (`GET /definition/archetype/adl2`).

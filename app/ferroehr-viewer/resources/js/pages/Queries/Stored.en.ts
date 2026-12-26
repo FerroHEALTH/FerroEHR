@@ -20,7 +20,6 @@ export const stored = {
     openInQuery: 'Open in Query',
     copyName: 'Copy qualified name',
     copied: 'The qualified name is on the clipboard.',
-    deleteVersion: 'Delete this version…',
     none: 'The CDR holds no stored query yet.',
     noMatch: 'No stored query matches this filter.',
     count: '{queries} in {namespaces}',
@@ -56,15 +55,7 @@ export const stored = {
     compareFrom: 'Older version',
     compareTo: 'Newer version',
     same: 'The two versions hold the same AQL.',
-    deleteA: 'Delete a version…',
-    deleteTitle: 'Delete {qualified} {version}?',
-    deleteLine: 'Clients that call this version get 404 from now on. This cannot be undone.',
-    deleteLast:
-        'Clients that call this version get 404 from now on, and no version of the query stays. This cannot be undone.',
-    deleteKept: 'Version {version} stays.',
-    deleteType: 'Type the version to confirm:',
-    deleteConfirm: 'Delete version',
-    deleteWhich: 'Version to delete',
+    byCommand: 'Whoever runs the CDR deletes one version with',
     errors: {
         prefix: 'A prefix is a major number, or a major and a minor number, such as 1 or 1.1.',
         exact: 'An exact version is major.minor.patch, such as 1.1.0.',
@@ -76,11 +67,6 @@ export const stored = {
 export const nav = {
     query: 'Query',
     storedQueries: 'Stored queries',
-};
-
-/** What the shell says once after a write of this page. */
-export const notices = {
-    queryVersionDeleted: 'The CDR deleted the stored query version.',
 };
 
 declare module '@/lang/compose' {

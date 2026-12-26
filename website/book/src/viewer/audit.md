@@ -75,26 +75,7 @@ and the CDR logs that read too.
   it. The viewer masks the patient's identifier and the text of every query as
   `****` before the document reaches your browser.
 
-## Delivery
-
-**Delivery**, at `/audit/delivery`, shows how the CDR delivers its audit
-records to the Audit Record Repositories its configuration names, over IHE
-ITI-20 (`GET /ferroehr/rest/extensions/v1/admin/audit-delivery`). It needs the
-CDR's admin role.
-
-- **Each sink**, the FHIR feed or syslog, shows how many records it delivered
-  today, how many wait and since when, and how many the CDR parked. Below them
-  stand its host and port, the format, and when its client certificate
-  expires. "Today" starts at midnight UTC.
-- **A sink that cannot deliver** says why and when it last tried. The CDR tries
-  it again by itself.
-- **Parked records** are those the CDR stopped offering, each with its log, its
-  id, the reason and the time, and nothing it holds. The page lists the oldest
-  1000.
-- **Retry all now** offers every parked record again (`POST .../retry`). A
-  record whose retention ended first has nothing left to deliver and stays
-  parked.
-
-![The Delivery page: a syslog sink that does not take records, with what it delivered, what waits and the two parked records](img/audit-delivery.png)
-
-[The same page in the dark theme](img/audit-delivery-dark.png)
+What the Audit Record Repositories received, and which records they refused, is
+not on a page. Whoever runs the CDR reads it with `ferroehr audit-delivery list`
+and offers refused records again
+([Audit](../audit.md)).

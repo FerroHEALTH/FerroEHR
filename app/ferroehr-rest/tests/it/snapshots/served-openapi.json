@@ -26832,10 +26832,6 @@
       "description": "Ad-hoc + stored AQL execution and stored-query definitions (ITS-REST). An execution serves at most `[record.query] max_result_rows` rows: a `LIMIT` or `fetch` above it, and a query no `LIMIT` and no `fetch` bound that selects more, are a `400` naming the ceiling, never a shortened answer; page with `offset` and `fetch`."
     },
     {
-      "name": "ADMIN",
-      "description": "The Admin API's own-design routes — template delete, party delete, stored-query-version delete. The released Admin API defines only the two EHR physical deletes (tagged `EHR`); everything under this tag is OUR OWN EXTENSION (no ITS-REST operation governs it)."
-    },
-    {
       "name": "system",
       "description": "The ITS-REST System API (STABLE): the single `OPTIONS` Options-and-Conformance manifest at the API base-path root."
     },
@@ -26869,7 +26865,7 @@
     },
     {
       "name": "definition-archetype",
-      "description": "ADL 1.4 / ADL 2 archetype + artefact provisioning, which the released Definition API does not cover (it provisions operational templates only). OUR OWN EXTENSION: no ITS-REST operation governs these routes."
+      "description": "ADL 1.4 / ADL 2 archetype provisioning, which the released Definition API does not cover (it provisions operational templates only). OUR OWN EXTENSION: no ITS-REST operation governs these routes."
     },
     {
       "name": "EHR_ACCESS",

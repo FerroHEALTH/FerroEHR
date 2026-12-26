@@ -31,7 +31,6 @@
 pub mod rebuild;
 
 use std::collections::HashMap;
-use std::time::Instant;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -53,13 +52,6 @@ const PAGE_SIZE: i64 = 500;
 /// Bounds memory to 32 reassembled trees and stored bodies at a time, at two
 /// statements per chunk.
 const CONTENT_CHUNK: usize = 32;
-
-/// How many mismatches the returned report carries in full.
-///
-/// Every mismatch is also logged at `warn`, so nothing is lost when a sweep
-/// over a badly damaged store passes this cap; the report still counts them
-/// all and says it was truncated.
-const MAX_REPORTED_MISMATCHES: usize = 1000;
 
 /// Which pseudonymisation domain a sweep is reading.
 ///
@@ -153,7 +145,7 @@ pub struct StorageParityMismatch {
 /// What a sweep has read so far, or in total.
 ///
 /// NOTE: no openEHR spec governs storage mechanics — our own design/extension.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct StorageParityCounts {
     /// How many stored versions were read, across both storage tiers.
     pub versions_checked: u64,
@@ -168,52 +160,20 @@ pub struct StorageParityCounts {
 /// One event of a running storage-parity sweep.
 ///
 /// NOTE: no openEHR spec governs storage mechanics — our own design/extension.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StorageParityEvent {
     /// One stored version whose two content copies disagree.
     Mismatch(StorageParityMismatch),
     /// The counts so far, emitted once per enumerated page.
     Progress {
         /// What has been read up to this point.
-        #[serde(flatten)]
         counts: StorageParityCounts,
     },
     /// The final counts, emitted once, after the last page.
     Summary {
         /// What the whole sweep read.
-        #[serde(flatten)]
         counts: StorageParityCounts,
-        /// Wall-clock duration of the sweep, in milliseconds.
-        elapsed_ms: u64,
     },
-}
-
-/// The outcome of one storage-parity sweep.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StorageParityReport {
-    /// How many stored versions were read, across both storage tiers.
-    pub versions_checked: u64,
-    /// How many of them carry a materialized body (a content version).
-    pub versions_with_body: u64,
-    /// How many of them carry no body (a logical delete).
-    pub versions_without_body: u64,
-    /// How many mismatches were found in total, whatever `mismatches` holds.
-    pub mismatch_count: u64,
-    /// The mismatches, up to the reporting cap.
-    pub mismatches: Vec<StorageParityMismatch>,
-    /// Whether `mismatches` was cut short by the cap.
-    pub truncated: bool,
-    /// Wall-clock duration of the sweep, in milliseconds.
-    pub elapsed_ms: u64,
-}
-
-impl StorageParityReport {
-    /// Returns `true` when every stored version's two content copies agree.
-    #[must_use]
-    pub fn is_clean(&self) -> bool {
-        self.mismatch_count == 0
-    }
 }
 
 /// One page row of the sweep cursor: the identifiers of a stored version plus
@@ -265,7 +225,14 @@ fn rows_are_current(stored: &[ReadRow], body: &Value) -> bool {
 
 impl FerroEhrService {
     /// Starts a sweep the caller advances itself, one batch of events at a
-    /// time.
+    /// time: it re-derives every stored version's content from its `node` rows,
+    /// compares it to the materialized `version.body` and reports every
+    /// disagreement.
+    ///
+    /// It reads both storage tiers, takes no lock and holds no transaction; a
+    /// commit writes both copies in one transaction, so no version is seen
+    /// half-written. A version whose node rows are unreadable is a reported
+    /// mismatch: one damaged record does not end the sweep that found it.
     ///
     /// NOTE: no openEHR spec governs storage mechanics — our own
     /// design/extension.
@@ -279,66 +246,10 @@ impl FerroEhrService {
             cursor: None,
             page: Vec::new().into_iter(),
             counts: StorageParityCounts::default(),
-            started: Instant::now(),
             page_finished: false,
             orphans_read: false,
             done: false,
         }
-    }
-
-    /// Re-derives every stored version's content from its `node` rows and
-    /// compares it to the materialized `version.body`, reporting every
-    /// disagreement.
-    ///
-    /// Reads both storage tiers. It takes no lock and holds no transaction; a
-    /// commit writes both copies in one transaction, so no version is seen
-    /// half-written.
-    ///
-    /// NOTE: no openEHR spec governs storage mechanics — our own
-    /// design/extension (the module docs carry the full derivation).
-    ///
-    /// # Errors
-    /// - `exception` — a database fault while enumerating or reading versions.
-    ///   A version whose node rows are unreadable is a REPORTED mismatch, not
-    ///   an error: one damaged record must not abort the sweep that found it.
-    pub async fn verify_storage_parity(
-        &self,
-        scope: StorageParityScope,
-    ) -> Result<StorageParityReport, ServiceError> {
-        let mut sweep = self.storage_parity_sweep(scope);
-        let mut report = StorageParityReport {
-            versions_checked: 0,
-            versions_with_body: 0,
-            versions_without_body: 0,
-            mismatch_count: 0,
-            mismatches: Vec::new(),
-            truncated: false,
-            elapsed_ms: 0,
-        };
-        while let Some(events) = sweep.next_batch().await? {
-            for event in events {
-                match event {
-                    StorageParityEvent::Mismatch(mismatch) => {
-                        if report.mismatches.len() < MAX_REPORTED_MISMATCHES {
-                            report.mismatches.push(mismatch);
-                        } else {
-                            report.truncated = true;
-                        }
-                    }
-                    // The aggregated form answers once, at the end, so a
-                    // running count has nobody to tell.
-                    StorageParityEvent::Progress { .. } => {}
-                    StorageParityEvent::Summary { counts, elapsed_ms } => {
-                        report.versions_checked = counts.versions_checked;
-                        report.versions_with_body = counts.versions_with_body;
-                        report.versions_without_body = counts.versions_without_body;
-                        report.mismatch_count = counts.mismatch_count;
-                        report.elapsed_ms = elapsed_ms;
-                    }
-                }
-            }
-        }
-        Ok(report)
     }
 
     /// The pool that reaches one domain's storage.
@@ -461,7 +372,6 @@ pub struct StorageParitySweep<'a> {
     cursor: Option<(Uuid, i32)>,
     page: std::vec::IntoIter<VersionKey>,
     counts: StorageParityCounts,
-    started: Instant,
     page_finished: bool,
     /// Whether the current domain's unreached node rows were read, which the
     /// sweep does once its version pages run out.
@@ -503,9 +413,7 @@ impl StorageParitySweep<'_> {
             if self.done {
                 return Ok(None);
             }
-            // A whole page has been read. The tick both tells a consumer the
-            // sweep is advancing and keeps a streamed response writing bytes,
-            // which is what stops an intermediary closing a long clean sweep.
+            // A whole page has been read: the tick says the sweep advances.
             if self.page_finished {
                 self.page_finished = false;
                 return Ok(Some(vec![StorageParityEvent::Progress {
@@ -534,11 +442,8 @@ impl StorageParitySweep<'_> {
                     continue;
                 }
                 self.done = true;
-                let elapsed_ms =
-                    u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
                 return Ok(Some(vec![StorageParityEvent::Summary {
                     counts: self.counts,
-                    elapsed_ms,
                 }]));
             };
             self.cursor = Some((last.vo_id, last.sys_version));
@@ -647,21 +552,5 @@ mod tests {
             StorageParityDefect::StaleDecomposition.as_str(),
             "stale_decomposition"
         );
-    }
-
-    #[test]
-    fn a_report_with_no_mismatch_count_is_clean() {
-        let mut report = StorageParityReport {
-            versions_checked: 3,
-            versions_with_body: 2,
-            versions_without_body: 1,
-            mismatch_count: 0,
-            mismatches: Vec::new(),
-            truncated: false,
-            elapsed_ms: 1,
-        };
-        assert!(report.is_clean());
-        report.mismatch_count = 1;
-        assert!(!report.is_clean());
     }
 }

@@ -194,8 +194,27 @@ pub async fn load(
 /// The location as the service and the record name it.
 ///
 /// # Errors
-/// A path that is no UTF-8 text.
+/// A path that is no UTF-8 text, or blank.
 fn location(path: &Path) -> anyhow::Result<&str> {
-    path.to_str()
-        .with_context(|| format!("{} is no UTF-8 path", path.display()))
+    let named = path
+        .to_str()
+        .with_context(|| format!("{} is no UTF-8 path", path.display()))?;
+    anyhow::ensure!(!named.trim().is_empty(), "DIRECTORY names no location");
+    Ok(named)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::location;
+
+    #[test]
+    fn a_blank_location_is_refused() {
+        assert!(location(Path::new("   ")).is_err());
+        assert_eq!(
+            location(Path::new("/srv/dump")).expect("a path"),
+            "/srv/dump"
+        );
+    }
 }
