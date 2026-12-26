@@ -41,7 +41,7 @@ pub const OPENAPI_FAMILIES: [(&str, &str); 15] = [
     ("admin-extensions", "FerroEHR: Admin"),
     ("archetypes", "FerroEHR: Archetypes"),
     ("cohort", "FerroEHR: Cohort Query"),
-    ("contributions", "FerroEHR: Contribution List"),
+    ("ehr-extensions", "FerroEHR: EHR Extensions"),
     ("management", "FerroEHR: Status & Management"),
     ("terminology", "FerroEHR: Terminology"),
     ("relationships", "FerroEHR: Parties and Relationships"),

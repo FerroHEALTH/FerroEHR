@@ -635,20 +635,42 @@ async fn listed_tags(app: &Router, ehr: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The CONTRIBUTION list as the clinician is served it: its uids, newest
-/// first, and its total.
+/// Runs `aql` over `ehr` as the clinician; its rows.
+async fn queried_rows(app: &Router, ehr: &str, aql: &str) -> Vec<Value> {
+    let query = json!({ "q": aql, "query_parameters": { "ehr_id": ehr } }).to_string();
+    let path = format!("{BASE}/query/aql");
+    let body = Some(("application/json", query));
+    let (status, body) = send(app, "POST", &path, "clinician", None, body).await;
+    assert_eq!(status, StatusCode::OK, "{aql}: {body}");
+    let answer: Value = serde_json::from_str(&body).expect("a result set");
+    answer["rows"].as_array().expect("rows").clone()
+}
+
+/// The CONTRIBUTIONs AQL answers the clinician: their uids, newest first,
+/// and their count.
 async fn listed_contributions(app: &Router, ehr: &str) -> (Vec<String>, u64) {
-    let path = format!("{EXT}/ehr/{ehr}/contribution?fetch=100");
-    let (status, body) = send(app, "GET", &path, "clinician", None, None).await;
-    assert_eq!(status, StatusCode::OK, "contributions: {body}");
-    let list: Value = serde_json::from_str(&body).expect("a list of contributions");
-    let uids = list["rows"]
-        .as_array()
-        .expect("rows")
-        .iter()
-        .map(|row| row["uid"].as_str().expect("a uid").to_owned())
-        .collect();
-    (uids, list["total"].as_u64().expect("a total"))
+    let rows = queried_rows(
+        app,
+        ehr,
+        "SELECT v/contribution/id/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
+         WHERE e/ehr_id/value = $ehr_id ORDER BY v/commit_audit/time_committed/value DESC",
+    )
+    .await;
+    let mut uids: Vec<String> = Vec::new();
+    for row in &rows {
+        let uid = row[0].as_str().expect("a uid").to_owned();
+        if !uids.contains(&uid) {
+            uids.push(uid);
+        }
+    }
+    let counted = queried_rows(
+        app,
+        ehr,
+        "SELECT COUNT(DISTINCT v/contribution/id/value) \
+         FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] WHERE e/ehr_id/value = $ehr_id",
+    )
+    .await;
+    (uids, counted[0][0].as_u64().expect("a count"))
 }
 
 /// The lists of a record hold what each entry's own read serves the caller:

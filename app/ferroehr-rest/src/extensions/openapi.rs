@@ -394,7 +394,7 @@ fn redirect_to_index(ui_path: &str) -> Response {
     get, path = "/ferroehr/rest/api-docs/ferroehr-{family}.openapi.json", tag = "openapi",
     params(("family" = String, Path,
         description = "The API family slug — one of the fixed set `ehr`, `query`, `definition`, \
-                       `demographic`, `admin`, `admin-extensions`, `archetypes`, `cohort`, `contributions`, \
+                       `demographic`, `admin`, `admin-extensions`, `archetypes`, `cohort`, `ehr-extensions`, \
                        `management`, `terminology`, `relationships`, \
                        `messaging`, `audit`, `smart`. Not a free parameter: each value is \
                        its own static route.")),
@@ -554,8 +554,8 @@ const FAMILIES: &[(&str, &str, Members)] = &[
         },
     ),
     (
-        "FerroEHR: Contribution List",
-        "contributions",
+        "FerroEHR: EHR Extensions",
+        "ehr-extensions",
         Members::Extension {
             include: "/ehr",
             exclude: &[],

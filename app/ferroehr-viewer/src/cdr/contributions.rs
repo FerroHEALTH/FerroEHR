@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A record's contributions: the CDR's newest-first list of them, the
-//! versions one of them commits, and the names of the compositions among
-//! those versions.
+//! A record's contributions: which ones committed a version of the record in
+//! a window, the versions one of them commits, and the names of the
+//! compositions among those versions.
 //!
-//! The list is the CDR's own extension, `GET {extensions}ehr/{ehr_id}/contribution`
-//! (ITS-REST 1.1.0 defines only the read of one contribution); one
-//! contribution is ITS-REST 1.1.0's `GET {api}ehr/{ehr_id}/contribution/{uid}`,
-//! and the names are one AQL query over the record's composition versions.
+//! The contributions and the names are two AQL queries over the record's
+//! versions; one contribution is ITS-REST 1.1.0's
+//! `GET {api}ehr/{ehr_id}/contribution/{uid}`.
 
 use std::collections::BTreeMap;
 
@@ -26,11 +25,20 @@ pub const NAMES_SINCE: &str = "SELECT v/uid/value, c/name/value \
      FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
      WHERE e/ehr_id/value = $ehr_id AND v/commit_audit/time_committed/value >= $from";
 
-/// The most rows the CDR answers in one page of the list.
-pub const PAGE_ROWS: u16 = 100;
+/// Each version committed since `$from`, newest first, by the contribution
+/// that committed it, with its commit audit. One row more than
+/// [`MOST_VERSIONS`] says that there are more.
+pub const COMMITTED_SINCE: &str = "SELECT v/contribution/id/value, v/commit_audit/time_committed/value, \
+     v/commit_audit/committer, v/commit_audit/change_type/value \
+     FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
+     WHERE e/ehr_id/value = $ehr_id AND v/commit_audit/time_committed/value >= $from \
+     ORDER BY v/commit_audit/time_committed/value DESC LIMIT 1001";
 
-/// One contribution of the list, as the CDR summarises it.
-#[derive(Clone, PartialEq, Eq, Deserialize)]
+/// The most versions one reading of [`COMMITTED_SINCE`] looks at.
+const MOST_VERSIONS: usize = 1000;
+
+/// One contribution, by the audit of the newest version it committed.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Summary {
     /// The contribution's uid.
     pub uid: String,
@@ -38,10 +46,11 @@ pub struct Summary {
     pub time_committed: String,
     /// The committer's name.
     pub committer: Option<String>,
-    /// Whether the record's own person committed it (`PARTY_SELF`).
-    pub inserted_by_person: bool,
-    /// The change type's rubric: creation, amendment, modification, deleted.
-    pub change_type_rubric: String,
+    /// Whether the record's own person or their representative committed it
+    /// (`PARTY_SELF`, `PARTY_RELATED`).
+    pub by_person: bool,
+    /// The text of the change type: creation, amendment, modification, deleted.
+    pub change: String,
 }
 
 impl std::fmt::Debug for Summary {
@@ -52,20 +61,27 @@ impl std::fmt::Debug for Summary {
     }
 }
 
-/// A page of the list, with the count of all the record's contributions.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct SummaryPage {
-    /// The contributions, newest first.
-    pub rows: Vec<Summary>,
-    /// Every contribution of the record.
-    pub total: u64,
-}
-
-/// The versions one contribution commits.
+/// One contribution: the versions it commits and its own audit.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Committed {
     /// A reference to each version (RM 1.2.0 common, `CONTRIBUTION.versions`).
     pub versions: Vec<VersionRef>,
+    /// Its audit (RM 1.2.0 common, `CONTRIBUTION.audit`).
+    pub audit: Audit,
+}
+
+/// What the audit of a contribution says of the change.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Audit {
+    /// The type of the change.
+    pub change_type: Text,
+}
+
+/// A coded text, its value alone.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Text {
+    /// The text.
+    pub value: String,
 }
 
 /// A reference to one version: the type of its versioned object and its id.
@@ -86,26 +102,50 @@ pub struct RefId {
 }
 
 impl Cdr {
-    /// Reads the page of the record's contributions at `offset`, newest
-    /// first (`GET {extensions}ehr/{ehr_id}/contribution?offset=&fetch=`).
+    /// The contributions that committed a version of the record at or after
+    /// `from`, newest first, and whether the CDR held more versions than the
+    /// query reads ([`COMMITTED_SINCE`]).
     ///
     /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of an
-    /// EHR the CDR does not hold among them, and the errors of the call.
-    pub async fn contribution_page(
+    /// Returns [`CdrError::Status`] for a refused query and
+    /// [`CdrError::Shape`] for a result set of another shape.
+    pub async fn contributions_since(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
-        offset: u64,
-    ) -> Result<SummaryPage, CdrError> {
-        let mut request = Request::new(Method::GET, format!("/ehr/{ehr_id}/contribution"));
-        request.query("offset", offset);
-        request.query("fetch", PAGE_ROWS);
-        super::decode(
-            &self
-                .answer(&self.extensions, request, credential, http::StatusCode::OK)
-                .await?,
-        )
+        from: &str,
+    ) -> Result<(Vec<Summary>, bool), CdrError> {
+        let parameters = BTreeMap::from([("from", from.to_owned())]);
+        let set = self
+            .query(
+                credential,
+                Scope::Record(ehr_id),
+                COMMITTED_SINCE,
+                &parameters,
+            )
+            .await?;
+        let more = set.rows.len() > MOST_VERSIONS;
+        let mut listed: Vec<Summary> = Vec::new();
+        for row in set.rows {
+            let [uid, committed, committer, change] = row.as_slice() else {
+                return Err(CdrError::Shape);
+            };
+            let uid = uid.as_str().ok_or(CdrError::Shape)?;
+            if listed.iter().any(|summary| summary.uid == uid) {
+                continue;
+            }
+            listed.push(Summary {
+                uid: uid.to_owned(),
+                time_committed: committed.as_str().ok_or(CdrError::Shape)?.to_owned(),
+                committer: committer["name"].as_str().map(str::to_owned),
+                by_person: matches!(
+                    committer["_type"].as_str(),
+                    Some("PARTY_SELF" | "PARTY_RELATED")
+                ),
+                change: change.as_str().ok_or(CdrError::Shape)?.to_owned(),
+            });
+        }
+        Ok((listed, more))
     }
 
     /// Reads the versions the contribution `uid` commits

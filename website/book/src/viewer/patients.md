@@ -582,8 +582,7 @@ you opened the editor.
 [The same page in the dark theme](img/record-directory-edit-dark.png)
 
 The reads and writes are ITS-REST 1.1.0's `GET` and `PUT` on
-`/ehr/{ehr_id}/directory`; the versions are FerroEHR's extension
-`GET {extensions}/ehr/{ehr_id}/versioned_directory/revision_history`.
+`/ehr/{ehr_id}/directory`; the versions are read with AQL.
 
 ## Status
 
@@ -635,11 +634,10 @@ time, committer, change type and the versions it commits, named by the
 composition they hold or as the EHR status, the access settings or the
 directory, with their count. A chart above the list counts them per day.
 Filter the list by text, and narrow it by **Change type** and
-**Committer**; the filtering runs in your browser, so no name reaches an address. The list is the CDR's own
-extension (`GET /ehr/{ehr_id}/contribution` below the extensions path), each
-contribution's versions are ITS-REST 1.1.0's
-`GET /ehr/{ehr_id}/contribution/{uid}`, and the composition names are one AQL
-query over the record's versions of the window. A window with more than 200
+**Committer**; the filtering runs in your browser, so no name reaches an
+address. The list and the composition names are one AQL query each over the
+record's versions of the window, and each contribution's versions are ITS-REST
+1.1.0's `GET /ehr/{ehr_id}/contribution/{uid}`. A window with more than 200
 contributions lists the newest 200, draws its chart from the oldest of those and
 says so.
 

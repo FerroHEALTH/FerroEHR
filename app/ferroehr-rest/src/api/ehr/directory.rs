@@ -27,18 +27,14 @@ use openehr_its::rest::generated::ehr::{
     DirectoryGetByVersionIdParams, DirectoryUpdateParams,
 };
 use openehr_its::rest::runtime::ApiError;
-use openehr_rm::prelude::{Folder, RevisionHistory};
+use openehr_rm::prelude::Folder;
 
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
 use ferroehr::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 
-use utoipa_axum::{router::OpenApiRouter, routes};
-
 use crate::api::RequestParts;
-use crate::api::guarded_handler;
 use crate::api::item_tags;
-use crate::api::refusals::NoCredential;
 use crate::negotiate;
 use crate::overview::error::RestError;
 use crate::overview::negotiate::resource::Tree;
@@ -290,74 +286,4 @@ pub(crate) async fn get_by_version_id(
         .get_directory_at_version(ehr_id, ovid, p.path.as_deref())
         .await?;
     serve_folder(&state, &parts, resp).await
-}
-
-/// `versioned_directory_revision_history`, FerroEHR's own extension: the
-/// `REVISION_HISTORY` of the EHR's directory, shaped as the
-/// `versioned_ehr_status_revision_history` and
-/// `versioned_composition_revision_history` answers are.
-///
-/// # Errors
-/// `400` for a malformed `ehr_id`, `404` for an EHR with no directory, and
-/// the read failures of the service.
-pub(crate) async fn revision_history(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    // NOTE: no openEHR spec governs this route; ITS-REST 1.1.0 and its development line serve
-    // no VERSIONED_FOLDER, so it is our own extension over RM common `revision_history()`.
-    let raw = parts.path.get("ehr_id").ok_or_else(|| {
-        RestError::from(ApiError::BadRequest(
-            "missing path parameter 'ehr_id'".to_owned(),
-        ))
-    })?;
-    let ehr_id = parse_ehr_id(raw)?;
-    let resp = state.backend().directory_revision_history(ehr_id).await?;
-    Ok(negotiate::resource::read_rm::<RevisionHistory>(
-        &parts.headers,
-        &resp,
-        super::REVISION_HISTORY_ROOT_TAG,
-    ))
-}
-
-/// The directory's own extension routes, mounted under the extensions root.
-pub(crate) fn extension_routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(versioned_directory_revision_history))
-}
-
-guarded_handler! {
-    /// Read the revision history of an EHR's directory
-    /// (`GET /ehr/{ehr_id}/versioned_directory/revision_history`).
-    ///
-    /// Our own extension: ITS-REST 1.1.0 and its development line serve the
-    /// directory by version and at a time but no `VERSIONED_FOLDER`, so this
-    /// route answers the RM's `revision_history()` of the EHR's directory (RM
-    /// common `versioned_object.adoc`) in the shape of
-    /// `versioned_ehr_status_revision_history`.
-    #[utoipa::path(
-        get, path = "/ehr/{ehr_id}/versioned_directory/revision_history", tag = "DIRECTORY",
-        params(("ehr_id" = String, Path,
-                description = "The EHR, by `EHR.ehr_id.value`.",
-                example = "7d44b88c-4199-4bad-97dc-d78268e01398")),
-        responses(
-            (status = 200, description = "The REVISION_HISTORY of the EHR's directory, \
-                                          one item per version with its commit audit, \
-                                          oldest first, as the other revision histories \
-                                          answer. A logically deleted directory keeps \
-                                          its history, the deletion its last item.",
-             body = serde_json::Value),
-            (status = 400, description = "`ehr_id` is not a UUID.", body = serde_json::Value),
-            NoCredential,
-            (status = 403, description = "The access evaluator, the role, scope or ABAC \
-                                          layer refuses the caller this EHR.",
-             body = serde_json::Value),
-            (status = 404, description = "The CDR holds no EHR `ehr_id`, or the EHR has \
-                                          no directory.",
-             body = serde_json::Value),
-            (status = 406, description = "The `Accept` header names neither canonical \
-                                          JSON nor canonical XML.",
-             body = serde_json::Value)
-        )
-    )]
-    versioned_directory_revision_history => revision_history
 }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { aql, fixture, get, json, type Answer } from '../answer.ts';
+import { aql, fixture, get, json, read, type Answer } from '../answer.ts';
 
 /** The invented status change, the one contribution that commits no composition. */
 const STATUS_CHANGE = 'f4d8a0b1-2c3d-4e5f-8a9b-0c1d2e3f02ac';
@@ -20,32 +20,39 @@ const CONTRIBUTED: [number, string, string][] = [
     [400, 'Sam Example', 'modification'],
 ];
 
-/** The change type codes of the openEHR terminology, by rubric. */
-const CHANGE_CODES: Record<string, string> = { creation: '249', amendment: '250', modification: '251' };
+/** The uid of the invented contribution at `index`. */
+const uidOf = (index: number) =>
+    index === CONTRIBUTED.length - 1 ? STATUS_CHANGE : `${String(index).padStart(8, '0')}-4a5b-4c6d-8e7f-90a1b2c3a4b1`;
 
-/** The list page of the invented contributions, dated back from now so the window always holds them. */
-function contributionPage() {
+/** The rows of the invented contributions, dated back from now so the window always holds them. */
+function committed() {
     const now = Date.now();
-    const rows = CONTRIBUTED.map(([hours, committer, rubric], index) => ({
-        uid:
-            index === CONTRIBUTED.length - 1
-                ? STATUS_CHANGE
-                : `${String(index).padStart(8, '0')}-4a5b-4c6d-8e7f-90a1b2c3a4b1`,
-        time_committed: new Date(now - hours * 3_600_000).toISOString(),
-        committer,
-        inserted_by_person: false,
-        change_type: CHANGE_CODES[rubric] ?? '253',
-        change_type_rubric: rubric,
-    }));
-    return { rows, total: rows.length };
+    return {
+        columns: ['time', 'uid', 'by', 'change'].map((name) => ({ name })),
+        rows: CONTRIBUTED.map(([hours, name, change], index) => [
+            uidOf(index),
+            new Date(now - hours * 3_600_000).toISOString(),
+            { _type: 'PARTY_IDENTIFIED', name },
+            change,
+        ]),
+    };
+}
+
+/** The invented contribution `uid`, with its own change type in its audit. */
+function contribution(uid: string | undefined) {
+    const file = uid === STATUS_CHANGE ? 'contribution-status.json' : 'contribution-composition.json';
+    const value = CONTRIBUTED.find((_, index) => uidOf(index) === uid)?.[2] ?? 'creation';
+    return { ...read<object>(file), audit: { _type: 'AUDIT_DETAILS', change_type: { _type: 'DV_CODED_TEXT', value } } };
 }
 
 /** A record's contributions, one of them, and the names of the compositions they committed. */
 export const answers: Answer[] = [
-    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/contribution/, () => json(contributionPage())),
-    get(/openehr\/v1\/ehr\/[0-9a-f-]+\/contribution\/(.+)/, ({ parts }) =>
-        fixture(parts[0] === STATUS_CHANGE ? 'contribution-status.json' : 'contribution-composition.json'),
+    aql(
+        'of the versions committed in the window',
+        (q) => q.startsWith('SELECT v/contribution/id/value, v/commit_audit'),
+        () => json(committed()),
     ),
+    get(/openehr\/v1\/ehr\/[0-9a-f-]+\/contribution\/(.+)/, ({ parts }) => json(contribution(parts[0]))),
     aql(
         'of the names a contribution committed',
         (q) => q.startsWith('SELECT v/uid/value, c/name/value FROM'),

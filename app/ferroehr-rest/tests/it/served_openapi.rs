@@ -1263,7 +1263,7 @@ async fn admin_operations_are_fully_documented() {
     );
 }
 
-/// The four admin extension routes are OUR OWN EXTENSION: the released Admin
+/// The three admin extension routes are OUR OWN EXTENSION: the released Admin
 /// API defines exactly two operations, both EHR deletes, so every other admin
 /// route must say so in its description and none may be counted towards a
 /// conformance-profile claim.
@@ -1274,17 +1274,16 @@ async fn admin_extension_operations_are_flagged_as_an_extension() {
 
     let doc = served_document().await;
 
-    // The four routes of the ADMIN group that no released operation governs
+    // The three routes of the ADMIN group that no released operation governs
     // (the other `/admin/*` surface — event subscriptions — belongs to its own
     // extension group and carries its own flag).
-    let extensions: [(String, &str); 4] = [
+    let extensions: [(String, &str); 3] = [
         (format!("{BASE}/template/{{template_id}}"), "delete"),
         (format!("{BASE}/party/{{party_id}}"), "delete"),
         (
             format!("{BASE}/query/{{qualified_query_name}}/{{version}}"),
             "delete",
         ),
-        (format!("{BASE}/config"), "get"),
     ];
     for (path, method) in &extensions {
         let op = doc["paths"][path][method].clone();

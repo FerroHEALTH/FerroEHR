@@ -284,7 +284,6 @@ pub(crate) fn its_openapi_router() -> OpenApiRouter<AppState> {
 pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(ehr::openapi_routes::extension_routes())
-        .merge(ehr::directory::extension_routes())
         .merge(ehr::ehr_access::routes())
         .merge(ehr::subject::routes())
         .merge(ehr::access_delay::routes())

@@ -698,18 +698,19 @@ async fn a_representatives_write_is_held_to_the_persons_rules() {
     .await
     .expect("the person amends the representative's entry");
 
-    let listed = svc
-        .ehr_contribution_list_page(ehr, 0, 10)
-        .await
-        .expect("the contribution list");
-    let flags: Vec<(String, bool)> = listed["rows"]
-        .as_array()
-        .expect("rows")
+    let listed = crate::fixtures::queried(
+        &svc,
+        ehr,
+        "SELECT v/commit_audit/committer FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]",
+    )
+    .await;
+    let flags: Vec<(String, bool)> = listed
         .iter()
         .map(|row| {
+            let committer = &row[0];
             (
-                row["committer"].as_str().unwrap_or_default().to_owned(),
-                row["inserted_by_person"].as_bool().expect("a flag"),
+                committer["name"].as_str().unwrap_or_default().to_owned(),
+                committer["_type"] == "PARTY_SELF" || committer["_type"] == "PARTY_RELATED",
             )
         })
         .collect();

@@ -16,7 +16,7 @@ use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::query::request::AqlQueryRequest;
 use openehr_base::prelude::ObjectVersionId;
 
-use crate::fixtures::{composition, create_ehr, deleting, uv, vo_of};
+use crate::fixtures::{composition, create_ehr, deleting, folder, uv, vo_of};
 
 /// The rows `aql` answers, over the EHR `ehr` or over every one.
 async fn rows(svc: &FerroEhrService, aql: &str, ehr: Option<EhrId>, params: Value) -> Vec<Value> {
@@ -242,4 +242,44 @@ async fn contributions_and_composition_versions_are_listed_and_counted() {
     )
     .await;
     assert_eq!(versioned[0][0].as_f64(), Some(2.0), "{versioned:?}");
+}
+
+/// The versions of a directory are found by the id of its versioned object,
+/// oldest first, the one that deletes it last; the `FOLDER` a version holds
+/// names that object.
+#[tokio::test]
+async fn the_versions_of_a_directory_are_listed_with_its_deletion() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let ehr = create_ehr(&svc).await;
+    let created = Box::pin(svc.create_directory(ehr, uv(&folder("root"), "249", None)))
+        .await
+        .expect("the directory is created")
+        .version_uid();
+    let renamed = uv(&folder("renamed"), "251", Some(&created));
+    let updated = Box::pin(svc.update_directory(ehr, renamed))
+        .await
+        .expect("the directory is renamed")
+        .version_uid();
+    let current: ObjectVersionId = updated.parse().expect("a version uid");
+    Box::pin(svc.delete_directory(ehr, deleting(Some(current))))
+        .await
+        .expect("the directory is deleted");
+    let newest = "SELECT v/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS FOLDER f \
+         ORDER BY v/commit_audit/time_committed/value DESC LIMIT 1";
+    let held = rows(&svc, newest, Some(ehr), json!({})).await;
+    assert_eq!(held, [json!([updated])], "the deletion holds no FOLDER");
+    let history = "SELECT v/uid/value, v/commit_audit/change_type/defining_code/code_string \
+         FROM EHR e CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS] \
+         WHERE vo/uid/value = $directory ORDER BY v/commit_audit/time_committed/value";
+    let versions = rows(
+        &svc,
+        history,
+        Some(ehr),
+        json!({ "directory": vo_of(&created) }),
+    )
+    .await;
+    assert_eq!(versions.len(), 3, "{versions:?}");
+    assert_eq!(versions[0], json!([created, "249"]));
+    assert_eq!(versions[1], json!([updated, "251"]));
+    assert_eq!(versions[2][1], "523", "{versions:?}");
 }

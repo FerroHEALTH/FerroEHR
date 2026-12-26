@@ -69,7 +69,6 @@ composition_tags_update	true	Some(Clinical)	true	Some((Update, Composition))	Upd
 composition_update	true	Some(Clinical)	true	Some((Update, Composition))	Update	true	true
 contribution_create	true	Some(Clinical)	true	Some((Create, Contribution))	Create	false	false
 contribution_get	true	Some(Clinical)	false	Some((Read, Contribution))	Read	false	false
-contribution_list	false	-	-	Some((Read, Contribution))	-	false	false
 definition_archetype_adl14_convert	false	-	-	Some((Read, Template))	-	false	false
 definition_archetype_adl14_delete	false	-	-	Some((Delete, Template))	-	false	false
 definition_archetype_adl14_get	false	-	-	Some((Read, Template))	-	false	false
@@ -218,7 +217,6 @@ versioned_composition_get	true	Some(Clinical)	false	Some((Read, Composition))	Re
 versioned_composition_revision_history	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
 versioned_composition_version_get_at_time	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
 versioned_composition_version_get_by_id	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
-versioned_directory_revision_history	false	-	-	Some((Read, Directory))	-	false	false
 versioned_ehr_access_revision_history	false	-	-	Some((Read, Ehr))	-	false	false
 versioned_ehr_status_get	true	Some(Clinical)	false	Some((Read, Ehr))	Read	false	false
 versioned_ehr_status_revision_history	true	Some(Clinical)	false	Some((Read, Ehr))	Read	false	false

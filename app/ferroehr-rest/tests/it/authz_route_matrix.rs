@@ -152,19 +152,11 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     ("GET", "/ehr/{ehr_id}/tags"),
     ("GET", "/ehr/{ehr_id}/composition/{uid_based_id}"),
     ("GET", "/ehr/{ehr_id}/composition/{uid_based_id}/tags"),
-    // The paged list is an extension, so it is spelled at its full path:
-    // `common::full` places `/ehr/...` under the openEHR base.
-    (
-        "GET",
-        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/contribution",
-    ),
+    // An extension is spelled at its full path: `common::full` places
+    // `/ehr/...` under the openEHR base.
     (
         "GET",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/composition/{uid_based_id}/notices",
-    ),
-    (
-        "GET",
-        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_directory/revision_history",
     ),
     ("GET", "/ehr/{ehr_id}/contribution/{contribution_uid}"),
     ("GET", "/ehr/{ehr_id}/directory"),

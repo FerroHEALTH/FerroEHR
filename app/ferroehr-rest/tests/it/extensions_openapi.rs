@@ -53,7 +53,7 @@ const FAMILY_SLUGS: &[&str] = &[
     "admin-extensions",
     "archetypes",
     "cohort",
-    "contributions",
+    "ehr-extensions",
     "management",
     "terminology",
     "relationships",
