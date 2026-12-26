@@ -16,7 +16,7 @@
 #
 # What you must set
 #
-# This file lists 773 keys. A deployment that holds real data sets the 8 below,
+# This file lists 772 keys. A deployment that holds real data sets the 8 below,
 # the only live lines; every other key is optional and runs on the built-in
 # default its `#?` line shows, or stays unset where its note says so.
 #
@@ -922,8 +922,7 @@ profile = "sandbox"
 #? allowed = ["commit_composition"]
 
 # The openEHR REST API: the base path, the system identifier, the `OPTIONS`
-# identity, the `OpenAPI` UI, CORS, the clinical body tier and the ADMIN and
-# terminology groups.
+# identity, the `OpenAPI` UI, CORS, the clinical body tier and the ADMIN group.
 #? [api]
 # The ITS-REST base path all API routes hang off, from the root of the
 # listener. `management.base_path` is set the same way; the two never overlap.
