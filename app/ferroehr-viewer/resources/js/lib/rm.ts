@@ -335,9 +335,7 @@ export function valueNotes(value: unknown, words: NoteWords, by: ValueWriting = 
             case 'DV_CODED_TEXT':
                 return textNotes(data, words);
             case 'DV_PARAGRAPH':
-                return Array.isArray(data.items)
-                    ? data.items.flatMap((item) => valueNotes(item, words, by))
-                    : [];
+                return Array.isArray(data.items) ? data.items.flatMap((item) => valueNotes(item, words, by)) : [];
             case 'DV_ORDINAL':
             case 'DV_SCALE':
                 return [...textNotes(node(data.symbol) ?? {}, words), ...rangeNotes(data, words, by)];

@@ -46,10 +46,7 @@ type Props = {
 };
 
 /** The changes of the version shown against the one before it, line by line. */
-function Changes({
-    version,
-    previous,
-}: Readonly<{ version: ShownVersion; previous: Part<ShownVersion> | null }>) {
+function Changes({ version, previous }: Readonly<{ version: ShownVersion; previous: Part<ShownVersion> | null }>) {
     const t = useViewerMessages().versions;
     const number = version.number ?? 0;
     const how = useReadingWords();
@@ -121,15 +118,7 @@ function Changes({
  * The versions of a composition: every revision with its commit and signature, the changes of a
  * version against the one before it, and the version's envelope.
  */
-export default function RecordVersions({
-    ehrId,
-    uid,
-    record,
-    revisions,
-    version,
-    previous,
-    now,
-}: Readonly<Props>) {
+export default function RecordVersions({ ehrId, uid, record, revisions, version, previous, now }: Readonly<Props>) {
     const t = useViewerMessages().versions;
     const locale = useLocale();
     const how = useReadingWords();

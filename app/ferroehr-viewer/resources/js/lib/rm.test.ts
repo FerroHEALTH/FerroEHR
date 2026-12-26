@@ -96,7 +96,9 @@ describe('valueText', () => {
         expect(valueText({ ...quantity, precision: 1 })).toBe('5.0 mg/L');
         expect(valueText({ ...quantity, precision: -1 })).toBe('5 mg/L');
         expect(valueText({ ...quantity, precision: 1 }, { ...by, magnitude: magnitudeWriter('nl') })).toBe('5,0 mg/L');
-        expect(valueText({ _type: 'DV_PROPORTION', precision: 1, type: 2, numerator: 45, denominator: 100 })).toBe('45.0 %');
+        expect(valueText({ _type: 'DV_PROPORTION', precision: 1, type: 2, numerator: 45, denominator: 100 })).toBe(
+            '45.0 %',
+        );
     });
 
     it('writes a unit by its own display name, else by its code', () => {
