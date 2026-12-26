@@ -528,8 +528,11 @@ mod tests {
             gate.judge(&basic, Some(EHR)).expect_err("refused").0,
             PatientDataRefusal::InsufficientAssurance
         );
-        gate.judge(&basic, Some("/ferroehr/rest/extensions/v1/admin/retention/policy"))
-            .expect("not patient data");
+        gate.judge(
+            &basic,
+            Some("/ferroehr/rest/extensions/v1/admin/retention/policy"),
+        )
+        .expect("not patient data");
     }
 
     /// Every generated route agrees with the audit classification: patient
