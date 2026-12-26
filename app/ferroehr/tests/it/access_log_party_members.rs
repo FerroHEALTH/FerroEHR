@@ -360,6 +360,36 @@ async fn thousands_of_parties_are_the_members_of_one_entry() {
         assert_eq!(writers, 1, "one transaction wrote every member");
     }
     verifies(&pool, "with thousands of members").await;
+    reads_by_person_and_by_ehr(&pool).await;
+}
+
+/// Over the thousands of members of `pool`, the lookup of a person with an EHR
+/// reads the members that name their `PERSON` by the subject index and the
+/// members of the EHR by the EHR index, never the log in time order.
+async fn reads_by_person_and_by_ehr(pool: &PgPool) {
+    sqlx::raw_sql("ANALYZE audit.access_log_entry; ANALYZE audit.access_log_member")
+        .execute(pool)
+        .await
+        .expect("the log is analyzed");
+    let person: Uuid = sqlx::query_scalar(
+        "SELECT m.party_id FROM audit.access_log_member m WHERE m.party_id IS NOT NULL LIMIT 1",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("a person");
+    let scans = crate::access_log_aql::persons_scans(
+        pool,
+        "SELECT l FROM ACCESS_LOG_ENTRY l",
+        &[ferroehr::ids::EhrId(Uuid::now_v7())],
+        Some(person),
+    )
+    .await;
+    for index in ["ix_access_log_member_subject", "ix_access_log_member_ehr"] {
+        assert!(
+            crate::access_log_aql::reads(&scans, index),
+            "the lookup reads {index}: {scans:?}"
+        );
+    }
 }
 
 /// The text of `file` from `head` to the first `end` after it, `end`

@@ -152,11 +152,13 @@ fn kind_of(value: &ParamValue) -> char {
 
 /// The values a run of `scope` with `values` may bind, in the order
 /// [`template_of`] reads them: each EHR, the `PERSON`, the limit, the offset,
-/// then each parameter's value in each form a statement binds it.
+/// the end of the page of a person's two lookups, then each parameter's value in each form a statement binds it.
 fn slots(scope: &LogScope<'_>, values: &[ParamValue]) -> Vec<Value> {
     let mut slots: Vec<Value> = scope.ehrs.iter().map(|ehr| Value::from(ehr.0)).collect();
     slots.extend(scope.person.map(|person| Value::from(person.to_string())));
-    for paged in [scope.limit, scope.offset].into_iter().flatten() {
+    // NOTE: our own design, a page from the first entry ends at its limit, one value and one slot.
+    let end = scope.offset.and_then(|_| scope.page_end());
+    for paged in [scope.limit, scope.offset, end].into_iter().flatten() {
         if let Ok(paged) = u64::try_from(paged) {
             slots.push(Value::from(paged));
         }
