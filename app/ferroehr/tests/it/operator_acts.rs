@@ -6,6 +6,8 @@
 //! access-log entry of each EHR it moved. No openEHR spec governs the
 //! operation of a server: our own design.
 
+use ferroehr::config::authz::RbacConfig;
+use ferroehr::error::ServiceError;
 use ferroehr::ids::VoId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::types::ExportSpec;
@@ -163,7 +165,7 @@ async fn a_dump_and_a_load_write_an_entry_per_ehr() {
 
     for (pool, action) in [(&source_pool, "export"), (&pool, "import")] {
         let entries: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM audit.access_log_entry \
+            "SELECT count(*) FROM audit.access_log_record \
               WHERE ehr_id::text = $1 AND action_code = $2",
         )
         .bind(ehr.to_string())
@@ -207,21 +209,24 @@ async fn a_party_deletion_is_recorded_naming_the_party() {
 }
 
 /// The record of a re-key names the `PERSON`, the issuer and the operator, and
-/// neither key: a key can be a person's number.
+/// neither key: a key can be a person's number. The protection lets it through
+/// in the configured administrator role alone, which `ferroehr party-binding
+/// rekey` takes from the configuration the mapping has it from.
 #[tokio::test]
 async fn a_rekey_is_recorded_without_a_key() {
+    let admin_role = RbacConfig::default().admin_role;
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     crate::fixtures::open_key_spaces(&db, &[LOGIN]).await;
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
-        .with_binding_mapping(mapping());
+        .with_binding_mapping(mapping().with_admin_role(&admin_role));
     let (svc, handle) = recording(svc, &pool).await;
     let old = "8d9e0f1a-2b3c-4d4e-9f5a-6b7c8d9e0f1a";
     let new = "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b";
     let taken = "0f1a2b3c-4d5e-4f6a-9b7c-8d9e0f1a2b3c";
     let (party, _) = professional(&svc, old).await;
     professional(&svc, taken).await;
-    let rekey = async |value: &str| {
+    let rekey = async |roles: Vec<String>, value: &str| {
         let key = BindingKey {
             issuer: LOGIN.to_owned(),
             value: value.to_owned(),
@@ -230,16 +235,23 @@ async fn a_rekey_is_recorded_without_a_key() {
         svc.operate(
             operator(),
             act("admin_rekey_party", EventActionCode::Update, None),
-            with_roles(vec!["ADMIN".to_owned()], svc.rekey_party(party, key)),
+            with_roles(roles, svc.rekey_party(party, key)),
         )
         .await
     };
-    let refused = rekey(taken).await.expect_err("a key of another party");
+    let refused = rekey(Vec::new(), new)
+        .await
+        .expect_err("outside the administrator role");
+    assert!(matches!(refused, ServiceError::Forbidden(_)), "{refused:?}");
+    let refused = rekey(vec![admin_role.clone()], taken)
+        .await
+        .expect_err("a key of another party");
+    assert!(matches!(refused, ServiceError::Conflict(_)), "{refused:?}");
     assert!(
         !format!("{refused:?} {refused}").contains(taken),
         "{refused:?}"
     );
-    rekey(new).await.expect("re-keyed");
+    rekey(vec![admin_role], new).await.expect("re-keyed");
     drained(svc, handle).await;
 
     assert_eq!(
@@ -255,7 +267,7 @@ async fn a_rekey_is_recorded_without_a_key() {
         .into_iter()
         .map(|(.., outcome)| outcome)
         .collect();
-    assert_eq!(outcomes, [4, 0], "the refusal, then the re-key");
+    assert_eq!(outcomes, [4, 4, 0], "the two refusals, then the re-key");
     let logged: Vec<String> = sqlx::query_scalar(
         "SELECT e::text FROM audit.audit_event e \
          UNION ALL SELECT a::text FROM audit.access_log_entry a \
