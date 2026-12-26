@@ -97,17 +97,18 @@ flowchart LR
   one row per matching node, one row with `null` cells where nothing
   matches. Paths that share a prefix share its binding, so two values read
   below one `EVENT` always come from the same event, and paths through
-  different repeated steps give every combination of their nodes. `WHERE`
-  and `ORDER BY` read through those bindings.
+  different repeated steps give every combination of their nodes. A list
+  inside one node's data (`participations`, `identifiers`) is such a step too.
+  Its elements are opened out of the node row the statement has read, so no
+  further row of the store is read. `WHERE` and `ORDER BY` read through those
+  bindings.
 - **The `WHERE` clause binds its own steps once.** Every repeated step a
   `WHERE` path descends below the projected bindings is bound once for the
   whole clause, as a `SELECT` step is (one node per binding, one `null`
   binding when nothing matches), and the clause becomes one `EXISTS` over the
   assignments of those bindings: a row is kept when some assignment makes the
   clause true under three-valued logic, so `AND`, `OR` and `NOT` keep their
-  boolean laws per assignment. Elements of a list attribute inside one node's
-  data are not bindings; a test of one holds when any element satisfies it
-  and is unknown over an empty list. `EXISTS <path>` is path-level: it reads
+  boolean laws per assignment. `EXISTS <path>` is path-level: it reads
   through the projected bindings and checks the rest of the path in its own
   `EXISTS`, outside the clause's assignment.
   An `ORDER BY` key below the bindings takes the first match in document
@@ -126,9 +127,8 @@ flowchart LR
   unaffected; inside that subquery the `WHERE` clause is evaluated again
   with the steps the item shares fixed to its own nodes, so an item counts
   when some assignment of the remaining bindings makes the clause true, the
-  items a plain projection of the path would keep. Elements of a list
-  attribute inside one node are not filtered one by one: a row the clause
-  keeps contributes every element.
+  items a plain projection of the path would keep. The elements of a list
+  inside one node are items like any other.
 - **Class and archetype predicates hit promoted columns.** `rm_type`, the
   parsed archetype identifier columns and names are plain indexed columns;
   a predicate naming a parent archetype matches specialised children through

@@ -93,13 +93,16 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   when some event's systolic is 140 or lower, and is unknown when the path
   reaches nothing; `NOT (A OR B)` equals `NOT A AND NOT B`; adding a test with
   `AND` never adds rows. Paths compared with each other, and paths inside a
-  function call, read through the same bindings. Elements of a list attribute
-  inside one node's data (`links`, `participations`, `identifiers`, ...) are
-  not bindings: a test of such a path against a value holds when **any**
-  element of the bound node satisfies it, and is unknown when the list is
-  empty or absent, so `NOT (c/links/target/value = 'x')` drops a composition
-  without links. Beside another path or inside a function, such a path reads
-  its first element.
+  function call, read through the same bindings.
+
+  A list inside one node's data (`links`, `context/participations`, the
+  `identifiers` of a performer, ...) binds the same way, one **element** per
+  binding. `WHERE c/context/participations/function/value = 'surgeon' AND
+  c/context/participations/performer/name = 'B'` holds only when one
+  participation is the surgeon and is B. A test on an empty list is unknown,
+  so `NOT (c/links/target/value = 'x')` drops a composition without links,
+  and keeps one with **some** link to another target. To ask that no link has
+  that target, write `NOT EXISTS c/links[target/value = 'x']`.
 
   `EXISTS <path>` asks whether the data at that path exists (the AQL
   specification's own definition). It reads through the `SELECT` bindings,
@@ -107,27 +110,41 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   bindings: `EXISTS` holds when any node on the path carries the data and
   `NOT EXISTS` when none does, whatever the other tests bind.
 
-  A list attribute in a projected path is read by one of two rules, depending
-  on what the list holds:
-  - **Row rule:** a list that holds structure nodes (`c/content`,
-    `p/identities`, `.../items`, `.../events`) gives one **row** per node.
-    `SELECT o/data[at0001]/events/time/value` over an observation with two
-    events answers two rows, one time each.
-  - **Cell rule:** a list inside one node's data (`links`,
-    `context/participations`, `composer/identifiers`, `mappings`,
-    `feeder_audit/originating_system_item_ids`) gives one **cell**. A path
-    that ends on the list answers the list itself, and a path that continues
-    below it answers the array of its matches, never a list inside a list.
-    Both are `null` where nothing matches, never `[]`: AQL answers `NULL`
-    for a missing data item (QUERY, §Result structure), and the RM leaves
-    an absent list `Void`, its invariants refusing an empty `links`,
-    `participations`, `identifiers` or `attestations`. AQL 1.1.0 does not
-    define the JSON of a multi-valued column; this shape is FerroEHR's own
-    decision. Over a composition with a placer and a filler order number,
-    `c/feeder_audit/originating_system_item_ids` answers
-    `[{"_type": "DV_IDENTIFIER", "id": "ORD-PLACER-1", ...}, {"_type": "DV_IDENTIFIER", "id": "ORD-FILLER-1", ...}]`
-    and `c/feeder_audit/originating_system_item_ids/id` answers
-    `["ORD-PLACER-1", "ORD-FILLER-1"]`.
+  A list in a projected path answers one **row** per element, both a list of
+  structure nodes (`c/content`, `p/identities`, `.../items`, `.../events`)
+  and a list inside one node's data (`links`, `context/participations`,
+  `composer/identifiers`, `mappings`, `other_reference_ranges`,
+  `feeder_audit/originating_system_item_ids`). AQL 1.1.0 does not say how many
+  rows such a path answers, so this is FerroEHR's own decision. A visit with a
+  surgeon and an anaesthetist answers two rows:
+
+  ```text
+  SELECT c/context/participations/function/value AS role,
+         c/context/participations/performer/name AS name
+  FROM EHR e CONTAINS COMPOSITION c
+  ```
+
+  | role | name |
+  |---|---|
+  | surgeon | A |
+  | anaesthetist | B |
+
+  - Paths over the same list read the same element, so a role stands beside its
+    own name, in `SELECT`, `WHERE` and `ORDER BY`. With `WHERE
+    c/context/participations/function/value = 'surgeon'` only the first row is
+    left.
+  - An empty list answers one row with a `null` cell, never no row.
+  - A path that ends on the list answers each element whole.
+  - A list below an element of another list (`participations/performer/identifiers`)
+    answers a row per element of the inner list, beside its own outer element.
+  - Two different lists answer every combination of their elements, and so do
+    two steps over one list with different predicates. Read them in two
+    queries when you do not want the combinations.
+  - A list you name only in `WHERE` adds no rows. A list you name only in
+    `ORDER BY` adds none either and sorts by its first element, so select the
+    list you sort on.
+  - `LIMIT` and `OFFSET` count the rows. Add a key that tells the elements
+    apart to `ORDER BY` when you page through them.
 
   Paths through different repeated steps of one variable are bound
   independently, so selecting both returns every combination of their nodes.
@@ -137,9 +154,9 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   counts when some assignment of the `WHERE` bindings, with the steps the
   item shares fixed to its own nodes, makes the clause true, so
   `SELECT COUNT(<systolic>) ... WHERE NOT (<systolic> < 140)` counts exactly
-  the readings that selecting `<systolic>` would return. List elements inside
-  one node are not filtered one by one: `COUNT(<links path>)` under a `WHERE`
-  on that path counts every link of a row the clause keeps. An aggregate adds
+  the readings that selecting `<systolic>` would return. The elements of a list
+  inside one node are filtered the same way: `COUNT(<links path>)` under a
+  `WHERE` on that path counts the links the clause keeps. An aggregate adds
   no rows, so `COUNT(*)` counts the rows the `WHERE` clause keeps whatever
   other aggregates sit beside it. `MIN` and `MAX` over a date or time compare
   instants and answer the value as it is stored, so `2024-05` stays `2024-05`
@@ -790,8 +807,11 @@ scopes that govern every query still apply.
 
 **Paths and conditions.** Paths name the entry's attributes as the draft model
 defines them, checked against that model. A path that crosses a list, such as
-`l/items/version_id/value`, reads as the list of every value it reaches, and a
-condition on it holds when any member matches. `WHERE` takes the comparison
+`l/items/version_id/value`, answers a row per element, as a list in a
+composition does: the paths over one list read one element, in `SELECT` and in
+`WHERE`, an empty list answers one row with a `null` cell, and a condition on it
+is unknown. The rows of one entry come in the order of its list, and `LIMIT`
+and `fetch` count rows. `WHERE` takes the comparison
 operators, `LIKE`, `matches` over a value list, `EXISTS`, `AND`, `OR` and `NOT`;
 `ORDER BY`, `LIMIT`, `OFFSET` and the `offset` and `fetch` parameters page the
 entries as they page any query. Without `ORDER BY` the newest entries come
@@ -888,6 +908,9 @@ you reach it by path from the `VERSION` variable, not with
 `CONTAINS ATTESTATION`. A path below `attestations` is any attribute of
 `ATTESTATION`: `is_pending`, `reason/value`, `proof`, `items/value`,
 `committer/name`, `time_committed/value` and the others the class declares.
+Selected without `LAST`, the attestations of a version are one cell with the
+array of the values the path reaches, and a condition holds when any of them
+meets it.
 
 When a pending attestation is signed, the RM adds a second `ATTESTATION`
 with `is_pending = false` and keeps the pending one. A version that was
