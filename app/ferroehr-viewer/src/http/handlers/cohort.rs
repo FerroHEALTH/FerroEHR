@@ -8,7 +8,7 @@
 //! The criteria travel in the request body, never an address, and no value
 //! reaches a log.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -16,7 +16,6 @@ use laravel::validation::invalid;
 
 use crate::cdr::dashboard::EHRS;
 use crate::cdr::query::Scope;
-use crate::cdr::terminology::SNOMED_CT;
 use crate::cdr::{Cdr, Credential};
 use crate::preferences::Locale;
 use crate::views::cohort::{Counted, Criterion, counting};
@@ -166,17 +165,6 @@ fn since(days: u16) -> String {
         .to_string()
 }
 
-/// The SNOMED CT concepts of the problems among `criteria`.
-fn problems(criteria: &[Criterion]) -> BTreeSet<String> {
-    criteria
-        .iter()
-        .filter_map(|criterion| match criterion {
-            Criterion::Problem { code, .. } => Some(code.clone()),
-            Criterion::Result { .. } | Criterion::Age { .. } => None,
-        })
-        .collect()
-}
-
 /// The cohort page for `criteria`, with the count after each.
 async fn page(
     cdr: &Cdr,
@@ -190,14 +178,7 @@ async fn page(
         let written = counting(criteria.get(..end).unwrap_or_default(), &since);
         async move { cdr.cohort_count(credential, &written).await }
     }));
-    // NOTE: our own design, a name only describes a concept, so one the terminology server does not
-    // answer leaves the code to stand alone.
-    let problems = cdr.terms(credential, SNOMED_CT, problems(&criteria), None);
-    let (total, steps, problems) = futures::join!(total, steps, problems);
-    let names: BTreeMap<String, String> = problems
-        .into_iter()
-        .filter_map(|(code, term)| Some((code, term.text?)))
-        .collect();
+    let (total, steps) = futures::join!(total, steps);
     let total = Part::of("EHRs", total, std::convert::identity);
     let steps: Vec<Part<Counted>> = steps
         .into_iter()
@@ -214,7 +195,6 @@ async fn page(
         props! {
             criteria => criteria,
             steps => steps,
-            names => names,
             counted => jiff::Timestamp::now().to_string(),
             total => total,
             aql => aql,

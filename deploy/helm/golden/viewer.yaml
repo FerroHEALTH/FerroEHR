@@ -82,7 +82,8 @@ spec:
         - protocol: TCP
           port: 3000
   egress:
-    # The CDR, by pod selector — the viewer's ONLY application destination.
+    # The CDR, by pod selector — the viewer's application
+    # destination.
     #
     # This selects the server's pods exactly: the viewer carries its own
     # `app.kubernetes.io/name`, so the two label sets no longer overlap and

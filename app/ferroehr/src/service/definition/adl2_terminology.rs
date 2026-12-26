@@ -18,7 +18,7 @@ use crate::service::terminology::fhir::TermExistence;
 ///
 /// The `openehr-adl` resolver seam is synchronous and a terminology lookup is
 /// not, so the service resolves every external term binding first
-/// ([`FerroEhrService::term_existence`]) and hands the validator this map.
+/// (`FhirTerminologyProvider::term_existence`) and hands the validator this map.
 /// `code_exists` answers `Some` for a binding the service could answer and
 /// `None` for one it could not, the VETDF "no verification was possible"
 /// case (AM ADL2 `master03-archetype_package.adoc` §Validity Rules).
@@ -56,7 +56,13 @@ impl FerroEhrService {
         for binding in external_term_bindings(archetype) {
             let (system, code) = code_system_and_code(&binding.target)
                 .unwrap_or_else(|| (binding.terminology_id.clone(), binding.target.clone()));
-            match self.term_existence(&system, &code).await {
+            let existence = match self.terminology_server() {
+                Some(server) => server.term_existence(&system, &code).await,
+                None => Ok(TermExistence::Unverifiable(
+                    "no terminology server is configured",
+                )),
+            };
+            match existence {
                 Ok(TermExistence::Exists) => {
                     resolved.insert((binding.terminology_id, binding.target), true);
                 }

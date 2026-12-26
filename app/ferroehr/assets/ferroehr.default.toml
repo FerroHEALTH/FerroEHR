@@ -952,10 +952,6 @@ profile = "sandbox"
 #? body_limit = "512KiB"
 # Whether the ADMIN API group is served. Optional (infrastructure).
 #? admin = false
-# Whether the terminology extension API is mounted. Off by default — the
-# routes answer `404` unless enabled. The terminology server the CDR asks is
-# `[terminology]`. Optional (infrastructure).
-#? terminology = false
 
 # The CORS protocol answers of the API (Fetch Standard §3.2). Absent, no CORS
 # header is sent, so a browser on another origin cannot read a response.

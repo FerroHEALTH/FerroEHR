@@ -1,0 +1,8 @@
+- **The ten `/terminology` operations are gone; ask your FHIR terminology server itself.** Browsing a terminology is the work of a terminology server such as FerroTERM, so FerroEHR no longer passes those questions on. There is no alias and no redirect: each address below `/ferroehr/rest/extensions/v1/terminology` answers `404`. The checks of codes at a commit, and `TERMINOLOGY()` in AQL, are as they were.
+  - `GET /terminology` and `GET /terminology/{terminology_id}`: `GET [base]/CodeSystem`, with `url` for one.
+  - `GET /terminology/{terminology_id}/term/{code}` and `.../concept/{code}`: `CodeSystem/$lookup`, with `property=parent` and `property=child` for the hierarchy.
+  - `GET /terminology/{terminology_id}/concept`: `ValueSet/$expand` with `filter`.
+  - `GET /terminology/{terminology_id}/subsumes`: `CodeSystem/$subsumes`, or AQL `TERMINOLOGY('subsumes', 'hl7.org/fhir/r4', 'system=...&codeA=...&codeB=...') = true`.
+  - `GET /terminology/{terminology_id}/value_set`, its `/{value_set_id}`, `/count` and `/validate`: a `ValueSet` search, `ValueSet/$expand`, its `total`, and `ValueSet/$validate-code`.
+- **`[api] terminology` (`FERROEHR__API__TERMINOLOGY`) is gone.** The server does not start on a configuration that still names it, so remove the key before you upgrade.
+- **The viewer has no terminology pages, and takes care roles from your terminology server itself.** Set `[terminology.endpoint] url` in the viewer's configuration (`FERROEHR_VIEWER__TERMINOLOGY__ENDPOINT__URL`), or a form offers the general role alone. The terminology overlay, the hosted stack and the Helm chart set it. The viewer now writes a unit by the display name its value carries, else by its UCUM code (`mm[Hg]`, `Cel`), and a problem of a cohort by its code alone.

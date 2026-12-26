@@ -468,7 +468,7 @@ The envelopes are PHI-free by design. The feed, its routes and its scope are on
 ## `[terminology]`
 
 The one FHIR terminology server the CDR asks; the table's presence turns it
-on. The terminology extension API is `api.terminology` (bool, `false`).
+on.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
@@ -489,8 +489,8 @@ url = "http://ferroterm:8080/r4b"
 ```
 
 The server answers every terminology the bundled openEHR terminology does not
-carry: the `/terminology/*` extension API, AQL `TERMINOLOGY(…)` resolution, the
-ADL 2 binding check and the composition-commit binding checks below. A response
+carry: AQL `TERMINOLOGY(…)` resolution, the ADL 2 binding check and the
+composition-commit binding checks below. A response
 that is not a valid FHIR R4B `Parameters` or `ValueSet` resource (for example an
 `$expand` result missing the required `ValueSet.status` or
 `expansion.timestamp`) is treated as an upstream fault rather than partially

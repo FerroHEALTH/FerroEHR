@@ -55,7 +55,6 @@ const FAMILY_SLUGS: &[&str] = &[
     "cohort",
     "contributions",
     "management",
-    "terminology",
     "relationships",
     "messaging",
     "audit",
@@ -96,7 +95,6 @@ fn extensions_doc_is_non_empty() {
         "/management/status",
         "/ferroehr/rest/.well-known/smart-configuration",
         "/ferroehr/rest/api-docs/openapi.json",
-        "/ferroehr/rest/extensions/v1/terminology",
         "/ferroehr/rest/extensions/v1/demographic/party_relationship",
         "/ferroehr/rest/extensions/v1/admin/outbox/{reader}",
         "/ferroehr/rest/fhir/r4/AuditEvent",
@@ -141,7 +139,7 @@ fn a_non_default_base_path_moves_the_documented_paths() {
         // …and the nested API groups follow the base path as they always did.
         format!("{BASE}/ehr"),
         // …and so do the extensions and the FHIR root, beside it.
-        format!("{ROOT}/extensions/v1/terminology"),
+        format!("{ROOT}/extensions/v1/query/cohort"),
         format!("{ROOT}/fhir/r4/AuditEvent"),
     ] {
         assert!(
@@ -552,7 +550,6 @@ fn app_config() -> AppConfig {
             discovery: true,
             ..SmartConfig::default()
         };
-        c.api.terminology = true;
         c
     }
 }

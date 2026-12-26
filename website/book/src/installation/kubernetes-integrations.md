@@ -56,7 +56,6 @@ is an explicit, auditable decision:
 |---|---|---|---|
 | Specification generation | `config.deployment.spec_profile` | `development` | One coupled choice; `stable` runs the released generations. |
 | ADMIN API | `config.api.admin` | off | Physical, irreversible delete. Gate behind admin RBAC. |
-| Terminology extension API | `config.api.terminology` | off | 404 when off. |
 | Outbox feed | `config.authz.grants.allowed` admitting `read_change_feed` | none | The commit-event feed for the readers a `read_change_feed` grant in the CDR names; FerroBRIDGE delivers it to a broker. See [Change events](../beyond-core/outbox-feed.md). |
 | Bearer tokens | `config.auth.issuer` | unset | The issuer tables by name, each with its `issuer` and, for an issuer whose users sign in, a `party` table; each issuer's metadata and key set are read in the background from the start, and the pod is not ready until they are; asymmetric algorithms only. |
 | Party binding | `config.authz.party_binding.provider` | unset | Required once authentication admits a credential: the healthcare provider the deployment acts for. Each Basic user maps to its binding key under `config.authz.party_binding.basic_user`. |
@@ -202,10 +201,8 @@ FHIR terminology server: R4, R4B and R5 endpoints over a precomputed index, no
 JVM, no database, one distroless image. `terminology.enabled` renders it as a
 third workload beside the CDR and the viewer, and points the CDR at it, so
 archetype value-set bindings resolve at commit and AQL `TERMINOLOGY()` expands
-through it. The CDR's own `/terminology/*` extension routes are a separate
-switch: they answer only with `config.api.terminology=true`, which is
-`false` by default, and return `404` otherwise whether or not FerroTERM is
-running. It is the Helm equivalent of the
+through it. The viewer, when it runs, takes the care
+roles of its forms from it too. It is the Helm equivalent of the
 [compose terminology overlay](compose-overlays.md#the-terminology-overlay-ferroterm).
 
 ```shell
@@ -243,7 +240,7 @@ clause 2.7 requires measures so the release cannot be downloaded except by
 authorised users. A published FHIR terminology endpoint answers `$expand` and
 `$lookup` to every client that reaches it, and FerroTERM has neither
 authentication nor a rate limit of its own. Its NetworkPolicy is therefore the
-one in this chart that narrows sources by default: ingress admits the CDR's pods
+one in this chart that narrows sources by default: ingress admits the pods of the CDR, the viewer
 on the terminology port and nothing else, egress admits DNS.
 `terminology.networkPolicy.extraIngressFrom` adds a peer you decide to admit.
 **No boolean opens this port** the way `networkPolicy.ingressAllowAll` opens the

@@ -366,6 +366,17 @@ async fn disabled_store_answers_404() {
     assert_eq!(outcome["resourceType"], "OperationOutcome");
 }
 
+/// Authentication runs before the group's own gate, so an anonymous caller is
+/// answered `401` and never learns that the group is disabled (ITS-REST
+/// `Requests_and_responses.md` §Authentication and authorization).
+#[tokio::test]
+async fn a_disabled_store_answers_an_anonymous_caller_401() {
+    let (_pg, app, _store) = app(false, false).await;
+    let anonymous = common::req("GET", common::full("/fhir/r4/AuditEvent")).build();
+    let resp = app.oneshot(anonymous).await.expect("resp");
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+}
+
 #[tokio::test]
 async fn rbac_gates_the_audit_surface_to_admins() {
     let (_pg, app, store) = app(true, true).await;

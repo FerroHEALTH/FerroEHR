@@ -147,7 +147,7 @@ SECURITY POSTURE
 {{- end }}
 {{- end }}
 {{- if .Values.terminology.enabled }}
-  terminology:            {{ include "ferroehr.terminologyFullname" . }}:{{ .Values.terminology.service.port }} — reachable from the CDR's pods only.
+  terminology:            {{ include "ferroehr.terminologyFullname" . }}:{{ .Values.terminology.service.port }} — reachable from the pods of this release that ask it.
      No Ingress is rendered for it, and no value renders one: a published FHIR
      terminology endpoint answers $expand and $lookup to whoever reaches it,
      which is the extraction the SNOMED CT Affiliate Licence's clause 2.2.4 and

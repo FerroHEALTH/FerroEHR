@@ -30,7 +30,7 @@ import { useCommitter } from '@/lib/committer';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { useReadingWords } from '@/lib/reading';
-import { compare, readComposition, type UnitSymbols } from '@/lib/rm';
+import { compare, readComposition } from '@/lib/rm';
 import type { FrameProps } from '@/types/global';
 import type { Part, PatientRow, Revision, ShownVersion } from '@/types/view';
 
@@ -42,7 +42,6 @@ type Props = {
     revisions: Part<Revision[]>;
     version: Part<ShownVersion>;
     previous: Part<ShownVersion> | null;
-    units: UnitSymbols;
     now: string;
 };
 
@@ -50,11 +49,10 @@ type Props = {
 function Changes({
     version,
     previous,
-    units,
-}: Readonly<{ version: ShownVersion; previous: Part<ShownVersion> | null; units: UnitSymbols }>) {
+}: Readonly<{ version: ShownVersion; previous: Part<ShownVersion> | null }>) {
     const t = useViewerMessages().versions;
     const number = version.number ?? 0;
-    const how = useReadingWords(units);
+    const how = useReadingWords();
     if (number <= 1 || previous === null) return <p className="text-muted-foreground text-sm">{t.first}</p>;
     if (previous.state === 'failed') return <FailureNote failure={previous.failure} />;
     const before = previous.value.document ? readComposition(previous.value.document, how) : null;
@@ -130,12 +128,11 @@ export default function RecordVersions({
     revisions,
     version,
     previous,
-    units,
     now,
 }: Readonly<Props>) {
     const t = useViewerMessages().versions;
     const locale = useLocale();
-    const how = useReadingWords(units);
+    const how = useReadingWords();
     const { moment, number } = useFormat();
     const committerOf = useCommitter();
     const shown = version.state === 'read' ? version.value : null;
@@ -245,7 +242,7 @@ export default function RecordVersions({
                     <FailureNote failure={version.failure} />
                 ) : (
                     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-                        <Changes version={version.value} previous={previous} units={units} />
+                        <Changes version={version.value} previous={previous} />
                         <Card className="self-start">
                             <CardHeader>
                                 <CardTitle>{fill(t.envelope, { number: version.value.number ?? '' })}</CardTitle>

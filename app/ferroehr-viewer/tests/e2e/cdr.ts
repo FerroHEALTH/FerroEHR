@@ -9,7 +9,7 @@
 
 import { roleReply } from './roles.ts';
 
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 
 import { answered, json, problem, type Answer, type Asked, type Filed, type Reply } from './answer.ts';
@@ -29,6 +29,9 @@ const AQL = 'openehr/v1/query/aql';
 
 /** The sign-in check of a CDR account, which every account passes. */
 const SIGN_IN_CHECK = 'GET openehr/v1/definition/template/adl1.4';
+
+/** The expansion a terminology server answers, which stands on this listener beside the CDR (FHIR R4B). */
+const EXPAND = '/r4b/ValueSet/$expand';
 
 /** What a test asks of the stub itself stands below this path, which no CDR serves. */
 const STUB = '/stub/';
@@ -152,6 +155,10 @@ async function reply(request: IncomingMessage): Promise<Reply> {
     const url = new URL(request.url ?? '/', BASE);
     if (request.method === 'GET' && url.pathname === '/up') return { status: 204 };
     if (url.pathname.startsWith(CLOSED)) return json({ message: 'the CDR mounts no such endpoint' }, 404);
+    if (request.method === 'POST' && url.pathname === EXPAND) {
+        const roles = new URL('../fixtures/terminology/care-roles.json', import.meta.url);
+        return { type: 'application/fhir+json', body: readFileSync(roles) };
+    }
     const one = await asked(request, url);
     if (one.below.startsWith(STUB)) {
         return answered(controlled, one) ?? json({ message: 'the stub has no such handle' }, 404);

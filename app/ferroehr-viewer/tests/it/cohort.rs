@@ -319,36 +319,3 @@ async fn no_criteria_and_too_many_are_refused() {
             .assert_invalid_messages(&[("criteria", "count")]);
     }
 }
-
-#[tokio::test]
-async fn a_problem_is_named_by_the_terminology_server_and_an_unknown_one_by_its_code() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path(AQL))
-        .respond_with(counted(142))
-        .mount(&viewer.cdr)
-        .await;
-    Mock::given(method("GET"))
-        .and(path_regex(
-            "^/ferroehr/rest/extensions/v1/terminology/[^/]+/term/233604007$",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            r#"{"terms":{"233604007":{"code":"233604007","text":"Pneumonia"}}}"#,
-            "application/json",
-        ))
-        .expect(1)
-        .mount(&viewer.cdr)
-        .await;
-    let page = count(
-        &viewer,
-        &session,
-        &format!(r#"[{PROBLEM},{{"kind":"problem","code":"100000009","subtypes":false}}]"#),
-    )
-    .await;
-    page.assert_ok();
-    page.assert_inertia()
-        .equals("names.233604007", "Pneumonia")
-        .has_count("names", 1)
-        .has("counted");
-}

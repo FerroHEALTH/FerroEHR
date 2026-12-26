@@ -32,7 +32,7 @@ pub const DEPLOYMENT_GAPS: [&str; 13] = [
 
 /// Every API family served as its own OpenAPI document, as
 /// `(url slug, selector name)`, in the server's selector order.
-pub const OPENAPI_FAMILIES: [(&str, &str); 15] = [
+pub const OPENAPI_FAMILIES: [(&str, &str); 14] = [
     ("ehr", "openEHR: EHR"),
     ("query", "openEHR: Query"),
     ("definition", "openEHR: Definition"),
@@ -43,7 +43,6 @@ pub const OPENAPI_FAMILIES: [(&str, &str); 15] = [
     ("cohort", "FerroEHR: Cohort Query"),
     ("contributions", "FerroEHR: Contribution List"),
     ("management", "FerroEHR: Status & Management"),
-    ("terminology", "FerroEHR: Terminology"),
     ("relationships", "FerroEHR: Parties and Relationships"),
     ("messaging", "FerroEHR: Messaging"),
     ("audit", "FerroEHR: Audit"),

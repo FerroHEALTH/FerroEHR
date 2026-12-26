@@ -77,7 +77,6 @@ const EXTENSION_ROOTS: &[&str] = &[
     "/demographic/versioned_party_relationship",
     "/message",
     "/query/cohort",
-    "/terminology",
     "/versioned_care_relationship",
 ];
 

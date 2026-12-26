@@ -73,7 +73,7 @@ const SECURITY_SCHEME: &str = "openehr_auth";
         description = "The complete surface this server serves, generated natively from its \
                        handlers: the standardised ITS-REST API groups (EHR / COMPOSITION / \
                        CONTRIBUTION / DIRECTORY / DEMOGRAPHIC / DEFINITION / QUERY / ADMIN), the \
-                       own-design extensions (terminology, PARTY_RELATIONSHIP, event-subscription, \
+                       own-design extensions (PARTY_RELATIONSHIP, event-subscription, \
                        the ITI-81 audit retrieval), and the operational endpoints \
                        (health, status, management, SMART discovery, the OpenAPI endpoints). \
                        `info.version` is this product's own SemVer; the implemented openEHR \
@@ -155,7 +155,6 @@ const SECURITY_SCHEME: &str = "openehr_auth";
         (name = "smart", description = "SMART App Launch service discovery (config-gated: FERROEHR__AUTH__SMART__DISCOVERY)."),
         (name = "openapi", description = "`OpenAPI` document + Swagger UI discoverability (config-gated: FERROEHR__API__OPENAPI_UI)."),
         (name = "management", description = "Ops-introspection surface — info/prometheus/metrics/env/loggers/flamegraph, the per-indicator health detail and the full status document (config-gated: FERROEHR__MANAGEMENT__*); each endpoint opt-in via its access level. The orchestrator probes are NOT here: see the `status` tag."),
-        (name = "terminology", description = "Terminology extension wire (config-gated: FERROEHR__API__TERMINOLOGY)."),
         (name = "demographic-relationship", description = "PARTY_RELATIONSHIP demographic extension (no ITS-REST contract)."),
         (name = "demographic-party", description = "The party list and its search, each party with its type, its own name, its identifiers, what a role grants and who performs it. OUR OWN EXTENSION: the released Demographic API reads one party by its id and publishes no list."),
         (name = "definition-archetype", description = "ADL 1.4 / ADL 2 archetype + artefact provisioning, which the released Definition API does not cover (it provisions operational templates only). OUR OWN EXTENSION: no ITS-REST operation governs these routes."),
@@ -396,7 +395,7 @@ fn redirect_to_index(ui_path: &str) -> Response {
     params(("family" = String, Path,
         description = "The API family slug — one of the fixed set `ehr`, `query`, `definition`, \
                        `demographic`, `admin`, `admin-extensions`, `archetypes`, `cohort`, `contributions`, \
-                       `management`, `terminology`, `relationships`, \
+                       `management`, `relationships`, \
                        `messaging`, `audit`, `smart`. Not a free parameter: each value is \
                        its own static route.")),
     responses(
@@ -569,11 +568,6 @@ const FAMILIES: &[(&str, &str, Members)] = &[
         // `system` is the ITS-REST System Options-and-Conformance manifest, the
         // one released operation with no resource path of its own.
         Members::Tags(&["status", "management", "openapi", "system"]),
-    ),
-    (
-        "FerroEHR: Terminology",
-        "terminology",
-        Members::Tags(&["terminology"]),
     ),
     (
         "FerroEHR: Parties and Relationships",

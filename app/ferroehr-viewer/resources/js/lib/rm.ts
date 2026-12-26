@@ -84,17 +84,9 @@ function archetypeOf(value: unknown): string | null {
     return at(value, 'archetype_details', 'archetype_id', 'value') ?? at(value, 'archetype_node_id');
 }
 
-/** The print symbol of each UCUM unit the CDR's terminology server answered one for, by code. */
-export type UnitSymbols = Readonly<Record<string, string>>;
-
-/** UCUM's code system URI, the system of a `DV_QUANTITY`'s units when it names none. */
-const UCUM = 'http://unitsofmeasure.org';
-
-/** The unit of a quantity as it is displayed: its own display name, its print symbol, else its code. */
-function unitText(quantity: Node, symbols: UnitSymbols): string | null {
-    const code = at(quantity, 'units');
-    const symbol = (at(quantity, 'units_system') ?? UCUM) === UCUM ? symbols[code ?? ''] : undefined;
-    return at(quantity, 'units_display_name') ?? symbol ?? code;
+/** The unit of a quantity as it is displayed: its own display name, else its code. */
+function unitText(quantity: Node): string | null {
+    return at(quantity, 'units_display_name') ?? at(quantity, 'units');
 }
 
 /** `text` behind the bound the value carries (`DV_QUANTIFIED.magnitude_status`): "< 5". */
@@ -129,9 +121,9 @@ const PLAIN: ValueWriting = { magnitude: plainMagnitude, yes: 'true', no: 'false
  * A `DV_INTERVAL` as text (BASE 1.3.0 `INTERVAL`): "3.5 – 5" with both limits included, and each limit
  * by its comparison where one is excluded or open.
  */
-function intervalText(data: Node, symbols: UnitSymbols, by: ValueWriting): string {
-    const lower = data.lower_unbounded === true ? '' : valueText(data.lower, symbols, by);
-    const upper = data.upper_unbounded === true ? '' : valueText(data.upper, symbols, by);
+function intervalText(data: Node, by: ValueWriting): string {
+    const lower = data.lower_unbounded === true ? '' : valueText(data.lower, by);
+    const upper = data.upper_unbounded === true ? '' : valueText(data.upper, by);
     if (lower && upper && data.lower_included !== false && data.upper_included !== false) return `${lower} – ${upper}`;
     return [
         lower && `${data.lower_included === false ? '>' : '≥'} ${lower}`,
@@ -172,9 +164,9 @@ function accurate(data: Node, text: string, write: WriteMagnitude): string {
 
 /**
  * A data value as text, by its RM type (RM 1.2.0 `data_types`): the value itself with its bound, its
- * unit by `symbols` and its accuracy. What the record says about the value is in `valueNotes`.
+ * unit and its accuracy. What the record says about the value is in `valueNotes`.
  */
-export function valueText(value: unknown, symbols: UnitSymbols, by: ValueWriting = PLAIN): string {
+export function valueText(value: unknown, by: ValueWriting = PLAIN): string {
     const data = node(value);
     if (!data) return '';
     const write = by.magnitude;
@@ -183,7 +175,7 @@ export function valueText(value: unknown, symbols: UnitSymbols, by: ValueWriting
         case 'DV_BOOLEAN':
             return data.value === true ? by.yes : by.no;
         case 'DV_QUANTITY':
-            return quantified([magnitude(data, 'magnitude', write), unitText(data, symbols)].filter(Boolean).join(' '));
+            return quantified([magnitude(data, 'magnitude', write), unitText(data)].filter(Boolean).join(' '));
         case 'DV_COUNT':
             return quantified(magnitude(data, 'magnitude', write));
         case 'DV_PROPORTION':
@@ -207,7 +199,7 @@ export function valueText(value: unknown, symbols: UnitSymbols, by: ValueWriting
                 at(data, 'alternate_text') ?? at(data, 'uri', 'value') ?? at(data, 'media_type', 'code_string') ?? ''
             );
         case 'DV_INTERVAL':
-            return intervalText(data, symbols, by);
+            return intervalText(data, by);
         case 'DV_STATE':
         case 'DV_GENERAL_TIME_SPECIFICATION':
         case 'DV_PERIODIC_TIME_SPECIFICATION':
@@ -311,11 +303,11 @@ function textNotes(data: Node, words: NoteWords): string[] {
 }
 
 /** What a `DV_ORDERED` says of its value against what is normal and other ranges. */
-function rangeNotes(data: Node, symbols: UnitSymbols, words: NoteWords, by: ValueWriting): string[] {
+function rangeNotes(data: Node, words: NoteWords, by: ValueWriting): string[] {
     const status = at(data, 'normal_status', 'code_string');
     const range = (interval: unknown) => {
         const held = node(interval);
-        return held ? intervalText(held, symbols, by) : '';
+        return held ? intervalText(held, by) : '';
     };
     const normal = range(data.normal_range);
     const others = Array.isArray(data.other_reference_ranges) ? data.other_reference_ranges : [];
@@ -330,7 +322,7 @@ function rangeNotes(data: Node, symbols: UnitSymbols, words: NoteWords, by: Valu
  * What the record says about a data value beside the value itself, each in words: where it lies to
  * what is normal, its codes and mappings, whose identifier it is, what a file holds.
  */
-export function valueNotes(value: unknown, symbols: UnitSymbols, words: NoteWords, by: ValueWriting = PLAIN): string[] {
+export function valueNotes(value: unknown, words: NoteWords, by: ValueWriting = PLAIN): string[] {
     const data = node(value);
     if (!data) return [];
     const said = (word: string, key: string) => {
@@ -344,11 +336,11 @@ export function valueNotes(value: unknown, symbols: UnitSymbols, words: NoteWord
                 return textNotes(data, words);
             case 'DV_PARAGRAPH':
                 return Array.isArray(data.items)
-                    ? data.items.flatMap((item) => valueNotes(item, symbols, words, by))
+                    ? data.items.flatMap((item) => valueNotes(item, words, by))
                     : [];
             case 'DV_ORDINAL':
             case 'DV_SCALE':
-                return [...textNotes(node(data.symbol) ?? {}, words), ...rangeNotes(data, symbols, words, by)];
+                return [...textNotes(node(data.symbol) ?? {}, words), ...rangeNotes(data, words, by)];
             case 'DV_STATE':
                 return [data.is_terminal === true ? words.terminal : ''];
             case 'DV_IDENTIFIER':
@@ -362,10 +354,10 @@ export function valueNotes(value: unknown, symbols: UnitSymbols, words: NoteWord
             case 'DV_PARSABLE':
                 return [said(words.formalism, 'formalism')];
             default:
-                return rangeNotes(data, symbols, words, by);
+                return rangeNotes(data, words, by);
         }
     };
-    const text = valueText(data, symbols, by);
+    const text = valueText(data, by);
     return notes().filter((note) => note !== '' && note !== text);
 }
 
@@ -382,13 +374,12 @@ const DATED = new Set(['DV_DATE', 'DV_DATE_TIME', 'DV_TIME', 'DV_INTERVAL']);
 function storedAs(value: unknown, how: ReadingWords): { stored?: string } {
     const type = node(value)?._type;
     if (typeof type !== 'string' || !DATED.has(type)) return {};
-    const stored = valueText(value, how.symbols, { ...how.by, date: undefined, time: undefined });
-    return stored === valueText(value, how.symbols, how.by) ? {} : { stored };
+    const stored = valueText(value, { ...how.by, date: undefined, time: undefined });
+    return stored === valueText(value, how.by) ? {} : { stored };
 }
 
-/** How a composition's values are read: the symbols of its units, and the page's words and numbers. */
+/** How a composition's values are read: the page's words and numbers. */
 export type ReadingWords = Readonly<{
-    symbols: UnitSymbols;
     words: NoteWords;
     by: ValueWriting;
     /** Writes a recorded date and time, one it cannot read among them. */
@@ -586,11 +577,11 @@ function headLines(here: Node, how: ReadingWords): Line[] {
     if ('ism_transition' in here) return actionLines(here, how);
     if ('narrative' in here)
         return told([
-            [words.narrative, valueText(here.narrative, how.symbols, how.by)],
+            [words.narrative, valueText(here.narrative, how.by)],
             [words.expiry, timeText(here.expiry_time, how), at(here.expiry_time, 'value') ?? undefined],
-            [words.workflow, valueText(here.wf_definition, how.symbols, how.by)],
+            [words.workflow, valueText(here.wf_definition, how.by)],
         ]);
-    if ('action_archetype_id' in here) return told([[words.timing, valueText(here.timing, how.symbols, how.by)]]);
+    if ('action_archetype_id' in here) return told([[words.timing, valueText(here.timing, how.by)]]);
     if ('events' in here || 'origin' in here) return historyLines(here, how);
     if ('data' in here && 'time' in here) return eventLines(here, how);
     return [];
@@ -644,11 +635,11 @@ function lines(value: unknown, trail: string[], how: ReadingWords, out: Line[], 
         const isNull = node(here.value) === null;
         out.push({
             label,
-            value: isNull ? absence(here, how.words) : valueText(here.value, how.symbols, how.by),
+            value: isNull ? absence(here, how.words) : valueText(here.value, how.by),
             ...storedAs(here.value, how),
             notes: [
                 ...of,
-                ...(isNull ? [] : valueNotes(here.value, how.symbols, how.words, how.by)),
+                ...(isNull ? [] : valueNotes(here.value, how.words, how.by)),
                 ...provenance(here, how).map((line) => [`${line.label}: ${line.value}`, ...line.notes].join(', ')),
             ],
         });

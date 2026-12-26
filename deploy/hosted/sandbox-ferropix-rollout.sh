@@ -915,13 +915,15 @@ EOF
 
   # The reseed's archetype-library pin holds only while the CDR resolves LOINC
   # (scripts/sandbox/seed/manifest.json, #4278): ask before seeding.
-  local probe probe_code
+  local probe probe_code q
   probe="$(jq -r '.adl2.archetype_library.loinc.probe' "$MANIFEST")"
-  probe_code="$(curl -sS -o "$WORK/loinc.out" -w "$HTTP_STATUS" -u "$DEMO_AUTH" \
-    "$PUBLIC_URL/ferroehr/rest/extensions/v1/terminology/http%3A%2F%2Floinc.org/term/$probe")"
+  # AQL TERMINOLOGY() asks FerroTERM, and refuses a code it does not hold.
+  q="SELECT e/ehr_id/value FROM EHR e WHERE TERMINOLOGY('subsumes', 'hl7.org/fhir/r4', 'system=http://loinc.org&codeA=$probe&codeB=$probe') = true"
+  probe_code="$(jq -n --arg q "$q" '{q: $q}' | curl -sS -o "$WORK/loinc.out" -w "$HTTP_STATUS" -u "$DEMO_AUTH" \
+    -H 'Content-Type: application/json' --data-binary @- "$PUBLIC_URL/ferroehr/rest/openehr/v1/query/aql")"
   [[ "$probe_code" == 200 ]] \
     || fail "the CDR resolves no LOINC (LOINC $probe answered $probe_code): FerroTERM opens no LOINC index, so the seed's archetype-library pin cannot hold; check FERROTERM_INDEXES in .env (step 3) and the index (step 4)"
-  ok "FerroTERM serves LOINC through the CDR: $probe is $(jq -r --arg c "$probe" '.terms[$c].text // "?"' "$WORK/loinc.out")"
+  ok "FerroTERM serves LOINC through the CDR: it knows $probe"
 
   jq -r '.ehrs[].subject' "$MANIFEST" > "$WORK/subjects"
   if [[ "$CHECK" -eq 1 ]]; then
@@ -952,11 +954,6 @@ EOF
   [[ "$rows" -ge 5 && "$rows" == "$matched" ]] \
     || fail "the cohort answered $rows rows, $matched of them on FerroPIX's pseudonyms"
   ok "the CDR resolved the hospital identifiers through FerroPIX: $rows EHRs, each on its pseudonym in the clinical domain"
-
-  code="$(curl -sS -o "$WORK/term.out" -w "$HTTP_STATUS" -u "$DEMO_AUTH" "$ext/terminology/urn:iso:std:iso:3166/term/NL")"
-  { [[ "$code" == 200 ]] && grep -q Netherlands "$WORK/term.out"; } \
-    || fail "FerroTERM did not answer through the CDR ($code): $(head -c 300 "$WORK/term.out")"
-  ok "FerroTERM answers through the CDR: urn:iso:std:iso:3166 NL is $(jq -r '.terms.NL.text' "$WORK/term.out")"
 
   local status
   status="$(curl -sS -m 30 "$PUBLIC_URL/ferroehr/rest/status" | jq -r '.server_version // empty')"
