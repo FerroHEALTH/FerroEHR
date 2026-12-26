@@ -65,7 +65,6 @@ mod access_reach_http;
 mod access_record_served_facts;
 mod access_restriction_http;
 mod access_writes_http;
-mod admin_access_log_http;
 mod admin_extension_http;
 mod admin_http;
 mod admin_integrity_http;

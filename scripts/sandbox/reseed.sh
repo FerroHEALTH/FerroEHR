@@ -1095,9 +1095,7 @@ echo "==> $queries stored AQL queries, each answering rows"
 # ── 12. the logs ─────────────────────────────────────────────────────────────
 #
 # Every request above wrote its access-log entry and its system record. The
-# patient's representative reads the subject view of the patient's access log; the review across EHRs reads the full view; and, where the
-# server signs with an OpenPGP key, the log is sealed into a signed checkpoint
-# and verified.
+# patient's representative reads the subject view of the patient's access log; the review across EHRs reads the full view.
 
 patient_slot=$(mf '.world.logs.patient_ehr')
 patient_ehr="${ehrs[$patient_slot]}"
@@ -1131,20 +1129,7 @@ expect "system records" "$code" 200
   exit 1
 }
 
-# The kind of signature the server writes, read off the seeding admin's
-# role version: an OpenPGP signature names a key the checkpoint is signed with.
-role_id=$(jq -r '.["__ID:role-privacy-officer__"]' "$TOKENS")
-code=$(request "signature kind" GET "$BASE/demographic/versioned_party/$role_id/version")
-expect "signature kind" "$code" 200
-if jq -e '.signature // "" | startswith("-----BEGIN PGP SIGNATURE-----")' "$BODY" > /dev/null; then
-  code=$(request "access-log checkpoint" POST "$EXT/admin/access-log/checkpoint")
-  expect "access-log checkpoint" "$code" 200 201
-  code=$(request "access-log verification" POST "$EXT/admin/access-log/verify")
-  expect "access-log verification" "$code" 200
-  echo "==> the access log of $reviewed EHRs, sealed into a signed checkpoint that verifies"
-else
-  echo "==> the access log of $reviewed EHRs; the server signs versions by digest, so no checkpoint is signed"
-fi
+echo "==> the access log names $reviewed EHRs"
 
 # The ids a harness needs to address the seeded records, when asked for.
 if [[ -n "$IDS_OUT" ]]; then

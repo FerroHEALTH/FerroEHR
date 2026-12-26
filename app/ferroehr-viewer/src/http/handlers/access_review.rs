@@ -3,10 +3,8 @@
 
 //! `GET /access-log`: the access log across every record, a page at a time.
 //!
-//! `POST /access-log` is the same page once the CDR verified the log's chain.
-//! `POST /access-log/checkpoint` signs a checkpoint of the log and
-//! `POST /access-log/erase` replaces an entry by its tombstone; the CDR admits
-//! both for its admin role alone.
+//! `POST /access-log/erase` replaces an entry by its tombstone; the CDR admits it
+//! for its admin role alone.
 //!
 //! The days, the filters and the page are the query; no patient and no
 //! accessor is ever in it, and an erasure names its entry in the body. Each
@@ -35,7 +33,7 @@ use crate::http::handlers::audit::person;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::http::no_access::admitted;
 use crate::views::access_log::Ground;
-use crate::views::access_review::{Filters, Listing, Review, Row, Sealed, Verified, ehr_of};
+use crate::views::access_review::{Filters, Listing, Review, Row, ehr_of};
 use crate::views::part::Part;
 use crate::views::patients::{PAGE_SIZES, Subject};
 use crate::views::user::Signed;
@@ -43,8 +41,6 @@ use crate::views::user::Signed;
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.get("/access-log", index);
-    route.post("/access-log", verify);
-    route.post("/access-log/checkpoint", sign);
     route.post("/access-log/erase", erase);
 }
 
@@ -107,32 +103,6 @@ pub async fn index(
     ))
 }
 
-/// `POST /access-log`: verifies the log's chain and draws the page with what
-/// the verification found.
-///
-/// # Errors
-/// A `403`, the no-access page, when the CDR refuses the user the review.
-pub async fn verify(
-    cdr: Inject<Cdr>,
-    site: Inject<Site>,
-    Signed(credential): Signed,
-    Query(query): Query<ReviewPageQuery>,
-) -> laravel::Result<Page> {
-    let verified = Part::of(
-        "access log verification",
-        cdr.verify_access_log(&credential).await,
-        Verified::from,
-    );
-    let review = Review {
-        verified: Some(verified),
-        ..review(&cdr, &site, &credential, &query).await?
-    };
-    Ok(inertia::render(
-        "Access/Review",
-        props! { review => review },
-    ))
-}
-
 /// The review as `query` drew it, with `notice`.
 fn done(query: Option<String>, notice: &'static str) -> Redirect {
     let review = query.map_or_else(
@@ -140,25 +110,6 @@ fn done(query: Option<String>, notice: &'static str) -> Redirect {
         |query| format!("/access-log?{query}"),
     );
     Redirect::to(review).with(NOTICE, notice)
-}
-
-/// `POST /access-log/checkpoint`: signs a checkpoint of the head of the log
-/// and draws the review again.
-///
-/// # Errors
-/// Fails validation with `checkpoint`, the failure's code, when the CDR
-/// refuses or fails it.
-pub async fn sign(
-    cdr: Inject<Cdr>,
-    Signed(credential): Signed,
-    RawQuery(query): RawQuery,
-) -> laravel::Result<Redirect> {
-    if let Err(error) = cdr.sign_access_log_checkpoint(&credential).await {
-        let failure = error.failure();
-        tracing::warn!(write = "sign an access log checkpoint", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
-        invalid!(checkpoint => failure.to_string());
-    }
-    Ok(done(query, "checkpointSigned"))
 }
 
 /// The most characters a law, a provision or its words hold.
@@ -256,19 +207,12 @@ async fn review(
         .to_zoned_datetime(zone.clone())
         .date();
     let filters = query.filters(today);
-    let (read, checkpoint) = futures::join!(
-        page(cdr, credential, &filters, &zone),
-        cdr.access_log_checkpoint(credential),
-    );
+    let read = page(cdr, credential, &filters, &zone).await;
     // NOTE: the review is the CDR's admin role's; a refusal of it is the no-access page.
     admitted(&read)?;
     Ok(Review {
         filters,
         listing: Part::of("access log review", read, |listing| listing),
-        checkpoint: Part::of("access log checkpoint", checkpoint, |newest| {
-            newest.map(Sealed::from)
-        }),
-        verified: None,
     })
 }
 

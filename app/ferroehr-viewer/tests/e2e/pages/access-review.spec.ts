@@ -10,17 +10,9 @@ test('the access log review', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Access log' })).toBeVisible();
     await expect(page.locator('#main').getByText('Jordan Sample').first()).toBeVisible();
     await expect(page.getByText('1,842').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Verify the chain' }).filter({ visible: true }).first().click();
-    await expect(page.getByText('The access log is intact')).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1, name: 'Access log' })).toBeVisible();
+    await expect(page.getByText('ferroehr access-log verify')).toBeVisible();
+    await expect(page.getByText('ferroehr access-log checkpoint')).toBeVisible();
     await capture(page, 'access-log-review');
-});
-
-test('an administrator signs a checkpoint', async ({ page }) => {
-    await page.goto('/access-log');
-    await expect(page.getByText('It covers the log up to record 48,213.')).toBeVisible();
-    await page.getByRole('button', { name: 'Sign a checkpoint' }).click();
-    await expect(page.getByText('The CDR signed a checkpoint of the access log.')).toBeVisible();
 });
 
 test('an entry is erased only with the ground a law gives', async ({ page }) => {

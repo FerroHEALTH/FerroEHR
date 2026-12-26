@@ -416,11 +416,9 @@ const ADMIN_READ: &[(&str, &str)] = &[
     ("POST", "/admin/integrity/verify"),
     // The access log's verification against its checkpoint moves no record
     // (#5129), and its export reads the log.
-    ("POST", "/admin/access-log/verify"),
     // The review of the access log across EHRs, the seals over a span of
     // its entry ids and a stored checkpoint (#5130, #6242).
     ("GET", "/admin/access-log"),
-    ("GET", "/admin/access-log/checkpoint"),
     // The legal registers, read side: the restriction sequence a controller
     // answers an Art. 18(3) notice from, the declared retention periods, and
     // what has fallen due. They carry ids, grounds and citations, never
@@ -519,7 +517,6 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
     // read-only server refuses it (#3143).
     ("POST", "/admin/integrity/rebuild-nodes"),
     // A checkpoint of the access log is a new, signed record (#5129).
-    ("POST", "/admin/access-log/checkpoint"),
     // The outbox acknowledgement moves the reader's cursor (#4786).
     ("POST", "/admin/outbox/{reader}/ack"),
     // A retry puts a refused PMIR feed message back in the queue, and a

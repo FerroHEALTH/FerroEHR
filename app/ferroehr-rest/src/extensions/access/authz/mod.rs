@@ -111,7 +111,6 @@ pub(crate) struct RbacGate {
 /// - `POST /message/export`: a query by an `EXTRACT_SPEC` (RM `ehr_extract`).
 /// - `POST /message/import-check`: the dry run of an import, which commits nothing.
 /// - `POST /admin/integrity/verify`: the storage-parity sweep.
-/// - `POST /admin/access-log/verify`: the access log against its checkpoint.
 /// - `POST /query/cohort`: AQL over a population the demographic domain selects.
 /// - `POST /admin/patient-list` and `POST /demographic/party-list`: a list and its search.
 /// - `POST /fhir/r4/AuditEvent/_search`: the audit search, its parameters in the body.
@@ -121,7 +120,6 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
     ("POST", "/message/export"),
     ("POST", "/message/import-check"),
     ("POST", "/admin/integrity/verify"),
-    ("POST", "/admin/access-log/verify"),
     ("POST", "/query/cohort"),
     ("POST", "/admin/patient-list"),
     ("POST", "/demographic/party-list"),

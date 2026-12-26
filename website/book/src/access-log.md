@@ -285,7 +285,6 @@ API's and ISO 8601 date-times.
 | Method and path | Who | What |
 |---|---|---|
 | `GET /admin/access-log` | a reviewer | Records across EHRs, entries and tombstones. Filters: `ehr_id`, `party_namespace`, `party_type`, `party_id`, `issuer`, `subject`, `request_id`, `from`, `to`, `outcome`, `emergency`; `offset`, `fetch`. Answers `total`, the records the filter selects, and `counts` of the emergency and refused ones among them. |
-| `GET /admin/access-log/checkpoint` | a reviewer | The newest stored checkpoint, or the one at `sequence`. |
 
 The review answers `offset`, `fetch` and `entries`. A parameter it does not take, or a
 value outside its form, is a `400`.

@@ -855,10 +855,14 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     tracing::info!(provider = ehr_index.name(), "EHR index provider");
 
     let audit_enabled = audit_sender.is_some();
-    let service = Arc::new(
-        assemble_service(&config, &pools, audit_sender, signer, deployment, ehr_index)?
-            .with_access_log(access_log.clone()),
-    );
+    let service = Arc::new(assemble_service(
+        &config,
+        &pools,
+        audit_sender,
+        signer,
+        deployment,
+        ehr_index,
+    )?);
     let publication = access_log::spawn_schedule(&config, &access_log)?;
     if audit_enabled {
         indicators.push(Arc::new(indicators::AccessLogCheckpointsHealth::new(

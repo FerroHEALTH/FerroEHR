@@ -244,7 +244,7 @@ fn log_read_by(entry: &Value, kind: &str) -> bool {
 }
 
 /// A reviewer reads an EHR's log and the whole log in the full view, each
-/// record with its link, and no checkpoint where none is stored.
+/// record with its link.
 #[tokio::test]
 async fn a_reviewer_reads_the_full_view() {
     let fx = fixture().await;
@@ -270,18 +270,6 @@ async fn a_reviewer_reads_the_full_view() {
             .iter()
             .all(|entry| entry["ehr_id"]["value"] == json!(fx.ehr)),
         "{page}"
-    );
-
-    let (status, _) = get(
-        &fx.app,
-        &format!("{EXT}/admin/access-log/checkpoint"),
-        &root(),
-    )
-    .await;
-    assert_eq!(
-        status,
-        StatusCode::SERVICE_UNAVAILABLE,
-        "no access log is wired for sealing"
     );
 
     let unknown = log_of("00000000-0000-4000-8000-000000000000", None);

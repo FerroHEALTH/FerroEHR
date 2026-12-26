@@ -8,22 +8,9 @@ export const accessReview: typeof en.accessReview = {
     title: 'Toegangslog',
     line: 'Elke toegang tot elk dossier in het CDR, voor de privacyfunctionaris. De patiënt ziet dezelfde regels voor het eigen dossier.',
     caption: 'Toegang tot elk dossier',
-    verify: 'Keten controleren',
-    intact: 'Het toegangslog is ongeschonden',
-    intactLine: 'Elke regel klopt met de keten en met het controlepunt van {date}.',
-    damaged: 'Het toegangslog klopt niet',
-    damagedLine:
-        'Een regel, de keten of het controlepunt van {date} is gewijzigd. De controle van het CDR noemt elk punt.',
-    unsealed: 'Het toegangslog heeft geen controlepunt',
-    unsealedLine: 'Zonder ondertekend controlepunt is er niets om het log mee te vergelijken.',
-    checkpoint: 'Nieuwste controlepunt',
-    checkpointLine: 'Ondertekend op {date}. Het dekt het log tot en met regel {sequence}.',
-    noCheckpoint: 'Het log heeft nog geen ondertekend controlepunt.',
-    sign: 'Controlepunt ondertekenen',
-    signRefused: {
-        404: 'Het log is leeg.',
-        409: 'Het CDR heeft geen sleutel om mee te ondertekenen, of houdt geen toegangslog bij.',
-    },
+    integrity: 'Het log controleren',
+    integrityLine:
+        'Een beheerder vergelijkt het log op de server met het nieuwste ondertekende controlepunt, en ondertekent er een nieuw:',
     erase: 'Wissen',
     eraseEntry: 'De regel van {date} wissen',
     eraseTitle: 'Deze regel wissen?',
@@ -70,6 +57,5 @@ export const accessReview: typeof en.accessReview = {
 };
 
 export const notices: typeof en.notices = {
-    checkpointSigned: 'Het CDR heeft een controlepunt van het toegangslog ondertekend.',
     entryErased: 'Het CDR heeft de regel gewist.',
 };

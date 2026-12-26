@@ -2878,10 +2878,11 @@ hospital_log() {
 
   probe "P-HOSP-LOG-CHAINS" "$PROBE_WORKING" "server" "#5610" \
     "the access log and the system chain both instances appended to verify"
-  local n out
-  for n in 1 2; do
-    h_call "$n" p:hans POST "$HX/admin/access-log/verify"
-    h_assert_code 200 "instance $n verifies the access log: ${H_BODY:0:300}"
+  local container out
+  for container in ferroehr ferroehr-2; do
+    out="$(hdc exec -T "$container" /usr/local/bin/ferroehr access-log verify 2>&1)"
+    assert_contains "$out" "checkpoint" "$container verifies the access log: ${out:0:300}"
+    assert_eq 0 "$(grep -cE '^(chain|imported) finding' <<<"$out")" "$container finds no damage: ${out:0:300}"
   done
   hdc exec -T ferroehr /usr/local/bin/ferroehr audit-chain seal >/dev/null 2>&1
   out="$(hdc exec -T ferroehr-2 /usr/local/bin/ferroehr audit-chain verify 2>&1)"

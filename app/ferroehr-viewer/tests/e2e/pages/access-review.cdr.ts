@@ -58,18 +58,6 @@ function accessLogReview(search: URLSearchParams) {
     };
 }
 
-/** The newest signed checkpoint of the log. */
-const CHECKPOINT = {
-    _type: 'ACCESS_LOG_CHECKPOINT',
-    system_id: 'cdr.example.org',
-    sequence: 48213,
-    digest: '00',
-    algorithm: 'SHA-256',
-    time_sealed: { _type: 'DV_DATE_TIME', value: '2026-12-18T00:00:00Z' },
-    signer: { _type: 'PARTY_IDENTIFIED', name: 'Example Hospital' },
-    proof: 'synthetic-proof',
-};
-
 /** The tombstone the erasure `body` asks for leaves, or a refusal without a ground. */
 function erased(body: string) {
     const { uid, grounds } = JSON.parse(body) as { uid?: string; grounds?: unknown[] };
@@ -85,20 +73,8 @@ function erased(body: string) {
         : problem({ status: 400, title: 'Bad Request' });
 }
 
-/** The review of every record's accesses, the check of the log's chain, its checkpoints and an erasure. */
+/** The review of every record's accesses and an erasure. */
 export const answers: Answer[] = [
     get('extensions/v1/admin/access-log', ({ search }) => json(accessLogReview(search))),
-    post(
-        'extensions/v1/admin/access-log/verify',
-        json({
-            intact: true,
-            checkpoint: { sequence: 48213, digest: '00', time_sealed: '2026-12-18T00:00:00Z' },
-            findings: [],
-            chain: [],
-            imported: [],
-        }),
-    ),
-    get('extensions/v1/admin/access-log/checkpoint', json(CHECKPOINT)),
-    post('extensions/v1/admin/access-log/checkpoint', json(CHECKPOINT)),
     post('extensions/v1/admin/access-log/erase', ({ body }) => erased(body)),
 ];

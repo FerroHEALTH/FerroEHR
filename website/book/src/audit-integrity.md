@@ -64,7 +64,7 @@ Four controls sit on top of it, and they are separate on purpose:
   off.
 - **Verification is something you can run yourself.** For the system
   records it is `ferroehr audit-chain verify`, for the access log
-  `ferroehr access-log verify` (or `POST /admin/access-log/verify`); each
+  `ferroehr access-log verify`; each
   recomputes every sealed window, every record's content digest, and follows
   every seal from the one before it to the seal state. No finding means the
   trail is intact. A finding names one record or window (its position, the
@@ -167,9 +167,7 @@ own id sequence, holds, seals and tag, unless it names one.
   form RM common `master04-generic_package.adoc` §Attestation gives
   `ATTESTATION._proof_`. A deployment without a key seals without signing,
   and `ferroehr access-log checkpoint` refuses. `ferroehr access-log
-  checkpoint` and `POST /admin/access-log/checkpoint` seal every committed
-  entry and answer the newest checkpoint; `GET /admin/access-log/checkpoint`
-  answers the newest stored one, or the one at `sequence`.
+  checkpoint` seals every committed entry and prints the newest checkpoint.
 - **What is left unsealed.** A record of either log newer than the last
   seal, at most a minute and the frontier's lag, is protected by the refused
   `UPDATE` and `DELETE` and by the runtime role's grants alone. The CRA risk
@@ -183,13 +181,12 @@ own id sequence, holds, seals and tag, unless it names one.
   rewritten. Without it the `access_log_checkpoints` health indicator reads
   `DEGRADED`. To verify the log against a published checkpoint, run
   `ferroehr access-log verify --checkpoint <file>` with the newest file.
-- **Verification.** `ferroehr access-log verify` and `POST
-  /admin/access-log/verify` recompute every window from its rows and every
-  column the log derives from an entry's content, follow the seals from one
-  to the next to the sealer's state, and check the checkpoint's signature and
+- **Verification.** `ferroehr access-log verify` recomputes every
+  window from its rows and every column the log derives from an entry's
+  content, follows the seals from one to the next to the sealer's state, and checks the checkpoint's signature and
   that the seal at its position is the one it signs. A changed, removed or
   inserted record inside a sealed window is reported, as is a removed seal.
-  They also verify every imported bundle.
+  It also verifies every imported bundle.
 - **The fold.** Once every record of a sealed window is a tombstone past its
   end, the retention run removes the window's entries and records the window
   as folded with the grounds its tombstones named. Its seal stays, so the

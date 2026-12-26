@@ -14,7 +14,6 @@ admin_ehr_access_versions	false	-	-	Some((Read, ApplicationActivity))	-	false	fa
 admin_ehr_delete	true	Some(Admin)	true	Some((Delete, Ehr))	Delete	false	false
 admin_ehr_delete_all	true	Some(Admin)	true	Some((Delete, Ehr))	Delete	false	false
 admin_forget_audit_sink	false	-	-	Some((Delete, ApplicationActivity))	-	false	false
-admin_get_access_log_checkpoint	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_lift_restriction	false	-	-	Some((Update, ApplicationActivity))	-	false	false
 admin_list_access_log	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_load	false	-	-	Some((Create, ApplicationActivity))	-	false	false
@@ -42,9 +41,7 @@ admin_retention_hold	false	-	-	Some((Create, ApplicationActivity))	-	false	false
 admin_retention_hold_register	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_retention_policies	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_retry_parked_audit_record	false	-	-	Some((Update, ApplicationActivity))	-	false	false
-admin_seal_access_log_checkpoint	false	-	-	Some((Create, ApplicationActivity))	-	false	false
 admin_template_delete	false	-	-	Some((Delete, Template))	-	false	false
-admin_verify_access_log	false	-	-	Some((Execute, ApplicationActivity))	-	false	false
 admin_verify_storage_parity	false	-	-	Some((Execute, ApplicationActivity))	-	false	false
 agent_create	true	Some(Clinical)	true	Some((Create, Demographic))	Create	false	false
 agent_delete	true	Some(Clinical)	true	Some((Delete, Demographic))	Delete	false	false
