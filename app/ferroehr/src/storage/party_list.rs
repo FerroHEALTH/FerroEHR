@@ -25,6 +25,8 @@ pub struct PartyFilter<'a> {
     pub name: Option<&'a str>,
     /// A whole identifier, compared with every `DV_IDENTIFIER` of the details.
     pub identifier: Option<&'a str>,
+    /// One party, by its version container.
+    pub id: Option<Uuid>,
     /// One kind of party, every kind when `None`.
     pub kind: Option<PartyKind>,
     /// Whether the policy parties are kept.
@@ -36,6 +38,7 @@ impl fmt::Debug for PartyFilter<'_> {
         f.debug_struct("PartyFilter")
             .field("name", &self.name.is_some())
             .field("identifier", &self.identifier.is_some())
+            .field("id", &self.id)
             .field("kind", &self.kind)
             .field("policy_parties", &self.policy_parties)
             .finish()
@@ -82,11 +85,11 @@ macro_rules! listed {
     };
 }
 
-/// Whether the head `h` matches the name part `$3` or the identifier `$4`,
-/// or both are `NULL`.
+/// Whether the head `h` is the party `$5`, unless that is `NULL`, and
+/// matches the name part `$3` or the identifier `$4`, unless both are.
 macro_rules! matching {
     () => {
-        "(($3::text IS NULL AND $4::text IS NULL) OR EXISTS ( \
+        "($5::uuid IS NULL OR h.vo_id = $5) AND (($3::text IS NULL AND $4::text IS NULL) OR EXISTS ( \
              SELECT FROM version s CROSS JOIN LATERAL (SELECT s.body::jsonb AS b) j \
              WHERE s.tier = h.tier AND s.vo_id = h.vo_id \
                AND s.sys_version = h.trunk_head_sys_version AND s.body IS NOT NULL \
@@ -128,7 +131,7 @@ pub async fn party_page(
         listed!(),
         " AND ",
         matching!(),
-        " ORDER BY h.committed_at DESC, h.vo_id OFFSET $5 LIMIT $6) p \
+        " ORDER BY h.committed_at DESC, h.vo_id OFFSET $6 LIMIT $7) p \
          JOIN version v ON v.tier = p.tier AND v.vo_id = p.vo_id \
                        AND v.sys_version = p.trunk_head_sys_version AND v.body IS NOT NULL \
          ORDER BY p.committed_at DESC, p.vo_id",
@@ -137,6 +140,7 @@ pub async fn party_page(
     .bind(filter.policy_parties)
     .bind(filter.name)
     .bind(filter.identifier)
+    .bind(filter.id)
     .bind(offset)
     .bind(limit)
     .fetch_all(&mut *conn)
@@ -162,6 +166,7 @@ pub async fn party_count(
     .bind(filter.policy_parties)
     .bind(filter.name)
     .bind(filter.identifier)
+    .bind(filter.id)
     .fetch_one(&mut *conn)
     .await?;
     Ok(count.unsigned_abs())

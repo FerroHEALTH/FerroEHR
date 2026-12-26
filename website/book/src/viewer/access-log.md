@@ -1,8 +1,9 @@
 # Access log
 
-**Access log**, under Console at `/access-log`, lists every access to every
+**Access log**, under Console at `/access-log`, lists the accesses to every
 record across the CDR for the privacy officer, the last seven days by
-default. The viewer reads it with your credential (`GET
+default. Two kinds of query stand in the log
+[without whose data they read](../audit.md#what-a-querys-record-does-not-name). The viewer reads it with your credential (`GET
 /ferroehr/rest/extensions/v1/admin/access-log`). Without the CDR's admin
 role you meet the no-access page; a CDR whose audit store is off answers a
 refusal the page shows with its status.

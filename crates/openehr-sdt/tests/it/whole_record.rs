@@ -287,10 +287,38 @@ fn the_context_of_a_converted_composition_holds_every_value() {
     let read =
         composition_to_flat(&record, &wt).unwrap_or_else(|e| panic!("the record reads: {e}"));
     assert_eq!(read["report/context/report_id"], "R-1");
-    assert_eq!(read["report/context/status"], "final");
+    // The archetype writes no occurrences for Status, so it may repeat and is read with its index
+    // (AOM2 master04.5 §Occurrences inferencing rules, Simplified Formats master04 §Instance Indexing).
+    assert_eq!(read["report/context/status:0"], "final");
+    assert_eq!(read.get("report/context/status"), None);
     let again = composition_from_flat(&read, &wt, NOW)
         .unwrap_or_else(|e| panic!("what was read builds: {e}"));
     assert_eq!(again["context"], record["context"]);
+}
+
+/// A client that writes no index for a node that may repeat means its first
+/// instance. Simplified Formats master04 §Instance Indexing says how instances
+/// are indexed and nothing of a key without one: our own design.
+#[test]
+fn a_key_without_an_index_is_the_first_instance() {
+    let wt = converted(REPORT);
+    let built = |flat: &Map<String, Value>| {
+        composition_from_flat(flat, &wt, NOW).unwrap_or_else(|e| panic!("the document builds: {e}"))
+    };
+    let without = report_flat();
+    let mut with = report_flat();
+    let status = with
+        .remove("report/context/status")
+        .unwrap_or_else(|| panic!("the document has a status"));
+    with.insert("report/context/status:0".to_owned(), status);
+    assert_eq!(built(&without)["context"], built(&with)["context"]);
+
+    with.insert("report/context/status:1".to_owned(), json!("amended"));
+    let record = built(&with);
+    let read =
+        composition_to_flat(&record, &wt).unwrap_or_else(|e| panic!("the record reads: {e}"));
+    assert_eq!(read["report/context/status:0"], "final");
+    assert_eq!(read["report/context/status:1"], "amended");
 }
 
 /// The record of [`report_flat`] with a CLUSTER in the open slot of its context.

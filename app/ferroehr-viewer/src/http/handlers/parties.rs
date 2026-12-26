@@ -128,6 +128,7 @@ async fn render(
 ) -> Page {
     let query = PartyQuery {
         search: (!term.is_empty()).then(|| term.clone()),
+        uid: None,
         kind,
         offset: window.index.saturating_mul(u32::from(window.size)),
         limit: window.size,

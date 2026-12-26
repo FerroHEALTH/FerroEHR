@@ -156,7 +156,7 @@ async fn named(cdr: &Cdr, credential: &Credential, mut draft: Draft) -> Draft {
 /// `GET /parties/{uid}/edit`: the form of the party's next version.
 pub async fn edit(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<Uuid>) -> Page {
     let draft = match read(&cdr, &credential, uid).await {
-        Ok((party, _)) => Part::Read {
+        Ok(party) => Part::Read {
             value: named(&cdr, &credential, Draft::of(&party)).await,
         },
         Err(failure) => Part::Failed { failure },

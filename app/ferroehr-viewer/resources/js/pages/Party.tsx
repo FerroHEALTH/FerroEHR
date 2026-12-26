@@ -32,6 +32,7 @@ import { useState, type ReactNode } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { PageHeader } from '@/components/PageHeader';
+import { Holder, usePartyWords } from '@/components/PartyName';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { RekeyPerson } from '@/components/RekeyPerson';
 import { useViewerMessages } from '@/lang';
@@ -39,18 +40,14 @@ import { useCommitter } from '@/lib/committer';
 import { RelationshipActions } from '@/components/RelationshipActions';
 import { fill, initials } from '@/lib/format';
 import { useRecorded } from '@/lib/use-recorded';
-import { membershipHref, partyHref, revealIdentifier } from '@/lib/party';
+import { grantHref, membershipHref, partyHref, revealIdentifier } from '@/lib/party';
 import type { FrameProps } from '@/types/global';
-import type { Part, PartyRow, Revision } from '@/types/view';
+import type { NamedParty, Part, Revision } from '@/types/view';
 
 /** What every tab shows above it (`views::party::Header`). */
-type Header = {
-    uid: string;
-    name: string | null;
-    kind: NonNullable<PartyRow['kind']>;
-    issuer: string | null;
-    identifier: string | null;
-    identifierLast: string | null;
+type Header = NamedParty & {
+    /** Who performs a role; null when the user may not read that party. */
+    performer: NamedParty | null;
     version: number | null;
 };
 
@@ -221,7 +218,7 @@ function Relationships({ uid, part }: Readonly<{ uid: string; part: Part<Relatio
 }
 
 /** The Details tab: the values, identifiers, contacts, languages and versions. */
-function DetailsTab({ details, person }: Readonly<{ details: Details; person: boolean }>) {
+function DetailsTab({ details }: Readonly<{ details: Details }>) {
     const t = useViewerMessages().party;
     const { moment } = useFormat();
     const committerOf = useCommitter();
@@ -264,8 +261,8 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
                                 head={[{ title: t.type }, { title: t.id }, { title: t.issuer }]}
                                 rows={details.identifiers.map((row) => [
                                     row.kind ?? '',
-                                    person ? (
-                                        <span className="font-mono">{`•••• ${row.last ?? ''}`}</span>
+                                    row.last !== null ? (
+                                        <span className="font-mono">{`•••• ${row.last}`}</span>
                                     ) : (
                                         <code className="font-mono">{row.id}</code>
                                     ),
@@ -305,10 +302,11 @@ function DetailsTab({ details, person }: Readonly<{ details: Details; person: bo
     );
 }
 
-/** The header every tab shares: name, kind, identifier with Reveal for a person, and version. */
+/** The header every tab shares: what the party is called, its type or whose role it is, what identifies it, its kind and version. */
 function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps['tab'] }>) {
     const t = useViewerMessages().party;
-    const kinds = useViewerMessages().parties.kinds;
+    const { kinds, grant, archived, scopes } = useViewerMessages().parties;
+    const words = usePartyWords();
     // The refusal of a move alone: a dialog of the page draws its own, and the page's errors hold either.
     const [refused, setRefused] = useState<string>();
     const [moving, setMoving] = useState<'archive' | 'restore' | null>(null);
@@ -337,32 +335,64 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
         if (identifier === null) toast(t.revealRefused);
         return identifier;
     };
-    const identified = header.identifier !== null || header.identifierLast !== null;
+    const { identifier } = header;
+    const lines: { id: string; line: ReactNode }[] = [
+        ...(header.kind === 'ROLE'
+            ? [{ id: 'holder', line: <Holder performer={header.performer} /> }]
+            : header.type
+              ? [{ id: 'type', line: header.type }]
+              : []),
+        ...(identifier
+            ? [
+                  {
+                      id: 'identifier',
+                      line: (
+                          <span className="inline-flex flex-wrap items-center gap-1">
+                              {identifier.issuer ? <span>{identifier.issuer} /</span> : null}
+                              {identifier.last !== null ? (
+                                  <MaskedIdentifier
+                                      last={identifier.last}
+                                      label={fill(t.identifierLabel, { name: header.name ?? t.unnamed })}
+                                      reveal={reveal}
+                                  />
+                              ) : (
+                                  <code className="font-mono">{identifier.id}</code>
+                              )}
+                          </span>
+                      ),
+                  },
+              ]
+            : []),
+        ...(header.version !== null ? [{ id: 'version', line: fill(t.versionLine, { version: header.version }) }] : []),
+        ...(header.grants.length > 0
+            ? [
+                  {
+                      id: 'scopes',
+                      line: (
+                          <Link href={grantHref(header.uid)} className="underline underline-offset-3">
+                              {scopes}
+                          </Link>
+                      ),
+                  },
+              ]
+            : []),
+    ];
     const description = (
         <span className="text-muted-foreground inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            {identified ? (
-                <span className="inline-flex flex-wrap items-center gap-1">
-                    {header.issuer ? <span>{header.issuer} /</span> : null}
-                    {header.identifierLast !== null ? (
-                        <MaskedIdentifier
-                            last={header.identifierLast}
-                            label={fill(t.identifierLabel, { name: header.name ?? t.unnamed })}
-                            reveal={reveal}
-                        />
-                    ) : (
-                        <code className="font-mono">{header.identifier}</code>
-                    )}
+            {lines.map(({ id, line }, at) => (
+                // The dot stays with the part before it, so no line begins with one.
+                <span key={id}>
+                    <span>{line}</span>
+                    {at < lines.length - 1 ? <span>{'\u00a0·'}</span> : null}
                 </span>
-            ) : null}
-            {identified && header.version !== null ? <span>·</span> : null}
-            {header.version !== null ? <span>{fill(t.versionLine, { version: header.version })}</span> : null}
+            ))}
         </span>
     );
     return (
         <div className="flex flex-col gap-4">
             <RefusalAlert code={refused} />
             <PageHeader
-                title={header.name ?? t.unnamed}
+                title={words(header)}
                 avatar={header.kind === 'PERSON' ? initials(header.name) : undefined}
                 description={description}
                 primary={
@@ -384,7 +414,10 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
                 ]}
             >
                 <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge tone="neutral">{kinds[header.kind] ?? header.kind}</StatusBadge>
+                    <StatusBadge tone="neutral">
+                        {header.grants.length > 0 ? grant : (kinds[header.kind] ?? header.kind)}
+                    </StatusBadge>
+                    {header.archived ? <StatusBadge tone="warn">{archived}</StatusBadge> : null}
                 </div>
             </PageHeader>
             <ConfirmDialog
@@ -408,6 +441,7 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
 /** A party of the demographic store: its header, and its relationships or its details. */
 export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
     const t = useViewerMessages().party;
+    const words = usePartyWords();
     if (party.header.state === 'failed') {
         return (
             <>
@@ -419,7 +453,7 @@ export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
     const header = party.header.value;
     return (
         <>
-            <Head title={header.name ?? t.unnamed} />
+            <Head title={words(header)} />
             <div className="flex flex-col gap-6">
                 <PartyHeader header={header} tab={party.tab} />
                 <PageTabs
@@ -444,7 +478,7 @@ export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
                         <Relationships uid={header.uid} part={party.relationships} />
                     </>
                 ) : null}
-                {party.details ? <DetailsTab details={party.details} person={header.kind === 'PERSON'} /> : null}
+                {party.details ? <DetailsTab details={party.details} /> : null}
                 <LoggedNote>{t.logged}</LoggedNote>
             </div>
         </>
@@ -454,7 +488,9 @@ export default function PartyPage({ party }: Readonly<{ party: PartyProps }>) {
 PartyPage.layout = (props: { party: PartyProps }): FrameProps => ({
     crumbs: [
         { nav: 'parties', href: '/parties' },
-        props.party.header.state === 'read' && props.party.header.value.name
+        props.party.header.state === 'read' &&
+        props.party.header.value.name &&
+        props.party.header.value.grants.length === 0
             ? { title: props.party.header.value.name }
             : { nav: 'party' },
     ],

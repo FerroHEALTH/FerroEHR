@@ -118,7 +118,7 @@ async fn a_party_shows_its_relationships_both_ways() {
         .equals("party.tab", "relationships")
         .equals("party.header.value.name", "Ward 4")
         .equals("party.header.value.kind", "GROUP")
-        .equals("party.header.value.identifier", "W4")
+        .equals("party.header.value.identifier.id", "W4")
         .equals("party.header.value.version", 3)
         .has_count("party.relationships.value.rows", 10)
         .equals("party.relationships.value.more", false)
@@ -294,7 +294,7 @@ async fn a_persons_identifier_never_reaches_the_page_whole() {
         .await;
     page.assert_ok();
     page.assert_inertia()
-        .equals("party.header.value.identifierLast", "2210")
+        .equals("party.header.value.identifier.last", "2210")
         .equals("party.details.identifiers.0.last", "2210")
         .equals("party.details.versions.state", "failed")
         .equals("party.details.versions.failure.status", 403);
@@ -347,4 +347,43 @@ async fn a_refused_party_read_is_drawn_with_its_status() {
     page.assert_inertia()
         .equals("party.header.failure.kind", "forbidden")
         .equals("party.header.failure.status", 403);
+}
+
+#[tokio::test]
+async fn a_login_is_shown_whole_and_a_person_without_a_name_has_none() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let uid = "1f00aa00-0000-4000-8000-000000000021";
+    serve_party(&viewer, uid).await.expect("the CDR answers");
+    let page = viewer
+        .app
+        .get(format!("/parties/{uid}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("party.header.value.name", Option::<String>::None)
+        .equals("party.header.value.type", "Healthcare professional")
+        .equals("party.header.value.identifier.id", "ada")
+        .equals("party.details.identifiers.0.id", "ada");
+}
+
+#[tokio::test]
+async fn a_grant_names_its_holder_in_the_header() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let uid = "2a00bb00-0000-4000-8000-000000000033";
+    serve_party(&viewer, uid).await.expect("the CDR answers");
+    let page = viewer
+        .app
+        .get(format!("/parties/{uid}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("party.header.value.grants.0", "hold_scopes")
+        .equals(
+            "party.header.value.performer.name",
+            "Cleopatra-Wilhelmina van den Bergh-Oosterhuis Example",
+        );
 }
