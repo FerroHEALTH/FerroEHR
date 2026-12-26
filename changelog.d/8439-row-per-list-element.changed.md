@@ -4,5 +4,4 @@
   - `NOT (path = 'x')` holds when some element differs from `x`, where it held when none was `x`. For "none is `x`" write `NOT EXISTS` with a predicate on the list, such as `NOT EXISTS c/links[target/value = 'x']`.
   - `COUNT`, `MIN`, `MAX`, `SUM` and `AVG` over a list read the elements the `WHERE` clause keeps, where they read all elements of a matching entry.
   - In a query over the access log, a condition on an empty list is unknown, as in every other query, where it was false.
-
-  The attestations of a version (`v/attestations`) still answer one cell.
+  - The attestations of a version (`v/attestations`) still answer one cell.
