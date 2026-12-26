@@ -165,6 +165,9 @@ pub(crate) struct Scan {
     /// reports this as a fraction rather than an integer
     /// (<https://www.postgresql.org/docs/19/sql-explain.html>).
     pub(crate) rows: f64,
+    /// Rows the node read and dropped by its filter or its recheck, averaged
+    /// over its loops.
+    pub(crate) dropped: f64,
     /// Whether the executor ever ran the node. A pruned partition does not
     /// appear in the plan at all; a node that appears but never ran was left
     /// unexecuted at run time, which is a different fact.
@@ -205,6 +208,10 @@ pub(crate) fn scans(plan: &Value) -> Vec<Scan> {
                     .get("Actual Rows")
                     .and_then(Value::as_f64)
                     .unwrap_or_default(),
+                dropped: ["Rows Removed by Filter", "Rows Removed by Index Recheck"]
+                    .iter()
+                    .filter_map(|member| node.get(member).and_then(Value::as_f64))
+                    .sum(),
                 executed: node
                     .get("Actual Loops")
                     .and_then(Value::as_i64)
@@ -258,7 +265,7 @@ pub(crate) fn render(scans: &[Scan]) -> String {
         .iter()
         .map(|scan| {
             format!(
-                "  {} on {} via {}{} → {} rows over {} loops{}",
+                "  {} on {} via {}{} → {} rows, {} dropped, over {} loops{}",
                 scan.node_type,
                 scan.relation,
                 scan.index.as_deref().unwrap_or("(no index)"),
@@ -266,6 +273,7 @@ pub(crate) fn render(scans: &[Scan]) -> String {
                     .as_deref()
                     .map_or_default(|cond| format!(" {cond}")),
                 scan.rows,
+                scan.dropped,
                 scan.loops,
                 if scan.executed {
                     ""

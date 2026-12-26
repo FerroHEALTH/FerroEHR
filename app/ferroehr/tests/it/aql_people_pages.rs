@@ -198,36 +198,21 @@ async fn explained(pool: &PgPool, prepared: PreparedQuery, setting: &'static str
     plan
 }
 
-/// The most rows one scan of `plan` reads, those its filter drops included.
-fn most_read(plan: &Value) -> f64 {
-    let number = |member: &str| plan.get(member).and_then(Value::as_f64).unwrap_or(0.0);
-    let own = if plan.get("Relation Name").is_some() {
-        (number("Actual Rows")
-            + number("Rows Removed by Filter")
-            + number("Rows Removed by Index Recheck"))
-            * number("Actual Loops")
-    } else {
-        0.0
-    };
-    plan.get("Plans")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(most_read)
-        .fold(own, f64::max)
-}
-
 /// Asserts that no scan of `prepared` walks the store for the rows it names:
 /// each reads fewer rows than [`PEOPLE`], those its filter drops included.
 async fn assert_drops_few(name: &str, pool: &PgPool, prepared: PreparedQuery) {
     let plan = explained(pool, prepared, "SET LOCAL enable_seqscan = off").await;
     let plan = crate::served_q::query_plan(&plan);
-    let root = plan.pointer("/0/Plan").expect("the plan has a root");
-    let read = most_read(root);
+    let scans = scans(&plan);
+    assert!(!scans.is_empty(), "{name}: the plan reads something");
+    let read = scans
+        .iter()
+        .map(|scan| (scan.rows + scan.dropped) * scan.loops)
+        .fold(0.0, f64::max);
     assert!(
         read < f64::from(PEOPLE),
         "{name}: one scan reads {read} rows for {PAGE} named ones:\n{}",
-        render(&scans(&plan))
+        render(&scans)
     );
 }
 
