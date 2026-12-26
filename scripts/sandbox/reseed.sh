@@ -1142,20 +1142,19 @@ fi
 
 # ── 13. the names ────────────────────────────────────────────────────────────
 #
-# The patient list is the first page a visitor opens: every demo EHR stands in
-# it with the name of its patient.
+# Every record a visitor opens says whose it is.
 
-jq -n '{limit: 100}' > "$WORK/list.json"
-code=$(request "patient list" POST "$EXT/admin/patient-list" -H "$CT_JSON" --data-binary @"$WORK/list.json")
-expect "patient list" "$code" 200
-nameless="$(jq -r --slurpfile m "$MANIFEST" '
-  (.patients | map({key: .ehr_id, value: (.name // "")}) | from_entries) as $listed
-  | $m[0].ehrs[] | select(($listed[.ehr_id] // "") == "") | .subject' "$BODY")"
-[[ -z "$nameless" ]] || {
-  echo "::error::the patient list shows no name for: $(paste -sd' ' - <<< "$nameless")" >&2
+nameless=()
+for ehr_id in "${ehrs[@]}"; do
+  code=$(request "subject of $ehr_id" GET "$EXT/ehr/$ehr_id/subject")
+  expect "subject of $ehr_id" "$code" 200
+  [[ -n "$(jq -r '.name // empty' "$BODY")" ]] || nameless+=("$ehr_id")
+done
+[[ ${#nameless[@]} -eq 0 ]] || {
+  echo "::error::these records name no patient: ${nameless[*]}" >&2
   exit 1
 }
-echo "==> the patient list names all ${#ehrs[@]} patients"
+echo "==> all ${#ehrs[@]} records name their patient"
 
 # ── 14. the completion marker ────────────────────────────────────────────────
 

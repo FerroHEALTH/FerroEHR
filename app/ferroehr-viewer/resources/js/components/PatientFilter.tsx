@@ -21,7 +21,7 @@ import { csrfToken } from '@/lib/session';
 import { fill } from '@/lib/format';
 import type { Failure } from '@/types/view';
 
-/** The patient of a row, as the patient list answers it (`views::patients::Person`). */
+/** The patient of a row (`views::patients::Person`). */
 type Person = Extract<Subject, { state: 'known' }>['person'];
 
 /** The patients a term finds, or how the search failed (`handlers::audit::Offers`). */

@@ -27,7 +27,6 @@ export const parties = {
     scopes: 'What it allows',
     of: 'of',
     holderHidden: 'You may not see who holds it.',
-    archived: 'Archived',
     identifierLabel: 'the identifier of {name}',
     revealRefused: 'The CDR did not reveal the identifier.',
     grants: {

@@ -78,7 +78,7 @@ every run. The result shows 25 rows a page with `offset` and `fetch`; a
 query with its own `LIMIT` or `TOP` is sent without them, because ITS-REST
 1.1.0 lets `fetch` not combine with `TOP`, and shows the rows it answered.
 A column whose path ends in `ehr_id/value` shows each patient's name, date
-of birth and sex from the CDR's patient list. When a column holds times
+of birth and sex. When a column holds times
 and others hold numbers, **Chart** draws the numbers over time, on
 the same periods as the Results tab.
 

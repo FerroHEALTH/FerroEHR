@@ -6,8 +6,8 @@
 //! subject id, and the filters that chose them.
 //!
 //! A record names its patient by the subject's identifier, which can be a
-//! national one. It never reaches the page: the handler reads the patient
-//! list by it, and the page draws what the list answers.
+//! national one. It never reaches the page: the handler reads the patient by
+//! it, and the page draws what the CDR answers.
 
 use serde::Serialize;
 use uuid::Uuid;
@@ -53,7 +53,7 @@ impl Row {
 }
 
 /// A page of the trail.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Listing {
     /// The records, as the CDR orders them.
@@ -88,7 +88,7 @@ pub struct Filters {
 pub struct Chosen {
     /// The patient's record, which the page names the choice by.
     pub ehr_id: Uuid,
-    /// The patient, as the patient list answers it.
+    /// The patient.
     pub subject: Subject,
     /// How the record names them, which decides whether a trail of theirs
     /// alone can be read.

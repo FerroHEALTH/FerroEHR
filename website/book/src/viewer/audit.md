@@ -17,19 +17,20 @@ answers a refusal the page shows with its status.
 - **The patient** is shown by name, sex, date of birth and the last
   characters of the subject id. A record names its patient by the subject's
   identifier and the namespace that issued it; the viewer reads the patient
-  list with both in the search's body, so the identifier never reaches your
-  browser. Two namespaces may issue the same identifier, so a subject the
-  patient list does not hold in that namespace, or a record that names no
-  namespace, shows no name and links no record: the cell says which, over the
-  last characters of the identifier.
+  with both in the body of an AQL query, so the identifier never reaches your
+  browser. Two namespaces may issue the same identifier, so a subject no listed
+  record has in that namespace, or a record that names no namespace, shows no
+  name and links no record: the cell says which, over the last characters of
+  the identifier. A patient whose record is archived, restricted or not queryable
+  is shown so too, since AQL leaves that record out.
 - **Principal, Days, Outcome and Action** narrow the trail: the records of
   one principal, matched whole (the search's `agent`), a range of days, the
   records that did not succeed, and one action. They travel in the page's
   address; no patient ever does. The CDR pages the trail, 25, 50 or 100
   records at a time.
 
-- **Patient** narrows the trail to the records about one patient. Search the
-  patient list by name, date of birth or identifier and choose. The viewer reads
+- **Patient** narrows the trail to the records about one patient. Search
+  by name, date of birth, identifier or EHR id and choose. The viewer reads
   the identifier the record names its patient by and the namespace that issued
   it, and asks the CDR with both in the search's body
   (`POST /ferroehr/rest/fhir/r4/AuditEvent/_search`), so it stands in no address and never reaches your browser. A reload of the page shows every
@@ -38,8 +39,8 @@ answers a refusal the page shows with its status.
   when neither namespace is a URI: FHIR's search names no such namespace, and
   the page says so.
 
-Reading the trail is itself logged: the CDR records the search, and the
-patient list records each patient a page names.
+Reading the trail is itself logged: the CDR records the search, and
+each patient a page names.
 
 ![The audit trail narrowed to the records that did not succeed](img/audit-failures.png)
 

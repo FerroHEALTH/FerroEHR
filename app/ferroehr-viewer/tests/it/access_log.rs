@@ -437,20 +437,12 @@ async fn an_export_with_a_page_that_fails_is_no_file() {
     assert!(refused.header("content-disposition").is_none());
 }
 
-/// The patient list leaves out a record under a restriction, the CDR answers
+/// The CDR tells nobody whom a record under a restriction is about and answers
 /// `404` to a query scoped to it, and a reviewer still reads who accessed it.
 #[tokio::test]
-async fn a_record_the_patient_list_leaves_out_opens_its_log() {
+async fn a_record_the_cdr_does_not_name_opens_its_log() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
-        )
-        .mount(&viewer.cdr)
-        .await;
     Mock::given(method("POST"))
         .and(path(QUERY))
         .and(header(SCOPE, EHR))
@@ -488,6 +480,37 @@ async fn a_record_the_patient_list_leaves_out_opens_its_log() {
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_not_found();
+}
+
+/// A reviewer who is no administrator reads the log of a record under a
+/// restriction of processing (GDPR Art. 18): the page names nobody, and the
+/// refusal of the name is no failed part of it.
+#[tokio::test]
+async fn a_reviewer_reads_the_log_of_a_record_refused_to_them() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    for refused in [
+        format!("/ferroehr/rest/extensions/v1/ehr/{EHR}/subject"),
+        String::from("/ferroehr/rest/extensions/v1/admin/restriction"),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(refused))
+            .respond_with(ResponseTemplate::new(403))
+            .expect(1)
+            .mount(&viewer.cdr)
+            .await;
+    }
+    answer(&viewer, read("access-log-page.json")).await;
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/access-log"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Record/AccessLog")
+        .equals("record", ())
+        .equals("log.state", "read");
 }
 
 /// A user the CDR refuses the log without the EHR as its scope, as it does a

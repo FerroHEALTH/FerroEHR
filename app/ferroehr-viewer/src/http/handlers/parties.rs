@@ -9,6 +9,8 @@
 //! log under the user's own credential. No term, name or identifier reaches
 //! a log line here.
 
+use std::collections::BTreeSet;
+
 use axum::Json;
 use axum::extract::{Path, Query};
 use laravel::inertia::{self, Page, props};
@@ -16,12 +18,13 @@ use laravel::prelude::*;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::cdr::parties::{Listed, PartyKind};
-use crate::cdr::party_list::PartyQuery;
-use crate::cdr::{Cdr, Credential, Failure};
+use crate::cdr::parties::{Listed, Narrowing, PartyKind};
+use crate::cdr::party::parties;
+use crate::cdr::query::Scope;
+use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::http::handlers::patients::PageQuery;
 use crate::views::part::Part;
-use crate::views::party_list::{Listing, Parties};
+use crate::views::party_list::{Listing, Parties, Row, beside};
 use crate::views::patients::Window;
 use crate::views::user::Signed;
 
@@ -126,18 +129,44 @@ async fn render(
     kind: Option<PartyKind>,
     window: Window,
 ) -> Page {
-    let query = PartyQuery {
-        search: (!term.is_empty()).then(|| term.clone()),
-        uid: None,
+    let narrowing = Narrowing {
+        term: (!term.is_empty()).then(|| term.clone()),
         kind,
-        offset: window.index.saturating_mul(u32::from(window.size)),
-        limit: window.size,
     };
-    let read = cdr.party_list(credential, &query).await;
-    let parties = Parties {
+    let read = listed(cdr, credential, &narrowing, window).await;
+    let page = Parties {
         search: term,
         kind,
-        listing: Part::of("parties", read, |list| Listing::of(list, window)),
+        listing: Part::of("parties", read, std::convert::identity),
     };
-    inertia::render("Parties", props! { parties => parties })
+    inertia::render("Parties", props! { parties => page })
+}
+
+/// The page `window` of the parties `narrowing` keeps, with the roles and
+/// the performers they name.
+async fn listed(
+    cdr: &Cdr,
+    credential: &Credential,
+    narrowing: &Narrowing,
+    window: Window,
+) -> Result<Listing, CdrError> {
+    let offset = u64::from(window.index) * u64::from(window.size);
+    let (page, parameters) = narrowing.page(offset, window.size);
+    let (count, _) = narrowing.count();
+    let (set, total) = tokio::try_join!(
+        cdr.query(credential, Scope::Population, &page, &parameters),
+        cdr.count(credential, Scope::Population, &count, &parameters),
+    )?;
+    let page = parties(&set)?;
+    let named: BTreeSet<String> = page.iter().flat_map(beside).collect();
+    let read = cdr.parties_of(credential, &named).await?;
+    Ok(Listing {
+        rows: page
+            .iter()
+            .map(|party| Row::of(party, &read))
+            .collect::<Result<_, _>>()?,
+        total,
+        index: window.index,
+        size: window.size,
+    })
 }

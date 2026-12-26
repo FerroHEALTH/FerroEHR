@@ -10,37 +10,41 @@ store, newest first: persons, organisations, groups, roles and agents.
 
 Each row shows:
 
-- **Party:** its own name, the one its identities hold, with the type of party
-  beneath (its `name` attribute, RM `PARTY.type()`). A name held in parts is
-  joined, such as a given and a family name. A party whose identities hold no
+- **Party:** its own name, the one its first identity holds, with the type of
+  party beneath (its `name` attribute, RM `PARTY.type()`). A name held in parts
+  is joined, such as a given and a family name. A party whose identity holds no
   name says *No name of its own*, and its identifier tells who it is.
 - **A role** goes by what it is, with whose role it is beneath
   (`ROLE.performer`). One that grants something goes by what it grants, in
-  words, and its kind is *Grant*: three people who each hold `hold_scopes`
-  make three rows, *Sign-in rights* of three holders. It opens the grant's own
-  page, which lists the scopes and until when it holds. When you may not read the holder, the
-  row says so.
+  words: three people who each hold `hold_scopes` make three rows, *Sign-in
+  rights* of three holders. It opens the grant's own page, which lists the
+  scopes and until when it holds. When you may not read the holder, the row says
+  so.
 - **Kind:** its class, `PERSON`, `ORGANISATION`, `GROUP`, `ROLE` or `AGENT`.
-- **Identifier:** the account it signs in with, when it has one, else the first
-  `DV_IDENTIFIER` of its details, with who issued it beneath. A person's
-  other identifier shows only its last four characters; **Reveal** reads the
+- **Identifier:** the first `DV_IDENTIFIER` of its details, with who issued it
+  beneath. A person's shows only its last four characters; **Reveal** reads the
   person again (`GET /demographic/person/{uid_based_id}`) and masks it again
-  after 15 seconds. A login name and another party's identifier are shown
-  whole.
+  after 15 seconds. Another party's identifier is shown whole, and so is the login
+  of a professional: the identifier of type `login` of a `PERSON` of the CDR's own
+  archetype for staff. A professional of an archetype of your own has a masked
+  login.
 - **Roles:** the roles it lists (`ACTOR.roles`) that you may read.
 - **Relationships:** how many relationships the party itself holds
   (`PARTY.relationships`).
 
-An archived party stays in the list and says that it is archived.
+An archived party is not in the list, since AQL leaves archived content out;
+its own address, `/parties/{uid}`, still opens it.
 
-The search box takes a part of a name or a whole identifier. **Kind** keeps
-one kind. A search travels in a `POST` body, here and on to the CDR, so no name or identifier is in an address, a browser history or
-a proxy log.
+The search box takes a part of a name or a whole identifier. It finds a name
+as you typed it, with each word capitalised, in capitals and in small letters.
+**Kind** keeps one kind. A search travels in a `POST` body, here and on to the
+CDR, so no name or identifier is in an address, a browser history or a proxy
+log.
 
 The Demographic API of ITS-REST has no read of a collection, so the page reads
-FerroEHR's own [party list](../using-the-api/resources.md#the-party-list), which
-answers all of the above for any application. The CDR lists only what you may
-read and writes every party a page names to its access log.
+its parties and their count with AQL, as [any application
+can](../using-the-api/resources.md#a-list-of-parties). The CDR answers only
+what you may read and names every party a page shows in its access log.
 
 ## A party
 

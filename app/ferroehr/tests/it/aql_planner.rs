@@ -1690,6 +1690,55 @@ fn ehr_id_equality_with_a_non_uuid_literal_is_constant() {
     );
 }
 
+/// A list of EHR ids compares `ehr.id` as `uuid`, as the equality of one does,
+/// so the planner reads the named rows and counts them from the list. Its
+/// members that are no id name nothing, and `NOT` keeps every EHR of a list of
+/// those alone.
+#[test]
+fn a_list_of_ehr_ids_is_uuid_typed() {
+    let list = |members: &str| {
+        build_sql(&format!(
+            "SELECT e/ehr_id/value FROM EHR e WHERE e/ehr_id/value matches {{{members}}}"
+        ))
+    };
+    let two = list(
+        "'11111111-2222-4333-8444-555555555555', 'not-a-uuid', \
+         '11111111-2222-4333-8444-666666666666'",
+    );
+    assert!(two.contains(r#""e0"."id" IN (CAST($"#), "{two}");
+    assert_eq!(two.matches("AS uuid)").count(), 2, "{two}");
+    let none = list("'not-a-uuid'");
+    assert!(
+        !none.contains("AS uuid)") && !none.contains(r#""e0"."id" IN"#),
+        "{none}"
+    );
+}
+
+/// A pattern that opens with a whole object id names its object beside the
+/// `LIKE`, on the column the version's key holds; one that does not is the
+/// `LIKE` alone.
+#[test]
+fn a_pattern_over_one_objects_uids_names_the_object() {
+    let named = r#""v0"."vo_id" = CAST($"#;
+    let sql = build_sql(
+        "SELECT p/uid/value FROM PERSON p \
+         WHERE p/uid/value LIKE '11111111-2222-4333-8444-555555555555::*' \
+         OR p/uid/value LIKE '11111111-2222-4333-8444-666666666666::*'",
+    );
+    assert_eq!(sql.matches(named).count(), 2, "{sql}");
+    assert_eq!(sql.matches(" LIKE ").count(), 2, "{sql}");
+    for pattern in [
+        "11111111-2222-*",
+        "*::1",
+        "11111111-2222-4333-8444-55555555555?::*",
+    ] {
+        let sql = build_sql(&format!(
+            "SELECT p/uid/value FROM PERSON p WHERE p/uid/value LIKE '{pattern}'"
+        ));
+        assert!(!sql.contains(named), "{pattern}: {sql}");
+    }
+}
+
 /// Ordering comparisons on the EHR id stay textual (uuid byte order is not
 /// text order; QUERY master03 defines string comparison) — the typed fast
 /// path fires for equality only.
@@ -3080,6 +3129,42 @@ fn a_root_only_class_binds_the_root_row() {
     }
     let sql = build_sql("SELECT f/uid/value FROM EHR e CONTAINS FOLDER f");
     assert!(!sql.contains(r#""n1"."num" = $"#));
+}
+
+/// A party named by its id is read by its root row, found by the version's
+/// kind and not by the node's type, whose index would enter at every party of
+/// the store. A statement that leaves one object unnamed keeps the type, which
+/// is the entry of a rare class (#8418; our own design, no openEHR spec governs
+/// access paths).
+#[test]
+fn a_party_named_by_its_id_binds_the_root_row() {
+    const ID: &str = "11111111-2222-4333-8444-555555555555";
+    let by_root = |class: &str, test: &str| {
+        let sql = build_sql(&format!("SELECT p FROM {class} p WHERE {test}"));
+        let root = sql.contains(r#""n0"."num" = $"#);
+        assert_eq!(root, sql.contains(r#""v0"."kind" IN"#), "{sql}");
+        assert_ne!(root, sql.contains(r#""n0"."rm_type" IN"#), "{sql}");
+        root
+    };
+    for class in ["PERSON", "PARTY", "PARTY_RELATIONSHIP"] {
+        for test in [
+            format!("p/uid/value LIKE '{ID}::*'"),
+            format!("p/uid/value = '{ID}::cdr.example::1'"),
+            format!("p/uid/value matches {{'{ID}::cdr.example::1', '{ID}::cdr.example::2'}}"),
+            format!("p/uid/value LIKE '{ID}::*' OR p/uid/value LIKE '{ID}::a*'"),
+            format!("p/name/value = 'Ada' AND p/uid/value LIKE '{ID}::*'"),
+        ] {
+            assert!(by_root(class, &test), "{class}: {test}");
+        }
+        for test in [
+            "p/name/value = 'Ada'".to_owned(),
+            "p/uid/value LIKE '*::1'".to_owned(),
+            format!("p/uid/value LIKE '{ID}::*' OR p/name/value = 'Ada'"),
+            format!("NOT p/uid/value LIKE '{ID}::*'"),
+        ] {
+            assert!(!by_root(class, &test), "{class}: {test}");
+        }
+    }
 }
 
 /// A `COMPOSITION`'s template id compares through the indexed

@@ -18,28 +18,16 @@ use ferroehr::service::ehr::object::EhrObject;
 
 use crate::admin_fixture::{archive_dir, repository, seed_full_ehr};
 use crate::fixtures::{composition, create_ehr, create_ehr_for_party, uid, uv};
-use crate::patient_list::{FEMALE, page, patient, request, service};
+use crate::patient_fixtures::{FEMALE, patient, service};
 use crate::policy_fixtures::create;
 use crate::whole_repository::WholeRepository as _;
 
-/// Since when `ehr` is archived, which its patient-list row and the read
-/// of whom it is about say alike.
+/// Since when `ehr` is archived, as the read of whom it is about says.
 async fn archived_at(svc: &FerroEhrService, ehr: EhrId) -> Option<jiff::Timestamp> {
-    let mut one = request(None, None, 1);
-    one.ehr_id = Some(ehr);
-    let listed = page(svc, &one).await;
-    let row = listed
-        .entries
-        .first()
-        .expect("the EHR is listed")
-        .ehr
-        .archived_at;
-    let about = svc.record_subject(ehr).await.expect("the subject reads");
-    assert_eq!(
-        about.archived_at, row,
-        "the read of the subject and the row say the same"
-    );
-    row
+    svc.record_subject(ehr)
+        .await
+        .expect("the subject reads")
+        .archived_at
 }
 
 #[tokio::test]
@@ -167,9 +155,11 @@ async fn the_migration_marks_an_ehr_archived_before_it() {
     assert_eq!(archived_at(&svc, other).await, None);
 }
 
-/// A patient the search does not find gets a second record.
+/// A record whose patient's `PERSON` is archived still says whose it is, and
+/// a `PERSON` under a restriction of processing (GDPR Art. 18) is not named,
+/// archived or not.
 #[tokio::test]
-async fn a_search_finds_a_patient_whose_person_is_archived() {
+async fn a_record_names_an_archived_person_and_no_restricted_one() {
     let (db, svc) = service().await;
     let (person, _) = create(
         &svc,
@@ -179,55 +169,19 @@ async fn a_search_finds_a_patient_whose_person_is_archived() {
     .await
     .expect("the patient is created");
     let ehr = create_ehr_for_party(&svc, person).await;
-    let searches = [
-        request(Some("voorb"), None, 25),
-        request(None, Some("1971-03-04"), 25),
-    ];
 
     svc.archive_parties(&[person]).await.expect("archive");
-    for search in &searches {
-        let found = page(&svc, search).await;
-        let ehrs: Vec<EhrId> = found.entries.iter().map(|entry| entry.ehr.id).collect();
-        assert_eq!(ehrs, vec![ehr], "{search:?}");
-        assert!(
-            found
-                .entries
-                .iter()
-                .all(|entry| entry.person_archived_at.is_some()),
-            "the row says that the person is archived: {search:?}"
-        );
-        let mut without = search.clone();
-        without.filter.not_archived = true;
-        let left = page(&svc, &without).await;
-        assert!(left.entries.is_empty() && left.total == 0, "{without:?}");
-    }
+    let about = svc.record_subject(ehr).await.expect("the subject reads");
+    assert_eq!(about.card.name.as_deref(), Some("Ada Voorbeeld"));
 
     sqlx::query("UPDATE party.vo_head SET restricted_at = now() WHERE vo_id = $1")
         .bind(person)
         .execute(&db.pool())
         .await
         .expect("the person is restricted");
-    for search in &searches {
-        let found = page(&svc, search).await;
-        assert!(
-            found.entries.is_empty(),
-            "a restricted person is not found, archived or not: {search:?}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn a_list_without_the_archived_ehrs_counts_the_others_alone() {
-    let (_db, _pool, svc) = repository().await;
-    let archived = seed_full_ehr(&svc).await;
-    let kept = seed_full_ehr(&svc).await;
-    svc.archive_ehrs(&[archived]).await.expect("archive");
-
-    let all = page(&svc, &request(None, None, 25)).await;
-    assert_eq!(all.total, 2);
-    let mut without = request(None, None, 25);
-    without.filter.not_archived = true;
-    let listed = page(&svc, &without).await;
-    let ehrs: Vec<EhrId> = listed.entries.iter().map(|entry| entry.ehr.id).collect();
-    assert_eq!((ehrs, listed.total), (vec![kept], 1));
+    let about = svc.record_subject(ehr).await.expect("the subject reads");
+    assert!(
+        about.card.name.is_none() && about.person.is_none(),
+        "a restricted person is not named"
+    );
 }

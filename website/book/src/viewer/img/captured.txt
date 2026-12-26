@@ -1,3 +1,4 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 run 51736182623, commit f8c4a1d0880598c880432b1211565fd8dc193693
+run 51987108354, commit f5d28c791bb82d05b39998369d16144e3761c69a: access-log-review, audit, audit-failures, audit-principal, delete-ehr, party, party-details, party-relationship, patients, patients-read-only, patients-reveal, patients-search, person

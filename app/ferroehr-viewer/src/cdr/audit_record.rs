@@ -66,7 +66,7 @@ impl fmt::Display for AuditId {
 
 /// One record as the CDR stores it.
 pub struct Record {
-    /// The patient the record names, whom the patient list is read by.
+    /// The patient the record names, by its identifier.
     pub subject: Option<PatientId>,
     /// The record typed over what the page reads, from the masked document.
     pub event: AuditEvent,
@@ -225,7 +225,7 @@ mod tests {
         assert_eq!(
             read.subject.as_ref().map(|subject| subject.value.expose()),
             Some("SYN-000-4821"),
-            "the patient list is read by it"
+            "the patient is read by it"
         );
     }
 
