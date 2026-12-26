@@ -109,7 +109,7 @@ pub enum RouteGroup {
     Directory,
     /// Administrative endpoints.
     Admin,
-    /// The demographic, message, terminology and FHIR families.
+    /// The demographic, message and FHIR families.
     Other,
 }
 
@@ -143,7 +143,7 @@ impl RouteGroup {
                             .unwrap_or(Self::Ehr),
                     );
                 }
-                "demographic" | "message" | "terminology" | "fhir" => return Some(Self::Other),
+                "demographic" | "message" | "fhir" => return Some(Self::Other),
                 _ => {}
             }
         }
@@ -362,7 +362,6 @@ mod tests {
             ),
             ("/demographic/person/{uid_based_id}", RouteGroup::Other),
             ("/demographic/contribution", RouteGroup::Other),
-            ("/terminology/{terminology_id}", RouteGroup::Other),
             ("/message/export/{ehr_id}", RouteGroup::Other),
         ];
         for (path, group) in cases {

@@ -303,7 +303,6 @@ mod tests {
             "/",
             "/definition/template/adl1.4",
             "/definition/query/{qualified_query_name}",
-            "/terminology/{terminology_id}",
             "/admin/template/{template_id}",
             "/admin/query/{qualified_query_name}/{version}",
             "/admin/retention/policy",
