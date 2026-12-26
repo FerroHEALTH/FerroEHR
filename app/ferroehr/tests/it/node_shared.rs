@@ -25,6 +25,7 @@ use ferroehr::storage::shared::{REFERENCES_HOLD, UNSHARED};
 
 use crate::admin_fixture::repository;
 use crate::fixtures::{composition, create_ehr, uv};
+use crate::whole_repository::WholeRepository as _;
 
 /// A file of the workspace, relative to this crate.
 fn fixture(rel: &str) -> String {

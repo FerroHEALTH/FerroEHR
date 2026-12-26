@@ -38,7 +38,7 @@ export function useReach(): Reach {
 }
 
 /** The pages the CDR answers to an administrator alone, each with the pages under it. */
-const ADMINISTRATORS = ['/audit', '/access-log', '/access-policy', '/retention', '/server/integrity', '/settings'];
+const ADMINISTRATORS = ['/audit', '/access-log', '/access-policy', '/retention', '/settings'];
 
 /** The page under an administrator's that anybody may open. */
 const OPEN = ['/access-policy/grants'];

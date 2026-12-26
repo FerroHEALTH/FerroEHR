@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! Native `utoipa-axum` routing for the **Admin API group** — the two released
-//! ITS-REST admin operations plus three of our own extension routes.
+//! ITS-REST admin operations.
 //!
 //! The Admin API is `DEVELOPMENT`-state within ITS-REST Release-1.1.0
 //! (`docs/admin/Description.md` §Status). That is a reporting qualifier only:
@@ -10,9 +10,7 @@
 //! every MUST and SHOULD below binds as it would on a STABLE group.
 //!
 //! `specifications/admin.openapi.yaml` mounts exactly two operations, `DELETE
-//! /admin/ehr/{ehr_id}` and `DELETE /admin/ehr/all{?ehr_id*}`. The other three
-//! routes below are our own extension, governed by no ITS-REST operation and
-//! excluded from any conformance-profile claim.
+//! /admin/ehr/{ehr_id}` and `DELETE /admin/ehr/all{?ehr_id*}`.
 //!
 //! - No released admin response carries a `headers:` block at all, so none is
 //!   declared. The one response header this group emits is the `Allow` on the
@@ -29,7 +27,7 @@
 //! while off every route answers `405` with problem details before the
 //! backend is touched. The ground differs per route: `admin_ehr_delete_all` has
 //! released provenance (its own NOTE plus `responses/405.yaml`), while
-//! `admin_ehr_delete` and the three extensions rest on the cross-cutting "If a method is recognized but not allowed for the
+//! `admin_ehr_delete` rests on the cross-cutting "If a method is recognized but not allowed for the
 //! target resource, the response SHOULD be `405 Method Not Allowed`"
 //! (`Requests_and_responses.md` §"HTTP Methods"). Because that `405` comes from
 //! a matched handler, axum's allow-header machinery never runs, so the mandatory
@@ -57,16 +55,6 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(admin_ehr_delete_all))
         .routes(routes!(admin_ehr_delete))
-}
-
-/// The ADMIN routes ITS-REST does not define (the template, party and stored
-/// query deletes), mounted beside the openEHR base path
-/// ([`crate::api::extension_openapi_router`]).
-pub(crate) fn extension_routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
-        .routes(routes!(admin_template_delete))
-        .routes(routes!(admin_party_delete))
-        .routes(routes!(admin_query_delete))
 }
 
 guarded_handler! {
@@ -207,164 +195,5 @@ guarded_handler! {
     )]
     admin_ehr_delete => |state, parts| {
             super::body::gated(state, parts, super::operations::ehr_delete)
-        }
-}
-
-guarded_handler! {
-    /// Physically delete one operational template by its `template_id`
-    /// (`DELETE /admin/template/{template_id}`).
-    ///
-    /// Our own extension: no ITS-REST operation governs this.
-    ///
-    /// The route is addressed by the wire `template_id` (matched
-    /// case-insensitively, overview §"Composite Identifiers and Case").
-    ///
-    /// It refuses with `409` while any committed version references the
-    /// template, so a physical delete never orphans committed clinical data.
-    #[utoipa::path(
-        delete, path = "/admin/template/{template_id}", tag = "ADMIN",
-        params(
-            ("template_id" = String, Path,
-             description = "The `template_id` — the wire address of the OPT, \
-                            matched case-insensitively (overview §\"Composite \
-                            Identifiers and Case\"), exactly as on the released \
-                            `/definition/template/adl1.4/{template_id}` reads.",
-             example = "openEHR-EHR-COMPOSITION.minimal.v1")
-        ),
-        responses(
-            (status = 204, description = "Deleted (bodyless). Extension route — no \
-                                          released response file governs this; the \
-                                          status mirrors the released hard-delete \
-                                          `204` (`responses/204_deleted_hard.yaml`). \
-                                          No response header: a deleted template \
-                                          has nothing to tag, and §\"Deprecated \
-                                          headers\" deprecates `Location` on \
-                                          `DELETE`."),
-            AdminRefusal,
-            (status = 404, description = "No template with `template_id`. Extension \
-                                          route — the status follows the overview \
-                                          table's `404` row \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\"), by convention, not by \
-                                          obligation."),
-            (status = 409, description = "A committed version still references the \
-                                          template, so deleting it would orphan \
-                                          clinical data. Our own guard — no openEHR \
-                                          spec governs it; the status follows the \
-                                          overview table's `409` row, a request \
-                                          that \"might generate a duplicate or a \
-                                          conflict\". The message names how many \
-                                          committed versions still hold the \
-                                          reference.")
-        )
-    )]
-    admin_template_delete => |state, parts| {
-            super::body::gated(state, parts, super::operations::template_delete)
-        }
-}
-
-guarded_handler! {
-    /// Physically delete one demographic `PARTY` and the `PARTY_RELATIONSHIP`s
-    /// that name it (`DELETE /admin/party/{party_id}`).
-    ///
-    /// Our own extension: no ITS-REST operation governs this; the released
-    /// Demographic API's deletes are logical.
-    ///
-    /// It physically deletes the party along with its relationships; an unknown
-    /// party is `party_id_does_not_exist`. Every version of the party and of each
-    /// relationship naming it as `source` or `target` is removed, with their
-    /// contributions and audits. The access records naming the party stay, as for
-    /// the EHR physical delete.
-    ///
-    /// The access record is the one `admin_ehr_delete` writes for an EHR: a DICOM
-    /// `D` on the deleted record, here the demographic resource class with the
-    /// party id as its object.
-    #[utoipa::path(
-        delete, path = "/admin/party/{party_id}", tag = "ADMIN",
-        params(
-            ("party_id" = String, Path,
-             description = "The versioned-object id of the demographic `PARTY` \
-                            (`AGENT`, `GROUP`, `ORGANISATION`, `PERSON` or `ROLE`), \
-                            a UUID. A value that is not a UUID is `400`.",
-             example = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
-        ),
-        responses(
-            (status = 204, description = "Deleted (bodyless). Extension route — no \
-                                          released response file governs this; the \
-                                          status mirrors the released hard-delete \
-                                          `204` (`responses/204_deleted_hard.yaml`). \
-                                          No response header: a deleted party has \
-                                          nothing to tag, and §\"Deprecated \
-                                          headers\" deprecates `Location` on \
-                                          `DELETE`."),
-            (status = 400, description = "`party_id` is not a UUID."),
-            AdminRefusal,
-            (status = 404, description = "No demographic `PARTY` with that id; a \
-                                          `PARTY_RELATIONSHIP` id is this failure \
-                                          too. The status follows the overview \
-                                          table's `404` row \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\"), by convention, not by \
-                                          obligation.")
-        )
-    )]
-    admin_party_delete => |state, parts| {
-            super::body::gated(state, parts, super::operations::party_delete)
-        }
-}
-
-guarded_handler! {
-    /// Physically delete one stored-query version — a single `(name, version)` row
-    /// (`DELETE /admin/query/{qualified_query_name}/{version}`).
-    ///
-    /// Our own extension: no ITS-REST operation governs this.
-    ///
-    /// This route removes exactly one `(name, version)` row and leaves the query's
-    /// other versions in place.
-    #[utoipa::path(
-        delete, path = "/admin/query/{qualified_query_name}/{version}", tag = "ADMIN",
-        params(
-            ("qualified_query_name" = String, Path,
-             description = "The qualified query name \
-                            (`[{namespace}::]{query-name}`), matched \
-                            case-insensitively — as on the released stored-query \
-                            `PUT` (overview §\"Composite Identifiers and Case\").",
-             example = "org.openehr::compositions"),
-            ("version" = String, Path,
-             description = "The exact stored SEMVER version to delete. Only this \
-                            one row is removed; the query's other versions \
-                            survive.",
-             example = "1.0.2")
-        ),
-        responses(
-            (status = 204, description = "Deleted (bodyless). Extension route — no \
-                                          released response file governs this; the \
-                                          status mirrors the released hard-delete \
-                                          `204` (`responses/204_deleted_hard.yaml`). \
-                                          No response header: a deleted row has \
-                                          nothing to tag, and §\"Deprecated \
-                                          headers\" deprecates `Location` on \
-                                          `DELETE`."),
-            (status = 400, description = "A path parameter outside its grammar: a \
-                                          name that is no \
-                                          `[{namespace}::]{query-name}` over \
-                                          `[a-zA-Z0-9_.-]`, or a version that is \
-                                          no exact `major.minor.patch` \
-                                          (`docs/query/Qualified_query_name.md`). \
-                                          Extension route: the status follows the \
-                                          overview table's `400` row."),
-            AdminRefusal,
-            (status = 404, description = "No stored query at that \
-                                          `(name, version)` — an unknown name, or a \
-                                          known name with no such version. \
-                                          Extension route — the status follows the \
-                                          overview table's `404` row \
-                                          (`Requests_and_responses.md` §\"HTTP \
-                                          status codes\"), by convention, not by \
-                                          obligation.")
-        )
-    )]
-    admin_query_delete => |state, parts| {
-            super::body::gated(state, parts, super::operations::query_delete)
         }
 }

@@ -24,6 +24,7 @@ use crate::fixtures::{
     attestation_by, commit_audit, composition, create_ehr, first_version_uid, folder, lifecycle,
     uv, vo_of,
 };
+use crate::whole_repository::WholeRepository as _;
 
 /// A system that created none of the versions below.
 const OTHER: &str = "other.example.org";

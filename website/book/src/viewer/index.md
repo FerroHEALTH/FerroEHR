@@ -49,9 +49,7 @@ build your own EHR on the CDR.
   configuration (`/server/api`), its traffic and gauges (`/server/metrics`),
   what it does now (`/server/activity`), its log filter with Apply and Reset
   (`/server/logging`), the repository's identity and contents
-  (`/server/repository`), the refused patient identity messages with Retry
-  and Settle (`/server/identity`), the storage integrity sweep
-  (`/server/integrity`) and the configuration it runs with (`/settings`).
+  (`/server/repository`) and the configuration it runs with (`/settings`).
 - **[Preferences](preferences.md)**: the theme, the language, the density,
   the date format, the time zone and the single-key shortcuts.
 - **Help**: the viewer's and the CDR's releases, the standards they

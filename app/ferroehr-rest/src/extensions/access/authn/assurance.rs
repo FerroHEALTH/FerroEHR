@@ -40,12 +40,7 @@ use ferroehr::telemetry::stage::{self, Stage};
 ///
 /// The list is closed: an unlisted route, any route added later included, is
 /// judged patient data.
-const NO_PATIENT_DATA: &[&str] = &[
-    "/definition",
-    "/admin/retention/policy",
-    "/admin/template",
-    "/admin/query",
-];
+const NO_PATIENT_DATA: &[&str] = &["/definition", "/admin/retention/policy"];
 
 /// Whether a matched route, relative to the API base path, serves patient
 /// data.
@@ -290,7 +285,6 @@ mod tests {
             "/query/{qualified_query_name}",
             "/demographic/person/{uid_based_id}",
             "/admin/ehr/{ehr_id}",
-            "/admin/load",
             "/message/export",
             "/fhir/r4/AuditEvent",
             "/admin/retention/due",
@@ -303,8 +297,6 @@ mod tests {
             "/",
             "/definition/template/adl1.4",
             "/definition/query/{qualified_query_name}",
-            "/admin/template/{template_id}",
-            "/admin/query/{qualified_query_name}/{version}",
             "/admin/retention/policy",
         ] {
             assert!(!is_patient_data_path(not_patient), "{not_patient}");

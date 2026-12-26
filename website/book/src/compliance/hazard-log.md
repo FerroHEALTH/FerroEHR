@@ -84,8 +84,8 @@ unless it is accepted by name.
   `every_read_operation_produces_an_access_record`,
   `an_operation_without_a_row_has_no_audit_class`,
   `representative_mappings`;
-- `app/ferroehr-rest/tests/it/admin_party_delete_http.rs`:
-  `an_admin_deletes_the_party_and_the_access_record_names_it`;
+- `app/ferroehr/tests/it/operator_acts.rs`:
+  `a_party_deletion_is_recorded_naming_the_party`;
 - `app/ferroehr-rest/tests/it/audit_e2e.rs`: one test per resource family
   (for example `composition_get_emits_read_record`,
   `aql_execute_emits_execute_record`), `unauthenticated_request_emits_401_record`,

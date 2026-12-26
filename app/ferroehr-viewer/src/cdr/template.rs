@@ -286,33 +286,6 @@ impl Cdr {
                 .await?,
         )
     }
-
-    /// Deletes the template `template_id`
-    /// (`DELETE {ext}admin/template/{template_id}`, the CDR's own admin
-    /// route, which answers `204`).
-    ///
-    /// # Errors
-    /// Returns [`CdrError::Status`] for any other answer, among them the
-    /// `409` of a template a committed version uses and the `403` of a user
-    /// without the ADMIN role, and the errors of the call.
-    pub async fn delete_template(
-        &self,
-        credential: &Credential,
-        template_id: &str,
-    ) -> Result<(), CdrError> {
-        let request = Request::new(
-            Method::DELETE,
-            format!("/admin/template/{}", path_segment(&template_id)),
-        );
-        self.answer(
-            &self.extensions,
-            request,
-            credential,
-            StatusCode::NO_CONTENT,
-        )
-        .await
-        .map(drop)
-    }
 }
 
 #[cfg(test)]

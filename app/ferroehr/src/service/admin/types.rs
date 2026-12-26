@@ -32,12 +32,10 @@ impl std::str::FromStr for ExportFormat {
 
     /// Parse a format name ASCII-case-insensitively (BASE `master05`
     /// §"Composite Identifiers and Case" — case alone must not make two spellings name different things). No openEHR spec governs how
-    /// a member is spelled on a REST wire; `export_ehrs` has no released
-    /// endpoint at all, so the transport is our own design/extension.
+    /// an operator spells a member: our own design.
     ///
     /// # Errors
-    /// `Err(())` when the text names neither member; the caller decides
-    /// the wire status.
+    /// `Err(())` when the text names neither member.
     fn from_str(raw: &str) -> Result<Self, Self::Err> {
         Self::ALL
             .iter()
@@ -131,7 +129,7 @@ impl ExportSpec {
 }
 
 /// The dump or load outcome of one entity (an `EHR`, a `PARTY`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct DumpLoadFailReport {
     /// Type name of entity (`entity_type`, 1..1).
     pub entity_type: String,
@@ -141,6 +139,7 @@ pub struct DumpLoadFailReport {
     /// `true` = successfully dumped/loaded; `false` = failed for this entity.
     pub dump_status: bool,
     /// Detailed error information, if available (`error`, 0..1).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
 

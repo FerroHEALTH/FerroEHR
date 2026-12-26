@@ -32,7 +32,7 @@ use crate::storage::{erasure, template_repo, version_repo};
 use crate::system_log::event::EventActionCode;
 
 impl FerroEhrService {
-    /// Admin extension `DELETE /admin/template/{template_id}`: physically delete
+    /// Physically delete
     /// one operational template by its wire `template_id` (case-insensitive,
     /// §Composite Identifiers and Case), dropping the `WebTemplate`s built before it.
     ///

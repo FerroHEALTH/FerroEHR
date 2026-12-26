@@ -9,6 +9,7 @@
 
 use std::time::{Duration, Instant};
 
+use ferroehr::ids::EhrId;
 use http::StatusCode;
 use serde_json::{Value, json};
 
@@ -165,10 +166,8 @@ async fn who_may_not_read_the_record_learns_no_name() {
 #[tokio::test]
 async fn who_may_read_the_record_learns_that_it_is_archived() {
     let world = Box::pin(world()).await;
-    let archive = format!("{EXT}/admin/archive/ehrs");
-    let named = json!({ "ehr_ids": [world.ehr] });
-    let moved = call(&world.app, "hans", "POST", &archive, None, Some(&named)).await;
-    assert_eq!(moved.status, StatusCode::NO_CONTENT, "{}", moved.body);
+    let ehr = [world.ehr.parse::<EhrId>().expect("the EHR's id")];
+    world.svc.archive_ehrs(&ehr).await.expect("archived");
 
     let route = format!("{EXT}/ehr/{}/subject", world.ehr);
     let clinician = read(&world, "jansen", &route).await;
@@ -188,4 +187,12 @@ async fn who_may_read_the_record_learns_that_it_is_archived() {
             refused.body
         );
     }
+
+    world
+        .svc
+        .restore_archived_ehrs(&ehr)
+        .await
+        .expect("restored");
+    let back = read(&world, "jansen", &route).await;
+    assert!(back.json()["archived_at"].is_null(), "{}", back.body);
 }

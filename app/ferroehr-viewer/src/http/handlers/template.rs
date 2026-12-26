@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A template's page, its files and its deletion.
+//! A template's page and its files.
 //!
 //! `GET /templates/{template_id}` draws its tree, `…/web` its web template
 //! and `…/source` its source; `…/download` and `…/example` serve its source
-//! and an example composition as files; `DELETE /templates/{template_id}`
-//! deletes it.
+//! and an example composition as files.
 //!
 //! A template id is no patient data, so it travels in the path.
 
@@ -16,14 +15,12 @@ use http::StatusCode;
 use http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
 use serde::Deserialize;
 
 use crate::cdr::dashboard::Adl;
 use crate::cdr::template::SourceFormat;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::templates::counted;
-use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::part::Part;
 use crate::views::template::{Node, Source, Tab, TemplatePage, WebFacts, nodes};
 use crate::views::templates::{Held, Row};
@@ -32,7 +29,6 @@ use crate::views::user::Signed;
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.get("/templates/{template_id}", show);
-    route.delete("/templates/{template_id}", delete);
     route.get("/templates/{template_id}/download", download);
     route.get("/templates/{template_id}/example", example);
     route.get("/templates/{template_id}/{view}", show);
@@ -263,26 +259,5 @@ pub async fn example(
     match cdr.template_example(&credential, adl, &template_id).await {
         Ok(text) => Ok(file(&template_id, "example.json", "application/json", text)),
         Err(error) => unread("template example", &error),
-    }
-}
-
-/// `DELETE /templates/{template_id}`: deletes the template and goes to the
-/// list.
-///
-/// # Errors
-/// Fails validation with `cdr`, the failure's code, when the CDR refuses or
-/// fails the delete.
-pub async fn delete(
-    cdr: Inject<Cdr>,
-    Signed(credential): Signed,
-    Path(template_id): Path<String>,
-) -> laravel::Result<Redirect> {
-    match cdr.delete_template(&credential, &template_id).await {
-        Ok(()) => Ok(Redirect::to("/templates").with(NOTICE, "templateDeleted")),
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(write = "delete a template", kind = ?failure.kind, status = ?failure.status, "a write to the CDR failed");
-            invalid!(cdr => failure.to_string());
-        }
     }
 }

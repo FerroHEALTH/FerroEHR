@@ -306,12 +306,12 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
     };
     let recorder = WriteRecorder::default();
     recorder.prime(crate::system_log::written::builder(&state, &facts));
-    let (resp, addressed) = run_recorded(recorder.clone(), req, next, &facts).await;
+    let resp = run_recorded(recorder.clone(), req, next, &facts).await;
     let status = resp.status();
 
     let op = resp.extensions().get::<AuditOpId>().copied();
     let caller = Caller::of(&resp);
-    let object = touched(&resp, addressed);
+    let object = resp.extensions().get::<AuditObject>().cloned();
 
     let fresh_auth = resp.extensions().get::<FreshAuthentication>().is_some();
     let refusal = crate::system_log::refusals::is_refusal(&resp);
@@ -446,24 +446,14 @@ pub(super) fn operation_record(
     event
 }
 
-/// What the handler said the request touched, with the object it `addressed`
-/// standing in where the response names none, as a refusal does.
-fn touched(resp: &Response, addressed: Option<String>) -> Option<AuditObject> {
-    let mut object = resp.extensions().get::<AuditObject>().cloned();
-    if let Some(addressed) = addressed {
-        object.get_or_insert_default().uid.get_or_insert(addressed);
-    }
-    object
-}
-
 /// Run the rest of the stack under the request's write `recorder`
-/// ([`run_published`]), with the object a layer inside named.
+/// ([`run_published`]).
 async fn run_recorded(
     recorder: WriteRecorder,
     req: Request,
     next: Next,
     facts: &RequestFacts,
-) -> (Response, Option<String>) {
+) -> Response {
     // NOTE: boxed, so the stack below the audit layer carries a pointer, not the request.
     Box::pin(crate::system_log::written::run(
         recorder,
@@ -716,7 +706,6 @@ fn object_id_from_path(op: &str, path: &str) -> Option<String> {
         _ if op.starts_with("person_") => segment_after(path, "person"),
         _ if op.starts_with("role_") => segment_after(path, "role"),
         _ if op.starts_with("versioned_party_") => segment_after(path, "versioned_party"),
-        "admin_party_delete" => segment_after(path, "party"),
         _ => None,
     }
 }

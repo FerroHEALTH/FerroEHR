@@ -12,6 +12,7 @@ use ferroehr::service::FerroEhrService;
 use serde_json::{Value, json};
 
 use crate::fixtures::{commit_audit, composition, first_version_uid, uv, vo_of};
+use crate::whole_repository::WholeRepository as _;
 
 /// `value` without the `_type` of every object whose slot declares one
 /// concrete type, the members a client may leave out.

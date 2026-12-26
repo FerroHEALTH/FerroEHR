@@ -116,12 +116,11 @@ never recomputed on a read, so a row edited behind the server's back is
 invisible to this check and can still reach a client through an AQL scalar
 result.
 
-That copy has its own channel: `POST /ferroehr/rest/extensions/v1/admin/integrity/verify`
+That copy has its own channel: `ferroehr integrity verify`
 re-derives every stored version from its decomposed rows and reports any
-that no longer match the stored document. It is an admin route, it runs
-outside the request path, and it reports by identifier rather than by
-content. The [admin API reference](../storage-admin-apis.md#storage-integrity)
-documents the report and its five defect values.
+that no longer match the stored document. It reports by identifier, never by
+content. [Storage integrity](../storage-admin-apis.md#storage-integrity)
+documents what it prints and its six defect values.
 
 ## Verification at read
 

@@ -40,6 +40,7 @@ ferrohealth-server.workspace = true
 ferrohealth-telemetry.workspace = true
 ferrohealth-usage-report.workspace = true
 ferroehr-rest = { path = "../ferroehr-rest", default-features = false }
+openehr-its = { path = "../../crates/openehr-its" }
 
 anyhow.workspace = true
 clap.workspace = true
@@ -61,8 +62,7 @@ nix.workspace = true
 # The wiring-seam tests (`tests/it/`) drive `Cli` parsing, the pure-stdout
 # `config check` dispatch and the `[privacy]` policy the run path compiles
 # out of the shipped defaults: the CLI derive, the async `run` entry point,
-# its `anyhow` result, a temp file for the shipped template, and `openehr-its`
-# for the example COMPOSITION that policy has to accept. Everything past that
+# its `anyhow` result, and a temp file for the shipped template. Everything past that
 # seam is tested in the crate that owns it (`app/ferroehr/tests/it/`,
 # `app/ferroehr-rest/tests/it/`), so no database, HTTP, or container harness
 # is needed here.
@@ -70,6 +70,5 @@ anyhow.workspace = true
 assert_fs.workspace = true
 clap.workspace = true
 jiff.workspace = true
-openehr-its = { path = "../../crates/openehr-its" }
 openehr-sdt = { path = "../../crates/openehr-sdt" }
 tokio.workspace = true

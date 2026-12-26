@@ -29,7 +29,7 @@
 //! such a `PERSON` is (`membership`), which the care check decides
 //! (#5617). A present
 //! binding key is immutable: RFC 7643 §2.2 `mutability: "immutable"`, "SHALL
-//! NOT be updated", and only [`rekey`] changes one. An administrator's version
+//! NOT be updated", and only a re-key ([`rekey`]) changes one. An administrator's version
 //! that leaves a protected identifier out is refused, so nothing is carried
 //! forward in silence. No openEHR spec governs who may write a party: our own
 //! design.
@@ -57,32 +57,12 @@ use crate::versioning::Kind;
 use crate::versioning::change::Committed;
 
 pub(crate) mod membership;
+pub mod rekey;
 pub mod retire;
 
 task_local! {
-    /// The key change the running administrator re-key may make.
-    static REKEY: Rekey;
     /// The `binding_issuer` of the SCIM client the running request is of.
     static PROVISIONER: String;
-}
-
-/// One key change an administrator re-key makes: on the `PERSON` `party`,
-/// the key `from` (absent when it binds a key for the first time) becomes
-/// `to`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Rekey {
-    /// The `PERSON`'s container.
-    pub party: Uuid,
-    /// The canonical key `(issuer, value)` the re-key retires.
-    pub from: Option<(String, String)>,
-    /// The canonical key `(issuer, value)` the re-key binds.
-    pub to: (String, String),
-}
-
-/// Runs `fut` as the administrator re-key `change`: a commit inside it may
-/// change that one `PERSON`'s binding key from `change.from` to `change.to`.
-pub fn rekey<F: Future>(change: Rekey, fut: F) -> impl Future<Output = F::Output> {
-    REKEY.scope(change, fut)
 }
 
 /// Runs `fut` as a request of the SCIM client whose `binding_issuer` is
@@ -166,7 +146,7 @@ impl Protected {
 /// writes a protected party, other than a `write_care_relationship` holder's
 /// version of a `PERSON` changing only its care relationships, a caller who
 /// is no administrator writes a policy party, or a write changes a present
-/// binding key outside [`rekey`]; [`ServiceError::Unprocessable`] (`422`)
+/// binding key outside [`rekey::rekey`]; [`ServiceError::Unprocessable`] (`422`)
 /// naming the identifier when an administrator's version leaves a protected
 /// identifier out; a storage error when the versions cannot be read.
 pub(crate) async fn check(
@@ -226,7 +206,7 @@ pub(crate) async fn check(
     }
     let (keys_before, keys_after) = (before.keys(), after.keys());
     if !keys_before.is_empty() && !keys_after.is_empty() && keys_before != keys_after {
-        let permitted = REKEY
+        let permitted = rekey::REKEY
             .try_with(|change| {
                 change.party == vo_id.0
                     && change
@@ -243,7 +223,7 @@ pub(crate) async fn check(
             )));
         }
     }
-    let rekeyed = REKEY
+    let rekeyed = rekey::REKEY
         .try_with(|change| change.party == vo_id.0)
         .unwrap_or(false);
     let dropped: Vec<&Held> = before

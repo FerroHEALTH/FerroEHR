@@ -3,7 +3,6 @@
 
 import {
     Badge,
-    Button,
     buttonVariants,
     Card,
     CardContent,
@@ -24,12 +23,10 @@ import {
     TableRow,
     useFormat,
 } from '@ferrohealth/ui';
-import { Head, Link, usePage } from '@inertiajs/react';
-import { Trash2Icon } from 'lucide-react';
+import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { DeleteQueryVersion } from '@/components/DeleteQueryVersion';
-import { RefusalAlert } from '@/components/RefusalAlert';
+import { ByCommand } from '@/components/ByCommand';
 import { AqlText } from '@/components/AqlText';
 import { StoredQueryHeader, storedCrumbs } from '@/components/StoredQueryHeader';
 import { useViewerMessages } from '@/lang';
@@ -74,31 +71,27 @@ function VersionPick({
 }
 
 /**
- * Every version of a stored query, highest first, each with when it was saved and a run of it; a line
- * comparison of two versions' AQL; and the deletion of one version after its version is typed.
+ * Every version of a stored query, highest first, each with when it was saved and a run of it; and a line
+ * comparison of two versions' AQL.
  */
 export default function StoredQueryVersions({ query }: Readonly<Props>) {
     const t = useViewerMessages().stored;
     const { moment } = useFormat();
-    const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
     const versions = query.state === 'read' ? query.value.versions : [];
     const [newer, setNewer] = useState(versions[0]?.version ?? '');
     const [older, setOlder] = useState(versions[1]?.version ?? versions[0]?.version ?? '');
-    const [deleting, setDeleting] = useState<string | null>(null);
     const aqlOf = (version: string) => versions.find((revision) => revision.version === version)?.aql ?? '';
     const diff = lineDiff(aqlOf(older), aqlOf(newer));
     const qualified = query.state === 'read' ? query.value.qualified : '';
-    const kept = versions.find((revision) => revision.version !== deleting)?.version ?? null;
     return (
         <>
             <Head title={query.state === 'read' ? query.value.name : t.title} />
             <div className="flex flex-col gap-6">
-                <RefusalAlert code={errors?.cdr} />
                 <StoredQueryHeader query={query} active="versions" />
                 {query.state === 'read' ? (
                     <>
                         <Card>
-                            <CardContent>
+                            <CardContent className="flex flex-col gap-3">
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
@@ -136,15 +129,12 @@ export default function StoredQueryVersions({ query }: Readonly<Props>) {
                                         ))}
                                     </TableBody>
                                 </Table>
+                                <ByCommand line={t.byCommand} commands={['ferroehr definitions delete-query']} />
                             </CardContent>
                         </Card>
                         <Card>
-                            <CardHeader className="flex flex-row flex-wrap items-end justify-between gap-4">
+                            <CardHeader>
                                 <CardTitle>{t.compare}</CardTitle>
-                                <Button variant="outline" onClick={() => setDeleting(versions[0]?.version ?? null)}>
-                                    <Trash2Icon aria-hidden="true" />
-                                    {t.deleteA}
-                                </Button>
                             </CardHeader>
                             <CardContent className="flex flex-col gap-4">
                                 <div className="flex flex-wrap gap-4">
@@ -189,25 +179,6 @@ export default function StoredQueryVersions({ query }: Readonly<Props>) {
                     </>
                 ) : null}
             </div>
-            {deleting !== null ? (
-                <DeleteQueryVersion
-                    qualified={qualified}
-                    version={deleting}
-                    kept={kept}
-                    open
-                    onOpenChange={(open) => {
-                        if (!open) setDeleting(null);
-                    }}
-                >
-                    <VersionPick
-                        id="delete-version"
-                        label={t.deleteWhich}
-                        value={deleting}
-                        versions={versions}
-                        onChange={setDeleting}
-                    />
-                </DeleteQueryVersion>
-            ) : null}
         </>
     );
 }

@@ -160,7 +160,12 @@ impl FerroEhrService {
     /// one is, so a run that stops has a record of every EHR it took.
     ///
     /// # Errors
-    /// Those of [`Self::export_ehrs`] past the opening of the archive.
+    /// - `file_not_writable` — a segment entry, a version-payload entry, a blob
+    ///   entry, or the manifest cannot be written.
+    /// - `exception` — a database/codec fault while collecting records or
+    ///   serializing a version payload, or a blob-store fault while exporting
+    ///   referenced multimedia.
+    /// - `service_overloaded` — the export record of an EHR could not be written.
     pub async fn run_export(
         &self,
         prepared: PreparedExport,

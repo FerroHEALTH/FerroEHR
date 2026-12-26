@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use crate::care_bounds::{care_of, coded, interval, party, relate};
 use crate::fixtures::{commit_audit, committer, composition, uv};
 use crate::policy_fixtures::{CARE_PROVIDER, care_provider, create, granting};
+use crate::whole_repository::WholeRepository as _;
 
 /// Every episode the tests of this module place a composition in.
 pub(crate) const EPISODES: [(&str, &str); 5] = [

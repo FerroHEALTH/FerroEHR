@@ -37,15 +37,13 @@ upload day. **Download OPT** saves an ADL 1.4 template's operational
 template as XML; an ADL 2 template offers **Download source**.
 **Build a query** opens the query builder on an ADL 1.4 template.
 
-**More** holds two actions:
+**Download an example composition**, under **More**, saves the canonical JSON the CDR
+generates for the template
+(`GET /definition/template/{release}/{template_id}/example`).
 
-- **Download an example composition** saves the canonical JSON the CDR
-  generates for the template
-  (`GET /definition/template/{release}/{template_id}/example`).
-- **Delete template** asks for the template id and then calls the CDR's own
-  `DELETE /admin/template/{template_id}` below `extensions/v1`, which
-  needs the admin API and the ADMIN role. While a composition uses the template the CDR answers `409`,
-  and the page says so.
+Whoever runs the CDR deletes a template, once no composition uses it, with a
+command the **Source** tab names to an administrator
+([Deleting a template](../templates-validation.md#deleting-a-template)).
 
 The page has four tabs:
 

@@ -30,6 +30,7 @@ use openehr_rm::prelude::Composition;
 
 use crate::fixtures::{create_ehr, observation_composition, uv};
 use crate::node_readers::aql_answers;
+use crate::whole_repository::WholeRepository as _;
 
 /// The AQL statements whose answers must not move when a version shares its
 /// predecessor's rows: every version with its own uid, the whole object and

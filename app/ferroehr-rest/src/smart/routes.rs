@@ -228,7 +228,7 @@ impl SmartRoutes {
         if under("/admin") {
             return self.product();
         }
-        if under("/definition/archetype") || under("/definition/artefact") {
+        if under("/definition/archetype") {
             // NOTE: master08 §Resource Scopes names no archetype family; an
             // archetype builds templates, so it is held to the template- family.
             return Requirement::OpenEhr {
