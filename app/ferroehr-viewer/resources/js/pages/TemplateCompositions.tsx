@@ -96,11 +96,16 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
                 ].filter(Boolean);
                 const unnamed = subject?.nameUnknown ? nameUnknown[subject.nameUnknown].short : t.noCard;
                 return (
-                    <Link href={recordHref(row.original.ehrId)} className="flex flex-col leading-tight hover:underline">
+                    <Link
+                        href={recordHref(row.original.ehrId)}
+                        className="flex min-h-6 flex-col justify-center leading-tight hover:underline"
+                    >
                         <span className="font-medium">
                             {subject === undefined ? t.notNamed : (subject.name ?? unnamed)}
                         </span>
-                        <span className="text-muted-foreground text-xs">{facts.join(' · ')}</span>
+                        {facts.length > 0 ? (
+                            <span className="text-muted-foreground text-xs">{facts.join(' · ')}</span>
+                        ) : null}
                     </Link>
                 );
             },

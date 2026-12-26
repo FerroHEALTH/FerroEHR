@@ -47,9 +47,12 @@ function partyPage(aql: string, parameters: Record<string, string>) {
             if (aql.startsWith('SELECT COUNT')) return { columns: [{ name: '#0' }], rows: [[named.length]] };
             return { columns: set.columns, rows: windowed(aql, named) };
         }
+        // The roles a party holds stand in a file of their own.
+        const roles = read<Record<string, Party>>('roles.json');
+        const held = ids.flatMap((id): [Party][] => (roles[id] ? [[roles[id]]] : []));
         // The access policy names its parties from their own fixture.
         const policy = read<Record<string, { rows: [Party][] }>>('named-parties.json');
-        return { columns: set.columns, rows: [...named, ...ids.flatMap((id) => policy[id]?.rows ?? [])] };
+        return { columns: set.columns, rows: [...named, ...held, ...ids.flatMap((id) => policy[id]?.rows ?? [])] };
     }
     const rows = all.filter(([party]) => {
         const words = (party.identities[0]?.details.items ?? []).map((item) => item.value?.value ?? '').join(' ');

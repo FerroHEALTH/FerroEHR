@@ -10,6 +10,7 @@
 //! clinical value reaches a log line here.
 
 use axum::extract::Path;
+use http::StatusCode;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
@@ -235,7 +236,8 @@ pub fn header(read: Result<Option<RecordSubject>, CdrError>) -> laravel::Result<
 /// under a restriction.
 ///
 /// `held` says that the CDR answered the page's own read of the record, which
-/// proves that it holds one.
+/// proves that it holds one: a refusal of the header alone is then no failure
+/// of the page.
 ///
 /// # Errors
 /// Fails with a `404` when the CDR holds no such EHR.
@@ -246,6 +248,7 @@ pub fn header_beside(
     let read = match read {
         Ok(Apart::Unnamed) => return Ok(None),
         Ok(Apart::Absent) if held => return Ok(None),
+        Err(error) if held && error.refused() == Some(StatusCode::FORBIDDEN) => return Ok(None),
         Ok(Apart::Absent) => Ok(None),
         Ok(Apart::Known(about)) => Ok(Some(about)),
         Err(error) => Err(error),

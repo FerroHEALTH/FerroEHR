@@ -15,6 +15,9 @@ const UNTOLD: Record<string, string> = {
     '9c4f0a28-71be-4d53-b6a9-02e8d5f71b37': 'parts',
 };
 
+/** An invented record that is not queryable, which AQL leaves out of every list. */
+const NOT_QUERYABLE_EHR = 'f61a7d09-8e2b-4a3c-9d4f-1b6c0e8a5520';
+
 /** The invented archived patient, whom AQL answers nothing of. */
 const archived = {
     is_queryable: true,
@@ -49,6 +52,18 @@ function subject({ parts, purpose, reason }: Asked): Reply {
             subject_id: `****${id.slice(-4)}`,
             subject_namespace: 'example.mrn',
             name_unknown: UNTOLD[id],
+        });
+    }
+    if (id === NOT_QUERYABLE_EHR) {
+        return json({
+            ehr_id: id,
+            is_queryable: false,
+            is_modifiable: true,
+            subject_id: '****6630',
+            subject_namespace: 'example.mrn',
+            name: 'Maximiliane-Charlotte van den Bergh-Oosterhuis de la Fontaine-Example',
+            birth_date: '1948-09-30',
+            sex: 'Male',
         });
     }
     if (isArchived(id)) return json({ ehr_id: id, ...archived });

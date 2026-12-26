@@ -18,12 +18,17 @@ use serde_json::Value;
 use sqlx::{Executor as _, PgPool};
 
 use crate::fixtures::{create_ehr_for_party, create_ehr_subject, set_not_queryable};
+use crate::latest_head_fan_out::grow;
 use crate::patient_fixtures::{FEMALE, patient, service};
 use crate::policy_fixtures::create;
 use crate::storage_plans::{EXPLAIN, aql_sql_with, explain_tx, render, scans};
 
 /// The people of the store, each a `PERSON` with an EHR of its own.
 const PEOPLE: u32 = 200;
+
+/// The EHRs of other people beside them, where a case needs a store its page is a
+/// small part of.
+const OTHERS: u32 = 10_000;
 
 /// The rows of one page.
 const PAGE: u8 = 25;
@@ -102,6 +107,43 @@ async fn seeded() -> (testkit::TestDb, FerroEhrService, DomainPools, Vec<String>
             .expect("give the planner statistics over the seeded people");
     }
     (db, svc, pools, persons)
+}
+
+/// Adds [`OTHERS`] EHRs, each a copy of `of` with its own ids and a subject
+/// of its own, and takes the statistics. A search for 25 of 200 people names an
+/// eighth of the store, where reading every status is the cheaper plan and
+/// the right one; a page is a small part of a store that serves patients.
+async fn others(pool: &PgPool, of: uuid::Uuid) {
+    let ehr = "('00000000-0000-7000-a000-' || lpad(to_hex(i), 12, '0'))::uuid";
+    let status = "('00000000-0000-7000-b000-' || lpad(to_hex(i), 12, '0'))::uuid";
+    let subject = "('00000000-0000-7000-8000-' || lpad(to_hex(i), 12, '0'))";
+    let created = "b.time_created - i * interval '1 minute'";
+    grow(
+        pool,
+        ("ehr", OTHERS),
+        &format!("b.id = '{of}'"),
+        &[
+            ("id", ehr),
+            ("subject_id", subject),
+            ("subject_digest", "NULL::bytea"),
+            ("time_created", created),
+        ],
+    )
+    .await;
+    let object: uuid::Uuid =
+        sqlx::query_scalar("SELECT vo_id FROM vo_head WHERE ehr_id = $1 AND kind = 'EHR_STATUS'")
+            .bind(of)
+            .fetch_one(pool)
+            .await
+            .expect("the status of the copied EHR");
+    let object = format!("b.vo_id = '{object}'");
+    for table in ["version", "vo_head", "node"] {
+        let with = [("vo_id", status), ("ehr_id", ehr)];
+        grow(pool, (table, OTHERS), &object, &with).await;
+    }
+    pool.execute("ANALYZE")
+        .await
+        .expect("take the statistics of the grown store");
 }
 
 /// Asserts that `prepared`, whose order an index can hand over, sorts nothing
@@ -199,6 +241,11 @@ async fn the_persons_of_a_page_are_read_by_their_identifiers() {
 #[tokio::test]
 async fn the_records_of_given_subjects_or_ids_are_read_by_them() {
     let (_db, _svc, pools, persons) = Box::pin(seeded()).await;
+    let copied: uuid::Uuid = sqlx::query_scalar("SELECT id FROM ehr LIMIT 1")
+        .fetch_one(&pools.clinical)
+        .await
+        .expect("an EHR to copy");
+    others(&pools.clinical, copied).await;
     let compared: Vec<String> = (0..PAGE)
         .map(|index| format!("e/ehr_status/subject/external_ref/id/value = $s{index}"))
         .collect();

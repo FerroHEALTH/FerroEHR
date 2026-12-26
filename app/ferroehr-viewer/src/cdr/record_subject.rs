@@ -7,9 +7,10 @@
 //! (`GET {extensions}ehr/{ehr_id}/subject`, its own extension), and writes the
 //! read to its access log. An administrator also opens pages of a record they
 //! may not read, its legal marks and its access log among them. Of such a
-//! record the CDR says that it is there where it answers its access settings
-//! (`GET {extensions}admin/ehr-access`, its own extension), and the page names
-//! nobody.
+//! record the CDR says that it is there where it answers its restriction
+//! register (`GET {extensions}admin/restriction`, its own extension), which it
+//! answers of a record under a restriction of processing too, and the page
+//! names nobody.
 
 use std::fmt;
 
@@ -18,6 +19,7 @@ use openehr_its::rest::client::Request;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::cdr::marks::{Register, Restrictions};
 use crate::cdr::patients::NameUnknown;
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
@@ -94,7 +96,7 @@ impl Cdr {
     ///
     /// # Errors
     /// Returns the errors of [`Cdr::record`], its `403` among them for a user
-    /// the record's access settings are refused to.
+    /// the record's restriction register is refused to.
     pub async fn record_apart(
         &self,
         credential: &Credential,
@@ -107,10 +109,8 @@ impl Cdr {
             Err(error) if forbidden(&error) => Some(error),
             Err(error) => return Err(error),
         };
-        let mut settings = Request::new(Method::GET, String::from("/admin/ehr-access"));
-        settings.query("ehr_id", ehr_id);
         match self
-            .answer(&self.extensions, settings, credential, StatusCode::OK)
+            .legal_register::<Restrictions>(credential, Register::Restriction, ehr_id)
             .await
         {
             Ok(_) => Ok(Apart::Unnamed),

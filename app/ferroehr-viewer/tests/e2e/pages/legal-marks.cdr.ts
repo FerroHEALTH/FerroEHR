@@ -3,21 +3,23 @@
 
 import { aql, done, fixture, get, json, post, type Answer } from '../answer.ts';
 import { isArchived } from '../archived.ts';
-import { RESTRICTED_EHR } from './status.cdr.ts';
+import { records } from './patients.cdr.ts';
+import { REFUSED_EHR, RESTRICTED_EHR } from './status.cdr.ts';
 
 /** The invented records the CDR holds and names nobody of. */
-const UNNAMED = new Set([RESTRICTED_EHR, '0f1e2d3c-4b5a-4968-8776-655443322110']);
+const UNNAMED = new Set([REFUSED_EHR, RESTRICTED_EHR, '0f1e2d3c-4b5a-4968-8776-655443322110']);
+
+/** Whether the invented CDR holds the record `ehr`. */
+const held = (ehr: string) => UNNAMED.has(ehr) || isArchived(ehr) || records().rows.some(([one]) => one === ehr);
 
 /** A record's legal marks: the registers it reads, the marks it writes and the compositions to hold. */
 export const answers: Answer[] = [
-    get('extensions/v1/admin/restriction', fixture('marks-restrictions.json')),
-    // The CDR tells an administrator that it holds a record it names nobody of.
-    get('extensions/v1/admin/ehr-access', ({ search }) => {
-        const ehr = search.get('ehr_id') ?? '';
-        return UNNAMED.has(ehr)
-            ? json({ ehr_id: ehr, versions: [] })
-            : json({ message: 'the stub CDR holds no such EHR' }, 404);
-    }),
+    // The CDR answers the register of every record it holds, one it names nobody of among them.
+    get('extensions/v1/admin/restriction', ({ search }) =>
+        held(search.get('ehr_id') ?? '')
+            ? fixture('marks-restrictions.json')
+            : json({ message: 'the stub CDR holds no such EHR' }, 404),
+    ),
     get('extensions/v1/admin/research-objection', fixture('marks-objection.json')),
     get('extensions/v1/admin/access-delay', fixture('marks-delays.json')),
     get('extensions/v1/admin/retention/anchor', fixture('marks-anchor.json')),

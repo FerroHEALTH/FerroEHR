@@ -218,8 +218,9 @@ fn ehr_ids(set: &ResultSet) -> Vec<Uuid> {
 /// The patients `ids` name, as far as the CDR names them to the user.
 ///
 /// An administrator reads them by AQL, together, and anybody else each as the
-/// head of its record is, which every reader of a record may read. A record that refuses the user leaves its own patient
-/// out and no other; any other failure fails the whole part.
+/// head of its record is, which every reader of a record may read. A record
+/// that refuses the user leaves its own patient out and no other; any other
+/// failure fails the whole part.
 pub(crate) async fn named<P: From<RecordSubject>>(
     cdr: &Cdr,
     credential: &Credential,
