@@ -17,7 +17,6 @@
 )]
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -63,11 +62,6 @@ async fn hold(db: &testkit::TestDb, ehr: EhrId) -> sqlx::Transaction<'static, sq
     tx
 }
 
-/// Lets the spawned writers reach their commit statement.
-async fn settle() {
-    tokio::time::sleep(Duration::from_millis(400)).await;
-}
-
 /// A status commit that makes the EHR not modifiable, queued ahead of
 /// `writers` COMPOSITION creates: it commits, and each create, judged on a
 /// modifiable EHR, reads the flip, is judged again and answers `409`.
@@ -81,7 +75,9 @@ async fn creates_behind_a_status_flip_answer_409(writers: usize) {
             Box::pin(svc.replace_ehr_status(ehr, uv(&body, "251", Some(&uid)))).await
         })
     };
-    settle().await;
+    testkit::lock_waits::queued(&db.pool(), 1)
+        .await
+        .expect("every write waits on the hold");
     let creates: Vec<_> = (0..writers)
         .map(|n| {
             let svc = Arc::clone(&svc);
@@ -89,7 +85,9 @@ async fn creates_behind_a_status_flip_answer_409(writers: usize) {
             tokio::spawn(async move { Box::pin(svc.create_composition(ehr, request)).await })
         })
         .collect();
-    settle().await;
+    testkit::lock_waits::queued(&db.pool(), 1 + writers)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("release the hold");
     flip.await
         .expect("the status writer completes")
@@ -126,7 +124,9 @@ async fn one_status_commit_wins(writers: usize) {
             tokio::spawn(async move { Box::pin(svc.replace_ehr_status(ehr, request)).await })
         })
         .collect();
-    settle().await;
+    testkit::lock_waits::queued(&db.pool(), writers)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("release the hold");
     let mut committed = 0;
     for task in tasks {
