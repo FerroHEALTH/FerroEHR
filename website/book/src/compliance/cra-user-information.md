@@ -126,7 +126,9 @@ essential functionalities and information about the security properties;"
 - **Intended purpose:** FerroEHR stores, versions and queries the structured
   health records of one healthcare provider, serves them to that provider's
   clinical applications through the openEHR REST API and AQL, and records
-  every access to them. FerroEHR's part of the statement, with the data it is
+  every access to them, two kinds of query
+  [without whose data they read](../audit.md#what-a-querys-record-does-not-name).
+  FerroEHR's part of the statement, with the data it is
   designed to process, is the [intended purpose](intended-purpose.md); the
   statement for the EHR system FerroEHR forms with FerroBRIDGE, with its
   users, is in the FerroHEALTH book

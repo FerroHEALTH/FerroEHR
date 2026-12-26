@@ -722,7 +722,7 @@ read: the role check that admits a party read admits the query, and the per-EHR
 access decision, which governs EHR content, does not apply to parties. The SMART `aql-…` scopes that govern every
 query still apply. The query runs on the demographic database credential, and
 its access record is filed under the demographic domain with the number of rows
-served.
+served. It does [not name the parties](audit.md#what-a-querys-record-does-not-name) the query served.
 
 **Policy parties.** A caller without the administrator role never receives
 a policy party through any root: a system's `AGENT`, a policy `ROLE`, an
