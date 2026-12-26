@@ -21,9 +21,9 @@ use tracing_subscriber::registry::LookupSpan;
 
 use ferroehr::db::pool::SESSION_SETUP_SPAN;
 
-use crate::common::{self, BASE, EXT};
+use crate::common::{self, BASE};
 use crate::hospital::world::{
-    PATIENTS, PURPOSE, World, addressed, call, care, credential, day, party_ref, text,
+    PATIENTS, PURPOSE, World, call, care, credential, day, party_ref, relate, text,
 };
 
 /// The subjects put in another team's care between the two measurements.
@@ -135,16 +135,7 @@ async fn census(world: &World) {
             &world.teams["Psychiatry"],
             (&day(-1), None),
         );
-        let created = call(
-            &world.app,
-            "client:adt",
-            "POST",
-            &format!("{EXT}/care_relationship?subject_id={person}&subject_namespace=demographic"),
-            None,
-            Some(&addressed(relationship)),
-        )
-        .await;
-        assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+        relate(world, &relationship).await;
     }
 }
 

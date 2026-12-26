@@ -2027,7 +2027,7 @@ relationship's own commit audit. The two forms are one model:
 
 - A party read serves, in `relationships`, the stored relationships whose
   source it is, each decided and logged per subject as a read of the
-  relationship resource is (#6076), so the served instance meets
+  relationship by its uid is (#6076), so the served instance meets
   `Source_valid` and `Relationships_validity` (conformance point AC-8,
   #7190). The read finds them through `idx_version_hot_ehr`, whose third key
   in the party domain is a relationship version's source container (party

@@ -106,6 +106,18 @@ fn of_subject(person: &str) -> String {
     )
 }
 
+/// The care relationships of the `PERSON` `person` with the lifecycle state of
+/// each one's current version, as the viewer's Care tab asks for them.
+fn with_state(person: &str) -> String {
+    format!(
+        "SELECT r, v/lifecycle_state/defining_code/code_string \
+         FROM VERSION v CONTAINS PARTY_RELATIONSHIP r \
+         WHERE r/source/id/value = '{person}' \
+         AND r/name/defining_code/code_string = 'under_care_of' \
+         ORDER BY r/uid/value"
+    )
+}
+
 /// The row of the relationship whose container is `id`, among `rows`.
 fn row<'r>(rows: &'r [Value], id: &str) -> Option<&'r Value> {
     rows.iter()
@@ -141,6 +153,11 @@ async fn a_contribution_writes_a_care_relationship_and_aql_reads_it_and_its_vers
         assert_eq!(held[0], json!(second), "{caller} reads the current version");
         assert_eq!(role_of(&held[1]), json!("RESP"), "{caller}");
         assert_eq!(held[1]["source"], party_ref("PERSON", &world.eva));
+        let stated = rows(&world, caller, &with_state(&world.eva)).await;
+        assert!(
+            stated.contains(&json!([held[1], "532"])),
+            "{caller} reads the state of the current version: {stated:?}"
+        );
         let versions = rows(
             &world,
             caller,
@@ -247,7 +264,12 @@ async fn the_writer_reads_back_what_it_wrote_and_what_stands_without_aql() {
     let id = vo_of(&first);
     let versioned = format!("{EXT}/demographic/versioned_party_relationship/{id}");
     let revisions = format!("{versioned}/revision_history");
-    let one = read(&world, "client:adt", &format!("{versioned}/version/{first}")).await;
+    let one = read(
+        &world,
+        "client:adt",
+        &format!("{versioned}/version/{first}"),
+    )
+    .await;
     assert_eq!(one.status, StatusCode::OK, "{}", one.body);
     assert_eq!(role_of(&one.json()["data"]), json!("ATND"));
     assert_eq!(
@@ -344,9 +366,10 @@ async fn a_contribution_keeps_a_care_relationship_with_its_subject() {
                 "{what} by {caller}: {}",
                 refused.body
             );
-            assert!(
-                refused.body.contains(path),
-                "{what} by {caller} names {path}: {}",
+            assert_eq!(
+                refused.json()["errors"][0]["path"],
+                json!(path),
+                "{what} by {caller} names {path}, as the member's own resource does: {}",
                 refused.body
             );
         }

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The standalone relationships a party read shows in the party's
-//! `relationships` (#7190), and the access records it writes for them.
+//! `relationships` (#7190), the answer to a read of one relationship, and the
+//! access records each writes.
 //!
 //! RM demographic `master02-demographic_package.adoc` §Party Relationships
 //! stores a relationship in its source party (`PARTY_RELATIONSHIP.Source_valid`),
@@ -12,15 +13,24 @@
 //! a relationship: our own design (draft access control package, conformance
 //! point AC-8).
 
+use std::collections::BTreeMap;
+
 use axum::response::Response;
 use ferroehr::access_log::member::PartyClass;
 use ferroehr::ids::VoId;
+use ferroehr::service::demographic::care_relationship::Revealed;
 use ferroehr::service::demographic::reverse::ReverseRelationships;
 use ferroehr::service::demographic::source::SourceRelationships;
+use ferroehr::service::response::RawServiceResponse;
+use http::{HeaderMap, StatusCode};
+use openehr_its::xml::LOCATABLE_ROOT;
+use openehr_rm::prelude::PartyRelationship;
 
+use crate::negotiate;
 use crate::overview::error::RestError;
+use crate::overview::negotiate::resource::Tree;
 use crate::state::AppState;
-use crate::system_log::served::AuditServedParties;
+use crate::system_log::served::{AuditServedEhrs, AuditServedParties};
 
 /// Reads the standalone relationships whose source is the party `vo_id`, as
 /// they stood at `at` (now when `None`), and shows them in its canonical
@@ -70,15 +80,69 @@ pub(super) fn show(held: &SourceRelationships, body: &mut serde_json::Value) {
 /// The parties go in one list, each once, as the response holds one record of
 /// the parties it served.
 pub(super) fn audit(out: &mut Response, reverse: ReverseRelationships, held: SourceRelationships) {
-    super::care_relationship::audit_revealed(out, reverse.revealed);
+    audit_revealed(out, reverse.revealed);
     AuditServedParties::add(out, reverse.sources);
-    super::care_relationship::audit_revealed(out, held.revealed);
+    audit_revealed(out, held.revealed);
     AuditServedParties::add(
         out,
         held.containers
             .into_iter()
             .map(|relationship| (relationship, PartyClass::PartyRelationship)),
     );
+}
+
+/// Marks `out` with each subject a read revealed, so the audit layer writes
+/// one access record for each: by its EHR, an access-log entry, or by its
+/// `PERSON` when it has none.
+fn audit_revealed(out: &mut Response, revealed: Revealed) {
+    AuditServedEhrs::add(
+        out,
+        revealed
+            .ehrs
+            .into_iter()
+            .map(|(ehr, count)| (ehr.0.to_string(), count)),
+        BTreeMap::new(),
+        None,
+    );
+    AuditServedParties::add(
+        out,
+        revealed
+            .persons
+            .into_iter()
+            .map(|person| (person, PartyClass::Person)),
+    );
+}
+
+/// The answer to a read of one relationship version, `body`: `204` for a
+/// deletion, else the `PARTY_RELATIONSHIP` with its `ETag`, marked with each
+/// subject a care relationship revealed ([`audit_care`]).
+pub(super) fn relationship_read(
+    h: &HeaderMap,
+    body: RawServiceResponse,
+    care: Option<Revealed>,
+    served: negotiate::coding::Precompressed,
+) -> Response {
+    let mut out = if body.body.is_null() {
+        negotiate::body::empty(StatusCode::NO_CONTENT)
+    } else {
+        negotiate::resource::read_raw_rm::<PartyRelationship>(
+            h,
+            body,
+            LOCATABLE_ROOT,
+            Tree::Demographic,
+            served,
+        )
+    };
+    audit_care(&mut out, care);
+    out
+}
+
+/// Marks `out` with each subject the read of a care relationship revealed,
+/// as [`audit_revealed`] does; a read of another relationship reveals none.
+pub(super) fn audit_care(out: &mut Response, care: Option<Revealed>) {
+    if let Some(revealed) = care {
+        audit_revealed(out, revealed);
+    }
 }
 
 #[cfg(test)]
@@ -90,9 +154,6 @@ mod tests {
     #[test]
     fn a_read_revealing_a_person_and_serving_a_source_records_both() {
         use ferroehr::ids::EhrId;
-        use ferroehr::service::demographic::care_relationship::Revealed;
-
-        use crate::system_log::served::AuditServedEhrs;
 
         let person = uuid::Uuid::from_u128(1);
         let source = uuid::Uuid::from_u128(3);
