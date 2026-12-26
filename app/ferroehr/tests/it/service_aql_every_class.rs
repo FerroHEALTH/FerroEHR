@@ -185,17 +185,28 @@ async fn every_version_path_answers_as_it_does_below_a_class() {
     }
 }
 
-/// The CONTRIBUTIONs of the EHRs and their versioned COMPOSITIONs are listed
-/// and counted by AQL, over the change sets the activity report counts.
+/// AQL lists and counts the CONTRIBUTIONs of the EHRs, their versioned
+/// COMPOSITIONs and the versions of those: the creation of the EHR is one
+/// change set, and each commit after it is one more.
 #[tokio::test]
-async fn contributions_and_versioned_compositions_are_listed_and_counted() {
+async fn contributions_and_composition_versions_are_listed_and_counted() {
     let (_db, svc) = crate::fixtures::service().await;
     let ehr = create_ehr(&svc).await;
-    for name in ["first", "second"] {
-        svc.create_composition(ehr, uv(&composition(name), "249", None))
-            .await
-            .expect("a composition commits");
-    }
+    svc.create_composition(ehr, uv(&composition("first"), "249", None))
+        .await
+        .expect("the first composition commits");
+    let second = svc
+        .create_composition(ehr, uv(&composition("second"), "249", None))
+        .await
+        .expect("the second composition commits");
+    let tip = second.version_uid();
+    svc.update_composition(
+        ehr,
+        second.vo_id,
+        uv(&composition("second"), "251", Some(&tip)),
+    )
+    .await
+    .expect("the second composition is amended");
     let contributions = rows(
         &svc,
         "SELECT DISTINCT v/contribution/id/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]",
@@ -203,18 +214,25 @@ async fn contributions_and_versioned_compositions_are_listed_and_counted() {
         json!({}),
     )
     .await;
-    let reported = svc
-        .admin_contribution_count(
-            ferroehr::service::platform_service::PlatformService::Ehr,
-            None,
-        )
-        .await
-        .expect("the report counts");
-    assert_eq!(
-        i64::try_from(contributions.len()).expect("a count"),
-        reported,
-        "{contributions:?}"
-    );
+    assert_eq!(contributions.len(), 4, "{contributions:?}");
+    for (counted, expected) in [
+        (
+            "SELECT COUNT(DISTINCT v/contribution/id/value) \
+             FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]",
+            4,
+        ),
+        (
+            "SELECT COUNT(v/uid/value) \
+             FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c",
+            3,
+        ),
+    ] {
+        assert_eq!(
+            rows(&svc, counted, None, json!({})).await,
+            [json!([expected])],
+            "{counted}"
+        );
+    }
     let versioned = rows(
         &svc,
         "SELECT COUNT(DISTINCT vo/uid/value) FROM EHR e \

@@ -16,8 +16,6 @@ export const serverRepository: typeof en.serverRepository = {
     contentsLine: 'EPD’s en composities tellen dossiers die niet doorzoekbaar zijn niet mee.',
     ehrs: 'EPD’s',
     compositions: 'Composities',
-    versions: 'Versies van composities',
-    contributions: 'Bijdragen',
     parties: 'Partijen',
     templates: 'Templates',
     storedQueries: 'Opgeslagen queries',

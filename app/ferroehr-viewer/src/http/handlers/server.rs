@@ -17,7 +17,7 @@ use ferrohealth_health::document::Readiness;
 use crate::cdr::dashboard::{Adl, COMPOSITIONS, EHRS};
 use crate::cdr::parties::Narrowing;
 use crate::cdr::query::Scope;
-use crate::cdr::server::{Metric, Report};
+use crate::cdr::server::Metric;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::views::activity;
 use crate::views::dashboard::{StoredQueries, Templates};
@@ -109,12 +109,10 @@ pub async fn health(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
 pub async fn repository(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
     let none = BTreeMap::<&str, String>::new();
     let (every_party, bound) = Narrowing::default().count();
-    let (identity, ehrs, compositions, versions, contributions, parties, adl14, adl2, stored) = tokio::join!(
+    let (identity, ehrs, compositions, parties, adl14, adl2, stored) = tokio::join!(
         cdr.identity(&credential),
         cdr.count(&credential, Scope::Population, EHRS, &none),
         cdr.count(&credential, Scope::Population, COMPOSITIONS, &none),
-        cdr.report_count(&credential, Report::CompositionVersion),
-        cdr.report_count(&credential, Report::Contribution),
         cdr.count(&credential, Scope::Population, &every_party, &bound),
         cdr.templates(&credential, Adl::Adl14),
         cdr.templates(&credential, Adl::Adl2),
@@ -129,8 +127,6 @@ pub async fn repository(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
             identity => identity,
             ehrs => Part::of("ehrs", ehrs, std::convert::identity),
             compositions => Part::of("compositions", compositions, std::convert::identity),
-            versions => Part::of("composition versions", versions, std::convert::identity),
-            contributions => Part::of("contributions", contributions, std::convert::identity),
             parties => Part::of("parties", parties, std::convert::identity),
             templates => Part::of("templates", templates, |templates| templates.adl14 + templates.adl2),
             storedQueries => Part::of("stored queries", stored, |list| StoredQueries::of(&list).total),

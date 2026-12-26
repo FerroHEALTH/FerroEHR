@@ -1443,14 +1443,6 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 4,
     },
     NonSpecFamily {
-        // The two statistics calls; the released Admin API is the two EHR
-        // deletes alone.
-        label: "the ADMIN activity-report extension",
-        prefixes: &["/ferroehr/rest/extensions/v1/admin/report/"],
-        flag: "no its-rest operation governs this",
-        operations: 2,
-    },
-    NonSpecFamily {
         // The two archive calls plus the two restore routes; nothing released
         // moves a resource to archival storage in either direction.
         label: "the ADMIN archive extension",

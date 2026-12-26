@@ -63,7 +63,6 @@ const EXTENSION_ROOTS: &[&str] = &[
     "/admin/pmir",
     "/admin/query",
     "/admin/registers",
-    "/admin/report",
     "/admin/research-objection",
     "/admin/restriction",
     "/admin/retention",

@@ -258,48 +258,6 @@ impl Cdr {
             profile: configuration.deployment.profile,
         })
     }
-
-    /// Counts what the EHR service's `report` names, `contribution` or
-    /// `composition_version` (`GET {ext}admin/report/{report}/count`).
-    ///
-    /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
-    /// of the call.
-    pub async fn report_count(
-        &self,
-        credential: &Credential,
-        report: Report,
-    ) -> Result<u64, CdrError> {
-        let mut request = Request::new(
-            Method::GET,
-            format!("/admin/report/{}/count", report.segment()),
-        );
-        request.query("a_service", "Ehr");
-        decode(
-            &self
-                .answer(&self.extensions, request, credential, StatusCode::OK)
-                .await?,
-        )
-    }
-}
-
-/// An admin count report over the EHR service.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Report {
-    /// The contributions.
-    Contribution,
-    /// The composition versions.
-    CompositionVersion,
-}
-
-impl Report {
-    /// The report's path segment.
-    const fn segment(self) -> &'static str {
-        match self {
-            Self::Contribution => "contribution",
-            Self::CompositionVersion => "composition_version",
-        }
-    }
 }
 
 /// The SMART service-discovery document the CDR serves, the parts the API

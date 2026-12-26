@@ -695,7 +695,9 @@ async fn no_url_userinfo_reaches_management_env() {
         ..Default::default()
     };
     let app = common::build_full(rest_config(), svc, authz(true), obs).await;
-    let request = common::req("GET", "/management/env").auth(basic("root")).build();
+    let request = common::req("GET", "/management/env")
+        .auth(basic("root"))
+        .build();
     let resp = app.clone().oneshot(request).await.expect("oneshot");
     assert_eq!(resp.status(), StatusCode::OK);
     let bytes = http_body_util::BodyExt::collect(resp.into_body())

@@ -43,7 +43,6 @@ use ferroehr::telemetry::stage::{self, Stage};
 const NO_PATIENT_DATA: &[&str] = &[
     "/definition",
     "/terminology",
-    "/admin/report",
     "/admin/retention/policy",
     "/admin/template",
     "/admin/query",
@@ -296,7 +295,7 @@ mod tests {
             "/message/export",
             "/fhir/r4/AuditEvent",
             "/admin/retention/due",
-            "/admin/reporting-of-something-new",
+            "/admin/templates-of-something-new",
         ] {
             assert!(is_patient_data_path(patient), "{patient}");
         }
@@ -306,7 +305,6 @@ mod tests {
             "/definition/template/adl1.4",
             "/definition/query/{qualified_query_name}",
             "/terminology/{terminology_id}",
-            "/admin/report/contribution/count",
             "/admin/template/{template_id}",
             "/admin/query/{qualified_query_name}/{version}",
             "/admin/retention/policy",

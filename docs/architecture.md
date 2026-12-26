@@ -1062,8 +1062,8 @@ clinical classes is refused.
 Base path `/ferroehr/rest/openehr/v1`, implementing the generated ITS-REST
 1.1.0 server traits over `axum` with a `tower-http` middleware stack and
 content negotiation (canonical JSON/XML via `openehr-its`). Extensions: admin
-API (plus the own-design activity-report, archive/restore and dump/load routes under
-the same gate), the `/message` group (EHR-Extract export/import over the RM EHR
+API (plus the own-design archive/restore and dump/load routes under the same
+gate), the `/message` group (EHR-Extract export/import over the RM EHR
 Extract model; ITS-REST publishes no such API, so the routes are our own design),
 the always-on public health family (`/health`, `/health/liveness`,
 `/health/readiness`), `/rest/status`, the ops-introspection `/management/*`

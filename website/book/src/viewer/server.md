@@ -68,11 +68,9 @@ page still draws. **Check again** reads both once more.
 The repository page at `/server/repository` names the repository's system id,
 the version id scheme it gives every version and the deployment profile, from
 the redacted effective configuration (`GET /management/env`), and counts what it
-holds: EHRs, compositions and parties with AQL counts, composition versions
-and contributions with the admin reports (`GET /admin/report/{report}/count`),
-and the templates and stored queries the CDR lists. The counts of EHRs and
-compositions leave out every EHR whose `EHR_STATUS.is_queryable` is false; the
-admin reports do not.
+holds: EHRs, compositions and parties with AQL counts, and the templates and
+stored queries the CDR lists. The counts of EHRs and compositions leave out
+every EHR whose `EHR_STATUS.is_queryable` is false.
 
 **Dump…** writes every EHR and every party to an archive on the CDR's own file system
 (`POST /admin/dump`), as canonical JSON or XML, in loose files, a ZIP or a 7z

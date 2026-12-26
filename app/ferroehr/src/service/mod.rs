@@ -18,9 +18,8 @@
 //!
 //! The root modules beside the chapters carry the cross-chapter service
 //! vocabulary: the CONTRIBUTION commit both chapters share
-//! (`contribution`), the version-commit envelope ([`version_update`]), the list cursor ([`list`]), the
-//! platform-service enumeration ([`platform_service`]), the
-//! protocol-adapter response envelope ([`response`]), and the crate-internal
+//! (`contribution`), the version-commit envelope ([`version_update`]), the
+//! list cursor ([`list`]), the protocol-adapter response envelope ([`response`]), and the crate-internal
 //! ITS-REST datetime-request-parameter decoder (`datetime`).
 //!
 //! NOTE: no openEHR spec governs the internal layering: our own design; every
@@ -52,7 +51,6 @@ mod contribution_set;
 pub(crate) mod datetime;
 pub mod list;
 pub mod observed;
-pub mod platform_service;
 pub mod response;
 mod unread;
 pub mod version_update;

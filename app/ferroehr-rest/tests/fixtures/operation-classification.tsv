@@ -26,8 +26,6 @@ admin_query_delete	false	-	-	Some((Delete, Query))	-	false	false
 admin_rebuild_version_nodes	false	-	-	Some((Update, ApplicationActivity))	-	false	false
 admin_rekey_party	false	-	-	Some((Update, ApplicationActivity))	-	false	false
 admin_release_access_delay	false	-	-	Some((Update, ApplicationActivity))	-	false	false
-admin_report_composition_version_count	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-admin_report_contribution_count	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_research_objection	false	-	-	Some((Create, ApplicationActivity))	-	false	false
 admin_research_objection_read	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_restore_archived_ehrs	false	-	-	Some((Update, ApplicationActivity))	-	false	false

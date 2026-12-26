@@ -347,8 +347,8 @@ fn the_outbox_feed_needs_the_outbox_scope_alone() {
         assert!(check(&requirement, &reader).is_ok());
         assert!(check(&requirement, &platform).is_err());
     }
-    let report = format!("{ext}/admin/report/statistics");
-    let Need::Now(requirement) = table.need(&Method::GET, Some(&report), &report) else {
+    let other = format!("{ext}/admin/retention/policy");
+    let Need::Now(requirement) = table.need(&Method::GET, Some(&other), &other) else {
         panic!("an admin route is checked at once");
     };
     assert!(
@@ -378,8 +378,8 @@ fn the_existence_check_needs_the_existence_scope_alone() {
             "{other}"
         );
     }
-    let report = format!("{ext}/admin/report/statistics");
-    let Need::Now(requirement) = table.need(&Method::GET, Some(&report), &report) else {
+    let other = format!("{ext}/admin/retention/policy");
+    let Need::Now(requirement) = table.need(&Method::GET, Some(&other), &other) else {
         panic!("an admin route is checked at once");
     };
     assert!(

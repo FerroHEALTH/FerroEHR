@@ -202,7 +202,7 @@ impl Namespaces {
 
     /// A matched route's path relative to the namespace it sits in: below the
     /// openEHR base path for an ITS-REST route (`/ehr/{ehr_id}`), below the
-    /// extensions root for an extension (`/admin/report`, `/terminology`), and
+    /// extensions root for an extension (`/admin/load`, `/terminology`), and
     /// below the REST root for a FHIR route (`/fhir/r4/AuditEvent`); `None`
     /// outside all three.
     #[must_use]
@@ -303,7 +303,6 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(query::openapi_routes::cohort_routes())
         .merge(admin::openapi_routes::extension_routes())
         .merge(admin::archive::archive_routes())
-        .merge(admin::report::report_routes())
         .merge(admin::dump_load::dump_load_routes())
         .merge(admin::integrity::integrity_routes())
         .merge(admin::access_log::access_log_routes())
