@@ -82,7 +82,11 @@ fn read(n: u32) -> AuditEvent {
 /// `to`, data and full page images, by the relation's name, a TOAST relation
 /// named after its table; the clones of one template share their file
 /// nodes, so the other databases' records are left out by their database.
-async fn wal_by_relation(pool: &sqlx::PgPool, from: &str, to: &str) -> Vec<(String, i64, i64)> {
+pub(crate) async fn wal_by_relation(
+    pool: &sqlx::PgPool,
+    from: &str,
+    to: &str,
+) -> Vec<(String, i64, i64)> {
     sqlx::query_as(
         "SELECT coalesce(t.oid::regclass::text || ' (toast)', \
                          pg_filenode_relation(0, b.relfilenode)::text, b.relfilenode::text), \

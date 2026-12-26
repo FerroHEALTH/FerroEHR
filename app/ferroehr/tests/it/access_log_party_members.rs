@@ -316,8 +316,15 @@ async fn a_party_member_is_erased_alone_and_a_changed_one_is_reported() {
 }
 
 /// A query that served thousands writes one entry and its members in one
-/// statement, and the EHR index of the members takes none of them. The WAL a
-/// party costs is printed beside the one an EHR does.
+/// statement, and the EHR index of the members takes none of them. A party
+/// costs no more than twice the WAL among thousands that it does on a page, so
+/// what a request writes grows with the number it served and no faster: twice,
+/// since the splits of the index leaves fall on the thousands alone.
+///
+/// The WAL is that of this database's relations, since the server's other tests
+/// write beside it. Full-page images follow the checkpoints, and the search
+/// keys' pending list is merged when the chainer's rounds fall, so both are
+/// printed and not held.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn thousands_of_parties_are_the_members_of_one_entry() {
     let seeded = seed().await;
@@ -330,6 +337,11 @@ async fn thousands_of_parties_are_the_members_of_one_entry() {
         .await
         .expect("the members are counted")
     };
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_walinspect")
+        .execute(&pool)
+        .await
+        .expect("pg_walinspect is installed");
+    let mut a_party_costs = Vec::new();
     for (request, count) in [("a-page", 25_u32), ("a-count", 5_000)] {
         let parties: Vec<(Uuid, PartyClass)> = (0..count)
             .map(|_| (Uuid::now_v7(), PartyClass::Person))
@@ -340,14 +352,22 @@ async fn thousands_of_parties_are_the_members_of_one_entry() {
             .await
             .expect("the LSN is read");
         served(&seeded, request, &parties).await;
-        let bytes: i64 = sqlx::query_scalar(
-            "SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(), $1::pg_lsn)::bigint",
-        )
-        .bind(&from)
-        .fetch_one(&pool)
-        .await
-        .expect("the WAL is measured");
-        println!("{count} persons: {bytes} B of WAL");
+        let to: String = sqlx::query_scalar("SELECT pg_current_wal_insert_lsn()::text")
+            .fetch_one(&pool)
+            .await
+            .expect("the LSN is read");
+        let mut bytes = 0;
+        for (relation, data, pages) in
+            crate::access_log_wal::wal_by_relation(&pool, &from, &to).await
+        {
+            println!("{count} persons, {relation}: {data} + {pages} B (data + full pages)");
+            if !relation.contains("search_keys") {
+                bytes += data;
+            }
+        }
+        let each = bytes.div_euclid(i64::from(count));
+        println!("{count} persons: {bytes} B of WAL, {each} B each");
+        a_party_costs.push(each);
         assert_eq!(size().await - before, i64::from(count));
         let writers: i64 = sqlx::query_scalar(
             "SELECT count(DISTINCT m.xmin::text) FROM audit.access_log_member m \
@@ -359,6 +379,14 @@ async fn thousands_of_parties_are_the_members_of_one_entry() {
         .expect("the writers are counted");
         assert_eq!(writers, 1, "one transaction wrote every member");
     }
+    let [on_a_page, among_thousands] = a_party_costs.as_slice() else {
+        panic!("two requests were measured: {a_party_costs:?}");
+    };
+    assert!(*on_a_page > 0, "the members' WAL is read");
+    assert!(
+        among_thousands <= &(2 * on_a_page),
+        "a party costs {among_thousands} B among 5,000 and {on_a_page} B on a page of 25"
+    );
     verifies(&pool, "with thousands of members").await;
     reads_by_person_and_by_ehr(&pool).await;
 }
