@@ -15,7 +15,7 @@ use crate::aql::ir::{QueryDomain, QueryIr, SelectValue, Source};
 use crate::db::iden::VersionRow;
 
 use super::Builder;
-use super::expr::{col, iden};
+use super::expr::{col, derived_col, iden};
 
 impl Builder<'_> {
     /// Append the hidden access-logging columns: the EHR id of each bound
@@ -196,7 +196,7 @@ fn bounded(mut read: SelectStatement, id: Expr) -> Expr {
     read.expr_as(id, iden("id")).limit(most);
     let mut named = Query::select();
     named
-        .expr(contributing(col("served", "id"), None))
+        .expr(contributing(derived_col("served", "id"), None))
         .from_subquery(read, iden("served"));
     // NOTE: PostgreSQL 19 §9.18.1, a CASE evaluates no subexpression its result does not need,
     // so the subquery runs only once the count is known to be in the bound.

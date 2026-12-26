@@ -294,6 +294,18 @@ async fn a_person_without_an_ehr_reads_who_queried_them() {
     }
 
     for (person, other) in [(&noor, &world.eva), (&world.eva, &noor)] {
+        // NOTE: a record that is no classified access renders no request id, so the entry's member
+        // that names the person says which AuditEvent is the query's.
+        let member: String = sqlx::query_scalar(
+            "SELECT 'access-log-' || m.id FROM audit.access_log_member m \
+               JOIN audit.access_log_entry e ON e.id = m.entry_id \
+              WHERE e.request_id = $1 AND m.party_id::text = $2",
+        )
+        .bind(answer.request_id())
+        .bind(person)
+        .fetch_one(&world.pool)
+        .await
+        .expect("the one member that names the person");
         let found = call(
             &world.app,
             "root",
@@ -309,7 +321,7 @@ async fn a_person_without_an_ehr_reads_who_queried_them() {
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|entry| entry.to_string().contains(&answer.request_id()))
+            .filter(|entry| entry["resource"]["id"] == json!(member))
             .collect();
         assert_eq!(
             served.len(),
