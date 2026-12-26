@@ -67,7 +67,7 @@ page still draws. **Check again** reads both once more.
 
 The repository page at `/server/repository` names the repository's system id,
 the version id scheme it gives every version and the deployment profile, from
-the redacted effective configuration (`GET /admin/config`), and counts what it
+the redacted effective configuration (`GET /management/env`), and counts what it
 holds: EHRs, compositions and parties with AQL counts, composition versions
 and contributions with the admin reports (`GET /admin/report/{report}/count`),
 and the templates and stored queries the CDR lists. The counts of EHRs and
@@ -187,8 +187,9 @@ the CDR keeps no record of them.
 ## Settings
 
 The Settings page at `/settings` lists the configuration the CDR runs with,
-redacted, one card per section (`GET /admin/config`), each setting under its
-dotted key. Every value carries the From file badge: it comes from
+redacted, one card per section (`GET /management/env`), each setting under its
+dotted key. That endpoint is off by default, and the page then names the
+setting that opens it. Every value carries the From file badge: it comes from
 `ferroehr.toml` or the CDR's environment, so the page shows it read-only, and
 you change one in the file and restart the CDR.
 

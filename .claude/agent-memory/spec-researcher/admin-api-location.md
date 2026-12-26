@@ -108,6 +108,6 @@ Admin surface is `{base_path}/admin/**` = `/ferroehr/rest/openehr/v1/admin/**`
 `app/ferroehr-rest/src/extensions/access/authz/classify.rs` L13).
 `app/ferroehr-rest/src/api/admin/{mod,dispatch,openapi_routes}.rs`: the two
 spec routes plus three OWN EXTENSIONS (`DELETE /admin/template/{id}`,
-`DELETE /admin/query/{name}/{version}`, `GET /admin/config`). Disabled group
+`DELETE /admin/query/{name}/{version}`). Disabled group
 answers **405 + empty `Allow`**; the "→ 404 when off" phrasings in
 `dispatch.rs` L31 and `openapi_routes.rs` are STALE doc comments.

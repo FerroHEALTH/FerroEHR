@@ -1434,15 +1434,13 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
     NonSpecFamily {
         label: "the ADMIN group's own-design routes",
         prefixes: &[
-            "/ferroehr/rest/extensions/v1/admin/config",
             "/ferroehr/rest/extensions/v1/admin/template/",
             "/ferroehr/rest/extensions/v1/admin/party/",
             "/ferroehr/rest/extensions/v1/admin/query/",
         ],
         flag: "no its-rest operation governs this",
-        // The fifth is the binding-key re-key of #5013; the protected-identifier
-        // read went with the protection (#6092).
-        operations: 5,
+        // The two under `/admin/party/` are the delete and the binding key.
+        operations: 4,
     },
     NonSpecFamily {
         // The two statistics calls; the released Admin API is the two EHR

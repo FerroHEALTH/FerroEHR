@@ -121,10 +121,12 @@ pub async fn repository(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
         cdr.stored_queries(&credential),
     );
     let templates = adl14.and_then(|adl14| adl2.map(|adl2| Templates::of(&adl14, &adl2)));
+    let identity = Part::managed("repository identity", identity, std::convert::identity);
     inertia::render(
         "Server/Repository",
         props! {
-            identity => Part::of("repository identity", identity, std::convert::identity),
+            off => off([("env", identity.is_off())]),
+            identity => identity,
             ehrs => Part::of("ehrs", ehrs, std::convert::identity),
             compositions => Part::of("compositions", compositions, std::convert::identity),
             versions => Part::of("composition versions", versions, std::convert::identity),

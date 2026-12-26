@@ -208,7 +208,7 @@ fn a_file_route_works_against_the_untouched_default() {
 
 /// Userinfo written into ANY URL key reaches neither the TOML rendering
 /// (`ferroehr config check`), the TOML table (`ferroehr report`), the JSON
-/// tree (`/management/env`, `GET /admin/config`) nor `Debug`; each URL
+/// tree (`/management/env`) nor `Debug`; each URL
 /// keeps its host and path with the userinfo masked.
 #[test]
 fn url_userinfo_reaches_no_rendering() {
@@ -324,7 +324,7 @@ fn an_issuer_refusal_masks_userinfo() {
 }
 
 /// `to_redacted_json` masks EVERY secret-bearing leaf in the whole config
-/// tree — the body `GET /admin/config` returns. Each secret is populated
+/// tree — the body `GET /management/env` returns. Each secret is populated
 /// with a unique high-entropy sentinel; none may appear in the rendered
 /// JSON, while non-secret siblings (a Basic user's `user`/`scopes`) stay
 /// visible. This is the standing enumeration of the current secret set: a
@@ -373,7 +373,7 @@ fn redacted_json_masks_every_secret_field() {
     ] {
         assert!(
             !rendered.contains(sentinel),
-            "secret leaked into GET /admin/config body: {sentinel} in {rendered}"
+            "secret leaked into GET /management/env body: {sentinel} in {rendered}"
         );
     }
 

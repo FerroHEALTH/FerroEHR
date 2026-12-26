@@ -419,7 +419,6 @@ const CLINICAL_WRITE: &[(&str, &str)] = &[
 /// Admin-class reads (relative to their namespace) — every one under the `/admin/` prefix
 /// the coarse gate keys on.
 const ADMIN_READ: &[(&str, &str)] = &[
-    ("GET", "/admin/config"),
     ("GET", "/admin/report/contribution/count"),
     ("GET", "/admin/report/composition_version/count"),
     // The storage-parity sweep mutates nothing and answers identifiers +

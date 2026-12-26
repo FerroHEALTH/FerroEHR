@@ -149,7 +149,6 @@ static OPERATIONS: &[Operation] = operations! {
     "admin_archive_ehrs" => Update, None, ApplicationActivity, None;
     "admin_archive_parties" => Update, None, ApplicationActivity, None;
     "admin_audit_delivery" => Read, None, ApplicationActivity, None;
-    "admin_config" => Read, None, ApplicationActivity, None;
     "admin_delay_access" => Create, None, ApplicationActivity, None;
     "admin_dismiss_parked_audit_record" => Update, None, ApplicationActivity, None;
     "admin_dump" => Read, None, ApplicationActivity, None;

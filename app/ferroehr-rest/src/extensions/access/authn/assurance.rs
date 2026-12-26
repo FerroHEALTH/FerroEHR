@@ -44,7 +44,6 @@ const NO_PATIENT_DATA: &[&str] = &[
     "/definition",
     "/terminology",
     "/admin/report",
-    "/admin/config",
     "/admin/retention/policy",
     "/admin/template",
     "/admin/query",
@@ -297,7 +296,7 @@ mod tests {
             "/message/export",
             "/fhir/r4/AuditEvent",
             "/admin/retention/due",
-            "/admin/configuration-of-something-new",
+            "/admin/reporting-of-something-new",
         ] {
             assert!(is_patient_data_path(patient), "{patient}");
         }
@@ -308,7 +307,6 @@ mod tests {
             "/definition/query/{qualified_query_name}",
             "/terminology/{terminology_id}",
             "/admin/report/contribution/count",
-            "/admin/config",
             "/admin/template/{template_id}",
             "/admin/query/{qualified_query_name}/{version}",
             "/admin/retention/policy",

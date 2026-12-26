@@ -2022,92 +2022,6 @@
         }
       }
     },
-    "/ferroehr/rest/extensions/v1/admin/config": {
-      "get": {
-        "tags": [
-          "ADMIN"
-        ],
-        "summary": "The redacted effective configuration as a JSON tree (`GET /admin/config`).",
-        "description": "Our own extension: no ITS-REST operation governs this. It is served\nbehind the admin gate (`405` when off, `401` or `403` for a caller who\nis not an administrator).\n\nEvery secret-bearing leaf is redacted by its type before the snapshot is\nbuilt.",
-        "operationId": "admin_config",
-        "parameters": [
-          {
-            "name": "Accept",
-            "in": "header",
-            "description": "The tree is served as `application/json`. No openEHR format negotiation applies — this is not an RM resource, so neither canonical XML nor a Simplified format is meaningful for it.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "example": "application/json"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The redacted effective configuration (every secret leaf already `***`/`scheme://***@…` by its `Secret`/`SecretUrl` type). No response header accompanies it — the tree is not a versioned resource, so there is no `ETag` or `Last-Modified` to derive, and §\"Deprecated headers\" deprecates `Location` on `GET`.",
-            "content": {
-              "application/json": {
-                "schema": {},
-                "example": {
-                  "server": {
-                    "bind": "0.0.0.0:8080",
-                    "base_path": "/ferroehr/rest/openehr/v1"
-                  },
-                  "db": {
-                    "url": "postgres://***@db:5432/ferroehr",
-                    "max_connections": 20
-                  },
-                  "admin": {
-                    "enabled": true
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The caller is not in the Admin class.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "405": {
-            "description": "The admin API is disabled on this server.",
-            "headers": {
-              "Allow": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/ferroehr/rest/extensions/v1/admin/dump": {
       "post": {
         "tags": [
@@ -30701,7 +30615,7 @@
     },
     {
       "name": "ADMIN",
-      "description": "The Admin API's own-design routes — template delete, stored-query-version delete, the redacted config read. The released Admin API defines only the two EHR physical deletes (tagged `EHR`); everything under this tag is OUR OWN EXTENSION (no ITS-REST operation governs it)."
+      "description": "The Admin API's own-design routes — template delete, party delete, stored-query-version delete. The released Admin API defines only the two EHR physical deletes (tagged `EHR`); everything under this tag is OUR OWN EXTENSION (no ITS-REST operation governs it)."
     },
     {
       "name": "system",

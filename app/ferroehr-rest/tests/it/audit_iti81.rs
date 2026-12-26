@@ -151,7 +151,6 @@ async fn the_retrieval_is_served_at_the_fhir_root_only() {
     for old in [
         format!("{BASE}/fhir/r4/AuditEvent?date=ge2026-07-01"),
         format!("{BASE}/terminology"),
-        format!("{BASE}/admin/config"),
     ] {
         let gone = app
             .clone()

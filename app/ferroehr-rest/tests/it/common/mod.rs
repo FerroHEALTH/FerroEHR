@@ -52,7 +52,6 @@ const EXTENSION_ROOTS: &[&str] = &[
     "/admin/audit-delivery",
     "/admin/access_policy",
     "/admin/archive",
-    "/admin/config",
     "/admin/dump",
     "/admin/ehr-access",
     "/admin/ehr-existence",

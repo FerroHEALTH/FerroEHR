@@ -8,8 +8,8 @@
 //! (`GET {management}info`). Each endpoint answers `404` until the deployment
 //! opts it in, which the page draws as a setting and no fault.
 //!
-//! The repository's identity and counts come from the CDR's admin API below
-//! its extensions.
+//! The repository's identity comes from the redacted configuration
+//! (`GET {management}env`).
 
 use std::collections::BTreeMap;
 
@@ -241,16 +241,16 @@ pub struct Identity {
 
 impl Cdr {
     /// Reads the repository's identity from the redacted effective
-    /// configuration (`GET {ext}admin/config`).
+    /// configuration (`GET {management}env`).
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
     /// of the call.
     pub async fn identity(&self, credential: &Credential) -> Result<Identity, CdrError> {
-        let request = Request::new(Method::GET, String::from("/admin/config"));
+        let request = Request::new(Method::GET, String::from("/env"));
         let configuration: Configuration = decode(
             &self
-                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .answer(&self.management, request, credential, StatusCode::OK)
                 .await?,
         )?;
         Ok(Identity {
