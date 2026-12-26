@@ -37,7 +37,7 @@ use ferroehr::service::ehr::composition_read::JudgedRead;
 use ferroehr::service::response::RawServiceResponse;
 use ferroehr::system_log::event::ObjectClass;
 use openehr_its::rest::runtime::ApiError;
-use openehr_rm::draft::access_control::terminology::{Refusal, Term as _};
+use openehr_rm::draft::access_control::terminology::{CallerKind, Refusal, Term as _};
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use uuid::Uuid;
 
@@ -255,6 +255,11 @@ enum Addressed {
     None,
 }
 
+/// Whether `op` runs a query.
+fn searches(op: &str) -> bool {
+    operation(op).is_some_and(|row| row.verb == Verb::Search && row.audit == ObjectClass::Query)
+}
+
 /// How `op` addresses an EHR when its path names none.
 ///
 /// # Errors
@@ -262,10 +267,8 @@ enum Addressed {
 /// EHR.
 fn addressed(op: &str, parts: &RequestParts) -> Result<Addressed, ApiError> {
     let query_scope = || query_param(parts.query.as_deref(), "ehr_id");
-    let searches = operation(op)
-        .is_some_and(|row| row.verb == Verb::Search && row.audit == ObjectClass::Query);
     Ok(match op {
-        _ if searches => Addressed::Scope(query_scope()?.or_else(|| {
+        _ if searches(op) => Addressed::Scope(query_scope()?.or_else(|| {
             parts
                 .headers
                 .get("openehr-ehr-id")
@@ -304,6 +307,11 @@ async fn enforce_unnamed(
         Addressed::None => None,
     };
     let Some(raw) = scope else {
+        // NOTE: our own design, EHDS Art. 9(2), a person with no EHR here has none to name and
+        // reads who was served their data, so the query itself decides, over the log alone.
+        if searches(op) && op != COHORT && knows_the_person_alone(access, principal) {
+            return Ok(());
+        }
         return match access.judge_unnamed() {
             Outcome::Admit => Ok(()),
             Outcome::Absent(code) | Outcome::Refused(code) => Err(Box::new(forbidden(
@@ -326,6 +334,32 @@ async fn enforce_unnamed(
         Some(refusal) => Err(Box::new(refusal)),
         None => Ok(()),
     }
+}
+
+/// The query operation whose statement does not carry the mark of
+/// [`log_alone`], so it is refused before it runs.
+const COHORT: &str = "query_execute_cohort";
+
+/// Whether the caller of `access` is a person bound to a `PERSON` as
+/// themself, with no EHR of a launch context: an app with one names it.
+fn knows_the_person_alone(access: &RequestAccess, principal: Option<&Arc<Principal>>) -> bool {
+    let caller = access.caller();
+    caller.kind == CallerKind::Subject
+        && caller.own_ehrs.is_empty()
+        && principal.is_some_and(|principal| principal.own.is_some())
+}
+
+/// Whether the running query request, `parts`, passed [`enforce`] for the
+/// access log alone: its caller is a person known by their `PERSON` alone and
+/// it names no EHR, so the query service refuses it any other data.
+pub(crate) fn log_alone(parts: &RequestParts) -> bool {
+    current().is_some_and(|access| {
+        knows_the_person_alone(&access, current_principal().as_ref())
+            && matches!(
+                addressed("query_execute_adhoc_query", parts),
+                Ok(Addressed::Scope(None))
+            )
+    })
 }
 
 /// Judge each object `objects` names by the verdict of its own EHR: the

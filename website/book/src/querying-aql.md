@@ -151,7 +151,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   date-time, ordinal or any other value with a 400, since the RM defines
   addition for amounts only.
 - **`ORDER BY`**, **`LIMIT`**, and **`OFFSET`** behave as you expect. A sort
-  key is an identified path, not a column alias (AQL 1.1.0 §ORDER BY); quantities
+  key is an identified path, not a column alias (AQL 1.1.0 §ORDER BY). An
+  aggregate answers one row, so an `ORDER BY` beside it changes nothing; quantities
   order by their openEHR magnitude semantics. A `DV_DURATION`'s `value` is a
   string and orders as text (`P40D` after `P30M`); the whole `DV_DURATION`
   orders by the duration it names.
@@ -728,7 +729,7 @@ does ([the access log](access-log.md)). A care relationship is
 recorded by its subject, and a query joined to an EHR by the EHR. Recording
 never changes the answer: it refuses, limits and orders nothing. A `SELECT
 DISTINCT` cannot say which parties its rows came from, and an aggregate that
-read more than 10,000 does not name them; the one record of the statement [says
+read more than 10,000 rows does not name them; the one record of the statement [says
 so](audit.md#what-a-querys-record-does-not-name) (`parties_unnamed` in its
 `summary`).
 
@@ -769,7 +770,7 @@ apart from any clinical query right, and the query follows the rules of the
 | Caller | Reads |
 |---|---|
 | A caller the admin class admits | every EHR's entries in the full view; an `ehr_id` scope narrows them |
-| The patient, or a representative bound to them | the entries of the EHR they are confined to and those that name their `PERSON`, in the subject view, without those about data held from them |
+| The patient, or a representative bound to them | the entries of the EHR they are confined to, named by `ehr_id`, or for a person without an EHR those that name their `PERSON`, in the subject view, without those about data held from them |
 | Anyone else | nothing: `403` |
 
 In the subject view a path the view leaves out (the credential, the delegation,
@@ -781,10 +782,9 @@ restrictions withhold is left out of the column for the accessor kinds they
 name, and reads as absent in a condition for every entry, since a condition
 cannot tell the kinds apart without reading the member. A person without an
 EHR, whose login is bound to a `PERSON`, reads the entries that name that
-`PERSON`; one whose token names no EHR also reads those of each EHR whose
-subject they are. An app with `patient/` scopes alone reaches an EHR only through
-its launch context, so it is refused for a person who has an EHR when it names
-none. A person who scopes
+`PERSON` with a query that names no `ehr_id`. For a person who has an EHR such a
+query is refused with `403`, whatever they sign in with, and so is any other
+query of a person that names no EHR. A person who scopes
 another EHR gets `404`. The SMART `aql-…`
 scopes that govern every query still apply.
 

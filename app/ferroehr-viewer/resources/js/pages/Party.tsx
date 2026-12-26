@@ -6,11 +6,11 @@ import {
     CardContent,
     CardHeader,
     CardTitle,
-    ConfirmDialog,
     DataTable,
     DefinitionList,
     LoggedNote,
     MaskedIdentifier,
+    PageHeader,
     PageTabs,
     StatusBadge,
     buttonVariants,
@@ -28,13 +28,11 @@ import {
 } from '@ferrohealth/ui';
 import { Head, Link, router } from '@inertiajs/react';
 import { PencilIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
+import { ByCommand } from '@/components/ByCommand';
 import { FailureNote } from '@/components/FailureNote';
-import { PageHeader } from '@/components/PageHeader';
 import { Holder, usePartyWords } from '@/components/PartyName';
-import { RefusalAlert } from '@/components/RefusalAlert';
-import { RekeyPerson } from '@/components/RekeyPerson';
 import { useViewerMessages } from '@/lang';
 import { useCommitter } from '@/lib/committer';
 import { RelationshipActions } from '@/components/RelationshipActions';
@@ -295,6 +293,10 @@ function DetailsTab({ details }: Readonly<{ details: Details }>) {
                             />
                         )}
                         <p className="text-muted-foreground text-sm">{t.versionsNote}</p>
+                        <ByCommand
+                            line={t.byCommand}
+                            commands={['ferroehr archive', 'ferroehr party delete', 'ferroehr party-binding rekey']}
+                        />
                     </CardContent>
                 </Card>
             </div>
@@ -307,29 +309,6 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
     const t = useViewerMessages().party;
     const { kinds, grant, scopes } = useViewerMessages().parties;
     const words = usePartyWords();
-    // The refusal of a move alone: a dialog of the page draws its own, and the page's errors hold either.
-    const [refused, setRefused] = useState<string>();
-    const [moving, setMoving] = useState<'archive' | 'restore' | null>(null);
-    const [rekeying, setRekeying] = useState(false);
-    const [processing, setProcessing] = useState(false);
-    const move = () => {
-        if (!moving) return;
-        router.post(
-            partyHref(header.uid, 'archive'),
-            { way: moving },
-            {
-                onStart: () => {
-                    setProcessing(true);
-                    setRefused(undefined);
-                },
-                onError: (errors) => setRefused(errors.cdr),
-                onFinish: () => {
-                    setProcessing(false);
-                    setMoving(null);
-                },
-            },
-        );
-    };
     const reveal = async () => {
         const identifier = await revealIdentifier(header.uid);
         if (identifier === null) toast(t.revealRefused);
@@ -390,7 +369,6 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
     );
     return (
         <div className="flex flex-col gap-4">
-            <RefusalAlert code={refused} />
             <PageHeader
                 title={words(header)}
                 avatar={header.kind === 'PERSON' ? initials(header.name) : undefined}
@@ -405,13 +383,6 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
                         {t.edit}
                     </Link>
                 }
-                more={[
-                    ...(header.kind === 'PERSON'
-                        ? [{ id: 'rekey', label: t.rekey, onSelect: () => setRekeying(true) }]
-                        : []),
-                    { id: 'archive', label: t.archive, onSelect: () => setMoving('archive') },
-                    { id: 'restore', label: t.restore, onSelect: () => setMoving('restore') },
-                ]}
             >
                 <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge tone="neutral">
@@ -419,20 +390,6 @@ function PartyHeader({ header, tab }: Readonly<{ header: Header; tab: PartyProps
                     </StatusBadge>
                 </div>
             </PageHeader>
-            <ConfirmDialog
-                open={moving !== null}
-                onOpenChange={(open) => !open && setMoving(null)}
-                title={moving === 'restore' ? t.restoreTitle : t.archiveTitle}
-                description={moving === 'restore' ? t.restoreLine : t.archiveLine}
-                confirmLabel={moving === 'restore' ? t.restoreConfirm : t.archiveConfirm}
-                onConfirm={move}
-                processing={processing}
-            >
-                <p className="text-muted-foreground text-sm">{t.adminRole}</p>
-            </ConfirmDialog>
-            {header.kind === 'PERSON' ? (
-                <RekeyPerson uid={header.uid} open={rekeying} onOpenChange={setRekeying} />
-            ) : null}
         </div>
     );
 }

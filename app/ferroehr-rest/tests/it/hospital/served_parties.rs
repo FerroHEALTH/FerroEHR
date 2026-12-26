@@ -25,7 +25,7 @@ use ferroehr::system_log::sender::start;
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::common::{self, BASE, EXT};
+use crate::common::{self, BASE, EXT, FHIR};
 use crate::hospital::build::{audit, world};
 use crate::hospital::care_relationship::entries_of;
 use crate::hospital::world::{
@@ -274,12 +274,43 @@ async fn a_person_without_an_ehr_reads_who_queried_them() {
         unnamed.body
     );
 
+    for aql in ["SELECT p FROM PERSON p", "SELECT e/ehr_id/value FROM EHR e"] {
+        let refused = call(
+            &world.app,
+            "noor:",
+            "POST",
+            &format!("{BASE}/query/aql"),
+            Some("TREAT"),
+            Some(&json!({ "q": aql })),
+        )
+        .await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+        assert_eq!(
+            refused.json()["refusal"],
+            json!("refused-not-subject"),
+            "she queries the access log alone: {}",
+            refused.body
+        );
+    }
+
     for (person, other) in [(&noor, &world.eva), (&world.eva, &noor)] {
+        // NOTE: a record that is no classified access renders no request id, so the entry's member
+        // that names the person says which AuditEvent is the query's.
+        let member: String = sqlx::query_scalar(
+            "SELECT 'access-log-' || m.id FROM audit.access_log_member m \
+               JOIN audit.access_log_entry e ON e.id = m.entry_id \
+              WHERE e.request_id = $1 AND m.party_id::text = $2",
+        )
+        .bind(answer.request_id())
+        .bind(person)
+        .fetch_one(&world.pool)
+        .await
+        .expect("the one member that names the person");
         let found = call(
             &world.app,
             "root",
             "GET",
-            &format!("/fhir/r4/AuditEvent?date=ge2020-01-01&patient={person}"),
+            &format!("{FHIR}/AuditEvent?date=ge2020-01-01&patient={person}"),
             None,
             None,
         )
@@ -290,7 +321,7 @@ async fn a_person_without_an_ehr_reads_who_queried_them() {
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|entry| entry.to_string().contains(&answer.request_id()))
+            .filter(|entry| entry["resource"]["id"] == json!(member))
             .collect();
         assert_eq!(
             served.len(),
@@ -402,10 +433,12 @@ async fn a_stored_query_names_its_parties_and_a_distinct_one_says_it_cannot() {
         expected
     );
 
+    // NOTE: RM common LOCATABLE.name, the two hold one name, that of their template, so a row for
+    // each is their uid.
     let distinct = query(
         &world,
         "root",
-        &format!("SELECT DISTINCT p/name/value {of_two}"),
+        &format!("SELECT DISTINCT p/uid/value {of_two}"),
     )
     .await;
     assert_eq!(distinct.json()["rows"].as_array().map(Vec::len), Some(2));

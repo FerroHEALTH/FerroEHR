@@ -22,7 +22,6 @@ export const stored: typeof en.stored = {
     openInQuery: 'Openen in Query',
     copyName: 'Gekwalificeerde naam kopiëren',
     copied: 'De gekwalificeerde naam staat op het klembord.',
-    deleteVersion: 'Deze versie verwijderen…',
     none: 'Het CDR heeft nog geen opgeslagen query.',
     noMatch: 'Geen opgeslagen query past bij dit filter.',
     count: '{queries} in {namespaces}',
@@ -53,20 +52,11 @@ export const stored: typeof en.stored = {
     notRun: 'Voer de query uit om de rijen te zien.',
     request: 'Verzoek',
     logged: 'Het CDR legt elke uitvoering vast.',
-    isLatest: '{version} (laatste)',
     compare: 'Vergelijken',
     compareFrom: 'Oudere versie',
     compareTo: 'Nieuwere versie',
     same: 'De twee versies hebben dezelfde AQL.',
-    deleteA: 'Een versie verwijderen…',
-    deleteTitle: '{qualified} {version} verwijderen?',
-    deleteLine: 'Clients die deze versie aanroepen krijgen voortaan 404. Dit kan niet ongedaan worden gemaakt.',
-    deleteLast:
-        'Clients die deze versie aanroepen krijgen voortaan 404, en er blijft geen versie van de query over. Dit kan niet ongedaan worden gemaakt.',
-    deleteKept: 'Versie {version} blijft bestaan.',
-    deleteType: 'Typ de versie ter bevestiging:',
-    deleteConfirm: 'Versie verwijderen',
-    deleteWhich: 'Te verwijderen versie',
+    byCommand: 'Wie het CDR beheert, verwijdert één versie met',
     errors: {
         prefix: 'Een prefix is een hoofdnummer, of een hoofd- en subnummer, zoals 1 of 1.1.',
         exact: 'Een exacte versie is major.minor.patch, zoals 1.1.0.',
@@ -78,9 +68,4 @@ export const stored: typeof en.stored = {
 export const nav: typeof en.nav = {
     query: 'Query',
     storedQueries: 'Opgeslagen queries',
-};
-
-/** What the shell says once after a write of this page. */
-export const notices: typeof en.notices = {
-    queryVersionDeleted: 'Het CDR heeft de versie van de opgeslagen query verwijderd.',
 };

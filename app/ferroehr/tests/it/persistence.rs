@@ -545,7 +545,7 @@ async fn a_v5_database_is_refused_with_the_way_forward() {
             message.contains(&format!("schema `{schema}`"))
                 && message.contains("new, empty database")
                 && message.contains("admin/dump")
-                && message.contains("admin/load"),
+                && message.contains("ferroehr load"),
             "{schema}: the refusal must name the schema and the way forward: {message}"
         );
 

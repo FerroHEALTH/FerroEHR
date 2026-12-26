@@ -152,11 +152,6 @@ function useNav(url: string): NavGroup[] {
                             isActive: within(url, '/server/activity'),
                         },
                         {
-                            title: t.serverIntegrity,
-                            href: '/server/integrity',
-                            isActive: within(url, '/server/integrity'),
-                        },
-                        {
                             title: t.serverRepository,
                             href: '/server/repository',
                             isActive: within(url, '/server/repository'),
@@ -165,21 +160,9 @@ function useNav(url: string): NavGroup[] {
                 },
                 {
                     title: t.audit,
+                    href: '/audit',
                     icon: <ShieldCheckIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
-                    defaultOpen: within(url, '/audit'),
-                    items: [
-                        {
-                            title: t.auditRecords,
-                            href: '/audit',
-                            isActive: within(url, '/audit') && !within(url, '/audit/delivery'),
-                        },
-                        {
-                            title: t.auditDelivery,
-                            href: '/audit/delivery',
-                            isActive: within(url, '/audit/delivery'),
-                        },
-                    ],
                 },
                 {
                     title: t.accessLog,

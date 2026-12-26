@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { aql, fixture, get, json, post, problem, put, read, versionIn, type Answer } from '../answer.ts';
+import { aql, fixture, get, json, post, put, read, versionIn, type Answer } from '../answer.ts';
 import { asksForPatients } from './patients.cdr.ts';
 
 /** One party of the invented list, as much of it as the stub reads. */
@@ -103,7 +103,6 @@ const ward = () => demographicParty('group', '1f00aa00-0000-4000-8000-0000000000
  * `3c00cc00-`, are its own page's.
  */
 export const answers: Answer[] = [
-    post('extensions/v1/admin/party/binding-key', problem({ status: 409, title: 'Conflict' })),
     aql(
         'of the parties',
         (q) =>

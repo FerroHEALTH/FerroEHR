@@ -36,6 +36,8 @@ export const audit = {
     count: { one: '{count} record', other: '{count} records' },
     countOn: '{count} on {days}.',
     logged: 'Reading the audit trail is itself logged.',
+    byCommand:
+        'Whoever runs the CDR sees which records the Audit Record Repository refused, and offers them again, with',
 };
 
 /** The page's name in the sidebar and the breadcrumbs. */

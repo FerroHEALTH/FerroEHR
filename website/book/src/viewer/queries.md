@@ -200,8 +200,7 @@ page keeps only the versions of the name itself.
   A version the CDR does not hold shows no AQL and does not run. The CDR logs
   every run.
 - **Versions:** every version, highest first, with when it was saved and a
-  run of it, a line comparison of two versions' AQL, and **Delete a
-  version**.
+  run of it, and a line comparison of two versions' AQL.
 
 ![A stored query's definition: its AQL, its parameters and what the CDR records of it](img/stored-query.png)
 
@@ -217,14 +216,7 @@ page keeps only the versions of the name itself.
 
 ### Deleting a version
 
-**Delete this version** in a row's menu, or **Delete a version** on the
-Versions tab, asks you to type the version before it deletes it with the
-CDR's `DELETE /admin/query/{qualified_query_name}/{version}` below
-`extensions/v1`. The CDR's admin API (`api.admin`) has to be on, and with `[authz.rbac]` on, you need
-the admin role. Clients that ask for that version get `404` from then on,
-and the query's other versions stay. A refusal of the CDR is shown with its
-status.
-
-![The confirmation before a stored query version is deleted, with the version typed](img/delete-query-version.png)
-
-[The same dialog in the dark theme](img/delete-query-version-dark.png)
+Whoever runs the CDR deletes one version of a stored query with
+`ferroehr definitions delete-query`, which the Versions tab names to an
+administrator. Clients that ask for that version get `404` from then on,
+and the query's other versions stay.

@@ -1002,7 +1002,7 @@ async fn demographic_item_tag_operations_are_fully_documented() {
     );
 }
 
-/// The Admin API group's five operations declare every branch this server
+/// The Admin API group's two operations declare every branch this server
 /// emits, the `Allow` header on every config-gate `405`, worked examples, and
 /// no `Location`.
 ///
@@ -1018,7 +1018,6 @@ async fn demographic_item_tag_operations_are_fully_documented() {
 )]
 async fn admin_operations_are_fully_documented() {
     const BASE: &str = "/ferroehr/rest/openehr/v1/admin";
-    const EXT: &str = "/ferroehr/rest/extensions/v1/admin";
 
     let doc = served_document().await;
 
@@ -1071,15 +1070,9 @@ async fn admin_operations_are_fully_documented() {
     };
 
     // ── every route: the RBAC pair, the gated 405 with its Allow, no Location ─
-    // The two ITS-REST deletes sit under the openEHR base; the extensions beside it.
-    let all: [(String, &str); 4] = [
+    let all: [(String, &str); 2] = [
         (format!("{BASE}/ehr/all"), "delete"),
         (format!("{BASE}/ehr/{{ehr_id}}"), "delete"),
-        (format!("{EXT}/template/{{template_id}}"), "delete"),
-        (
-            format!("{EXT}/query/{{qualified_query_name}}/{{version}}"),
-            "delete",
-        ),
     ];
     for (path, method) in &all {
         let op = doc["paths"][path][method].clone();
@@ -1204,89 +1197,23 @@ async fn admin_operations_are_fully_documented() {
         "DELETE {path} takes no path parameter — the RFC 6570 `{{?ehr_id*}}` \
          suffix is normalized away, it is not a path segment"
     );
-
-    // ── the template-delete extension: the in-use 409 guard ──────────────────
-    let path = format!("{EXT}/template/{{template_id}}");
-    let op = doc["paths"][&path]["delete"].clone();
-    require(&op, &path, "DELETE", &["204", "404", "409"]);
-    let conflict = op["responses"]["409"]["description"]
-        .as_str()
-        .unwrap_or_default();
-    assert!(
-        conflict.contains("orphan"),
-        "DELETE {path} 409 must state the never-orphan-committed-data guard; has: {conflict}"
-    );
-    let template_id = param_doc(&op, "template_id");
-    assert!(
-        text(&op).contains("case-insensitively")
-            && template_id.contains("case-insensitively")
-            && template_id.contains("/definition/template/adl1.4/{template_id}"),
-        "DELETE {path} must state that it is addressed by the case-insensitive \
-         `template_id`, as the released template reads are; has: {} / {template_id}",
-        text(&op)
-    );
-
-    // ── the stored-query-version delete: one version, never the whole query ──
-    let path = format!("{EXT}/query/{{qualified_query_name}}/{{version}}");
-    let op = doc["paths"][&path]["delete"].clone();
-    require(&op, &path, "DELETE", &["204", "404"]);
-    let body = text(&op);
-    assert!(
-        body.contains("other versions in place"),
-        "DELETE {path} must state that the query's other versions stay in place; has: {body}"
-    );
-    assert!(
-        body.contains("(name, version)"),
-        "DELETE {path} must state that it deletes exactly one (name, version) \
-         row; has: {body}"
-    );
 }
 
-/// The three admin extension routes are OUR OWN EXTENSION: the released Admin
-/// API defines exactly two operations, both EHR deletes, so every other admin
-/// route must say so in its description and none may be counted towards a
-/// conformance-profile claim.
+/// The released Admin API is exactly two operations, both EHR deletes
+/// (`specifications/admin.openapi.yaml`), so they are the only ones under
+/// `/admin` of the openEHR base, and neither is flagged as an extension.
 #[tokio::test]
-async fn admin_extension_operations_are_flagged_as_an_extension() {
-    const BASE: &str = "/ferroehr/rest/extensions/v1/admin";
+async fn the_released_admin_operations_are_the_two_ehr_deletes() {
     const ITS: &str = "/ferroehr/rest/openehr/v1/admin";
 
     let doc = served_document().await;
-
-    // The three routes of the ADMIN group that no released operation governs
-    // (the other `/admin/*` surface — event subscriptions — belongs to its own
-    // extension group and carries its own flag).
-    let extensions: [(String, &str); 3] = [
-        (format!("{BASE}/template/{{template_id}}"), "delete"),
-        (format!("{BASE}/party/{{party_id}}"), "delete"),
-        (
-            format!("{BASE}/query/{{qualified_query_name}}/{{version}}"),
-            "delete",
-        ),
-    ];
-    for (path, method) in &extensions {
-        let op = doc["paths"][path][method].clone();
-        assert!(op.is_object(), "{method} {path} must be documented");
-        let text = format!(
-            "{} {}",
-            op.get("summary")
-                .and_then(Value::as_str)
-                .unwrap_or_default(),
-            op.get("description")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-        );
-        assert!(
-            text.contains("no ITS-REST operation governs this"),
-            "{} {path} must carry the our-own-extension flag; has: {text}",
-            method.to_uppercase()
-        );
-    }
-
-    // …and the released half of the group is exactly two operations, both EHR
-    // deletes (`specifications/admin.openapi.yaml`), so nothing else may claim
-    // released status.
     let released = [format!("{ITS}/ehr/all"), format!("{ITS}/ehr/{{ehr_id}}")];
+    let served: Vec<(String, String)> = operations(&doc)
+        .into_iter()
+        .filter(|(path, ..)| path.starts_with(ITS))
+        .map(|(path, method, _)| (path, method))
+        .collect();
+    assert_eq!(served.len(), released.len(), "{served:?}");
     for path in &released {
         let op = doc["paths"][path]["delete"].clone();
         assert!(op.is_object(), "DELETE {path} must be documented");
@@ -1390,34 +1317,12 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 1,
     },
     NonSpecFamily {
-        label: "the ADMIN group's own-design routes",
-        prefixes: &[
-            "/ferroehr/rest/extensions/v1/admin/template/",
-            "/ferroehr/rest/extensions/v1/admin/party/",
-            "/ferroehr/rest/extensions/v1/admin/query/",
-        ],
-        flag: "no its-rest operation governs this",
-        // The two under `/admin/party/` are the delete and the binding key.
-        operations: 4,
-    },
-    NonSpecFamily {
-        // The two archive calls plus the two restore routes; nothing released
-        // moves a resource to archival storage in either direction.
-        label: "the ADMIN archive extension",
-        prefixes: &["/ferroehr/rest/extensions/v1/admin/archive/"],
-        flag: "no its-rest operation governs this",
-        operations: 4,
-    },
-    NonSpecFamily {
-        // The ADL 1.4 and ADL 2 archetype/artefact operations; the released
+        // The ADL 1.4 and ADL 2 archetype operations; the released
         // Definition API provisions operational templates only.
-        label: "the ADL 1.4 / ADL 2 archetype + artefact extension",
-        prefixes: &[
-            "/ferroehr/rest/extensions/v1/definition/archetype/",
-            "/ferroehr/rest/extensions/v1/definition/artefact/",
-        ],
+        label: "the ADL 1.4 / ADL 2 archetype extension",
+        prefixes: &["/ferroehr/rest/extensions/v1/definition/archetype/"],
         flag: "no its-rest operation governs this",
-        operations: 9,
+        operations: 7,
     },
     NonSpecFamily {
         // The ADL 1.4 to ADL 2 conversion of a stored operational template;
@@ -1426,17 +1331,6 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         prefixes: &["/ferroehr/rest/extensions/v1/definition/template/"],
         flag: "no its-rest operation governs this",
         operations: 1,
-    },
-    NonSpecFamily {
-        // The export/load pair; nothing released reads or
-        // writes a file-system archive.
-        label: "the ADMIN dump/load extension",
-        prefixes: &[
-            "/ferroehr/rest/extensions/v1/admin/dump",
-            "/ferroehr/rest/extensions/v1/admin/load",
-        ],
-        flag: "no its-rest operation governs this",
-        operations: 2,
     },
     NonSpecFamily {
         // EHR-Extract export, import and the dry-run check; the release

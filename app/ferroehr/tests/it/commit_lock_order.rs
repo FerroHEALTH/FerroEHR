@@ -14,8 +14,6 @@
 //! the locking — our own storage design; the advisory-lock semantics are
 //! PostgreSQL docs §13.3.5 Advisory Locks.
 
-use std::time::Duration;
-
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -44,24 +42,6 @@ async fn advisory_lock_is_free(pool: &PgPool, vo_id: Uuid) -> bool {
             .expect("probe the lock");
     probe.rollback().await.expect("release the probe");
     free
-}
-
-/// Waits until some session of this database waits on a lock.
-pub(crate) async fn wait_for_a_lock_waiter(pool: &PgPool) {
-    for _ in 0..200 {
-        let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity \
-             WHERE datname = current_database() AND wait_event_type = 'Lock'",
-        )
-        .fetch_one(pool)
-        .await
-        .expect("read pg_stat_activity");
-        if waiting > 0 {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("the writer never waited on the held lock");
 }
 
 /// A COMPOSITION modification member naming `preceding` as its target.
@@ -148,7 +128,9 @@ async fn a_contribution_takes_its_object_locks_in_vo_id_order() {
         });
         tokio::spawn(async move { svc.create_ehr_contribution(ehr, body).await })
     };
-    wait_for_a_lock_waiter(&pool).await;
+    testkit::lock_waits::queued(&pool, 1)
+        .await
+        .expect("every write waits on the hold");
     assert!(
         advisory_lock_is_free(&pool, vo(&high)).await,
         "the CONTRIBUTION took the higher object's lock before the lower one's"
@@ -221,7 +203,9 @@ async fn an_import_takes_the_ehr_row_lock_before_its_object_locks() {
         let target = target.clone();
         tokio::spawn(async move { target.import_ehr_extract(ehr, extract).await })
     };
-    wait_for_a_lock_waiter(&pool).await;
+    testkit::lock_waits::queued(&pool, 1)
+        .await
+        .expect("every write waits on the hold");
     assert!(
         advisory_lock_is_free(&pool, folder_vo).await,
         "the import took the folder's lock before the EHR row lock"
@@ -265,7 +249,9 @@ async fn a_composition_update_takes_the_ehr_row_lock_and_no_object_lock() {
         let vo = created.vo_id;
         tokio::spawn(async move { svc.update_composition(ehr, vo, request).await })
     };
-    wait_for_a_lock_waiter(&pool).await;
+    testkit::lock_waits::queued(&pool, 1)
+        .await
+        .expect("every write waits on the hold");
     assert!(
         advisory_lock_is_free(&pool, created.vo_id.0).await,
         "the update holds no object lock while it waits for the EHR row"
@@ -312,7 +298,9 @@ async fn a_composition_contribution_takes_the_ehr_row_lock_and_no_object_lock() 
         });
         tokio::spawn(async move { svc.create_ehr_contribution(ehr, body).await })
     };
-    wait_for_a_lock_waiter(&pool).await;
+    testkit::lock_waits::queued(&pool, 1)
+        .await
+        .expect("every write waits on the hold");
     assert!(
         advisory_lock_is_free(&pool, created.vo_id.0).await,
         "the CONTRIBUTION holds no object lock while it waits for the EHR row"

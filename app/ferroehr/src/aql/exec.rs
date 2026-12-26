@@ -279,14 +279,14 @@ fn served_objects(
         }
         for (name, class) in arrays {
             let objects = match class {
-                Some(class) => told::<Option<Vec<Uuid>>>(row, name).map(|ids| {
-                    let ids = ids.unwrap_or_default();
-                    ids.into_iter().map(|id| (id, *class)).collect()
-                }),
+                Some(class) => told::<Option<Vec<Uuid>>>(row, name)
+                    .flatten()
+                    .map(|ids| ids.into_iter().map(|id| (id, *class)).collect()),
                 None => told::<Option<Vec<String>>>(row, name)
-                    .and_then(|named| classed(&named.unwrap_or_default())),
+                    .flatten()
+                    .and_then(|named| classed(&named)),
             };
-            match objects.filter(|objects| objects.len() <= super::sql::MAX_NAMED_PARTIES) {
+            match objects {
                 Some(objects) => served.extend(objects),
                 None => unnamed = true,
             }

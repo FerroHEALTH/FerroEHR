@@ -75,7 +75,7 @@ pub(crate) fn request_access(
     let principal = principal.as_deref();
     let backend = state.backend();
     let capabilities = Capabilities::current();
-    let caller = caller_of(state, principal, &capabilities, op);
+    let caller = caller_of(state, principal, &capabilities, Some(op));
     let asking = Asking {
         operation: operation_class(op),
         purpose: ferroehr::system_log::access_context::current_purpose(),
@@ -137,20 +137,21 @@ fn episode_of(named: &str) -> EpisodeKey {
 }
 
 /// The evaluator's caller of the running request, as the access log's
-/// standing reads it, asking for the query operation `op`: one source for who
-/// the caller is and which EHR a confined caller reaches (#5614).
-pub(crate) fn current_caller(state: &AppState, op: &str) -> Caller {
+/// standing reads it: one source for who the caller is and which EHR a
+/// confined caller reaches (#5614).
+pub(crate) fn current_caller(state: &AppState) -> Caller {
     let principal = current_principal();
-    caller_of(state, principal.as_deref(), &Capabilities::current(), op)
+    caller_of(state, principal.as_deref(), &Capabilities::current(), None)
 }
 
 /// The evaluator's caller `principal` is, holding `capabilities`, asking
-/// for `op`.
+/// for `op`; with no operation, its grants are read as reaching more than
+/// one patient's EHR.
 fn caller_of(
     state: &AppState,
     principal: Option<&Principal>,
     capabilities: &Capabilities,
-    op: &str,
+    op: Option<&str>,
 ) -> Caller {
     let settings = state.backend().settings_caller();
     let rbac = state
@@ -188,7 +189,7 @@ fn caller_of(
             .iter()
             .map(Uuid::to_string),
     );
-    let patient_grants_only = patient_grants_only(principal, op);
+    let patient_grants_only = op.is_some_and(|op| patient_grants_only(principal, op));
     Caller {
         kind,
         party: settings
@@ -372,7 +373,7 @@ fn own_ehrs(
 /// for the operation's family and permission, and no other grant covers
 /// every resource of them. A grant of another compartment on some templates
 /// leaves the caller confined, so no template it names widens its reach.
-fn patient_grants_only(principal: Option<&Principal>, op: &str) -> bool {
+pub(crate) fn patient_grants_only(principal: Option<&Principal>, op: &str) -> bool {
     let Some((principal, caller)) =
         principal.and_then(|p| p.access.caller().map(|caller| (p, caller)))
     else {

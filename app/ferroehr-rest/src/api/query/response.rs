@@ -39,6 +39,9 @@ use ferroehr::service::query::result_set::ResultSetDoc;
 pub(super) struct QueryScope {
     /// What the caller may read of the access log (#5131).
     pub(super) log_standing: LogStanding,
+    /// Whether the gate left the request to the access log alone
+    /// ([`AqlQueryRequest::log_alone`]).
+    pub(super) log_alone: bool,
     /// The templates whose COMPOSITIONs the caller's SMART `composition-`
     /// read scopes admit (#7406).
     pub(super) composition_reads: CompositionReads,
@@ -52,6 +55,7 @@ impl QueryScope {
     pub(super) fn apply(&self, mut request: AqlQueryRequest) -> AqlQueryRequest {
         request.ehr_access = QueryAccess::OfRequest;
         request.log_standing = self.log_standing.clone();
+        request.log_alone = self.log_alone;
         request.composition_reads = self.composition_reads.clone();
         request
     }
@@ -540,11 +544,13 @@ mod tests {
         let reads = CompositionReads::of_patterns(["a.v1"]);
         let scope = QueryScope {
             log_standing: LogStanding::Reviewer,
+            log_alone: true,
             composition_reads: reads.clone(),
         };
         let req = scope.apply(AqlQueryRequest::default());
         assert_eq!(req.ehr_access, QueryAccess::OfRequest);
         assert_eq!(req.log_standing, LogStanding::Reviewer);
+        assert!(req.log_alone, "the gate's mark reaches the query");
         assert_eq!(req.composition_reads, reads);
     }
 }

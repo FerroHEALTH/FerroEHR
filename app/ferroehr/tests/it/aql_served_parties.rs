@@ -366,3 +366,160 @@ async fn naming_the_served_parties_changes_no_answer() {
         assert_eq!(outcome.served_unnamed, unnamed, "{aql}");
     }
 }
+
+/// An aggregate is answered in every form AQL gives it, with a parameter, a
+/// `LIMIT`, an `OFFSET` past its one row, a `DISTINCT` inside or no row to
+/// read, and names each party it read once; a paged `SELECT DISTINCT` says it
+/// names none.
+#[tokio::test]
+async fn every_form_of_an_aggregate_is_answered_and_names_whom_it_read() {
+    let (_db, svc) = mapped().await;
+    let ada = of_the_site(&svc, PartyKind::Person, "Ada", false).await;
+    let bram = of_the_site(&svc, PartyKind::Person, "Bram", false).await;
+    let cleo = of_the_site(&svc, PartyKind::Person, "Cleo", true).await;
+    let ward = of_the_site(&svc, PartyKind::Organisation, "Ward", false).await;
+    let everyone = [bram, ada, cleo, ward];
+    let persons = &everyone[..3];
+    let identities = "FROM PERSON p CONTAINS PARTY_IDENTITY i";
+    let cases: Vec<(String, Value, &[VoId], bool)> = vec![
+        (
+            "SELECT COUNT(p) AS n FROM PERSON p WHERE p/name/value = $who".to_owned(),
+            json!([[1]]),
+            &everyone[..1],
+            false,
+        ),
+        (
+            "SELECT COUNT(p/uid/value) AS n FROM PARTY p WHERE p/name/value = $who".to_owned(),
+            json!([[1]]),
+            &everyone[..1],
+            false,
+        ),
+        (
+            "SELECT COUNT(p) AS n FROM PARTY p LIMIT 1".to_owned(),
+            json!([[4]]),
+            &everyone,
+            false,
+        ),
+        (
+            "SELECT COUNT(p) AS n FROM PERSON p LIMIT 1 OFFSET 1".to_owned(),
+            json!([]),
+            &[],
+            false,
+        ),
+        (
+            format!("SELECT COUNT(*) AS n {identities}"),
+            json!([[4]]),
+            persons,
+            false,
+        ),
+        (
+            format!("SELECT COUNT(DISTINCT i/name/value) AS n {identities}"),
+            json!([[2]]),
+            persons,
+            false,
+        ),
+        (
+            "SELECT COUNT(p/uid/value) AS n FROM VERSION v[ALL_VERSIONS] CONTAINS PERSON p"
+                .to_owned(),
+            json!([[3]]),
+            persons,
+            false,
+        ),
+        (
+            "SELECT MIN(p/name/value) AS n FROM PERSON p WHERE p/name/value = 'Nobody'".to_owned(),
+            json!([[null]]),
+            &[],
+            false,
+        ),
+        (
+            format!("SELECT DISTINCT i/name/value {identities} ORDER BY i/name/value LIMIT 1"),
+            json!([["alias"]]),
+            &[],
+            true,
+        ),
+    ];
+    for (aql, expected, parties, unnamed) in cases {
+        let mut request = AqlQueryRequest::default();
+        if aql.contains("$who") {
+            request.parameters.insert("who".to_owned(), json!("Bram"));
+        }
+        let outcome = query(&svc, &aql, &request).await;
+        assert_eq!(Value::Array(rows(&outcome)), expected, "{aql}");
+        assert_eq!(served(&outcome), ids(parties), "{aql}");
+        assert_eq!(outcome.served_unnamed, unnamed, "{aql}");
+    }
+}
+
+/// Every node of `plan` below its root, each with whether it belongs to the
+/// subquery that names the parties.
+fn nodes(plan: &Value) -> Vec<(bool, &Value)> {
+    let mut out = Vec::new();
+    let mut open = vec![(false, &plan[0]["Plan"])];
+    while let Some((naming, node)) = open.pop() {
+        let naming = naming || node["Parent Relationship"] == json!("InitPlan");
+        out.push((naming, node));
+        for child in node["Plans"].as_array().into_iter().flatten() {
+            open.push((naming, child));
+        }
+    }
+    out
+}
+
+/// How often the subquery that names the parties of the aggregate `aql` ran
+/// its `Limit`, which every such plan has, while the aggregate beside it
+/// limits none of its rows.
+async fn naming_runs(db: &testkit::TestDb, aql: &str) -> Value {
+    use ferroehr::aql::sql::readers::PolicyParties;
+
+    let plan = crate::policy_parties_aql::plan_of(db, aql, PolicyParties::Hidden).await;
+    let nodes = nodes(&plan);
+    let of = |naming: bool, kind: &str| {
+        nodes
+            .iter()
+            .filter(|(named, node)| *named == naming && node["Node Type"] == json!(kind))
+            .map(|(_, node)| node["Actual Loops"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(of(false, "Limit").is_empty(), "{aql}: a Limit in {plan}");
+    let limits = of(true, "Limit");
+    assert_eq!(limits.len(), 1, "{aql}: one bounded subquery in {plan}");
+    limits[0].clone()
+}
+
+/// The parties of an aggregate are read by a subquery that stops at the
+/// bound, and an aggregate that read more rows than it never runs that
+/// subquery: it is answered and its record says that it names none.
+#[tokio::test]
+async fn naming_the_parties_of_an_aggregate_is_bounded() {
+    let (db, svc) = mapped().await;
+    let mut body = plain(
+        "PERSON",
+        "openEHR-DEMOGRAPHIC-PERSON.site_visitor.v3",
+        "Ada",
+    );
+    let identity = body["identities"][0].clone();
+    let identities = (0..101).map(|n| {
+        let mut identity = identity.clone();
+        identity["name"]["value"] = json!(format!("alias {n}"));
+        identity
+    });
+    body["identities"] = identities.collect();
+    let (ada, _) = as_clinician(create(&svc, PartyKind::Person, &body))
+        .await
+        .expect("a PERSON of 101 identities");
+
+    let few = "SELECT COUNT(p) AS n FROM PERSON p";
+    let outcome = query(&svc, few, &AqlQueryRequest::default()).await;
+    assert_eq!(rows(&outcome), vec![json!([1])]);
+    assert_eq!(served(&outcome), ids(&[ada]));
+    assert!(!outcome.served_unnamed, "one row is in the bound");
+    assert_eq!(naming_runs(&db, few).await, json!(1), "read once");
+
+    let many = "SELECT COUNT(*) AS n FROM PERSON p \
+                CONTAINS (PARTY_IDENTITY i AND PARTY_IDENTITY j)";
+    let outcome = query(&svc, many, &AqlQueryRequest::default()).await;
+    assert_eq!(rows(&outcome), vec![json!([101 * 101])]);
+    assert_eq!(served(&outcome), Vec::<String>::new());
+    assert!(outcome.served_unnamed, "10,201 rows are past the bound");
+    assert_eq!(naming_runs(&db, many).await, json!(0), "never read");
+}

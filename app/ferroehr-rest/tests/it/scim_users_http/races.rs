@@ -11,34 +11,10 @@
 //! write that lands between the read of the body and the read of its version, which
 //! the one read of both leaves no room for.
 
-use std::time::Duration;
-
 use http::StatusCode;
 use serde_json::{Value, json};
 
 use super::{CLIENT, app, call, created, patch_op};
-
-/// Waits until `sessions` sessions of `db` wait on a lock.
-async fn queued(db: &testkit::TestDb, sessions: i64) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    loop {
-        let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity \
-             WHERE datname = current_database() AND wait_event_type = 'Lock'",
-        )
-        .fetch_one(&db.pool())
-        .await
-        .expect("the waiting sessions read");
-        if waiting >= sessions {
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "{sessions} writes reach the head of the PERSON and wait on it"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-}
 
 /// The answer to `method` with the body `request` builds of the active User, whose
 /// read comes before a deactivation and whose commit comes after it; and the User
@@ -70,9 +46,13 @@ async fn overtaken(
     };
     let leave = patch_op(json!([{ "op": "replace", "path": "active", "value": false }]));
     let deactivation = sent("PATCH", leave);
-    queued(&db, 1).await;
+    testkit::lock_waits::queued(&db.pool(), 1)
+        .await
+        .expect("every write waits on the hold");
     let late = sent(method, request(active));
-    queued(&db, 2).await;
+    testkit::lock_waits::queued(&db.pool(), 2)
+        .await
+        .expect("every write waits on the hold");
     held.rollback().await.expect("the head is given back");
 
     let (status, _, body) = deactivation.await.expect("the deactivation answers");
@@ -176,9 +156,13 @@ async fn an_overtaken_group_change_adds_no_member() {
             })
         };
         let other = sent(json!([renamed(first)]));
-        queued(&db, 1).await;
+        testkit::lock_waits::queued(&db.pool(), 1)
+            .await
+            .expect("every write waits on the hold");
         let late = sent(second);
-        queued(&db, 2).await;
+        testkit::lock_waits::queued(&db.pool(), 2)
+            .await
+            .expect("every write waits on the hold");
         held.rollback().await.expect("the head is given back");
         let (status, _, body) = other.await.expect("the first change answers");
         assert_eq!(status, StatusCode::NO_CONTENT, "{body}");

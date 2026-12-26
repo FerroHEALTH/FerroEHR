@@ -14,7 +14,7 @@ FerroEHR's proposal to openEHR, which no openEHR release defines yet. Reads,
 writes, AQL queries, exports, refusals and reads of the access log itself each
 write one. An AQL statement that served one EHR writes its own entry and the
 entry of that EHR. A `SELECT DISTINCT`, and an aggregate over more
-than 10,000 parties, writes its own entry or record alone, without [whose data it read](audit.md#what-a-querys-record-does-not-name).
+than 10,000 rows of parties, writes its own entry or record alone, without [whose data it read](audit.md#what-a-querys-record-does-not-name).
 One that served several writes one entry for the request,
 which names no EHR and carries one member per EHR that contributed a row, a
 statement that projects only the EHR (`SELECT e/ehr_id/value FROM EHR e`)
@@ -306,9 +306,10 @@ value outside its form, is a `400`.
   representative, bound through the party binding: the person reads the EHRs
   whose subject is their `PERSON`, and a representative reads the EHR of the
   subject the representation names
-  ([Operational policy](operational-policy.md)). Both also read the entries
-  that name that `PERSON`, such as an AQL query that served them beside
-  others, so a person without an EHR reads who saw their data too. It shows who accessed (the
+  ([Operational policy](operational-policy.md)). A person
+  without an EHR here reads by AQL, with no `ehr_id`, the entries that name
+  their `PERSON`, such as an AQL query that served them beside others. The
+  subject view shows who accessed (the
   provider and the party), when, the action and outcome, the items and their
   categories, the purposes and the emergency mark, and leaves out the
   credential, the delegation chain, the binding outcome, the channel, the

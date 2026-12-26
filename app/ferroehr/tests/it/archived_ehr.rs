@@ -20,6 +20,7 @@ use crate::admin_fixture::{archive_dir, repository, seed_full_ehr};
 use crate::fixtures::{composition, create_ehr, create_ehr_for_party, uid, uv};
 use crate::patient_fixtures::{FEMALE, patient, service};
 use crate::policy_fixtures::create;
+use crate::whole_repository::WholeRepository as _;
 
 /// Since when `ehr` is archived, as the read of whom it is about says.
 async fn archived_at(svc: &FerroEhrService, ehr: EhrId) -> Option<jiff::Timestamp> {

@@ -33,20 +33,12 @@ const SIGN_IN_CHECK = 'GET openehr/v1/definition/template/adl1.4';
 /** The expansion a terminology server answers, which stands on this listener beside the CDR (FHIR R4B). */
 const EXPAND = '/r4b/ValueSet/$expand';
 
-/** What a test asks of the stub itself stands below this path, which no CDR serves. */
-const STUB = '/stub/';
-
-/** The answers of every page file, and what its test asks of the stub. */
+/** The answers of every page file. */
 const filed: Filed[] = [];
-const controlled: Filed[] = [];
 const pages = new URL('./pages/', import.meta.url);
 for (const file of readdirSync(pages).filter((name) => name.endsWith('.cdr.ts'))) {
-    const { answers, controls = [] } = (await import(new URL(file, pages).href)) as {
-        answers: Answer[];
-        controls?: Answer[];
-    };
+    const { answers } = (await import(new URL(file, pages).href)) as { answers: Answer[] };
     filed.push(...answers.map((answer) => ({ ...answer, file })));
-    controlled.push(...controls.map((answer) => ({ ...answer, file })));
 }
 
 /**
@@ -160,9 +152,6 @@ async function reply(request: IncomingMessage): Promise<Reply> {
         return { type: 'application/fhir+json', body: readFileSync(roles) };
     }
     const one = await asked(request, url);
-    if (one.below.startsWith(STUB)) {
-        return answered(controlled, one) ?? json({ message: 'the stub has no such handle' }, 404);
-    }
     if (!serves(one.method, one.below)) {
         return json({ message: `the CDR serves no ${one.method} ${one.below}` }, 500);
     }
@@ -179,7 +168,7 @@ const server = createServer((request, response) => {
     void reply(request)
         .then((sent) => asPreferred(request, sent))
         .catch((error: unknown) => json({ message: `the stub CDR failed: ${String(error)}` }, 500))
-        .then(async ({ status = 200, type = 'application/json', headers = {}, body: sent, rest }) => {
+        .then(({ status = 200, type = 'application/json', headers = {}, body: sent }) => {
             // The page shows a failed read, and the run's log says which file to mend.
             if (status === 500) console.error(`${request.method} ${request.url}: ${String(sent)}`);
             response.writeHead(status, {
@@ -187,12 +176,7 @@ const server = createServer((request, response) => {
                 'cache-control': 'no-store',
                 ...headers,
             });
-            if (rest === undefined) {
-                response.end(sent);
-                return;
-            }
-            response.write(sent ?? '');
-            response.end(await rest);
+            response.end(sent);
         });
 });
 

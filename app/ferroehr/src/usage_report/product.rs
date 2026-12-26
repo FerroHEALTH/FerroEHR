@@ -356,10 +356,6 @@ mod tests {
             ),
             ("/definition/template/adl1.4", RouteGroup::Definition),
             ("/admin/ehr/{ehr_id}", RouteGroup::Admin),
-            (
-                "/admin/query/{qualified_query_name}/{version}",
-                RouteGroup::Admin,
-            ),
             ("/demographic/person/{uid_based_id}", RouteGroup::Other),
             ("/demographic/contribution", RouteGroup::Other),
             ("/message/export/{ehr_id}", RouteGroup::Other),

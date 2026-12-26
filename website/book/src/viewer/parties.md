@@ -92,23 +92,13 @@ last day.
 
 [The same page in the dark theme](img/person-dark.png)
 
-The header's More menu holds the operator's actions. Each asks for a
-confirmation, needs the CDR's admin API and its admin role, and shows the
-CDR's status when it refuses.
-
-- **Archive…** moves the party to the CDR's archival storage
-  (`POST /admin/archive/parties`). Its page still opens, and its relationships
-  stay where they are. AQL no longer finds it, so pickers no longer
-  offer it. The patient search still finds a patient whose person is archived.
-- **Restore from archive…** brings it back
-  (`POST /admin/archive/parties/restore`). The CDR does not say whether a
-  party is archived, so the menu offers it on every party. To restore a party you no
-  longer see in the list, open it by its address.
-- **Change binding key…**, on a person, replaces the id by which a login is
-  taken for that person (`POST /admin/party/binding-key`): name the issuer
-  as the CDR's configuration does, and the person's id there. The old id of
-  that issuer binds no more. The CDR refuses an id another party holds, and
-  your own login. The id travels only in the request body.
+Archiving a party, restoring it, deleting it for good and changing the id by which a
+login is taken for a person are acts of whoever runs the CDR, each a command
+([Admin & messaging APIs](../operations-admin-apis.md#archiving)). The **Versions**
+card on **Details** names them to an administrator. An archived party's page still
+opens, and its relationships stay where they are. AQL no longer finds it, so
+pickers no longer offer it. The patient search still finds a patient whose person
+is archived.
 
 ## A new party and editing one
 

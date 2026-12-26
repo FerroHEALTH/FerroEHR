@@ -7,7 +7,7 @@
 //!
 //! Only the seams that need no database, listener or network run here:
 //! [`build_authz`](ferroehr_server::build_authz), [`Cli`](ferroehr_server::Cli)
-//! parsing, the extension each `ferroehr definitions load` file is read by,
+//! parsing, the command line of the operator's acts, the extension each `ferroehr definitions load` file is read by,
 //! [`run`](ferroehr_server::process::run) and
 //! [`main`](ferroehr_server::process::main), and the `[privacy]` policy the run
 //! path compiles out of the shipped defaults. The book's blocks for a first
@@ -18,4 +18,5 @@ mod book_configuration;
 mod cli_reference;
 mod definitions;
 mod exit_status;
+mod operator_commands;
 mod wiring;

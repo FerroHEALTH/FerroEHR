@@ -26,28 +26,6 @@ use sqlx::PgPool;
 
 use crate::fixtures::{commit_audit, folder, lifecycle, uv};
 
-/// Waits until `backends` sessions of this database wait on a lock, each one
-/// a write whose statement is in flight and not committed.
-async fn waiting_on_locks(pool: &PgPool, backends: i64) {
-    tokio::time::timeout(Duration::from_secs(30), async {
-        loop {
-            let waiting: i64 = sqlx::query_scalar(
-                "SELECT count(*) FROM pg_stat_activity \
-                 WHERE datname = current_database() AND wait_event_type = 'Lock'",
-            )
-            .fetch_one(pool)
-            .await
-            .expect("the lock waits");
-            if waiting >= backends {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("the writes reach their statements");
-}
-
 /// How many of the EHR's hierarchies have a live head.
 async fn live_hierarchies(pool: &PgPool, ehr: EhrId) -> i64 {
     sqlx::query_scalar(
@@ -100,7 +78,9 @@ async fn overlapping_directory_create_and_revival_leave_one_live_hierarchy() {
         let request = uv(&folder("revived"), "251", Some(&deleted));
         tokio::spawn(async move { Box::pin(svc.update_directory(ehr, request)).await })
     };
-    waiting_on_locks(&pool, 2).await;
+    testkit::lock_waits::queued(&pool, 2)
+        .await
+        .expect("every write waits on the hold");
     barrier.commit().await.expect("release the barrier");
     let create = create.await.expect("the create completes");
     let revival = revival.await.expect("the update completes");
@@ -168,7 +148,9 @@ async fn a_contribution_adding_a_hierarchy_takes_no_directory_slot_lock() {
             Box::pin(svc.delete_directory(ehr, request)).await
         })
     };
-    waiting_on_locks(&pool, 1).await;
+    testkit::lock_waits::queued(&pool, 1)
+        .await
+        .expect("every write waits on the hold");
     assert!(
         !deleted.is_finished(),
         "the directory delete waits on the lock"

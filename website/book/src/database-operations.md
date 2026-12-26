@@ -381,7 +381,7 @@ and on `ehr` while autovacuum has never analyzed it:
   store's serving role, so a server that starts on an empty or young store
   has its parents' statistics within minutes of its first writes.
 
-After `load_ehrs` loads an archive and after `scaleseed seed` seeds a store,
+After `ferroehr load` loads an archive and after `scaleseed seed` seeds a store,
 it analyzes every table of the stores written.
 
 Rows committed one request at a time are left to autovacuum, which analyzes
@@ -775,7 +775,7 @@ done | jq -r '.entry[]?.resource
 
 - **An erased record or party** is erased again with
   `DELETE /ferroehr/rest/openehr/v1/admin/ehr/{ehr_id}` or
-  `DELETE /ferroehr/rest/extensions/v1/admin/party/{party_id}`.
+  `ferroehr party delete`.
 - **An opt-out or another access setting** (`ehr-access`), **a restriction and an
   objection:** the repository says for which patient and when, and not what the
   patient asked for. Take that from the request you keep, and set it again

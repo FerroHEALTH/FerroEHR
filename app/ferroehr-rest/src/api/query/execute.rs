@@ -59,6 +59,7 @@ pub(crate) async fn serve(
 ) -> Result<Response, RestError> {
     let scope = QueryScope {
         log_standing: crate::api::access_log_query::standing(&state),
+        log_alone: crate::extensions::access::ehr_access::log_alone(&parts),
         composition_reads: crate::extensions::access::pep::composition_reads(),
     };
 
@@ -87,7 +88,11 @@ pub(crate) async fn serve(
     };
     let outcome = match answered {
         Ok(outcome) => outcome,
-        Err(refused) if refused.status() == StatusCode::FORBIDDEN => {
+        // NOTE: our own design, the evaluator refuses a query of EHR or party data, which is no
+        // read of the log, and never the log itself.
+        Err(refused)
+            if refused.status() == StatusCode::FORBIDDEN && !refused.is_the_evaluators() =>
+        {
             return Ok(refused_log_read(&parts, refused));
         }
         Err(error) => return Err(error),

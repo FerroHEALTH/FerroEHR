@@ -87,8 +87,7 @@ impl TerminologyExpander for StoreTimeTerminology {
 // ── the single-version delete ────────────────────────────────────────────────
 
 impl FerroEhrService {
-    /// Admin extension `DELETE /admin/query/{qualified_name}/{version}`:
-    /// physically delete exactly one stored query (a single version row),
+    /// Physically delete exactly one stored query (a single version row),
     /// case-insensitive on the qualified name (matching the PUT store path),
     /// exact on the version.
     ///

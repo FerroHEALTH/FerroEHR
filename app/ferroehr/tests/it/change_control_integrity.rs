@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 use crate::admin_fixture::{archive_dir, repository};
 use crate::fixtures::{change_type, commit_audit, committer, composition, uv};
+use crate::whole_repository::WholeRepository as _;
 
 /// The two schemas that hold the change-control relations.
 const DOMAINS: [&str; 2] = ["clinical", "party"];

@@ -524,8 +524,8 @@ openEHR specification governs this; it is our own design.
   write to an unknown target. No status, header or count says that a
   restriction exists.
 - **What it does not change.** Nothing is deleted, and storage and the
-  controller's own processing go on: the admin routes (dump, archive, erase,
-  the registers) see everything. It is not the GDPR Art. 18 restriction of
+  controller's own processing go on: the admin routes and the operator's
+  commands (dump, archive, erase) see everything. It is not the GDPR Art. 18 restriction of
   processing, which answers **403** and stops processing itself.
 - **The emergency override.** A caller an emergency
   [justification](#justified-access-outside-the-care-relationships) of the

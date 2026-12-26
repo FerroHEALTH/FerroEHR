@@ -49,6 +49,7 @@ use crate::fixtures::status_for_subject;
 use crate::fixtures::{attestation_by, commit_audit};
 use crate::fixtures::{change_type, committer, composition, source_chain, uid, uv};
 use crate::typed_body::typed;
+use crate::whole_repository::WholeRepository as _;
 use ferroehr::service::admin::types::{
     CompressionFormat, DumpLoadFailReport, ExportFormat, ExportSpec,
 };
@@ -435,8 +436,8 @@ async fn sevenz_compressed_export_round_trips_through_the_detected_container() {
 //
 // The battery below covers the round trip for this member. The refusal branches
 // are unrelated to the member set and keep their own tests — a value outside the
-// enumeration never reaches this layer (the REST edge refuses it,
-// `admin_extension_http.rs`) and a non-positive `segment_split_size` is proved
+// enumeration never reaches this layer (the command line refuses it,
+// `app/ferroehr-server/tests/it/operator_commands.rs`) and a non-positive `segment_split_size` is proved
 // below.
 
 /// Every versioned-object kind an EHR-scoped dump can carry, in one EHR:

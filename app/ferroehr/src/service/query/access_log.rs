@@ -66,7 +66,9 @@ impl FerroEhrService {
         request: &AqlQueryRequest,
         params: &Params,
     ) -> Result<QueryOutcome, Failure> {
-        let standing = self.known_standing(&request.log_standing).await?;
+        let standing = self
+            .known_standing(&request.log_standing, request.log_alone)
+            .await?;
         let (reader, OwnLog { ehrs, person, .. }) = reader_of(&standing, &request.ehr_ids)?;
         let log = self.access_log_store().map_err(Failure::analysis)?;
         if reader == LogReader::Reviewer {
@@ -152,13 +154,16 @@ impl FerroEhrService {
     /// login with no launch context. Without them the person would read the
     /// entries that name their `PERSON` and not that others are missing. A
     /// caller whose grants reach an EHR through a launch context alone, which
-    /// names none here, is refused when the person has one.
+    /// names none here, is refused when the person has one, and so is a query
+    /// that names no EHR where it has to (`log_alone`,
+    /// [`AqlQueryRequest::log_alone`]).
     ///
     /// # Errors
     /// The failures of the party and the clinical store.
     async fn known_standing<'s>(
         &self,
         standing: &'s LogStanding,
+        log_alone: bool,
     ) -> Result<Cow<'s, LogStanding>, Failure> {
         let LogStanding::Person(own) = standing else {
             return Ok(Cow::Borrowed(standing));
@@ -171,7 +176,7 @@ impl FerroEhrService {
             .await
             .map_err(Failure::analysis)?;
         let ehrs = records.remove(&person).unwrap_or_default();
-        if own.launch_only && !ehrs.is_empty() {
+        if (own.launch_only || log_alone) && !ehrs.is_empty() {
             return Ok(Cow::Owned(LogStanding::Refused));
         }
         Ok(Cow::Owned(LogStanding::person(ehrs, Some(person))))

@@ -275,7 +275,7 @@ never a SCIM client's: see [Operational policy](../operational-policy.md#who-wri
 An administrator's version that leaves a protected identifier out is refused
 with `422`. A present binding key is immutable (RFC 7643 §2.2): a version
 that changes it is refused with `403`, and
-[`POST /admin/party/binding-key`](../operations-admin-apis.md) is the one
+[`ferroehr party-binding rekey`](../operations-admin-apis.md#re-keying-a-professionals-binding-key) is the one
 change. Each selector value binds one live party: a commit that gives a
 binding key, a `userName` (compared after RFC 8265 width mapping, lower case
 and NFC), an `externalId` or a group `displayName` a second party is refused

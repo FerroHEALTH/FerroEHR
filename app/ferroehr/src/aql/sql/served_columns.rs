@@ -8,14 +8,14 @@
 //! They stand after the projection and no caller sees them. No openEHR spec
 //! governs them: our own design.
 
-use sea_query::Expr;
+use sea_query::{Expr, Query, SelectStatement};
 
 use crate::access_log::member::PartyClass;
-use crate::aql::ir::{QueryDomain, QueryIr, SelectValue, Source};
+use crate::aql::ir::{QueryDomain, QueryIr, Source};
 use crate::db::iden::VersionRow;
 
 use super::Builder;
-use super::expr::{col, iden};
+use super::expr::{col, derived_col, iden};
 
 impl Builder<'_> {
     /// Append the hidden access-logging columns: the EHR id of each bound
@@ -33,10 +33,7 @@ impl Builder<'_> {
     /// carries `EHR_ACCESS` settings ([`super::ACCESS_SETTLED_PREFIX`]),
     /// returned second.
     pub(super) fn build_access_ehr_columns(&mut self, ir: &QueryIr) -> (Vec<String>, Vec<String>) {
-        let aggregates = ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
+        let aggregates = ir.aggregates();
         let served = self.served_ehr_ids();
         if ir.domain != QueryDomain::Clinical || ir.distinct || served.is_empty() {
             return (Vec::new(), Vec::new());
@@ -76,10 +73,7 @@ impl Builder<'_> {
     /// columns, so the origins of the served data aggregate over exactly the
     /// version rows that were served (#3212).
     pub(super) fn build_access_version_columns(&mut self, ir: &QueryIr) -> Vec<(String, String)> {
-        let aggregates = ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
+        let aggregates = ir.aggregates();
         let roots = self.served_roots();
         if ir.distinct || aggregates || roots.is_empty() {
             return Vec::new();
@@ -147,14 +141,14 @@ impl Builder<'_> {
     /// distinct containers the aggregate read, so each party that contributed
     /// is named as a clinical aggregate names its EHRs; empty for any other
     /// projection and for a `SELECT DISTINCT` ([`super::ACCESS_OBJECT_PREFIX`]).
+    ///
+    /// It reads the rows of the statement as built so far, so it comes after
+    /// the WHERE clause and before the order and the page.
     pub(super) fn build_access_object_columns(
         &mut self,
         ir: &QueryIr,
     ) -> Vec<(String, Option<PartyClass>)> {
-        let aggregates = ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
+        let aggregates = ir.aggregates();
         if ir.domain != QueryDomain::Demographic || ir.distinct || !aggregates {
             return Vec::new();
         }
@@ -172,23 +166,37 @@ impl Builder<'_> {
                     [col(version, VersionRow::Kind), id],
                 )
             };
-            self.q.expr_as(bounded(id), iden(alias.as_str()));
+            let named = bounded(self.q.clone(), id);
+            self.q.expr_as(named, iden(alias.as_str()));
             aliases.push((alias, class));
         }
         aliases
     }
 }
 
-/// The distinct containers `id` names among the rows a demographic aggregate
-/// reads, as an array of at most one more than [`super::MAX_NAMED_PARTIES`],
-/// which tells an aggregate that read more.
-fn bounded(id: Expr) -> Expr {
+/// The distinct containers `id` names among the rows `read`, the FROM and WHERE
+/// of a demographic aggregate, as an array; `NULL` when the aggregate read more
+/// than [`super::MAX_NAMED_PARTIES`] rows.
+///
+/// The array is a subquery of its own, so the aggregate keeps its plan and
+/// collects nothing: the rows are read again up to the bound, at the one
+/// snapshot of the statement, and past the bound not at all.
+fn bounded(mut read: SelectStatement, id: Expr) -> Expr {
+    let most = u64::try_from(super::MAX_NAMED_PARTIES).unwrap_or(u64::MAX);
+    read.clear_selects();
+    read.expr_as(id, iden("id")).limit(most);
+    let mut named = Query::select();
+    named
+        .expr(contributing(derived_col("served", "id"), None))
+        .from_subquery(read, iden("served"));
+    // NOTE: PostgreSQL 19 §9.18.1, a CASE evaluates no subexpression its result does not need,
+    // so the subquery runs only once the count is known to be in the bound.
     Expr::cust_with_exprs(
-        format!(
-            "(array_agg(DISTINCT $1) FILTER (WHERE $2 IS NOT NULL))[1:{}]",
-            super::MAX_NAMED_PARTIES.saturating_add(1)
-        ),
-        [id.clone(), id],
+        "CASE WHEN count(*) <= $1 THEN COALESCE($2, '{}') END",
+        [
+            Expr::val(i64::try_from(most).unwrap_or(i64::MAX)),
+            Expr::SubQuery(None, Box::new(named.into())),
+        ],
     )
 }
 
@@ -209,17 +217,25 @@ fn contributing(id: Expr, held: Option<Expr>) -> Expr {
 
 #[cfg(test)]
 mod tests {
+    use sea_query::ExprTrait as _;
+
     use super::*;
 
-    /// The array a demographic aggregate carries ends one past the most
-    /// parties a record names, so an aggregate over any number stays bounded.
+    /// The array a demographic aggregate carries is read by a subquery of the
+    /// aggregate's own rows that stops at the bound.
     #[test]
     fn the_containers_of_an_aggregate_are_bounded() {
-        let mut query = sea_query::Query::select();
-        query.expr(bounded(col("v", VersionRow::VoId)));
+        let mut read = Query::select();
+        read.expr(Expr::cust("count(*)"))
+            .from_as(VersionRow::Table, iden("v"))
+            .and_where(col("v", VersionRow::SysVersion).eq(7));
+        let mut query = Query::select();
+        query.expr(bounded(read, col("v", VersionRow::VoId)));
         assert_eq!(
             query.to_string(sea_query::PostgresQueryBuilder),
-            r#"SELECT (array_agg(DISTINCT "v"."vo_id") FILTER (WHERE "v"."vo_id" IS NOT NULL))[1:10001]"#
+            "SELECT CASE WHEN count(*) <= 10000 THEN COALESCE((SELECT array_agg(DISTINCT \"served\".\"id\") \
+             FILTER (WHERE \"served\".\"id\" IS NOT NULL) FROM (SELECT \"v\".\"vo_id\" AS \"id\" \
+             FROM \"version\" AS \"v\" WHERE \"v\".\"sys_version\" = 7 LIMIT 10000) AS \"served\"), '{}') END"
         );
     }
 }

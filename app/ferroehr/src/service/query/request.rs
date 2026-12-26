@@ -50,6 +50,11 @@ pub struct AqlQueryRequest {
     /// how a query over `ACCESS_LOG_ENTRY` runs; the default refuses it. No
     /// openEHR spec governs AQL over the access log: our own design (#5131).
     pub log_standing: crate::access_log::view::LogStanding,
+    /// Whether the caller is a person known by their `PERSON` alone who names
+    /// no EHR: only the access log's entries about them are theirs to query, and
+    /// only while no EHR here is theirs. Any other query of theirs is refused as
+    /// one that names no EHR. No openEHR spec governs this: our own design.
+    pub log_alone: bool,
     /// The caseload the request narrows the query to (the `caseload` and
     /// `caseload_roles` members); `None` for no narrowing.
     pub caseload: Option<crate::access_eval::caseload::Ask>,
@@ -140,7 +145,7 @@ pub struct QueryOutcome {
     pub served_parties: Vec<(uuid::Uuid, crate::access_log::member::PartyClass)>,
     /// Whether this execution served parties [`Self::served_parties`] does not
     /// name: a demographic `SELECT DISTINCT`, or an aggregate that read more
-    /// than [`crate::aql::sql::MAX_NAMED_PARTIES`]. The access record says so.
+    /// rows than [`crate::aql::sql::MAX_NAMED_PARTIES`]. The access record says so.
     pub served_unnamed: bool,
     /// The storage domain the query read: the access record of a demographic
     /// query is filed under the demographic domain.

@@ -104,20 +104,7 @@ export function RecordHeader({
     const [deleting, setDeleting] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [exportFailure, setExportFailure] = useState<Failure | null>(null);
-    const [moving, setMoving] = useState(false);
     const archived = record === null ? null : archivedSince(record);
-    const move = () =>
-        router.post(
-            recordHref(ehrId, 'archive'),
-            { way: archived === null ? 'archive' : 'restore' },
-            {
-                onStart: () => setProcessing(true),
-                onFinish: () => {
-                    setProcessing(false);
-                    setMoving(false);
-                },
-            },
-        );
     const save = () => {
         setExportFailure(null);
         void saveExtract(ehrId).then(setExportFailure);
@@ -181,9 +168,6 @@ export function RecordHeader({
                         onSelect: () => router.post(recordHref(ehrId, 'launch'), { app: app.clientId }),
                     })),
                     { id: 'export', label: t.export, onSelect: save },
-                    archived === null
-                        ? { id: 'archive', label: t.archive, onSelect: () => setMoving(true) }
-                        : { id: 'restore', label: t.restore, onSelect: () => setMoving(true) },
                     { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
                 ]}
             >
@@ -217,17 +201,6 @@ export function RecordHeader({
                 processing={processing}
             >
                 <p className="text-muted-foreground text-sm">{t.deleteRole}</p>
-            </ConfirmDialog>
-            <ConfirmDialog
-                open={moving}
-                onOpenChange={setMoving}
-                title={archived === null ? t.archiveTitle : t.restoreTitle}
-                description={archived === null ? t.archiveLine : t.restoreLine}
-                confirmLabel={archived === null ? t.archiveConfirm : t.restoreConfirm}
-                onConfirm={move}
-                processing={processing}
-            >
-                <p className="text-muted-foreground text-sm">{t.moveRole}</p>
             </ConfirmDialog>
         </div>
     );

@@ -239,6 +239,6 @@ annotations:
         - linux/arm64
   artifacthub.io/screenshots: |
     - title: Dashboard
-      url: https://ferroehr.eu/docs/latest/viewer/img/dashboard/dashboard.png
+      url: https://ferroehr.eu/docs/latest/viewer/img/overview.png
     - title: AQL queries
-      url: https://ferroehr.eu/docs/latest/viewer/img/queries/queries-admin-delete.png
+      url: https://ferroehr.eu/docs/latest/viewer/img/stored-queries.png

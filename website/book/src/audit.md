@@ -165,9 +165,11 @@ log of the person concerned does not show the query:
 - **`SELECT DISTINCT`,** where an extra column changes which rows are distinct.
   Its record names an EHR only where the query itself names it by its `ehr_id`.
   Over parties it names none.
-- **An aggregate over more than 10,000 parties,** such as a `COUNT` over
-  `FROM PERSON`, and one whose parties could not be read back. Its record
-  names none of them.
+- **An aggregate that read more than 10,000 rows of parties,** such as a `COUNT`
+  over `FROM PERSON`, and one whose parties could not be read back. Its record
+  names none of them. A row is a party, or with `CONTAINS` one thing found
+  inside it, so a party with three identities is three rows of
+  `FROM PERSON p CONTAINS PARTY_IDENTITY i`.
 
 Where the parties are unnamed, the record says so: `parties_unnamed` in its
 `summary`.
@@ -258,13 +260,13 @@ after a crash it repeats at most the record it had in flight (a FHIR
   `atna_audit_parked_total`, logged at `ERROR` with its log and id, and the
   `audit_delivery` indicator reads `DEGRADED` while any record is parked.
   The cursor moves past it only because it is parked; it is never skipped.
-  `GET {ext}/admin/audit-delivery` lists the parked records and every
-  cursor; `POST {ext}/admin/audit-delivery/retry` offers a parked record
-  again before the next one, or every parked record with `{ "all": true }`,
-  and `POST {ext}/admin/audit-delivery/dismiss` removes it for good. Each act
+  `ferroehr audit-delivery list` prints the parked records and every
+  cursor; `retry` offers a parked record
+  again before the next one, `retry-all` every parked record,
+  and `dismiss` removes one for good. Each act
   is recorded naming its operator. A record retention removed first has
   nothing left to deliver, so a retry of all leaves it parked.
-- **How a feed is doing.** The same view names, per feed (`sinks`), the
+- **How a feed is doing.** The same list names, per feed (`sinks`), the
   destination's host and port, the format, when the client certificate
   expires, how many records it delivered since midnight UTC and when it last
   delivered one, how many wait and when the oldest was recorded, how many it
@@ -280,8 +282,8 @@ after a crash it repeats at most the record it had in flight (a FHIR
   working day loses nothing and a longer one is still shown.
 - **A feed taken out of the configuration** keeps its cursors and parked
   records: the server names it at `WARN` at start with how many records it
-  has not received, the view shows it as not configured, and only
-  `POST {ext}/admin/audit-delivery/forget` removes it.
+  has not received, the list shows it as not configured, and only
+  `ferroehr audit-delivery forget` removes it.
 
 ### How a record is written
 

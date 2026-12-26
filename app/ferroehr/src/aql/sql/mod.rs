@@ -367,12 +367,15 @@ pub const ACCESS_SV_PREFIX: &str = "access_sv_";
 /// A party is in no EHR, so the access record of an aggregate over parties
 /// names the parties themselves, as a clinical one names its EHRs
 /// ([`ACCESS_EHR_PREFIX`]). A root that admits one class of party carries
-/// their ids, any other each id behind its class and a `/`; the array ends one
-/// past [`MAX_NAMED_PARTIES`]. A `SELECT
-/// DISTINCT` carries none. No openEHR spec governs this: our own design.
+/// their ids, any other each id behind its class and a `/`; the array is `NULL`
+/// past [`MAX_NAMED_PARTIES`]. A `SELECT DISTINCT` carries none. No openEHR spec governs
+/// this: our own design.
 pub const ACCESS_OBJECT_PREFIX: &str = "access_obj_";
 
-/// The most parties of one root an aggregate names in the access record.
+/// The most rows an aggregate over parties reads and still names their parties
+/// in the access record.
+///
+/// A row is a party, or one of the things the `FROM` names inside it.
 ///
 /// The record is written before the answer is reported, so without a bound a
 /// count over every person of a large store would wait for a member per person
@@ -726,12 +729,12 @@ impl Builder<'_> {
         let (access_ehr_cols, access_settled_cols) = b.build_access_ehr_columns(ir);
         let access_version_cols = b.build_access_version_columns(ir);
         let access_class_cols = b.build_access_class_columns(ir, access_version_cols.len());
-        let access_object_cols = b.build_access_object_columns(ir);
         let locators = served::locators(&access_version_cols, &columns);
         // NOTE: our own design (#6320, #6839), a statement that selects its served facts reads
         // the revisions beside them, so no row of the query proper carries them.
         let revisions = clinical && ctx.ehr_access.groups().is_some() && locators.is_empty();
         b.build_where()?;
+        let access_object_cols = b.build_access_object_columns(ir);
         let (order, keys) = b.build_order_by(!locators.is_empty() || b.deferred.is_some())?;
         b.build_paging();
         if revisions {
@@ -778,10 +781,7 @@ impl Builder<'_> {
             layout: Arc::new(Layout {
                 columns,
                 node_groups: b.node_groups.into_iter().map(|(_, group)| group).collect(),
-                access_aggregated: !access_ehr_cols.is_empty()
-                    && ir.select.iter().any(|column| {
-                        matches!(column.value, crate::aql::ir::SelectValue::Aggregate { .. })
-                    }),
+                access_aggregated: !access_ehr_cols.is_empty() && ir.aggregates(),
                 access_ehr_cols,
                 access_settled_cols,
                 access_version_cols,

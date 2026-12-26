@@ -2111,20 +2111,18 @@ h_viewer_result() {
     <<<"$H_BODY" 2>/dev/null
 }
 
-# Moves the record `ehr` by `way`, archive or restore, in the viewer as the
-# administrator Hans.
-h_viewer_move() {
-  local ehr="$1" way="$2"
-  if ! h_viewer_sign_in hans; then
-    probe_fail "the administrator signed in to the viewer" "the sign-in stopped"
-    return 1
-  fi
-  h_viewer_send "/patients/$ehr/archive" --data-urlencode "way=$way"
-  assert_eq "302 /patients/$ehr" "$H_CODE $H_TO" "the viewer sends the record to $way"
-  h_viewer_leave
+# Runs the operator's command `ferroehr $@` in the first instance's container,
+# as the book has it (website/book/src/installation/config-cli.md), its ids on
+# standard input. `what` says what it does.
+h_operate() {
+  local what="$1" out code=0
+  shift
+  out="$(hdc exec -T ferroehr /usr/local/bin/ferroehr "$@" --operator probe 2>&1)" || code=$?
+  [[ "$code" = 0 ]] || probe_fail "exit 0" "exit $code: $(tail -c 400 <<<"$out" | tr '\n' ' ')" "$what"
 }
 
-# An archived record against this CDR (#8224). AQL reads no archived content,
+# An archived record against this CDR (#8224). The operator archives and
+# restores it with a command (#8418). AQL reads no archived content,
 # so its lists are empty as an empty record's are, and each page has to say that
 # it is archived. Dr. Smit has no admin role: the read of whom the record is
 # about says so to her.
@@ -2142,12 +2140,7 @@ hospital_viewer_archived() {
   before="$(h_viewer_prop '.props.summary.recent.value | length')"
   assert_eq "200 true" "$H_CODE $([[ "${before:-0}" -gt 0 ]] && echo true || echo false)" \
     "the record lists its compositions before the archive"
-  h_viewer_leave
-  if ! h_viewer_move "$ehr" archive || ! h_viewer_sign_in carla; then
-    probe_fail "Dr. Smit signed in to the viewer" "the sign-in stopped"
-    probe_done
-    return 0
-  fi
+  h_operate "the operator archives the record" archive ehrs <<<"$ehr"
   for page in "" /compositions /problems /medication /results; do
     h_viewer_page "/patients/$ehr$page"
     assert_eq "200 read true" \
@@ -2156,12 +2149,7 @@ hospital_viewer_archived() {
     [[ -n "$page" ]] || assert_eq 0 "$(h_viewer_prop '.props.summary.recent.value | length')" \
       "AQL answers no composition of the archived record"
   done
-  h_viewer_leave
-  if ! h_viewer_move "$ehr" restore || ! h_viewer_sign_in carla; then
-    probe_fail "Dr. Smit signed in to the viewer again" "the sign-in stopped"
-    probe_done
-    return 0
-  fi
+  h_operate "the operator restores the record" archive restore-ehrs <<<"$ehr"
   h_viewer_page "/patients/$ehr"
   assert_eq "200 true $before" \
     "$H_CODE $(h_viewer_prop '.props.record.value.archivedAt == null') $(h_viewer_prop '.props.summary.recent.value | length')" \
@@ -2725,17 +2713,19 @@ hospital_viewer_states() {
 
 # The viewer's pages over the routes FerroEHR serves beside the openEHR API,
 # below extensions/v1 (#8140): the archetypes, a template's ADL 2 form, the
-# legal marks, a record's access log, and the deletes of the ADMIN API. The
-# administrator Hans opens them, and the CDR is asked what each write stored.
+# legal marks and a record's access log. The administrator Hans opens them, and
+# the CDR is asked what each write stored. The CDR's operator deletes a template
+# and a stored query version with a command (#8418), and the running server
+# answers neither after it.
 hospital_viewer_extensions() {
   probe "P-HOSP-VIEWER-EXTENSIONS" "$PROBE_WORKING" "server" "#8140" \
-    "the viewer reads and writes the archetypes, the legal marks, the access log and the deletes of the ADMIN API"
+    "the viewer reads and writes the archetypes and the legal marks and reads the access log, and what the operator deletes is gone"
   local archetype="openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0" source="corpus/fixtures/adl2/archetype/cnf_encounter.adls"
-  local template="IDCR - Procedures List.v1" query="org.example.probe::viewer_delete" marked eva uid lab
+  local template="IDCR - Procedures List.v1" query="org.example.probe::operator_delete" marked eva uid lab
   h_call 1 admin POST /definition/template/adl1.4 "@$H_OPTS/$template.opt" "" application/xml
-  [[ "$H_CODE" = 201 ]] || h_fail_call "the template the viewer deletes"
+  [[ "$H_CODE" = 201 ]] || h_fail_call "the template the operator deletes"
   h_call 1 admin PUT "/definition/query/$query/1.0.0" "SELECT e/ehr_id/value FROM EHR e" "" text/plain
-  [[ "$H_CODE" = 200 ]] || h_fail_call "the stored query the viewer deletes"
+  [[ "$H_CODE" = 200 ]] || h_fail_call "the stored query the operator deletes"
   if ! h_viewer_sign_in hans; then
     probe_fail "the administrator signed in to the viewer" "the sign-in stopped"
     probe_done
@@ -2762,12 +2752,10 @@ hospital_viewer_extensions() {
   assert_eq "200 Template read adl2" \
     "$H_CODE $(h_viewer_prop .component) $(h_viewer_prop .props.template.source.state) $(h_viewer_prop .props.template.source.value.format)" \
     "an ADL 1.4 template in its ADL 2 form"
-  h_viewer_send "/templates/$(jq -rn --arg t "$template" '$t|@uri')" -X DELETE
-  assert_eq "302 /templates" "$H_CODE $H_TO" "the viewer deletes a template"
+  h_operate "the operator deletes a template" definitions delete-template "$template" </dev/null
   h_call 1 admin GET "/definition/template/adl1.4/$(jq -rn --arg t "$template" '$t|@uri')"
   h_assert_code 404 "the deleted template"
-  h_viewer_send "/queries/stored/$query/versions/1.0.0" -X DELETE
-  assert_eq "302 /queries/stored" "$H_CODE $H_TO" "the viewer deletes a stored query version"
+  h_operate "the operator deletes a stored query version" definitions delete-query "$query" 1.0.0 </dev/null
   h_call 1 admin GET "/definition/query/$query/1.0.0"
   h_assert_code 404 "the deleted query version"
 

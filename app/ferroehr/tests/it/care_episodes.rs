@@ -16,6 +16,7 @@ use crate::episode_placement::{
 };
 use crate::fixtures::{commit_audit, committer, composition, uv};
 use crate::policy_fixtures::{as_admin, granting};
+use crate::whole_repository::WholeRepository as _;
 use ferroehr::db::domain::DomainPools;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::access_policy::PolicyPrecondition;

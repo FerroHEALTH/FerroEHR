@@ -10,10 +10,7 @@
 //! cascade of every owned resource, `204` sync / `202` async / `404` for an
 //! unknown id) and
 //! `admin_ehr_delete_all` (`operations/admin_ehr_delete_all.yaml` — all EHRs or
-//! the `ehr_id` subset, same status set). Beside them sit three of our own
-//! extension routes that no ITS-REST operation governs: template delete,
-//! physical party delete
-//! and stored-query-version delete.
+//! the `ehr_id` subset, same status set).
 //!
 //! The group is config-gated (`AppConfig::api.admin`, default false): while
 //! disabled every admin route answers `405 Method Not Allowed` with an empty
@@ -21,20 +18,15 @@
 //! `responses/405.yaml`, and for the rest by the cross-cutting SHOULD in
 //! `docs/overview/Requests_and_responses.md` §"HTTP Methods".
 
-use std::fmt;
-use std::str::FromStr;
-
 use axum::response::Response;
 use http::StatusCode;
 
 use openehr_its::rest::decode::query_component_octets;
 use openehr_its::rest::generated::admin::AdminEhrDeleteParams;
-use openehr_its::rest::runtime::ApiError;
-use openehr_its::rest::stored_query::{QualifiedQueryName, QueryVersion};
 
 use crate::api::RequestParts;
 use crate::overview::error::RestError;
-use crate::overview::version_id::{parse_ehr_id, parse_party_id};
+use crate::overview::version_id::parse_ehr_id;
 
 use crate::negotiate;
 use crate::state::AppState;
@@ -53,45 +45,6 @@ pub(crate) async fn ehr_delete(
     state
         .backend()
         .admin_ehr_delete(parse_ehr_id(&p.ehr_id)?)
-        .await?;
-    Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
-}
-
-/// The `admin_template_delete` operation.
-pub(crate) async fn template_delete(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let template_id = path_segment(&parts, "template_id")?;
-    // A template still referenced by a committed version is a 409:
-    // never orphan clinical data.
-    state.backend().admin_template_delete(&template_id).await?;
-    Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
-}
-
-/// The `admin_party_delete` operation.
-pub(crate) async fn party_delete(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let party_id = path_segment(&parts, "party_id")?;
-    state
-        .backend()
-        .physical_party_delete(parse_party_id(&party_id)?)
-        .await?;
-    Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
-}
-
-/// The `admin_query_delete` operation.
-pub(crate) async fn query_delete(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let qualified_name: QualifiedQueryName = parse_segment(&parts, "qualified_query_name")?;
-    let version: QueryVersion = parse_segment(&parts, "version")?;
-    state
-        .backend()
-        .admin_query_delete(&qualified_name, version)
         .await?;
     Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
 }
@@ -119,8 +72,7 @@ pub(crate) async fn ehr_delete_all(
 }
 
 /// The ADMIN group's config gate, shared by every handler mounted under
-/// `/admin/`: these, and those of the [`archive`](super::archive) extension
-/// group.
+/// `/admin/`.
 ///
 /// `Some(refusal)` while `AppConfig::api.admin` is off, `None` when the
 /// group serves. One decision in one place, so no route under `/admin/` can
@@ -136,33 +88,6 @@ pub(super) fn admin_group_gate(state: &AppState) -> Option<Response> {
             "",
             "the admin API is disabled on this server",
         )
-    })
-}
-
-/// Reads a required path segment for the admin extension routes, which no
-/// generated params type models.
-fn path_segment(parts: &RequestParts, key: &str) -> Result<String, RestError> {
-    parts.path.get(key).cloned().ok_or_else(|| {
-        RestError::from(ApiError::BadRequest(format!(
-            "missing path parameter '{key}'"
-        )))
-    })
-}
-
-/// The path parameter `key` read by its grammar.
-///
-/// # Errors
-///
-/// [`ApiError::BadRequest`] when the parameter is missing or breaks the
-/// grammar, the overview `400` row for a malformed request.
-fn parse_segment<T>(parts: &RequestParts, key: &str) -> Result<T, RestError>
-where
-    T: FromStr<Err: fmt::Display>,
-{
-    path_segment(parts, key)?.parse().map_err(|err| {
-        RestError::from(ApiError::BadRequest(format!(
-            "path parameter '{key}': {err}"
-        )))
     })
 }
 

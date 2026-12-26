@@ -28,6 +28,10 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::adopt::{AdoptInput, AdoptReport};
 use ferroehr::service::message::import_policy::ImportPolicy;
 
+use crate::operator::Operator;
+
+mod rekey;
+
 /// `ferroehr party-binding …` subcommands.
 #[derive(Debug, Subcommand)]
 pub enum PartyBindingCmd {
@@ -67,6 +71,20 @@ pub enum PartyBindingCmd {
     /// the Basic user binds to, such as the `hold_scopes` of a development
     /// lane's users.
     Grant(GrantArgs),
+    /// Give a `PERSON` another binding key, so another login is taken for it.
+    /// The old key stops binding in the same commit, and one access record names
+    /// the `PERSON` and the issuer, never a key. Refused when the new key is
+    /// bound already.
+    Rekey {
+        /// The file with the change, as JSON: `party_id`, the `PERSON`'s
+        /// container id, and the new key's `issuer` and `id`; `-` reads
+        /// standard input.
+        #[arg(long, value_name = "FILE", default_value = "-")]
+        input: PathBuf,
+        /// Who runs it.
+        #[command(flatten)]
+        operator: Operator,
+    },
 }
 
 /// The operator input of `ferroehr party-binding grant`.
@@ -379,6 +397,9 @@ pub async fn run(
             let granted = Box::pin(grant(args, &config)).await?;
             println!("{}", serde_json::to_string_pretty(&granted)?);
             Ok(())
+        }
+        PartyBindingCmd::Rekey { input, operator } => {
+            rekey::run(&crate::operator::text(input).await?, operator, file, sets).await
         }
     }
 }

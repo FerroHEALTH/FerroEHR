@@ -3,8 +3,8 @@
 
 //! A template's page over a `wiremock` CDR: its tree and web template from
 //! the web template, its source as the OPT, the ADL 2 conversion or the ADL 2
-//! source, the download, an example composition (ITS-REST 1.1.0 Definition
-//! API), and its deletion through the CDR's own admin route.
+//! source, the download, and an example composition (ITS-REST 1.1.0
+//! Definition API).
 
 use std::error::Error;
 
@@ -41,9 +41,6 @@ async fn serve(
 /// The ADL 1.4 template converted to ADL 2, the CDR's own extension.
 const VITALS_ADL2: &str =
     "/ferroehr/rest/extensions/v1/definition/template/adl1.4/Example%20vital%20signs.v1/adl2";
-
-/// The CDR's admin address of the ADL 1.4 template.
-const ADMIN_VITALS: &str = "/ferroehr/rest/extensions/v1/admin/template/Example%20vital%20signs.v1";
 
 /// A signed-in viewer over the fixtures and both templates' reads.
 async fn signed_in() -> Result<(Viewer, String), Box<dyn Error>> {
@@ -310,53 +307,4 @@ async fn an_example_the_cdr_refuses_is_no_file() {
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_status(502);
-}
-
-#[tokio::test]
-async fn a_delete_removes_the_template_through_the_admin_api() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("DELETE"))
-        .and(path(ADMIN_VITALS))
-        .respond_with(ResponseTemplate::new(204))
-        .expect(1)
-        .mount(&viewer.cdr)
-        .await;
-    viewer
-        .app
-        .delete("/templates/Example%20vital%20signs.v1")
-        .cookie(SESSION_COOKIE, &session)
-        .await
-        .assert_redirect_to("/templates");
-}
-
-/// Asserts that a delete the CDR answers with `status` comes back with `code`.
-async fn assert_delete_refused(status: u16, code: &str) {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("DELETE"))
-        .and(path(ADMIN_VITALS))
-        .respond_with(ResponseTemplate::new(status))
-        .mount(&viewer.cdr)
-        .await;
-    viewer
-        .app
-        .delete("/templates/Example%20vital%20signs.v1")
-        .header(
-            "referer",
-            "http://localhost/templates/Example%20vital%20signs.v1",
-        )
-        .cookie(SESSION_COOKIE, &session)
-        .await
-        .assert_invalid_messages(&[("cdr", code)]);
-}
-
-#[tokio::test]
-async fn a_template_in_use_is_not_deleted() {
-    assert_delete_refused(409, "refused:409").await;
-}
-
-#[tokio::test]
-async fn a_delete_without_the_admin_role_is_refused() {
-    assert_delete_refused(403, "forbidden:403").await;
 }

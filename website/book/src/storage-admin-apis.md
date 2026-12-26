@@ -1,105 +1,68 @@
 # Storage integrity, dump and load
 
-The admin routes that check and repair stored content, dump and load a repository, and
-export and import EHR Extracts. The other admin routes are on [Admin & messaging
-APIs](operations-admin-apis.md).
+The commands that check and repair stored content and that dump and load a
+repository, and the routes that export and import EHR Extracts. The admin routes
+are on [Admin & messaging APIs](operations-admin-apis.md).
 
 <!-- toc -->
 
+Whoever runs the server runs these commands on a machine that holds its
+configuration, with the same configuration file and environment as the server.
+Each takes `--operator NAME`, whom the audit record names beside the
+operating-system account, and each works beside a running server. Every option is
+in the [command reference](reference/cli.md). In a container the binary is
+`/usr/local/bin/ferroehr`:
+
+```bash
+docker compose exec ferroehr /usr/local/bin/ferroehr integrity verify --operator j.doe
+```
+
 ## Storage integrity
 
-Two routes that check the stored data against itself and repair what they
-find, behind the same switch and role. FerroEHR stores every version's content twice: once as the
+Two commands check the stored data against itself and repair what they
+find. FerroEHR stores every version's content twice: once as the
 materialized document a point read serves, and once as the decomposed rows the
 AQL engine queries. A commit writes both in the same transaction, so they
 always agree; anything that changes one of them behind the server's back
 breaks that agreement.
 
-| Route | **200** body |
-|---|---|
-| `POST {ext}/admin/integrity/verify` | the sweep report |
-| `POST {ext}/admin/integrity/rebuild-nodes` | the rebuild report |
+```bash
+ferroehr integrity verify --operator j.doe
+```
 
 The sweep covers **both pseudonymisation domains**, clinical and demographic,
-in one pass. Every finding names the domain it came from, so a report can never
-describe half the store while looking like it described all of it. It re-derives
+in one pass, and every finding names the domain it came from. It re-derives
 every stored version from its decomposed rows and compares the result with the
 stored document, then decomposes that document again and compares the rows it
 would write, which is what catches rows an older release left in a shape this
-one no longer produces. It reads the archived tier as well, takes
-no lock, and runs outside the request path of any clinical call, so it is safe
-to run on a live server. It is also a full scan of what it covers, so schedule
-it rather than calling it per request.
+one no longer produces. It reads the archived tier as well and takes
+no lock, so it is safe to run beside a live server. It is also a full scan of
+what it covers, so schedule it for a quiet hour.
 
-Four optional query parameters narrow the scan, and they compose. Both routes
-take the same set:
+Four options narrow the scan, and they compose. Both commands take the same set:
 
-| Parameter | Effect |
+| Option | Effect |
 |---|---|
-| `ehr_id` | cover only versions belonging to that EHR |
-| `vo_id` | cover only versions of that versioned object |
-| `sys_version` | cover only that version of it; the ordinal is per-object, so it needs `vo_id` and is a **400** on its own |
-| `committed_since` | cover only versions whose validity begins at or after that RFC 3339 instant |
+| `--ehr-id` | cover only versions belonging to that EHR |
+| `--vo-id` | cover only versions of that versioned object |
+| `--sys-version` | cover only that version of it; the number is per object, so it needs `--vo-id` |
+| `--committed-since` | cover only versions whose validity begins at or after that RFC 3339 instant |
 
 Use them. Verifying one record after a support incident, or everything written
 since a known point, costs a fraction of a full repository scan.
 
-### Verifying a whole large repository
-
-By default the route computes the whole report before it answers, so it has to
-finish inside the server's 30-second request timeout. Send
-`Accept: application/x-ndjson` and it streams the same sweep instead, writing
-each finding as it is made. Nothing bounds that response, so this is how you
-verify a repository too large to scope:
-
-```bash
-curl -sN -X POST \
-  -H 'Accept: application/x-ndjson' \
-  "$BASE/admin/integrity/verify"
-```
-
-The body is one JSON object per line, each carrying a `type`:
-
-| `type` | When | Carries |
-|---|---|---|
-| `mismatch` | as each disagreement is found | the same five fields the report's `mismatches` entries carry, `domain` included |
-| `progress` | once per page of versions read | the counts so far |
-| `summary` | once, at the end | the final counts and `elapsed_ms` |
-| `error` | instead of `summary`, if the sweep failed part-way | a short message; the detail is in the server log |
-
-Two consequences are worth planning around. The status code is sent before the
-work is done, so a sweep that fails half-way still answered `200`: read to the
-end and check that the last line is a `summary`, not an `error`. And the stream
-carries no reporting cap, so every mismatch reaches you rather than the first
-thousand.
-
-The stream has to be asked for by name. A request sending `*/*`, or no `Accept`
-at all, gets the aggregated document below, unchanged.
+The command prints each version whose two copies disagree as it finds it, one
+JSON object a line, says on stderr how many versions it read, and exits non-zero
+when one differs:
 
 ```json
-{
-  "versions_checked": 128,
-  "versions_with_body": 126,
-  "versions_without_body": 2,
-  "mismatch_count": 1,
-  "mismatches": [
-    {
-      "domain": "clinical",
-      "vo_id": "8849182c-82ad-4088-a07f-48ead4180515",
-      "sys_version": 2,
-      "kind": "COMPOSITION",
-      "defect": "content_differs"
-    }
-  ],
-  "truncated": false,
-  "elapsed_ms": 431
-}
+{"domain":"clinical","vo_id":"8849182c-82ad-4088-a07f-48ead4180515","sys_version":2,"kind":"COMPOSITION","defect":"content_differs"}
 ```
 
 `domain` is `clinical` or `demographic`, naming the schema the damaged version
-lives in. It is also what the repair below uses to reach it.
+lives in.
 
-`defect` is one of five values:
+`defect` is one of six values:
 
 - `content_differs`: both copies exist and hold different content.
 - `nodes_missing`: the version has a stored document but no decomposed rows.
@@ -114,18 +77,11 @@ lives in. It is also what the repair below uses to reach it.
 - `orphan_nodes`: decomposed rows exist that no stored version reads, because
   their version is gone or lives in the other storage tier. `kind` names the
   class of the rows' root. The sweep reports them once it has read every
-  version of a domain, and a sweep scoped by `committed_since` leaves them out,
+  version of a domain, and a sweep scoped by `--committed-since` leaves them out,
   since rows without a version have no commit time.
 
-`mismatch_count` is the full count. `mismatches` is capped at 1000 entries and
-`truncated` says whether the cap was reached; every mismatch is logged at
-`warn` level with its identifiers whatever the cap does, so a truncated report
-never loses a finding. The log line and the response carry identifiers only,
-never content.
-
-A finding is **not** a request failure: the sweep ran and is telling you what
-it saw, so the status stays **200** and the report is the body. Check
-`mismatch_count`, not the status code.
+Every mismatch is logged at `warn` level too. The log line and the output carry
+identifiers only, never content.
 
 > [!NOTE]
 > This is the companion check to [digest signing](signing/digest.md). A stored
@@ -135,24 +91,23 @@ it saw, so the status stays **200** and the report is the body. Check
 
 ### Repairing what the sweep found
 
-The sweep is the diagnosis. `POST {ext}/admin/integrity/rebuild-nodes` is the
+The sweep is the diagnosis. `ferroehr integrity rebuild-nodes` is the
 repair: it re-derives the decomposed rows of every damaged version from that
 version's stored document, one transaction per version.
 
 ```bash
-curl -s -X POST "$BASE/admin/integrity/rebuild-nodes?ehr_id=$EHR_ID"
+ferroehr integrity rebuild-nodes --operator j.doe --ehr-id "$EHR_ID"
 ```
 
 It runs the same sweep first and writes only the versions that sweep reports
 damaged, so a run over healthy data writes nothing at all. The scope
-parameters are the same four, so a repair can be as narrow as one version:
+options are the same four, so a repair can be as narrow as one version:
 
 ```bash
-curl -s -X POST \
-  "$BASE/admin/integrity/rebuild-nodes?vo_id=$VO_ID&sys_version=2"
+ferroehr integrity rebuild-nodes --operator j.doe --vo-id "$VO_ID" --sys-version 2
 ```
 
-Which copy wins is not a choice the route makes. The stored document is the
+Which copy wins is not a choice the command makes. The stored document is the
 version's canonical serialized form, the bytes a point read serves and the
 bytes a digest was taken over; the decomposed rows are an index derived from
 it. So the repair only ever runs in that direction, and a version whose
@@ -174,7 +129,7 @@ A logically deleted version stores no document, so it rebuilds to no rows,
 which is the repair for `unexpected_nodes`. Rows reported `orphan_nodes` have no
 document to rebuild from, so the rebuild deletes them.
 
-The same route is the upgrade step after a release that changes how content is
+The same command is the upgrade step after a release that changes how content is
 decomposed. Rows written by the older release hold the right content, so
 nothing is damaged, but they are the wrong shape for the new one and the sweep
 reports them `stale_decomposition`. Rebuilding writes them again from the
@@ -182,7 +137,7 @@ stored document, which is all the upgrade is. Run it unscoped once and the next
 sweep is clean:
 
 ```bash
-curl -s -X POST "$BASE/admin/integrity/rebuild-nodes"
+ferroehr integrity rebuild-nodes --operator j.doe
 ```
 
 The changelog names the affected object type at each such release.
@@ -218,38 +173,41 @@ The changelog names the affected object type at each such release.
 }
 ```
 
-`defect` is the sweep verdict that selected the version, from the five values
+`defect` is the sweep verdict that selected the version, from the six values
 above. `outcome` is `rebuilt`, carrying the `node_rows` the version now has, or
 `refused`, carrying the `reason`. `records` is capped at 1000 entries with
 `truncated` saying whether the cap was reached; every record is logged at
 `info` level with its identifiers whatever the cap does.
 
-A refusal is **not** a request failure, so the status stays **200**. Check
-`versions_refused`: anything above zero means a stored document is itself
-damaged, and that is a restore-from-backup question rather than a rebuild one.
-
-Unlike the sweep, this route writes, so a server in read-only mode refuses it.
+The command exits non-zero when `versions_refused` is above zero: a stored
+document is itself damaged, and that is a restore-from-backup question rather
+than a rebuild one.
 
 ## Dump and load
 
-Two routes that move the whole repository to and from an archive on the
-**server's** file system, behind the same switch and role. Both answer **200**
-with a JSON array of per-entity failure reports; an **empty** array means
-everything succeeded.
+Two commands move the whole repository to and from an archive on the file system
+of the machine they run on.
 
-### `POST {ext}/admin/dump`
+### `ferroehr dump`
 
 Writes an archive of every EHR **and of every standalone demographic
 container**: the parties and party relationships that live outside any EHR.
-The body is `{"file_sys_loc": "…"}` plus the optional export settings:
 
-| Field | Values | Default |
+```bash
+ferroehr dump /srv/ferroehr/dump-2026-12-23 --operator j.doe --compression zip
+```
+
+In a container, dump into a folder of the host that is mounted into the
+container and that user 65532, whom the image runs as, may write. Anything
+written elsewhere in the container is lost when the container is replaced.
+
+| Option | Values | Default |
 |---|---|---|
-| `logical_format` | `openehr_canonical_json` or `openehr_canonical_xml` | canonical JSON |
-| `compression_format` | `zip` or `7z` (omit for loose files) | uncompressed |
-| `segment_split_size` | segment size in kb (a positive integer) | `1024` |
+| `--logical-format` | `openehr_canonical_json` or `openehr_canonical_xml` | canonical JSON |
+| `--compression` | `zip` or `7z` (omit for loose files) | uncompressed |
+| `--segment-split-size` | segment size in kB (a positive integer) | `1024` |
 
-`logical_format` chooses how the clinical **content** is serialized, not how
+`--logical-format` chooses how the clinical **content** is serialized, not how
 the archive is packaged:
 
 - `openehr_canonical_json` (the default) keeps each version's content inline
@@ -265,47 +223,28 @@ multimedia. When the repository holds standalone demographic containers, the
 archive additionally carries a `demographic-commons.json` (their shared
 audits and contributions) and one or more `demographic-NNNN.json` segments,
 one record per party or relationship, in the same version-record shape the
-EHR segments use. With `compression_format` set, those same entries are
+EHR segments use. With `--compression` set, those same entries are
 packed into a single `archive.zip` or `archive.7z` inside the location
 instead. The
 archive's own bookkeeping (the manifest and the segment skeleton) stays JSON
 in both logical formats, because openEHR publishes no XML document form for
 it.
 
-The location must not hold an archive yet: a dump never writes over one. The
-server gives the archive its name (`manifest.json`, `archive.zip` or
+The archive holds patient data, so protect the location as you protect the
+database.
+
+The location must not hold an archive yet: a dump never writes over one, and a
+second dump into a location is refused while the first runs. The
+command gives the archive its name (`manifest.json`, `archive.zip` or
 `archive.7z`) as its last step, so a dump that was cut off leaves nothing a
 load would open. Clear such a location, or dump into it again.
 
-**Ask for a stream when the repository is large.** With
-`Accept: application/x-ndjson` a dump and a load answer at once, one JSON object
-per line, and run for as long as they need:
-
-```text
-{"type":"progress","ehrs":1200,"ehrs_total":4096,"parties":0}
-{"type":"summary","ehrs":4096,"parties":4100,"reports":[],"elapsed_ms":913000}
-```
-
-A `progress` line comes every two seconds. The last line says how it ended:
-`summary` when the work is done, with the reports of what was left out in
-`reports`, or `error` with a `status` and a `message` when it stopped. An answer
-without either was cut off on its way. What the server can refuse before it
-begins, such as a location that holds an archive already, keeps its own status.
-The work runs on when the client goes away, and the server logs how it ended; a
-restart of the server stops it. If you lost the answer, ask again: a second dump
-into the location, or a second load of the archive, is refused with `409` while
-the first runs.
-
-Without that header both answer when they are done, so both must end within
-[`server.request_timeout`](installation/config-server.md), 30 seconds unless
-you set it, and the server stops the work when that time is up or when the
-client goes away.
-
-A dump holds one EHR and one segment in memory at a time, whatever the number of
+A dump and a load run for as long as they need and say on stderr every ten
+seconds how far they are. A dump holds one EHR and one segment in memory at a
+time, whatever the number of
 EHRs. A load that stopped keeps the EHRs it had finished; run it again, and it
 reports those as present and loads the rest. Each EHR has its entry in the access
-log as soon as it is written or stored, under the caller, the purpose and the
-request that started the work.
+log as soon as it is written or stored, under the operator.
 
 **A dump of a repository in use is not one moment of it.** Each EHR, and each
 party, is read as it stands at one instant, so every version has its
@@ -352,7 +291,7 @@ Dump a restored copy, which nobody writes to:
 > server in use still needs. Give the copy credentials that can only read the
 > store.
 
-### `POST {ext}/admin/load`
+### `ferroehr load`
 
 Populates the repository from an archive. It takes the location and nothing
 else: the container (loose files, a single `archive.zip`, or a single
@@ -360,17 +299,26 @@ else: the container (loose files, a single `archive.zip`, or a single
 is read from the archive's own manifest, so a load never has to be told how
 the dump was written.
 
-**A damaged archive is refused whole.** A record that lost one of the members a
-dump writes, or a version that lost its content, is a **400** that names the
-segment, and nothing is loaded. The archives of 6.0.0-rc15 hold every member and
-load.
+```bash
+ferroehr load /srv/ferroehr/dump-2026-12-23 --operator j.doe
+```
+
+**A damaged archive is refused whole.** A mangled or truncated container,
+manifest, segment or blob entry, a record that lost one of the members a
+dump writes, a version that lost its content, or a manifest that names no known
+format stops the load. The message names the entry, and nothing is loaded. So is
+an archive with externalized multimedia this server has no store for. The
+archives of 6.0.0-rc15 hold every member and load. A second load of an archive is
+refused while the first runs.
 
 The repository being loaded into **need not be empty**. An EHR whose id is
-already present is reported and skipped rather than failing the load, so the
-response array names each one; and a standalone demographic container that
-already exists is reported the same way, under its own kind (`PERSON`,
-`ORGANISATION`, `GROUP`, `AGENT`, `ROLE`, or `PARTY_RELATIONSHIP`) as the
-`entity_type`:
+already present is reported and skipped rather than failing the load, and so is a
+standalone demographic container that already exists, under its own kind
+(`PERSON`, `ORGANISATION`, `GROUP`, `AGENT`, `ROLE`, or `PARTY_RELATIONSHIP`) as
+the `entity_type`. A single unreadable `versions/*.xml` entry belongs to one EHR,
+so that EHR is reported and skipped whole while the rest loads. The command prints
+the reports as a JSON array and exits non-zero when an entity did not load; an
+empty array means that everything loaded:
 
 ```json
 [ { "entity_type": "EHR",
@@ -395,32 +343,16 @@ An entry with `"dump_status": true` is a remark on a record that did load. Its
 Both directions are lossless: a dump and a load reproduce every record,
 whichever format and container you choose.
 
-### Refusals
-
-| Status | When |
-|---|---|
-| **400** | a missing or blank `file_sys_loc`; a format value outside the lists above; a non-positive `segment_split_size`; an `encoding` field (the openEHR service model declares that enumeration with no members, so no value a client could send names one); on load, an archive carrying externalized multimedia this server has no store for, and a malformed archive (a mangled or truncated container, manifest, segment or blob entry, a record without one of its members, or a manifest naming no known format), the [`archive-invalid`](using-the-api/problems.md#archive-invalid) problem, which names the entry. Nothing is loaded |
-| **409** | on dump, the location already holds an archive, which is left as it is, or another dump into it still runs; on load, another load of the archive still runs |
-| **415** | the request `Content-Type` is not `application/json` |
-| **500** | a location that holds **no** archive, or one the server's filesystem refuses to read: the service model's `file_not_writable` error for these operations. Nothing is loaded. On dump, the same status covers a location, segment, payload entry or manifest that could not be created or written |
-
-A single unreadable `versions/*.xml` entry is *not* in that family: it belongs
-to one EHR, so that EHR is reported in the response array and skipped whole
-while the rest of the archive loads.
-
 > [!NOTE]
-> The archive routes and the dump/load pair are FerroEHR extensions: the
-> openEHR *service model* defines these operations, but the released REST API
-> surfaces no endpoint for them, so their URLs are our own.
-> The two `…/restore` routes go one step further: the service model declares
-> the archive calls and no un-archive counterpart, so both the operation and its
-> URL are ours. They gate no openEHR conformance claim; see
-> [Conformance](conformance.md).
+> The openEHR *service model* defines the archive, dump and load operations, and
+> the released REST API surfaces no endpoint for them. The commands, the archive's
+> layout and the restore from archival storage are our own design and gate no
+> openEHR conformance claim; see [Conformance](conformance.md).
 
 ## EHR Extract export and import
 
 Four routes under `{ext}/message` that move whole records between systems.
-Unlike the admin extensions above, these are **not** admin-gated; see
+Unlike the admin routes, these are **not** admin-gated; see
 [the gate table](operations-admin-apis.md#where-these-routes-live-and-what-gates-them).
 
 - `GET {ext}/message/export/{ehr_id}`: export one whole EHR. **200** with one
