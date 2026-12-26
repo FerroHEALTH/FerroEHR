@@ -518,6 +518,53 @@ async fn a_restricted_ehr_reads_as_absent() {
     );
 }
 
+/// The EHR ids a page of the newest records holds for `user` in AQL.
+async fn listed_records(app: &Router, user: &str) -> Vec<Value> {
+    let aql = "SELECT e/ehr_id/value FROM EHR e ORDER BY e/time_created/value DESC LIMIT 50";
+    let (status, body) = send(
+        app,
+        "POST",
+        &format!("{BASE}/query/aql"),
+        user,
+        None,
+        Some(("application/json", json!({ "q": aql }).to_string())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{user}: {body}");
+    let result: Value = serde_json::from_str(&body).expect("RESULT_SET JSON");
+    result["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| row[0].clone())
+        .collect()
+}
+
+/// A page of records in AQL leaves a wholly restricted EHR out for an
+/// administrator as for a clinician, and holds it again once it is lifted.
+///
+/// EHDS Art. 8 lets a person restrict the access of professionals to all of
+/// their data. That an administrator who lists patients is one of them is our
+/// own design (#8418); the controller's own route still reads the settings.
+#[tokio::test]
+async fn a_page_of_records_leaves_a_restricted_ehr_out_for_an_administrator_too() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let open = ehr(&app).await;
+    let hidden = ehr(&app).await;
+    for user in ["root", "clinician"] {
+        let page = listed_records(&app, user).await;
+        assert_eq!(page, vec![json!(hidden), json!(open)], "{user}: both");
+    }
+    mark(&app, &hidden, None, false).await;
+    for user in ["root", "clinician"] {
+        let page = listed_records(&app, user).await;
+        assert_eq!(page, vec![json!(open)], "{user}: the open one alone");
+    }
+    mark(&app, &hidden, None, true).await;
+    let page = listed_records(&app, "root").await;
+    assert_eq!(page, vec![json!(hidden), json!(open)], "lifted");
+}
+
 /// Only the caller the emergency justification names, declaring its purpose
 /// with a reason, reads restricted data, and that access carries the
 /// justification and the reason. A caller it does not name, or with no
