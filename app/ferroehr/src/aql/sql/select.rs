@@ -318,7 +318,7 @@ impl Builder<'_> {
     /// per node (BASE `architecture_overview/master11-paths.adoc` §Archetype path
     /// Predicate); one matching none yields one row with `NULL` cells, so the
     /// projection removes no row. A list inside a node's data is bound the same
-    /// way, a row per element ([`Builder::bind_elements`]). The row grain is our
+    /// way, a row per element (`Builder::bind_elements`). The row grain is our
     /// own design (#8439 for the lists), since the specification leaves it open.
     ///
     /// # Errors

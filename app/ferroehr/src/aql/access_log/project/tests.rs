@@ -23,6 +23,7 @@ use crate::access_log::entry::entry_of;
 use crate::access_log::retention::stated;
 use crate::access_log::stored_form::parts::tests::event;
 use crate::access_log::view::{LogReader, Restrictions, view_of};
+use crate::aql::access_log::elements::Place;
 use crate::aql::access_log::path::{LogPath, resolve};
 use crate::aql::cell::Cell;
 use crate::system_log::retention::LogRetention;
@@ -69,18 +70,28 @@ fn path(text: &str) -> LogPath {
     resolve(&path, "l").expect("resolves")
 }
 
+/// The places the cells of `path` are compared at: the first, the second and no
+/// element of every list it crosses.
+fn places(path: &LogPath) -> Vec<Vec<Place>> {
+    [Some(0), Some(1), None]
+        .into_iter()
+        .map(|place| path.lists.iter().map(|list| (*list, place)).collect())
+        .collect()
+}
+
 /// The cell the view `reader` reads of `record` gives for `path`, through
 /// the record's JSON value.
 fn through_value(
     record: &AccessLogRecord,
     path: &LogPath,
+    places: &[Place],
     reader: LogReader,
     restrictions: &Restrictions,
 ) -> Cell {
     let view = view_of(record, reader, restrictions)
         .expect("the view")
         .unwrap_or(Value::Null);
-    Cell::of_value(&path.read(&view))
+    Cell::of_value(&path.read(&view, places))
 }
 
 /// `entry` as a stored record.
@@ -107,21 +118,23 @@ proptest! {
                 let path = path(text);
                 for reader in [LogReader::Reviewer, LogReader::Person] {
                     let shown = Shown::of(&record, reader, &restrictions);
-                    let typed = cell(&record, &path, &shown).expect("the cell");
-                    let reference = through_value(&record, &path, reader, &restrictions);
-                    prop_assert_eq!(
-                        typed.json(),
-                        reference.json(),
-                        "{} as {:?}", text, reader
-                    );
+                    for at in places(&path) {
+                        let typed = cell(&record, &path, &at, &shown).expect("the cell");
+                        let reference =
+                            through_value(&record, &path, &at, reader, &restrictions);
+                        prop_assert_eq!(
+                            typed.json(),
+                            reference.json(),
+                            "{} as {:?} at {:?}", text, reader, at
+                        );
+                    }
                 }
             }
         }
     }
 }
 
-/// A tombstone shows the person nothing: every path reads null, or an empty
-/// list for one that crosses a container.
+/// A tombstone shows the person nothing: every path reads null.
 #[test]
 fn a_tombstone_shows_the_person_nothing() {
     let entry = crate::access_log::stored_form::parts::tests::read_entry();
@@ -139,11 +152,13 @@ fn a_tombstone_shows_the_person_nothing() {
         let path = path(text);
         for reader in [LogReader::Reviewer, LogReader::Person] {
             let shown = Shown::of(&record, reader, &restrictions);
-            assert_eq!(
-                cell(&record, &path, &shown).expect("the cell").json(),
-                through_value(&record, &path, reader, &restrictions).json(),
-                "{text} as {reader:?}"
-            );
+            for at in places(&path) {
+                assert_eq!(
+                    cell(&record, &path, &at, &shown).expect("the cell").json(),
+                    through_value(&record, &path, &at, reader, &restrictions).json(),
+                    "{text} as {reader:?}"
+                );
+            }
         }
     }
 }

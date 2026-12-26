@@ -206,9 +206,9 @@ async fn a_reviewer_queries_across_ehrs() {
     .await;
     assert_eq!(
         versions,
-        vec![json!([[
+        vec![json!([
             "8849182c-82ad-4088-a07f-48ead4180515::cdr.example.org::1"
-        ]])]
+        ])]
     );
 }
 

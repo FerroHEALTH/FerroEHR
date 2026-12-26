@@ -74,7 +74,10 @@ async fn rows(svc: &FerroEhrService, ehr: &EhrId, select: &str, tail: &str) -> V
         .execute_aql(&aql, None, &request)
         .await
         .unwrap_or_else(|e| panic!("{aql}: {e:?}"));
-    result.result_set["rows"].as_array().expect("rows").clone()
+    result.result_set.to_value().expect("a result set")["rows"]
+        .as_array()
+        .expect("rows")
+        .clone()
 }
 
 /// [`rows`] in the order of their JSON text, for a query without `ORDER BY`.

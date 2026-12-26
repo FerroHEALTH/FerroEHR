@@ -25,6 +25,7 @@ use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecor
 use crate::access_log::view::{
     LOG_REFUSED, LogReader, LogStanding, OwnLog, Restrictions, withheld,
 };
+use crate::aql::access_log::elements;
 use crate::aql::access_log::project::{Shown, cell, literal};
 use crate::aql::access_log::shapes::shaped_statement;
 use crate::aql::access_log::sql::LogScope;
@@ -103,7 +104,9 @@ impl FerroEhrService {
             offset: window.1,
         };
         let (sql, values) = shaped_statement(aql, plan, params, &scope).map_err(Failure::plan)?;
-        let run = log.select(sql, values);
+        let lists = elements::selected(plan, reader, &restrictions);
+        let places: Vec<String> = (0..lists.len()).map(elements::place_column).collect();
+        let run = log.select(sql, values, &places);
         let records = self
             .within_budget(run)
             .await?
@@ -111,12 +114,12 @@ impl FerroEhrService {
         if holds.is_none() {
             bounds.refuse_past_ceiling(records.len())?;
         }
-        let mut entries: Vec<AccessLogRecord> = records
+        let mut entries: Vec<(AccessLogRecord, Vec<Option<i64>>)> = records
             .into_iter()
-            .filter(|record| matches!(record, AccessLogRecord::AccessLogEntry(_)))
+            .filter(|(record, _)| matches!(record, AccessLogRecord::AccessLogEntry(_)))
             .collect();
         if let Some(holds) = &holds {
-            entries.retain(|record| match record {
+            entries.retain(|(record, _)| match record {
                 AccessLogRecord::AccessLogEntry(entry) => !withheld(entry, holds, now),
                 AccessLogRecord::AccessLogTombstone(_) => false,
             });
@@ -129,7 +132,7 @@ impl FerroEhrService {
         }
         let rows: Vec<Vec<Cell>> = entries
             .iter()
-            .map(|record| row(plan, record, reader, &restrictions))
+            .map(|(record, places)| row(plan, record, (&lists, places), reader, &restrictions))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| {
                 Failure::analysis(ServiceError::internal("render the access-log entry", error))
@@ -233,10 +236,12 @@ fn result(plan: &LogPlan, rows: Vec<Vec<Cell>>) -> QueryResult {
 }
 
 /// The row `plan` selects of `record`, read out of what `reader` is shown
-/// of it under `restrictions`, with no JSON value of it built.
+/// of it under `restrictions`, at the elements `places` of the `lists` the
+/// statement opened, with no JSON value of it built.
 fn row(
     plan: &LogPlan,
     record: &AccessLogRecord,
+    (lists, places): (&[Vec<String>], &[Option<i64>]),
     reader: LogReader,
     restrictions: &Restrictions,
 ) -> Result<Vec<Cell>, serde_json::Error> {
@@ -244,15 +249,20 @@ fn row(
     plan.columns
         .iter()
         .map(|column| match &column.value {
-            LogCell::Path(path) => cell(record, path, &shown),
+            LogCell::Path(path) => cell(
+                record,
+                path,
+                &elements::places_of(path, lists, places),
+                &shown,
+            ),
             LogCell::Literal(primitive) => Ok(literal(primitive)),
         })
         .collect()
 }
 
 /// The EHR every entry of `entries` is about, when they are all about one.
-fn one_ehr(entries: &[AccessLogRecord]) -> Option<String> {
-    let mut ehrs = entries.iter().map(|record| match record {
+fn one_ehr(entries: &[(AccessLogRecord, Vec<Option<i64>>)]) -> Option<String> {
+    let mut ehrs = entries.iter().map(|(record, _)| match record {
         AccessLogRecord::AccessLogEntry(entry) => entry.ehr_id.as_ref().map(HierObjectId::value),
         AccessLogRecord::AccessLogTombstone(_) => None,
     });

@@ -123,7 +123,7 @@ impl<'r, 'p, 'o> Serializer for Emit<'r, 'p, 'o> {
             reach: self.reach,
             out: self.out,
             crosses: self.crosses,
-            first: true,
+            at: 0,
         })
     }
 
@@ -156,22 +156,27 @@ pub(super) struct EmitSeq<'r, 'p, 'o> {
     out: &'o mut Vec<u8>,
     /// Whether the list is crossed.
     crosses: bool,
-    /// Whether no element was written yet.
-    first: bool,
+    /// The place of the element that comes next.
+    at: usize,
 }
 
 impl EmitSeq<'_, '_, '_> {
-    /// Writes the element `value`, or reaches it by itself.
+    /// Writes the element `value`, or reaches it by itself when it is the one
+    /// read.
     fn element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
+        let at = self.at;
+        self.at += 1;
         if self.crosses {
+            if !self.reach.takes(self.reach.steps.len(), at) {
+                return Ok(());
+            }
             let text = emitted(self.reach, value)?;
             self.reach.reached.push(text);
             return Ok(());
         }
-        if !self.first {
+        if at > 0 {
             self.out.push(b',');
         }
-        self.first = false;
         value
             .serialize(Emit {
                 reach: self.reach,

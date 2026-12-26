@@ -20,6 +20,7 @@
 //! governs AQL over an access log: our own design, proposed upstream with the
 //! draft model.
 
+pub mod elements;
 pub mod path;
 pub mod project;
 pub mod shapes;
@@ -438,7 +439,7 @@ impl Planner {
     /// The `ORDER BY` key `key`.
     fn order(&self, key: &OrderByExpr) -> Result<(LogPath, bool), AqlError> {
         let path = self.comparable(&key.path)?;
-        if path.multiple {
+        if !path.lists.is_empty() {
             return Err(feature(LogQueryError::MultipleOrder(path.text)));
         }
         Ok((path, key.order == Some(SortOrder::Descending)))

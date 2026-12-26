@@ -24,6 +24,7 @@ use openehr_rm::v1_2::model::{self, Container, RmAttribute, RmClass, RmTypeRef};
 use serde_json::Value;
 
 use super::LogQueryError;
+use super::elements::Place;
 
 /// The class the access log is queried as.
 pub const ACCESS_LOG_ENTRY: &str = "ACCESS_LOG_ENTRY";
@@ -46,8 +47,8 @@ pub enum Leaf {
 pub struct LogPath {
     /// The attribute names, the entry's first; empty for the entry itself.
     pub steps: Vec<String>,
-    /// Whether a step crosses a container, so the path reaches a list.
-    pub multiple: bool,
+    /// The number of steps to each list the path crosses, ascending.
+    pub lists: Vec<usize>,
     /// What the last step reaches.
     pub leaf: Leaf,
     /// The path as the query wrote it, its variable kept.
@@ -61,29 +62,29 @@ impl LogPath {
         self.steps.iter().map(String::as_str).collect()
     }
 
-    /// What this path reaches in `view`: the value, `null` where it reaches
-    /// nothing, and for a path that crosses a container the list of every
-    /// value it reaches.
+    /// The steps to each list the path crosses, the outermost first.
+    pub fn crossed(&self) -> impl Iterator<Item = &[String]> {
+        self.lists.iter().filter_map(|end| self.steps.get(..*end))
+    }
+
+    /// What this path reaches in `view`, reading the elements at `places`
+    /// of the lists it crosses: the value, `null` where it reaches nothing.
     #[must_use]
-    pub fn read(&self, view: &Value) -> Value {
-        let mut reached = vec![view];
-        for step in &self.steps {
-            reached = reached
-                .into_iter()
-                .filter_map(|value| value.get(step))
-                .flat_map(|value| match value {
-                    Value::Array(members) => members.iter().collect(),
-                    other => vec![other],
-                })
-                .collect();
+    pub fn read(&self, view: &Value, places: &[Place]) -> Value {
+        let mut reached = view;
+        for (at, step) in self.steps.iter().enumerate() {
+            let Some(value) = reached.get(step) else {
+                return Value::Null;
+            };
+            reached = match places.iter().find(|(depth, _)| *depth == at + 1) {
+                Some((_, place)) => match place.and_then(|place| value.get(place)) {
+                    Some(element) => element,
+                    None => return Value::Null,
+                },
+                None => value,
+            };
         }
-        if self.multiple {
-            Value::Array(reached.into_iter().cloned().collect())
-        } else {
-            reached
-                .first()
-                .map_or(Value::Null, |value| (*value).clone())
-        }
+        reached.clone()
     }
 }
 
@@ -107,8 +108,8 @@ pub(super) fn resolve(path: &IdentifiedPath, variable: &str) -> Result<LogPath, 
         class: class(ACCESS_LOG_ENTRY).ok_or(LogQueryError::NoModel)?,
         arguments: &[],
     };
-    let mut multiple = false;
-    for part in parts {
+    let mut lists = Vec::new();
+    for (at, part) in parts.iter().enumerate() {
         let Reached::Class { class, arguments } = on else {
             return Err(LogQueryError::UnknownAttribute {
                 attribute: part.name.clone(),
@@ -120,12 +121,14 @@ pub(super) fn resolve(path: &IdentifiedPath, variable: &str) -> Result<LogPath, 
                 attribute: part.name.clone(),
                 class: class.name.to_owned(),
             })?;
-        multiple |= found.container != Container::None;
+        if found.container != Container::None {
+            lists.push(at + 1);
+        }
         on = reached(class, arguments, found)?;
     }
     Ok(LogPath {
         steps: parts.iter().map(|part| part.name.clone()).collect(),
-        multiple,
+        lists,
         leaf: on.leaf(),
         text,
     })
@@ -241,10 +244,10 @@ mod tests {
         let party = path("SELECT l/accessor/party/external_ref/id/value FROM ACCESS_LOG_ENTRY l")
             .expect("resolves");
         assert_eq!(party.leaf, Leaf::Text);
-        assert!(!party.multiple);
+        assert_eq!(party.lists, [0; 0]);
         let version =
             path("SELECT l/items/version_id/value FROM ACCESS_LOG_ENTRY l").expect("resolves");
-        assert!(version.multiple, "items is a list");
+        assert_eq!(version.lists, [1], "items is a list");
         assert_eq!(version.leaf, Leaf::Text);
         assert!(
             path("SELECT l/link/sequence FROM ACCESS_LOG_ENTRY l").is_err(),
@@ -299,13 +302,16 @@ mod tests {
         });
         let version =
             path("SELECT l/items/version_id/value FROM ACCESS_LOG_ENTRY l").expect("resolves");
-        assert_eq!(
-            version.read(&view),
-            serde_json::json!(["a::s::1", "b::s::2"])
-        );
+        for (place, expected) in [
+            (Some(0), serde_json::json!("a::s::1")),
+            (Some(1), serde_json::json!("b::s::2")),
+            (None, Value::Null),
+        ] {
+            assert_eq!(version.read(&view, &[(1, place)]), expected);
+        }
         let ehr = path("SELECT l/ehr_id/value FROM ACCESS_LOG_ENTRY l").expect("resolves");
-        assert_eq!(ehr.read(&view), serde_json::json!("e"));
+        assert_eq!(ehr.read(&view, &[]), serde_json::json!("e"));
         let absent = path("SELECT l/query/language FROM ACCESS_LOG_ENTRY l").expect("resolves");
-        assert_eq!(absent.read(&view), Value::Null);
+        assert_eq!(absent.read(&view, &[]), Value::Null);
     }
 }

@@ -157,7 +157,8 @@ impl AccessLogStore {
     }
 
     /// The records the statement `sql`, bound to `values`, selects with the
-    /// record columns [`Self::search`] reads, in its order: the statement an AQL query over
+    /// record columns [`Self::search`] reads, each with the values of its
+    /// `places` columns, in its order: the statement an AQL query over
     /// the access log runs (`crate::aql::access_log::sql`).
     ///
     /// # Errors
@@ -167,12 +168,21 @@ impl AccessLogStore {
         &self,
         sql: String,
         values: sea_query_sqlx::SqlxValues,
-    ) -> Result<Vec<AccessLogRecord>, AccessLogError> {
+        places: &[String],
+    ) -> Result<Vec<(AccessLogRecord, Vec<Option<i64>>)>, AccessLogError> {
         let rows = sqlx::query_with(sqlx::AssertSqlSafe(sql), values)
             .persistent(false)
             .fetch_all(&mut *acquire(self.pool()).await?)
             .await?;
-        rows.iter().map(stored).collect()
+        rows.iter()
+            .map(|row| {
+                let places = places
+                    .iter()
+                    .map(|name| sqlx::Row::try_get(row, name.as_str()))
+                    .collect::<Result<Vec<Option<i64>>, sqlx::Error>>()?;
+                Ok((stored(row)?, places))
+            })
+            .collect()
     }
 }
 
