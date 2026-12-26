@@ -164,7 +164,6 @@ mod party_source_relationships_http;
 mod patient_data_assurance;
 mod pdf_original_http;
 mod pmir_feed_http;
-mod pmir_messages_http;
 mod policy_fixture;
 mod policy_grants_http;
 mod policy_registers_http;

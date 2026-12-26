@@ -36,7 +36,6 @@ pub mod ehrs;
 pub mod filed;
 pub mod give;
 pub mod grants;
-pub mod identity;
 pub mod integrity;
 pub mod lifecycle;
 pub mod marks;

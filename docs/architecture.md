@@ -2547,9 +2547,8 @@ with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
 pseudonym of another `PERSON`, a record subject or identifier with no live `PERSON` to hold it or a refused
 commit refuses the message: it keeps its splits and is logged, and
 the next message applies. An operator then acts on it (#5725,
-`identity_feed::operator`, `GET /admin/pmir/messages`, `POST
-…/{message_id}/retry` and `…/settle`, `ferroehr pmir`): a retry puts it back
-to `received` at its own `sequence`, so it applies next, under the
+`identity_feed::operator`, `ferroehr pmir`): a retry puts it back to `received`
+at its own `sequence`, so it applies next, under the
 transaction-level advisory lock every apply holds, and is refused when an
 applied message with a higher `sequence` names one of its `identities` (the
 Registry `Patient.id`s each row keeps after it applies), since each

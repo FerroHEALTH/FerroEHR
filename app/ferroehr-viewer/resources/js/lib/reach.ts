@@ -43,7 +43,6 @@ const ADMINISTRATORS = [
     '/access-log',
     '/access-policy',
     '/retention',
-    '/server/identity',
     '/server/integrity',
     '/settings',
 ];

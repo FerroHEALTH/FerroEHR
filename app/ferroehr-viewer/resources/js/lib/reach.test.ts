@@ -26,7 +26,7 @@ const nav: NavGroup[] = [
                 title: 'Server',
                 items: [
                     { title: 'Overview', href: '/server' },
-                    { title: 'Identity', href: '/server/identity' },
+                    { title: 'Integrity', href: '/server/integrity' },
                 ],
             },
             {

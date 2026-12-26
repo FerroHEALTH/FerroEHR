@@ -393,17 +393,16 @@ counts the ones that wait. An administrator works it off over the admin API:
   moved, or about a move that stopped half way.
 
 **An operator settles a refused message.** A refused message keeps what it
-split unresolved until an administrator acts on it, through the admin API
-(the Admin class and `[auth] product_scope`, with `[api] admin` on) or the
-CLI:
+split unresolved until an operator acts on it with `ferroehr pmir`, on the host or
+in the container the server runs in:
 
-| Step | Admin API | CLI |
-|---|---|---|
-| List the refused messages, and since when the feed is not whole: each with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `GET /admin/pmir/messages` | `ferroehr pmir list --operator <name>` |
-| Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next | `POST /admin/pmir/messages/{message_id}/retry` | `ferroehr pmir retry <id> --operator <name>` |
-| Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `POST /admin/pmir/messages/{message_id}/settle` with `{"decision": …, "reason": …}` | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
+| Step | Command |
+|---|---|
+| List the refused messages, and since when the feed is not whole: each with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `ferroehr pmir list --operator <name>` |
+| Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next | `ferroehr pmir retry <id> --operator <name>` |
+| Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
 
-A retry is refused (`409`) once a message received after it that names one of
+A retry is refused once a message received after it that names one of
 the same identities has applied: applying the older announcement would roll
 the identity back, so settle it instead. A discarded message can still have
 its splits lifted. No step applies a message by the operator's choice of

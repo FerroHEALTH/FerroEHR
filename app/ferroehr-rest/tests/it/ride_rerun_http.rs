@@ -25,8 +25,13 @@ use crate::common::{self, BASE};
 
 /// A grant change no replica is notified of (#6973), which overtakes the
 /// next ride.
-const STAMP: &str = "INSERT INTO party.binding_grant_stamp (party_id, stamped_xid) \
+const GRANT_STAMP: &str = "INSERT INTO party.binding_grant_stamp (party_id, stamped_xid) \
                      VALUES (gen_random_uuid(), pg_current_xact_id())";
+
+/// A caller facts change no replica is notified of (#6074), which overtakes
+/// the next ride too.
+const FACTS_STAMP: &str = "INSERT INTO party.binding_caller_fact_party (party_id, stamped_xid) \
+                           VALUES (gen_random_uuid(), pg_current_xact_id())";
 
 /// A server with the audit trail on, RBAC on and the Basic administrator
 /// `root`, with the IPS template and one EHR; the EHR's id.
@@ -184,6 +189,45 @@ async fn settled_entries(pool: &PgPool) -> i64 {
     }
 }
 
+/// The instruments the access path counts on, read back by [`reruns`].
+fn instruments() -> (
+    opentelemetry_sdk::metrics::SdkMeterProvider,
+    opentelemetry_sdk::metrics::InMemoryMetricExporter,
+) {
+    use opentelemetry::metrics::MeterProvider as _;
+    let exporter = opentelemetry_sdk::metrics::InMemoryMetricExporter::default();
+    let provider = opentelemetry_sdk::metrics::SdkMeterProvider::builder()
+        .with_reader(opentelemetry_sdk::metrics::PeriodicReader::builder(exporter.clone()).build())
+        .build();
+    ferroehr::telemetry::access_path::init(&provider.meter("ferroehr"));
+    (provider, exporter)
+}
+
+/// The requests run again (`access_policy_reruns_total`), every operation
+/// summed.
+fn reruns(
+    provider: &opentelemetry_sdk::metrics::SdkMeterProvider,
+    exporter: &opentelemetry_sdk::metrics::InMemoryMetricExporter,
+) -> u64 {
+    use opentelemetry_sdk::metrics::data::{AggregatedMetrics, MetricData, ScopeMetrics};
+    provider.force_flush().expect("flush the instruments");
+    let finished = exporter.get_finished_metrics().expect("finished metrics");
+    let Some(last) = finished.last() else {
+        return 0;
+    };
+    last.scope_metrics()
+        .flat_map(ScopeMetrics::metrics)
+        .filter(|metric| metric.name() == ferroehr::telemetry::access_path::ACCESS_POLICY_RERUNS)
+        .map(|metric| match metric.data() {
+            AggregatedMetrics::U64(MetricData::Sum(sum)) => sum
+                .data_points()
+                .map(opentelemetry_sdk::metrics::data::SumDataPoint::value)
+                .sum::<u64>(),
+            _ => 0,
+        })
+        .sum()
+}
+
 /// The COMPOSITION versions `ehr` holds.
 async fn compositions(pool: &PgPool, ehr: &str) -> i64 {
     sqlx::query_scalar(
@@ -198,8 +242,8 @@ async fn compositions(pool: &PgPool, ehr: &str) -> i64 {
 /// A request of `kind` answers alike on its first run and on the rerun a
 /// party store change forced, and each leaves the same access records; a
 /// commit writes one version each time.
-async fn a_rerun_answers_as_a_first_run(kind: Kind) {
-    let (provider, exporter) = crate::pmir_messages_http::instruments();
+async fn a_rerun_answers_as_a_first_run(kind: Kind, stamp: &'static str) {
+    let (provider, exporter) = instruments();
     let (_db, pool, app, ehr) = Box::pin(app()).await;
     let warm = send(&app, kind.request(&ehr)).await;
     assert!(warm.0.is_success(), "{kind:?} warms: {}", warm.2);
@@ -207,12 +251,12 @@ async fn a_rerun_answers_as_a_first_run(kind: Kind) {
     let versions = compositions(&pool, &ehr).await;
     let first = send(&app, kind.request(&ehr)).await;
     let after_first = settled_entries(&pool).await;
-    let reruns = crate::pmir_messages_http::reruns(&provider, &exporter);
-    sqlx::query(STAMP).execute(&pool).await.expect("the stamp");
+    let reruns = reruns(&provider, &exporter);
+    sqlx::query(stamp).execute(&pool).await.expect("the stamp");
     let again = send(&app, kind.request(&ehr)).await;
     let after_again = settled_entries(&pool).await;
     assert!(
-        crate::pmir_messages_http::reruns(&provider, &exporter) > reruns,
+        reruns(&provider, &exporter) > reruns,
         "{kind:?}: the ride the stamp overtook ran again"
     );
     assert_eq!(
@@ -237,17 +281,23 @@ async fn a_rerun_answers_as_a_first_run(kind: Kind) {
 /// A bodiless read.
 #[tokio::test]
 async fn a_read_rerun_answers_as_its_first_run() {
-    a_rerun_answers_as_a_first_run(Kind::Read).await;
+    a_rerun_answers_as_a_first_run(Kind::Read, GRANT_STAMP).await;
+}
+
+/// A bodiless read a caller facts change overtook.
+#[tokio::test]
+async fn a_read_rerun_after_a_facts_change_answers_as_its_first_run() {
+    a_rerun_answers_as_a_first_run(Kind::Read, FACTS_STAMP).await;
 }
 
 /// An AQL execution.
 #[tokio::test]
 async fn an_aql_rerun_answers_as_its_first_run() {
-    a_rerun_answers_as_a_first_run(Kind::Aql).await;
+    a_rerun_answers_as_a_first_run(Kind::Aql, GRANT_STAMP).await;
 }
 
 /// A clinical commit.
 #[tokio::test]
 async fn a_commit_rerun_answers_as_its_first_run() {
-    a_rerun_answers_as_a_first_run(Kind::Commit).await;
+    a_rerun_answers_as_a_first_run(Kind::Commit, GRANT_STAMP).await;
 }

@@ -459,8 +459,6 @@ const ADMIN_READ: &[(&str, &str)] = &[
     // The patient list reads each subject's name, birth date and sex across
     // EHRs and writes no record, so its POST is a search (#7762).
     ("POST", "/admin/patient-list"),
-    // The refused PMIR feed messages, by ids and counts (#5725).
-    ("GET", "/admin/pmir/messages"),
     // What was written while two patients were merged, by version ids (#8332).
     ("GET", "/admin/pmir/undone-merges"),
     ("GET", "/admin/pmir/undone-merges/{merge_id}"),
@@ -531,10 +529,6 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
     ("POST", "/admin/access-log/checkpoint"),
     // The outbox acknowledgement moves the reader's cursor (#4786).
     ("POST", "/admin/outbox/{reader}/ack"),
-    // A retry puts a refused PMIR feed message back in the queue, and a
-    // settlement closes it, lifting its splits on a recorded decision (#5725).
-    ("POST", "/admin/pmir/messages/{message_id}/retry"),
-    ("POST", "/admin/pmir/messages/{message_id}/settle"),
     // A decision on a document written while two patients were merged is a
     // recorded act of an administrator (#8332).
     ("POST", "/admin/pmir/undone-merges/{merge_id}/decisions"),

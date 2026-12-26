@@ -95,20 +95,6 @@ that stopped keeps the EHRs it had finished; run it again for the rest.
 
 [The same page in the dark theme](img/server-repository-dark.png)
 
-## Identity feed
-
-The identity feed at `/server/identity` lists the patient identity messages
-from the master patient index that the CDR refused
-(`GET /admin/pmir/messages`): when each arrived, its refusal code, how often
-it was applied and the identifiers and subjects it keeps split, as counts.
-The CDR answers no identifier value, so the page shows none. Retry applies a
-message again; Settle closes it unapplied, keeping its splits or lifting
-them, with your reason.
-
-![The Identity feed page: two refused messages with their reason, the attempts and what they keep split, each with Retry and Settle](img/server-identity.png)
-
-[The same page in the dark theme](img/server-identity-dark.png)
-
 ## Integrity
 
 The integrity page at `/server/integrity` runs the CDR's storage sweep
