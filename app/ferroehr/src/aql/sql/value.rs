@@ -607,12 +607,20 @@ impl Builder<'_> {
     /// statement wrapped around this one orders by the same keys with no
     /// expression or bound value repeated; the keys come back with their
     /// direction.
+    ///
+    /// An aggregate answers one row, which is sorted by any key, so its
+    /// statement carries no order. PostgreSQL refuses the ungrouped key.
     pub(super) fn build_order_by(
         &mut self,
         hidden: bool,
     ) -> Result<(WindowStatement, Vec<(String, bool)>), AqlError> {
         let mut window = WindowStatement::new();
         let mut keys = Vec::new();
+        // NOTE: QUERY master03 §ORDER BY sorts "the returned results", and §Aggregate functions
+        // returns a single one, so the clause is admitted and changes nothing (#8434).
+        if self.ir.aggregates() {
+            return Ok((window, keys));
+        }
         for key in self.ir.order_by.clone() {
             let OrderKey { path, ascending } = key;
             let order = if ascending { Order::Asc } else { Order::Desc };

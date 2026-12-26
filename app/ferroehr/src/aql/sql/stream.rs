@@ -389,10 +389,7 @@ pub(super) fn streaming_eligible(ir: &QueryIr, ctx: &SqlCtx) -> bool {
         && ctx.ehr_ids.is_empty()
         && ir.order_by.is_empty()
         && !ir.distinct
-        && !ir
-            .select
-            .iter()
-            .any(|c| matches!(c.value, SelectValue::Aggregate { .. }))
+        && !ir.aggregates()
 }
 
 impl Builder<'_> {

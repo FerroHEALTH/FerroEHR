@@ -107,6 +107,16 @@ impl SelectValue {
 }
 
 impl QueryIr {
+    /// Whether a SELECT column is an aggregate, which makes the result one row:
+    /// AQL 1.1 defines no grouping (QUERY master03 §Aggregate functions), and
+    /// an aggregate beside a plain projection is refused at planning.
+    #[must_use]
+    pub fn aggregates(&self) -> bool {
+        self.select
+            .iter()
+            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }))
+    }
+
     /// Calls `f` on every identified path the query reads: the SELECT
     /// columns, the WHERE predicate and the ORDER BY keys.
     pub fn for_each_path(&self, f: &mut impl FnMut(&PathTarget)) {
