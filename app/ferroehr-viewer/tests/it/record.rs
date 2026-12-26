@@ -576,12 +576,11 @@ async fn a_record_the_cdr_does_not_name_opens_its_administration() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("GET"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/ehr-access"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/restriction"))
         .and(query_param("ehr_id", EHR))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            format!(r#"{{"ehr_id":"{EHR}","versions":[]}}"#),
-            "application/json",
-        ))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(r#"{"restrictions":[]}"#, "application/json"),
+        )
         .mount(&viewer.cdr)
         .await;
     for page in ["access", "access/edit", "status", "care", "legal-marks"] {

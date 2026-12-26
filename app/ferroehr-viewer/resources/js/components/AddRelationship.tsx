@@ -85,7 +85,7 @@ export function AddRelationship({
     );
     return (
         <Dialog open={open} onOpenChange={shown}>
-            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <DialogContent>
                 <form onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-4">
                     <DialogHeader>
                         <DialogTitle>{t.title}</DialogTitle>
