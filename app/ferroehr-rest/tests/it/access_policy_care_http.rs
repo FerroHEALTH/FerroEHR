@@ -673,19 +673,17 @@ async fn a_care_role_in_a_records_settings_is_held_to_the_bound_value_set() {
     };
     let mut excepting = directive("deny", "RESP");
     excepting["exceptions"] = json!([directive("permit", "SPRF")]);
-    let latest = async || {
-        svc.ehr_object_latest_meta(ehr_id, ferroehr::service::ehr::object::EhrObject::Access)
-            .await
-            .expect("the EHR_ACCESS reads")
-            .expect("a current version")
-            .uid
-    };
     let commit = async |settings: Value| {
-        let current = latest().await;
+        let versions = svc
+            .ehr_access_versions(ehr_id)
+            .await
+            .expect("the EHR_ACCESS versions read");
+        let held = versions.len();
+        let (current, _) = versions.first().expect("a current version").clone();
         let written = svc
             .commit_ehr_access_settings(ehr_id, &current, settings)
             .await;
-        (current, written)
+        (held, written)
     };
     let refused = async |settings: Value, path: &str| {
         let (held, written) = commit(settings).await;
@@ -695,7 +693,11 @@ async fn a_care_role_in_a_records_settings_is_held_to_the_bound_value_set() {
                 if wrong.iter().any(|v| v.path == path)),
             "a 422 naming {path}: {error:?}"
         );
-        assert_eq!(latest().await, held, "the refused write left none");
+        let versions = svc
+            .ehr_access_versions(ehr_id)
+            .await
+            .expect("the versions read");
+        assert_eq!(versions.len(), held, "the refused write left none");
     };
     let role = "/settings/directives/0/applies_to/0/care_roles/0";
     refused(
@@ -716,7 +718,11 @@ async fn a_care_role_in_a_records_settings_is_held_to_the_bound_value_set() {
         "/settings/directives/0/applies_to/0/organisation_type",
     )
     .await;
-    let current = latest().await;
+    let versions = svc
+        .ehr_access_versions(ehr_id)
+        .await
+        .expect("the versions read");
+    let (current, _) = versions.first().expect("a current version");
     let whole = json!({ "_type": "EHR_ACCESS",
         "archetype_node_id": "openEHR-EHR-EHR_ACCESS.generic.v1",
         "archetype_details": { "_type": "ARCHETYPED", "rm_version": "1.2.0",

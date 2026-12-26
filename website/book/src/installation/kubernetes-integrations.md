@@ -240,8 +240,8 @@ clause 2.7 requires measures so the release cannot be downloaded except by
 authorised users. A published FHIR terminology endpoint answers `$expand` and
 `$lookup` to every client that reaches it, and FerroTERM has neither
 authentication nor a rate limit of its own. Its NetworkPolicy is therefore the
-one in this chart that narrows sources by default: ingress admits the pods of the CDR, the viewer
-on the terminology port and nothing else, egress admits DNS.
+one in this chart that narrows sources by default: ingress admits the pods of the CDR, the
+viewer and FerroBRIDGE on the terminology port and nothing else, egress admits DNS.
 `terminology.networkPolicy.extraIngressFrom` adds a peer you decide to admit.
 **No boolean opens this port** the way `networkPolicy.ingressAllowAll` opens the
 CDR's, and a peer you add is admitted exactly as written, which includes

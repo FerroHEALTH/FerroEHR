@@ -245,13 +245,21 @@ pub(crate) async fn commit(app: &Router, ehr: &str) -> String {
         .to_owned()
 }
 
-/// The current `EHR_ACCESS` version uid and settings of `ehr`, as an AQL
-/// query answers the admin.
+/// The current `EHR_ACCESS` version uid and settings of `ehr`, as the admin
+/// reads them.
 async fn current_settings(app: &Router, ehr: &str) -> (String, Value) {
-    let versions = crate::ehr_access_read_http::queried_versions(app, ehr, "root")
-        .await
-        .expect("the versions read");
-    let current = versions.first().expect("a current version");
+    let (status, body) = send(
+        app,
+        "GET",
+        &format!("{EXT}/admin/ehr-access?ehr_id={ehr}"),
+        "root",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "settings read: {body}");
+    let read: Value = serde_json::from_str(&body).expect("settings json");
+    let current = &read["versions"][0];
     (
         current["version_uid"]
             .as_str()
@@ -601,6 +609,17 @@ async fn a_malformed_id_is_refused_on_every_restriction_route() {
         preceding,
         "nothing is committed"
     );
+    let (status, answer) = send(
+        &app,
+        "GET",
+        &format!("{EXT}/admin/ehr-access?ehr_id=not-a-uuid"),
+        "root",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "register: {answer}");
+    assert!(answer.contains("invalid EHR id: not-a-uuid"), "{answer}");
 }
 
 /// The tags `GET /ehr/{ehr_id}/tags` lists the clinician, each as the object

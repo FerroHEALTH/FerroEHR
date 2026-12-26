@@ -10,6 +10,7 @@ admin_dismiss_parked_audit_record	false	-	-	Some((Update, ApplicationActivity))	
 admin_dump	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_ehr_access_commit	false	-	-	Some((Update, ApplicationActivity))	-	false	false
 admin_ehr_access_repair	false	-	-	Some((Update, ApplicationActivity))	-	false	false
+admin_ehr_access_versions	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_ehr_delete	true	Some(Admin)	true	Some((Delete, Ehr))	Delete	false	false
 admin_ehr_delete_all	true	Some(Admin)	true	Some((Delete, Ehr))	Delete	false	false
 admin_forget_audit_sink	false	-	-	Some((Delete, ApplicationActivity))	-	false	false
