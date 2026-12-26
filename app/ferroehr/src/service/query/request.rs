@@ -145,7 +145,7 @@ pub struct QueryOutcome {
     pub served_parties: Vec<(uuid::Uuid, crate::access_log::member::PartyClass)>,
     /// Whether this execution served parties [`Self::served_parties`] does not
     /// name: a demographic `SELECT DISTINCT`, or an aggregate that read more
-    /// than [`crate::aql::sql::MAX_NAMED_PARTIES`]. The access record says so.
+    /// rows than [`crate::aql::sql::MAX_NAMED_PARTIES`]. The access record says so.
     pub served_unnamed: bool,
     /// The storage domain the query read: the access record of a demographic
     /// query is filed under the demographic domain.

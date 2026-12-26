@@ -728,7 +728,7 @@ does ([the access log](access-log.md)). A care relationship is
 recorded by its subject, and a query joined to an EHR by the EHR. Recording
 never changes the answer: it refuses, limits and orders nothing. A `SELECT
 DISTINCT` cannot say which parties its rows came from, and an aggregate that
-read more than 10,000 does not name them; the one record of the statement [says
+read more than 10,000 rows does not name them; the one record of the statement [says
 so](audit.md#what-a-querys-record-does-not-name) (`parties_unnamed` in its
 `summary`).
 

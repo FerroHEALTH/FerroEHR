@@ -8,7 +8,7 @@
 //! They stand after the projection and no caller sees them. No openEHR spec
 //! governs them: our own design.
 
-use sea_query::Expr;
+use sea_query::{Expr, Query, SelectStatement};
 
 use crate::access_log::member::PartyClass;
 use crate::aql::ir::{QueryDomain, QueryIr, SelectValue, Source};
@@ -147,6 +147,9 @@ impl Builder<'_> {
     /// distinct containers the aggregate read, so each party that contributed
     /// is named as a clinical aggregate names its EHRs; empty for any other
     /// projection and for a `SELECT DISTINCT` ([`super::ACCESS_OBJECT_PREFIX`]).
+    ///
+    /// It reads the rows of the statement as built so far, so it comes after
+    /// the WHERE clause and before the order and the page.
     pub(super) fn build_access_object_columns(
         &mut self,
         ir: &QueryIr,
@@ -172,28 +175,37 @@ impl Builder<'_> {
                     [col(version, VersionRow::Kind), id],
                 )
             };
-            self.q.expr_as(bounded(id), iden(alias.as_str()));
+            let named = bounded(self.q.clone(), id);
+            self.q.expr_as(named, iden(alias.as_str()));
             aliases.push((alias, class));
         }
         aliases
     }
 }
 
-/// The distinct containers `id` names among the rows a demographic aggregate
-/// reads, as an array of at most one more than [`super::MAX_NAMED_PARTIES`],
-/// which tells an aggregate that read more.
-fn bounded(id: Expr) -> Expr {
-    const {
-        assert!(
-            super::MAX_NAMED_PARTIES == 10_000,
-            "the slice ends one past it"
-        );
-    };
-    // NOTE: `sea_query` 1.0 reads `[...]` in a custom expression as one quoted name, so a
-    // placeholder in a slice is never bound and the end is written out.
+/// The distinct containers `id` names among the rows `read`, the FROM and WHERE
+/// of a demographic aggregate, as an array; `NULL` when the aggregate read more
+/// than [`super::MAX_NAMED_PARTIES`] rows.
+///
+/// The array is a subquery of its own, so the aggregate keeps its plan and
+/// collects nothing: the rows are read again up to the bound, at the one
+/// snapshot of the statement, and past the bound not at all.
+fn bounded(mut read: SelectStatement, id: Expr) -> Expr {
+    let most = u64::try_from(super::MAX_NAMED_PARTIES).unwrap_or(u64::MAX);
+    read.clear_selects();
+    read.expr_as(id, iden("id")).limit(most);
+    let mut named = Query::select();
+    named
+        .expr(contributing(col("served", "id"), None))
+        .from_subquery(read, iden("served"));
+    // NOTE: PostgreSQL 19 §9.18.1, a CASE evaluates no subexpression its result does not need,
+    // so the subquery runs only once the count is known to be in the bound.
     Expr::cust_with_exprs(
-        "(array_agg(DISTINCT $1) FILTER (WHERE $2 IS NOT NULL))[1:10001]",
-        [id.clone(), id],
+        "CASE WHEN count(*) <= $1 THEN COALESCE($2, '{}') END",
+        [
+            Expr::val(i64::try_from(most).unwrap_or(i64::MAX)),
+            Expr::SubQuery(None, Box::new(named.into())),
+        ],
     )
 }
 
@@ -214,19 +226,25 @@ fn contributing(id: Expr, held: Option<Expr>) -> Expr {
 
 #[cfg(test)]
 mod tests {
+    use sea_query::ExprTrait as _;
+
     use super::*;
 
-    /// The array a demographic aggregate carries ends one past the most
-    /// parties a record names, so an aggregate over any number stays bounded.
+    /// The array a demographic aggregate carries is read by a subquery of the
+    /// aggregate's own rows that stops at the bound.
     #[test]
     fn the_containers_of_an_aggregate_are_bounded() {
-        let mut query = sea_query::Query::select();
-        query.expr(bounded(col("v", VersionRow::VoId)));
-        let (sql, values) = query.build(sea_query::PostgresQueryBuilder);
+        let mut read = Query::select();
+        read.expr(Expr::cust("count(*)"))
+            .from_as(VersionRow::Table, iden("v"))
+            .and_where(col("v", VersionRow::SysVersion).eq(7));
+        let mut query = Query::select();
+        query.expr(bounded(read, col("v", VersionRow::VoId)));
         assert_eq!(
-            sql,
-            r#"SELECT (array_agg(DISTINCT "v"."vo_id") FILTER (WHERE "v"."vo_id" IS NOT NULL))[1:10001]"#
+            query.to_string(sea_query::PostgresQueryBuilder),
+            "SELECT CASE WHEN count(*) <= 10000 THEN COALESCE((SELECT array_agg(DISTINCT \"served\".\"id\") \
+             FILTER (WHERE \"served\".\"id\" IS NOT NULL) FROM (SELECT \"v\".\"vo_id\" AS \"id\" \
+             FROM \"version\" AS \"v\" WHERE \"v\".\"sys_version\" = 7 LIMIT 10000) AS \"served\"), '{}') END"
         );
-        assert!(values.0.is_empty(), "the statement binds nothing");
     }
 }

@@ -166,9 +166,11 @@ log of the person concerned does not show the query:
 - **`SELECT DISTINCT`,** where an extra column changes which rows are distinct.
   Its record names an EHR only where the query itself names it by its `ehr_id`.
   Over parties it names none.
-- **An aggregate over more than 10,000 parties,** such as a `COUNT` over
-  `FROM PERSON`, and one whose parties could not be read back. Its record
-  names none of them.
+- **An aggregate that read more than 10,000 rows of parties,** such as a `COUNT`
+  over `FROM PERSON`, and one whose parties could not be read back. Its record
+  names none of them. A row is a party, or with `CONTAINS` one thing found
+  inside it, so a party with three identities is three rows of
+  `FROM PERSON p CONTAINS PARTY_IDENTITY i`.
 
 Where the parties are unnamed, the record says so: `parties_unnamed` in its
 `summary`.

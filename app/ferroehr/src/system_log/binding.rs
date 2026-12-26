@@ -251,7 +251,7 @@ pub struct Summary {
     /// The EHR ids the refused requests named.
     pub ehr_ids: Vec<String>,
     /// Whether the record is instead of a query that served parties it does not
-    /// name: a `SELECT DISTINCT`, or an aggregate that read more than
+    /// name: a `SELECT DISTINCT`, or an aggregate that read more rows than
     /// [`MAX_NAMED_PARTIES`](crate::aql::sql::MAX_NAMED_PARTIES). The count is
     /// then the rows it answered.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

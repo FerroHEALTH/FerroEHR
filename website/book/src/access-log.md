@@ -14,7 +14,7 @@ FerroEHR's proposal to openEHR, which no openEHR release defines yet. Reads,
 writes, AQL queries, exports, refusals and reads of the access log itself each
 write one. An AQL statement that served one EHR writes its own entry and the
 entry of that EHR. A `SELECT DISTINCT`, and an aggregate over more
-than 10,000 parties, writes its own entry or record alone, without [whose data it read](audit.md#what-a-querys-record-does-not-name).
+than 10,000 rows of parties, writes its own entry or record alone, without [whose data it read](audit.md#what-a-querys-record-does-not-name).
 One that served several writes one entry for the request,
 which names no EHR and carries one member per EHR that contributed a row, a
 statement that projects only the EHR (`SELECT e/ehr_id/value FROM EHR e`)
