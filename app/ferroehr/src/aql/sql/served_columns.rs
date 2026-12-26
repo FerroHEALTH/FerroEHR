@@ -183,15 +183,17 @@ impl Builder<'_> {
 /// reads, as an array of at most one more than [`super::MAX_NAMED_PARTIES`],
 /// which tells an aggregate that read more.
 fn bounded(id: Expr) -> Expr {
+    const {
+        assert!(
+            super::MAX_NAMED_PARTIES == 10_000,
+            "the slice ends one past it"
+        );
+    };
+    // NOTE: `sea_query` 1.0 reads `[...]` in a custom expression as one quoted name, so a
+    // placeholder in a slice is never bound and the end is written out.
     Expr::cust_with_exprs(
-        "(array_agg(DISTINCT $1) FILTER (WHERE $2 IS NOT NULL))[1:$3]",
-        [
-            id.clone(),
-            id,
-            Expr::val(
-                i32::try_from(super::MAX_NAMED_PARTIES.saturating_add(1)).unwrap_or(i32::MAX),
-            ),
-        ],
+        "(array_agg(DISTINCT $1) FILTER (WHERE $2 IS NOT NULL))[1:10001]",
+        [id.clone(), id],
     )
 }
 
@@ -220,9 +222,11 @@ mod tests {
     fn the_containers_of_an_aggregate_are_bounded() {
         let mut query = sea_query::Query::select();
         query.expr(bounded(col("v", VersionRow::VoId)));
+        let (sql, values) = query.build(sea_query::PostgresQueryBuilder);
         assert_eq!(
-            query.to_string(sea_query::PostgresQueryBuilder),
+            sql,
             r#"SELECT (array_agg(DISTINCT "v"."vo_id") FILTER (WHERE "v"."vo_id" IS NOT NULL))[1:10001]"#
         );
+        assert!(values.0.is_empty(), "the statement binds nothing");
     }
 }

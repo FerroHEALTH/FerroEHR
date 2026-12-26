@@ -25,7 +25,7 @@ use ferroehr::system_log::sender::start;
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::common::{self, BASE, EXT};
+use crate::common::{self, BASE, EXT, FHIR};
 use crate::hospital::build::{audit, world};
 use crate::hospital::care_relationship::entries_of;
 use crate::hospital::world::{
@@ -298,7 +298,7 @@ async fn a_person_without_an_ehr_reads_who_queried_them() {
             &world.app,
             "root",
             "GET",
-            &format!("/fhir/r4/AuditEvent?date=ge2020-01-01&patient={person}"),
+            &format!("{FHIR}/AuditEvent?date=ge2020-01-01&patient={person}"),
             None,
             None,
         )

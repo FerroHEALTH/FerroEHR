@@ -366,3 +366,86 @@ async fn naming_the_served_parties_changes_no_answer() {
         assert_eq!(outcome.served_unnamed, unnamed, "{aql}");
     }
 }
+
+/// An aggregate is answered in every form AQL gives it, with a parameter, a
+/// `LIMIT`, an `OFFSET` past its one row, a `DISTINCT` inside or no row to
+/// read, and names each party it read once; a paged `SELECT DISTINCT` says it
+/// names none.
+#[tokio::test]
+async fn every_form_of_an_aggregate_is_answered_and_names_whom_it_read() {
+    let (_db, svc) = mapped().await;
+    let ada = of_the_site(&svc, PartyKind::Person, "Ada", false).await;
+    let bram = of_the_site(&svc, PartyKind::Person, "Bram", false).await;
+    let cleo = of_the_site(&svc, PartyKind::Person, "Cleo", true).await;
+    let ward = of_the_site(&svc, PartyKind::Organisation, "Ward", false).await;
+    let everyone = [bram, ada, cleo, ward];
+    let persons = &everyone[..3];
+    let identities = "FROM PERSON p CONTAINS PARTY_IDENTITY i";
+    let cases: Vec<(String, Value, &[VoId], bool)> = vec![
+        (
+            "SELECT COUNT(p) AS n FROM PERSON p WHERE p/name/value = $who".to_owned(),
+            json!([[1]]),
+            &everyone[..1],
+            false,
+        ),
+        (
+            "SELECT COUNT(p/uid/value) AS n FROM PARTY p WHERE p/name/value = $who".to_owned(),
+            json!([[1]]),
+            &everyone[..1],
+            false,
+        ),
+        (
+            "SELECT COUNT(p) AS n FROM PARTY p LIMIT 1".to_owned(),
+            json!([[4]]),
+            &everyone,
+            false,
+        ),
+        (
+            "SELECT COUNT(p) AS n FROM PERSON p LIMIT 1 OFFSET 1".to_owned(),
+            json!([]),
+            &[],
+            false,
+        ),
+        (
+            format!("SELECT COUNT(*) AS n {identities}"),
+            json!([[4]]),
+            persons,
+            false,
+        ),
+        (
+            format!("SELECT COUNT(DISTINCT i/name/value) AS n {identities}"),
+            json!([[2]]),
+            persons,
+            false,
+        ),
+        (
+            "SELECT COUNT(p/uid/value) AS n FROM VERSION v[ALL_VERSIONS] CONTAINS PERSON p"
+                .to_owned(),
+            json!([[3]]),
+            persons,
+            false,
+        ),
+        (
+            "SELECT MIN(p/name/value) AS n FROM PERSON p WHERE p/name/value = 'Nobody'".to_owned(),
+            json!([[null]]),
+            &[],
+            false,
+        ),
+        (
+            format!("SELECT DISTINCT i/name/value {identities} ORDER BY i/name/value LIMIT 1"),
+            json!([["alias"]]),
+            &[],
+            true,
+        ),
+    ];
+    for (aql, expected, parties, unnamed) in cases {
+        let mut request = AqlQueryRequest::default();
+        if aql.contains("$who") {
+            request.parameters.insert("who".to_owned(), json!("Bram"));
+        }
+        let outcome = query(&svc, &aql, &request).await;
+        assert_eq!(Value::Array(rows(&outcome)), expected, "{aql}");
+        assert_eq!(served(&outcome), ids(parties), "{aql}");
+        assert_eq!(outcome.served_unnamed, unnamed, "{aql}");
+    }
+}
