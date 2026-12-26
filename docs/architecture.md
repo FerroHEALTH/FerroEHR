@@ -672,7 +672,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   it, and an erasure of a member replaces that member alone. A request that
   served several parties of the demographic model names them on its own event
   (`AuditEvent::parties`), so the record is an entry with a member per party
-  (`party_id` and `party_class`, `audit/0021_access_log_party_members.sql`); a
+  (`party_id` and `party_class`, `audit/0022_access_log_party_members.sql`); a
   `PERSON` is its member's subject, which the ITI-81 search finds without an
   EHR, and one party alone keeps the system
   record of a read by id. The digest of a party member has a tag of its own,
