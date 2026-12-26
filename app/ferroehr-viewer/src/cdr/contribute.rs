@@ -120,18 +120,18 @@ impl From<&Committer> for PartyProxy {
 
 /// One version of a contribution.
 #[derive(Clone)]
-pub struct Change {
+pub struct Change<T = Versionable> {
     /// The kind of change, its version's audit change type.
     pub kind: AuditChangeType,
     /// The version it replaces, `None` for an object's first version.
     pub replaces: Option<VersionUid>,
     /// The lifecycle state the version is committed in.
     pub state: VersionLifecycleState,
-    /// The version's content.
-    pub data: Versionable,
+    /// The version's content, `None` for a deletion.
+    pub data: Option<T>,
 }
 
-impl std::fmt::Debug for Change {
+impl<T> std::fmt::Debug for Change<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Change")
             .field("kind", &self.kind)
@@ -146,8 +146,8 @@ pub struct Audit {
     pub committer: Committer,
     /// The change type of the contribution itself.
     pub kind: AuditChangeType,
-    /// Why the record changes.
-    pub description: String,
+    /// Why the record changes, when the user is asked.
+    pub description: Option<String>,
 }
 
 impl std::fmt::Debug for Audit {
@@ -186,14 +186,16 @@ impl Audit {
             _type: Some(String::from("UPDATE_AUDIT")),
             system_id: None,
             change_type: coded(kind.code(), kind.rubric()),
-            description: Some(DvText::DvText(DvTextData {
-                value: self.description.clone(),
-                hyperlink: None,
-                formatting: None,
-                mappings: None,
-                language: None,
-                encoding: None,
-            })),
+            description: self.description.clone().map(|value| {
+                DvText::DvText(DvTextData {
+                    value,
+                    hyperlink: None,
+                    formatting: None,
+                    mappings: None,
+                    language: None,
+                    encoding: None,
+                })
+            }),
             committer: PartyProxy::from(&self.committer),
             additional_properties: std::collections::BTreeMap::new(),
         })
@@ -206,7 +208,7 @@ impl Audit {
     /// # Errors
     /// Returns [`CdrError::Shape`] for a replaced version whose id is no
     /// `OBJECT_VERSION_ID`.
-    pub fn contribution(&self, changes: Vec<Change>) -> Result<NewContribution, CdrError> {
+    pub fn contribution<T>(&self, changes: Vec<Change<T>>) -> Result<NewContribution<T>, CdrError> {
         let versions = changes
             .into_iter()
             .map(|change| {
@@ -220,7 +222,7 @@ impl Audit {
                     signature: None,
                     lifecycle_state: coded(change.state.code(), change.state.rubric()),
                     attestations: None,
-                    data: Some(change.data),
+                    data: change.data,
                     commit_audit: self.of(change.kind),
                     additional_properties: std::collections::BTreeMap::new(),
                 })

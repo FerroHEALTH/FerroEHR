@@ -155,7 +155,7 @@ pub(super) struct Persons(pub(super) Vec<Party>);
 impl Persons {
     /// The person `subject` names: the one whose id it holds, or else the one
     /// that carries it as an identifier of the namespace.
-    fn of(&self, subject: &Subject) -> Option<&Party> {
+    pub(super) fn of(&self, subject: &Subject) -> Option<&Party> {
         let named = |party: &&Party| {
             uid(party).is_some_and(|uid| uid.eq_ignore_ascii_case(object_id(&subject.id)))
         };

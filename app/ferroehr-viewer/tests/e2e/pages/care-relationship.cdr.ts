@@ -1,17 +1,15 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { done, fixture, get, json, put, read, remove, type Answer } from '../answer.ts';
+import { fixture, get, json, read, type Answer } from '../answer.ts';
 
-/** The versions of one care relationship, its next version and its removal; the Care tab's file answers the list it is found in. */
+/** The versions of one care relationship; the memberships, whose ids open with `6f00ff00-`, are their own page's. The Care tab's file answers the list it is found in and every write. */
 export const answers: Answer[] = [
     get(
-        /extensions\/v1\/versioned_care_relationship\/[0-9a-f-]+\/revision_history/,
+        /extensions\/v1\/demographic\/versioned_party_relationship\/(?!6f00ff00-)[0-9a-f-]+\/revision_history/,
         fixture('care-relationship-history.json'),
     ),
-    get(/extensions\/v1\/versioned_care_relationship\/[0-9a-f-]+\/version\/.+/, () =>
+    get(/extensions\/v1\/demographic\/versioned_party_relationship\/(?!6f00ff00-)[0-9a-f-]+\/version\/.+/, () =>
         json({ ...read<object>('party-version.json'), data: read<object[]>('care-relationships.json')[0] }),
     ),
-    put(/extensions\/v1\/care_relationship\/[0-9a-f-]+/, done),
-    remove(/extensions\/v1\/care_relationship\/[0-9a-f-]+/, done),
 ];

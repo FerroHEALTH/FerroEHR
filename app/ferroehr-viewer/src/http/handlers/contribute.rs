@@ -362,7 +362,7 @@ impl Desk<'_> {
             kind: AuditChangeType::Creation,
             replaces: None,
             state: VersionLifecycleState::Complete,
-            data: Versionable::Composition(built),
+            data: Some(Versionable::Composition(built)),
         })
     }
 
@@ -392,7 +392,7 @@ impl Desk<'_> {
             kind,
             replaces: Some(uid),
             state,
-            data: Versionable::Composition(next),
+            data: Some(Versionable::Composition(next)),
         })
     }
 
@@ -417,7 +417,7 @@ impl Desk<'_> {
             kind: AuditChangeType::Modification,
             replaces: Some(uid),
             state,
-            data: Versionable::EhrStatus(status),
+            data: Some(Versionable::EhrStatus(status)),
         })
     }
 }
@@ -490,7 +490,7 @@ pub async fn commit(
     let audit = Audit {
         committer,
         kind,
-        description: input.description.trim().to_owned(),
+        description: Some(input.description.trim().to_owned()),
     };
     let contribution = audit
         .contribution(changes)

@@ -758,9 +758,12 @@ the record's subject: each carer with the care role, the period, the path the
 carer holds it by (direct or through the team) and its state. The list opens
 on the relationships live today. Choose another day under **Live on**, or turn
 on **Ended ones too** for every relationship. A record whose status names no
-subject has none. The list is FerroEHR's extension
-`GET {extensions}/care_relationship`, and each carer's name comes from the
-Demographic API. The subject id stays on the server.
+subject has none, and neither has one whose subject is no `PERSON` you may read.
+The list is AQL over the relationships of that `PERSON`
+(`FROM VERSION v CONTAINS PARTY_RELATIONSHIP r WHERE r/source/id/value = $person`),
+and each carer's name comes from the Demographic API. The subject id stays on the
+server. Without **Ended ones too** the list leaves out one that has ended, also
+while the time the access policy allows after an end still runs.
 
 ![The Care tab: two live care relationships with their carer, care role, period, path and state](img/record-care.png)
 
@@ -774,8 +777,9 @@ Demographic API. The subject id stays on the server.
 or an organisation, by a part of its name or its whole identifier; the
 record's own subject is left out. Choose the care role, search the
 organisation in whose care the relationship is, and set the first day. A
-relationship without a last day stays open. The CDR names the record's subject
-as the source itself (`POST {extensions}/care_relationship`).
+relationship without a last day stays open. The viewer commits it as a
+contribution (`POST /demographic/contribution`) whose source is the `PERSON` the
+record is about.
 
 ![The sheet that adds a care relationship: the carer, the care role, the provider and the period](img/record-care-add.png)
 
@@ -793,7 +797,7 @@ and a refusal shows its status with what you entered kept.
 A carer's name opens the relationship at `/patients/{ehr_id}/care/{uid}`: the
 carer, the care role, the provider, the period, the path and the state, with
 every version and who committed it. From there you change, end or remove it.
-Each write names the version the page was drawn from, so a relationship someone
+Each write is a contribution that names the version the page was drawn from, so a relationship someone
 else changed meanwhile is refused and nothing is overwritten.
 
 - **Change** saves a new role or period as the next version. A part you leave as
@@ -808,9 +812,8 @@ else changed meanwhile is refused and nothing is overwritten.
   today too, with no day left in its period. A relationship that has not begun
   cannot be ended. If the CDR refuses an end, the page says that the carer still
   has access and points to **Remove**.
-- **Remove** takes away one written by mistake
-  (`DELETE {extensions}/care_relationship/{uid}`). The CDR keeps its earlier
-  versions.
+- **Remove** takes away one written by mistake, as a version of the change type
+  `deleted`. The CDR keeps its earlier versions.
 
 ## Export
 

@@ -26,7 +26,6 @@ use crate::cdr::care_write::CareRole;
 use crate::cdr::membership::{NewMembership, membership_uid, provisioned, with_role};
 use crate::cdr::parties::{PartyKind, parts};
 use crate::cdr::party_write::Referred;
-use crate::cdr::stored_relationship::Resource;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::care_one::{cdr_day, version_of};
 use crate::http::handlers::party::read;
@@ -198,7 +197,7 @@ pub async fn show(
 ) -> laravel::Result<Page> {
     let (found, history) = futures::join!(
         find(&cdr, &credential, uid),
-        cdr.relationship_history(&credential, Resource::Party, uid),
+        cdr.relationship_history(&credential, uid),
     );
     let membership = match found {
         Ok(None) => laravel::abort!(404),
@@ -361,13 +360,13 @@ async fn save(
     write: &'static str,
 ) -> laravel::Result<()> {
     let version = version_of(replaces, uid)?;
-    let state = match cdr.kept_state(credential, Resource::Party, &version).await {
+    let state = match cdr.kept_state(credential, &version).await {
         Ok(Some(state)) => state,
         Ok(None) => invalid!(lifecycle => "lifecycle"),
         Err(error) => return version_refused(&error, write),
     };
     match cdr
-        .change_relationship(credential, Resource::Party, &version, relationship, state)
+        .change_relationship(credential, &version, relationship, state)
         .await
     {
         Ok(()) => Ok(()),

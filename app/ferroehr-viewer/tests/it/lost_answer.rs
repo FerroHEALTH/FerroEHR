@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A write whose answer was lost, over a `wiremock` CDR: the first attempt
-//! commits and answers `500`, and the client's repeat is refused because the
+//! commits and answers `500`, and the viewer's repeat is refused because the
 //! version it names is no longer the latest. The page says that it is saved
 //! only when the CDR holds the user's own commit with the content they sent.
 
@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, ResponseTemplate};
 
+use crate::care::{CONTRIBUTION, serve_care};
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// The invented EHR.
@@ -228,15 +229,16 @@ async fn caring(listed: &Value, change: &str, subject: &str) -> (Viewer, String)
     let extensions = "/ferroehr/rest/extensions/v1";
     let status = format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status");
     serve(&viewer, &status, &document("ehr-status.json")).await;
-    serve(&viewer, &format!("{extensions}/care_relationship"), listed).await;
+    serve_care(&viewer, listed).await;
     let history = followed(
         document("care-relationship-history.json"),
         REMOVED,
         (change, None),
         (&viewer.provider.uri(), subject),
     );
-    let versions =
-        format!("{extensions}/versioned_care_relationship/{RELATIONSHIP}/revision_history");
+    let versions = format!(
+        "{extensions}/demographic/versioned_party_relationship/{RELATIONSHIP}/revision_history"
+    );
     serve(&viewer, &versions, &history).await;
     (viewer, session)
 }
@@ -258,8 +260,7 @@ async fn removal(viewer: &Viewer, session: &str) -> TestResponse {
 /// change of type `change` by the user as the newest version.
 async fn remove(status: u16, change: &str) -> TestResponse {
     let (viewer, session) = caring(&document("care-relationships.json"), change, USER).await;
-    let at = format!("/ferroehr/rest/extensions/v1/care_relationship/{RELATIONSHIP}");
-    lose_the_answer(&viewer, "DELETE", &at, status).await;
+    lose_the_answer(&viewer, "POST", CONTRIBUTION, status).await;
     removal(&viewer, &session).await
 }
 
