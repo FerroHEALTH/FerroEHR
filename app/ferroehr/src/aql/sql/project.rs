@@ -10,8 +10,9 @@
 //! rebuilt and its path evaluated in Rust. A VERSION or EHR field, a function
 //! and an aggregate return their typed value, a `timestamptz` beside its
 //! session offset; a literal returns nothing. A `SELECT DISTINCT` keeps its
-//! cells in SQL, where PostgreSQL compares them, and so does a list of
-//! attestations, which PostgreSQL aggregates. No openEHR spec governs the
+//! cells in SQL, where PostgreSQL compares them, and so do a list of
+//! attestations, which PostgreSQL aggregates, and a cell read off the element
+//! of a list, which PostgreSQL has opened into rows. No openEHR spec governs the
 //! projection mechanics: our own design.
 
 use sea_query::Expr;
@@ -92,8 +93,10 @@ impl Builder<'_> {
     }
 
     /// The cell of a projected path rendered in Rust, with its SQL columns
-    /// and its fallback `RESULT_SET` path, or `None` for an attestation path
-    /// and a data leaf with unbound structure steps.
+    /// and its fallback `RESULT_SET` path, or `None` for an attestation path,
+    /// a data leaf that crosses a list, whose element is a jsonb PostgreSQL
+    /// takes out of it ([`super::elements`]), and one with unbound structure
+    /// steps.
     fn rendered_path(
         &mut self,
         i: usize,
@@ -125,6 +128,9 @@ impl Builder<'_> {
             let cols = self.typed_columns(i, uid, false);
             return Ok(Some((CellKind::Column(render), cols, path)));
         }
+        if leaf.fragment_multi_valued() {
+            return Ok(None);
+        }
         let (start, rest) = self.walk_start(leaf)?;
         if !rest.is_empty() {
             return Ok(None);
@@ -146,13 +152,11 @@ impl Builder<'_> {
             }
             None => false,
         };
-        let program = self.fragment_program(leaf)?;
-        let list = program.is_some() && leaf.fragment_multi_valued();
+        let program = self.fragment_program(&leaf.fragment)?;
         let group = self.node_group(&start);
         let cell = FragmentCell {
             group,
             path: program,
-            list,
             guarded,
         };
         Ok(Some((CellKind::Fragment(cell), sql_cols, path)))

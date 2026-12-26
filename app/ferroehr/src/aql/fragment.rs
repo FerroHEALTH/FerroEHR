@@ -161,20 +161,9 @@ impl FragmentPath {
         self.steps.first().map(|step| step.member.as_str())
     }
 
-    /// Every item the path selects in a root whose first-step member is
-    /// `reached` and that has no other member, in document order: what
-    /// [`Self::all`] answers when only that member can matter.
-    #[must_use]
-    pub fn all_below<'a>(&self, reached: &'a Value) -> Vec<&'a Value> {
-        let mut out = Vec::new();
-        self.walk_reached(reached, 0, &mut |found| {
-            out.push(found);
-            false
-        });
-        out
-    }
-
-    /// The first item of [`Self::all_below`].
+    /// The first item the path selects in a root whose first-step member is
+    /// `reached` and that has no other member: what [`Self::first`] answers
+    /// when only that member can matter.
     #[must_use]
     pub fn first_below<'a>(&self, reached: &'a Value) -> Option<&'a Value> {
         let mut first = None;

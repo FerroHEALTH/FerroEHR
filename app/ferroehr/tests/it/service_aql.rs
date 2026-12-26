@@ -127,6 +127,13 @@ fn rows(result: &Value) -> &Vec<Value> {
     result["rows"].as_array().expect("rows array")
 }
 
+/// The rows of `result` in the order of their JSON text.
+fn sorted(result: &Value) -> Vec<Value> {
+    let mut found = rows(result).clone();
+    found.sort_by_key(Value::to_string);
+    found
+}
+
 fn ehr_scope(ehr_id: &str) -> AqlQueryRequest {
     // ITS-REST `docs/query/Request.md`: `ehr_id` is "used to execute the query
     // within a single EHR context"; it is the one-element `ehr_ids` scope.
@@ -2265,8 +2272,8 @@ fn multi_fragment_composition() -> Value {
 /// only the LAST element satisfies each predicate, the row must return for
 /// `=`, `LIKE`, `MATCHES` and `EXISTS` alike — the first-match scalar
 /// extraction this replaces saw only element one. (QUERY master03 §WHERE is
-/// silent on multi-valued predicates; a list attribute inside one node is
-/// tested on any element, as the `condition` module records.)
+/// silent on multi-valued predicates; a clause holds for a row when it holds for
+/// some element of the list, our own design, #8439.)
 #[tokio::test]
 async fn multi_valued_fragment_predicates_are_any_match() {
     let (_db, svc) = crate::fixtures::service().await;
@@ -2353,11 +2360,9 @@ async fn multi_valued_fragment_predicates_are_any_match() {
     assert_eq!(rows(&none).len(), 0, "no element satisfies: {none}");
 }
 
-/// Projection over a multi-valued fragment path serves EVERY match as one
-/// jsonb array cell, and NULL where the path matches nothing — QUERY master03
-/// §Identified Paths is silent on the shape; the array cell is the decided
-/// semantics (the first-match scalar served one target where the data held
-/// two).
+/// A projection through a list inside one node answers a row per element, two
+/// lists answer their product, and an empty list answers one row with a `null`
+/// cell (our own design, #8439; QUERY master03 §Identified Paths is silent).
 #[tokio::test]
 async fn multi_valued_fragment_projection_serves_every_match() {
     let (_db, svc) = crate::fixtures::service().await;
@@ -2377,14 +2382,14 @@ async fn multi_valued_fragment_projection_serves_every_match() {
     )
     .await;
     assert_eq!(
-        rows(&r)[0][0],
-        json!(["ehr://x/first", "ehr://x/last"]),
-        "every link target projects, in document order: {r}"
-    );
-    assert_eq!(
-        rows(&r)[0][1],
-        json!(["Dr First", "Dr Second"]),
-        "every participation performer projects: {r}"
+        sorted(&r),
+        [
+            json!(["ehr://x/first", "Dr First"]),
+            json!(["ehr://x/first", "Dr Second"]),
+            json!(["ehr://x/last", "Dr First"]),
+            json!(["ehr://x/last", "Dr Second"]),
+        ],
+        "two lists answer every pair of their elements: {r}"
     );
 
     // The plain composition has no links: the cell is null, never [].
@@ -2397,9 +2402,9 @@ async fn multi_valued_fragment_projection_serves_every_match() {
     )
     .await;
     assert_eq!(
-        rows(&empty)[0][0],
-        Value::Null,
-        "no match is a NULL cell: {empty}"
+        rows(&empty),
+        &vec![json!([null])],
+        "an empty list is one row with a NULL cell: {empty}"
     );
 }
 
@@ -2434,13 +2439,11 @@ fn list_tail_composition() -> Value {
 }
 
 /// A projection whose path ENDS on a list attribute inside a fragment answers
-/// that attribute's own list, one level deep, and `null` when the list is
-/// absent; a path below the list keeps the array of its matches (#4413). The
-/// RM fixes the value at the path as the attribute's `List<T>` (RM Common IM
-/// `FEEDER_AUDIT.originating_system_item_ids`); the column shape is our own
-/// design, QUERY master03 §Identified Paths being silent.
+/// each element whole, a row each, and one row with a `null` cell when the list
+/// is absent; a condition on that list keeps the rows of the elements that meet
+/// it (our own design, #8439; QUERY master03 §Identified Paths is silent).
 #[tokio::test]
-async fn a_projection_ending_on_a_fragment_list_answers_the_list() {
+async fn a_projection_ending_on_a_fragment_list_answers_its_elements() {
     let (_db, svc) = crate::fixtures::service().await;
     let ehr_id = crate::fixtures::create_ehr(&svc).await.to_string();
     let body = list_tail_composition();
@@ -2463,9 +2466,9 @@ async fn a_projection_ending_on_a_fragment_list_answers_the_list() {
         rows(&r),
         &vec![json!([
             uid,
-            body["feeder_audit"]["originating_system_item_ids"]
+            body["feeder_audit"]["originating_system_item_ids"][1]
         ])],
-        "the order numbers are the list itself, never [[...]]: {r}"
+        "the condition and the cell read one order number: {r}"
     );
 
     let r = run_aql(
@@ -2475,9 +2478,9 @@ async fn a_projection_ending_on_a_fragment_list_answers_the_list() {
     )
     .await;
     assert_eq!(
-        rows(&r)[0][0],
-        json!(["ORD-PLACER-1", "ORD-FILLER-1"]),
-        "a path below the list keeps the array of its matches: {r}"
+        sorted(&r),
+        [json!(["ORD-FILLER-1"]), json!(["ORD-PLACER-1"])],
+        "a path below the list answers a row per element: {r}"
     );
 
     for (path, expected) in [
@@ -2498,7 +2501,12 @@ async fn a_projection_ending_on_a_fragment_list_answers_the_list() {
             ehr_scope(&ehr_id),
         )
         .await;
-        assert_eq!(&rows(&r)[0][0], expected, "{path} answers its list: {r}");
+        let elements: Vec<Value> = rows(&r).iter().map(|row| row[0].clone()).collect();
+        assert_eq!(
+            &json!(elements),
+            expected,
+            "{path} answers its elements: {r}"
+        );
     }
 
     let r = run_aql(
@@ -2555,8 +2563,8 @@ async fn fragment_step_predicates_filter_the_matching_elements() {
     )
     .await;
     assert_eq!(
-        rows(&filtered)[0][0],
-        json!(["ehr://x/last"]),
+        rows(&filtered),
+        &vec![json!(["ehr://x/last"])],
         "the filter selects the SECOND link: {filtered}"
     );
 
@@ -4014,8 +4022,8 @@ async fn exists_is_path_level() {
 
 /// A test of a list attribute inside one node is unknown over an empty or
 /// absent list, as every absent path is under three-valued logic: `NOT (link
-/// = 'x')` drops a composition without links and keeps one whose links all
-/// differ from `'x'`.
+/// = 'x')` drops a composition without links and keeps one with a link that
+/// differs from `'x'`.
 #[tokio::test]
 async fn a_list_test_over_no_elements_is_unknown() {
     let (_db, svc) = crate::fixtures::service().await;

@@ -80,7 +80,7 @@ fn build_prepared(q: &str) -> ferroehr::aql::sql::PreparedQuery {
 
 /// The fragment read of the first SELECT column of `q`: its path text and
 /// whether it is one array cell; the statement builds no jsonb for it.
-fn first_fragment(q: &str) -> (Option<String>, bool) {
+fn first_fragment(q: &str) -> Option<String> {
     let built = build_prepared(q);
     assert!(
         !built.sql.contains("jsonb_path_query") && !built.sql.contains("to_jsonb("),
@@ -89,7 +89,7 @@ fn first_fragment(q: &str) -> (Option<String>, bool) {
     );
     match &built.layout.columns[0].kind {
         ferroehr::aql::sql::CellKind::Fragment(cell) => {
-            (cell.path.as_ref().map(|path| path.sql_text().0), cell.list)
+            cell.path.as_ref().map(|path| path.sql_text().0)
         }
         other => panic!("{q}: expected a fragment cell, got {other:?}"),
     }
@@ -1174,9 +1174,9 @@ fn currency_probes(sql: &str) -> usize {
 /// A predicate whose leaf crosses a MULTI-VALUED FRAGMENT attribute
 /// (`LOCATABLE.links` — LINK is no structure root, so the whole list lives in
 /// the root node's fragment) lowers existentially through the set-returning
-/// `jsonb_path_query`, never the first-match scalar: QUERY master03 §WHERE is
-/// silent on multi-valued predicates, and any element is the semantics the
-/// `condition` module records.
+/// `jsonb_path_query`, one element bound for the whole clause and read in one
+/// `EXISTS`: QUERY master03 §WHERE is silent on multi-valued predicates, and
+/// some element is our own design (#8439).
 #[test]
 fn multi_valued_fragment_predicate_lowers_existentially() {
     let sql = build_sql(
@@ -1187,9 +1187,10 @@ fn multi_valued_fragment_predicate_lowers_existentially() {
         sql.contains("jsonb_path_query("),
         "set-returning per-match extraction"
     );
-    assert!(
-        !sql.contains("jsonb_path_query_first"),
-        "no first-match scalar remains on the links predicate"
+    assert_eq!(
+        sql.matches("jsonb_path_query(").count(),
+        1,
+        "the list is opened once"
     );
     assert!(sql.contains("EXISTS"), "existential shape");
 }
@@ -1210,35 +1211,33 @@ fn anchored_multi_valued_fragment_predicate_is_existential() {
     assert!(sql.contains("EXISTS"), "existential shape");
 }
 
-/// Projection over a multi-valued fragment path yields every match as ONE
-/// jsonb array cell (`jsonb_path_query_array`, NULL when nothing matches) —
-/// QUERY master03 §Identified Paths is silent; the array cell is the decided
-/// semantics (no element invisible, row cardinality untouched).
+/// A projection through a list in a fragment opens the list once, however many
+/// paths read it, off the node row the statement binds for a path beside the
+/// list: no row of the store is read for the elements (#8439).
 #[test]
-fn multi_valued_fragment_projection_is_an_array_cell() {
-    let (path, list) =
-        first_fragment("SELECT c/links/target/value FROM EHR e CONTAINS COMPOSITION c");
-    assert!(path.is_some() && list, "array-cell projection");
+fn a_projected_list_reads_no_row_of_its_own() {
+    let nodes = |sql: &str| sql.matches(r#""node" AS "#).count();
+    let beside = build_sql("SELECT c/context/start_time FROM EHR e CONTAINS COMPOSITION c");
+    let one = build_sql(
+        "SELECT c/context/participations/function/value FROM EHR e CONTAINS COMPOSITION c",
+    );
+    let two = build_sql(
+        "SELECT c/context/participations/function/value, \
+         c/context/participations/performer/name FROM EHR e CONTAINS COMPOSITION c \
+         WHERE c/context/participations/mode/value = 'present'",
+    );
+    assert!(!beside.contains("jsonb_path_query("), "{beside}");
+    for sql in [&one, &two] {
+        assert_eq!(nodes(sql), nodes(&beside), "{sql}");
+        assert_eq!(sql.matches("jsonb_path_query(").count(), 1, "{sql}");
+    }
 }
 
-/// A path that ends on a list attribute in a fragment names the list's
-/// elements (`[*]`), so the array cell holds the list itself rather than the
-/// list wrapped once more (#4413); the path below a list keeps its matches.
+/// A list in a party is opened as one in a composition is (#8439).
 #[test]
-fn a_fragment_path_ending_on_a_list_names_its_elements() {
-    let list =
-        "SELECT c/feeder_audit/originating_system_item_ids FROM EHR e CONTAINS COMPOSITION c";
-    assert_eq!(
-        first_fragment(list),
-        (Some("$.originating_system_item_ids[*]".to_owned()), true),
-        "a path ending on a list projects an array cell over the list's elements"
-    );
-    let below = "SELECT c/links/target/value FROM EHR e CONTAINS COMPOSITION c";
-    assert_eq!(
-        first_fragment(below),
-        (Some("$.links[*].target.value".to_owned()), true),
-        "a path below a list projects an array cell over each element's value"
-    );
+fn a_list_in_a_party_is_opened() {
+    let sql = build_sql("SELECT p/links/target/value FROM PERSON p");
+    assert_eq!(sql.matches("jsonb_path_query(").count(), 1, "{sql}");
 }
 
 /// An `OR` in a node predicate is one group of whole `AND` terms, and a
@@ -1279,19 +1278,14 @@ fn an_or_in_a_node_predicate_groups_whole_and_terms() {
 /// (#8249).
 #[test]
 fn an_or_on_a_fragment_step_is_a_group_of_its_filter() {
-    assert_eq!(
-        first_fragment(
-            "SELECT c/links[meaning/value = 'a' AND type/value = 'x' OR meaning/value = 'b']\
-             /target/value FROM EHR e CONTAINS COMPOSITION c"
-        ),
-        (
-            Some(
-                "$.links[*] ? (((@.meaning.value == $p0 && @.type.value == $p1) \
-                 || (@.meaning.value == $p2))).target.value"
-                    .to_owned()
-            ),
-            true
-        )
+    let sql = build_sql(
+        "SELECT c/links[meaning/value = 'a' AND type/value = 'x' OR meaning/value = 'b']\
+         /target/value FROM EHR e CONTAINS COMPOSITION c",
+    );
+    assert_eq!(sql.matches("jsonb_path_query(").count(), 1, "{sql}");
+    assert!(
+        sql.contains("AS jsonb)"),
+        "the filter binds its values: {sql}"
     );
 }
 
@@ -1606,7 +1600,7 @@ fn projection_of_context_start_time_is_not_promoted() {
     );
     assert_eq!(
         first_fragment(q),
-        (Some("$.start_time.value".to_owned()), false),
+        Some("$.start_time.value".to_owned()),
         "projection extracts the leaf from the fragment"
     );
 }
@@ -1648,7 +1642,7 @@ fn contained_object_uid_is_not_synthesized() {
             "SELECT o/uid/value \
              FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.bp.v1]",
         ),
-        (Some("$.uid.value".to_owned()), false),
+        Some("$.uid.value".to_owned()),
         "the observation uid is read from its stored fragment"
     );
 }
@@ -3103,10 +3097,7 @@ fn a_composition_template_predicate_reads_the_version_column() {
     let q = "SELECT c/archetype_details/template_id/value FROM EHR e CONTAINS COMPOSITION c";
     assert_eq!(
         first_fragment(q),
-        (
-            Some("$.archetype_details.template_id.value".to_owned()),
-            false
-        )
+        Some("$.archetype_details.template_id.value".to_owned())
     );
     let sql = build_sql(q);
     assert!(sql.contains(r#""v1"."template_id""#), "{sql}");
