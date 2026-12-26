@@ -20,11 +20,35 @@
 use sea_query::{Expr, FunctionCall, JoinType, Query, SelectStatement};
 
 use crate::aql::error::AqlError;
-use crate::aql::ir::{FragmentStep, LeafPath};
+use crate::aql::ir::{FragmentStep, LeafPath, StructureStep};
 
+use super::Builder;
 use super::expr::{derived_col, extract_base, fragment_source, iden};
 use super::value::path_items;
-use super::{Builder, StepBinding};
+
+/// One bound step prefix: the steps from `source` down, and the alias of the
+/// node or the list element the last of them binds in this row.
+#[derive(Debug, Clone)]
+pub(super) struct StepBinding {
+    pub(super) source: usize,
+    pub(super) steps: Vec<StructureStep>,
+    /// The fragment steps from that node down to a list step whose element the
+    /// alias is; empty when the alias is the node.
+    pub(super) list: Vec<FragmentStep>,
+    pub(super) alias: String,
+}
+
+impl StepBinding {
+    /// Whether `leaf` descends through this binding.
+    pub(super) fn leads_to(&self, leaf: &LeafPath) -> bool {
+        self.source == leaf.source.0
+            && if self.list.is_empty() {
+                leaf.anchor.starts_with(&self.steps)
+            } else {
+                leaf.anchor == self.steps && leaf.fragment.starts_with(&self.list)
+            }
+    }
+}
 
 /// The deepest element bound for a leaf: its alias, and how many of the leaf's
 /// fragment steps lead to it.

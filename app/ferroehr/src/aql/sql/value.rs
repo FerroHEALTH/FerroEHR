@@ -241,9 +241,8 @@ impl Builder<'_> {
     /// leaf's anchor ([`Self::walk_start`]), descends the unbound anchor steps,
     /// and binds an element of every list the fragment tail crosses (`links`,
     /// `participations`, `identifiers`, `mappings`) that the SELECT bindings do
-    /// not hold ([`Self::walk_elements`]), so every element is an item. The
-    /// source's root predicate is part of the
-    /// walk. `None` for a single-valued read off a bound or source node, uid
+    /// not hold ([`Self::walk_elements`]). The source's root predicate is part
+    /// of the walk. `None` for a single-valued read off a bound or source node, uid
     /// synthesis, a promoted column, and a VERSION or EHR field, where the
     /// scalar [`Self::value_expr`] already reads the one item exactly.
     ///

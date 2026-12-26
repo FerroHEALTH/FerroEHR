@@ -21,6 +21,7 @@
 //! draft model.
 
 pub mod elements;
+mod part;
 pub mod path;
 pub mod project;
 pub mod shapes;

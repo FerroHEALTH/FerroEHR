@@ -77,6 +77,7 @@ use super::error::{AqlError, SqlError};
 use super::ir::{Coercion, Params, QueryDomain, QueryIr};
 use super::lineage::ArchetypeLineage;
 
+use elements::StepBinding;
 use expr::col;
 use readers::{EhrAccessReaders, PolicyParties};
 
@@ -539,30 +540,6 @@ struct Builder<'a> {
     /// The walks two or more aggregates read alike, each one `LATERAL` the
     /// aggregates share (`select::SharedWalk`).
     shared_walks: Vec<shared_walk::SharedWalk>,
-}
-
-/// One bound step prefix: the steps from `source` down, and the alias of the
-/// node or the list element ([`elements`]) the last of them binds in this row.
-#[derive(Debug, Clone)]
-struct StepBinding {
-    source: usize,
-    steps: Vec<super::ir::StructureStep>,
-    /// The fragment steps from that node down to a list step whose element the
-    /// alias is; empty when the alias is the node.
-    list: Vec<super::ir::FragmentStep>,
-    alias: String,
-}
-
-impl StepBinding {
-    /// Whether `leaf` descends through this binding.
-    fn leads_to(&self, leaf: &super::ir::LeafPath) -> bool {
-        self.source == leaf.source.0
-            && if self.list.is_empty() {
-                leaf.anchor.starts_with(&self.steps)
-            } else {
-                leaf.anchor == self.steps && leaf.fragment.starts_with(&self.list)
-            }
-    }
 }
 
 impl<'a> Builder<'a> {
