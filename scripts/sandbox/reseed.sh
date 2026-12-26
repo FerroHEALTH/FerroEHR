@@ -392,14 +392,17 @@ loinc_probe="$(mf '.adl2.archetype_library.loinc.probe')"
 loinc_named="$(mf '.adl2.archetype_library.loinc.refused_when_served[]')"
 loinc_count="$(mf '.adl2.archetype_library.loinc.refused_when_served | length')"
 loinc_outcome=refused
-code=$(request "LOINC probe $loinc_probe" GET "$EXT/terminology/http%3A%2F%2Floinc.org/term/$loinc_probe")
+# A strict subsumption of a code by itself is false, so the query answers no
+# row; an unknown code system is a 400 (AQL master03, TERMINOLOGY).
+jq -n --arg q "SELECT e/ehr_id/value FROM EHR e WHERE TERMINOLOGY('subsumes', 'hl7.org/fhir/r4', 'system=http://loinc.org&codeA=$loinc_probe&codeB=$loinc_probe') = true" '{q: $q}' > "$WORK/q.json"
+code=$(request "LOINC probe $loinc_probe" POST "$BASE/query/aql" -H "$CT_JSON" --data-binary @"$WORK/q.json")
 case "${SANDBOX_TERMINOLOGY:-}:$code" in
   :200) echo "==> the CDR resolves LOINC $loinc_probe; VETDF verifies the library's LOINC bindings" ;;
-  :404)
-    echo "::error::the CDR resolves no LOINC (GET /terminology/http://loinc.org/term/$loinc_probe answered 404). The archetype-library pin assumes a terminology server that serves LOINC (FerroTERM with the LOINC index, FERROTERM_INDEXES); without it VETDF cannot refuse ${loinc_named//$'\n'/, }, and the library loads $((want_accepted + loinc_count)) / $((want_refused - loinc_count)). Fix the terminology posture, or set SANDBOX_TERMINOLOGY=without-loinc for a run that has no LOINC." >&2
+  :400)
+    echo "::error::the CDR resolves no LOINC (AQL TERMINOLOGY on http://loinc.org $loinc_probe answered 400). The archetype-library pin assumes a terminology server that serves LOINC (FerroTERM with the LOINC index, FERROTERM_INDEXES); without it VETDF cannot refuse ${loinc_named//$'\n'/, }, and the library loads $((want_accepted + loinc_count)) / $((want_refused - loinc_count)). Fix the terminology posture, or set SANDBOX_TERMINOLOGY=without-loinc for a run that has no LOINC." >&2
     exit 1
     ;;
-  without-loinc:404)
+  without-loinc:400)
     loinc_outcome=accepted
     want_accepted=$((want_accepted + loinc_count))
     want_refused=$((want_refused - loinc_count))
@@ -414,7 +417,7 @@ case "${SANDBOX_TERMINOLOGY:-}:$code" in
       echo "::error::SANDBOX_TERMINOLOGY is '$SANDBOX_TERMINOLOGY'; want unset or without-loinc" >&2
       exit 1
     fi
-    expect "LOINC probe $loinc_probe" "$code" 200 404
+    expect "LOINC probe $loinc_probe" "$code" 200 400
     ;;
 esac
 
