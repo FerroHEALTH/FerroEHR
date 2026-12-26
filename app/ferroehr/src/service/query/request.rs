@@ -129,10 +129,19 @@ pub struct QueryOutcome {
     /// [`Self::served_ehrs`], keyed by EHR id, so each per-EHR access record
     /// is classified by what that EHR disclosed.
     pub served_ehr_content: BTreeMap<String, Vec<crate::system_log::categories::ContentIds>>,
-    /// The `PERSON`s, with no EHR here, of the care relationships a
-    /// demographic query served, each recorded as a care relationship read
-    /// records it.
-    pub served_parties: Vec<String>,
+    /// The demographic objects this execution served, by container id and
+    /// class, each once: the parties and relationships its rows or its
+    /// aggregate came from, which the access record names.
+    ///
+    /// A care relationship is recorded by its subject instead: here by the
+    /// `PERSON` when it has no EHR, else in [`Self::served_ehrs`]. Empty for a
+    /// `SELECT DISTINCT`, which names none, and for a query joined to an EHR,
+    /// whose subjects [`Self::served_ehrs`] names.
+    pub served_parties: Vec<(uuid::Uuid, crate::access_log::member::PartyClass)>,
+    /// Whether this execution served parties [`Self::served_parties`] does not
+    /// name: a demographic `SELECT DISTINCT`, or an aggregate that read more
+    /// than [`crate::aql::sql::MAX_NAMED_PARTIES`]. The access record says so.
+    pub served_unnamed: bool,
     /// The storage domain the query read: the access record of a demographic
     /// query is filed under the demographic domain.
     pub domain: crate::aql::ir::QueryDomain,
@@ -166,6 +175,7 @@ impl QueryOutcome {
             accessed: None,
             served_ehr_content: BTreeMap::new(),
             served_parties: Vec::new(),
+            served_unnamed: false,
             domain: crate::aql::ir::QueryDomain::Clinical,
             statement: None,
             log_read: None,

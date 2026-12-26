@@ -334,7 +334,7 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
         && accessed
     {
         op_recorded = true;
-        records.push(operation_record(
+        let mut operation = operation_record(
             &state,
             op,
             classes,
@@ -343,8 +343,9 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
             caller,
             &facts,
             object.as_ref(),
-        ));
-        records.extend(crate::system_log::served::records(
+        );
+        let served = crate::system_log::served::records(
+            &mut operation,
             &state,
             &resp,
             op,
@@ -352,7 +353,9 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
             facts.client_ip.as_deref(),
             facts.timestamp,
             &facts.access,
-        ));
+        );
+        records.push(operation);
+        records.extend(served);
     }
 
     // The authentication record: a rejected access attempt is a failed

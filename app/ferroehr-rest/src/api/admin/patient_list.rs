@@ -22,6 +22,7 @@
 use std::collections::BTreeMap;
 
 use axum::response::Response;
+use ferroehr::access_log::member::PartyClass;
 use ferroehr::ids::EhrId;
 use ferroehr::party_binding::card::Untold;
 use ferroehr::privacy::masked;
@@ -222,10 +223,10 @@ async fn list(state: AppState, parts: RequestParts) -> Result<Response, RestErro
         .iter()
         .map(|entry| (entry.ehr.id.0.to_string(), 1))
         .collect();
-    let persons: Vec<String> = page
+    let persons: Vec<(uuid::Uuid, PartyClass)> = page
         .entries
         .iter()
-        .filter_map(|entry| entry.person.map(|person| person.0.to_string()))
+        .filter_map(|entry| entry.person.map(|person| (person.0, PartyClass::Person)))
         .collect();
     let mut response = negotiate::body::respond(&parts.headers, StatusCode::OK, &answer(page));
     AuditServedEhrs::add(&mut response, ehrs, BTreeMap::new(), None);

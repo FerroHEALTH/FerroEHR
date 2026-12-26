@@ -319,6 +319,7 @@ pub(crate) const ROW_CHANGES: [Change; 13] = [
         e.summary = Some(Summary {
             count: 9,
             ehr_ids: vec![EHR.to_owned()],
+            parties_unnamed: false,
         });
     }),
 ];

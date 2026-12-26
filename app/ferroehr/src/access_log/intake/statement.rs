@@ -10,14 +10,21 @@
 /// the batch's search tokens into `tok (record, tokens)`, and `$gate` closing
 /// the entries' and the tokens' sources: empty, or the condition a statement
 /// that writes beside them holds them to. With `grouped` they also write the
-/// members of the batch's grouped entries, `$9` to `$14` (`Members`).
+/// members of the batch's grouped entries, `$9` to `$14` (`Members`), and with
+/// `parties` those of a batch in which one names a party, by `$15` too.
 macro_rules! intake_ctes {
     ($tokens:expr, $gate:expr) => {
         intake_ctes!(@ $tokens, $gate, "", "", "EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL)", "",
             "RETURNING id)", "")
     };
     ($tokens:expr, $gate:expr, grouped) => {
-        intake_ctes!(@ $tokens, $gate, members_cte!(),
+        intake_ctes!($tokens, $gate, members_cte!("NULL::text", "", ""))
+    };
+    ($tokens:expr, $gate:expr, parties) => {
+        intake_ctes!($tokens, $gate, members_cte!("m.class", ", $15::text[]", ", class"))
+    };
+    ($tokens:expr, $gate:expr, $members:expr) => {
+        intake_ctes!(@ $tokens, $gate, $members,
             " OR EXISTS (SELECT FROM mm WHERE mm.known IS NOT NULL)",
             "(EXISTS (SELECT FROM u WHERE u.c22 IS NOT NULL) \
               OR EXISTS (SELECT FROM mm WHERE mm.known IS NOT NULL))",
@@ -166,38 +173,49 @@ macro_rules! intake_ctes {
 }
 
 /// The members of a grouped batch as the intake reads them (`Members`):
-/// the group's uid, the EHR, the lookup flag, the content digest and the
-/// result count of each in `$9`, `$10`, `$12`, `$13` and `$14`, and its
+/// the group's uid, the EHR or party, the lookup flag, the content digest and
+/// the result count of each in `$9`, `$10`, `$12`, `$13` and `$14`, and its
 /// subject, namespace, known token ids and category content, four texts a
-/// member, in `$11`.
+/// member, in `$11`. `$class` reads the class of the party a member names,
+/// absent for an EHR's, from the array `$classes` adds as the column `$column`.
 macro_rules! members_cte {
-    () => {
-        "mm AS MATERIALIZED ( \
-       SELECT m.k, m.grp, m.ehr, t.v[1] AS subject, t.v[2] AS ns, t.v[3]::integer[] AS known, \
+    ($class:expr, $classes:expr, $column:expr) => {
+        concat!(
+            "mm AS MATERIALIZED ( \
+       SELECT m.k, m.grp, m.target, ",
+            $class,
+            " AS class, t.v[1] AS subject, t.v[2] AS ns, t.v[3]::integer[] AS known, \
               t.v[4] AS categories, m.failed, m.digest, m.served \
-         FROM unnest($9::uuid[], $10::uuid[], $12::boolean[], $13::bytea[], $14::bigint[]) \
-              WITH ORDINALITY AS m (grp, ehr, failed, digest, served, k) \
+         FROM unnest($9::uuid[], $10::uuid[], $12::boolean[], $13::bytea[], $14::bigint[]",
+            $classes,
+            ") \
+              WITH ORDINALITY AS m (grp, target, failed, digest, served",
+            $column,
+            ", k) \
          LEFT JOIN (SELECT (y.i - 1) / 4 + 1 AS k, array_agg(y.v ORDER BY y.i) AS v \
                       FROM unnest($11::text[]) WITH ORDINALITY AS y (v, i) GROUP BY 1) t \
                 ON t.k = m.k), "
+        )
     };
 }
 
 /// The write of each member after its group's entry, at its group's time,
 /// with the count and categories of what it served, keyed for the ITI-81
 /// search by its own tokens, its group's request id, principal and party,
-/// and its EHR as the resource it read.
+/// and its EHR or party as the resource it read.
 macro_rules! members_insert {
     () => {
         ", \
      member AS ( \
-       INSERT INTO audit.access_log_member (entry_id, time_recorded, ehr_id, subject, \
+       INSERT INTO audit.access_log_member (entry_id, time_recorded, ehr_id, party_id, \
+         party_class, subject, \
          subject_namespace, lookup_failed, content_digest, result_count, category_content, \
          search_keys) \
-       SELECT w.id, w.time_recorded, mm.ehr, mm.subject, mm.ns, mm.failed, mm.digest, mm.served, \
+       SELECT w.id, w.time_recorded, CASE WHEN mm.class IS NULL THEN mm.target END, \
+              CASE WHEN mm.class IS NOT NULL THEN mm.target END, mm.class, mm.subject, mm.ns, mm.failed, mm.digest, mm.served, \
               mm.categories, \
               CASE WHEN w.render_policy_id IS NOT NULL \
-                   THEN audit.record_keys(coalesce(et.tokens, '{}'), w.request_id, mm.ehr::text, \
+                   THEN audit.record_keys(coalesce(et.tokens, '{}'), w.request_id, mm.target::text, \
                                           w.principal, w.party_id) END \
          FROM own_xid CROSS JOIN mm JOIN written w ON w.uid = mm.grp \
          LEFT JOIN etok et ON et.record = cardinality($2::smallint[]) + mm.k \
@@ -206,8 +224,8 @@ macro_rules! members_insert {
 }
 
 /// The intake statement with `$tokens` (`intake_ctes`), which answers each
-/// token unit's ids and the generation they were read in; with `grouped` it
-/// writes the batch's members too.
+/// token unit's ids and the generation they were read in; with `grouped` or
+/// `parties` it writes the batch's members too.
 macro_rules! intake_statement {
     ($tokens:expr $(, $grouped:ident)?) => {
         concat!(

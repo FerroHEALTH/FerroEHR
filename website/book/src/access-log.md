@@ -30,6 +30,15 @@ level), so one person's record never shows what another's held; the
 request's entry keeps them, and each member keeps its own categories and
 row count (EHDS Annex II 3.2(c)).
 
+A request that serves several parties of the demographic model, such as an AQL
+query over `PERSON` or the party list, writes one entry with a member per
+party. The member of a `PERSON` names that `PERSON` as its subject of care, so
+who was shown their data is found whether or not they have an EHR here: by the
+ITI-81 search with their id as `patient`, and by a reviewer's AQL over
+`ACCESS_LOG_ENTRY`. The member names neither the other parties nor how many
+there were. A request that serves one party writes the record a read of that
+party by its id does, in the system records and with no entry here.
+
 The administrative routes that touch an EHR write entries the same way, one
 per EHR they touched: the physical EHR delete, one EHR or in bulk; the
 restriction, research-objection, access-delay and access-repair registers and

@@ -278,7 +278,7 @@ impl FerroEhrService {
         let executed = substitute_params(aql, params);
         let served_rows = u64::try_from(result.rows.len()).unwrap_or(u64::MAX);
         let served_ehrs = Box::pin(self.served_ehr_list(&result, request)).await?;
-        let served_objects = result.served_objects.clone();
+        let served = result.served_objects.take().unwrap_or_default();
         let served_origins = result.served_origins.clone();
         let origin_count = result.origin_count;
         let (accessed, served_ehr_content) = accessed_content(&result);
@@ -290,7 +290,8 @@ impl FerroEhrService {
         outcome.accessed = Some(accessed);
         outcome.served_ehr_content = served_ehr_content;
         outcome.domain = ir.domain;
-        care.record(&mut outcome, served_objects.as_deref());
+        outcome.served_unnamed = served.unnamed;
+        care.record(&mut outcome, served.named.as_deref());
         Ok(outcome)
     }
 
@@ -303,7 +304,8 @@ impl FerroEhrService {
     ) -> Result<bool, Failure> {
         // NOTE: draft access control, ITS-REST Resources, Care Relationships, a statement that
         // served a care relationship the request may not read runs again without it (#7223).
-        let served = result.served_objects.as_deref();
+        let served = result.served_objects.as_ref();
+        let served = served.and_then(|served| served.named.as_deref());
         Box::pin(self.judge_served(care, served))
             .await
             .map_err(Failure::analysis)

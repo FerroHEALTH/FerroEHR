@@ -722,7 +722,16 @@ read: the role check that admits a party read admits the query, and the per-EHR
 access decision, which governs EHR content, does not apply to parties. The SMART `aql-…` scopes that govern every
 query still apply. The query runs on the demographic database credential, and
 its access record is filed under the demographic domain with the number of rows
-served.
+served. The record names each party the answer came from, also when the query
+shows only a part of it, and an aggregate names every party it read: a query
+that served several writes one access-log entry with a member per party, and one
+that served a single party writes the record a read of that party by its id
+does ([the access log](access-log.md)). A care relationship is
+recorded by its subject, and a query joined to an EHR by the EHR. Recording
+never changes the answer: it refuses, limits and orders nothing. A `SELECT
+DISTINCT` cannot say which parties its rows came from, and an aggregate that
+read more than 10,000 does not name them; the one record of the statement says
+so (`parties_unnamed` in its `summary`).
 
 **Policy parties.** A caller without the administrator role never receives
 a policy party through any root: a system's `AGENT`, a policy `ROLE`, an

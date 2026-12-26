@@ -13,6 +13,7 @@ use openehr_rm::v1_2::paths::{RmPath, items_at_path};
 use serde_json::{Value, json};
 
 use crate::typed_body::typed;
+use ferroehr::access_log::member::PartyClass;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::version_update::WriteRequest;
 
@@ -197,13 +198,20 @@ async fn each_reverse_source_is_the_party_the_relationship_starts_from() {
         .await
         .expect("the reverse relationships");
     assert_eq!(reverse.references.len(), 2, "both relationships are listed");
-    let mut sources = reverse.sources.clone();
+    let mut sources: Vec<String> = reverse
+        .sources
+        .iter()
+        .map(|(source, class)| {
+            assert_eq!(*class, PartyClass::Person, "the class of {source}");
+            source.to_string()
+        })
+        .collect();
     sources.sort();
     let mut expected = vec![inline.to_owned(), member.to_owned()];
     expected.sort();
     assert_eq!(sources, expected, "each source is the party it starts from");
     assert!(
-        !reverse.sources.contains(&standalone),
+        !sources.contains(&standalone),
         "the standalone container is never a source party"
     );
 }

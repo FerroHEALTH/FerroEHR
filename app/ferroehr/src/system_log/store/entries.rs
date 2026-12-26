@@ -454,7 +454,7 @@ pub(crate) fn index_row(event: &AuditEvent, subject: Option<String>, digest: Vec
 }
 
 /// The search tokens of `member`'s rendering: `group`, its group's entry,
-/// under the member's EHR with its subject, as every reader renders it
+/// under the member's EHR or party with its subject, as every reader renders it
 /// ([`crate::access_log::member::Member::dressed`]).
 ///
 /// # Errors
@@ -464,15 +464,9 @@ fn member_tokens(
     member: &crate::access_log::member::Member,
     policy: &CompiledPolicy,
 ) -> Result<Vec<EntryToken>, AuditError> {
-    let mut entry = group.clone();
-    entry.ehr_id = Some(
-        openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId::from(
-            member.ehr_id,
-        ),
-    );
     let entry = member
         .clone()
-        .dressed(entry)
+        .dressed(group.clone())
         .map_err(crate::access_log::store::AccessLogError::Member)?;
     Ok(entry_tokens(&entry, policy))
 }

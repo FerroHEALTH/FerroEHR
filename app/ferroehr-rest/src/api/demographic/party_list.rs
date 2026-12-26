@@ -21,6 +21,7 @@
 )]
 
 use axum::response::Response;
+use ferroehr::access_log::member::PartyClass;
 use ferroehr::party_binding::card::Untold;
 use ferroehr::party_binding::grants::operation::Operation;
 use ferroehr::party_binding::summary::PartyIdentifier;
@@ -278,7 +279,7 @@ async fn list(state: AppState, parts: RequestParts) -> Result<Response, RestErro
             limit: body.limit,
         })
         .await?;
-    let disclosed: Vec<String> = page
+    let disclosed: Vec<(uuid::Uuid, PartyClass)> = page
         .entries
         .iter()
         .flat_map(|entry| {
@@ -286,7 +287,7 @@ async fn list(state: AppState, parts: RequestParts) -> Result<Response, RestErro
                 .chain(&entry.performer)
                 .chain(&entry.roles)
         })
-        .map(|party| party.id.to_string())
+        .map(|party| (party.id, PartyClass::from(party.kind)))
         .collect();
     let mut response = negotiate::body::respond(&parts.headers, StatusCode::OK, &answer(page));
     AuditServedParties::add(&mut response, disclosed);

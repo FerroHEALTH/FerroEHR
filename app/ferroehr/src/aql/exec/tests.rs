@@ -53,3 +53,20 @@ async fn an_aggregate_row_of_many_ehrs_counts_each_once() {
         "100,000 EHRs in one row are counted in linear time: {took:?}"
     );
 }
+
+#[test]
+fn an_object_is_read_behind_its_class_and_an_unreadable_one_is_told() {
+    let (jane, ward) = (id(1), id(2));
+    let named = [format!("PERSON/{jane}"), format!("ORGANISATION/{ward}")];
+    assert_eq!(
+        classed(&named),
+        Some(vec![
+            (jane, PartyClass::Person),
+            (ward, PartyClass::Organisation)
+        ])
+    );
+    assert_eq!(classed(&[]), Some(Vec::new()));
+    for unreadable in ["PERSON", "PERSON/", "PERSON/nobody"] {
+        assert_eq!(classed(&[unreadable.to_owned()]), None, "{unreadable}");
+    }
+}

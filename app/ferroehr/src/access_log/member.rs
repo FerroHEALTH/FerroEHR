@@ -1,15 +1,20 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The members of a grouped access record: one per EHR a request reached
-//! when it reached several, each the EHR's own view of the request's one
-//! entry.
+//! The members of a grouped access record, one per EHR or party.
+//!
+//! A request that reached several has one per EHR, and one that served several
+//! has one per party, each the EHR's or the party's own view of the request's
+//! one entry.
 //!
 //! A request that reaches several EHRs writes one `ACCESS_LOG_ENTRY`, which
 //! names no EHR, and one member per EHR, which names the EHR, its subject of
 //! care, and the categories and count of the data the request served from it
 //! (EHDS Annex II 3.2, "every access event or group of events", and 3.2(c),
-//! `docs/law/eu/ehds/text.html`). A member is a record of the log
+//! `docs/law/eu/ehds/text.html`). A request that serves several parties of the
+//! demographic model writes the same, each member naming the party, and a
+//! `PERSON` as its own subject, so a person without an EHR finds the access
+//! too. A member is a record of the log
 //! with a position of its own, so its window's seal covers it, and it is
 //! rendered as the entry with its own uid, EHR and subject, so each person's
 //! trail and search find it as before (EHDS Art. 9(2)). How the group is
@@ -25,22 +30,112 @@ use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStruc
 /// The tag a member's content digest starts with.
 const DIGEST_TAG: &str = "ferroehr.access_log.member.v1";
 
+/// The tag the content digest of a member that names a party starts with.
+const PARTY_DIGEST_TAG: &str = "ferroehr.access_log.member.party.v1";
+
 /// The tag a member's token key starts with.
 const TOKEN_TAG: &str = "ferroehr.access_log.member.tokens.v1";
+
+/// The tag the token key of a member that names a party starts with.
+const PARTY_TOKEN_TAG: &str = "ferroehr.access_log.member.party.tokens.v1";
 
 /// The byte of a member uid that holds the RFC 9562 variant and FerroEHR's
 /// own six-bit tag `101010`, so no other version 8 uid reads as a member's.
 const TAG_BYTE: u8 = 0xAA;
 
+/// The class an EHR is named by as an accessed item.
+const EHR: &str = "EHR";
+
 /// The largest member position a uid holds: 48 bits.
 const MAX_POSITION: i64 = (1 << 48) - 1;
 
-/// One EHR a grouped record reached, as its writer knows it.
+/// The RM class of a demographic object an access served.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PartyClass {
+    /// `AGENT`.
+    Agent,
+    /// `GROUP`.
+    Group,
+    /// `ORGANISATION`.
+    Organisation,
+    /// `PERSON`, who is the subject of care of the access.
+    Person,
+    /// `ROLE`.
+    Role,
+    /// `PARTY_RELATIONSHIP`, which is no party but is served as one.
+    PartyRelationship,
+    /// A party whose class the store does not hold, by its abstract class.
+    Party,
+}
+
+impl PartyClass {
+    /// Every class.
+    const ALL: [Self; 7] = [
+        Self::Agent,
+        Self::Group,
+        Self::Organisation,
+        Self::Person,
+        Self::Role,
+        Self::PartyRelationship,
+        Self::Party,
+    ];
+
+    /// The RM class name, as a member's row keeps it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Agent => "AGENT",
+            Self::Group => "GROUP",
+            Self::Organisation => "ORGANISATION",
+            Self::Person => "PERSON",
+            Self::Role => "ROLE",
+            Self::PartyRelationship => "PARTY_RELATIONSHIP",
+            Self::Party => "PARTY",
+        }
+    }
+
+    /// The class the RM class name `name` names; `None` for another.
+    #[must_use]
+    pub fn of_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|class| class.as_str() == name)
+    }
+}
+
+/// What a member records the access to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    /// An EHR.
+    Ehr(uuid::Uuid),
+    /// A party, by its container and class.
+    Party(uuid::Uuid, PartyClass),
+}
+
+impl Target {
+    /// The id of the EHR, or of the party's container.
+    #[must_use]
+    pub const fn id(self) -> uuid::Uuid {
+        match self {
+            Self::Ehr(id) | Self::Party(id, _) => id,
+        }
+    }
+
+    /// The class of the party; `None` for an EHR.
+    #[must_use]
+    pub const fn party_class(self) -> Option<PartyClass> {
+        match self {
+            Self::Ehr(_) => None,
+            Self::Party(_, class) => Some(class),
+        }
+    }
+}
+
+/// One EHR or party a grouped record reached, as its writer knows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
-    /// The EHR.
-    pub ehr_id: uuid::Uuid,
-    /// The subject of care of the EHR, when the drain found one.
+    /// The EHR or the party.
+    pub target: Target,
+    /// The subject of care: of the EHR, when the drain found one, or the
+    /// `PERSON` the member names.
     pub subject: Option<String>,
     /// The namespace of the subject's id, when stored.
     pub namespace: Option<String>,
@@ -60,7 +155,9 @@ impl Member {
     /// `group`, recorded at `time`: the SHA-256 of the tag, the group's uid,
     /// the time, the EHR, the subject and its namespace, the lookup flag, the
     /// result count and the category content, each written as its length, a
-    /// colon and its text on a line of its own, an absent one as `-`.
+    /// colon and its text on a line of its own, an absent one as `-`. A
+    /// member that names a party has a tag of its own, and the class and the
+    /// id of the party in place of the EHR.
     ///
     /// The seal covers it with the member's position, so the member is bound
     /// to its group, the time every reader orders it by, its EHR and the facts
@@ -69,7 +166,11 @@ impl Member {
     pub fn digest(&self, group: uuid::Uuid, time: jiff::Timestamp) -> [u8; 32] {
         let mut group_text = uuid::Uuid::encode_buffer();
         self.hashed(&[
-            DIGEST_TAG.as_bytes(),
+            match self.target {
+                Target::Ehr(_) => DIGEST_TAG,
+                Target::Party(..) => PARTY_DIGEST_TAG,
+            }
+            .as_bytes(),
             group.hyphenated().encode_lower(&mut group_text).as_bytes(),
             time.to_string().as_bytes(),
         ])
@@ -83,7 +184,11 @@ impl Member {
     /// depend on nothing else.
     #[must_use]
     pub fn token_key(&self, group: &[u8; 32]) -> [u8; 32] {
-        self.hashed(&[TOKEN_TAG.as_bytes(), group])
+        let tag = match self.target {
+            Target::Ehr(_) => TOKEN_TAG,
+            Target::Party(..) => PARTY_TOKEN_TAG,
+        };
+        self.hashed(&[tag.as_bytes(), group])
     }
 
     /// The SHA-256 of `head` and this member's facts, each written as its
@@ -105,15 +210,19 @@ impl Member {
             }
             None => hasher.update(b"-\n"),
         };
-        let mut ehr_text = uuid::Uuid::encode_buffer();
+        let mut target_text = uuid::Uuid::encode_buffer();
         let mut count = [0_u8; 20];
         for bytes in head {
             field(Some(bytes));
         }
+        if let Some(class) = self.target.party_class() {
+            field(Some(class.as_str().as_bytes()));
+        }
         field(Some(
-            self.ehr_id
+            self.target
+                .id()
                 .hyphenated()
-                .encode_lower(&mut ehr_text)
+                .encode_lower(&mut target_text)
                 .as_bytes(),
         ));
         field(self.subject.as_deref().map(str::as_bytes));
@@ -125,12 +234,12 @@ impl Member {
     }
 
     /// `entry`, the member's record as its row renders it: the group's entry
-    /// as the access to the member's EHR that the query served, as
+    /// as the access to the member's EHR or party that the request served, as
     /// [`crate::access_log::entry::entry_of`] writes the read of one EHR (the
-    /// EHR as its item and its resource, read and not executed), with the
-    /// member's subject of care, lookup flag, result count and category
-    /// content in its access details, and none of the facts the group read
-    /// from every EHR it reached.
+    /// EHR or the party as its item and its resource, read and not executed),
+    /// with the member's subject of care, lookup flag, result count and
+    /// category content in its access details, and none of the facts the group
+    /// read from every EHR it reached or of the object it addressed.
     ///
     /// The group's categories, origins, row counts and review level are read
     /// from all its EHRs, so a member carries its own count and categories:
@@ -140,18 +249,26 @@ impl Member {
     /// # Errors
     /// [`MemberError::Details`] when the entry's access details do not read.
     pub fn dressed(self, mut entry: AccessLogEntry) -> Result<AccessLogEntry, MemberError> {
-        let ehr = match entry.ehr_id.take() {
-            Some(id) if matches!(id.value().parse::<uuid::Uuid>(), Ok(ehr) if ehr == self.ehr_id) => {
-                id
-            }
-            _ => HierObjectId::from(self.ehr_id),
+        let addressed = entry.ehr_id.take();
+        let (class, id) = match self.target {
+            Target::Ehr(ehr) => (EHR, ehr),
+            Target::Party(party, class) => (class.as_str(), party),
+        };
+        let id = match addressed {
+            Some(own) if matches!(own.value().parse::<uuid::Uuid>(), Ok(own) if own == id) => own,
+            _ => HierObjectId::from(id),
         };
         let delivered = Outcome::Granted.is(&entry.outcome.result);
         let mut items = entry.items.take().unwrap_or_default();
         items.clear();
-        items.push(crate::access_log::entry::ehr_item(ehr.value(), delivered));
+        items.push(crate::access_log::entry::read_item(
+            class,
+            id.value(),
+            delivered,
+        ));
         entry.items = Some(items);
-        entry.ehr_id = Some(ehr);
+        // NOTE: our own design, a party is in no EHR, so its member names none.
+        entry.ehr_id = matches!(self.target, Target::Ehr(_)).then_some(id);
         entry.outcome.delivered = None;
         if let Some(query) = entry.query.as_mut() {
             query.rows = None;
@@ -256,12 +373,22 @@ fn with_subject(
     member: Member,
 ) -> Result<Option<ItemStructure>, MemberError> {
     use crate::access_log::details::{Detail, DetailsWriter};
+    use crate::system_log::event::ObjectClass;
     use openehr_rm::v1_2::data_types::basic::dv_identifier::DvIdentifier;
     let mut tree = DetailsWriter::of(details).map_err(MemberError::Details)?;
     tree.remove(GROUP_FACTS);
+    let object = match member.target {
+        Target::Ehr(_) => ObjectClass::Ehr,
+        Target::Party(..) => {
+            // NOTE: the access_log_details archetype, id20 is written only where the domain is
+            // not the resource class's own, which a party's always is.
+            tree.remove(&[Detail::Domain]);
+            ObjectClass::Demographic
+        }
+    };
     tree.retext(
         Detail::ResourceClass,
-        crate::system_log::store::resource_class(crate::system_log::event::ObjectClass::Ehr),
+        crate::system_log::store::resource_class(object),
     );
     if let Some(subject) = member.subject {
         tree.identifier(
@@ -322,7 +449,7 @@ mod tests {
         let group = uuid::Uuid::now_v7();
         let at = jiff::Timestamp::now();
         let member = Member {
-            ehr_id: uuid::Uuid::now_v7(),
+            target: Target::Ehr(uuid::Uuid::now_v7()),
             subject: Some("patient-1".to_owned()),
             namespace: None,
             lookup_failed: false,
@@ -357,10 +484,74 @@ mod tests {
         assert_ne!(digest, classified.digest(group, at));
     }
 
+    /// A member that names an EHR digests as it did before a member could name
+    /// a party, so every stored one still verifies; the value is the SHA-256 of
+    /// the lines the digest's documentation gives, computed apart.
+    #[test]
+    fn a_member_of_an_ehr_keeps_the_digest_it_was_stored_with() {
+        use sha2::Digest as _;
+        let (group, ehr) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+        let at = jiff::Timestamp::now();
+        let member = Member {
+            target: Target::Ehr(ehr),
+            subject: Some("patient-1".to_owned()),
+            namespace: Some("local".to_owned()),
+            lookup_failed: false,
+            result_count: Some(12),
+            categories: None,
+        };
+        let line = |text: &str| format!("{}:{text}\n", text.len());
+        let text = [
+            line("ferroehr.access_log.member.v1"),
+            line(&group.to_string()),
+            line(&at.to_string()),
+            line(&ehr.to_string()),
+            line("patient-1"),
+            line("local"),
+            line("0"),
+            line("12"),
+            "-\n".to_owned(),
+        ]
+        .concat();
+        let expected: [u8; 32] = sha2::Sha256::digest(text.as_bytes()).into();
+        assert_eq!(member.digest(group, at), expected);
+    }
+
+    #[test]
+    fn the_digest_and_the_token_key_bind_the_party_and_its_class() {
+        let (group, id) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+        let at = jiff::Timestamp::now();
+        let of = |target| Member {
+            target,
+            subject: None,
+            namespace: None,
+            lookup_failed: false,
+            result_count: None,
+            categories: None,
+        };
+        let person = of(Target::Party(id, PartyClass::Person));
+        for other in [
+            Target::Ehr(id),
+            Target::Party(id, PartyClass::Role),
+            Target::Party(uuid::Uuid::now_v7(), PartyClass::Person),
+        ] {
+            assert_ne!(person.digest(group, at), of(other).digest(group, at));
+            assert_ne!(person.token_key(&[7; 32]), of(other).token_key(&[7; 32]));
+        }
+    }
+
+    #[test]
+    fn a_class_reads_back_by_its_name() {
+        for class in PartyClass::ALL {
+            assert_eq!(PartyClass::of_name(class.as_str()), Some(class));
+        }
+        assert_eq!(PartyClass::of_name("EHR"), None);
+    }
+
     #[test]
     fn the_token_key_binds_the_group_key_and_the_facts_and_nothing_else() {
         let member = Member {
-            ehr_id: uuid::Uuid::now_v7(),
+            target: Target::Ehr(uuid::Uuid::now_v7()),
             subject: Some("patient-1".to_owned()),
             namespace: None,
             lookup_failed: false,

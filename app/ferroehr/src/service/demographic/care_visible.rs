@@ -91,7 +91,10 @@ impl FerroEhrService {
     /// reference in this CDR's namespace, in either case, and each record
     /// subject it declares, read on the party pool and then on the clinical
     /// pool, never both at once.
-    pub(super) async fn subject_records(&self, persons: &[Uuid]) -> Result<Records, ServiceError> {
+    pub(in crate::service) async fn subject_records(
+        &self,
+        persons: &[Uuid],
+    ) -> Result<Records, ServiceError> {
         let owners = self.subject_references(persons).await?;
         let references: Vec<EhrSubject> = owners.keys().cloned().collect();
         let mut records = Records::new();

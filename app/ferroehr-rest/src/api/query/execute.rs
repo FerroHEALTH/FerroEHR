@@ -126,6 +126,9 @@ pub(crate) async fn serve(
             ..crate::system_log::middleware::AuditObject::default()
         });
     crate::system_log::served::AuditServedParties::add(&mut resp, outcome.served_parties);
+    if outcome.served_unnamed {
+        crate::system_log::served::AuditServedParties::leave_unnamed(&mut resp);
+    }
     crate::system_log::served::AuditServedEhrs::add(
         &mut resp,
         outcome.served_ehrs,

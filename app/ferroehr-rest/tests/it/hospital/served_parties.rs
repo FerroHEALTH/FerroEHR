@@ -5,28 +5,41 @@
 //! addressed, read from the audit store (#7240): a team's
 //! `reverse_relationships` serves the source of the membership that names
 //! it and reveals the subject of each care relationship under it, and each
-//! party served gets one record, a subject without an EHR included (#7232).
-//! One record per subject follows IHE BALP 1.1.4 §1:52.4.1.6 and EHDS Annex
+//! party served is recorded once, a subject without an EHR included (#7232).
+//! Several are the members of the request's one access-log entry, and one
+//! alone gets the record a read of it by id writes. One record per subject follows IHE BALP 1.1.4 §1:52.4.1.6 and EHDS Annex
 //! II 3.2 (b) and (c); the reverse relationships are ITS-REST Release-1.1.0,
 //! and the care relationships the draft access control package.
+//!
+//! An AQL query over the demographic model serves parties too, and records
+//! them the same way. No openEHR spec governs AQL over a demographic
+//! repository: our own design.
 
 use std::time::{Duration, Instant};
 
 use http::StatusCode;
+use serde_json::{Value, json};
 
-use crate::common::{self, EXT};
+use crate::common::{self, BASE, EXT};
 use crate::hospital::build::world;
-use crate::hospital::world::{PATIENTS, World, addressed, call, care, day, vo_of};
+use crate::hospital::care_relationship::entries_of;
+use crate::hospital::world::{Answer, PATIENTS, World, addressed, call, care, day, vo_of};
 
 /// The parties the request `request_id` recorded as served, sorted, once
-/// `expected` many have landed or ten seconds have passed.
+/// `expected` many have landed or ten seconds have passed: the ones a system
+/// record names and the members of the request's access-log entry, each as
+/// often as it is recorded.
 async fn served_parties(world: &World, request_id: &str, expected: usize) -> Vec<String> {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let mut parties: Vec<String> = sqlx::query_scalar(
             "SELECT resource_id FROM audit.audit_event \
              WHERE request_id = $1 AND resource_class = 'demographic' \
-               AND resource_id IS NOT NULL",
+               AND resource_id IS NOT NULL \
+             UNION ALL \
+             SELECT m.party_id::text FROM audit.access_log_member m \
+               JOIN audit.access_log_entry e ON e.id = m.entry_id \
+             WHERE e.request_id = $1 AND m.party_id IS NOT NULL",
         )
         .bind(request_id)
         .fetch_all(&world.pool)
@@ -44,7 +57,7 @@ async fn served_parties(world: &World, request_id: &str, expected: usize) -> Vec
 /// ward stay and a care relationship of Noor, who has no EHR: the ADT system,
 /// which writes the hospital's care relationships, reads all three, and the
 /// audit store holds one record for Dr. Jansen as the membership's source
-/// and one for Noor by her `PERSON`.
+/// and one for Noor by her `PERSON`, both under the read's one entry.
 #[tokio::test]
 async fn a_read_records_each_source_and_each_subject_without_an_ehr() {
     let world = Box::pin(world()).await;
@@ -81,5 +94,274 @@ async fn a_read_records_each_source_and_each_subject_without_an_ehr() {
         served_parties(&world, &listed.request_id(), expected.len()).await,
         expected,
         "one record for the membership's source and one for the subject without an EHR"
+    );
+    assert_eq!(
+        entries_and_members(&world, &listed.request_id()).await,
+        (1, 2),
+        "one entry for the read with both as its members"
+    );
+}
+
+/// How many access-log entries the request `request_id` wrote, and how many
+/// members that name a party they have.
+async fn entries_and_members(world: &World, request_id: &str) -> (i64, i64) {
+    sqlx::query_as(
+        "SELECT count(DISTINCT e.id), count(m.party_id) FROM audit.access_log_entry e \
+           LEFT JOIN audit.access_log_member m ON m.entry_id = e.id \
+          WHERE e.request_id = $1",
+    )
+    .bind(request_id)
+    .fetch_one(&world.pool)
+    .await
+    .expect("read the access log")
+}
+
+/// The answer of the AQL query `aql` to `caller`, which must be `200`.
+async fn query(world: &World, caller: &str, aql: &str) -> Answer {
+    let answer = call(
+        &world.app,
+        caller,
+        "POST",
+        &format!("{BASE}/query/aql"),
+        Some("TREAT"),
+        Some(&json!({ "q": aql })),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::OK, "{aql}: {}", answer.body);
+    answer
+}
+
+/// A query that answers two persons, Eva with an EHR and Frank without,
+/// writes one record for each by the `PERSON`, as a read of each by id does,
+/// whatever it shows of them, and so does the count of them.
+#[tokio::test]
+async fn a_person_query_records_each_person_it_served_once() {
+    let world = Box::pin(world()).await;
+    let frank = world.people["frank"].person.clone();
+    let mut expected = vec![world.eva.clone(), frank.clone()];
+    expected.sort();
+    for shown in ["p", "p/name/value", "COUNT(p/uid/value)"] {
+        let aql = format!(
+            "SELECT {shown} FROM PERSON p WHERE p/uid/value LIKE '{}::*' \
+             OR p/uid/value LIKE '{frank}::*'",
+            world.eva
+        );
+        let answer = query(&world, "root", &aql).await;
+        assert_eq!(
+            served_parties(&world, &answer.request_id(), expected.len()).await,
+            expected,
+            "one record per person of `SELECT {shown}`"
+        );
+        assert_eq!(
+            entries_and_members(&world, &answer.request_id()).await,
+            (1, 2),
+            "one entry for `SELECT {shown}`, which has both as its members"
+        );
+    }
+
+    let read = call(
+        &world.app,
+        "root",
+        "GET",
+        &format!("{BASE}/demographic/person/{frank}"),
+        Some("TREAT"),
+        None,
+    )
+    .await;
+    assert_eq!(read.status, StatusCode::OK, "{}", read.body);
+    let by_id = served_parties(&world, &read.request_id(), 1).await;
+    assert!(
+        by_id.iter().any(|id| id.starts_with(&frank)),
+        "the read by id names the same person: {by_id:?}"
+    );
+
+    let alone = query(
+        &world,
+        "root",
+        &format!("SELECT p FROM PERSON p WHERE p/uid/value LIKE '{frank}::*'"),
+    )
+    .await;
+    assert_eq!(
+        served_parties(&world, &alone.request_id(), 1).await,
+        vec![frank],
+        "a query that served one person records them as a read by id does"
+    );
+    assert_eq!(
+        entries_and_members(&world, &alone.request_id()).await,
+        (0, 0),
+        "with no entry"
+    );
+}
+
+/// The ITI-81 search by patient finds the query that served Noor, who has no
+/// EHR, beside Eva, and each `AuditEvent` names its own patient alone. Her own
+/// login, which no EHR is known of, is refused the log.
+#[tokio::test]
+async fn a_person_without_an_ehr_is_found_by_the_patient_search() {
+    let world = Box::pin(world()).await;
+    let noor = common::shipped_patient(&world.svc, (PATIENTS, "noor-login"), "Noor Bos").await;
+    let aql = format!(
+        "SELECT p FROM PERSON p WHERE p/uid/value LIKE '{}::*' OR p/uid/value LIKE '{noor}::*'",
+        world.eva
+    );
+    let answer = query(&world, "root", &aql).await;
+    served_parties(&world, &answer.request_id(), 2).await;
+
+    let own = call(
+        &world.app,
+        "noor:",
+        "POST",
+        &format!("{BASE}/query/aql"),
+        Some("TREAT"),
+        Some(&json!({ "q": "SELECT l FROM ACCESS_LOG_ENTRY l" })),
+    )
+    .await;
+    assert_eq!(own.status, StatusCode::FORBIDDEN, "{}", own.body);
+
+    for (person, other) in [(&noor, &world.eva), (&world.eva, &noor)] {
+        let found = call(
+            &world.app,
+            "root",
+            "GET",
+            &format!("/fhir/r4/AuditEvent?date=ge2020-01-01&patient={person}"),
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(found.status, StatusCode::OK, "{}", found.body);
+        let bundle = found.json();
+        let served: Vec<&Value> = bundle["entry"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|entry| entry.to_string().contains(&answer.request_id()))
+            .collect();
+        assert_eq!(
+            served.len(),
+            1,
+            "one AuditEvent of the query: {}",
+            found.body
+        );
+        let event = served[0].to_string();
+        assert!(
+            event.contains(person.as_str()),
+            "it names the person: {event}"
+        );
+        assert!(!event.contains(other.as_str()), "and nobody else: {event}");
+    }
+}
+
+/// A care relationship an AQL query serves is recorded once, by its subject:
+/// by the EHR for Eva and by the `PERSON` for Noor, who has none, and never
+/// a second time by the relationship's own container.
+#[tokio::test]
+async fn a_queried_care_relationship_is_recorded_once_by_its_subject() {
+    let world = Box::pin(world()).await;
+    let noor = common::shipped_patient(&world.svc, (PATIENTS, "noor-login"), "Noor Bos").await;
+    let created = call(
+        &world.app,
+        "client:adt",
+        "POST",
+        &format!("{EXT}/demographic/person/{noor}/care_relationship"),
+        None,
+        Some(&addressed(care(
+            "ATND",
+            &noor,
+            &world.teams["Cardiology"],
+            (&day(0), None),
+        ))),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let of = |person: &str| {
+        format!("SELECT r/uid/value FROM PARTY_RELATIONSHIP r WHERE r/source/id/value = '{person}'")
+    };
+
+    let answer = query(&world, "root", &of(&noor)).await;
+    let rows: Value = answer.json();
+    assert_eq!(rows["rows"].as_array().map(Vec::len), Some(1), "{rows}");
+    assert_eq!(
+        served_parties(&world, &answer.request_id(), 1).await,
+        vec![noor],
+        "the subject alone, never the relationship beside it"
+    );
+
+    let answer = query(&world, "jansen", &of(&world.eva)).await;
+    assert!(
+        answer.json()["rows"]
+            .as_array()
+            .is_some_and(|rows| !rows.is_empty()),
+        "Dr. Jansen reads Eva's care: {}",
+        answer.body
+    );
+    assert_eq!(
+        entries_of(&world, &answer.request_id()).await,
+        vec![world.ehr.clone()],
+        "one entry for Eva's EHR"
+    );
+    assert!(
+        served_parties(&world, &answer.request_id(), 0)
+            .await
+            .is_empty(),
+        "and no second record by the PERSON or the relationship"
+    );
+}
+
+/// A stored query names the parties it served as the same text sent does, and
+/// a `SELECT DISTINCT`, which cannot, is answered and its record says so.
+#[tokio::test]
+async fn a_stored_query_names_its_parties_and_a_distinct_one_says_it_cannot() {
+    let world = Box::pin(world()).await;
+    let frank = world.people["frank"].person.clone();
+    let of_two = format!(
+        "FROM PERSON p WHERE p/uid/value LIKE '{}::*' OR p/uid/value LIKE '{frank}::*'",
+        world.eva
+    );
+    let stored = format!("{BASE}/definition/query/org.sint-example::people/1.0.0");
+    let (status, _, body) = crate::hospital::world::served(
+        &world.app,
+        common::req("PUT", stored)
+            .auth(crate::hospital::world::credential("root"))
+            .header(http::header::CONTENT_TYPE, "text/plain")
+            .body(format!("SELECT p/name/value AS who {of_two}"))
+            .build(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "the stored query: {body}");
+    let answer = call(
+        &world.app,
+        "root",
+        "POST",
+        &format!("{BASE}/query/org.sint-example::people"),
+        Some("TREAT"),
+        Some(&json!({})),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    assert_eq!(answer.json()["rows"].as_array().map(Vec::len), Some(2));
+    let mut expected = vec![world.eva.clone(), frank];
+    expected.sort();
+    assert_eq!(
+        served_parties(&world, &answer.request_id(), 2).await,
+        expected
+    );
+
+    let distinct = query(
+        &world,
+        "root",
+        &format!("SELECT DISTINCT p/name/value {of_two}"),
+    )
+    .await;
+    assert_eq!(distinct.json()["rows"].as_array().map(Vec::len), Some(2));
+    let said: Option<Value> =
+        sqlx::query_scalar("SELECT summary FROM audit.audit_event WHERE request_id = $1")
+            .bind(distinct.request_id())
+            .fetch_one(&world.pool)
+            .await
+            .expect("the record of the statement");
+    assert_eq!(
+        said,
+        Some(json!({ "count": 2, "ehr_ids": [], "parties_unnamed": true })),
+        "the record says that it does not name the parties"
     );
 }

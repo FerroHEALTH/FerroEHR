@@ -61,7 +61,7 @@ fn stays(world: &World) -> Vec<String> {
 
 /// The access-log entries the request `request_id` wrote, by EHR id, once
 /// a marker request made after it has landed.
-async fn entries_of(world: &World, request_id: &str) -> Vec<String> {
+pub(super) async fn entries_of(world: &World, request_id: &str) -> Vec<String> {
     let marker = call(
         &world.app,
         "root",

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::fixtures::db_now;
 use crate::fixtures::{change_type, committer};
 use crate::typed_body::typed;
+use ferroehr::access_log::member::PartyClass;
 use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::{Invalid, Malformed, Missing, Refusal};
 use ferroehr::service::FerroEhrService;
@@ -849,7 +850,10 @@ async fn contribution_refuses_a_relationship_sourced_at_another_party() {
         .expect("read the reverse list");
     assert_eq!(
         reverse.sources,
-        vec![holder_vo],
+        vec![(
+            holder_vo.parse().expect("a container id"),
+            PartyClass::Person
+        )],
         "only the holder's relationship is indexed"
     );
 }

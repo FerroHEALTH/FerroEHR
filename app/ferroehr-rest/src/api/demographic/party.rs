@@ -590,18 +590,20 @@ mod tests {
     /// has no EHR records both parties, and the EHR of a second subject (#7232).
     #[test]
     fn a_read_revealing_a_person_and_serving_a_source_records_both() {
+        use ferroehr::access_log::member::PartyClass;
         use ferroehr::ids::EhrId;
         use ferroehr::service::demographic::care_relationship::Revealed;
 
         use crate::system_log::served::{AuditServedEhrs, AuditServedParties};
 
         let person = uuid::Uuid::from_u128(1);
+        let source = uuid::Uuid::from_u128(3);
         let ehr = EhrId(uuid::Uuid::from_u128(2));
         let mut out = Response::new(axum::body::Body::empty());
         audit_served(
             &mut out,
             ReverseRelationships {
-                sources: vec!["source::ferroehr".to_owned()],
+                sources: vec![(source, PartyClass::Organisation)],
                 revealed: Revealed {
                     ehrs: vec![(ehr, 1)],
                     persons: vec![person],
@@ -614,8 +616,15 @@ mod tests {
             .get::<AuditServedParties>()
             .expect("the served parties");
         assert_eq!(
-            parties.parties(),
-            [person.to_string(), "source::ferroehr".to_owned()]
+            parties
+                .parties()
+                .iter()
+                .map(|(id, class)| (*id, *class))
+                .collect::<Vec<_>>(),
+            [
+                (person, PartyClass::Person),
+                (source, PartyClass::Organisation)
+            ]
         );
         let ehrs = out
             .extensions()

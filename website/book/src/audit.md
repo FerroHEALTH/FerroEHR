@@ -148,6 +148,18 @@ breakdown, because the shape makes it underivable: `SELECT DISTINCT`, where an
 extra column changes which rows are distinct. It records the statement and its
 row count.
 
+A request that serves several parties of the demographic model is recorded the
+same way: an AQL query over `PERSON` or another party class, a party's
+relationships and `reverse_relationships`, a list of care relationships, and
+the party and patient lists write one access-log entry with a member per
+party. A member keeps the party's id and class in `party_id` and `party_class`
+of `audit.access_log_member`, and `audit.access_trail` shows it as a read with
+`resource_class` `demographic`, `domain` `party` and the party's id as
+`resource_id`. The member of a `PERSON` has that `PERSON` as its subject, so
+the ITI-81 search by `patient` finds it for a person without an EHR too. A
+request that serves one party writes the system record a read of it by id
+writes, which names the party as its `resource_id` and no patient.
+
 ### NEN 7513 content, field by field
 
 NEN 7513 §5 lists what a logged event has to contain. This is where each item

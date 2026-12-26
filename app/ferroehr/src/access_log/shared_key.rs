@@ -245,6 +245,8 @@ impl SharedKey {
             token,
             decision,
             entry,
+            // NOTE: our own design, the parties are the members of the entry, each a row of its own.
+            parties: _,
             query,
             decided,
             timestamp: _,

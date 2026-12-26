@@ -55,6 +55,7 @@ pub mod readers;
 mod scope;
 mod select;
 mod served;
+mod served_columns;
 pub mod shape;
 mod shared_walk;
 mod stored_time;
@@ -62,6 +63,7 @@ mod stream;
 mod value;
 mod version_source;
 
+use crate::access_log::member::PartyClass;
 use crate::db::iden::{Ehr, Node};
 use crate::ids::EhrId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -286,6 +288,15 @@ pub struct Layout {
     /// access-EHR columns so the origins of the served data can be aggregated
     /// over the version rows (#3212). Empty in the same shapes.
     pub access_version_cols: Vec<(String, String)>,
+    /// What says the class of the object each pair of
+    /// [`Self::access_version_cols`] names, in their order, for a demographic
+    /// statement; empty for a clinical one ([`ACCESS_CLASS_PREFIX`]).
+    pub access_class_cols: Vec<ServedClass>,
+    /// The SQL aliases of the hidden columns that hold, per row of a
+    /// demographic aggregate, the array of the version containers it read, one
+    /// per bound VO root, with the class of them all when the root has one
+    /// ([`ACCESS_OBJECT_PREFIX`]).
+    pub access_object_cols: Vec<(String, Option<PartyClass>)>,
     /// Whether the statement selects, on its first served row, the facts of
     /// the versions it served for the access record, with the revisions
     /// beside them (#6839): a statement with version-locator or
@@ -349,6 +360,44 @@ pub const ACCESS_SETTLED_PREFIX: &str = "access_set_";
 pub const ACCESS_VO_PREFIX: &str = "access_vo_";
 /// See [`ACCESS_VO_PREFIX`].
 pub const ACCESS_SV_PREFIX: &str = "access_sv_";
+
+/// The alias prefix of the hidden per-root column of a demographic aggregate
+/// that holds the array of the containers it read.
+///
+/// A party is in no EHR, so the access record of an aggregate over parties
+/// names the parties themselves, as a clinical one names its EHRs
+/// ([`ACCESS_EHR_PREFIX`]). A root that admits one class of party carries
+/// their ids, any other each id behind its class and a `/`; the array ends one
+/// past [`MAX_NAMED_PARTIES`]. A `SELECT
+/// DISTINCT` carries none. No openEHR spec governs this: our own design.
+pub const ACCESS_OBJECT_PREFIX: &str = "access_obj_";
+
+/// The most parties of one root an aggregate names in the access record.
+///
+/// The record is written before the answer is reported, so without a bound a
+/// count over every person of a large store would wait for a member per person
+/// and could be refused with it. Past the bound the answer is the same and the
+/// record says that its parties are unnamed. It is the default ceiling of a
+/// page's rows, so an aggregate names as many as a page may. No openEHR spec
+/// governs this: our own design.
+pub const MAX_NAMED_PARTIES: usize = 10_000;
+
+/// The alias prefix of the hidden per-root column that holds the class of the
+/// demographic object a row served, for a root that admits several.
+///
+/// The access record names each party with its class, since a `PERSON` is the
+/// subject of care of the access. A root of one class needs no column. No
+/// openEHR spec governs this: our own design.
+pub const ACCESS_CLASS_PREFIX: &str = "access_class_";
+
+/// Where the class of a served demographic object is read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ServedClass {
+    /// The one class the root admits.
+    Known(PartyClass),
+    /// The hidden column of this alias ([`ACCESS_CLASS_PREFIX`]).
+    Column(String),
+}
 
 /// The alias prefix of the hidden sort-key columns of a served-facts statement.
 ///
@@ -674,12 +723,10 @@ impl Builder<'_> {
         b.plan_deferral();
         b.bind_select_paths()?;
         let columns = b.build_select()?;
-        let (access_ehr_cols, access_settled_cols) = if clinical {
-            b.build_access_ehr_columns(ir)
-        } else {
-            (Vec::new(), Vec::new())
-        };
+        let (access_ehr_cols, access_settled_cols) = b.build_access_ehr_columns(ir);
         let access_version_cols = b.build_access_version_columns(ir);
+        let access_class_cols = b.build_access_class_columns(ir, access_version_cols.len());
+        let access_object_cols = b.build_access_object_columns(ir);
         let locators = served::locators(&access_version_cols, &columns);
         // NOTE: our own design (#6320, #6839), a statement that selects its served facts reads
         // the revisions beside them, so no row of the query proper carries them.
@@ -738,6 +785,8 @@ impl Builder<'_> {
                 access_ehr_cols,
                 access_settled_cols,
                 access_version_cols,
+                access_class_cols,
+                access_object_cols,
                 served_facts,
                 revisions,
             }),

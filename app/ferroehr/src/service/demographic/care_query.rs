@@ -15,8 +15,10 @@
 //! the clinical domain, which a party statement never joins. Such a caller's
 //! statement serves every care relationship ([`CareRelationships::Open`]),
 //! the subjects of the ones it served are judged, and it runs again only when
-//! one was refused, without it. No openEHR spec governs AQL over the
-//! demographic repository: our own design over the draft package.
+//! one was refused, without it. What a statement served is recorded per
+//! object it served, a care relationship per subject (`QueryCare::record`).
+//! No openEHR spec governs AQL over the demographic repository: our own
+//! design over the draft package.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +26,7 @@ use uuid::Uuid;
 
 use crate::access_eval::condition::{ConditionGroups, current};
 use crate::access_eval::scope::Pred;
+use crate::access_log::member::PartyClass;
 use crate::aql::ir::{QueryIr, SelectValue};
 use crate::aql::sql::reaches_care;
 use crate::aql::sql::readers::CareRelationships;
@@ -71,17 +74,21 @@ impl QueryCare {
         }
     }
 
-    /// Adds to `outcome` each subject the care relationships among the
-    /// containers `served` reveal: by its EHRs, or by its `PERSON` when it
-    /// has none.
-    pub(crate) fn record(&self, outcome: &mut QueryOutcome, served: Option<&[Uuid]>) {
+    /// Adds to `outcome` each demographic object among the containers
+    /// `served` by its id, as a read of it by id is recorded, but a care
+    /// relationship by the subject it reveals: by its EHRs, or by its
+    /// `PERSON` when it has none.
+    pub(crate) fn record(&self, outcome: &mut QueryOutcome, served: Option<&[(Uuid, PartyClass)]>) {
         // NOTE: draft access control, ITS-REST Resources, Care Relationships, each subject a
         // served care relationship reveals gets the access record a care resource read writes.
-        let hit: Vec<Listed> = served
-            .into_iter()
-            .flatten()
-            .filter_map(|holder| self.visible.get(holder).cloned())
-            .collect();
+        let mut hit: Vec<Listed> = Vec::new();
+        for (holder, class) in served.into_iter().flatten() {
+            match self.visible.get(holder) {
+                Some(care) => hit.push(care.clone()),
+                // NOTE: IHE BALP 1.1.4 §1:52.4.1.6, one record per subject (EHDS Art. 9(1)).
+                None => outcome.served_parties.push((*holder, *class)),
+            }
+        }
         let revealed: Revealed = reveal(&hit, &self.records);
         outcome.served_ehrs.extend(
             revealed
@@ -89,9 +96,12 @@ impl QueryCare {
                 .iter()
                 .map(|(ehr, count)| (ehr.0.to_string(), *count)),
         );
-        outcome
-            .served_parties
-            .extend(revealed.persons.iter().map(ToString::to_string));
+        outcome.served_parties.extend(
+            revealed
+                .persons
+                .iter()
+                .map(|person| (*person, PartyClass::Person)),
+        );
     }
 }
 
@@ -225,7 +235,7 @@ impl FerroEhrService {
     pub(crate) async fn judge_served(
         &self,
         care: &mut QueryCare,
-        served: Option<&[Uuid]>,
+        served: Option<&[(Uuid, PartyClass)]>,
     ) -> Result<bool, ServiceError> {
         if care.gate == CareRelationships::Hidden {
             return Ok(false);
@@ -239,7 +249,7 @@ impl FerroEhrService {
         };
         let unjudged: Vec<Uuid> = served
             .iter()
-            .copied()
+            .map(|(holder, _)| *holder)
             .filter(|holder| !care.judged.contains(holder))
             .collect::<BTreeSet<_>>()
             .into_iter()
