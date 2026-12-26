@@ -26,8 +26,8 @@ use crate::storage_plans::{EXPLAIN, aql_sql_with, explain_tx, render, scans};
 /// The people of the store, each a `PERSON` with an EHR of its own.
 const PEOPLE: u32 = 200;
 
-/// The EHRs of other people beside them, where a case needs a store its page is a
-/// small part of.
+/// The other people beside them, where a case needs a store its page is a small
+/// part of.
 const OTHERS: u32 = 10_000;
 
 /// The rows of one page.
@@ -109,41 +109,66 @@ async fn seeded() -> (testkit::TestDb, FerroEhrService, DomainPools, Vec<String>
     (db, svc, pools, persons)
 }
 
-/// Adds [`OTHERS`] EHRs, each a copy of `of` with its own ids and a subject
-/// of its own, and takes the statistics. A search for 25 of 200 people names an
-/// eighth of the store, where reading every status is the cheaper plan and
-/// the right one; a page is a small part of a store that serves patients.
-async fn others(pool: &PgPool, of: uuid::Uuid) {
-    let ehr = "('00000000-0000-7000-a000-' || lpad(to_hex(i), 12, '0'))::uuid";
-    let status = "('00000000-0000-7000-b000-' || lpad(to_hex(i), 12, '0'))::uuid";
-    let subject = "('00000000-0000-7000-8000-' || lpad(to_hex(i), 12, '0'))";
-    let created = "b.time_created - i * interval '1 minute'";
-    grow(
-        pool,
-        ("ehr", OTHERS),
-        &format!("b.id = '{of}'"),
-        &[
-            ("id", ehr),
-            ("subject_id", subject),
-            ("subject_digest", "NULL::bytea"),
-            ("time_created", created),
-        ],
-    )
-    .await;
-    let object: uuid::Uuid =
-        sqlx::query_scalar("SELECT vo_id FROM vo_head WHERE ehr_id = $1 AND kind = 'EHR_STATUS'")
-            .bind(of)
-            .fetch_one(pool)
-            .await
-            .expect("the status of the copied EHR");
-    let object = format!("b.vo_id = '{object}'");
-    for table in ["version", "vo_head", "node"] {
-        let with = [("vo_id", status), ("ehr_id", ehr)];
-        grow(pool, (table, OTHERS), &object, &with).await;
+/// Copies the versioned object `of` [`OTHERS`] times, each copy with the values
+/// `with` in place of those columns and the values `held` in place of those of
+/// its nodes, and takes the statistics.
+///
+/// A list of 25 names an eighth of [`PEOPLE`], where reading every row is
+/// the cheaper plan and the right one. A page is a small part of a store that
+/// serves patients, so a case that finds given people asks such a store.
+async fn others(pool: &PgPool, of: &str, with: &[(&str, &str)], held: &[(&str, &str)]) {
+    let of = format!("b.vo_id = '{of}'");
+    let nodes = [with, held].concat();
+    for (table, values) in [
+        ("version", with),
+        ("vo_head", with),
+        ("node", nodes.as_slice()),
+    ] {
+        grow(pool, (table, OTHERS), &of, values).await;
     }
     pool.execute("ANALYZE")
         .await
         .expect("take the statistics of the grown store");
+}
+
+/// Adds the EHRs of [`OTHERS`], each with a subject and an `EHR_STATUS` of its
+/// own, to the clinical store.
+async fn other_records(pool: &PgPool) {
+    let ehr = "('00000000-0000-7000-a000-' || lpad(to_hex(i), 12, '0'))::uuid";
+    let status = "('00000000-0000-7000-b000-' || lpad(to_hex(i), 12, '0'))::uuid";
+    let (of, object): (uuid::Uuid, uuid::Uuid) =
+        sqlx::query_as("SELECT ehr_id, vo_id FROM vo_head WHERE kind = 'EHR_STATUS' LIMIT 1")
+            .fetch_one(pool)
+            .await
+            .expect("an EHR to copy");
+    let own = [
+        ("id", ehr),
+        (
+            "subject_id",
+            "'00000000-0000-7000-8000-' || lpad(to_hex(i), 12, '0')",
+        ),
+        ("subject_digest", "NULL::bytea"),
+        ("time_created", "b.time_created - i * interval '1 minute'"),
+    ];
+    grow(pool, ("ehr", OTHERS), &format!("b.id = '{of}'"), &own).await;
+    let with = [("vo_id", status), ("ehr_id", ehr)];
+    others(pool, &object.to_string(), &with, &[]).await;
+}
+
+/// Adds the persons of [`OTHERS`], each with a name and an identifier of its
+/// own, to the party store; `person` is the last of [`PEOPLE`].
+async fn other_persons(pool: &PgPool, person: &str) {
+    let last = PEOPLE - 1;
+    let own = |column: &str| {
+        format!(
+            "replace(replace(b.{column}::text, '{}', 'OTH-' || i), 'Ada Proef {last}', 'Bo ' || i)",
+            carried(last)
+        )
+    };
+    let (text, data) = (own("value_text"), format!("{}::jsonb", own("data")));
+    let id = "('00000000-0000-7000-a000-' || lpad(to_hex(i), 12, '0'))::uuid";
+    let held = [("value_text", text.as_str()), ("data", data.as_str())];
+    others(pool, person, &[("vo_id", id)], &held).await;
 }
 
 /// Asserts that `prepared`, whose order an index can hand over, sorts nothing
@@ -229,7 +254,9 @@ async fn the_persons_of_a_page_are_read_by_their_ids() {
 /// identifiers they carry.
 #[tokio::test]
 async fn the_persons_of_a_page_are_read_by_their_identifiers() {
-    let (_db, _svc, pools, _persons) = Box::pin(seeded()).await;
+    let (_db, _svc, pools, persons) = Box::pin(seeded()).await;
+    let last = persons.last().expect("a person to copy");
+    other_persons(&pools.party, last).await;
     let (parameters, listed) = list('i', (0..PAGE.into()).map(carried));
     let aql = format!("SELECT p FROM PERSON p WHERE p/details/items/value/id matches {listed}");
     let lookup = aql_sql_with(&aql, &parameters, Vec::new(), None);
@@ -241,11 +268,7 @@ async fn the_persons_of_a_page_are_read_by_their_identifiers() {
 #[tokio::test]
 async fn the_records_of_given_subjects_or_ids_are_read_by_them() {
     let (_db, _svc, pools, persons) = Box::pin(seeded()).await;
-    let copied: uuid::Uuid = sqlx::query_scalar("SELECT id FROM ehr LIMIT 1")
-        .fetch_one(&pools.clinical)
-        .await
-        .expect("an EHR to copy");
-    others(&pools.clinical, copied).await;
+    other_records(&pools.clinical).await;
     let compared: Vec<String> = (0..PAGE)
         .map(|index| format!("e/ehr_status/subject/external_ref/id/value = $s{index}"))
         .collect();
