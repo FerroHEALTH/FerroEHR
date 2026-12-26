@@ -11,7 +11,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::extract::Query;
-use futures::{StreamExt as _, stream};
 use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -24,6 +23,7 @@ use uuid::Uuid;
 use crate::cdr::query::parameters;
 use crate::cdr::record_subject::RecordSubject;
 use crate::cdr::{Cdr, CdrError, Credential};
+use crate::http::handlers::patients::closed;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::aql::{Checked, Named, check};
 use crate::views::part::Part;
@@ -37,9 +37,6 @@ pub fn routes(route: &mut Router) {
     route.post("/queries/aql/check", check_text);
     route.put("/queries/stored", save);
 }
-
-/// The patient lookups a page of rows runs at once.
-const AT_ONCE: usize = 8;
 
 /// The stored query a link opens in the editor:
 /// `?from={qualified_query_name}[&version=major.minor.patch]`.
@@ -220,62 +217,34 @@ fn ehr_ids(set: &ResultSet) -> Vec<Uuid> {
 
 /// The patients `ids` name, as far as the CDR names them to the user.
 ///
-/// An administrator reads them from the patient list, and a user the list is
-/// refused to reads each as the head of its record is. A record that refuses
-/// the user leaves its own patient out and no other; any other failure fails
-/// the whole part.
+/// An administrator reads them by AQL, together, and anybody else each as the
+/// head of its record is, which every reader of a record may read. A record that refuses the user leaves its own patient
+/// out and no other; any other failure fails the whole part.
 pub(crate) async fn named<P: From<RecordSubject>>(
     cdr: &Cdr,
     credential: &Credential,
     ids: Vec<Uuid>,
 ) -> Part<Vec<P>> {
-    let mut ids = ids.into_iter();
-    let Some(first) = ids.next() else {
+    if ids.is_empty() {
         return Part::Read { value: Vec::new() };
-    };
-    let listed = |id| async move {
-        let row = cdr.listed(credential, id).await?;
-        Ok::<_, CdrError>(row.map(RecordSubject::from))
-    };
-    // The first patient tells whether the list is the user's to read, so a page asks it in vain once.
-    let answer = listed(first).await;
-    let apart = answer
-        .as_ref()
-        .is_err_and(|error| error.refused() == Some(StatusCode::FORBIDDEN));
-    let first = if apart {
-        cdr.record(credential, first).await
-    } else {
-        answer
-    };
-    let rest: Vec<_> = stream::iter(ids)
-        .map(|id| async move {
-            if apart {
-                cdr.record(credential, id).await
-            } else {
-                listed(id).await
-            }
-        })
-        .buffered(AT_ONCE)
-        .collect()
-        .await;
-    let mut people = Vec::new();
-    for read in std::iter::once(first).chain(rest) {
-        match read {
-            Ok(Some(patient)) => people.push(P::from(patient)),
-            Ok(None) => {}
-            Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => {
-                tracing::warn!(read = "a patient a result names", status = ?error.refused(), "the CDR refused a read");
-            }
-            Err(error) => {
-                return Part::of(
-                    "patients a result names",
-                    Err(error),
-                    std::convert::identity,
-                );
-            }
-        }
     }
-    Part::Read { value: people }
+    let together = !closed(cdr, credential).await;
+    let wanted: BTreeSet<Uuid> = ids.iter().copied().collect();
+    let refused = |error: &CdrError| error.refused() == Some(StatusCode::FORBIDDEN);
+    let read = if together {
+        cdr.records_of(credential, &wanted).await
+    } else {
+        cdr.records_one_by_one(credential, &ids).await
+    };
+    let read = match read {
+        Err(error) if together && refused(&error) => cdr.records_one_by_one(credential, &ids).await,
+        read => read,
+    };
+    Part::of("patients a result names", read, |mut read| {
+        ids.iter()
+            .filter_map(|id| read.remove(id).map(P::from))
+            .collect()
+    })
 }
 
 /// The run of a query and the patients its rows name.

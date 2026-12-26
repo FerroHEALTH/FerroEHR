@@ -82,8 +82,8 @@ and the version. The list is an AQL query run as you
 the records you may not read and writes your view to its access log.
 
 - **Search by patient** takes a part of a name, a date of birth, an
-  identifier or an EHR id and asks the CDR's patient list. A search that finds
-  more than 20 patients lists nothing and says how many it found.
+  identifier or an EHR id, as the [patient list](patients.md) does. A search
+  that finds more than 20 patients lists nothing and says so.
 - **Period** keeps the last 7, 30 or 365 days by the start of the context.
 - **Composer** offers the first 200 composers by name.
 

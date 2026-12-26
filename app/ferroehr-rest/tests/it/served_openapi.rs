@@ -1350,12 +1350,6 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 1,
     },
     NonSpecFamily {
-        label: "the patient list extension",
-        prefixes: &["/ferroehr/rest/extensions/v1/admin/patient-list"],
-        flag: "no its-rest operation governs this",
-        operations: 1,
-    },
-    NonSpecFamily {
         label: "the subject of one EHR",
         prefixes: &["/ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject"],
         flag: "no its-rest operation governs this",

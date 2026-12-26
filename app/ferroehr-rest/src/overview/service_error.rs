@@ -28,7 +28,7 @@ pub(crate) fn archive_fault(e: &ServiceError) -> Option<ArchiveFault> {
             entry: None,
             format: Some(declared.clone()),
         }),
-        Malformed::Precondition | Malformed::SearchUnmapped => None,
+        Malformed::Precondition => None,
     }
 }
 

@@ -169,7 +169,6 @@ static OPERATIONS: &[Operation] = operations! {
     crate::api::admin::existence::CHECK => Read, None, ApplicationActivity, None;
     crate::api::admin::outbox::ACK => Update, None, ApplicationActivity, None;
     crate::api::admin::outbox::READ => Read, None, ApplicationActivity, None;
-    crate::api::admin::patient_list::LIST => Search, None, ApplicationActivity, None;
     crate::api::admin::registers::HISTORY => Read, None, ApplicationActivity, None;
     crate::api::admin::registers::READ => Read, None, ApplicationActivity, None;
     crate::api::admin::registers::WRITE => Update, None, ApplicationActivity, None;

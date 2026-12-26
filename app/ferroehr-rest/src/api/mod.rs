@@ -311,7 +311,6 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(admin::undone_merges::undone_merge_routes())
         .merge(admin::outbox::outbox_routes())
         .merge(admin::existence::existence_routes())
-        .merge(admin::patient_list::patient_list_routes())
         .merge(admin::registers::register_routes())
         .merge(admin::access_policy::access_policy_routes())
         .merge(message::extract::extract_routes())

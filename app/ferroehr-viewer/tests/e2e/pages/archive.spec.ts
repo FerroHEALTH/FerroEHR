@@ -66,7 +66,7 @@ test('an archived record is restored after a confirmation', async ({ page }) => 
     await expect(page.getByText('The CDR restored the EHR from its archive.')).toBeVisible();
 });
 
-test('a user the patient list refuses learns that the record is archived', async ({ page }) => {
+test('every reader of a record learns that it is archived', async ({ page }) => {
     for (const list of [...LISTS, '/status']) {
         await page.goto(`/patients/${ARCHIVED_UNLISTED_EHR}${list}`);
         await expect(page.getByText(/^This record is archived since /)).toBeVisible();

@@ -12,7 +12,7 @@ import { ReasonHolds } from '@/components/ReasonHolds';
 import { RefusalAlert, failureOf } from '@/components/RefusalAlert';
 import { SubjectMask } from '@/components/SubjectMask';
 import { useViewerMessages } from '@/lang';
-import { archivedSince, copyEhrId, ehrSize, recordHref, saveExtract } from '@/lib/ehr';
+import { archivedSince, copyEhrId, recordHref, saveExtract } from '@/lib/ehr';
 import { fill, initials } from '@/lib/format';
 import { offeredTo, useReach } from '@/lib/reach';
 import { ageAt } from '@/lib/recorded';
@@ -87,7 +87,7 @@ export function RecordHeader({
     primary,
 }: Readonly<{
     ehrId: string;
-    /** Whom the record is about, `null` for a record the patient list leaves out. */
+    /** Whom the record is about, `null` for a record the CDR does not name to the user. */
     record: Part<PatientRow> | null;
     active: RecordView;
     now: string;
@@ -102,7 +102,6 @@ export function RecordHeader({
         launchApps?: { name: string; clientId: string }[];
     };
     const [deleting, setDeleting] = useState(false);
-    const [size, setSize] = useState<number | null>(null);
     const [processing, setProcessing] = useState(false);
     const [exportFailure, setExportFailure] = useState<Failure | null>(null);
     const [moving, setMoving] = useState(false);
@@ -122,10 +121,6 @@ export function RecordHeader({
     const save = () => {
         setExportFailure(null);
         void saveExtract(ehrId).then(setExportFailure);
-    };
-    const askDelete = () => {
-        setDeleting(true);
-        void ehrSize(ehrId).then(setSize);
     };
     const remove = () =>
         router.delete(recordHref(ehrId), {
@@ -189,7 +184,7 @@ export function RecordHeader({
                     archived === null
                         ? { id: 'archive', label: t.archive, onSelect: () => setMoving(true) }
                         : { id: 'restore', label: t.restore, onSelect: () => setMoving(true) },
-                    { id: 'delete', label: t.delete, destructive: true, onSelect: askDelete },
+                    { id: 'delete', label: t.delete, destructive: true, onSelect: () => setDeleting(true) },
                 ]}
             >
                 {patient.name === null ? (
@@ -213,7 +208,7 @@ export function RecordHeader({
                 open={deleting}
                 onOpenChange={setDeleting}
                 title={t.deleteTitle}
-                description={size === null ? t.deleteLineAll : fill(t.deleteLine, { count: size })}
+                description={t.deleteLine}
                 confirmLabel={t.deleteConfirm}
                 onConfirm={remove}
                 destructive

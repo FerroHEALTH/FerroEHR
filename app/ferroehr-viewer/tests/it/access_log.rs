@@ -437,20 +437,12 @@ async fn an_export_with_a_page_that_fails_is_no_file() {
     assert!(refused.header("content-disposition").is_none());
 }
 
-/// The patient list leaves out a record under a restriction, the CDR answers
+/// The CDR tells nobody whom a record under a restriction is about and answers
 /// `404` to a query scoped to it, and a reviewer still reads who accessed it.
 #[tokio::test]
-async fn a_record_the_patient_list_leaves_out_opens_its_log() {
+async fn a_record_the_cdr_does_not_name_opens_its_log() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
-        )
-        .mount(&viewer.cdr)
-        .await;
     Mock::given(method("POST"))
         .and(path(QUERY))
         .and(header(SCOPE, EHR))

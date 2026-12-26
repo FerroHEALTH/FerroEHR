@@ -18,8 +18,8 @@ The accesses to one record are on its own tab:
   and the outcome. **Open** draws the entry as the patient's own access log
   does. An entry whose retention ended is shown as removed.
 - **The patient** is shown by name, sex, date of birth and the last
-  characters of the subject id, which the viewer reads from the patient
-  list. A record the patient list does not hold is shown as such.
+  characters of the subject id, which the viewer reads by the EHR id. A
+  record the CDR does not name to you is shown as such.
 - **Days, Outcome and Ground** narrow the log: a range of days, the refused
   accesses, and those a justification or an emergency admitted. They travel
   in the page's address; no patient and no accessor ever does.

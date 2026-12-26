@@ -120,8 +120,8 @@ function accountReply(who: string | null, one: Asked): Reply | null {
     }
     // An empty CDR holds no record; its status and its management surface answer as any other's.
     if (who !== 'synthetic-empty' || one.below === 'status' || one.below.startsWith('/')) return null;
-    if (one.aql) return json({ columns: [{ name: 'count' }], rows: [[0]] });
-    return json(one.below === 'extensions/v1/admin/patient-list' ? { patients: [], total: 0 } : []);
+    if (one.aql?.q.startsWith('SELECT COUNT')) return json({ columns: [{ name: 'count' }], rows: [[0]] });
+    return json(one.aql ? { columns: [], rows: [] } : []);
 }
 
 /**

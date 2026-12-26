@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { aql, fixture, get, json, post, problem, put, read, versionIn, type Answer } from '../answer.ts';
+import { asksForPatients } from './patients.cdr.ts';
 
 /** One party of the invented list, as much of it as the stub reads. */
 type Party = {
@@ -105,7 +106,8 @@ export const answers: Answer[] = [
     post('extensions/v1/admin/party/binding-key', problem({ status: 409, title: 'Conflict' })),
     aql(
         'of the parties',
-        (q) => / (VERSION v CONTAINS|FROM) (PARTY|PERSON|ORGANISATION|GROUP|AGENT|ROLE) p/.test(q),
+        (q) =>
+            / (VERSION v CONTAINS|FROM) (PARTY|PERSON|ORGANISATION|GROUP|AGENT|ROLE) p/.test(q) && !asksForPatients(q),
         (asked) => json(partyPage(asked.aql?.q ?? '', asked.aql?.parameters ?? {})),
     ),
     // A coded relationship is stored on its own, so no query rooted at PARTY answers it.

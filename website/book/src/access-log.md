@@ -33,7 +33,7 @@ request's entry keeps them, and each member keeps its own categories and
 row count (EHDS Annex II 3.2(c)).
 
 A request that serves several parties of the demographic model, such as an AQL
-query over `PERSON` or the patient list, writes one entry with a member per
+query over `PERSON`, writes one entry with a member per
 party. The member of a `PERSON` names that `PERSON` as its subject of care, so
 who was shown their data is found whether or not they have an EHR here: by the
 ITI-81 search with their id as `patient`, and by a reviewer's AQL over

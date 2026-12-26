@@ -348,7 +348,7 @@ impl CdrError {
     /// Whether the CDR answered a problem of its own type `slug`, the last
     /// segment of the type's URI.
     #[must_use]
-    pub fn is_problem(&self, slug: &str) -> bool {
+    fn is_problem(&self, slug: &str) -> bool {
         let (Self::Status { body, .. }
         | Self::Call {
             source: ClientError::Forbidden { body, .. },

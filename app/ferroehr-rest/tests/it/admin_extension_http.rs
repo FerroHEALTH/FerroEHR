@@ -55,14 +55,12 @@ async fn archiving_an_ehr_is_read_neutral_and_idempotent() {
     );
 }
 
-/// Whom the EHR is about and its patient-list row say since when it is archived,
-/// and stop at the restore (#8224).
+/// Whom the EHR is about says since when it is archived, and stops at the restore (#8224).
 #[tokio::test]
-async fn an_archived_ehr_says_so_beside_its_subject_and_in_its_row() {
+async fn an_archived_ehr_says_so_beside_its_subject() {
     let (_pg, app) = common::app(common::api_config(true)).await;
     let ehr_id = create_ehr(&app).await;
     let named = format!(r#"{{"ehr_ids":["{ehr_id}"]}}"#);
-    let listed = format!(r#"{{"ehr_id":"{ehr_id}"}}"#);
 
     for (route, archived) in [
         ("/admin/archive/ehrs", true),
@@ -76,15 +74,6 @@ async fn an_archived_ehr_says_so_beside_its_subject_and_in_its_row() {
         assert_eq!(status, StatusCode::OK, "{about}");
         let since = about.get("archived_at").and_then(serde_json::Value::as_str);
         assert_eq!(since.is_some(), archived, "the subject after {route}");
-
-        let (status, page) =
-            common::send_json(&app, post_json("/admin/patient-list", &listed)).await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(
-            page["patients"][0]["archived_at"].as_str(),
-            since,
-            "the row after {route}"
-        );
     }
 }
 

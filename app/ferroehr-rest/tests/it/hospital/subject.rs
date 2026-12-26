@@ -45,7 +45,6 @@ async fn disclosed(world: &World, request_id: &str) -> Vec<String> {
 
 /// Dr. Jansen holds the role of a clinician alone: she reads Eva's name with
 /// the flags of her record, the id masked, and the log names Eva's `PERSON`.
-/// The patient list stays closed to her.
 #[tokio::test]
 async fn a_clinician_reads_whose_record_she_opens() {
     let world = Box::pin(world()).await;
@@ -71,9 +70,6 @@ async fn a_clinician_reads_whose_record_she_opens() {
         vec![world.eva.clone()],
         "the read names the PERSON it disclosed"
     );
-    let list = format!("{EXT}/admin/patient-list");
-    let listed = call(&world.app, "jansen", "POST", &list, None, Some(&json!({}))).await;
-    assert_eq!(listed.status, StatusCode::FORBIDDEN, "{}", listed.body);
 }
 
 /// The records of the newest page an application asks for in AQL, each with the

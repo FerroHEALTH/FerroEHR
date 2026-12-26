@@ -35,7 +35,7 @@ use crate::cdr::stored_relationship::Resource;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::care::period_accepted;
 use crate::http::handlers::lost_answer::{Attempt, InState, Writer, committer};
-use crate::http::handlers::record::header;
+use crate::http::handlers::record::header_beside;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::care::Detail;
@@ -112,7 +112,7 @@ pub async fn show(
         find(&cdr, &credential, ehr_id, uid),
         cdr.relationship_history(&credential, Resource::Care, uid),
     );
-    let record = header(head)?;
+    let record = header_beside(head, false)?;
     let relationship = match found {
         Ok(None) => laravel::abort!(404),
         Ok(Some(relationship)) => {

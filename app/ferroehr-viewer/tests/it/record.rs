@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A record over a `wiremock` CDR: its header is the EHR's row of the
-//! patient list, each summary list is an AQL query with the EHR id as its
+//! A record over a `wiremock` CDR: its header says whom it is
+//! about, each summary list is an AQL query with the EHR id as its
 //! parameter, a list that fails is drawn as its failure beside the others,
 //! and the delete is the Admin API's.
 
@@ -12,10 +12,12 @@ use app::cdr::filed::{PROBLEM_SECTIONS, PROBLEMS};
 use app::cdr::record::VITALS;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde::Serialize;
-use wiremock::matchers::{body_partial_json, header, method, path, path_regex};
+use wiremock::matchers::{
+    body_partial_json, body_string_contains, header, method, path, path_regex, query_param,
+};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, SUBJECT, Viewer, fixture};
+use crate::support::{ACCESS, AQL, RECORDS, SESSION_COOKIE, SUBJECT, Viewer, fixture};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -409,14 +411,18 @@ async fn a_vital_sign_the_record_holds_no_reading_of_is_left_out() {
         .equals("summary.vitals.value.5.vital", "consciousness");
 }
 
-/// Refuses the patient list, as the CDR does to a user without the ADMIN role.
+/// Refuses each query over the population, as the CDR does the demographic ones
+/// to a user without the ADMIN role.
 async fn refuse_the_list(viewer: &Viewer) {
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
-        .respond_with(ResponseTemplate::new(403))
-        .with_priority(1)
-        .mount(&viewer.cdr)
-        .await;
+    for list in [RECORDS, "SELECT p FROM PERSON p"] {
+        Mock::given(method("POST"))
+            .and(path(AQL))
+            .and(body_string_contains(list))
+            .respond_with(ResponseTemplate::new(403))
+            .with_priority(1)
+            .mount(&viewer.cdr)
+            .await;
+    }
 }
 
 /// A clinician is no administrator: every page of a record they may read names
@@ -515,24 +521,6 @@ async fn a_name_that_cannot_be_told_keeps_its_reason() {
     }
 }
 
-#[tokio::test]
-async fn the_size_of_a_record_is_told_to_an_administrator_alone() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    viewer.serve_record().await.expect("the record's reads");
-    let size = || {
-        viewer
-            .app
-            .post(format!("/patients/{EHR}/size"))
-            .cookie(SESSION_COOKIE, &session)
-    };
-    size().await.assert_json_path("compositions", 214);
-    refuse_the_list(&viewer).await;
-    size()
-        .await
-        .assert_json_path("compositions", Option::<u64>::None);
-}
-
 /// Since when the CDR says the invented record is archived.
 const ARCHIVED: &str = "2026-12-20T08:30:00Z";
 
@@ -581,29 +569,28 @@ async fn an_archived_record_says_so_on_every_page() {
     }
 }
 
-/// The pages an administrator opens on a record they may not read take its head
-/// from the patient list.
+/// A record the CDR names to nobody opens its administration, which an
+/// administrator reads by its EHR id, with a head that names nobody.
 #[tokio::test]
-async fn an_archived_record_says_so_to_an_administrator() {
+async fn a_record_the_cdr_does_not_name_opens_its_administration() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    let row = format!(
-        r#"{{"patients":[{{"ehr_id":"{EHR}","time_created":"2026-12-01T09:15:00Z","is_queryable":true,"is_modifiable":true,"compositions":12,"archived_at":"{ARCHIVED}"}}],"total":1}}"#
-    );
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(row, "application/json"))
-        .with_priority(1)
+    Mock::given(method("GET"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/ehr-access"))
+        .and(query_param("ehr_id", EHR))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            format!(r#"{{"ehr_id":"{EHR}","versions":[]}}"#),
+            "application/json",
+        ))
         .mount(&viewer.cdr)
         .await;
-    viewer.serve_record().await.expect("the record's reads");
-    let page = viewer
-        .app
-        .get(format!("/patients/{EHR}/status"))
-        .cookie(SESSION_COOKIE, &session)
-        .await;
-    page.assert_ok();
-    page.assert_inertia()
-        .equals("record.state", "read")
-        .equals("record.value.archivedAt", ARCHIVED);
+    for page in ["access", "access/edit", "status", "care", "legal-marks"] {
+        let answer = viewer
+            .app
+            .get(format!("/patients/{EHR}/{page}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        answer.assert_ok();
+        answer.assert_inertia().equals("record", ());
+    }
 }

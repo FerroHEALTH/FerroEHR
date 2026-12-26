@@ -9,10 +9,12 @@
 use app::cdr::marks::COMPOSITIONS;
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
-use wiremock::matchers::{body_json, body_partial_json, header, method, path, query_param};
+use wiremock::matchers::{
+    body_json, body_partial_json, header, method, path, path_regex, query_param,
+};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, SUBJECT, Viewer, fixture};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -560,28 +562,35 @@ async fn a_hold_the_cdr_refuses_comes_back_with_its_status() {
         .assert_invalid_messages(&[("cdr", "refused:400")]);
 }
 
-/// Answers the patient list without the record, as the CDR does for one under
-/// a restriction of processing.
-async fn serve_unlisted(viewer: &Viewer) {
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
-        )
+/// Answers the record as the CDR does one it names to nobody, and its access
+/// settings to an administrator.
+async fn serve_unnamed(viewer: &Viewer) {
+    Mock::given(method("GET"))
+        .and(path(admin("ehr-access")))
+        .and(query_param("ehr_id", EHR))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            format!(r#"{{"ehr_id":"{EHR}","versions":[]}}"#),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("GET"))
+        .and(path_regex(SUBJECT))
+        .respond_with(ResponseTemplate::new(403))
         .with_priority(1)
         .mount(&viewer.cdr)
         .await;
 }
 
 /// GDPR Art. 18(3): an administrator lifts a record's restriction on this
-/// page, so it opens although the patient list leaves the record out.
+/// page, so it opens although the CDR names nobody.
 #[tokio::test]
 async fn a_restricted_record_opens_its_marks_without_its_card() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_unnamed(&viewer).await;
     serve_marks(&viewer).await;
-    serve_unlisted(&viewer).await;
     let page = viewer
         .app
         .get(format!("/patients/{EHR}/legal-marks"))
@@ -594,15 +603,15 @@ async fn a_restricted_record_opens_its_marks_without_its_card() {
         .has_count("restrictions.value", 3);
 }
 
-/// An unlisted record is not found for a user the CDR refuses the registers,
-/// with the answer an id no EHR has gets.
+/// A record the CDR holds for no answer of the user's is not found, as an id
+/// no EHR has.
 #[tokio::test]
-async fn an_unlisted_record_is_not_found_without_its_registers() {
+async fn an_absent_record_is_not_found_without_its_registers() {
     for status in [403, 404] {
         let viewer = Viewer::start().await.expect("the viewer starts");
         let (session, _) = viewer.sign_in().await.expect("the user signs in");
-        serve_unlisted(&viewer).await;
         for route in [
+            "ehr-access",
             "restriction",
             "research-objection",
             "access-delay",

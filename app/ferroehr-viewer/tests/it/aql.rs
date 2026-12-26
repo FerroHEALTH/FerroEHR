@@ -153,15 +153,13 @@ async fn a_run_posts_the_aql_with_its_window_and_names_the_patients() {
         .expect(1)
         .mount(&viewer.cdr)
         .await;
-    Mock::given(method("POST"))
-        .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
+    viewer
+        .serve_people(
+            &["e/ehr_id/value matches"],
             fixture("record.json").expect("a fixture"),
-            "application/json",
-        ))
-        .expect(1)
-        .mount(&viewer.cdr)
-        .await;
+        )
+        .await
+        .expect("the patients");
     let page = viewer
         .app
         .post("/queries/aql")

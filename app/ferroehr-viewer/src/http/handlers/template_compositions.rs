@@ -127,8 +127,8 @@ enum Found {
     Everyone,
     /// The records of the patients it found.
     These(Vec<Uuid>),
-    /// It found more than [`MOST_PATIENTS`], this many.
-    TooMany(u64),
+    /// It found more than [`MOST_PATIENTS`].
+    TooMany,
 }
 
 /// The patients `term` finds.
@@ -139,13 +139,13 @@ async fn find(cdr: &Cdr, credential: &Credential, term: &str) -> Result<Found, C
     let mut query = Window::new(None, None).query(term);
     query.limit = MOST_PATIENTS;
     let list = cdr.patients(credential, &query).await?;
-    if list.total > u64::from(MOST_PATIENTS) {
-        return Ok(Found::TooMany(list.total));
+    if list.more || list.total > u64::from(MOST_PATIENTS) {
+        return Ok(Found::TooMany);
     }
     Ok(Found::These(
         list.patients
             .into_iter()
-            .map(|patient| patient.ehr_id)
+            .map(|patient| patient.about.ehr_id)
             .collect(),
     ))
 }
@@ -242,14 +242,14 @@ async fn render(
             size: window.size,
         };
         match find(cdr, credential, &asked.term).await? {
-            Found::TooMany(total) => return Ok((empty, Some(total))),
-            Found::These(ids) if ids.is_empty() => return Ok((empty, None)),
+            Found::TooMany => return Ok((empty, true)),
+            Found::These(ids) if ids.is_empty() => return Ok((empty, false)),
             Found::These(ids) => narrowing.patients = ids,
             Found::Everyone => {}
         }
         listing(cdr, credential, &narrowing, window)
             .await
-            .map(|listing| (listing, None))
+            .map(|listing| (listing, false))
     };
     let parameters = std::collections::BTreeMap::from([("template", template_id.clone())]);
     let (header, rows, options, today) = futures::join!(
@@ -267,7 +267,7 @@ async fn render(
     let Some(header) = header else {
         laravel::abort!(404);
     };
-    let too_many = rows.as_ref().ok().and_then(|(_, too_many)| *too_many);
+    let too_many = rows.as_ref().is_ok_and(|(_, too_many)| *too_many);
     let mut ids: Vec<Uuid> = rows
         .iter()
         .flat_map(|(listing, _)| listing.rows.iter().map(|row| row.ehr_id))

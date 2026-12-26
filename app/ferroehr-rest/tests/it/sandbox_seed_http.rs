@@ -331,7 +331,7 @@ async fn the_seed_records_each_death_and_closes_the_record_of_the_long_ago_one()
 
 /// Step 5 of the walk: the `PERSON` of every demo EHR, rendered with its record
 /// subject and with the birth dates that count back from the run, is created
-/// before that EHR, and the patient list then shows no EHR without a name.
+/// before that EHR, and each record then names its patient.
 #[tokio::test]
 async fn the_seed_names_every_patient_before_the_record() {
     let manifest = manifest();
@@ -356,14 +356,12 @@ async fn the_seed_names_every_patient_before_the_record() {
         assert_eq!(status, StatusCode::CREATED, "patient {file}: {response}");
 
         let ehr_id = seeded_ehr_at(&app, &manifest, entry).await;
-        let list = common::req("POST", format!("{}/admin/patient-list", common::EXT))
-            .json(serde_json::json!({"ehr_id": ehr_id}).to_string())
-            .build();
-        let (status, page) = common::send_json(&app, list).await;
-        assert_eq!(status, StatusCode::OK, "patient list for {file}: {page}");
+        let subject = common::get(&format!("{}/ehr/{ehr_id}/subject", common::EXT));
+        let (status, about) = common::send_json(&app, subject).await;
+        assert_eq!(status, StatusCode::OK, "the subject of {file}: {about}");
         assert_eq!(
-            page["patients"][0]["name"], body["name"]["value"],
-            "the list names the patient of {file}: {page}"
+            about["name"], body["name"]["value"],
+            "the record names the patient of {file}: {about}"
         );
     }
 }

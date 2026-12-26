@@ -19,12 +19,13 @@ use openehr_rm::v1_2::demographic::party_identity::PartyIdentity;
 use crate::cdr::parties::{Parts, elements, parts, text_of};
 use crate::cdr::party_edit::find;
 use crate::cdr::party_write::{Field, Unwritable, element, text};
+use crate::cdr::patients::NameUnknown;
 
 /// The element that holds a name in full, by `PERSON` archetype concept: the
 /// node id of the identity, then of the element, the same in every version
 /// of the CDR's default definitions.
 ///
-/// The patient's is the path the CDR's patient list reads its names at.
+/// The patient's is the path the CDR's default configuration reads names at.
 const FULL_NAMES: [(&str, &str, &str); 2] = [
     ("openEHR-DEMOGRAPHIC-PERSON.patient.v", "id6", "id8"),
     (
@@ -83,6 +84,66 @@ pub fn identity_name(party: &Party) -> Option<String> {
         })
         .collect();
     (!words.is_empty()).then(|| words.join(" "))
+}
+
+/// The purposes that mark a person's legal identity, in the words of RM
+/// demographic `PARTY_IDENTITY.purpose` and `PARTY.identities`, compared
+/// without case.
+const LEGAL: [&str; 2] = ["legal", "legal name"];
+
+/// The name the person `party` is shown under, `None` when its identities
+/// hold no text.
+///
+/// It is the name of its only identity or of the only legal one, and there
+/// the full name its archetype puts, or else the one text that holds the
+/// words of every other: parts alone are not joined, since their order is the
+/// archetype's.
+///
+/// # Errors
+/// Returns why no name is shown when the identities hold one these rules do
+/// not settle.
+pub fn legal_name(party: &Party) -> Result<Option<String>, NameUnknown> {
+    let held = parts(party);
+    let nodes = full_name_nodes(held.archetype);
+    let identities: Vec<&PartyIdentity> = held
+        .identities
+        .iter()
+        .filter(|identity| nodes.is_none_or(|(node, _)| identity.archetype_node_id == node))
+        .collect();
+    let identity = match identities.as_slice() {
+        [] => return Ok(None),
+        [only] => *only,
+        several => {
+            let mut legal = several.iter().filter(|identity| {
+                LEGAL.contains(&text_of(&identity.name).trim().to_lowercase().as_str())
+            });
+            match (legal.next(), legal.next()) {
+                (Some(only), None) => *only,
+                _ => return Err(NameUnknown::Several),
+            }
+        }
+    };
+    let texts: Vec<(&str, &str)> = elements(&identity.details)
+        .into_iter()
+        .filter_map(|element| match element.value.as_deref()? {
+            DataValue::DvText(text) => {
+                Some((element.archetype_node_id.as_str(), text_of(text).trim()))
+            }
+            _ => None,
+        })
+        .filter(|(_, text)| !text.is_empty())
+        .collect();
+    let whole = match nodes {
+        Some((_, node)) => texts.iter().find(|(at, _)| *at == node),
+        None => texts
+            .iter()
+            .find(|(_, name)| texts.iter().all(|(_, part)| holds_words(name, part))),
+    };
+    match whole {
+        Some((_, name)) => Ok(Some((*name).to_owned())),
+        None if texts.is_empty() => Ok(None),
+        None => Err(NameUnknown::Parts),
+    }
 }
 
 /// The elements of `identity` that hold a text.
@@ -215,14 +276,14 @@ mod tests {
     }
 
     #[test]
-    fn a_full_name_beside_its_parts_is_the_name_the_patient_list_writes() {
-        let patients = include_str!("../../tests/fixtures/cdr/patients.json");
+    fn a_full_name_beside_its_parts_is_the_name_a_patient_has() {
+        let patients = include_str!("../../tests/fixtures/cdr/patient-persons.json");
         let name = party_name(&party(6));
         assert_eq!(
             name,
             "Maximiliane-Charlotte van den Bergh-Oosterhuis de la Fontaine-Example"
         );
-        assert!(patients.contains(&format!("\"name\": \"{name}\"")));
+        assert!(patients.contains(&format!("\"value\": \"{name}\"")));
     }
 
     /// The person of the invented page at `index`, of `archetype`, with each

@@ -3,8 +3,8 @@
 
 //! What a page of people costs an application that asks for it in AQL
 //! (#8418): the newest records with the subject each names, the persons of
-//! such a page by their ids, a page of parties, and a person by date of
-//! birth. Each reads the rows of its page and not the store. No openEHR spec
+//! such a page by their ids or by an identifier, the records of given ids or
+//! subjects, a page of parties, and a person by date of birth. Each reads the rows of its page and not the store. No openEHR spec
 //! governs access paths: our own design.
 
 use ferroehr::aql::ir::{ParamValue, Params};
@@ -12,12 +12,13 @@ use ferroehr::aql::sql::PreparedQuery;
 use ferroehr::db::domain::DomainPools;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::service::ehr_index::types::SubjectRef;
 use ferroehr::service::query::request::AqlQueryRequest;
 use serde_json::Value;
 use sqlx::{Executor as _, PgPool};
 
-use crate::fixtures::create_ehr_for_party;
-use crate::patient_list::{FEMALE, patient, service};
+use crate::fixtures::{create_ehr_for_party, create_ehr_subject, set_not_queryable};
+use crate::patient_fixtures::{FEMALE, patient, service};
 use crate::policy_fixtures::create;
 use crate::storage_plans::{EXPLAIN, aql_sql_with, explain_tx, render, scans};
 
@@ -38,6 +39,41 @@ const RECORDS: &str = "SELECT e/ehr_id/value, e/time_created/value, \
 /// the order the parties were created in.
 const PARTIES: &str = "SELECT p FROM PARTY p ORDER BY p/uid/value DESC";
 
+/// The namespace that issued each person an identifier.
+const ISSUER: &str = "urn:example:register";
+
+/// The identifier of the `index`th person.
+fn carried(index: u32) -> String {
+    format!("SYN-{index:06}")
+}
+
+/// `person` carrying `id` as an identifier of [`ISSUER`].
+fn carrying(mut person: Value, id: &str) -> Value {
+    person["details"]["items"]
+        .as_array_mut()
+        .expect("the details hold items")
+        .push(serde_json::json!({
+            "_type": "ELEMENT", "archetype_node_id": "id3",
+            "name": { "_type": "DV_TEXT", "value": "Identifier" },
+            "value": { "_type": "DV_IDENTIFIER", "id": id,
+                       "issuer": ISSUER, "type": "registration" }
+        }));
+    person
+}
+
+/// `values` as the parameters `{key}0`, `{key}1` and so on, and the list of
+/// a `matches` that names them.
+fn list(key: char, values: impl IntoIterator<Item = String>) -> (Params, String) {
+    let mut parameters = Params::default();
+    let mut named = Vec::new();
+    for (index, value) in values.into_iter().enumerate() {
+        let name = format!("{key}{index}");
+        parameters = parameters.with(&name, ParamValue::Str(value));
+        named.push(format!("${name}"));
+    }
+    (parameters, format!("{{{}}}", named.join(", ")))
+}
+
 /// The date of birth of the `index`th person.
 fn born(index: u32) -> String {
     format!("{}-01-01", 1800 + index)
@@ -49,7 +85,10 @@ async fn seeded() -> (testkit::TestDb, FerroEhrService, DomainPools, Vec<String>
     let (db, svc) = service().await;
     let mut persons = Vec::new();
     for index in 0..PEOPLE {
-        let body = patient(&format!("Ada Proef {index}"), &born(index), FEMALE);
+        let body = carrying(
+            patient(&format!("Ada Proef {index}"), &born(index), FEMALE),
+            &carried(index),
+        );
         let (person, _) = create(&svc, PartyKind::Person, &body)
             .await
             .expect("the person is created");
@@ -68,10 +107,25 @@ async fn seeded() -> (testkit::TestDb, FerroEhrService, DomainPools, Vec<String>
 /// Asserts that `prepared`, whose order an index can hand over, sorts nothing
 /// and that each scan reads fewer rows than the store holds people.
 async fn assert_reads_its_page(name: &str, pool: &PgPool, prepared: PreparedQuery) {
+    assert_reads_few(name, pool, prepared, "SET LOCAL enable_sort = off").await;
+}
+
+/// Asserts that `prepared`, whose few rows are found first and then sorted,
+/// reads in each scan fewer rows than the store holds people.
+async fn assert_enters_by_an_index(name: &str, pool: &PgPool, prepared: PreparedQuery) {
+    assert_reads_few(name, pool, prepared, "SET LOCAL enable_seqscan = off").await;
+}
+
+/// Asserts that each scan of `prepared`, planned under `setting`, reads fewer
+/// rows than the store holds people.
+async fn assert_reads_few(
+    name: &str,
+    pool: &PgPool,
+    prepared: PreparedQuery,
+    setting: &'static str,
+) {
     let mut tx = explain_tx(pool).await;
-    tx.execute("SET LOCAL enable_sort = off")
-        .await
-        .expect("discourage a sort");
+    tx.execute(setting).await.expect("set the planner");
     let plan: Value = sqlx::query_scalar_with(
         sqlx::AssertSqlSafe(format!("{EXPLAIN}{}", prepared.sql)),
         prepared.values,
@@ -129,6 +183,67 @@ async fn the_persons_of_a_page_are_read_by_their_ids() {
     assert_reads_its_page("the persons of a page", &pools.party, lookup).await;
 }
 
+/// The persons a page of records names in another namespace, found by the
+/// identifiers they carry.
+#[tokio::test]
+async fn the_persons_of_a_page_are_read_by_their_identifiers() {
+    let (_db, _svc, pools, _persons) = Box::pin(seeded()).await;
+    let (parameters, listed) = list('i', (0..PAGE.into()).map(carried));
+    let aql = format!("SELECT p FROM PERSON p WHERE p/details/items/value/id matches {listed}");
+    let lookup = aql_sql_with(&aql, &parameters, Vec::new(), None);
+    assert_reads_its_page("the carriers of a page", &pools.party, lookup).await;
+}
+
+/// The records of the subjects a search found, and of the EHR ids another
+/// list names.
+#[tokio::test]
+async fn the_records_of_given_subjects_or_ids_are_read_by_them() {
+    let (_db, _svc, pools, persons) = Box::pin(seeded()).await;
+    let compared: Vec<String> = (0..PAGE)
+        .map(|index| format!("e/ehr_status/subject/external_ref/id/value = $s{index}"))
+        .collect();
+    let page = persons.iter().take(PAGE.into()).cloned();
+    let (parameters, _) = list('s', page);
+    let aql = RECORDS.replace(
+        " ORDER BY",
+        &format!(" WHERE ({}) ORDER BY", compared.join(" OR ")),
+    );
+    let found = aql_sql_with(&aql, &parameters, Vec::new(), Some(PAGE.into()));
+    assert_enters_by_an_index("the records of a search", &pools.clinical, found).await;
+
+    let ehrs: Vec<uuid::Uuid> = sqlx::query_scalar("SELECT id FROM ehr LIMIT 25")
+        .fetch_all(&pools.clinical)
+        .await
+        .expect("the EHR ids");
+    let (parameters, listed) = list('e', ehrs.iter().map(uuid::Uuid::to_string));
+    let aql = RECORDS.replace(
+        " ORDER BY e/time_created/value DESC",
+        &format!(" WHERE e/ehr_id/value matches {listed}"),
+    );
+    let named = aql_sql_with(&aql, &parameters, Vec::new(), None);
+    assert_reads_its_page("the records of a list", &pools.clinical, named).await;
+}
+
+/// A search by date of birth that names no archetype reads the persons born on
+/// that day, so a `PERSON` of a site's own archetype is found too.
+#[tokio::test]
+async fn a_search_by_date_of_birth_in_any_archetype_reads_those_persons() {
+    let (_db, _svc, pools, _persons) = Box::pin(seeded()).await;
+    let parameters = Params::default().with("born", ParamValue::Str(born(PEOPLE.div_euclid(2))));
+    for path in [
+        "p/details/items/value/value",
+        "p/details/items/items/value/value",
+    ] {
+        let search = aql_sql_with(
+            &format!("SELECT p FROM PERSON p WHERE {path} = $born ORDER BY p/uid/value DESC"),
+            &parameters,
+            Vec::new(),
+            Some(51),
+        );
+        assert_enters_by_an_index(path, &pools.party, search).await;
+    }
+}
+
 /// A search by date of birth reads the persons born on that day.
 #[tokio::test]
 async fn a_search_by_date_of_birth_reads_those_persons() {
@@ -148,16 +263,7 @@ async fn a_search_by_date_of_birth_reads_those_persons() {
 #[tokio::test]
 async fn a_party_search_matches_a_name_part_or_a_whole_identifier() {
     let (_db, svc) = service().await;
-    let mut ada = patient("Ada Proef", "1980-01-01", FEMALE);
-    ada["details"]["items"]
-        .as_array_mut()
-        .expect("the details hold items")
-        .push(serde_json::json!({
-            "_type": "ELEMENT", "archetype_node_id": "id3",
-            "name": { "_type": "DV_TEXT", "value": "Identifier" },
-            "value": { "_type": "DV_IDENTIFIER", "id": "SYN-4410",
-                       "issuer": "urn:example:register", "type": "registration" }
-        }));
+    let ada = carrying(patient("Ada Proef", "1980-01-01", FEMALE), "SYN-4410");
     let bram = patient("Bram Voorbeeld", "1981-01-01", FEMALE);
     let mut created = Vec::new();
     for body in [&ada, &bram] {
@@ -188,4 +294,77 @@ async fn a_party_search_matches_a_name_part_or_a_whole_identifier() {
         let expected: Vec<Value> = found.iter().map(|uid| serde_json::json!([uid])).collect();
         assert_eq!(answered["rows"], Value::Array(expected), "searched {term}");
     }
+}
+
+/// The rows `aql` answers the service.
+async fn answered(svc: &FerroEhrService, aql: &str) -> Value {
+    svc.execute_aql(aql, None, &AqlQueryRequest::default())
+        .await
+        .expect("the query is answered")
+        .result_set
+        .to_value()
+        .expect("a result set")["rows"]
+        .take()
+}
+
+/// A search asks for the persons first and then for their records: by name or
+/// date of birth in any archetype, by the id or the identifier a record names
+/// its subject by, and narrowed to the records that take no change. A record
+/// that is not queryable is in neither the page nor its count.
+#[tokio::test]
+async fn a_patient_search_finds_the_persons_and_then_their_records() {
+    let (_db, svc) = service().await;
+    let ada = carrying(patient("Ada Proef", "1980-01-01", FEMALE), "SYN-4410");
+    let (person, uid) = create(&svc, PartyKind::Person, &ada)
+        .await
+        .expect("the person is created");
+    create(
+        &svc,
+        PartyKind::Person,
+        &patient("Bram Voorbeeld", "1981-01-01", FEMALE),
+    )
+    .await
+    .expect("another person is created");
+    let by_id = create_ehr_for_party(&svc, person).await;
+    let subject = SubjectRef::person("SYN-4410".to_owned(), ISSUER.to_owned());
+    let by_identifier = create_ehr_subject(&svc, &subject).await;
+
+    let persons = serde_json::json!([[uid]]);
+    for condition in [
+        "p/details/items/value/value = '1980-01-01'",
+        "p/identities/details/items/value/value LIKE '*Proef*'",
+        "p/details/items/value/value = '1980-01-01' \
+         AND (p/identities/details/items/value/value LIKE '*Ada*')",
+        "p/details/items/value/id matches {'SYN-4410', 'SYN-4411'}",
+    ] {
+        let aql = format!(
+            "SELECT p/uid/value FROM PERSON p WHERE {condition} \
+             ORDER BY p/uid/value DESC LIMIT 51"
+        );
+        assert_eq!(answered(&svc, &aql).await, persons, "{condition}");
+    }
+
+    let of_ada = format!(
+        "FROM EHR e WHERE (e/ehr_status/subject/external_ref/id/value = '{person}' \
+         OR (e/ehr_status/subject/external_ref/id/value = 'SYN-4410' \
+         AND e/ehr_status/subject/external_ref/namespace = '{ISSUER}'))",
+        person = person.0
+    );
+    let page =
+        format!("SELECT e/ehr_id/value {of_ada} ORDER BY e/time_created/value DESC LIMIT 25");
+    let count = format!("SELECT COUNT(e/ehr_id/value) {of_ada}");
+    assert_eq!(
+        answered(&svc, &page).await,
+        serde_json::json!([[by_identifier.0], [by_id.0]])
+    );
+    assert_eq!(answered(&svc, &count).await, serde_json::json!([[2]]));
+    let closed = format!("{count} AND e/ehr_status/is_modifiable = false");
+    assert_eq!(answered(&svc, &closed).await, serde_json::json!([[0]]));
+
+    set_not_queryable(&svc, by_id).await;
+    assert_eq!(
+        answered(&svc, &page).await,
+        serde_json::json!([[by_identifier.0]])
+    );
+    assert_eq!(answered(&svc, &count).await, serde_json::json!([[1]]));
 }

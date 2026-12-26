@@ -3143,116 +3143,6 @@
         }
       }
     },
-    "/ferroehr/rest/extensions/v1/admin/patient-list": {
-      "post": {
-        "tags": [
-          "admin-patients"
-        ],
-        "summary": "List the EHRs with each subject's name, date of birth and sex, or\nsearch them by name and date of birth (`POST /admin/patient-list`).",
-        "description": "**Our own extension — no ITS-REST operation governs this** (module docs).",
-        "operationId": "admin_patient_list",
-        "requestBody": {
-          "description": "`{ \"name\": …, \"birth_date\": …, \"subject_id\": …, \"subject_namespace\": …, \"ehr_id\": …, \"needs_attention\": …, \"committed_since\": …, \"compositions_over\": …, \"not_archived\": …, \"offset\": …, \"limit\": … }`, every member optional: a part of the name in any case, the date of birth as `YYYY-MM-DD`, a whole subject id, the whole namespace that issued it, without which the id matches in every namespace, an EHR id, `true` for only the EHRs whose `EHR_STATUS` is not queryable or not modifiable, an RFC 3339 instant for only the EHRs with a composition committed since, a count for only the EHRs holding more compositions, `true` to leave out archived EHRs and, in a search, patients whose `PERSON` is archived, how many EHRs of the list come before the page, 0 when absent, and the most EHRs the page holds, 1 to 100, 25 when absent. With none of the first five the page lists every EHR that is not restricted.",
-          "content": {
-            "application/json": {
-              "schema": {},
-              "example": {
-                "name": "voorb",
-                "birth_date": "1971-03-04",
-                "limit": 25
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "`{ \"patients\": [...], \"total\": … }`: the EHRs newest first, each with its `ehr_id`, `time_created`, `is_queryable` and `is_modifiable`, the subject id masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, or the `name` alone from the identities of a `PERSON` of another template, and the count of its `compositions` with the `last_committed` instant. An archived EHR carries `archived_at`, and keeps it when a write brought part of it back: AQL answers none of what is archived. `person_archived_at` says the same of the subject's `PERSON`. An EHR whose subject has no `PERSON` carries none of the three; `name_unknown` says why a `PERSON` that holds a name shows none: `several` names and no single legal one, or a name in `parts`. `total` counts the EHRs of the whole list.",
-            "content": {
-              "application/json": {
-                "schema": {},
-                "example": {
-                  "patients": [
-                    {
-                      "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
-                      "time_created": "2026-12-01T09:15:00.123456Z",
-                      "is_queryable": true,
-                      "is_modifiable": true,
-                      "subject_id": "****1398",
-                      "subject_namespace": "demographic",
-                      "name": "Ada Example",
-                      "birth_date": "1971-03-04",
-                      "sex": "Female",
-                      "compositions": 12,
-                      "last_committed": "2026-12-18T14:02:11.5Z"
-                    }
-                  ],
-                  "total": 1
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The body is not the object above, `birth_date` is not a date, `ehr_id` is not a UUID, `subject_namespace` comes without a `subject_id`, `limit` is outside 1 to 100, the search matches more than 1,000 patients, or the deployment maps no path for the `birth_date` searched, or for the `name` beside it (`search-unmapped`).",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The caller is not in the Admin class.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "405": {
-            "description": "The admin API is disabled on this server.",
-            "headers": {
-              "Allow": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "The request `Content-Type` is not `application/json`.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/ferroehr/rest/extensions/v1/admin/pmir/undone-merges": {
       "get": {
         "tags": [
@@ -28617,10 +28507,6 @@
     {
       "name": "admin-existence",
       "description": "The EHR existence check: whether each EHR id names an EHR that exists, one that was physically deleted (with the instant and the request id of its access records) or none, never naming a restriction or carrying record content. OUR OWN EXTENSION: no openEHR spec governs it. It needs the `__ferroehr.ehr_existence` scope, and every call is an access record."
-    },
-    {
-      "name": "admin-patients",
-      "description": "The patient list: a page of EHRs, newest first, with each subject's name, date of birth and sex read from its PERSON at the [authz.party_binding.patient] paths and the subject id masked to its last four characters, and a search of them by name and date of birth in the POST body, never in a URL. OUR OWN EXTENSION: no openEHR spec governs a cross-EHR patient listing. Each listed EHR is a member of the call's access-log entry, and each PERSON shown an access record."
     },
     {
       "name": "admin-outbox",

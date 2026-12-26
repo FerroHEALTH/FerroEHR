@@ -41,6 +41,12 @@ use wiremock::{Mock, ResponseTemplate};
 
 use crate::provider::Provider;
 
+/// Where the CDR answers an ad hoc query.
+pub(crate) const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
+
+/// What a query for records and their subjects selects first.
+pub(crate) const RECORDS: &str = "SELECT e/ehr_id/value, e/time_created/value";
+
 /// The synthetic access token every test user signs in with.
 pub(crate) const ACCESS: &str = "synthetic-user-access-token";
 
@@ -550,21 +556,13 @@ impl Viewer {
             .await;
     }
 
-    /// Mounts the reads of the record of the invented EHR: its row of the
-    /// patient list and each summary query.
+    /// Mounts the reads of the record of the invented EHR: whom it is about
+    /// and each summary query.
     pub(crate) async fn serve_record(&self) -> Result<(), Box<dyn Error>> {
         Mock::given(method("GET"))
             .and(path(CALLER))
             .respond_with(
                 ResponseTemplate::new(200).set_body_raw(r#"{"party":null}"#, "application/json"),
-            )
-            .mount(&self.cdr)
-            .await;
-        Mock::given(method("POST"))
-            .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_raw(fixture("record.json")?, "application/json"),
             )
             .mount(&self.cdr)
             .await;
@@ -595,6 +593,37 @@ impl Viewer {
                 .await;
         }
         self.serve_subject().await
+    }
+
+    /// Answers each query whose body holds every one of `parts` with the
+    /// result set `set`, before the answers of the other mounts.
+    pub(crate) async fn serve_queried(&self, parts: &[&str], set: impl Into<String>) {
+        parts
+            .iter()
+            .fold(Mock::given(method("POST")).and(path(AQL)), |mock, part| {
+                mock.and(body_string_contains(*part))
+            })
+            .respond_with(ResponseTemplate::new(200).set_body_raw(set.into(), "application/json"))
+            .with_priority(3)
+            .mount(&self.cdr)
+            .await;
+    }
+
+    /// Mounts the invented patients: the persons, and their records `records`
+    /// to each query of records that holds every one of `parts`.
+    pub(crate) async fn serve_people(
+        &self,
+        parts: &[&str],
+        records: impl Into<String>,
+    ) -> Result<(), Box<dyn Error>> {
+        self.serve_queried(&[&[RECORDS], parts].concat(), records)
+            .await;
+        self.serve_queried(
+            &["SELECT p FROM PERSON p"],
+            fixture("patient-persons.json")?,
+        )
+        .await;
+        Ok(())
     }
 
     /// Mounts whom a record is about, the invented patient for each EHR.

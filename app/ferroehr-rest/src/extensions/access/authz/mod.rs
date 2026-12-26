@@ -112,7 +112,6 @@ pub(crate) struct RbacGate {
 /// - `POST /message/import-check`: the dry run of an import, which commits nothing.
 /// - `POST /admin/integrity/verify`: the storage-parity sweep.
 /// - `POST /query/cohort`: AQL over a population the demographic domain selects.
-/// - `POST /admin/patient-list`: a list and its search.
 /// - `POST /fhir/r4/AuditEvent/_search`: the audit search, its parameters in the body.
 ///
 /// No openEHR spec governs role semantics: our own design.
@@ -121,7 +120,6 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
     ("POST", "/message/import-check"),
     ("POST", "/admin/integrity/verify"),
     ("POST", "/query/cohort"),
-    ("POST", "/admin/patient-list"),
     ("POST", "/fhir/r4/AuditEvent/_search"),
 ];
 

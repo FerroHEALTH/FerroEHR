@@ -64,7 +64,6 @@ erasure requests and test-data cleanup.
 | `DELETE {ext}/admin/party/{party_id}` | **204**: the demographic party, every `PARTY_RELATIONSHIP` naming it as source or target, and all their versions, contributions and commit audits are physically gone | **400** malformed id, **404** no party with that id (a relationship id is refused the same way) |
 | `DELETE {ext}/admin/template/{template_id}` | **204** | **404** unknown template, **409** a committed version still references it |
 | `DELETE {ext}/admin/query/{qualified_query_name}/{version}` | **204** | **400** a name outside `[{namespace}::]{query-name}` or a version that is no exact `major.minor.patch`, **404** unknown name, or a known name with no such version |
-| `POST {ext}/admin/patient-list` | **200**: a page of EHRs with each subject's name, date of birth and sex ([The patient list](#the-patient-list)) | **400** a malformed body or a search matching more than 1,000 patients, **415** a body that is not JSON |
 
 Every route additionally answers **401** unauthenticated, **403** for an
 authenticated caller outside the admin class, and **405** while the group is
@@ -192,11 +191,10 @@ Two consequences to plan for:
   composition, a folder, a party, a version, a revision history) keeps working
   as before. Restoring puts the record back in query results.
   Anything built on AQL shows an archived record as an empty one, and the
-  answer does not say why. Two reads do, with the member `archived_at`:
-  [whom the record is about](using-the-api/resources.md#whom-the-record-is-about),
-  which each reader of the record may ask, and the row of [the patient
-  list](#the-patient-list). It is there from the archive until the restore, also
-  when a write brought part of the record back.
+  answer does not say why. The member `archived_at` of
+  [whom the record is about](using-the-api/resources.md#whom-the-record-is-about)
+  does, which each reader of the record may ask. It is there from the archive
+  until the restore, also when a write brought part of the record back.
   Do not archive a record that is still used for care.
 - **There are three ways back, and only one of them is deliberate.** The
   `…/restore` routes above reverse a whole set on request; a write to an
@@ -369,93 +367,6 @@ It needs the `__ferroehr.ehr_existence` scope, which the product scope does
 not reach, and with `[authz.rbac]` on the admin role. Grant the scope only to
 the controller's privacy function. Every call is one access record. A
 malformed id, no id or more than 100 answer **400**.
-
-## The patient list
-
-A viewer or a worklist shows each patient by name, date of birth and sex.
-One call answers a page of EHRs with those three for each subject, and
-searches them by name and date of birth:
-
-```text
-POST {ext}/admin/patient-list
-Content-Type: application/json
-
-{"name": "voorb", "birth_date": "1971-03-04", "limit": 25}
-```
-
-Every member of the body is optional: a part of the name in any case, the
-date of birth as `YYYY-MM-DD`, a whole `subject_id`, the
-`subject_namespace` that issued it, an `ehr_id`, the EHRs of
-the list before the page as `offset`, 0 when absent, and `limit`, 1 to 100
-EHRs, 25 when absent. With none of the first five the page lists every EHR that is
-not restricted. Two namespaces may issue the same id, so a `subject_id` alone
-lists the EHR of each; a `subject_namespace` without a `subject_id` is a
-**400**. Four more members narrow the list:
-`needs_attention: true` keeps the EHRs whose current `EHR_STATUS` is not
-queryable or not modifiable, `committed_since`, an RFC 3339 instant, keeps
-the EHRs with a composition committed at or after it, and
-`compositions_over` keeps the EHRs holding more compositions than it says.
-`not_archived: true` leaves out the archived EHRs, and in a search by name or
-date of birth the patients whose `PERSON` is archived as well. The search values travel in the body, so they never appear in
-a URL, a proxy log or a browser history.
-
-```json
-{ "patients": [
-  { "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
-    "time_created": "2026-12-01T09:15:00.123456Z",
-    "is_queryable": true, "is_modifiable": true,
-    "subject_id": "****1398", "subject_namespace": "demographic",
-    "name": "Ada Voorbeeld", "birth_date": "1971-03-04", "sex": "Female",
-    "compositions": 12, "last_committed": "2026-12-18T14:02:11.5Z" }
-],
-  "total": 1 }
-```
-
-The EHRs come newest first, and `total` counts the whole list. A record under a
-restriction of processing (GDPR Art. 18) is left out of the list, of every
-search and of `total`. A search by a date of birth the mapping has no path for,
-alone or with a name, is refused with **400**
-[`search-unmapped`](using-the-api/problems.md#search-unmapped). The subject's
-`PERSON` is the one its `EHR_STATUS.subject` names by id, or the one that
-declares the subject as a record subject, and `name`, `birth_date` and `sex`
-are read at the paths of the same names in
-[`[authz.party_binding.patient]`](installation/config-authz.md#the-party-mapping).
-
-A `PERSON` of any other template, such as an employee who is a patient too,
-gives its name alone, read from `PARTY.identities`, where the reference model
-keeps the names of a party. FerroEHR takes the only identity, or of several the only one whose purpose is
-one of `legal_purposes`, `legal` and `legal name` by default. The name is that
-identity's only text, or the one text that holds all the others, as a full name
-holds the given and the family name. Of several names at the path of the
-patient template the legal one is taken too. A name these rules do not settle
-is never guessed: the row then carries `name_unknown`, `several` for several
-names and no single legal one, `parts` for a name of which only parts are held.
-No openEHR specification says which name to show; the rules are our own design.
-
-A search by name looks in every name a `PERSON` holds, so it finds a patient by
-an earlier name too. A date of birth finds only a `PERSON` of the patient
-template.
-
-An EHR whose subject has no `PERSON`, as under an IHE patient identity
-source, is listed with none of the three. The subject id shows its last four
-characters only; the whole id is on the EHR's `EHR_STATUS`. `compositions`
-counts the EHR's compositions that are not deleted, and `last_committed` is
-the last commit to one of them.
-
-An archived EHR carries `archived_at`, the instant it was archived. A query
-over that EHR leaves its archived content out, so an empty answer does not mean
-an empty record. The member stays when a later write brings one object back, and
-goes when the EHR is restored. It does not say how much is archived. The search
-finds a patient whose `PERSON` is archived like any other, and the row then
-carries `person_archived_at`.
-
-Each EHR on the page is a member of the call's access record, and each
-`PERSON` shown has an access record of its own, so the access log says whose
-data the list disclosed. The search's values reach no log. A search that
-matches more than 1,000 patients answers **400**: give more of the name or
-the date of birth. The route sits behind the `api.admin` switch and, with
-`[authz.rbac]` on, the admin role. No openEHR specification governs a
-cross-EHR patient listing; it is our own extension.
 
 ## Other routes under `{base}/admin`
 

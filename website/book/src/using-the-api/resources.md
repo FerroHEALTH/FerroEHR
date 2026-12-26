@@ -143,15 +143,26 @@ restriction of processing decide. The subject id shows its last four characters
 only. `name`, `birth_date` and `sex` are read from the subject's `PERSON` at
 the paths of
 [`[authz.party_binding.patient]`](../installation/config-authz.md#the-party-mapping),
-and are left out when this server has none to show. A `PERSON` of another
-template gives its name alone, by the rules of
-[the patient list](../operations-admin-apis.md#the-patient-list), and
-`name_unknown` says why a `PERSON` that holds a name shows none. `archived_at`
+and are left out when this server has none to show. The `PERSON` is the one
+`EHR_STATUS.subject` names by id, or the one that declares the subject as a
+record subject. `archived_at`
 says since when the EHR is [archived](../operations-admin-apis.md#archiving), and
 is absent when it is not: a query leaves archived content out, so an empty answer
 does not mean an empty record. The read is in the
 EHR's access log under the caller, and the `PERSON` it showed has a record of
 its own.
+
+A `PERSON` of another template, such as an employee who is a patient too, gives
+its name alone, read from `PARTY.identities`, where the reference model keeps the
+names of a party. FerroEHR takes the only identity, or of several the only one
+whose purpose is one of `legal_purposes`, `legal` and `legal name` by default.
+The name is that identity's only text, or the one text that holds all the others,
+as a full name holds the given and the family name. Of several names at the path
+of the patient template the legal one is taken too. A name these rules do not
+settle is never guessed: the answer then carries `name_unknown`, `several` for
+several names and no single legal one, `parts` for a name of which only parts are
+held. No openEHR specification says which name to show; the rules are our own
+design.
 
 A person can have more than one EHR, as after a merge at the patient index.
 `other_ehrs` then lists the ids of the others that the caller may read, and is
@@ -686,6 +697,64 @@ party that grants something or names a client is answered to an administrator
 only, as its own read is. AQL answers identifiers whole: mask what your user
 need not see. The access log
 names each party the query answered.
+
+## A list of patients
+
+ITS-REST reads one EHR by its id or its subject and publishes no list. An
+application lists the records you may read with AQL, the newest first, each with
+the subject its `EHR_STATUS` names:
+
+```sql
+SELECT e/ehr_id/value, e/time_created/value,
+       e/ehr_status/is_queryable, e/ehr_status/is_modifiable,
+       e/ehr_status/subject/external_ref/id/value,
+       e/ehr_status/subject/external_ref/namespace
+FROM EHR e
+ORDER BY e/time_created/value DESC LIMIT 25 OFFSET 0
+
+SELECT COUNT(e/ehr_id/value) FROM EHR e
+```
+
+A second query reads the `PERSON`s of the page. A subject id in the namespace
+`demographic` is the id of a `PERSON`, so compare it with the version ids, as
+`$p0 = "{id}::*"`; a pseudonym or a number of another namespace is an identifier
+the `PERSON` holds:
+
+```sql
+SELECT p FROM PERSON p WHERE p/uid/value LIKE $p0 OR p/uid/value LIKE $p1
+SELECT p FROM PERSON p WHERE p/details/items/value/id matches {$i0, $i1}
+```
+
+Check that the `issuer` of the identifier is the namespace of the subject: two
+issuers may give the same number. A search asks the other way. Find the persons
+by name or date of birth, then the records whose subject is one of them:
+
+```sql
+SELECT p FROM PERSON p
+WHERE p/identities/details/items/value/value LIKE $name
+ORDER BY p/uid/value DESC LIMIT 51
+
+SELECT p FROM PERSON p
+WHERE p/details/items/value/value = $born
+ORDER BY p/uid/value DESC LIMIT 51
+
+SELECT e/ehr_id/value FROM EHR e
+WHERE e/ehr_status/subject/external_ref/id/value = $s0
+   OR (e/ehr_status/subject/external_ref/id/value = $s1
+       AND e/ehr_status/subject/external_ref/namespace = $n1)
+```
+
+These paths name no archetype, so they read a `PERSON` of your own templates
+too. Name the nodes of your archetype to compare the date of birth alone. The
+server enters by an index for a comparison that stands on its own and reads far
+more for one under an `OR`, so send a query for each path you search. Fetch one
+person more than you go on with, and say so when a search finds more.
+
+A query over the population leaves out a record that is archived, that is under
+a restriction or that is not queryable, and so does its count. Tell your users
+so, and let them open such a record by its EHR id:
+[whom the record is about](#whom-the-record-is-about) answers for an archived
+one and one that is not queryable.
 
 ## ITEM_TAG
 

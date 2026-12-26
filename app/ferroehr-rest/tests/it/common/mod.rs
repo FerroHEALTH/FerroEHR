@@ -59,7 +59,6 @@ const EXTENSION_ROOTS: &[&str] = &[
     "/admin/load",
     "/admin/outbox",
     "/admin/party",
-    "/admin/patient-list",
     "/admin/pmir",
     "/admin/query",
     "/admin/registers",
