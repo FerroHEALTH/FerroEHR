@@ -17,6 +17,7 @@
 pub(crate) mod abac;
 mod access_log;
 pub(crate) mod build;
+mod care_by_contribution;
 mod care_relationship;
 mod confirm_after;
 mod contribution_confirm_after;
