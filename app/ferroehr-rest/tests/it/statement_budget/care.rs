@@ -78,7 +78,8 @@ const COMMIT: Ceiling = Ceiling {
     round_trips: 23,
     nested: 7,
     notifies: 0,
-    wal: 7084,
+    // NOTE: owner decision 2026-12-26 (#8440): the index over runs of characters, measured + 16.
+    wal: 7576,
 };
 
 /// A care relationship's commit, then the caseload query that reads the copy it kept (#6074).
