@@ -184,11 +184,14 @@ impl Builder<'_> {
 /// which tells an aggregate that read more.
 fn bounded(id: Expr) -> Expr {
     Expr::cust_with_exprs(
-        format!(
-            "(array_agg(DISTINCT $1) FILTER (WHERE $2 IS NOT NULL))[1:{}]",
-            super::MAX_NAMED_PARTIES.saturating_add(1)
-        ),
-        [id.clone(), id],
+        "(array_agg(DISTINCT $1) FILTER (WHERE $2 IS NOT NULL))[1:$3]",
+        [
+            id.clone(),
+            id,
+            Expr::val(
+                i32::try_from(super::MAX_NAMED_PARTIES.saturating_add(1)).unwrap_or(i32::MAX),
+            ),
+        ],
     )
 }
 
