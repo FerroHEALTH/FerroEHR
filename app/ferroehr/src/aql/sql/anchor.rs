@@ -29,13 +29,16 @@
 //!   (`uq_party_relationship_target_open`), which hold the party each trunk
 //!   head's relationships name (#6090).
 //!
+//! In the party store a `LIKE` of an `ELEMENT`'s text has an anchor too, alone or
+//! in an `OR` whose every arm an index serves (`super::grams`).
+//!
 //! In a clinical statement that streams over the population, a top-level
 //! `EXISTS` of a path whose last node step binds types `idx_node_hot_ehr_entry`
 //! holds has one too: the versions holding a row of that type (#7554).
 //!
 //! The conjunct itself stays in the statement and each anchor reads the
 //! value the conjunct reads, so an anchor removes work and no row. A conjunct
-//! under `OR` or `NOT` implies nothing on its own and gets none.
+//! under any other `OR` or a `NOT` implies nothing on its own and gets none.
 //!
 //! A `matches` over a value list holds when the leaf equals one of its
 //! members (QUERY master03 §matches), so its anchor is the equality anchor
@@ -71,7 +74,7 @@ use super::expr::{binoper, call, col, derived_col, hot, iden};
 /// LITERAL: the value indexes are partial on it, and a partial index serves a
 /// statement only when the statement proves its predicate, which a bound
 /// parameter in a generic plan cannot (PostgreSQL 18, "Partial Indexes").
-const ELEMENT_LITERAL: &str = "'ELEMENT'";
+pub(super) const ELEMENT_LITERAL: &str = "'ELEMENT'";
 
 /// How the anchor of a range comparison enters a statement.
 ///
@@ -170,7 +173,8 @@ struct Range<'a> {
 impl<'a> Builder<'a> {
     /// The anchors of the WHERE clause, in the order the statement takes
     /// them: the equalities, then the ranges [`Builder::range_entry`] admits,
-    /// then, when neither gives one, the first `EXISTS` that has one.
+    /// after the parts of a text (`super::grams`), then, when none gives one, the
+    /// first `EXISTS` that has one.
     ///
     /// # Errors
     /// [`AqlError`] from the leaf steps' predicate lowering and from a bound
@@ -183,12 +187,14 @@ impl<'a> Builder<'a> {
         let mut anchors = Vec::new();
         let mut ranges: Vec<Range<'_>> = Vec::new();
         let mut present = Vec::new();
+        let mut parts = Vec::new();
         for conjunct in self.anchorable(filter) {
             match conjunct {
                 Anchorable::Equality { leaf, texts } => {
                     anchors.extend(self.equality_anchor(leaf, &texts)?);
                 }
                 Anchorable::Exists { leaf } => present.push(leaf),
+                Anchorable::Part { arms } => parts.push(arms),
                 Anchorable::Range {
                     leaf,
                     ranged,
@@ -211,6 +217,14 @@ impl<'a> Builder<'a> {
         let leading = self.range_entry == RangeEntry::Leading;
         if leading && !anchors.is_empty() {
             return Ok(anchors);
+        }
+        for arms in parts {
+            let anchor = self.part_anchor(&arms)?;
+            let found = anchor.is_some();
+            anchors.extend(anchor);
+            if leading && found {
+                return Ok(anchors);
+            }
         }
         for range in ranges {
             let anchor = self.range_anchor(&range, leading)?;
@@ -246,11 +260,11 @@ impl<'a> Builder<'a> {
             return Ok(None);
         };
         let members = super::expr::type_literals(types)?;
-        self.row_anchor(leaf, predicate, true, |node| {
-            (
+        self.row_anchor(leaf, predicate, (true, true), |_, node| {
+            Ok((
                 col(node, Node::RmType).is_in(members.clone()),
                 Expr::val(true),
-            )
+            ))
         })
     }
 
@@ -367,22 +381,8 @@ impl<'a> Builder<'a> {
         leaf: &LeafPath,
         texts: &[&str],
     ) -> Result<Option<ValueAnchor>, AqlError> {
-        let kind = text_leaf(&leaf.fragment);
-        let (function, column) = match kind {
-            Some(TextLeaf::Code) => ("node_code", Node::ValueCode),
-            Some(TextLeaf::Search | TextLeaf::Value) => ("node_search_text", Node::ValueText),
-            None => return Ok(None),
-        };
-        // NOTE: our own design (#6090), a DV_ORDINAL's or DV_SCALE's `value` is a number
-        // that equals a text only when the text is its plain decimal rendering.
-        let numbers: Vec<&str> = if kind == Some(TextLeaf::Value) {
-            texts
-                .iter()
-                .copied()
-                .filter(|text| plain_decimal(text))
-                .collect()
-        } else {
-            Vec::new()
+        let Some(kind) = text_leaf(&leaf.fragment) else {
+            return Ok(None);
         };
         let Some((types, predicate)) = leaf_step(self.ir, leaf) else {
             return Ok(None);
@@ -390,38 +390,11 @@ impl<'a> Builder<'a> {
         if !types.contains("ELEMENT") {
             return Ok(None);
         }
-        self.row_anchor(leaf, predicate, false, |node| {
-            // NOTE: crate::storage::shared::UNSHARED, `value` is never shared, so the row's own
-            // data is the whole value and the expression stays the index's (#6229).
-            let read = |function: &str, column: Node| {
-                call(
-                    function,
-                    vec![
-                        col(node, Node::ValueType),
-                        col(node, column),
-                        col(node, Node::Data),
-                    ],
-                )
-            };
-            let search = read(function, column);
-            let mut test = match texts {
-                [text] => search.eq(Expr::val(*text)),
-                _ => in_hidden_set(search, texts.iter().copied(), SetElement::Text),
-            };
-            if !numbers.is_empty() {
-                let number = read("node_number", Node::ValueNum);
-                test = test.or(match numbers.as_slice() {
-                    [one] => number.eq(Expr::cust_with_exprs(
-                        "CAST($1 AS numeric)",
-                        [Expr::val(*one)],
-                    )),
-                    _ => in_hidden_set(number, numbers.iter().copied(), SetElement::Numeric),
-                });
-            }
-            (
+        self.row_anchor(leaf, predicate, (false, true), |_, node| {
+            Ok((
                 col(node, Node::RmType).eq(Expr::cust(ELEMENT_LITERAL)),
-                test,
-            )
+                text_test(node, kind, texts),
+            ))
         })
     }
 
@@ -443,20 +416,20 @@ impl<'a> Builder<'a> {
         }
         let ranged = range.ranged;
         let first = first || !self.streaming;
-        self.row_anchor(range.leaf, predicate, first, |node| {
+        self.row_anchor(range.leaf, predicate, (first, true), |_, node| {
             let tests = range
                 .bounds
                 .iter()
                 .map(|(op, bound)| ranged.read(node).binary(binoper(*op), bound.clone()))
                 .reduce(ExprTrait::and)
                 .unwrap_or_else(|| Expr::val(true));
-            (
+            Ok((
                 Expr::cust_with_exprs(
                     format!("$1 IN ({})", ranged.literals()),
                     [col(node, Node::RmType)],
                 ),
                 tests,
-            )
+            ))
         })
     }
 
@@ -465,14 +438,18 @@ impl<'a> Builder<'a> {
     /// value, as an anchor of `leaf`'s versioned object; `None` when the
     /// leaf's source has no version row.
     ///
+    /// `first` keeps the first such row of each version and no `DISTINCT`;
+    /// `alone` says that `leaf` is the one leaf the conditions read, so the item
+    /// may be tied to the row the SELECT binds it to.
+    ///
     /// # Errors
     /// [`AqlError`] from the predicate lowering.
-    fn row_anchor(
+    pub(super) fn row_anchor(
         &mut self,
         leaf: &LeafPath,
         predicate: Option<&ir::NodeConstraint>,
-        first: bool,
-        of: impl Fn(&str) -> (Expr, Expr),
+        (first, alone): (bool, bool),
+        of: impl Fn(&Self, &str) -> Result<(Expr, Expr), AqlError>,
     ) -> Result<Option<ValueAnchor>, AqlError> {
         let Some(version) = self.version_alias_of(leaf.source.0) else {
             return Ok(None);
@@ -487,7 +464,7 @@ impl<'a> Builder<'a> {
         let flat = first && !self.streaming;
         // A leaf the SELECT already binds is read off that one row, so the
         // flat item is tied to it: one item row a statement row, no probe.
-        let bound = if flat {
+        let bound = if flat && alone {
             let (start, rest) = self.walk_start(leaf)?;
             rest.is_empty().then_some(start)
         } else {
@@ -570,7 +547,7 @@ impl<'a> Builder<'a> {
         &self,
         node: &str,
         predicate: Option<&ir::NodeConstraint>,
-        of: &impl Fn(&str) -> (Expr, Expr),
+        of: &impl Fn(&Self, &str) -> Result<(Expr, Expr), AqlError>,
         probe: bool,
     ) -> Result<SelectStatement, AqlError> {
         let fence = |cond: Expr| {
@@ -583,7 +560,7 @@ impl<'a> Builder<'a> {
         let mut select = Query::select();
         select.from_as(Node::Table, iden(node));
         select.and_where(hot(node, Node::Tier));
-        let (of_type, test) = of(node);
+        let (of_type, test) = of(self, node)?;
         select.and_where(fence(of_type));
         if let Some(predicate) = predicate {
             for cond in self.node_constraint_conds(node, predicate)? {
@@ -711,6 +688,58 @@ pub(super) fn text_leaf(steps: &[FragmentStep]) -> Option<TextLeaf> {
         ["value", "value"] => Some(TextLeaf::Value),
         _ => None,
     }
+}
+
+/// The test that the text an index holds of the `ELEMENT` row `node` under
+/// `kind` is one of `texts`. On the `value` member a text in plain decimal form
+/// also reads the number of an ordinal or a scale ([`plain_decimal`]).
+pub(super) fn text_test(node: &str, kind: TextLeaf, texts: &[&str]) -> Expr {
+    let (function, column) = match kind {
+        TextLeaf::Code => ("node_code", Node::ValueCode),
+        TextLeaf::Search | TextLeaf::Value => ("node_search_text", Node::ValueText),
+    };
+    // NOTE: our own design (#6090), a DV_ORDINAL's or DV_SCALE's `value` is a number
+    // that equals a text only when the text is its plain decimal rendering.
+    let numbers: Vec<&str> = if kind == TextLeaf::Value {
+        texts
+            .iter()
+            .copied()
+            .filter(|text| plain_decimal(text))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let search = held_value(node, function, column);
+    let test = match texts {
+        [text] => search.eq(Expr::val(*text)),
+        _ => in_hidden_set(search, texts.iter().copied(), SetElement::Text),
+    };
+    if numbers.is_empty() {
+        return test;
+    }
+    let number = held_value(node, "node_number", Node::ValueNum);
+    test.or(match numbers.as_slice() {
+        [one] => number.eq(Expr::cust_with_exprs(
+            "CAST($1 AS numeric)",
+            [Expr::val(*one)],
+        )),
+        _ => in_hidden_set(number, numbers.iter().copied(), SetElement::Numeric),
+    })
+}
+
+/// What `function` reads of the value of the `ELEMENT` row `node`, from its
+/// typed `column` or its fragment: the expression a value index holds.
+pub(super) fn held_value(node: &str, function: &str, column: Node) -> Expr {
+    // NOTE: crate::storage::shared::UNSHARED, `value` is never shared, so the row's own
+    // data is the whole value and the expression stays the index's (#6229).
+    call(
+        function,
+        vec![
+            col(node, Node::ValueType),
+            col(node, column),
+            col(node, Node::Data),
+        ],
+    )
 }
 
 /// Whether `value` equals one of `members`, bound as one array of

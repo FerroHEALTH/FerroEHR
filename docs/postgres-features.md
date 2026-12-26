@@ -90,7 +90,9 @@ fixes. A major upgrade is a dump and restore.
   block without one" (`plpgsql-control-structures.html`), and the two date/time
   parsers keep one because the trapped cast measured cheaper than any guard
   replacing it. A read either shape refuses is NULL, so a stored value can never
-  make a query error.
+  make a query error. One GIN index in the party store finds a part of a text
+  by its runs of three characters (`gin.html`, `ext.text_grams`); `pg_trgm` is not
+  used, since it folds case and needs an extension.
 - **Auth:** app-level OAuth2/OIDC (crates) is primary; DB `oauth` is unused.
 - **Server settings:** every PostgreSQL FerroEHR configures preloads
   `pg_prewarm` with its `autoprewarm` worker, which loads the shared buffers

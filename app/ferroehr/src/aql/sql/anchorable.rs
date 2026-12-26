@@ -13,6 +13,7 @@ use crate::aql::ir::{self, Coercion, LeafPath, Operand, PathTarget, QueryDomain,
 use super::Builder;
 use super::anchor::{RangeEntry, Ranged, leaf_step, ranged, text_leaf};
 use super::entry::ehr_type_indexed;
+use super::grams::Arm;
 
 /// A top-level conjunct of the WHERE clause an index serves
 /// ([`Builder::anchorable`]).
@@ -32,6 +33,9 @@ pub(super) enum Anchorable<'q> {
     /// `idx_node_hot_ehr_entry` holds, in a clinical statement that streams
     /// toward its LIMIT over the population.
     Exists { leaf: &'q LeafPath },
+    /// A `LIKE` that names a part of a text, or an `OR` that holds one, each
+    /// arm of which an index of the party store serves.
+    Part { arms: Vec<Arm<'q>> },
 }
 
 impl<'a> Builder<'a> {
@@ -64,51 +68,16 @@ impl<'a> Builder<'a> {
                     conjuncts.push(b);
                     conjuncts.push(a);
                 }
-                // NOTE: a `Raw` (mixed-type) equality with a string compares as text,
-                // the numeric branch being taken on a numeric literal alone
-                // (`Builder::value_test`), which no string operand is.
-                ir::Expr::Compare {
-                    lhs,
-                    op: CompOp::Eq,
-                    rhs,
-                    coercion: Coercion::Text | Coercion::Raw,
-                } => {
-                    let ((Operand::Path(PathTarget::Data(leaf)), bound)
-                    | (bound, Operand::Path(PathTarget::Data(leaf)))) = (lhs, rhs)
-                    else {
-                        continue;
-                    };
-                    let text = match bound {
-                        Operand::Literal(TypedLit::String(text)) => Some(text.as_str()),
-                        Operand::Param(name) => self.param_text(name),
-                        Operand::Literal(_) | Operand::Path(_) | Operand::Function { .. } => {
-                            continue;
-                        }
-                    };
-                    let Some(text) = text else {
-                        continue;
-                    };
-                    let texts = vec![text];
+                ir::Expr::Compare { op: CompOp::Eq, .. } | ir::Expr::Matches { .. }
+                    if let Some((leaf, texts)) = self.equality(expr) =>
+                {
                     if self.equality_anchorable(leaf, &texts) {
                         found.push(Anchorable::Equality { leaf, texts });
                     }
                 }
-                // NOTE: AQL QUERY master03 §matches: a value list holds when the leaf
-                // matches one of its items, so it reads as the equalities above.
-                ir::Expr::Matches {
-                    path: PathTarget::Data(leaf),
-                    values,
-                    coercion: Coercion::Text | Coercion::Raw,
-                } => {
-                    let Some(texts) = values
-                        .iter()
-                        .map(|bind| self.anchor_text(bind))
-                        .collect::<Option<Vec<_>>>()
-                    else {
-                        continue;
-                    };
-                    if !texts.is_empty() && self.equality_anchorable(leaf, &texts) {
-                        found.push(Anchorable::Equality { leaf, texts });
+                ir::Expr::Like { .. } | ir::Expr::Or(..) => {
+                    if let Some(arms) = self.part_arms(expr) {
+                        found.push(Anchorable::Part { arms });
                     }
                 }
                 // NOTE: AQL QUERY master03 §WHERE (`identifiedExpr`): the grammar puts the
@@ -157,6 +126,53 @@ impl<'a> Builder<'a> {
             }
         }
         found
+    }
+
+    /// The leaf `expr` compares and the texts it compares it with, when `expr`
+    /// is an equality with a string or a `matches` over a list of strings.
+    pub(super) fn equality<'q>(&self, expr: &'q ir::Expr) -> Option<(&'q LeafPath, Vec<&'q str>)>
+    where
+        'a: 'q,
+    {
+        match expr {
+            // NOTE: a `Raw` (mixed-type) equality with a string compares as text,
+            // the numeric branch being taken on a numeric literal alone
+            // (`Builder::value_test`), which no string operand is.
+            ir::Expr::Compare {
+                lhs,
+                op: CompOp::Eq,
+                rhs,
+                coercion: Coercion::Text | Coercion::Raw,
+            } => {
+                let ((Operand::Path(PathTarget::Data(leaf)), bound)
+                | (bound, Operand::Path(PathTarget::Data(leaf)))) = (lhs, rhs)
+                else {
+                    return None;
+                };
+                let text = match bound {
+                    Operand::Literal(TypedLit::String(text)) => text.as_str(),
+                    Operand::Param(name) => self.param_text(name)?,
+                    Operand::Literal(_) | Operand::Path(_) | Operand::Function { .. } => {
+                        return None;
+                    }
+                };
+                Some((leaf, vec![text]))
+            }
+            // NOTE: AQL QUERY master03 §matches: a value list holds when the leaf
+            // matches one of its items, so it reads as the equalities above.
+            ir::Expr::Matches {
+                path: PathTarget::Data(leaf),
+                values,
+                coercion: Coercion::Text | Coercion::Raw,
+            } => {
+                let texts = values
+                    .iter()
+                    .map(|bind| self.anchor_text(bind))
+                    .collect::<Option<Vec<_>>>()?;
+                (!texts.is_empty()).then_some((leaf, texts))
+            }
+            _ => None,
+        }
     }
 
     /// Whether the archetype of `leaf`'s source, rather than a range on the
@@ -407,5 +423,39 @@ mod tests {
             assert_eq!((walked, built), (anchors, anchors), "{aql}");
             assert_eq!(takes, anchors > 0, "{aql}");
         }
+    }
+
+    /// In the party store a `LIKE` with three characters in a row has an
+    /// anchor, and so has an `OR` that holds one when an index serves every
+    /// arm; the clinical store has none.
+    #[test]
+    fn a_part_of_a_text_has_an_anchor_in_the_party_store() {
+        let name = "p/identities/details/items/value/value";
+        let nested = "p/identities/details/items/items/value/value";
+        let id = "p/details/items/value/id";
+        for (filter, anchors) in [
+            (format!("{name} LIKE '*roef*'"), 1),
+            (format!("{name} LIKE '*Ada*' OR {name} LIKE '*ADA*'"), 1),
+            (format!("{name} LIKE '*Ada*' OR {nested} LIKE '*Ada*'"), 1),
+            (format!("{name} LIKE '*Ada*' OR {id} = 'SYN-1'"), 1),
+            (format!("{name} LIKE '*Ada*' AND {id} = 'SYN-1'"), 2),
+            (format!("{name} LIKE '*Ad*'"), 0),
+            (format!("{name} LIKE '*195*'"), 0),
+            (format!("{name} LIKE '*Ada*' OR {name} LIKE '*A*'"), 0),
+            (format!("{name} LIKE '*Ada*' OR p/uid/value = 'x'"), 0),
+            (format!("{name} = 'Ada' OR {name} = 'ADA'"), 0),
+            (format!("NOT {name} LIKE '*Ada*'"), 0),
+        ] {
+            let aql = ["SELECT p/uid/value FROM PERSON p WHERE ", filter.as_str()].concat();
+            let (walked, takes, built) = walked_and_built(&aql);
+            assert_eq!((walked, built), (anchors, anchors), "{aql}");
+            assert_eq!(takes, anchors > 0, "{aql}");
+        }
+        let clinical = [
+            UNTYPED_OBSERVATION,
+            " WHERE o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/value LIKE '*Ada*'",
+        ]
+        .concat();
+        assert_eq!(walked_and_built(&clinical), (0, false, 0), "{clinical}");
     }
 }

@@ -90,6 +90,7 @@ mod aql_served_parties;
 mod aql_served_version;
 mod aql_single_ehr_buffers;
 mod aql_template_like;
+mod aql_text_parts;
 mod archived_ehr;
 mod archived_party;
 mod attested_role_query;
