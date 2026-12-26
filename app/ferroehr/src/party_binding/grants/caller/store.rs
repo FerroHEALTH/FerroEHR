@@ -149,15 +149,6 @@ pub const CARE_OF_TEAM: &str = concat!(
      ORDER BY f.party_id, f.holder_id, f.ordinal"
 );
 
-/// The care relationships whose target is one of `$1`, by subject. Answered
-/// from `ix_binding_caller_fact_care_team`.
-const CARE_OF_CARERS: &str = concat!(
-    "SELECT f.party_id AS stamped, ",
-    care_columns!(),
-    " FROM binding_caller_fact f WHERE f.target_id = ANY($1) AND f.kind = 'under_care_of' \
-     ORDER BY f.party_id, f.holder_id, f.ordinal"
-);
-
 /// The care relationships the `PARTY_RELATIONSHIP` heads `$1` hold, by
 /// subject. Answered from `uq_binding_caller_fact`.
 const CARE_OF_HOLDERS: &str = concat!(
@@ -597,22 +588,6 @@ pub(crate) async fn care_of_team(
 ) -> Result<Vec<(Uuid, Vec<FactRow>)>, StorageError> {
     let rows = sqlx::query(CARE_OF_TEAM)
         .bind(team)
-        .fetch_all(&mut *conn)
-        .await?;
-    by_party(rows)
-}
-
-/// The care relationships whose target is one of `carers`, by subject, read
-/// on `conn`: the reverse reading of the relationship resources.
-///
-/// # Errors
-/// As [`load`].
-pub(crate) async fn care_of_carers(
-    conn: &mut PgConnection,
-    carers: &[Uuid],
-) -> Result<Vec<(Uuid, Vec<FactRow>)>, StorageError> {
-    let rows = sqlx::query(CARE_OF_CARERS)
-        .bind(carers)
         .fetch_all(&mut *conn)
         .await?;
     by_party(rows)

@@ -14,7 +14,9 @@
 
 use std::collections::BTreeMap;
 
+use axum::Extension;
 use axum::extract::{Path, Query};
+use ferrohealth_session::record::Held;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use laravel::inertia::{self, props};
@@ -25,18 +27,20 @@ use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::cdr::care::{Span, subject_of};
+use crate::cdr::care::{Care, subject_of};
 use crate::cdr::care_write::{CareRole, NewCare};
+use crate::cdr::contribute::{Committer, Provider};
 use crate::cdr::parties::{PartyKind, id_text, object_id};
 use crate::cdr::party_name::party_name;
 use crate::cdr::{Cdr, CdrError, Credential, Failure, FailureKind};
 use crate::config::Site;
 use crate::http::handlers::care_one::cdr_day;
-use crate::http::handlers::record::header;
+use crate::http::handlers::lost_answer::{Writer, committer};
+use crate::http::handlers::record::header_beside;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::http::middleware::readable_record::turned_from;
 use crate::terminology::Terminology;
-use crate::views::care::Row;
+use crate::views::care::{Row, Span, State};
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
@@ -64,6 +68,12 @@ fn key(reference: &PartyRef) -> (String, String) {
         reference.r#type.clone(),
         object_id(id_text(&reference.id)).to_owned(),
     )
+}
+
+/// Whether `care` holds on the day `on` and the access policy counts it. How
+/// long the policy lets access go on after an end, the list does not say.
+fn is_live(care: &Care, on: Date) -> bool {
+    care.counts && Span::of(&care.relationship, on).state == State::Live
 }
 
 /// The rows of `relationships` on the day `on`, each carer read once by its
@@ -118,26 +128,29 @@ pub async fn index(
     if let Some(page) = turned_from(&cdr, &credential, ehr_id, &status).await? {
         return Ok(page);
     }
-    let record = header(head)?;
+    let record = header_beside(head, false)?;
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
     let today = laravel::now().timestamp().to_zoned_datetime(zone).date();
     let on = query.at.unwrap_or_else(cdr_day);
-    let span = Span {
-        at: query.at,
-        all: query.all,
-    };
     let read = match status.map(|status| subject_of(&status)) {
         Ok(Some(subject)) => cdr
-            .care_relationships(&credential, &subject, span)
+            .care_relationships(&credential, &subject)
             .await
             .map(Some),
         Ok(None) => Ok(None),
         Err(error) => Err(error),
     };
     let care = match read {
-        Ok(Some(relationships)) => Part::Read {
-            value: Some(rows(&cdr, &credential, &relationships, on).await),
-        },
+        Ok(Some(all)) => {
+            let shown: Vec<PartyRelationship> = all
+                .into_iter()
+                .filter(|care| query.all || is_live(care, on))
+                .map(|care| care.relationship)
+                .collect();
+            Part::Read {
+                value: Some(rows(&cdr, &credential, &shown, on).await),
+            }
+        }
         other => Part::of("care relationships", other, |_none| None),
     };
     Ok(inertia::render(
@@ -267,13 +280,12 @@ impl std::fmt::Debug for CareInput {
 ///
 /// # Errors
 /// Fails validation with `until` for a last day before the first or a period
-/// the access policy refuses, `carer`
-/// for the subject itself, `subject` for a record whose status refers to
-/// none, and `cdr`, the failure's code, when the CDR refuses or fails a
+/// the access policy refuses, `carer` for the subject itself, `subject` for a
+/// record whose status refers to none or to no `PERSON` the user may read, and `cdr`, the failure's code, when the CDR refuses or fails a
 /// call.
 pub async fn store(
     cdr: Inject<Cdr>,
-    Signed(credential): Signed,
+    (Signed(credential), Extension(held), provider): Writer,
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<CareInput>,
 ) -> laravel::Result<Redirect> {
@@ -283,14 +295,20 @@ pub async fn store(
     if until.is_some_and(|until| until < input.from) {
         invalid!(until => "until");
     }
-    let subject = match cdr.ehr_status(&credential, ehr_id).await {
-        Ok(status) => subject_of(&status),
+    let by = author(&held, &provider)?;
+    let person = match cdr.ehr_status(&credential, ehr_id).await {
+        Ok(status) => match subject_of(&status) {
+            Some(subject) => cdr.person_of(&credential, &subject).await,
+            None => Ok(None),
+        },
+        Err(error) => Err(error),
+    };
+    let person = match person {
+        Ok(Some(person)) => person,
+        Ok(None) => invalid!(subject => "subject"),
         Err(error) => return refused(&error),
     };
-    let Some(subject) = subject else {
-        invalid!(subject => "subject");
-    };
-    if subject.id == input.carer.to_string() {
+    if person == input.carer {
         invalid!(carer => "carerSelf");
     }
     let care = NewCare {
@@ -306,7 +324,7 @@ pub async fn store(
         until,
     };
     match cdr
-        .add_care_relationship(&credential, &subject, &care)
+        .add_care_relationship(&credential, by, person, &care)
         .await
     {
         Ok(()) => Ok(Redirect::to(format!("/patients/{ehr_id}/care")).with(NOTICE, "careAdded")),
@@ -315,6 +333,17 @@ pub async fn store(
             refused(&error)
         }
     }
+}
+
+/// Who commits, whom a contribution has to name.
+///
+/// # Errors
+/// Fails validation with `cdr` for a session that names no user.
+pub(crate) fn author(held: &Held, provider: &Provider) -> laravel::Result<Committer> {
+    let Some(committer) = committer(held, provider) else {
+        invalid!(cdr => "forbidden");
+    };
+    Ok(committer)
 }
 
 /// Fails the `until` of a form whose write the CDR refused for its period:

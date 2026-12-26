@@ -109,10 +109,10 @@ read meets the RM invariant `Source_valid` (RM Demographic §Party
 Relationships). A read of the current version shows them as they stand now,
 and a read of one version, by its id, at a time or as a `VERSION`, shows them
 as they stood when that version was committed. A care relationship is shown
-only to a caller that may read it at `/care_relationship`: one that may read
+only to a caller that may read it by its uid: one that may read
 the patient's record, or the writer for the relationship's provider. Each
 one shown is logged by the patient's record, or by the patient's `PERSON`
-when there is no record, as a read of `/care_relationship` is; every other
+when there is no record, as a read of it by its uid is; every other
 relationship shown is logged by its own container. A relationship that is a
 policy party is shown to an administrator only. The default definitions ship
 `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.member_of.v1.0.1` and
@@ -242,59 +242,59 @@ relationships as care relationships and group memberships, the
 `write_care_relationship` rule, and holding them in memory are FerroEHR's
 own design.
 
-### The care relationship resources
+### Writing and reading care relationships
 
-These resources are an extension of the openEHR REST API: ITS-REST 1.1.0
-has no resource for a relationship, so FerroEHR serves them under the
-extensions root (`/ferroehr/rest/extensions/v1`), after the draft access
-control package (ITS-REST Resources, Care Relationships). Each is the
-`under_care_of` `PARTY_RELATIONSHIP` above in a narrower form, so a write
-needs the same `write_care_relationship` grant and commits a version with its
-audit details in a contribution. Every write of a relationship of its own, a
-`PUT` that changes nothing in it and a `DELETE` included, needs that grant, on
-these resources and on `/demographic/party_relationship`.
+A care relationship is the `under_care_of` `PARTY_RELATIONSHIP` above. You write
+it with the openEHR REST API and read it with AQL. With `API` the openEHR root
+(`/ferroehr/rest/openehr/v1`) and `EXT` the extensions root
+(`/ferroehr/rest/extensions/v1`):
 
-| Resource | What it does |
+| What you want | How |
 | --- | --- |
-| `GET /care_relationship?subject_id=&subject_namespace=` | The care relationships of the subject that reference names, live ones by default; `at=YYYY-MM-DD` the day they are live on, `all=true` ended ones too |
-| `POST` on the same | Adds a relationship whose `source` is that subject's `PERSON`: `201` with `ETag` and `Location`; `422` for a body that is no care relationship of that subject |
-| `GET /care_relationship/{relationship_uid}` | One relationship, its current version or the version the uid names; `204` once it is deleted |
-| `PUT /care_relationship/{relationship_uid}` | Changes the role or the period, with `If-Match` naming the current version (`400` without it, `412` with `ETag` naming the current one when it is stale); closing `time_validity` ends it |
-| `DELETE /care_relationship/{relationship_uid}` | Removes one written in error, with `If-Match`; its earlier versions keep it |
-| `GET /versioned_care_relationship/{relationship_uid}`, `.../revision_history`, `.../version/{version_uid}` | The versioned object, its revision history with the audit details of each version, and one version |
-| `GET /care_relationship?carer={uid}` | The relationships that reach a carer's party, `role=terminology_id\|code` and `path=direct` or `team` to narrow them, `at` as above, paged by `offset` and `fetch` (100 by default, at most 1000) |
+| Add one | `POST $API/demographic/contribution` with one version of the change type `249` (creation), whose `data` is the relationship and whose `source` is the patient's `PERSON`. The answer names the version it wrote |
+| Change its role or period, or end it | The same with the change type `251` (modification) and `preceding_version_uid` naming the current version; closing `time_validity` ends it. `412` when that version is no longer the current one |
+| Remove one written in error | The same with the change type and the lifecycle state `523` (deleted) and no `data`; its earlier versions stay |
+| A patient's relationships | `SELECT r FROM PARTY_RELATIONSHIP r WHERE r/source/id/value = $person AND r/name/defining_code/code_string = 'under_care_of'` |
+| Those that reach a carer | The same with `r/target/id/value matches {$person, $team}`: the carer's `PERSON`, the roles they perform and the teams they are a member of |
+| Every version of one that stands | `SELECT v/uid/value, v/commit_audit, r FROM VERSION v[ALL_VERSIONS] CONTAINS PARTY_RELATIONSHIP r WHERE r/source/id/value = $person` |
+| The versions of one that was removed | `GET $EXT/demographic/versioned_party_relationship/{uid}/revision_history`, and `.../version/{version_uid}` for one of them |
+
+Every write needs the `write_care_relationship` grant, one that changes nothing
+in the relationship and a deletion included. AQL answers ended relationships too:
+compare `time_validity` with the day you ask about. The time your access policy
+allows after an end is not in the answer; the caseload of a query applies it.
+
+**A system that writes them**, such as an admission system, reads back what it
+wrote by the uid its contribution answered, with the two reads of
+`versioned_party_relationship`. It finds what stands for a patient in the
+patient's own `PERSON`: `GET $API/demographic/person/{uid}` shows in
+`relationships` each care relationship of the providers it writes for, with the
+uid of its current version. Neither needs more than `write_care_relationship` and
+`access_demographic`. AQL answers a system client only with the
+`query_system_wide` grant.
+
+```sh
+curl -sS "$API/demographic/person/$PATIENT" -H "Authorization: Bearer $ADT_TOKEN" \
+  | jq '.relationships[] | select(.name.defining_code.code_string == "under_care_of")'
+```
 
 #### A professional's own patients
 
 An application shows a professional their patients with the API alone, under the
-professional's own login. The administrator's role is not needed, and
-`POST …/admin/patient-list`, which lists every patient, is not for this. With
-`EXT` the extensions root and `API` the openEHR one:
+professional's own login. The administrator's role is not needed.
 
 ```sh
-# 1. Who the caller is: their PERSON
-ME=$(curl -sS "$EXT/access/caller" -H "Authorization: Bearer $TOKEN" \
-  | jq -r .party.external_ref.id.value)
+# 1. The records of the patients in their care, directly and through their teams
+curl -sS "$API/query/aql" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"q": "SELECT e/ehr_id/value FROM EHR e", "caseload": "all"}'
 
-# 2. The care relationships that reach them, directly and through their teams
-curl -sS "$EXT/care_relationship?carer=$ME&fetch=100" -H "Authorization: Bearer $TOKEN"
-
-# 3. The record of a patient: the `source` of a relationship is their PERSON
-curl -sS "$API/ehr?subject_id=$SUBJECT&subject_namespace=$NAMESPACE" \
-  -H "Authorization: Bearer $TOKEN"
-
-# 4. Whom that record is about: name, birth date and sex
+# 2. Whom a record is about: name, birth date and sex
 curl -sS "$EXT/ehr/$EHR_ID/subject" -H "Authorization: Bearer $TOKEN"
 ```
 
-Step 3 takes the reference the `EHR_STATUS` names the patient by. Where that is
-the `PERSON` itself, it is the `source` of step 2. Where a patient index gives the
-pseudonym, it is the record subject the `PERSON` declares, which
-`GET …/demographic/person/{uid}` shows. The list holds only patients whose record
-the caller may read, a page ends when it holds fewer than `fetch`, and each
-patient it names is an entry in the access log of their record. An application
-that signs in with SMART scopes needs the grant `access_demographic` for steps 2
-and 3's `PERSON` read.
+The list holds only patients whose record the caller may read, and each record it
+names gets an entry in its access log. An application that signs in with SMART
+scopes needs the scope of a query, `user/aql-*.s`.
 
 That a person is under the care of a given professional or service is data
 concerning health (GDPR Art 4(15), Art 9), so every read is decided per
@@ -307,17 +307,16 @@ its role and context never reach that caller. A subject with no EHR has no
 record to read, so only a writer for the provider sees its relationships.
 Each read writes one access record per subject it reveals: an access-log
 entry on the subject's EHR, or, for a subject with no EHR, an access record
-naming its `PERSON`. The resources carry the Demographic API's SMART
-requirement: a client granted `access_demographic`, or the product scope.
+naming its `PERSON`.
 
-Every other path to a care relationship takes the same decision and writes
-the same access records. `GET /demographic/party_relationship/{uid_based_id}`
+Every path to a care relationship takes this decision and writes these access
+records. `GET /demographic/party_relationship/{uid_based_id}`
 and the `versioned_party_relationship` reads answer `404` for one the caller
 may not read. A demographic AQL query rooted at `PARTY_RELATIONSHIP` leaves
 it out, and a query with `DISTINCT` or an aggregate, which cannot name the
 versions it served, serves no care relationship at all. The
 `reverse_relationships` of a carer or a care team leave it out too. A `PUT` or
-`DELETE` of one, on either route, answers `404` with no `ETag`, as for a
+`DELETE` of one at `/demographic/party_relationship` answers `404` with no `ETag`, as for a
 relationship that does not exist, before its `If-Match` is judged. A version in a
 `POST …/demographic/contribution` that changes, deletes or attests one answers
 `400`, as for a relationship that does not exist.
@@ -325,14 +324,8 @@ relationship that does not exist, before its `If-Match` is judged. A version in 
 A later version of a care relationship keeps its subject on every route: another
 `source`, or a `name` that is no longer `under_care_of`, is refused `422`.
 
-```sh
-curl "$BASE/ferroehr/rest/extensions/v1/care_relationship?subject_id=$PATIENT&subject_namespace=demographic" \
-  -H "Authorization: Bearer $ADT_TOKEN"
-```
-
-The resources, the per-subject decision and the writer's exception are
-FerroEHR's own design over its draft access control package; no openEHR
-specification defines them.
+The per-subject decision and the writer's exception are FerroEHR's own design
+over its draft access control package; no openEHR specification defines them.
 
 ### Care teams provisioned over SCIM
 

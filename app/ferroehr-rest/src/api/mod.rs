@@ -271,8 +271,7 @@ pub(crate) fn its_openapi_router() -> OpenApiRouter<AppState> {
 /// or IHE interface, as one native `utoipa-axum` router (paths relative to the
 /// extensions root): the ADMIN extensions, the `EHR_ACCESS` reads, the archetype
 /// library with its ADL 1.4 to ADL 2 conversion,
-/// `PARTY_RELATIONSHIP` and the care relationship resources, the EHR Extract messages, the cohort query
-/// and the outbox feed. They are mounted under
+/// `PARTY_RELATIONSHIP`, the EHR Extract messages, the cohort query and the outbox feed. They are mounted under
 /// `{rest_root}/extensions/v1`, beside the openEHR base path, on their own
 /// version line.
 ///
@@ -289,10 +288,7 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(access_purposes::routes())
         .merge(access_reach::routes())
         .merge(demographic::relationship::relationship_routes())
-        .merge(demographic::party_list::routes())
         .merge(demographic::versioned_relationship::versioned_relationship_routes())
-        .merge(demographic::care_relationship::care_relationship_routes())
-        .merge(demographic::care_relationship_versioned::versioned_care_relationship_routes())
         .merge(demographic::caller::routes())
         .merge(definition::archetype::archetype_routes())
         .merge(definition::conversion::conversion_routes())
@@ -306,7 +302,6 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(admin::undone_merges::undone_merge_routes())
         .merge(admin::outbox::outbox_routes())
         .merge(admin::existence::existence_routes())
-        .merge(admin::patient_list::patient_list_routes())
         .merge(admin::registers::register_routes())
         .merge(admin::access_policy::access_policy_routes())
         .merge(message::extract::extract_routes())

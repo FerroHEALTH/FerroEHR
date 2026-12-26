@@ -258,31 +258,22 @@ fn the_demographic_api_needs_a_granted_client_or_the_product_scope() {
     }
 }
 
-/// The care relationship resources carry the DEMOGRAPHIC API's need on
-/// every method, the patient's own credential included (#6076).
+/// A care relationship is written with a contribution and its versions are
+/// read by its uid, each under the DEMOGRAPHIC API's need, the patient's own
+/// credential included (#6076).
 #[test]
-fn the_care_relationship_resources_need_what_the_demographic_api_needs() {
+fn a_care_relationship_is_written_and_read_under_the_demographic_need() {
     let table = routes();
-    let ext = "/ferroehr/rest/extensions/v1";
+    let versioned = "/ferroehr/rest/extensions/v1/demographic/versioned_party_relationship/\
+                     {versioned_object_uid}";
     for (method, template) in [
-        (Method::GET, format!("{ext}/care_relationship")),
-        (Method::POST, format!("{ext}/care_relationship")),
         (
-            Method::GET,
-            format!("{ext}/care_relationship/{{relationship_uid}}"),
+            Method::POST,
+            "/ferroehr/rest/openehr/v1/demographic/contribution".to_owned(),
         ),
-        (
-            Method::PUT,
-            format!("{ext}/care_relationship/{{relationship_uid}}"),
-        ),
-        (
-            Method::DELETE,
-            format!("{ext}/care_relationship/{{relationship_uid}}"),
-        ),
-        (
-            Method::GET,
-            format!("{ext}/versioned_care_relationship/{{relationship_uid}}/revision_history"),
-        ),
+        (Method::GET, versioned.to_owned()),
+        (Method::GET, format!("{versioned}/revision_history")),
+        (Method::GET, format!("{versioned}/version/{{version_uid}}")),
     ] {
         assert_eq!(
             table.need(&method, Some(&template), &template),

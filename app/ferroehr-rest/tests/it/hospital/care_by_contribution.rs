@@ -13,9 +13,9 @@
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::common::BASE;
+use crate::common::{BASE, EXT};
 use crate::hospital::build::world;
-use crate::hospital::care_relationship::{direct, entries_of, query_as, role_of};
+use crate::hospital::care_relationship::{direct, entries_of, query_as, read, role_of};
 use crate::hospital::world::{
     Answer, MACHINES, PERSONS, ROOT, World, call, coded_in, day, party_ref, vo_of,
 };
@@ -106,6 +106,18 @@ fn of_subject(person: &str) -> String {
     )
 }
 
+/// The care relationships of the `PERSON` `person` with the lifecycle state of
+/// each one's current version, as the viewer's Care tab asks for them.
+fn with_state(person: &str) -> String {
+    format!(
+        "SELECT r, v/lifecycle_state/defining_code/code_string \
+         FROM VERSION v CONTAINS PARTY_RELATIONSHIP r \
+         WHERE r/source/id/value = '{person}' \
+         AND r/name/defining_code/code_string = 'under_care_of' \
+         ORDER BY r/uid/value"
+    )
+}
+
 /// The row of the relationship whose container is `id`, among `rows`.
 fn row<'r>(rows: &'r [Value], id: &str) -> Option<&'r Value> {
     rows.iter()
@@ -141,6 +153,11 @@ async fn a_contribution_writes_a_care_relationship_and_aql_reads_it_and_its_vers
         assert_eq!(held[0], json!(second), "{caller} reads the current version");
         assert_eq!(role_of(&held[1]), json!("RESP"), "{caller}");
         assert_eq!(held[1]["source"], party_ref("PERSON", &world.eva));
+        let stated = rows(&world, caller, &with_state(&world.eva)).await;
+        assert!(
+            stated.contains(&json!([held[1], "532"])),
+            "{caller} reads the state of the current version: {stated:?}"
+        );
         let versions = rows(
             &world,
             caller,
@@ -183,6 +200,144 @@ async fn a_contribution_writes_a_care_relationship_and_aql_reads_it_and_its_vers
     assert!(row(&left, &id).is_none(), "a deleted one is in no list");
 }
 
+/// The uid of the version of the relationship `id` that the `PERSON` `person`
+/// shows to the ADT system, by the released
+/// `GET /demographic/person/{uid_based_id}`.
+async fn standing(world: &World, person: &str, id: &str) -> Option<String> {
+    let shown = read(
+        world,
+        "client:adt",
+        &format!("{BASE}/demographic/person/{person}"),
+    )
+    .await;
+    assert_eq!(shown.status, StatusCode::OK, "{}", shown.body);
+    shown.json()["relationships"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|held| held["uid"]["value"].as_str())
+        .find(|uid| vo_of(uid) == id)
+        .map(str::to_owned)
+}
+
+/// The versions the revision history at `uri` lists for `caller`, oldest
+/// first, each with its change type; one access entry is written for Eva.
+async fn history(world: &World, caller: &str, uri: &str) -> Vec<(String, String)> {
+    let answer = read(world, caller, uri).await;
+    assert_eq!(answer.status, StatusCode::OK, "{caller}: {}", answer.body);
+    assert_eq!(
+        entries_of(world, &answer.request_id()).await,
+        vec![world.ehr.clone()],
+        "{caller}: one entry for the one subject"
+    );
+    answer.json()["items"]
+        .as_array()
+        .expect("the items")
+        .iter()
+        .map(|item| {
+            let audit = &item["audits"][0];
+            assert!(audit["committer"].is_object(), "who committed it");
+            assert!(audit["time_committed"]["value"].is_string(), "and when");
+            (
+                item["version_id"]["value"]
+                    .as_str()
+                    .expect("a version")
+                    .to_owned(),
+                audit["change_type"]["defining_code"]["code_string"]
+                    .as_str()
+                    .expect("a change type")
+                    .to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// The ADT system holds no `query_system_wide` grant, so no AQL answers it. It
+/// finds what stands for a patient in the patient's `PERSON`, changes and
+/// removes that version, and reads each version back by the uid its
+/// contribution answered, after the deletion too (#8423).
+#[tokio::test]
+async fn the_writer_reads_back_what_it_wrote_and_what_stands_without_aql() {
+    let world = Box::pin(world()).await;
+    let body = direct(&world, "ATND");
+    let first = written(&commit(&world, "client:adt", &contribution(Some(&body), None)).await);
+    let id = vo_of(&first);
+    let versioned = format!("{EXT}/demographic/versioned_party_relationship/{id}");
+    let revisions = format!("{versioned}/revision_history");
+    let one = read(
+        &world,
+        "client:adt",
+        &format!("{versioned}/version/{first}"),
+    )
+    .await;
+    assert_eq!(one.status, StatusCode::OK, "{}", one.body);
+    assert_eq!(role_of(&one.json()["data"]), json!("ATND"));
+    assert_eq!(
+        history(&world, "client:adt", &revisions).await,
+        vec![(first.clone(), "249".to_owned())]
+    );
+
+    let found = standing(&world, &world.eva, &id).await;
+    assert_eq!(found.as_ref(), Some(&first), "her PERSON names the version");
+    let changed = contribution(Some(&direct(&world, "RESP")), found.as_deref());
+    let second = written(&commit(&world, "client:adt", &changed).await);
+    let stale = commit(&world, "client:adt", &changed).await;
+    assert_eq!(
+        stale.status,
+        StatusCode::PRECONDITION_FAILED,
+        "a version that is no longer the latest: {}",
+        stale.body
+    );
+    let found = standing(&world, &world.eva, &id).await;
+    assert_eq!(found.as_ref(), Some(&second), "the current version");
+    let removal = contribution(None, found.as_deref());
+    let third = written(&commit(&world, "client:adt", &removal).await);
+    let again = commit(&world, "client:adt", &removal).await;
+    assert!(
+        matches!(
+            again.status,
+            StatusCode::BAD_REQUEST | StatusCode::CONFLICT | StatusCode::PRECONDITION_FAILED
+        ),
+        "one that is deleted already: {} {}",
+        again.status,
+        again.body
+    );
+    assert_eq!(standing(&world, &world.eva, &id).await, None, "it is gone");
+
+    // The versions of the deleted relationship answer its writer and Dr.
+    // Jansen, who reads Eva's record, and nobody else.
+    let all = vec![
+        (first, "249".to_owned()),
+        (second.clone(), "251".to_owned()),
+        (third, "523".to_owned()),
+    ];
+    let earlier = format!("{versioned}/version/{second}");
+    for caller in ["client:adt", "jansen"] {
+        assert_eq!(history(&world, caller, &revisions).await, all, "{caller}");
+        let kept = read(&world, caller, &earlier).await;
+        assert_eq!(kept.status, StatusCode::OK, "{caller}: {}", kept.body);
+        assert_eq!(role_of(&kept.json()["data"]), json!("RESP"), "{caller}");
+        assert_eq!(
+            entries_of(&world, &kept.request_id()).await,
+            vec![world.ehr.clone()],
+            "{caller}: one entry for the one subject"
+        );
+    }
+    for uri in [&revisions, &earlier] {
+        let hidden = read(&world, "bakker", uri).await;
+        assert_eq!(hidden.status, StatusCode::NOT_FOUND, "{}", hidden.body);
+        assert!(
+            !hidden.body.contains("RESP") && !hidden.body.contains(&world.eva),
+            "nothing of it is told"
+        );
+        assert_eq!(
+            entries_of(&world, &hidden.request_id()).await,
+            Vec::<String>::new(),
+            "and nothing was read"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_contribution_keeps_a_care_relationship_with_its_subject() {
     let world = Box::pin(world()).await;
@@ -211,9 +366,10 @@ async fn a_contribution_keeps_a_care_relationship_with_its_subject() {
                 "{what} by {caller}: {}",
                 refused.body
             );
-            assert!(
-                refused.body.contains(path),
-                "{what} by {caller} names {path}: {}",
+            assert_eq!(
+                refused.json()["errors"][0]["path"],
+                json!(path),
+                "{what} by {caller} names {path}, as the member's own resource does: {}",
                 refused.body
             );
         }

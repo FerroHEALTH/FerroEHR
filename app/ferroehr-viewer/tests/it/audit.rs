@@ -2,31 +2,19 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The audit trail over a `wiremock` CDR: a page of the IHE ITI-81 search
-//! (`GET fhir/r4/AuditEvent`) of a range of days, each patient read from the
-//! patient list by its subject id in the search's body, so the identifier
-//! the record holds never reaches the page.
+//! (`GET fhir/r4/AuditEvent`) of a range of days, each patient read
+//! by its subject id in a query's parameters, so the identifier the record
+//! holds never reaches the page.
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{
-    body_partial_json, body_string_contains, header, method, path, query_param,
-};
+use wiremock::matchers::{body_string_contains, header, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::lines::Lines;
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, carried, fixture};
+use crate::support::{ACCESS, RECORDS, SESSION_COOKIE, Viewer, carried, fixture};
 
 /// Where the CDR serves the ITI-81 search.
 const AUDIT_EVENTS: &str = "/ferroehr/rest/fhir/r4/AuditEvent";
-
-/// The patient list.
-const PATIENT_LIST: &str = "/ferroehr/rest/extensions/v1/admin/patient-list";
-
-/// The part of a patient list search the stub matches on.
-#[derive(serde::Serialize)]
-struct Asked {
-    subject_id: &'static str,
-    subject_namespace: &'static str,
-}
 
 /// The patient a trail is narrowed to, as the page posts it.
 #[derive(serde::Serialize)]
@@ -38,32 +26,17 @@ struct Narrowed {
 /// The EHR of the patient the cases choose.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 
+/// A count of one.
+const ONE: &str = r##"{"columns":[{"name":"#0"}],"rows":[[1]]}"##;
+
 /// The identifier that EHR names its patient by.
 const IDENTIFIER: &str = "SYN-000-4821";
 
-/// The part of a patient list search by record the stub matches on.
-#[derive(serde::Serialize)]
-struct AskedRecord {
-    ehr_id: &'static str,
-}
-
-/// The part of a patient list search by subject id the stub matches on.
-#[derive(serde::Serialize)]
-struct AskedId {
-    subject_id: &'static str,
-}
-
-/// Mounts the patients the patient list holds of the identifier in any
-/// namespace, as `list`, before every other answer.
-async fn serve_sharing(viewer: &Viewer, list: String) {
-    Mock::given(method("POST"))
-        .and(path(PATIENT_LIST))
-        .and(body_partial_json(AskedId {
-            subject_id: IDENTIFIER,
-        }))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(list, "application/json"))
-        .with_priority(2)
-        .mount(&viewer.cdr)
+/// Mounts the records that hold the identifier in any namespace, as the result
+/// set `set`.
+async fn serve_sharing(viewer: &Viewer, set: String) {
+    viewer
+        .serve_queried(&[RECORDS, "id/value = $subject", IDENTIFIER], set)
         .await;
 }
 
@@ -84,16 +57,11 @@ async fn serve_narrowed(viewer: &Viewer, calls: u64) {
         .expect(calls)
         .mount(&viewer.cdr)
         .await;
-    serve_sharing(viewer, fixture("record.json").expect("a fixture")).await;
-    Mock::given(method("POST"))
-        .and(path(PATIENT_LIST))
-        .and(body_partial_json(AskedRecord { ehr_id: EHR }))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            fixture("record.json").expect("a fixture"),
-            "application/json",
-        ))
-        .mount(&viewer.cdr)
-        .await;
+    serve_sharing(viewer, record()).await;
+    viewer
+        .serve_people(&["e/ehr_id/value matches", EHR], record())
+        .await
+        .expect("the patients");
 }
 
 /// Asserts that no address the viewer asked the CDR for holds the patient's
@@ -110,7 +78,13 @@ async fn assert_no_address_names_the_patient(viewer: &Viewer) {
     }
 }
 
-/// Mounts the search and the patient list: one subject listed, the other not.
+/// The invented record of [`EHR`], as a query answers it.
+fn record() -> String {
+    fixture("record.json").expect("a fixture")
+}
+
+/// Mounts the search and its patients: one subject has a record, the other
+/// none.
 async fn serve_trail(viewer: &Viewer) {
     viewer.serve_fixtures().await.expect("the fixtures mount");
     Mock::given(method("GET"))
@@ -123,30 +97,13 @@ async fn serve_trail(viewer: &Viewer) {
         ))
         .mount(&viewer.cdr)
         .await;
-    Mock::given(method("POST"))
-        .and(path(PATIENT_LIST))
-        .and(body_partial_json(Asked {
-            subject_id: "SYN-000-4821",
-            subject_namespace: "urn:oid:2.999.7.1",
-        }))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            fixture("record.json").expect("a fixture"),
-            "application/json",
-        ))
-        .mount(&viewer.cdr)
-        .await;
-    Mock::given(method("POST"))
-        .and(path(PATIENT_LIST))
-        .and(body_partial_json(Asked {
-            subject_id: "SYN-000-9999",
-            subject_namespace: "urn:oid:2.999.7.1",
-        }))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
+    viewer
+        .serve_people(
+            &["SYN-000-4821", "SYN-000-9999", "urn:oid:2.999.7.1"],
+            record().replace("example.mrn", "urn:oid:2.999.7.1"),
         )
-        .mount(&viewer.cdr)
-        .await;
+        .await
+        .expect("the patients");
 }
 
 #[tokio::test]
@@ -160,7 +117,7 @@ async fn the_trail_is_behind_the_sign_in() {
 }
 
 #[tokio::test]
-async fn the_trail_names_each_patient_by_the_patient_list() {
+async fn the_trail_names_each_patient_who_has_a_record() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_trail(&viewer).await;
@@ -551,8 +508,49 @@ async fn an_identifier_of_a_namespace_that_is_a_uri_is_searched_with_it() {
 async fn an_identifier_two_patients_have_in_namespaces_no_search_tells_apart_finds_neither() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    let other = r#"{"patients":[{"ehr_id":"0b1c2d3e-4f50-4617-8293-a4b5c6d7e8f9","time_created":"2026-12-01T09:00:00Z","is_queryable":true,"is_modifiable":true,"subject_id":"****4821","subject_namespace":"example.other","compositions":0}],"total":1}"#;
-    serve_sharing(&viewer, other.to_owned()).await;
+    let other = record()
+        .replace(EHR, "0b1c2d3e-4f50-4617-8293-a4b5c6d7e8f9")
+        .replace("example.mrn", "example.other");
+    serve_sharing(&viewer, other).await;
+    serve_narrowed(&viewer, 0).await;
+    viewer
+        .app
+        .post("/audit?failures=true")
+        .json(Narrowed { ehr_id: Some(EHR) })
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("trail.patient.naming", "shared")
+        .equals("trail.listing.value.total", 0);
+    viewer
+        .app
+        .post("/audit/export?failures=true")
+        .json(Narrowed { ehr_id: Some(EHR) })
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_not_found();
+}
+
+/// AQL leaves out a record that is archived or not queryable, so the trail
+/// itself tells that another patient has the identifier.
+#[tokio::test]
+async fn a_trail_that_names_another_patient_of_the_identifier_is_not_shown() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let trail =
+        r#"{"resourceType":"Bundle","type":"searchset","total":1,"entry":[{"resource":ENTRY}]}"#
+            .replace(
+                "ENTRY",
+                &fixture("audit-event.json")
+                    .expect("a fixture")
+                    .replace("example.mrn", "example.other"),
+            );
+    Mock::given(method("POST"))
+        .and(path(format!("{AUDIT_EVENTS}/_search")))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(trail, "application/fhir+json"))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
     serve_narrowed(&viewer, 0).await;
     viewer
         .app
@@ -605,7 +603,10 @@ async fn the_filter_offers_patients_by_name_and_never_by_identifier() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_trail(&viewer).await;
-    serve_sharing(&viewer, fixture("record.json").expect("a fixture")).await;
+    serve_sharing(&viewer, record()).await;
+    viewer
+        .serve_queried(&["SELECT COUNT(e/ehr_id/value)", IDENTIFIER], ONE)
+        .await;
     let offered = viewer
         .app
         .post("/audit/patients")

@@ -1,59 +1,58 @@
 # Patients
 
-The patient list, at `/patients`, shows every EHR the CDR holds, newest
-first, with its subject's name, date of birth and sex. **Find a patient** on
+The patient list, at `/patients`, shows the records of the CDR, newest
+first, with each subject's name, date of birth and sex. **Find a patient** on
 the overview opens it, as does **Patients** under Records in the sidebar.
 
 Each row shows:
 
 - **Patient, Born and Sex:** read from the subject's `PERSON` in the CDR's
-  demographic store at the paths of `[authz.party_binding.patient]`. A person of
-  another template shows a name alone, by the
-  [rules of the patient list](../operations-admin-apis.md#the-patient-list). An EHR
-  whose subject has no `PERSON` there, such as one under a pseudonym from an
-  identity source, says *No demographics*.
+  demographic store. The date of birth and the sex are those of the CDR's own
+  patient archetype; a person of another archetype shows a name alone, by the
+  [rules for whom a record is about](../using-the-api/resources.md#whom-the-record-is-about).
+  A record whose subject has no `PERSON` there, such as one under a pseudonym from
+  an identity source, or whose `PERSON` is archived, says *No demographics*.
 - **Subject:** the namespace and the subject id with all but its last four
   characters masked. **Reveal** reads the whole id from the EHR's
   `EHR_STATUS` (ITS-REST 1.1.0, `GET /ehr/{ehr_id}/ehr_status`) and masks it
   again after 15 seconds.
 - **EHR id:** its first eight characters; the whole id is in the tooltip.
-- **Compositions and Last commit:** the compositions the EHR holds and when
-  one was last committed.
+- **Created:** when the EHR was created, which orders the list.
 - **Status:** *Queryable*, or *Not queryable*, *Not modifiable* or both as the
-  current `EHR_STATUS` says. *Archived* stands beside it for an archived EHR,
-  and *Person archived* for a patient whose person is archived.
+  current `EHR_STATUS` says. *Archived* stands beside it for an archived
+  record you found by its EHR id.
 
 The search box takes a part of a name, a date of birth (`1980-01-31` or
 `31-01-1980`), a whole subject id or an EHR id, alone or together. The
 search travels in a `POST` body, so no name, date of birth or identifier is
-in an address, a browser history or a proxy log. A search that matches more
-than 1,000 patients asks for more of the name or the date of birth. Where the CDR's
-configuration does not say where a date of birth is, the CDR refuses
-the search and the page says so, since "no patient" would not be true.
+in an address, a browser history or a proxy log. A name is found as you
+type it, with each word capitalised, in capitals and in small letters. A search
+that finds more than 50 people shows the records of the 50 added last and asks for
+more of the name or the date of birth.
 
-A record under a restriction of processing (GDPR Art. 18) is in no list and no
-search. A line below the list says so under every list and every search alike, so
-it never tells whether this search met one. A patient you do not find can still
-have a record, so ask before you make a new EHR.
+A record that is archived, not queryable or under a restriction is in no list
+and in no search by name, date of birth or identifier, and the count under the
+list leaves it out. A line below the list says so under every list and every
+search alike, so it never tells whether this search met one. Search for the EHR
+id to find it: an archived or not queryable record shows its row, and a record
+the CDR names to nobody opens its [legal marks](#legal-marks), where you can lift
+a restriction. A patient you do not find can still have a record, so ask before
+you make a new EHR.
 
-Three filters above the list narrow it: **Status** to *Needs attention*
-(an EHR that is not queryable or not modifiable) or *Not archived*, **Last commit** to the
-*Last 2 days* and **Compositions** to *Over 100*. They travel in the same
-`POST` body as a search and combine with it. **View** hides or shows the
-columns past the name, all shown at first. *Not archived* leaves out the
-archived EHRs, and in a search the patients whose person is archived as well.
+**Status** above the list narrows it to the records that are *Not modifiable*, and
+combines with a search. **View** hides or shows the columns past the name, all
+shown at first.
 
-The list is the CDR's `POST {extensions}/admin/patient-list`, read with your
-own credential, so it needs the CDR's admin API (`api.admin`) and, with
-`[authz.rbac]` on, the admin role. The CDR writes every page, search and
-reveal to its access log, with each EHR listed and each `PERSON` shown; see
-[the patient list](../operations-admin-apis.md#the-patient-list).
+The list is the CDR's [AQL](../using-the-api/resources.md#a-list-of-patients), run
+with your own credential, and the page offers it to an administrator. The CDR
+writes every page, search and reveal to its access log, with each record listed
+and each `PERSON` shown.
 
 Without that role you see no list. Enter an EHR id in the search box to open
 its record; an id the CDR does not know, and one it does not show you, answer
 alike.
 
-![The patient list: each EHR with its patient, date of birth, sex, masked subject, EHR id, compositions, last commit and status](img/patients.png)
+![The patient list: each EHR with its patient, date of birth, sex, masked subject, EHR id, creation and status](img/patients.png)
 
 [The same page in the dark theme](img/patients-dark.png)
 
@@ -61,9 +60,9 @@ alike.
 
 [The same page in the dark theme](img/patients-search-dark.png)
 
-![The patient list filtered to the records that need attention, each not queryable or not modifiable](img/patients-attention.png)
+![The patient list filtered to the records that are not modifiable](img/patients-read-only.png)
 
-[The same page in the dark theme](img/patients-attention-dark.png)
+[The same page in the dark theme](img/patients-read-only-dark.png)
 
 ![A row's subject id revealed in full, to be masked again after 15 seconds](img/patients-reveal.png)
 
@@ -138,7 +137,7 @@ id. A person with several names of whom the CDR cannot tell the legal one is
 headed *Several names held here*, and one whose name is held in pieces *Name held
 in parts*, each with the reason. On a record you may not read it names the EHR id and nobody. An
 administrator who opens the *Access*, *Access log*, *Care*, *Legal marks* or
-*Status* tab of such a record sees its row of the patient list. Its tabs open the record's views: **Summary**,
+*Status* tab of such a record reads *Patient not named*. Its tabs open the record's views: **Summary**,
 **Compositions**, **Problems**, **Medication**, **Results**, **Directory**,
 **Status**, **Contributions**, **Tags**, **Care**, **Access**, **Legal marks** and
 **Access log**. On a phone the
@@ -587,9 +586,9 @@ The reads and writes are ITS-REST 1.1.0's `GET` and `PUT` on
 The **Status** tab at `/patients/{ehr_id}/status` shows the record's current
 `EHR_STATUS`: whether it is queryable and modifiable, the subject masked with
 **Reveal**, the EHR id, when and in which system the EHR was created, and
-its other details, each by name and value. The masked subject comes from the
-patient list, which the CDR gives an administrator; for anyone else the page says
-that there is a subject and that it is not shown. A version the person committed
+its other details, each by name and value. The CDR masks the subject
+for each reader of the record; for a record whose patient it does not name the page
+says that there is a subject and that it is not shown. A version the person committed
 names *The patient*, and one a representative committed *A representative of the
 patient*. Below it, **Versions** lists every version of the status,
 newest first, with its commit time, committer and the reason given for the
@@ -759,9 +758,12 @@ the record's subject: each carer with the care role, the period, the path the
 carer holds it by (direct or through the team) and its state. The list opens
 on the relationships live today. Choose another day under **Live on**, or turn
 on **Ended ones too** for every relationship. A record whose status names no
-subject has none. The list is FerroEHR's extension
-`GET {extensions}/care_relationship`, and each carer's name comes from the
-Demographic API. The subject id stays on the server.
+subject has none, and neither has one whose subject is no `PERSON` you may read.
+The list is AQL over the relationships of that `PERSON`
+(`FROM VERSION v CONTAINS PARTY_RELATIONSHIP r WHERE r/source/id/value = $person`),
+and each carer's name comes from the Demographic API. The subject id stays on the
+server. Without **Ended ones too** the list leaves out one that has ended, also
+while the time the access policy allows after an end still runs.
 
 ![The Care tab: two live care relationships with their carer, care role, period, path and state](img/record-care.png)
 
@@ -775,8 +777,9 @@ Demographic API. The subject id stays on the server.
 or an organisation, by a part of its name or its whole identifier; the
 record's own subject is left out. Choose the care role, search the
 organisation in whose care the relationship is, and set the first day. A
-relationship without a last day stays open. The CDR names the record's subject
-as the source itself (`POST {extensions}/care_relationship`).
+relationship without a last day stays open. The viewer commits it as a
+contribution (`POST /demographic/contribution`) whose source is the `PERSON` the
+record is about.
 
 ![The sheet that adds a care relationship: the carer, the care role, the provider and the period](img/record-care-add.png)
 
@@ -794,7 +797,7 @@ and a refusal shows its status with what you entered kept.
 A carer's name opens the relationship at `/patients/{ehr_id}/care/{uid}`: the
 carer, the care role, the provider, the period, the path and the state, with
 every version and who committed it. From there you change, end or remove it.
-Each write names the version the page was drawn from, so a relationship someone
+Each write is a contribution that names the version the page was drawn from, so a relationship someone
 else changed meanwhile is refused and nothing is overwritten.
 
 - **Change** saves a new role or period as the next version. A part you leave as
@@ -809,9 +812,8 @@ else changed meanwhile is refused and nothing is overwritten.
   today too, with no day left in its period. A relationship that has not begun
   cannot be ended. If the CDR refuses an end, the page says that the carer still
   has access and points to **Remove**.
-- **Remove** takes away one written by mistake
-  (`DELETE {extensions}/care_relationship/{uid}`). The CDR keeps its earlier
-  versions.
+- **Remove** takes away one written by mistake, as a version of the change type
+  `deleted`. The CDR keeps its earlier versions.
 
 ## Export
 
@@ -892,9 +894,10 @@ The tab needs the CDR's admin API (`api.admin`) and, with `[authz.rbac]` on,
 the admin role; a register the CDR refuses shows its status in place of its
 content.
 
-The patient list leaves out a record under a restriction of processing. Its
-**Legal marks** and **Access log** tabs still open at their address, under
-*Record not in the patient list* in place of the patient's name, so an
+The patient list leaves out a record under a restriction, and the CDR does not
+say whom it is about. An administrator's search for its EHR id opens its
+**Legal marks**, and its **Access**, **Access log**, **Care** and **Status** tabs open too, under
+*Patient not named* in place of the patient's name, so an
 administrator can lift the restriction (GDPR Art. 18(3)).
 
 ![A record's Legal marks: the restriction register, the objection to research processing, the compositions held from the person and the retention facts](img/record-legal-marks.png)

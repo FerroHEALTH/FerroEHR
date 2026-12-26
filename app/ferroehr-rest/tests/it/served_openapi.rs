@@ -1277,18 +1277,6 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 1,
     },
     NonSpecFamily {
-        label: "the patient list extension",
-        prefixes: &["/ferroehr/rest/extensions/v1/admin/patient-list"],
-        flag: "no its-rest operation governs this",
-        operations: 1,
-    },
-    NonSpecFamily {
-        label: "the party list extension",
-        prefixes: &["/ferroehr/rest/extensions/v1/demographic/party-list"],
-        flag: "no its-rest operation governs this",
-        operations: 1,
-    },
-    NonSpecFamily {
         label: "the subject of one EHR",
         prefixes: &["/ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject"],
         flag: "no its-rest operation governs this",
@@ -1310,15 +1298,6 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         ],
         flag: "no its-rest operation governs this",
         operations: 7,
-    },
-    NonSpecFamily {
-        label: "the care relationship resources (#6076)",
-        prefixes: &[
-            "/ferroehr/rest/extensions/v1/care_relationship",
-            "/ferroehr/rest/extensions/v1/versioned_care_relationship",
-        ],
-        flag: "an extension of its-rest: no its-rest operation governs this",
-        operations: 8,
     },
     NonSpecFamily {
         // ITS-REST publishes an ad-hoc and a stored query and nothing else;

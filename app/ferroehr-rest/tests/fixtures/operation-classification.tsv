@@ -32,13 +32,6 @@ agent_tags_get	true	Some(Clinical)	false	Some((Read, Demographic))	Read	false	fa
 agent_tags_update	true	Some(Clinical)	true	Some((Update, Demographic))	Update	false	false
 agent_update	true	Some(Clinical)	true	Some((Update, Demographic))	Update	false	false
 audit_event_search	false	-	-	Some((Execute, ApplicationActivity))	-	false	false
-care_relationship_create	false	-	-	Some((Create, Demographic))	-	false	false
-care_relationship_delete	false	-	-	Some((Delete, Demographic))	-	false	false
-care_relationship_get	false	-	-	Some((Read, Demographic))	-	false	false
-care_relationship_list	false	-	-	Some((Read, Demographic))	-	false	false
-care_relationship_revision_history	false	-	-	Some((Read, Demographic))	-	false	false
-care_relationship_update	false	-	-	Some((Update, Demographic))	-	false	false
-care_relationship_version_get_by_id	false	-	-	Some((Read, Demographic))	-	false	false
 composition_access_delay_update	false	-	-	Some((Update, Composition))	Update	true	false
 composition_create	true	Some(Clinical)	true	Some((Create, Composition))	Create	true	true
 composition_delete	true	Some(Clinical)	true	Some((Delete, Composition))	Delete	true	true
@@ -135,7 +128,6 @@ organisation_tags_delete	true	Some(Clinical)	true	Some((Delete, Demographic))	De
 organisation_tags_get	true	Some(Clinical)	false	Some((Read, Demographic))	Read	false	false
 organisation_tags_update	true	Some(Clinical)	true	Some((Update, Demographic))	Update	false	false
 organisation_update	true	Some(Clinical)	true	Some((Update, Demographic))	Update	false	false
-party_list	false	-	-	Some((Read, Demographic))	-	false	false
 party_relationship_create	false	-	-	Some((Create, Demographic))	-	false	false
 party_relationship_delete	false	-	-	Some((Delete, Demographic))	-	false	false
 party_relationship_get	false	-	-	Some((Read, Demographic))	-	false	false
@@ -181,7 +173,6 @@ scim_user_replace	false	-	-	Some((Update, Demographic))	-	false	false
 status	false	-	-	None	-	false	false
 status_view	false	-	-	None	-	false	false
 swagger_ui_index	false	-	-	None	-	false	false
-versioned_care_relationship_get	false	-	-	Some((Read, Demographic))	-	false	false
 versioned_composition_get	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
 versioned_composition_revision_history	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false
 versioned_composition_version_get_at_time	true	Some(Clinical)	false	Some((Read, Composition))	Read	true	false

@@ -53,20 +53,16 @@ const EXTENSION_ROOTS: &[&str] = &[
     "/admin/ehr-access",
     "/admin/ehr-existence",
     "/admin/outbox",
-    "/admin/patient-list",
     "/admin/pmir",
     "/admin/registers",
     "/admin/research-objection",
     "/admin/restriction",
     "/admin/retention",
-    "/care_relationship",
     "/definition/archetype",
-    "/demographic/party-list",
     "/demographic/party_relationship",
     "/demographic/versioned_party_relationship",
     "/message",
     "/query/cohort",
-    "/versioned_care_relationship",
 ];
 
 /// The full server path of a route a test names relative to its namespace:

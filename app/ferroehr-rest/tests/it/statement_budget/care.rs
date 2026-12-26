@@ -16,7 +16,7 @@ use tracing_subscriber::layer::SubscriberExt as _;
 
 use super::{REQUEST_SPAN, RoundTrips, background, counted, ledger};
 use crate::common::{self, BASE, EXT};
-use crate::hospital::world::{PURPOSE, World, addressed, care, credential, day};
+use crate::hospital::world::{PURPOSE, World, care, credential, day};
 
 /// The requests sent before the measured ones.
 const WARM: u64 = 3;
@@ -206,17 +206,11 @@ impl Kind {
                     (&day(0), None),
                 );
                 (
-                    common::req(
-                        "POST",
-                        format!(
-                            "{EXT}/care_relationship?subject_id={}&subject_namespace=demographic",
-                            world.eva
-                        ),
-                    )
-                    .auth(credential("client:adt"))
-                    .accept("application/json")
-                    .json(addressed(body).to_string())
-                    .build(),
+                    common::req("POST", format!("{EXT}/demographic/party_relationship"))
+                        .auth(credential("client:adt"))
+                        .accept("application/json")
+                        .json(body.to_string())
+                        .build(),
                     StatusCode::CREATED,
                 )
             }

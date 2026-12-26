@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! One audit record's props: its event, who took part, the objects it names,
-//! its patient as the patient list answers it, and its stored document.
+//! its patient, and its stored document.
 //!
 //! Every text comes from the document with the patient's identifier masked,
 //! so the identifier never reaches the page.
@@ -101,7 +101,7 @@ pub struct Shown {
     pub participants: Vec<Participant>,
     /// The patient the record names.
     pub subject: Subject,
-    /// The patient's EHR, when the patient list holds it.
+    /// The patient's EHR, when one is listed.
     pub ehr_id: Option<Uuid>,
     /// The other objects the record names.
     pub objects: Vec<Object>,

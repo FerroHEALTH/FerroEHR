@@ -140,7 +140,7 @@ paths.
 | `[authz.party_binding.professional_role]` | `template_id` | The template of the professional `ROLE`, rooted at `ROLE`. A `PERSON` is a professional while it lists a `ROLE` of this template that names it as `performer`, is `complete` or `incomplete`, and whose `time_validity` holds today. |
 | `[authz.party_binding.group]` | `template_id`, `external_id`, `display_name` | The template of a SCIM Group's `GROUP`, its `externalId` selector and the path of its `displayName`. |
 | `[authz.party_binding.membership]` | `archetype_id` | The `PARTY_RELATIONSHIP` archetype of a group membership, as each membership's `archetype_node_id` carries it (the interface form of an ADL 2 id, `openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.membership.v1`). SCIM serves `/Groups` when the group table names a `display_name` and this table is set. |
-| `[authz.party_binding.patient]` | `template_id`, `identifier`, `record_subject`, `name`, `birth_date`, `sex` | The template of a patient's `PERSON`, the subject of an EHR and the target of a representation: the path of the `ELEMENT` holding its identifiers (each a `DV_IDENTIFIER` of any type and issuer), the path of the `ELEMENT` that holds the pseudonym an EHR names it by (`record_subject`, directly in `details`, where the [`[pix]`](config-integrations.md#pix) feed writes it), and the paths of its name (a `DV_TEXT`), date of birth (a `DV_DATE`) and sex (a `DV_CODED_TEXT` or `DV_TEXT`), which the [patient list](../operations-admin-apis.md#the-patient-list) shows. A `PERSON` written under this template is validated against it. |
+| `[authz.party_binding.patient]` | `template_id`, `identifier`, `record_subject`, `name`, `birth_date`, `sex` | The template of a patient's `PERSON`, the subject of an EHR and the target of a representation: the path of the `ELEMENT` holding its identifiers (each a `DV_IDENTIFIER` of any type and issuer), the path of the `ELEMENT` that holds the pseudonym an EHR names it by (`record_subject`, directly in `details`, where the [`[pix]`](config-integrations.md#pix) feed writes it), and the paths of its name (a `DV_TEXT`), date of birth (a `DV_DATE`) and sex (a `DV_CODED_TEXT` or `DV_TEXT`), which the CDR shows for [whom a record is about](../using-the-api/resources.md#whom-the-record-is-about). A `PERSON` written under this template is validated against it. |
 
 With no mapping key set, every section maps FerroEHR's [default
 demographic definitions](default-demographic-definitions.md), which the
@@ -204,7 +204,7 @@ membership archetype is named in the interface form each membership's
 `archetype_node_id` carries. The patient template is a person template too,
 never the default: a patient's login binds their `PERSON` in it. A `PERSON` of
 another template who is a patient is shown by the name its identities hold
-([the patient list](../operations-admin-apis.md#the-patient-list)).
+([whom a record is about](../using-the-api/resources.md#whom-the-record-is-about)).
 
 `legal_purposes` marks the legal one of a person's several names, the one a
 patient is shown under. Write each purpose as your `PERSON`s do, such as

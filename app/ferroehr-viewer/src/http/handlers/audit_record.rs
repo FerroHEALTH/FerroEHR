@@ -5,8 +5,8 @@
 //! `read` of its `AuditEvent` (`GET {root}fhir/r4/AuditEvent/{id}`).
 //!
 //! The path holds the id the CDR gave the record and nothing else. The
-//! patient is read from the patient list by the subject id and its namespace,
-//! sent in that search's body, as on the trail. The CDR writes both reads to
+//! patient is read by the subject id and its namespace, sent as the parameters
+//! of a query, as on the trail. The CDR writes both reads to
 //! its access log. No openEHR specification governs the page: our own design.
 
 use axum::extract::Path;
@@ -43,7 +43,11 @@ pub async fn show(
     let shown = match cdr.audit_event(&credential, &id).await {
         Ok(record) => {
             let (subject, ehr_id) = match &record.subject {
-                Some(patient) => named(&cdr, &credential, patient).await,
+                Some(patient) => named(&cdr, &credential, std::slice::from_ref(patient))
+                    .await
+                    .into_values()
+                    .next()
+                    .unwrap_or((Subject::Unread, None)),
                 None => (Subject::None, None),
             };
             Ok(Shown::of(record, subject, ehr_id))

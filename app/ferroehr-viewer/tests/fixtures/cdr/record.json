@@ -1,18 +1,38 @@
 {
-  "patients": [
+  "columns": [
     {
-      "ehr_id": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
-      "time_created": "2026-12-18T09:42:11.204Z",
-      "is_queryable": true,
-      "is_modifiable": true,
-      "subject_id": "****4821",
-      "subject_namespace": "example.mrn",
-      "name": "Jordan Sample",
-      "birth_date": "1980-01-01",
-      "sex": "Female",
-      "compositions": 214,
-      "last_committed": "2026-12-18T10:42:00Z"
+      "name": "#0",
+      "path": "e/ehr_id/value"
+    },
+    {
+      "name": "#1",
+      "path": "e/time_created/value"
+    },
+    {
+      "name": "#2",
+      "path": "e/ehr_status/is_queryable"
+    },
+    {
+      "name": "#3",
+      "path": "e/ehr_status/is_modifiable"
+    },
+    {
+      "name": "#4",
+      "path": "e/ehr_status/subject/external_ref/id/value"
+    },
+    {
+      "name": "#5",
+      "path": "e/ehr_status/subject/external_ref/namespace"
     }
   ],
-  "total": 1
+  "rows": [
+    [
+      "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+      "2026-12-18T09:42:11.204Z",
+      true,
+      true,
+      "SYN-000-4821",
+      "example.mrn"
+    ]
+  ]
 }

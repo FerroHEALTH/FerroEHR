@@ -11,7 +11,7 @@ use ferroehr::party_binding::card::{PatientCard, Untold};
 use ferroehr::service::ehr_index::types::SubjectRef;
 
 use crate::fixtures::{create_ehr, create_ehr_subject, set_not_queryable};
-use crate::patient_list::{FEMALE, ehr_of, elsewhere, patient, service};
+use crate::patient_fixtures::{FEMALE, ehr_of, elsewhere, patient, service};
 use crate::policy_fixtures::ADMIN;
 
 #[tokio::test]
@@ -42,6 +42,22 @@ async fn a_subject_of_another_template_is_named_alone() {
         ..PatientCard::default()
     };
     assert_eq!(about.card, named);
+}
+
+/// The shipped patient template's earlier version is another template with the
+/// same identity.
+#[tokio::test]
+async fn a_person_of_an_earlier_patient_template_is_named() {
+    let (_db, svc) = service().await;
+    let mut earlier = patient("Ada Voorbeeld", "1971-03-04", FEMALE);
+    let archetype = serde_json::json!("openEHR-DEMOGRAPHIC-PERSON.patient.v2");
+    earlier["archetype_details"]["archetype_id"]["value"] = archetype.clone();
+    earlier["archetype_node_id"] = archetype;
+    earlier["archetype_details"]["template_id"]["value"] =
+        serde_json::json!("openEHR-DEMOGRAPHIC-PERSON.patient.v2.0.0");
+    let ehr = ehr_of(&svc, &earlier).await;
+    let about = svc.record_subject(ehr).await.expect("the subject reads");
+    assert_eq!(about.card.name.as_deref(), Some("Ada Voorbeeld"));
 }
 
 /// A woman with a maiden name and, by its Dutch purpose, a legal one.

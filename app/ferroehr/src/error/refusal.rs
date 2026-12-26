@@ -126,8 +126,6 @@ pub enum Missing {
 pub enum Malformed {
     /// An argument-validity precondition failed.
     Precondition,
-    /// A search by a value the deployment's mapping has no path for.
-    SearchUnmapped,
     /// The caller's dump/load archive cannot be read as an export archive.
     Archive(ArchiveDefect),
 }
