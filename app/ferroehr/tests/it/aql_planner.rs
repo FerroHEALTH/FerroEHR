@@ -3114,9 +3114,9 @@ fn a_demographic_root_containing_its_ehr_splits_into_two_halves() {
 }
 
 /// A versioned-object root that occurs only at the root of its tree binds the
-/// `num = 0` row, so its node probe is one primary-key row; a `FOLDER`, which
-/// nests in `FOLDER.folders`, does not (#4089; our own design, no openEHR spec
-/// governs the storage).
+/// `num = 0` row, so its node probe is one primary-key row, a party like a
+/// record; a `FOLDER`, which nests in `FOLDER.folders`, does not (#4089; our
+/// own design, no openEHR spec governs the storage).
 #[test]
 fn a_root_only_class_binds_the_root_row() {
     for q in [
@@ -3126,6 +3126,14 @@ fn a_root_only_class_binds_the_root_row() {
     ] {
         let sql = build_sql(q);
         assert!(sql.contains(r#""n1"."num" = $"#), "{q}");
+    }
+    for q in [
+        "SELECT p FROM PERSON p",
+        "SELECT p FROM PARTY p",
+        "SELECT r FROM PARTY_RELATIONSHIP r",
+    ] {
+        let sql = build_sql(q);
+        assert!(sql.contains(r#""n0"."num" = $"#), "{q}: {sql}");
     }
     let sql = build_sql("SELECT f/uid/value FROM EHR e CONTAINS FOLDER f");
     assert!(!sql.contains(r#""n1"."num" = $"#));
