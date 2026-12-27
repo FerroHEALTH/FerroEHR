@@ -16,7 +16,7 @@ const SUMMARY = new URL('../../../../../corpus/templates/ckm/international-patie
 
 /** The operational template the ADL 1.4 template `id` stands for. */
 function source(id: string): URL {
-    if (id.includes('summary')) return SUMMARY;
+    if (id.toLowerCase().includes('summary')) return SUMMARY;
     return id.includes('prescription') ? PRESCRIPTION : VITAL_SIGNS;
 }
 

@@ -228,7 +228,9 @@ test('a number keeps the decimals it is typed with, as far as the template takes
     await expect(page.getByText(/^The template expects 1 decimal/)).toBeHidden();
     await page.getByRole('textbox', { name: 'Reason for the change' }).fill('Read the thermometer again');
     await page.getByRole('button', { name: 'Save version 3' }).click();
-    await expect(page.getByText('The template takes at most 1 decimal.')).toBeVisible();
+    // The list above the form names it, and the field itself does.
+    await expect(page.getByRole('link', { name: 'Body temperature › Temperature' })).toBeVisible();
+    await expect(page.getByText('The template takes at most 1 decimal.', { exact: true })).toBeVisible();
     await expect(temperature).toHaveValue('37.25');
     await capture(page, 'composition-edit-decimals');
 });
