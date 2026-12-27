@@ -17,9 +17,12 @@ use crate::error::{ServiceError, Violation};
 use crate::service::FerroEhrService;
 use crate::storage::adl2_repo::{self, ARCHETYPE_KIND};
 
+use super::types::Adl2Stored;
+
 impl FerroEhrService {
     /// Validate one uploaded ADL2 archetype source and store it, returning its
-    /// `ARCHETYPE_HRID` (`POST /definition/archetype/adl2`).
+    /// `ARCHETYPE_HRID` and the term bindings nobody could verify
+    /// (`POST /definition/archetype/adl2`).
     ///
     /// The validation and the store are the template upload's
     /// ([`template_adl2_upload`](Self::template_adl2_upload)); before them, the
@@ -34,7 +37,7 @@ impl FerroEhrService {
     ///   route, which keeps no template-upload remap).
     /// - An artefact with the same HRID already stored → `Conflict` (`409`).
     /// - A database failure (`500`).
-    pub async fn archetype_adl2_upload(&self, source: &str) -> Result<String, ServiceError> {
+    pub async fn archetype_adl2_upload(&self, source: &str) -> Result<Adl2Stored, ServiceError> {
         let archetype = Self::adl2_parse(source).await?;
         authored_archetype_only(summarize(&archetype).kind)?;
         self.adl2_validate_and_store(&archetype, source).await

@@ -43,7 +43,7 @@ use crate::service::FerroEhrService;
 use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::lifecycle::state;
-use crate::versioning::notice::{ImportNotices, Notice, NoticedVersion, Violation};
+use crate::versioning::notice::{ImportNotices, Notice, NoticedVersion, Unchecked, Violation};
 
 /// How many compositions the imports of this server check at once: half the
 /// cores, so the other half serves the reads and writes beside them.
@@ -74,8 +74,8 @@ struct Job {
     incomplete: bool,
     /// The template it names, `None` when it names none.
     template: Option<(String, Arc<WebTemplate>)>,
-    /// Whether this server has a terminology server, which a commit would ask.
-    has_terminology_server: bool,
+    /// Why no terminology server is asked for a code of a bound value set.
+    unasked: Unchecked,
 }
 
 impl Job {
@@ -95,13 +95,8 @@ impl Job {
             };
             found.extend(conformance.violations);
             notices.extend(conformance.unchecked.into_iter().map(Notice::from));
-            if self.has_terminology_server {
-                notices.extend(
-                    validation::collect_constraint_binding_checks(&self.data, template)
-                        .into_iter()
-                        .map(Notice::from),
-                );
-            }
+            let bound = conformance.bound.into_iter();
+            notices.extend(bound.map(|check| Notice::unasked(check, self.unasked)));
         }
         if !found.is_empty() {
             notices.push(Notice::TemplateRefused {
@@ -201,7 +196,10 @@ impl FerroEhrService {
         &self,
         containers: &[ImportContainer],
     ) -> Result<Checking, ServiceError> {
-        let has_terminology_server = self.terminology_server().is_some();
+        let unasked = match self.terminology_server() {
+            Some(_) => Unchecked::ServerNotAsked,
+            None => Unchecked::NoTerminologyServer,
+        };
         let mut held: BTreeMap<String, Held> = BTreeMap::new();
         let (mut noted, mut jobs) = (Vec::new(), Vec::new());
         // Collected, since the borrows of a lazy chain held over an await are not `Send`
@@ -260,7 +258,7 @@ impl FerroEhrService {
                 data: Arc::clone(&version.data),
                 incomplete: version.lifecycle_state == state::INCOMPLETE,
                 template,
-                has_terminology_server,
+                unasked,
             });
         }
         Ok(Checking::start(noted, jobs))
@@ -302,7 +300,7 @@ mod tests {
     use crate::versioning::object_version_id::TreeId;
 
     /// The check of a composition whose one code stands in an external value set.
-    fn job(has_terminology_server: bool) -> Job {
+    fn job(unasked: Unchecked) -> Job {
         Job {
             version: NoticedVersion {
                 vo_id: VoId(uuid::Uuid::from_u128(1)),
@@ -313,7 +311,7 @@ mod tests {
             data: Arc::new(coded_instance("278149003")),
             incomplete: false,
             template: Some(("Invented.Bound.v1".to_owned(), Arc::new(bound_template()))),
-            has_terminology_server,
+            unasked,
         }
     }
 
@@ -330,15 +328,12 @@ mod tests {
     }
 
     /// An import asks no terminology server, and says of each code that only
-    /// the server could judge that it was not asked.
+    /// the server could judge that it was not asked, or that there is none.
     #[test]
     fn a_code_only_a_terminology_server_knows_is_noted_as_not_asked() {
-        assert_eq!(reasons(&job(true).checked()), [Unchecked::ServerNotAsked]);
-        assert_eq!(
-            reasons(&job(false).checked()),
-            [],
-            "without a terminology server a commit asks nobody either"
-        );
+        for reason in [Unchecked::ServerNotAsked, Unchecked::NoTerminologyServer] {
+            assert_eq!(reasons(&job(reason).checked()), [reason]);
+        }
     }
 
     /// An import that fails or is cancelled drops its checks: those that have
@@ -350,7 +345,7 @@ mod tests {
             .acquire_many(every_turn)
             .await
             .expect("the semaphore is never closed");
-        let waiting = job(false);
+        let waiting = job(Unchecked::ServerNotAsked);
         let data = Arc::clone(&waiting.data);
         let checking = Checking::start(Vec::new(), vec![waiting]);
         assert_eq!(Arc::strong_count(&data), 2, "the check waits for its turn");

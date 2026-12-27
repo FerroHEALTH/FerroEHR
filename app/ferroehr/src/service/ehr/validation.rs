@@ -248,9 +248,10 @@ impl FerroEhrService {
             // Terminology Value-sets to Archetypes"), and the `553|incomplete|`
             // relaxation does not reach them: a code that IS present may not be
             // wrong (RM common master06 §Incomplete Content).
-            let bindings = self.constraint_binding_violations(composition, &wt).await;
+            let (bindings, unasked) = self.judge_bound_codes(found.bound).await;
             binding_failures = bindings.len();
             messages.extend(bindings);
+            notices.extend(unasked);
         }
         if rm_terminology_failures > 0 {
             crate::telemetry::metrics::metrics()

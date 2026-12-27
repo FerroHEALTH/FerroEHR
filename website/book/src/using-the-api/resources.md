@@ -289,6 +289,14 @@ names. It needs the same rights as the version itself, and it is kept with the
 version, in an [archive](../storage-admin-apis.md) too. No openEHR
 specification governs the header or the list: both are FerroEHR's own.
 
+A template can also bind a code to a value set that only a
+[terminology server](../beyond-core/terminology.md) knows. When none is configured, or it
+gives no answer, or it does not know the value set, the composition is stored and the
+answer says so in the same way, unless `terminology.on_error` is `refuse`. The list then
+names the value set in `constrained_to`, and the `reason` is `no-terminology-server`,
+`unreachable` or `unknown-to-server`. A code the server says is not in the value set is a
+**422** under either setting.
+
 In an ADL 2 template a value set marked `extensible`, `preferred` or `example`
 admits any code, so nothing is refused or reported there.
 

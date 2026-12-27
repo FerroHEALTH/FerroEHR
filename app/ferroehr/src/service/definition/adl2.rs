@@ -45,6 +45,7 @@ use crate::storage::template_repo;
 use super::adl2_engine::{missing_constituents, not_compiled, on_engine_stack};
 use super::adl2_resolution::{parse_stored, repository_of, resolve_stored, wire_reference};
 use super::page_bounds;
+use super::types::Adl2Stored;
 use super::version_selector::check_version_selector;
 
 /// The `WebTemplate`-cache key namespace for ADL2/OPT2 templates. The trailing
@@ -80,7 +81,8 @@ impl FerroEhrService {
     }
 
     /// Validates one uploaded ADL2 source with the `openehr-adl` engine and
-    /// stores it, returning its `ARCHETYPE_HRID` (`POST /definition/template/adl2`).
+    /// stores it, returning its `ARCHETYPE_HRID` and the term bindings nobody could
+    /// verify (`POST /definition/template/adl2`).
     ///
     /// The read, the validation and the write share one transaction under
     /// `adl2_repo::write_lock`, which the delete takes too. The openEHR RM with
@@ -98,7 +100,7 @@ impl FerroEhrService {
     ///   answered `400` (`operations/definition_template_adl2_upload.yaml`).
     /// - An artefact with the same HRID already stored → `Conflict` (`409`).
     /// - A database failure (`500`).
-    pub async fn template_adl2_upload(&self, source: &str) -> Result<String, ServiceError> {
+    pub async fn template_adl2_upload(&self, source: &str) -> Result<Adl2Stored, ServiceError> {
         let archetype = Self::adl2_parse(source).await?;
         self.adl2_validate_and_store(&archetype, source).await
     }
@@ -146,7 +148,7 @@ impl FerroEhrService {
     }
 
     /// Validate a parsed ADL2 artefact against the store and keep its source,
-    /// returning its `ARCHETYPE_HRID`. The errors are
+    /// returning what it stored. The errors are
     /// [`template_adl2_upload`](Self::template_adl2_upload)'s after the parse.
     ///
     /// # Errors
@@ -158,16 +160,19 @@ impl FerroEhrService {
         &self,
         archetype: &Archetype,
         source: &str,
-    ) -> Result<String, ServiceError> {
+    ) -> Result<Adl2Stored, ServiceError> {
         let governed = production_model_governs(archetype);
         // VETDF: external term bindings are verified against the terminology
         // service, pre-resolved here into the synchronous validator seam
         // (`master03` §Validity Rules; see [`AdlTerminologyResolver`]).
-        let resolver = if governed {
+        let mut resolver = if governed {
             Some(self.adl2_terminology_resolver(archetype).await)
         } else {
             None
         };
+        let unverified = resolver
+            .as_mut()
+            .map_or_default(|resolver| std::mem::take(&mut resolver.unverified));
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
         adl2_repo::write_lock(&mut tx).await?;
@@ -204,7 +209,10 @@ impl FerroEhrService {
         let revision = template_repo::definition_revision(&mut tx).await?;
         self.commit_definition(tx).await?;
         self.definitions.confirm(revision);
-        Ok(summary.archetype_id)
+        Ok(Adl2Stored {
+            id: summary.archetype_id,
+            unverified,
+        })
     }
 
     /// Store a validated ADL2 artefact in `tx`. An artefact already stored under
