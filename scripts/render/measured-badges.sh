@@ -73,6 +73,7 @@ ground_of() {
   case "$1" in
     https://github.com/FerroHEALTH/FerroEHR/issues/5002) echo "the authenticated committer, EHDS Annex II 3.1" ;;
     https://github.com/FerroHEALTH/FerroEHR/issues/7825) echo "the unit suffix of ITS-REST master, SPECPR-526" ;;
+    https://github.com/FerroHEALTH/FerroEHR/issues/8498) echo "one persistent composition per template, CNF master08 data set B" ;;
     *) return 1 ;;
   esac
 }
@@ -268,15 +269,20 @@ render() {
     printf '| Badge | Count | The rest | Record |\n|---|---|---|---|\n'
     cat "$rows"
     printf '\n## The deviations\n\n'
-    printf 'The red BASE rows, in the released and the development record, are one\n'
-    printf 'deliberate deviation: the server records the authenticated caller as the\n'
+    printf 'The red BASE rows, in the released and the development record, are two\n'
+    printf 'deliberate deviations. In all but one the server records the authenticated caller as the\n'
     printf 'committer and refuses a stated committer that names someone else, where\n'
     printf 'ITS-REST asks that it be merged. The ground is Regulation (EU) 2025/327\n'
     printf 'Annex II 3.1 and Art. 13(4), the decision\n'
     printf '[#5002](https://github.com/FerroHEALTH/FerroEHR/issues/5002) and the upstream\n'
     printf 'report [#5019](https://github.com/FerroHEALTH/FerroEHR/issues/5019)\n'
     printf '([Known deviations](https://ferroehr.eu/docs/latest/conformance.html#known-deviations)).\n\n'
-    printf 'The red OPTIONS rows, in both records, are another: the server writes the unit\n'
+    printf 'In the other the case creates two persistent compositions of one template in\n'
+    printf 'one CONTRIBUTION, and the server keeps one. The CNF schedule allows that and\n'
+    printf 'asks for two templates, so the case is reported to Veredictum. The decision is\n'
+    printf '[#8498](https://github.com/FerroHEALTH/FerroEHR/issues/8498) and the report\n'
+    printf '[Veredictum#1095](https://github.com/Vernum-Projecten/Veredictum/issues/1095).\n\n'
+    printf 'The red OPTIONS rows, in both records, are a third: the server writes the unit\n'
     printf "of a quantity in FLAT and STRUCTURED as \`|units\`, the suffix ITS-REST master\n"
     printf "gives it (SPECPR-526), where Release-1.1.0 reads \`|unit\`. The decision is\n"
     printf '[#7825](https://github.com/FerroHEALTH/FerroEHR/issues/7825) and the upstream\n'

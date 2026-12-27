@@ -356,6 +356,9 @@ pub(in crate::service) struct Alive {
 /// NOTE: CNF master07 `create_composition-same_opt_twice` and master08 `two_commits_second_creation`
 /// allow one create per persistent COMPOSITION, which CNF itself calls under debate in the SEC.
 ///
+/// NOTE: CNF master08 §Combinations of data sets, B: "some servers might not accept the second
+/// `COMPOSITION` if both `COMPOSITIONs` reference the same persistent OPT".
+///
 /// NOTE: no specification says what bringing back a deleted one is when a second lives; that it
 /// is judged as a creation is our own design.
 ///

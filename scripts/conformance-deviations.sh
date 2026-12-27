@@ -11,7 +11,8 @@
 # row that passes or is skipped, and on a listed case the run does not hold.
 # The list therefore only shrinks. No openEHR spec governs this gate: our own
 # design; each entry names the clause it breaks, the decision and the
-# upstream report.
+# upstream report: an issue here for a specification, or one on Veredictum for
+# a case that asks what its own source does not.
 #
 # Usage:
 #   scripts/conformance-deviations.sh <results.json> [<deviations.json>] [<summary.md>]
@@ -25,7 +26,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
 
 usage() {
-  sed -n '16,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '18,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -42,7 +43,7 @@ check_list() {
       and (.clause.quote | type == "string" and length > 0)
       and (.deviation | type == "string" and length > 0)
       and (.decision | type == "string" and test("^https://github.com/FerroHEALTH/FerroEHR/issues/[0-9]+$"))
-      and (.upstream_report | type == "string" and test("^https://github.com/FerroHEALTH/FerroEHR/issues/[0-9]+$")))
+      and (.upstream_report | type == "string" and test("^https://github.com/(FerroHEALTH/FerroEHR|Vernum-Projecten/Veredictum)/issues/[0-9]+$")))
   ' "$deviations" >/dev/null
 }
 
@@ -127,7 +128,11 @@ self_test() {
     '[{"case":"a/listed","status":"passed"},{"case":"b/other","status":"passed"}]'
   expect "a listed id the run does not hold" 1 \
     '[{"case":"b/other","status":"passed"}]'
-  jq '.deviations[0].case = "a/*"' "$list" >"$dir/wild.json" && mv "$dir/wild.json" "$list"
+  jq '.deviations[0].upstream_report = "https://github.com/Vernum-Projecten/Veredictum/issues/3"' "$list" >"$dir/upstream.json" && mv "$dir/upstream.json" "$list"
+  expect "a report on Veredictum" 0 '[{"case":"a/listed","status":"failed"}]'
+  jq '.deviations[0].upstream_report = "https://example.org/issues/3"' "$list" >"$dir/elsewhere.json" && mv "$dir/elsewhere.json" "$list"
+  expect "a report elsewhere" 1 '[{"case":"a/listed","status":"failed"}]'
+  jq '.deviations[0] |= (.case = "a/*" | .upstream_report = "https://github.com/FerroHEALTH/FerroEHR/issues/2")' "$list" >"$dir/wild.json" && mv "$dir/wild.json" "$list"
   expect "a wildcard entry" 1 '[{"case":"a/listed","status":"failed"}]'
   check_list "$ROOT/docs/conformance/party/ferroehr/deviations.json" || {
     echo "conformance-deviations: the committed list is malformed" >&2
