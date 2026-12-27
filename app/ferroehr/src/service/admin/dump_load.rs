@@ -105,7 +105,7 @@ const DELETED_LIFECYCLE: &str = crate::versioning::lifecycle::state::DELETED;
 /// The lowest `archive_version` this server can read.
 ///
 /// Archives `1` and `2` carry a validity interval and no `committed_at`, so
-/// they are refused by version, naming the remedy.
+/// they are refused by version.
 const ARCHIVE_VERSION_FLOOR: u32 = 3;
 
 /// The archive manifest (`manifest.json`) — enough to read the segments back.
@@ -1083,8 +1083,8 @@ impl FerroEhrService {
     /// - [`ServiceError::BadRequest`] of [`Malformed::Archive`] (`400`) — the
     ///   container or the manifest is truncated or does not parse, or it
     ///   declares a logical format that names no `EXPORT_FORMAT` member.
-    /// - `precondition_violation` (`400`) — the archive predates the storage
-    ///   rewrite (an `archive_version` below the floor this server reads).
+    /// - `precondition_violation` (`400`) — the archive is of a version before
+    ///   6 (an `archive_version` below the floor this server reads).
     pub fn prepare_load(file_sys_loc: &str) -> Result<PreparedLoad, ServiceError> {
         let dir = PathBuf::from(file_sys_loc);
         // The caller names no format, so the container is detected from what the
@@ -1101,11 +1101,8 @@ impl FerroEhrService {
             serde_json::from_slice(&manifest_bytes).map_err(unread)?;
         if archive_version < ARCHIVE_VERSION_FLOOR {
             return Err(ServiceError::precondition(format!(
-                "archive declares archive_version {archive_version}, which predates the storage rewrite (this \
-                 server reads {ARCHIVE_VERSION_FLOOR} and above): its version records carry a \
-                 validity interval where this server expects the commit instant validity is now \
-                 derived from, so there is nothing to load in place. Load the archive into the \
-                 release that wrote it and export it again, or keep it as the record it is."
+                "archive declares archive_version {archive_version}, and this server reads \
+                 {ARCHIVE_VERSION_FLOOR} and above: a FerroEHR version before 6 wrote it"
             )));
         }
         let manifest: Manifest = serde_json::from_slice(&manifest_bytes).map_err(unread)?;

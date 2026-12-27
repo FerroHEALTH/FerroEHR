@@ -18,7 +18,7 @@ How to move a running deployment to a new release, and how long a release is sup
   the _previous_ schema for the window in which both versions run: additive
   changes first, destructive changes a release later.
 
-  A 5.x installation is not upgraded: see [Coming from a 5.x release](#coming-from-a-5x-release).
+  A database a version before 6 made is not upgraded: version 6 needs a new, empty one.
 - **Sweep for stale decomposition after a release that changes how content is
   decomposed.** The version body is unaffected and every read serves it
   correctly; what is stale is the decomposed index over it, which a
@@ -125,7 +125,7 @@ How to move a running deployment to a new release, and how long a release is sup
 
 ## Compositions that lost content through FLAT
 
-FerroEHR up to 5.7.0 and the candidates up to 6.0.0-rc16 could leave content out
+The candidates up to 6.0.0-rc16 could leave content out
 of a FLAT or STRUCTURED read without saying so. A client that read such a
 document, changed something and wrote it back stored a version without that
 content. It happened to:
@@ -233,33 +233,6 @@ does not offer, a node under a name of its own, or the workflow details of an
 action. After the upgrade, a FLAT read of the composition itself gives the answer
 for all of them.
 
-## Coming from a 5.x release
-
-v6 is the first stable release, and no 5.x installation is upgraded to it: a
-v6 installation starts fresh, on a new, empty PostgreSQL 18 or 19 database, and you
-reimport your data into it.
-
-### The viewer's configuration
-
-The viewer of v6 is a new application with a configuration of its own
-([Configuration](viewer/index.md#configuration)). It refuses a file that holds a
-key it does not know, so remove `server.tls`, every other key of `[server]` but
-`trusted_proxies`, and `[telemetry]` from a 5.x file, or the viewer does not
-start.
-
-The viewer no longer ends TLS itself, asks for no client certificate and has no
-`[telemetry]` section, which the viewer of 5.7.0 had (#8108):
-
-- Put a proxy in front of the viewer that ends TLS and, where you need it, asks
-  for the client certificate, and name it in `[server] trusted_proxies`. For
-  Docker the release ships one, the Caddy overlay ([Serve the viewer over
-  HTTPS](installation/https-proxy.md)).
-- Protect the hop from the proxy to the viewer. It is plain HTTP and carries the
-  session cookie and what the pages show, so run the two on one host or on a
-  network that encrypts, such as a service mesh.
-- Set the log with `LOG_FORMAT` and `LOG_LEVEL`. Set no `OTEL_*` variable: a trace
-  would carry the path of each page, and the path of a record holds its EHR id.
-
 ## How long the version you pinned is supported
 
 Plan the upgrade cadence around this:
@@ -321,9 +294,6 @@ changes in a later release once all pods are on the new version. Keep
 PodDisruptionBudget so upgrades and node drains never fully interrupt the API;
 the default `terminationGracePeriodSeconds` covers the binary's shutdown drain.
 Roll back by re-pinning the prior image tag or digest.
-
-A 5.x release is not upgraded to v6: a v6 installation starts fresh and you
-reimport your data ([Coming from a 5.x release](#coming-from-a-5x-release)).
 
 A change anywhere under `config`, `config.files` or `secrets` changes the
 `checksum/config` pod annotation, so `helm upgrade` rolls the pods for a

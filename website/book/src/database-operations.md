@@ -303,9 +303,7 @@ migration is never edited, because sqlx records a checksum of each applied file
 and refuses a database whose recorded checksum no longer matches, so a
 corrected schema arrives as a new migration rather than as a change to an old
 one. A CI guard fails any pull request that modifies, renames or deletes a
-migration a release carries. v6.0.0 starts the line again from one baseline per
-schema, so a v6 installation starts fresh; see
-[Coming from a 5.x release](upgrades.md#coming-from-a-5x-release).
+migration a release carries.
 
 With `verify`, something else has to run the migrations first. Use the binary's
 own subcommand under the migrator DSN: a CI/CD stage, a one-shot job, or the
@@ -416,16 +414,8 @@ the dropped schemas, and its
 migration check reads each set's bookkeeping only, so it passes over a database
 that has lost those guarantees.
 
-A database written by a release before the storage rewrite is refused outright:
-
-```text
-this database predates the storage rewrite: schema `ehr` carries its own
-migration bookkeeping, which only a release before the rewrite wrote.
-```
-
-The new migration sets replace the old ones rather than upgrading them, so there
-is no in-place path. Dump anything worth keeping, recreate the database, and
-start the server against it.
+The server refuses a database that a version before 6 made, in one sentence, and
+changes nothing in it: version 6 needs a new, empty database.
 
 > [!TIP]
 > When you wipe a FerroEHR database deliberately, drop the **database**, not a

@@ -132,7 +132,7 @@ async fn malformed_adhoc_aql_is_400() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "malformed AQL → 400");
 }
 
-/// The two queries that aborted the 5.5.0 server with a stack overflow (a
+/// The two queries that once aborted the server with a stack overflow (a
 /// 20 000-deep `NOT` chain and a 30 000-term `OR` chain) are refused as
 /// invalid input (`400_Query.yaml`), and the same router serves the next
 /// query (#4284).

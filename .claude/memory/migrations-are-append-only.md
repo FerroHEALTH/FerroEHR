@@ -32,8 +32,8 @@ replaced by one baseline per set, numbered from `0001`, split by subject
 (`000N_baseline_<subject>.sql`), creating each object once in its final shape:
 no create-then-alter, no add-then-drop, no rename, no backfill, no re-grant.
 This supersedes the append-only rule for the v5 sets only. A database carrying
-v5 bookkeeping is refused at boot by `RETIRED_SETS` with the way forward (a new
-database; the records moved through the archive dump and load). No upgrade
+v5 bookkeeping is refused at boot by `RETIRED_SETS` (version 6 needs a new,
+empty database, #8327). No upgrade
 path and no compatibility layer: no product is in production. From the v6.0.0
 tag the baseline is append-only again and every later change is a new file
 after it. The templates under `migrations/templates/` render into the set

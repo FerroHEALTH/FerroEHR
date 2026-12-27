@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! What the two BRIN indexes on commit times cost a commit (#8266).
+//! What the BRIN index on the commit times costs a commit (#8266).
 //!
 //! A commit writes to such an index only while the range of pages its row
 //! lands in is summarised: it raises the range's upper bound, one record.
@@ -18,10 +18,7 @@ use super::wal::{Kind, REQUESTS, Window, kept};
 use crate::access_evaluator_http::ehr_with_composition;
 
 /// Each index with its table and the pages in one of its ranges.
-const INDEXES: [(&str, &str, i32); 2] = [
-    ("idx_version_hot_committed_brin", "version_hot", 128),
-    ("idx_commit_audit_time_brin", "commit_audit_facts", 16),
-];
+const INDEXES: [(&str, &str, i32); 1] = [("idx_version_hot_committed_brin", "version_hot", 128)];
 
 /// The bytes of the record that raises a range's bound: the record and block
 /// headers (44), the offset the tuple stands at (4) and the tuple of two

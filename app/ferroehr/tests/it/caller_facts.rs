@@ -873,9 +873,8 @@ async fn one_indexed_read_returns_the_facts_of_the_parties_that_changed() {
 
 /// A store that holds its `ROLE`s and no role rows, with no grant stamp, as
 /// a store never filled, is refilled by the next boot before it serves, with no command run
-/// (#5675). The v5 party migration that made a `ROLE`'s coded name a caller
-/// fact (#5621) left a store in that state; the store is built here and its
-/// role rows deleted, then the revision is reset as that migration reset it.
+/// (#5675). The store is built here and its role rows deleted, then the
+/// revision is reset.
 #[tokio::test]
 async fn the_boot_after_a_revision_reset_reads_the_roles_already_stored() {
     let db = testkit::db().await.expect("testkit database");

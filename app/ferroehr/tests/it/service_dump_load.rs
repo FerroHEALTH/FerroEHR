@@ -1607,15 +1607,14 @@ async fn archive_marker(
     (!rows.is_empty()).then_some(rows)
 }
 
-/// An archive written before the storage rewrite is refused by VERSION, naming
-/// the remedy, rather than failing somewhere inside the load on a column the
-/// operator never heard of.
+/// An archive of a version before 6 is refused by the version it declares,
+/// rather than failing somewhere inside the load on a member it lacks.
 #[tokio::test]
-async fn an_archive_from_before_the_storage_rewrite_is_refused_with_the_remedy() {
+async fn an_archive_from_before_version_6_is_refused_by_the_version_it_declares() {
     let (_db, _pool, target) = repository().await;
     let dir = archive_dir();
     std::fs::create_dir_all(&dir).expect("archive dir");
-    // A first-generation manifest: archive_version 1, and no segments, so the
+    // A manifest of archive_version 1, and no segments, so the
     // refusal cannot be reached by an unrelated read failure.
     std::fs::write(
         std::path::Path::new(&dir).join("manifest.json"),
@@ -1627,15 +1626,55 @@ async fn an_archive_from_before_the_storage_rewrite_is_refused_with_the_remedy()
     let error = target
         .load_ehrs(dir.clone())
         .await
-        .expect_err("a pre-rewrite archive must be refused");
+        .expect_err("an archive from before version 6 must be refused");
     let message = error.to_string();
     assert!(
-        message.contains("archive_version 1") && message.contains("predates the storage rewrite"),
+        message.contains("archive_version 1") && message.contains("version before 6"),
         "the refusal names the version it read and why: {message}"
     );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A member every archive of version 6 carries has no default: a version record
+/// that does not say whose signature it carries is refused, naming the member.
+#[tokio::test]
+async fn an_archive_without_a_member_version_6_always_writes_is_refused_naming_it() {
+    let (_src_db, _src_pool, source) = repository().await;
+    let (_dst_db, _dst_pool, target) = repository().await;
+    seed_full_ehr(&source).await;
+    let dir = archive_dir();
+    let reports = source
+        .export_ehrs(dir.clone(), ExportSpec::canonical_json(1024))
+        .await
+        .expect("export");
+    assert_clean(&reports, "export");
+    for segment in manifest_of(&dir)["segments"].as_array().expect("segments") {
+        let path = std::path::Path::new(&dir).join(segment.as_str().expect("segment entry"));
+        let mut records: Value =
+            serde_json::from_slice(&std::fs::read(&path).expect("segment")).expect("segment json");
+        for record in records.as_array_mut().expect("records") {
+            for version in record["versions"].as_array_mut().expect("versions") {
+                version
+                    .as_object_mut()
+                    .expect("a version record")
+                    .remove("signature_client_supplied")
+                    .expect("the export writes the member");
+            }
+        }
+        std::fs::write(&path, serde_json::to_vec(&records).expect("segment bytes"))
+            .expect("rewrite the segment");
+    }
+
+    let error = target
+        .load_ehrs(dir.clone())
+        .await
+        .expect_err("an archive that lacks the member must be refused");
+    let refusal: &dyn std::error::Error = &error;
+    let mut causes = std::iter::successors(Some(refusal), |e| e.source());
     assert!(
-        message.contains("export it again"),
-        "the refusal states the remedy: {message}"
+        causes.any(|cause| cause.to_string().contains("signature_client_supplied")),
+        "the refusal names the member: {error:?}"
     );
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -1730,10 +1769,8 @@ async fn demographic_wave_round_trips_standalone_party_and_relationship() {
         .expect("source party")
         .into_value()
         .expect("the stored body parses");
-    let src_rel = source
-        .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
+    let src_rel = crate::fixtures::relationship_now(&source, rel_vo.to_string())
         .await
-        .map(|r| r.body.body)
         .expect("source relationship");
     let src_ehr_snapshot = canonical_snapshot(&source, ehr).await;
 
@@ -1768,12 +1805,10 @@ async fn demographic_wave_round_trips_standalone_party_and_relationship() {
         "the standalone PARTY must round-trip verbatim"
     );
     assert_eq!(
-        target
-            .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
+        crate::fixtures::relationship_now(&target, rel_vo.to_string())
             .await
-            .map(|r| r.body.body)
-            .expect("loaded relationship"),
-        src_rel,
+            .expect("loaded relationship")["data"],
+        src_rel["data"],
         "the PARTY_RELATIONSHIP must round-trip verbatim"
     );
 
@@ -1824,10 +1859,8 @@ async fn demographic_wave_round_trips_in_canonical_xml() {
         .expect("source party")
         .into_value()
         .expect("the stored body parses");
-    let src_rel = source
-        .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
+    let src_rel = crate::fixtures::relationship_now(&source, rel_vo.to_string())
         .await
-        .map(|r| r.body.body)
         .expect("source relationship");
 
     let dir = archive_dir();
@@ -1862,12 +1895,10 @@ async fn demographic_wave_round_trips_in_canonical_xml() {
         "the canonical-XML demographic wave must round-trip the PARTY verbatim"
     );
     assert_eq!(
-        target
-            .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
+        crate::fixtures::relationship_now(&target, rel_vo.to_string())
             .await
-            .map(|r| r.body.body)
-            .expect("loaded relationship"),
-        src_rel,
+            .expect("loaded relationship")["data"],
+        src_rel["data"],
         "the canonical-XML demographic wave must round-trip the relationship verbatim"
     );
 
@@ -1910,10 +1941,8 @@ async fn demographic_wave_round_trips_inside_a_7z_container() {
         .expect("source party")
         .into_value()
         .expect("the stored body parses");
-    let src_rel = source
-        .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
+    let src_rel = crate::fixtures::relationship_now(&source, rel_vo.to_string())
         .await
-        .map(|r| r.body.body)
         .expect("source relationship");
     let src_ehr_snapshot = canonical_snapshot(&source, ehr).await;
 
@@ -1949,12 +1978,10 @@ async fn demographic_wave_round_trips_inside_a_7z_container() {
         "the demographic wave must round-trip through the 7z container verbatim"
     );
     assert_eq!(
-        target
-            .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
+        crate::fixtures::relationship_now(&target, rel_vo.to_string())
             .await
-            .map(|r| r.body.body)
-            .expect("loaded relationship"),
-        src_rel,
+            .expect("loaded relationship")["data"],
+        src_rel["data"],
         "the relationship must round-trip through the 7z container verbatim"
     );
 
