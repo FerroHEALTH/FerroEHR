@@ -240,18 +240,19 @@ impl<T: FromRm> FromRm for Box<T> {
 pub struct Site {
     /// The class holding the attribute.
     pub rm_type: &'static str,
-    /// The attribute.
+    /// The attribute, empty for the root of a tree.
     pub attribute: &'static str,
-    /// Its declared type.
-    pub declared: &'static str,
 }
 
 impl Site {
+    /// The refusal of `given`, naming the type the attribute declares, which
+    /// only a refusal looks up; the root's is its own class.
     fn refuse(self, given: &str) -> AccessError {
         AccessError::NotConforming {
             rm_type: self.rm_type,
             attribute: self.attribute.to_owned(),
-            declared: self.declared,
+            declared: schema::attribute(self.rm_type, self.attribute)
+                .map_or(self.rm_type, |a| a.declared_type),
             given: given.to_owned(),
         }
     }
@@ -267,11 +268,7 @@ fn undeclared(rm_type: &'static str, attr: &str) -> AccessError {
 
 /// The site of `rm_type.attribute`, for a refusal.
 fn site(rm_type: &'static str, attribute: &'static str) -> Site {
-    Site {
-        rm_type,
-        attribute,
-        declared: schema::attribute(rm_type, attribute).map_or("", |a| a.declared_type),
-    }
+    Site { rm_type, attribute }
 }
 
 /// One attribute of a [`Partial`].
@@ -706,7 +703,6 @@ pub fn finish<T: FromRm>(root: Box<dyn RmObject>) -> Result<T, AccessError> {
         Site {
             rm_type,
             attribute: "",
-            declared: rm_type,
         },
     )
 }

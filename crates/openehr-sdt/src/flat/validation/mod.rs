@@ -40,9 +40,9 @@ use crate::rm_instance::{ValidationKind, ValidationMessage};
 use crate::flat::path;
 use crate::flat::sim::{SimDocument, SimNode, is_present};
 use crate::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
-use compiled::{Compiled, Frame, GroupPlan, Members, Selector};
+use compiled::{ClosedPlan, Compiled, Frame, GroupPlan, Members, Selector, mark};
 use declared::rm_declares_attribute;
-use plan::{ChildGroup, NodeWalk};
+use plan::NodeWalk;
 use unchecked::UncheckedCode;
 
 /// What the archetype-conformance pass says of an instance.
@@ -319,11 +319,11 @@ fn coded_leaves_under(
     out: &mut Vec<(String, String)>,
 ) {
     let (mut code, mut has_value, mut terminology) = (None, false, None);
-    for (chain, value) in &node.attrs {
-        match chain.split('|').next().and_then(path::name_of) {
-            Some("code") => code = value.as_str(),
-            Some("value") => has_value = true,
-            Some("terminology") => terminology = value.as_str(),
+    for (chain, value) in node.attrs.iter().filter(|(chain, _)| !chain.is_empty()) {
+        match path::suffixes(chain, chain).next() {
+            Some(Ok(("code", _))) => code = value.as_str(),
+            Some(Ok(("value", _))) => has_value = true,
+            Some(Ok(("terminology", _))) => terminology = value.as_str(),
             _ => {}
         }
     }
@@ -620,17 +620,15 @@ impl Validator {
         };
         let compiled = &plan.compiled;
         let mut frame = Frame::new(compiled);
-        for (group, compiled_group) in plan.child_groups.iter().zip(&compiled.groups) {
-            if let Some(compiled_group) = compiled_group {
-                self.check_group(instance, wt, group, compiled_group, &mut frame, compiled);
-            }
+        for group in &compiled.groups {
+            self.check_group(instance, wt, group, &mut frame, compiled);
         }
 
-        self.check_cardinalities(instance, wt, plan, &mut frame);
-        self.check_existence(instance, wt, plan, &mut frame);
+        self.check_cardinalities(instance, wt, compiled, &mut frame);
+        self.check_existence(instance, wt, compiled, &mut frame);
         self.check_prohibited(instance, wt);
-        self.check_slots(instance, plan, &mut frame);
-        self.check_closure(instance, wt, plan, &mut frame);
+        self.check_slots(instance, compiled, &mut frame);
+        self.check_closure(instance, wt, compiled, &mut frame);
     }
 
     /// Closed-archetype walk: an archetyped child under a constrained attribute
@@ -643,18 +641,16 @@ impl Validator {
         &mut self,
         instance: I,
         wt: &WebTemplateNode,
-        plan: &NodeWalk,
+        compiled: &Compiled,
         frame: &mut Frame<'i, I>,
     ) {
-        let paths = plan.closed.iter().zip(&plan.compiled.closed);
-        for (ca, (segs, prefix)) in wt.closed_attributes.iter().zip(paths) {
-            let (Some(last), Some(prefix)) = (segs.as_deref().and_then(<[_]>::last), *prefix)
-            else {
+        for (ca, closed) in wt.closed_attributes.iter().zip(&compiled.closed) {
+            let Some(closed) = closed else {
                 continue;
             };
-            for container in frame.containers(&plan.compiled, instance, prefix) {
-                let slot_counts = self.match_closed_children(*container, ca, &last.attribute);
-                self.check_slot_occurrences(ca, &last.attribute, &slot_counts);
+            for container in frame.containers(compiled, instance, closed.prefix) {
+                let slot_counts = self.match_closed_children(*container, ca, closed);
+                self.check_slot_occurrences(ca, &closed.attribute, &slot_counts);
             }
         }
     }
@@ -669,19 +665,22 @@ impl Validator {
         &mut self,
         container: I,
         ca: &crate::flat::webtemplate::constraint::WebTemplateClosedAttribute,
-        attribute: &str,
+        closed: &ClosedPlan,
     ) -> Vec<usize> {
+        let attribute = &*closed.attribute;
         let mut counts = vec![0usize; ca.slots.len()];
         for child in container.objects(attribute) {
             let Some(nid) = child.str_at("archetype_node_id").filter(|s| !s.is_empty()) else {
                 continue;
             };
             let ct = child.rm_type().unwrap_or("");
+            let marked = mark(nid);
             let id_types = || {
-                ca.allowed_ids
+                closed
+                    .allowed
                     .iter()
                     .zip(&ca.allowed_rm_types)
-                    .filter(move |(a, _)| *a == nid)
+                    .filter(move |(a, _)| a.is(Some(nid), marked))
                     .map(|(_, t)| t.as_str())
             };
             if id_types().next().is_some() {
@@ -758,16 +757,13 @@ impl Validator {
     fn check_slots<'i, I: Instance<'i>>(
         &mut self,
         instance: I,
-        plan: &NodeWalk,
+        compiled: &Compiled,
         frame: &mut Frame<'i, I>,
     ) {
-        for (sg, compiled) in plan.slot_groups.iter().zip(&plan.compiled.slots) {
-            let Some((prefix, selector)) = compiled else {
-                continue;
-            };
-            for container in frame.containers(&plan.compiled, instance, *prefix) {
-                let members = Members::of(*container, selector.attribute());
-                for node in selector.select(&members) {
+        for sg in &compiled.slots {
+            for container in frame.containers(compiled, instance, sg.prefix) {
+                let members = Members::of(*container, sg.identity.attribute());
+                for node in sg.identity.select(&members) {
                     let Some(it) = node.rm_type() else {
                         continue;
                     };
@@ -792,7 +788,7 @@ impl Validator {
         &mut self,
         instance: I,
         wt: &WebTemplateNode,
-        plan: &NodeWalk,
+        compiled: &Compiled,
         frame: &mut Frame<'i, I>,
     ) {
         // Existence is a lower-bound (mandatory-presence) constraint — relaxed
@@ -800,27 +796,17 @@ impl Validator {
         if self.relax_lower_bounds {
             return;
         }
-        let paths = plan.existence.iter().zip(&plan.compiled.existence);
-        for (ex, (segs, prefix)) in wt.existence.iter().zip(paths) {
-            if ex.min < 1 {
-                continue;
-            }
-            let (Some(last), Some(prefix)) = (segs.as_deref().and_then(<[_]>::last), *prefix)
-            else {
+        for (ex, required) in wt.existence.iter().zip(&compiled.existence) {
+            let Some((prefix, attribute)) = required else {
                 continue;
             };
-            // An attribute no RM class declares cannot be present; reported by
-            // `unenforceable_existence_constraints` instead.
-            if !rm_declares_attribute(&last.attribute) {
-                continue;
-            }
-            for container in frame.containers(&plan.compiled, instance, prefix) {
-                if presence::attr_absent(*container, &last.attribute) {
+            for container in frame.containers(compiled, instance, *prefix) {
+                if presence::attr_absent(*container, attribute) {
                     self.push(
                         ex.path.clone(),
                         format!(
-                            "mandatory attribute '{}' is missing (existence {}..)",
-                            last.attribute, ex.min
+                            "mandatory attribute '{attribute}' is missing (existence {}..)",
+                            ex.min
                         ),
                         ValidationKind::Required,
                     );
@@ -833,41 +819,37 @@ impl Validator {
     /// occurrence-check it, then recurse into each matched instance.
     #[expect(
         clippy::indexing_slicing,
-        reason = "`group.members` holds indices into `wt_parent.children` recorded by `NodeWalk::build` over that same child vector and is non-empty for any recorded group, so every index here is in bounds by construction"
+        reason = "`group.first` and `group.others` are indices into `wt_parent.children` recorded by `NodeWalk::build` over that same child vector, so every index here is in bounds by construction"
     )]
     fn check_group<'i, I: Instance<'i>>(
         &mut self,
         parent: I,
         wt_parent: &WebTemplateNode,
-        group: &ChildGroup,
-        compiled: &GroupPlan,
+        group: &GroupPlan,
         frame: &mut Frame<'i, I>,
-        node_plan: &Compiled,
+        compiled: &Compiled,
     ) {
-        for container_members in frame.members(node_plan, parent, compiled.source) {
-            let matched = compiled.identity.select(container_members);
-            if let Some(bounds) = compiled.occurrences {
-                let path = || wt_parent.children[group.members[0]].aql_path.as_str();
+        for container_members in frame.members(compiled, parent, group.source) {
+            let matched = group.identity.select(container_members);
+            if let Some(bounds) = group.occurrences {
+                let path = || wt_parent.children[group.first].aql_path.as_str();
                 self.emit_occurrences(path, bounds, matched.len());
             }
             if matched.is_empty() {
                 continue;
             }
-            let first = &wt_parent.children[group.members[0]];
+            let first = &wt_parent.children[group.first];
             let several: Vec<&WebTemplateNode>;
-            let members: &[&WebTemplateNode] = if let [_] = group.members.as_slice() {
+            let members: &[&WebTemplateNode] = if group.others.is_empty() {
                 std::slice::from_ref(&first)
             } else {
-                several = group
-                    .members
-                    .iter()
-                    .map(|&i| &wt_parent.children[i])
-                    .collect();
+                let others = group.others.iter().map(|&i| &wt_parent.children[i]);
+                several = std::iter::once(first).chain(others).collect();
                 &several
             };
             for node in matched {
-                self.walk_group_targets(node, &compiled.trailing, members);
-                if compiled.is_value {
+                self.walk_group_targets(node, &group.trailing, members);
+                if group.is_value {
                     for member in members {
                         self.check_null_constraints(node, &member.null_constraints);
                         self.check_element_existence(node, member);
@@ -1080,18 +1062,16 @@ impl Validator {
         &mut self,
         instance: I,
         wt: &WebTemplateNode,
-        plan: &NodeWalk,
+        compiled: &Compiled,
         frame: &mut Frame<'i, I>,
     ) {
-        let paths = plan.cardinalities.iter().zip(&plan.compiled.cardinalities);
-        for (card, (segs, prefix)) in wt.card_all.iter().zip(paths) {
-            let (Some(last), Some(prefix)) = (segs.as_deref().and_then(<[_]>::last), *prefix)
-            else {
+        for (card, counted) in wt.card_all.iter().zip(&compiled.cardinalities) {
+            let Some((prefix, last)) = counted else {
                 continue;
             };
             // AOM 1.4 §cardinality applies only when the attribute is present; absence is
             // `C_ATTRIBUTE.existence`'s concern.
-            for container in frame.containers(&plan.compiled, instance, prefix) {
+            for container in frame.containers(compiled, instance, *prefix) {
                 if !container.is_present(&last.attribute) {
                     continue;
                 }

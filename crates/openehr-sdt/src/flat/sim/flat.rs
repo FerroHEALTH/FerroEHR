@@ -12,12 +12,13 @@
               (#1694)"
 )]
 
+use std::borrow::Cow;
 use std::fmt::Write;
 
 use serde_json::{Map, Value};
 
 use crate::flat::error::FlatError;
-use crate::flat::path::FlatKey;
+use crate::flat::path::{self, FlatKey};
 use crate::flat::sim::{RawDatum, SimDocument, SimNode, is_present, keeps_empty};
 use serde_json::value::RawValue;
 
@@ -33,40 +34,36 @@ pub fn parse_flat(map: &Map<String, Value>) -> Result<SimDocument, FlatError> {
         if !is_present(value) && !is_kept_empty(key, value) {
             continue;
         }
-        well_formed(key)?;
-        let (segment_part, suffix_part) = match key.split_once('|') {
-            Some((segments, suffixes)) => (segments, Some(suffixes)),
-            None => (key.as_str(), None),
-        };
-        let chain = chain_of(suffix_part);
-        let node = node_at(&mut root, segment_part);
-        node.free(&chain, key)?;
-        node.put_datum(chain, value.clone());
+        let (node, chain) = free_place(&mut root, key)?;
+        node.put_datum(chain.into_owned(), value.clone());
     }
     root.prune_empty();
     Ok(root)
 }
 
-/// The node the `/`-separated segments of a well-formed key name, created
-/// with its path if absent.
-fn node_at<'n>(root: &'n mut SimNode, segments: &str) -> &'n mut SimNode {
+/// The node `key` names, created with its path if absent, and the suffix chain
+/// its datum sits under there, where the node holds none yet. The key is read
+/// once, as [`FlatKey::parse`] reads it.
+///
+/// # Errors
+/// [`FlatError::MalformedPath`] for a key that is no well-formed FLAT path, and
+/// [`FlatError::GivenTwice`] for a second key of one place.
+fn free_place<'n, 'k>(
+    root: &'n mut SimNode,
+    key: &'k str,
+) -> Result<(&'n mut SimNode, Cow<'k, str>), FlatError> {
+    let (segments, suffixes) = path::halves(key);
     let mut node = root;
-    for raw in segments.split('/') {
-        let (name, index) = crate::flat::path::split_name_index(raw);
+    for segment in path::segments(key, segments) {
+        let (name, index) = segment?;
         node = node.occurrence_mut(name, index);
     }
-    node
-}
-
-/// The suffix chain a datum sits under on its node, from the raw suffix text
-/// of a well-formed key.
-fn chain_of(suffixes: Option<&str>) -> String {
-    match suffixes {
-        None => String::new(),
-        // A suffix chain without an index prints back as written.
-        Some(suffixes) if !suffixes.contains(':') => suffixes.to_owned(),
-        Some(suffixes) => print_raw_suffix_chain(suffixes),
-    }
+    let chain = match suffixes {
+        None => Cow::Borrowed(""),
+        Some(suffixes) => suffix_chain(key, suffixes)?,
+    };
+    node.free(&chain, key)?;
+    Ok((node, chain))
 }
 
 /// Parse FLAT JSON text straight into the simplified tree, key by key as
@@ -98,24 +95,14 @@ impl<'de> serde::de::Visitor<'de> for FlatVisitor {
     fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
         let mut root = SimNode::default();
         let mut refusal = None;
-        while let Some(key) = map.next_key::<std::borrow::Cow<'de, str>>()? {
-            let (segment_part, suffix_part) = match key.split_once('|') {
-                Some((segments, suffixes)) => (segments, Some(suffixes)),
-                None => (&*key, None),
-            };
-            if suffix_part == Some("raw") {
+        while let Some(key) = map.next_key::<Cow<'de, str>>()? {
+            if path::halves(&key).1 == Some("raw") {
                 let raw: &'de RawValue = map.next_value()?;
                 if refusal.is_some() || !raw_present(raw.get()) {
                     continue;
                 }
-                match well_formed(&key) {
-                    Ok(()) => {
-                        let node = node_at(&mut root, segment_part);
-                        match node.free("raw", &key) {
-                            Ok(()) => node.raw = Some(RawDatum::Text(raw.to_owned())),
-                            Err(e) => refusal = Some(e),
-                        }
-                    }
+                match free_place(&mut root, &key) {
+                    Ok((node, _)) => node.raw = Some(RawDatum::Text(raw.to_owned())),
                     Err(e) => refusal = Some(e),
                 }
                 continue;
@@ -127,30 +114,13 @@ impl<'de> serde::de::Visitor<'de> for FlatVisitor {
             if !is_present(&value) && !is_kept_empty(&key, &value) {
                 continue;
             }
-            match well_formed(&key) {
-                Ok(()) => {
-                    let chain = chain_of(suffix_part);
-                    let node = node_at(&mut root, segment_part);
-                    match node.free(&chain, &key) {
-                        Ok(()) => node.put_datum(chain, value),
-                        Err(e) => refusal = Some(e),
-                    }
-                }
+            match free_place(&mut root, &key) {
+                Ok((node, chain)) => node.put_datum(chain.into_owned(), value),
                 Err(e) => refusal = Some(e),
             }
         }
         Ok(refusal.map_or(Ok(root), Err))
     }
-}
-
-/// The refusal of a key that is no well-formed FLAT path, as [`parse_flat`]
-/// names it.
-fn well_formed(key: &str) -> Result<(), FlatError> {
-    // NOTE: a key the allocation-free scan refuses is parsed again for the refusal it names.
-    if !crate::flat::path::well_formed(key) {
-        FlatKey::parse(key)?;
-    }
-    Ok(())
 }
 
 /// Whether the JSON text of a `|raw` datum is present on the simplified wire
@@ -166,22 +136,30 @@ pub(super) fn raw_present(text: &str) -> bool {
     )
 }
 
-/// The suffix chain of the raw `|`-separated suffix text of a key
-/// [`crate::flat::path::well_formed`] accepts, each index printed as a
-/// decimal: the key under which the datum sits on its node.
-fn print_raw_suffix_chain(suffixes: &str) -> String {
-    let mut chain = String::new();
-    for (i, raw) in suffixes.split('|').enumerate() {
-        if i > 0 {
-            chain.push('|');
-        }
-        let (name, index) = crate::flat::path::split_name_index(raw);
-        chain.push_str(name);
-        if let Some(idx) = index {
-            let _ = write!(chain, ":{idx}");
+/// The chain the `|`-separated `suffixes` of `key` put its datum under, each
+/// index printed as a decimal. A chain without an index prints as written.
+///
+/// # Errors
+/// [`FlatError::MalformedPath`] for an empty suffix or one whose index does not
+/// read.
+fn suffix_chain<'k>(key: &str, suffixes: &'k str) -> Result<Cow<'k, str>, FlatError> {
+    let mut chain = Cow::Borrowed(suffixes);
+    if suffixes.contains(':') {
+        chain = Cow::Owned(String::with_capacity(suffixes.len()));
+    }
+    for (i, suffix) in path::suffixes(key, suffixes).enumerate() {
+        let (name, index) = suffix?;
+        if let Cow::Owned(chain) = &mut chain {
+            if i > 0 {
+                chain.push('|');
+            }
+            chain.push_str(name);
+            if let Some(idx) = index {
+                let _ = write!(chain, ":{idx}");
+            }
         }
     }
-    chain
+    Ok(chain)
 }
 
 /// Serialize the simplified tree as a FLAT document; an indexed child always
@@ -464,6 +442,31 @@ mod tests {
         let not_an_object = parse_flat_text(b"[1]").unwrap_err();
         let map_reader = serde_json::from_slice::<Map<String, Value>>(b"[1]").unwrap_err();
         assert_eq!(not_an_object.to_string(), map_reader.to_string());
+    }
+
+    /// Every key both readers refuse is refused as [`FlatKey::parse`] refuses it.
+    #[test]
+    fn a_malformed_key_is_refused_in_the_words_of_the_key_parser() {
+        for key in [
+            "", "|a", "a//b", "a/", "a|", "a|b|", "a|b:1|", "a:x", "a/:0", "a|code:x", "a:65536",
+        ] {
+            let words = FlatKey::parse(key).unwrap_err().to_string();
+            let input = doc(&[(key, json!("synthetic"))]);
+            let text = serde_json::to_vec(&input).unwrap();
+            for refusal in [parse_flat(&input), parse_flat_text(&text).unwrap()] {
+                assert_eq!(refusal.unwrap_err().to_string(), words, "{key}");
+            }
+        }
+    }
+
+    /// A place a document comes back to after others is the one it had.
+    #[test]
+    fn a_child_named_again_after_another_is_the_same_child() {
+        let apart = br#"{"root/a:0|magnitude": 1, "root/b": "synthetic", "root/a:0|unit": "mg"}"#;
+        let tree = parse_flat_text(apart).unwrap().unwrap();
+        let root = &tree.children["root"].occurrences[0];
+        assert_eq!(root.children.keys().collect::<Vec<_>>(), ["a", "b"]);
+        assert_eq!(root.children["a"].occurrences[0].attrs.len(), 2);
     }
 
     /// A key without an index names the first instance, so both readers refuse a
