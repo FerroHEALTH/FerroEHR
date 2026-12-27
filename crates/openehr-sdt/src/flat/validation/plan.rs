@@ -11,24 +11,9 @@ use super::compiled::{Compiled, Compiler};
 use crate::flat::rmpath;
 use crate::flat::webtemplate::model::WebTemplateNode;
 
-/// A pre-parsed walk plan for one [`WebTemplateNode`], each `Vec` index-aligned
-/// with its constraint vector; `None` marks a path not under the node's own.
+/// A pre-parsed walk plan for one [`WebTemplateNode`].
 #[derive(Debug, Clone)]
 pub(crate) struct NodeWalk {
-    /// Child sibling groups, in first-seen order (grouping the node's `children`
-    /// by `aqlPath`).
-    pub(crate) child_groups: Vec<ChildGroup>,
-    /// Parsed relative segments per `existence` constraint (index-aligned with
-    /// [`WebTemplateNode::existence`]).
-    pub(crate) existence: Vec<Option<Vec<PathSegment>>>,
-    /// Parsed relative segments per `card_all` constraint (index-aligned with
-    /// [`WebTemplateNode::card_all`]).
-    pub(crate) cardinalities: Vec<Option<Vec<PathSegment>>>,
-    /// Parsed relative segments per `closed_attributes` constraint (index-aligned
-    /// with [`WebTemplateNode::closed_attributes`]).
-    pub(crate) closed: Vec<Option<Vec<PathSegment>>>,
-    /// Slot groups (grouped by slot path, first-seen order).
-    pub(crate) slot_groups: Vec<SlotGroup>,
     /// Per-step id-only name fallback over every template path under this node
     /// ([`rmpath::NameFallback`]), so a step whose name conjunct a renamed
     /// instance does not match still reaches it when the name is redundant.
@@ -142,26 +127,24 @@ pub(crate) fn slots_fingerprint(node: &WebTemplateNode) -> u64 {
 
 /// A sibling group of `WebTemplate` children sharing one `aqlPath` (a single
 /// node, or a set of polymorphic type alternatives).
-#[derive(Debug, Clone)]
-pub(crate) struct ChildGroup {
+struct ChildGroup {
     /// Indices into [`WebTemplateNode::children`] of the group's members.
-    pub(crate) members: Vec<usize>,
+    members: Vec<usize>,
     /// The group's `aqlPath` parsed relative to the parent node's `aqlPath`; an
     /// empty vec means the child path is not a strict extension of the parent's
     /// (or equals it) — the walk skips such a group.
-    pub(crate) segments: Vec<PathSegment>,
+    segments: Vec<PathSegment>,
 }
 
 /// A group of hoisted-wrapper slot constraints sharing one absolute path.
-#[derive(Debug, Clone)]
-pub(crate) struct SlotGroup {
+struct SlotGroup<'a> {
     /// The allowed RM types (first-seen order — the `join(", ")` message order).
-    pub(crate) allowed: Vec<String>,
+    allowed: Vec<String>,
     /// The absolute slot path (the violation path the walk pushes).
-    pub(crate) path: String,
+    path: &'a str,
     /// The slot path parsed relative to the node's `aqlPath` (empty = not an
     /// extension; the walk skips it).
-    pub(crate) segments: Vec<PathSegment>,
+    segments: Vec<PathSegment>,
 }
 
 impl NodeWalk {
@@ -195,7 +178,7 @@ impl NodeWalk {
             sibling_index_from_segments(child_groups.iter().map(|g| g.segments.as_slice()));
 
         // Slot groups: grouped by absolute slot path, first-seen order.
-        let mut slot_groups: Vec<SlotGroup> = Vec::new();
+        let mut slot_groups: Vec<SlotGroup<'_>> = Vec::new();
         let mut slot_idx: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
         for slot in &node.slots {
             let key = slot.path.as_str();
@@ -205,7 +188,7 @@ impl NodeWalk {
                 let segments = key.strip_prefix(aql).map_or_default(rmpath::parse);
                 slot_groups.push(SlotGroup {
                     allowed: Vec::new(),
-                    path: slot.path.clone(),
+                    path: key,
                     segments,
                 });
             }
@@ -220,7 +203,7 @@ impl NodeWalk {
                 .chain(slot_groups.iter().map(|g| g.segments.as_slice())),
         );
 
-        let rel = |p: &str| p.strip_prefix(aql).map(rmpath::parse);
+        let rel = |p: &str| p.strip_prefix(aql).map_or_default(rmpath::parse);
         let existence: Vec<_> = node.existence.iter().map(|e| rel(&e.path)).collect();
         let cardinalities: Vec<_> = node.card_all.iter().map(|c| rel(&c.path)).collect();
         let closed: Vec<_> = node
@@ -231,23 +214,31 @@ impl NodeWalk {
 
         let mut paths = Compiler::new(&name_fallback);
         for group in &child_groups {
-            let members = group.members.iter().filter_map(|&i| node.children.get(i));
-            paths.group(&group.segments, &child_names, &members.collect::<Vec<_>>());
+            paths.group(
+                &group.segments,
+                &child_names,
+                &group.members,
+                &node.children,
+            );
         }
         for group in &slot_groups {
-            paths.slot(&group.segments, &slot_names);
+            paths.slot(
+                &group.segments,
+                &slot_names,
+                group.allowed.clone(),
+                group.path,
+            );
         }
-        let (on_existence, on_cardinalities, on_closed) = (
-            paths.constraints(&existence),
-            paths.constraints(&cardinalities),
-            paths.constraints(&closed),
-        );
-        let compiled = Compiled {
-            existence: on_existence,
-            cardinalities: on_cardinalities,
-            closed: on_closed,
-            ..paths.finish()
-        };
+        for (ex, segs) in node.existence.iter().zip(&existence) {
+            paths.existence(ex, segs);
+        }
+        for segs in &cardinalities {
+            paths.cardinality(segs);
+        }
+        for (ca, segs) in node.closed_attributes.iter().zip(&closed) {
+            paths.closed(ca, segs);
+        }
+        let compiled = paths.finish();
 
         let child_segments: Vec<_> = node
             .children
@@ -256,11 +247,6 @@ impl NodeWalk {
             .collect();
         Self {
             claimed_names: rmpath::claimed_names(&child_segments),
-            child_groups,
-            existence,
-            cardinalities,
-            closed,
-            slot_groups,
             name_fallback,
             child_segments,
             child_wrappers: Vec::new(),
