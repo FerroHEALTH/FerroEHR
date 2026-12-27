@@ -462,7 +462,7 @@ impl FerroEhrService {
                 None,
                 None,
                 &audit,
-                (changes, &crate::versioning::change::set::Listed::default()),
+                (changes, &change::set::Listed::default()),
                 (Vec::new(), None),
                 &self.signing_ctx(),
             ),
