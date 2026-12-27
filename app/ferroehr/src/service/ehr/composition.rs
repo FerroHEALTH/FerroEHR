@@ -22,7 +22,6 @@ use openehr_base::prelude::ObjectVersionId;
 use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
 use serde_json::Value;
 
-use super::validation::{duplicate_persistent, persistent_sibling, persistent_template};
 use crate::error::ServiceError;
 use crate::error::refusal::{Missing, Refusal};
 use crate::ids::{EhrId, VoId};
@@ -56,8 +55,7 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] when the EHR does not exist;
-    /// [`ServiceError::Conflict`] when the EHR is not modifiable or a live
-    /// persistent COMPOSITION for the same template already exists;
+    /// [`ServiceError::Conflict`] when the EHR is not modifiable;
     /// [`ServiceError::ValidationFailed`] when RM/terminology/template
     /// validation fails (→ 422); [`ServiceError::Database`] on a storage
     /// failure.
@@ -81,25 +79,21 @@ impl FerroEhrService {
         let validated = self
             .accept_placed(ehr_id, &mut composition, &mut envelope, incomplete)
             .await?;
-        let persistent = persistent_template(&composition);
-        let plain = validated.is_ok()
-            && persistent.is_none()
-            && envelope.attestations.is_empty()
-            && tags.is_empty();
+        let plain = validated.is_ok() && envelope.attestations.is_empty() && tags.is_empty();
         let unread = std::sync::Mutex::new(self.judged_unread(ehr_id, plain)?);
         // A create a later attempt judges again could only commit after a
         // double flip of the EHR, so it keeps no copy of its content.
         let materials = Materials::new((composition, audit, envelope), false);
         let validated = std::sync::Mutex::new(Some(validated));
-        let (persistent, materials, validated) = (&persistent, &materials, &validated);
+        let (materials, validated) = (&materials, &validated);
         let unread = &unread;
         self.commit_gated(&self.pool, tags, move || {
             async move |conn| {
                 if let Some(judged) = first_attempt(unread) {
                     return Ok(judged.create(ehr_id, materials.take()?));
                 }
-                // The EHR-existence (404), content-writability (409), restriction and
-                // persistent-sibling gates in one round trip: a COMPOSITION is EHR
+                // The EHR-existence (404), content-writability (409) and
+                // restriction gates in one round trip: a COMPOSITION is EHR
                 // content (RM ehr master04 §EHR Creation / §EHR Active Status).
                 let gate = gate::read(
                     conn,
@@ -107,7 +101,6 @@ impl FerroEhrService {
                         ehr_id,
                         targets: &[],
                         shape: Shape::Plain,
-                        persistent: persistent.as_deref().map(persistent_sibling),
                         addressed: None,
                         items: &[],
                     },
@@ -118,9 +111,6 @@ impl FerroEhrService {
                 // A later attempt follows one that passed validation.
                 if let Some(validated) = first_attempt(validated) {
                     validated?;
-                }
-                if let (true, Some(template_id)) = (gate.persistent_exists, persistent.as_deref()) {
-                    return Err(duplicate_persistent(ehr_id, template_id));
                 }
                 let (composition, audit, envelope) = materials.take()?;
                 // The committed template identity is promoted to `version.template_id`,
@@ -445,7 +435,6 @@ impl FerroEhrService {
                         ehr_id,
                         targets: &[vo_id],
                         shape: Shape::Update,
-                        persistent: None,
                         addressed: None,
                         items: &[],
                     },
@@ -612,7 +601,6 @@ impl FerroEhrService {
                         ehr_id,
                         targets: &[vo_id],
                         shape: Shape::Delete,
-                        persistent: None,
                         addressed: Some(tree.columns()),
                         items: &[],
                     },

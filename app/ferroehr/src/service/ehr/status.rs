@@ -293,7 +293,6 @@ impl FerroEhrService {
                             ehr_id: an_ehr_id,
                             targets: &[],
                             shape: Shape::Status,
-                            persistent: None,
                             addressed: None,
                             items: &[],
                         },

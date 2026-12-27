@@ -17,7 +17,6 @@ use uuid::Uuid;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::service::ehr::kind_rules::{Places, refuse_second};
 use crate::service::write::{ATTEMPTS, Contended, MOVED, Materials};
 use crate::storage::version_repo::fence::FenceHeld;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
@@ -28,7 +27,7 @@ use crate::system_log::reservation::{Held, Recording};
 use crate::versioning::Kind;
 use crate::versioning::SigningCtx;
 use crate::versioning::audit::AuditInput;
-use crate::versioning::change::set::{Member, ReadySet, Set, prepare_guarded_set};
+use crate::versioning::change::set::{Listed, Member, ReadySet, Set, prepare_guarded_set};
 use crate::versioning::change::{Change, Committed, CommittedContribution};
 use crate::versioning::object_version_id::TreeId;
 use crate::versioning::restriction;
@@ -101,8 +100,7 @@ impl FerroEhrService {
     /// statement, on `first`, the gate read its planning made, and on a new
     /// one for each later attempt; or hand it back for the per-member path
     /// when a target's latest version is not one this system continues.
-    /// `order` says where the members stand in their request, and which of
-    /// them the set is judged on ([`refuse_second`]).
+    /// `listed` says where the members stand in their request.
     ///
     /// # Errors
     /// The EHR's `404` and `409`, `access-refreshing` for a moved policy, the
@@ -113,7 +111,7 @@ impl FerroEhrService {
         ehr_id: EhrId,
         (supplied_uid, audit): (Option<Uuid>, &AuditInput),
         changes: Vec<(AuditInput, Change)>,
-        (mut first, order): (Option<Gate>, &Places),
+        (mut first, listed): (Option<Gate>, &Listed),
     ) -> Result<Outcome, ServiceError> {
         let targets: Vec<VoId> = changes
             .iter()
@@ -137,7 +135,6 @@ impl FerroEhrService {
                     ehr_id,
                     targets: &targets,
                     shape: Shape::Members,
-                    persistent: None,
                     addressed: None,
                     items: &[],
                 };
@@ -158,7 +155,7 @@ impl FerroEhrService {
                 }
                 Placed::Elsewhere => return Err(ServiceError::overloaded(MOVED, Contended)),
             };
-            let members = members(materials.take_first()?, placed, (&gate, order))?;
+            let members = members(materials.take_first()?, placed, (&gate, listed))?;
             let set = Set {
                 ehr_id,
                 supplied_uid,
@@ -174,7 +171,7 @@ impl FerroEhrService {
             let ready = Box::pin(prepare_guarded_set(
                 &mut conn,
                 set,
-                (members, order.listed()),
+                (members, listed),
                 &signing_ctx,
             ))
             .await?;
@@ -200,7 +197,6 @@ impl FerroEhrService {
                     ready,
                     (&signing_ctx, held.as_ref().map_or_default(Held::recording)),
                     fence.as_deref(),
-                    order,
                 )
                 .await;
             if let Some(outcome) = self.settle_held(&mut conn, held, outcome).await? {
@@ -212,12 +208,10 @@ impl FerroEhrService {
 
     /// Write `ready` with `recording`, how its one guarded statement takes
     /// the records the caller holds, and in a transaction when a member
-    /// writes rows after it or `order` names one to judge ([`refuse_second`]),
-    /// whose last statement checks `fence`.
+    /// writes rows after it, whose last statement checks `fence`.
     ///
     /// # Errors
-    /// The [`ReadySet::commit`] errors, the `409` of a second object of what an
-    /// EHR holds one of, `access-refreshing` when the fences
+    /// The [`ReadySet::commit`] errors, `access-refreshing` when the fences
     /// refuse the transaction, and a failed begin or commit.
     pub(in crate::service) async fn commit_ready_set(
         &self,
@@ -225,24 +219,16 @@ impl FerroEhrService {
         ready: ReadySet<'_>,
         (signing_ctx, recording): (&SigningCtx<'_>, Recording),
         fence: Option<&FenceHeld>,
-        order: &Places,
     ) -> Result<CommittedContribution, ServiceError> {
-        if !order.judged() && !ready.needs_transaction(signing_ctx) {
+        if !ready.needs_transaction(signing_ctx) {
             return Box::pin(ready.commit(conn, signing_ctx, recording)).await;
         }
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-        let ehr_id = ready.ehr_id();
-        if order.judged() {
-            crate::storage::ehr_repo::hold_one_of_a_kind(&mut tx, ehr_id).await?;
-        }
         // NOTE: our own design (#5762, #7557), the records are held (#6256) before this commit
         // and its statement inserts their reservation, or writes them itself.
         let written = Box::pin(ready.commit(&mut tx, signing_ctx, recording)).await;
         self.seams.before_commit_check().await;
         let outcome = written?;
-        if order.judged() {
-            refuse_second(&mut tx, ehr_id, &order.alive(&outcome.versions)).await?;
-        }
         self.fence_hold(&mut tx, fence).await?;
         // NOTE: our own design (#5762), the records commit here, after a last statement read
         // the fences (#6851) past any lock the write waited on.
@@ -328,7 +314,7 @@ enum Placed {
 fn members(
     changes: Vec<(AuditInput, Change)>,
     placed: Vec<Option<usize>>,
-    (gate, order): (&Gate, &Places),
+    (gate, listed): (&Gate, &Listed),
 ) -> Result<Vec<Member>, ServiceError> {
     let mut members = Vec::with_capacity(changes.len());
     for (((audit, change), at), index) in changes.into_iter().zip(placed).zip(0..) {
@@ -338,12 +324,12 @@ fn members(
                 found.stored_template.as_deref(),
                 body.template_id(),
             )
-            .map_err(|error| error.at_place(order.listed().place(index)))?;
+            .map_err(|error| error.at_place(listed.place(index)))?;
             crate::validation::versioned::check_versioned_composition_first_root(
                 found.first_root.clone(),
                 body,
             )
-            .map_err(|error| error.at_place(order.listed().place(index)))?;
+            .map_err(|error| error.at_place(listed.place(index)))?;
         }
         let deleted = found
             .and_then(|found| found.content.as_ref())

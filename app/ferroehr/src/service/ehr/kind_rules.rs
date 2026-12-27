@@ -5,7 +5,7 @@
 //! and FOLDER, over their canonical value, beside the whole-instance RM pass
 //! each runs ([`super::validation::validate_rm_invariants_for_commit`]),
 //! and the rules of what an EHR holds one of ([`reject_duplicate_singleton`],
-//! [`refuse_second`]).
+//! [`refuse_second_root`]).
 //!
 //! Spec: RM ehr `ehr_status.adoc` / `ehr_access.adoc`, RM common `folder.adoc`
 //! and the inherited `locatable.adoc`; RM common master06 §Incomplete Content.
@@ -21,14 +21,11 @@ use std::collections::HashSet;
 use serde_json::Value;
 use sqlx::PgConnection;
 
-use super::validation::{
-    duplicate_persistent, persistent_template, validate_rm_invariants_for_commit,
-};
+use super::validation::validate_rm_invariants_for_commit;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::version_repo::gate::Gate;
-use crate::validation::category::code;
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::change::set::Listed;
@@ -245,27 +242,21 @@ pub(in crate::service) async fn reject_duplicate_singleton(
     Ok(())
 }
 
-/// Whether `change` brings to life an object an EHR holds one live one of: a
-/// FOLDER hierarchy of its root, or a persistent COMPOSITION of its template.
-/// Its transaction runs under [`hold_one_of_a_kind`] and ends in
-/// [`refuse_second`].
+/// Whether `change` brings a FOLDER hierarchy to life, of which an EHR holds
+/// one of each root. Its transaction runs under [`hold_folder_roots`] and ends
+/// in [`refuse_second_root`].
 ///
 /// A creation does, and so does a version that follows a deleted one
 /// (`revives`), the `revert` edge of RM common master06 §Version Lifecycle. A
-/// new version of a live object is not judged, a FOLDER it renames included:
-/// an EHR that was copied here with two of a kind updates each of them.
+/// new version of a live hierarchy is not judged, one that renames it included:
+/// an EHR that was copied here with two of one root updates each of them.
 ///
-/// [`hold_one_of_a_kind`]: crate::storage::ehr_repo::hold_one_of_a_kind
+/// [`hold_folder_roots`]: crate::storage::ehr_repo::hold_folder_roots
 pub(in crate::service) fn comes_to_life(change: &Change, revives: bool) -> bool {
-    let (kind, body) = match change {
-        Change::Create { kind, body, .. } => (*kind, body),
-        Change::Modify { kind, body, .. } if revives => (*kind, body),
-        Change::Modify { .. } | Change::Delete { .. } => return false,
-    };
-    match kind {
-        Kind::Folder => true,
-        Kind::Composition => persistent_template(body).is_some(),
-        _ => false,
+    match change {
+        Change::Create { kind, .. } => *kind == Kind::Folder,
+        Change::Modify { kind, .. } => revives && *kind == Kind::Folder,
+        Change::Delete { .. } => false,
     }
 }
 
@@ -337,7 +328,7 @@ impl Places {
     }
 }
 
-/// An object a write brought to life ([`comes_to_life`]).
+/// A FOLDER hierarchy a write brought to life ([`comes_to_life`]).
 #[derive(Debug, Clone, Copy)]
 pub(in crate::service) struct Alive {
     /// The object.
@@ -346,52 +337,40 @@ pub(in crate::service) struct Alive {
     pub(in crate::service) place: Option<usize>,
 }
 
-/// Refuse the write of `tx` when one of the objects it brought to life in
-/// `ehr_id` (`alive`) is a second live one of what an EHR holds one of. It is
-/// judged after the write's own rows, so two members of one CONTRIBUTION are
-/// each other's second, and a member that deletes the first makes room.
+/// Refuse the write of `tx` when one of the FOLDER hierarchies it brought to
+/// life in `ehr_id` (`alive`) has the root of another live one. It is judged
+/// after the write's own rows, so two members of one CONTRIBUTION are each
+/// other's second, and a member that deletes the first makes room.
 ///
 /// NOTE: CNF master08 §`commit_contribution` E.2 has the creation of the existing root FOLDER
 /// refused; a distinct root joins `EHR.folders` (RM ehr master04 §Folders).
-///
-/// NOTE: CNF master07 `create_composition-same_opt_twice` and master08 `two_commits_second_creation`
-/// allow one create per persistent COMPOSITION, which CNF itself calls under debate in the SEC.
-///
-/// NOTE: CNF master08 §Combinations of data sets, B: "some servers might not accept the second
-/// `COMPOSITION` if both `COMPOSITIONs` reference the same persistent OPT".
 ///
 /// NOTE: no specification says what bringing back a deleted one is when a second lives; that it
 /// is judged as a creation is our own design.
 ///
 /// # Errors
-/// [`ServiceError::Conflict`] naming the second object, and its member in a
+/// [`ServiceError::Conflict`] naming the second hierarchy, and its member in a
 /// CONTRIBUTION; the read's storage error.
-pub(in crate::service) async fn refuse_second(
+pub(in crate::service) async fn refuse_second_root(
     tx: &mut PgConnection,
     ehr_id: EhrId,
     alive: &[Alive],
 ) -> Result<(), ServiceError> {
     let ids: Vec<VoId> = alive.iter().map(|alive| alive.vo_id).collect();
-    let Some(second) =
-        crate::storage::ehr_repo::second_of_a_kind(tx, ehr_id, &ids, code::PERSISTENT).await?
-    else {
+    let Some(second) = crate::storage::ehr_repo::second_root(tx, ehr_id, &ids).await? else {
         return Ok(());
     };
-    let refusal = if second.kind == Kind::Composition.as_str() {
-        duplicate_persistent(ehr_id, &second.template_id.unwrap_or_default())
-    } else {
-        let root = second.archetype.unwrap_or_default();
-        let name = second.name.unwrap_or_default();
-        ServiceError::conflict(format!(
-            "EHR {ehr_id} already has a folder hierarchy rooted at {root:?} named {name:?}; \
-             re-creating an existing directory is invalid (CNF schedule master08 \
-             §commit_contribution E.2) — commit a modification, or a hierarchy with a \
-             distinct root (RM ehr master04 §Folders)"
-        ))
-    };
+    let root = second.archetype.unwrap_or_default();
+    let name = second.name.unwrap_or_default();
     let place = alive
         .iter()
         .find(|alive| alive.vo_id == second.vo_id)
         .and_then(|alive| alive.place);
-    Err(refusal.at_place(place))
+    Err(ServiceError::conflict(format!(
+        "EHR {ehr_id} already has a folder hierarchy rooted at {root:?} named {name:?}; \
+         re-creating an existing directory is invalid (CNF schedule master08 \
+         §commit_contribution E.2) — commit a modification, or a hierarchy with a \
+         distinct root (RM ehr master04 §Folders)"
+    ))
+    .at_place(place))
 }

@@ -75,13 +75,10 @@ generation set that release defines; the development run keeps the default
 [![openEHR BASE released][base-rel]][badges]
 [![openEHR OPTIONS released][options-rel]][badges]
 
-The red BASE rows are two deviations FerroEHR carries on purpose
-([Known deviations](#known-deviations)): the committer (decision
+The red BASE rows are the committer deviation FerroEHR carries on purpose
+([Known deviations](#known-deviations), decision
 [#5002](https://github.com/FerroHEALTH/FerroEHR/issues/5002), upstream report
-[#5019](https://github.com/FerroHEALTH/FerroEHR/issues/5019)), and one
-persistent composition per template (decision
-[#8498](https://github.com/FerroHEALTH/FerroEHR/issues/8498), report
-[Veredictum#1095](https://github.com/Vernum-Projecten/Veredictum/issues/1095)). The red OPTIONS
+[#5019](https://github.com/FerroHEALTH/FerroEHR/issues/5019)). The red OPTIONS
 rows are the unit suffix of the FLAT and STRUCTURED formats, where FerroEHR
 follows ITS-REST `master` (decision
 [#7825](https://github.com/FerroHEALTH/FerroEHR/issues/7825), upstream report
@@ -145,7 +142,7 @@ Credentials are in none of these files. The run reads them from the environment.
 
 Veredictum offers no way to declare a deviation: a row that breaks a MUST is
 a failed row, and it stays failed in the results, the badges and the committed
-record. FerroEHR carries four deviations on purpose. The first is about the
+record. FerroEHR carries three deviations on purpose. The first is about the
 committer: the server writes the
 committer of every version from the authenticated, bound caller, and refuses
 with **403** a stated committer that names someone else (RM Common
@@ -196,18 +193,6 @@ the deprecated one. The catalogue still reads the released name, so
 profiles, and `deviations.json` lists them. The decision is
 [#7825](https://github.com/FerroHEALTH/FerroEHR/issues/7825), and the upstream
 report is [#8012](https://github.com/FerroHEALTH/FerroEHR/issues/8012).
-
-The fourth deviation is one persistent composition per template. An EHR holds
-one live persistent composition of a template, on `POST` and in a CONTRIBUTION,
-and a second is refused with **409**. The case
-`contribution_create/commit_contribution-two_persistent_compositions` commits
-one template twice in one CONTRIBUTION and expects **201**. The CNF schedule it
-comes from (master08, data set B) says that some servers might not accept that,
-and asks for two different templates, which FerroEHR accepts. The row fails in
-both profiles until the case uses two. The decision is
-[#8498](https://github.com/FerroHEALTH/FerroEHR/issues/8498), and the case is
-reported as
-[Veredictum#1095](https://github.com/Vernum-Projecten/Veredictum/issues/1095).
 
 ## Running the suite yourself
 

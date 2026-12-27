@@ -350,7 +350,6 @@ fn directory_ask(ehr_id: EhrId, items: &[uuid::Uuid]) -> Ask<'_> {
         ehr_id,
         targets: &[],
         shape: Shape::Directory,
-        persistent: None,
         addressed: None,
         items,
     }

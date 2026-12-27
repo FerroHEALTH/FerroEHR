@@ -9,9 +9,8 @@
 //! and definition revisions (`access_revision!`), the database `now()`, and
 //! for each target object its latest version with the next storage
 //! ordinal and its own restriction mark. An update reads beside them the
-//! stored template and the first content version's root fields, a delete the
-//! content identity of the version it deletes, and a create of a persistent
-//! COMPOSITION whether a live one of its template exists. A target whose tip
+//! stored template and the first content version's root fields, and a delete
+//! the content identity of the version it deletes. A target whose tip
 //! the read finds archived is brought back to the hot tier by a statement of
 //! its own, so every shape's read settles on a generic plan (#6392). A
 //! commit that rides selects beside them the party store's revisions and the
@@ -86,9 +85,6 @@ pub struct Ask<'a> {
     pub targets: &'a [VoId],
     /// What to read beside each target's tip.
     pub shape: Shape,
-    /// The persistent COMPOSITION a create commits, whose live sibling of
-    /// the same template the create is refused by; `None` reads no sibling.
-    pub persistent: Option<Persistent<'a>>,
     /// The `(trunk_version, branch_number, branch_version)` of the version a
     /// delete addresses, whose template its SMART scope is judged on
     /// ([`Shape::Delete`]); `None` reads none.
@@ -96,17 +92,6 @@ pub struct Ask<'a> {
     /// The versioned objects a FOLDER's local `items` reference, which
     /// [`Shape::Directory`] reads the existing ones of.
     pub items: &'a [Uuid],
-}
-
-/// What names a live persistent sibling of a created COMPOSITION.
-#[derive(Debug, Clone, Copy)]
-pub struct Persistent<'a> {
-    /// The template the create commits against.
-    pub template_id: &'a str,
-    /// The `431|persistent|` category code.
-    pub category_code: &'a str,
-    /// The `523|deleted|` lifecycle state, which no live sibling carries.
-    pub deleted_state: &'a str,
 }
 
 /// The EHR and the targets as one gate read found them.
@@ -125,9 +110,6 @@ pub struct Gate {
     pub policy: Option<i64>,
     /// The definition revision the statement read.
     pub definitions: Option<i64>,
-    /// Whether a live persistent sibling [`Ask::persistent`] names exists in
-    /// the EHR.
-    pub persistent_exists: bool,
     /// Which of [`Ask::items`] exist as versioned objects in the EHR, in any
     /// tier and lifecycle state ([`Shape::Directory`]).
     pub known_items: Vec<Uuid>,
@@ -177,12 +159,10 @@ enum Count {
     Many,
 }
 
-/// One statement of the gate read: the shape, whether it reads a persistent
-/// sibling, and how it takes its targets.
+/// One statement of the gate read: the shape, and how it takes its targets.
 #[derive(Debug, Clone, Copy)]
 struct Form {
     shape: Shape,
-    persistent: bool,
     count: Count,
 }
 
@@ -190,13 +170,7 @@ impl Form {
     /// Every form, in the order of [`Self::index`].
     fn all() -> impl Iterator<Item = Self> {
         Shape::ALL.into_iter().flat_map(|shape| {
-            [false, true].into_iter().flat_map(move |persistent| {
-                [Count::None, Count::One, Count::Many].map(|count| Self {
-                    shape,
-                    persistent,
-                    count,
-                })
-            })
+            [Count::None, Count::One, Count::Many].map(|count| Self { shape, count })
         })
     }
 
@@ -215,7 +189,7 @@ impl Form {
             Count::One => 1,
             Count::Many => 2,
         };
-        shape * 6 + usize::from(self.persistent) * 3 + count
+        shape * 3 + count
     }
 
     /// The form of `ask`: a shape that finds its own target takes one.
@@ -227,7 +201,6 @@ impl Form {
         };
         Self {
             shape: ask.shape,
-            persistent: ask.persistent.is_some(),
             count,
         }
     }
@@ -237,10 +210,9 @@ impl Form {
 /// the statement's snapshot when `door`.
 ///
 /// `$1` the EHR, `$2` the target (an array in a form of several, unread in a
-/// form of none), `$3` the persistent template, `$4` the persistent category
-/// code, `$5` the deleted lifecycle state, `$6` to `$8` the tree id of the
-/// version a delete addresses, `$9` the items a FOLDER references and `$10`
-/// the snapshot the ride's facts copy holds.
+/// form of none), `$3` to `$5` the tree id of the version a delete addresses,
+/// `$6` the items a FOLDER references and `$7` the snapshot the ride's facts
+/// copy holds.
 fn statement(form: Form, door: bool) -> String {
     let shape = form.shape;
     let update = if shape.updates() {
@@ -289,24 +261,11 @@ fn statement(form: Form, door: bool) -> String {
     } else {
         ""
     };
-    let persistent = if form.persistent {
-        concat!(
-            // Off the head rows, which one index finds in either tier.
-            "EXISTS (SELECT 1 FROM vo_head ph ",
-            "    JOIN node pn ON pn.tier = ph.tier AND pn.vo_id = ph.vo_id ",
-            "                AND pn.sys_version = ph.trunk_head_content_key AND pn.num = 0 ",
-            "    WHERE ph.ehr_id = $1 AND ph.kind = 'COMPOSITION' AND ph.lifecycle_state <> $5 ",
-            "      AND ph.template_id = $3 ",
-            "      AND pn.data #>> '{category,defining_code,code_string}' = $4)"
-        )
-    } else {
-        "false"
-    };
     let mut sql = SqlText::new();
     sql.push("SELECT ");
     if door {
         sql.push(concat!(
-            party_revisions!("$10"),
+            party_revisions!("$7"),
             "pg_current_snapshot()::text AS fence_snapshot, "
         ));
     }
@@ -314,9 +273,7 @@ fn statement(form: Form, door: bool) -> String {
         "e.is_modifiable, e.restricted_at IS NOT NULL AS restricted, ",
         access_revision!("e.id"),
         ", now() AS ts, "
-    ))
-    .push(persistent)
-    .push(" AS persistent_exists, ");
+    ));
     if form.count == Count::None {
         sql.push("NULL::uuid AS target FROM (VALUES (1)) AS one (x) LEFT JOIN ehr e ON e.id = $1");
         return sql.finish();
@@ -386,7 +343,7 @@ fn addressed(shape: Shape) -> &'static str {
     if shape == Shape::Delete {
         concat!(
             ", (SELECT a.template_id FROM version a WHERE a.vo_id = t.vo_id ",
-            "   AND a.trunk_version = $6 AND a.branch_number = $7 AND a.branch_version = $8) ",
+            "   AND a.trunk_version = $3 AND a.branch_number = $4 AND a.branch_version = $5) ",
             "  AS addressed_template"
         )
     } else {
@@ -394,14 +351,14 @@ fn addressed(shape: Shape) -> &'static str {
     }
 }
 
-/// Which of `$9` exist as versioned objects in the EHR, as
+/// Which of `$6` exist as versioned objects in the EHR, as
 /// `ehr_repo::existing_vo_roots` reads them, and the EHR's highest folder
 /// rank ([`Shape::Directory`]).
 fn known_items(shape: Shape) -> &'static str {
     if shape == Shape::Directory {
         concat!(
             ", ARRAY(SELECT DISTINCT kv.vo_id FROM version kv ",
-            "  WHERE kv.ehr_id = $1 AND kv.vo_id = ANY($9::uuid[])) AS known_items, ",
+            "  WHERE kv.ehr_id = $1 AND kv.vo_id = ANY($6::uuid[])) AS known_items, ",
             "(SELECT COALESCE(MAX(fr.rank), 0) FROM ehr_folder fr WHERE fr.ehr_id = $1) ",
             "  AS folder_rank"
         )
@@ -490,9 +447,6 @@ pub async fn read(conn: &mut PgConnection, ask: Ask<'_>) -> Result<Gate, Storage
         query.bind(ask.targets.first().map(|vo_id| vo_id.0))
     };
     let query = query
-        .bind(ask.persistent.map(|p| p.template_id))
-        .bind(ask.persistent.map(|p| p.category_code))
-        .bind(ask.persistent.map(|p| p.deleted_state))
         .bind(ask.addressed.map(|(trunk, _, _)| trunk))
         .bind(ask.addressed.map(|(_, branch, _)| branch))
         .bind(ask.addressed.map(|(_, _, version)| version))
@@ -546,7 +500,6 @@ pub async fn read(conn: &mut PgConnection, ask: Ask<'_>) -> Result<Gate, Storage
         now,
         policy: first.try_get("policy_revision")?,
         definitions: first.try_get("definition_revision")?,
-        persistent_exists: first.try_get("persistent_exists")?,
         known_items: if ask.shape == Shape::Directory {
             first.try_get("known_items")?
         } else {

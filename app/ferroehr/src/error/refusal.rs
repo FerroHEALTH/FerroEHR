@@ -150,8 +150,6 @@ pub enum ArchiveDefect {
 pub enum Clash {
     /// An EHR with the requested id exists.
     DuplicateEhrId,
-    /// A COMPOSITION with this id exists.
-    CompositionExists,
     /// An EHR for this subject exists.
     EhrForSubject,
     /// Any other state conflict, the storage-classified one included.

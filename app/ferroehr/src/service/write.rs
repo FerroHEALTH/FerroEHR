@@ -16,7 +16,7 @@ use sqlx::{PgConnection, PgPool};
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
-use crate::service::ehr::kind_rules::{Alive, comes_to_life, refuse_second};
+use crate::service::ehr::kind_rules::{Alive, comes_to_life, refuse_second_root};
 use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::fence::FenceHeld;
@@ -194,14 +194,13 @@ impl FerroEhrService {
                 }
                 self.seams.after_gate().await;
                 let fence = guard.fence.clone();
-                // A new directory is judged on its slot, which is the stricter rule, and one
-                // brought back as a new hierarchy of its root is.
+                // A new directory is judged on its slot, the stricter rule; one brought back is
+                // judged as a new hierarchy of its root.
                 let revives = write
                     .placement
                     .as_ref()
                     .is_some_and(Placement::follows_deleted);
-                let judged = comes_to_life(&write.change, revives)
-                    && (revives || write.change.kind() != Kind::Folder);
+                let judged = revives && comes_to_life(&write.change, true);
                 let ready = prepare_write(&mut conn, write, guard, &signing_ctx).await?;
                 let transaction =
                     judged || ready.needs_transaction(&signing_ctx) || !tags.is_empty();
@@ -253,10 +252,10 @@ impl FerroEhrService {
 
     /// Commits `ready` with the item `tags` of its request in the transaction
     /// `tx`, whose last statement reads the access `fence` again before the COMMIT.
-    /// A write `judged` on what an EHR holds one of is judged in it ([`refuse_second`]).
+    /// The root of a directory brought back (`judged`) is judged in it ([`refuse_second_root`]).
     ///
     /// # Errors
-    /// The commit's refusals, the `409` of a second object of what an EHR holds one of, a refused or failed tag write, a moved fence, a record-subject collision at
+    /// The commit's refusals, the `409` of a second directory of one root, a refused or failed tag write, a moved fence, a record-subject collision at
     /// the COMMIT, and a failed commit.
     async fn commit_fenced(
         &self,
@@ -271,7 +270,7 @@ impl FerroEhrService {
         let ehr_id = ready.ehr_id();
         let judged = ehr_id.filter(|_| judged);
         if let Some(ehr_id) = judged {
-            crate::storage::ehr_repo::hold_one_of_a_kind(&mut tx, ehr_id).await?;
+            crate::storage::ehr_repo::hold_folder_roots(&mut tx, ehr_id).await?;
         }
         let written = ready.commit(&mut tx, signing_ctx, recording).await;
         self.seams.before_commit_check().await;
@@ -281,7 +280,7 @@ impl FerroEhrService {
                 vo_id: committed.vo_id,
                 place: None,
             };
-            refuse_second(&mut tx, ehr_id, &[alive]).await?;
+            refuse_second_root(&mut tx, ehr_id, &[alive]).await?;
         }
         self.store_header_tags(&mut tx, (ehr_id, &committed), tags)
             .await?;

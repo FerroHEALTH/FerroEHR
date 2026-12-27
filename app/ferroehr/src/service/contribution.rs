@@ -23,7 +23,7 @@ use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::demographic::validate::Container;
-use crate::service::ehr::kind_rules::{Places, refuse_second, reject_duplicate_singleton};
+use crate::service::ehr::kind_rules::{Places, refuse_second_root, reject_duplicate_singleton};
 use crate::service::ehr::status::SubjectColumns;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::system_log::categories::AccessedContent;
@@ -249,7 +249,6 @@ async fn confirmed_gate(
         ehr_id,
         targets: &targets,
         shape: Shape::Members,
-        persistent: None,
         addressed: None,
         items: &[],
     };
@@ -265,8 +264,8 @@ async fn confirmed_gate(
 }
 
 /// Takes the locks a set judges its rules under, the EHR row first, and
-/// returns the EHR when the set brings to life what it holds one of
-/// ([`refuse_second`]).
+/// returns the EHR when the set brings a FOLDER hierarchy to life
+/// ([`refuse_second_root`]).
 ///
 /// # Errors
 /// The `409` of content for an EHR that is not modifiable, and the storage
@@ -298,7 +297,7 @@ async fn lock_set(
         if !write.needs_content_permission {
             crate::storage::ehr_repo::ehr_is_modifiable_locked(tx, ehr_id, true).await?;
         }
-        crate::storage::ehr_repo::hold_one_of_a_kind(tx, ehr_id).await?;
+        crate::storage::ehr_repo::hold_folder_roots(tx, ehr_id).await?;
     }
     Ok(judged)
 }
@@ -309,7 +308,7 @@ async fn lock_set(
 /// # Errors
 /// The `VERSIONED_COMPOSITION` cross-version rejections (RM ehr
 /// `versioned_composition.adoc`), that of another template, the `409` of a
-/// second object of what an EHR holds one of ([`refuse_second`]), the folder
+/// second directory of one root ([`refuse_second_root`]), the folder
 /// item-reference violations (judged AFTER the set's own inserts so the
 /// verdict never depends on member order; a violation rolls the whole set
 /// back), and the commit-engine placement/storage/signing errors.
@@ -366,7 +365,7 @@ async fn write_contribution(
     .await
     .map_err(body_target_not_found_is_bad_request)?;
     if let Some(ehr_id) = judged {
-        refuse_second(&mut tx, ehr_id, &write.places.alive(&outcome.versions)).await?;
+        refuse_second_root(&mut tx, ehr_id, &write.places.alive(&outcome.versions)).await?;
     }
     if let Some(ehr_id) = ehr_id {
         let own: Vec<VoId> = outcome.versions.iter().map(|v| v.vo_id).collect();
@@ -480,7 +479,7 @@ async fn commit_member_set(
         return Ok(None);
     };
     let changes = std::mem::take(&mut write.changes);
-    let first = (write.gate.take(), &write.places);
+    let first = (write.gate.take(), write.places.listed());
     match cx
         .commit_member_set(ehr_id, (write.supplied_uid, write.audit), changes, first)
         .await?

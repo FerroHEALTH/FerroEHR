@@ -21,7 +21,7 @@ use serde_json::json;
 
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
-use ferroehr::storage::ehr_repo::ONE_OF_A_KIND_LOCK;
+use ferroehr::storage::ehr_repo::FOLDER_ROOT_LOCK;
 use ferroehr::storage::version_repo::guarded::DIRECTORY_SLOT_LOCK;
 use sqlx::PgPool;
 
@@ -164,7 +164,7 @@ async fn a_contribution_adding_a_hierarchy_takes_no_directory_slot_lock() {
 }
 
 /// A new directory waits for the lock the CONTRIBUTIONs that add or bring back
-/// a hierarchy hold ([`ONE_OF_A_KIND_LOCK`]), and takes it after the EHR row, as
+/// a hierarchy hold ([`FOLDER_ROOT_LOCK`]), and takes it after the EHR row, as
 /// they do: while it waits on the row it holds no lock they could wait on.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_new_directory_takes_the_lock_of_a_kind_after_the_ehr_row() {
@@ -188,7 +188,7 @@ async fn a_new_directory_takes_the_lock_of_a_kind_after_the_ehr_row() {
         .expect("the create waits on the EHR row");
     let mut kind = pool.begin().await.expect("begin the lock hold");
     let free: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1, hashtext($2::text))")
-        .bind(ONE_OF_A_KIND_LOCK)
+        .bind(FOLDER_ROOT_LOCK)
         .bind(ehr)
         .fetch_one(&mut *kind)
         .await

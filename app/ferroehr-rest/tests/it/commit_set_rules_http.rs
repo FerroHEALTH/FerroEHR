@@ -5,12 +5,12 @@
 //!
 //! A FOLDER hierarchy of one root is created once (CNF
 //! `master08-func_tc_ehr_contribution` §`commit_contribution` E.2). A
-//! persistent COMPOSITION of one template is created once (CNF master07
-//! `create_composition-same_opt_twice`, master08 `two_commits_second_creation`;
-//! CNF itself calls that rule under debate in the SEC). An update keeps the
+//! persistent COMPOSITION is not held to one per template: RM ehr master04
+//! §Persistent Compositions names "the possibility of more than one instance of
+//! some, e.g. multiple condition-specific problem lists". An update keeps the
 //! template of the version it follows (CNF master07
-//! `update_composition-wrong_template`). ITS-REST overview §openehr-version has `POST` and `PUT` run as the
-//! CONTRIBUTION does, so one rule holds for all three.
+//! `update_composition-wrong_template`). ITS-REST overview §openehr-version has
+//! `POST` and `PUT` run as the CONTRIBUTION does, so one rule holds for all three.
 
 #![expect(
     clippy::disallowed_methods,
@@ -214,49 +214,28 @@ async fn one_directory_root_is_created_once() {
     assert_eq!(stored(&db, "FOLDER").await, (3, 3), "nothing is stored");
 }
 
+/// RM ehr master04 §Persistent Compositions: "the possibility of more than one
+/// instance of some, e.g. multiple condition-specific problem lists".
 #[tokio::test]
-async fn a_persistent_composition_of_one_template_is_created_once() {
-    let (db, app, ehr) = templates("431").await;
-    let list = persistent(FIRST);
-
-    let (status, said) = commit(&app, &ehr, &[creation(&list), creation(&list)]).await;
-    assert_eq!(status, StatusCode::CONFLICT, "twice in one set: {said}");
-    assert_eq!(
-        stored(&db, "COMPOSITION").await,
-        (0, 0),
-        "nothing is stored"
-    );
-
-    let set = [creation(&list), creation(&persistent(SECOND))];
-    let (status, said) = commit(&app, &ehr, &set).await;
-    assert_eq!(status, StatusCode::CREATED, "two templates: {said}");
-
-    let (status, said) = commit(&app, &ehr, &[creation(&list)]).await;
-    assert_eq!(status, StatusCode::CONFLICT, "CONTRIBUTION: {said}");
-    let (status, _, said) = post(&app, &ehr, "composition", &list).await;
-    assert_eq!(status, StatusCode::CONFLICT, "POST: {said}");
-    assert_eq!(stored(&db, "COMPOSITION").await, (2, 2));
-}
-
-/// The rule counts what is live once the whole set is written.
-#[tokio::test]
-async fn a_set_that_deletes_the_first_makes_room_for_a_second() {
+async fn an_ehr_holds_more_than_one_persistent_composition_of_one_template() {
     let (db, app, ehr) = templates("431").await;
     let list = persistent(FIRST);
     let (status, first, said) = post(&app, &ehr, "composition", &list).await;
-    assert_eq!(status, StatusCode::CREATED, "{said}");
-    let (status, said) = commit(&app, &ehr, &[creation(&list), deletion(&first)]).await;
-    assert_eq!(status, StatusCode::CREATED, "{said}");
-    assert_eq!(stored(&db, "COMPOSITION").await, (1, 3));
-}
+    assert_eq!(status, StatusCode::CREATED, "the first: {said}");
+    let (status, _, said) = post(&app, &ehr, "composition", &list).await;
+    assert_eq!(status, StatusCode::CREATED, "a second by POST: {said}");
+    let set = [creation(&list), creation(&list)];
+    let (status, said) = commit(&app, &ehr, &set).await;
+    assert_eq!(status, StatusCode::CREATED, "two in one set: {said}");
+    assert_eq!(stored(&db, "COMPOSITION").await, (4, 4));
 
-#[tokio::test]
-async fn an_event_composition_of_one_template_is_created_any_number_of_times() {
-    let (db, app, ehr) = templates("433").await;
-    let event = composition(FIRST, ("433", "event"));
-    let (status, said) = commit(&app, &ehr, &[creation(&event), creation(&event)]).await;
+    let (status, said) = commit(&app, &ehr, &[deletion(&first)]).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
-    assert_eq!(stored(&db, "COMPOSITION").await, (2, 2));
+    assert_eq!(stored(&db, "COMPOSITION").await, (3, 5));
+    let back = restoration(&next(&first), &list);
+    let (status, said) = commit(&app, &ehr, &[back]).await;
+    assert_eq!(status, StatusCode::CREATED, "brought back: {said}");
+    assert_eq!(stored(&db, "COMPOSITION").await, (4, 6));
 }
 
 /// One member takes the one guarded statement, and a FOLDER beside it the
@@ -371,38 +350,6 @@ async fn a_target_is_judged_before_its_template() {
     assert_eq!(stored(&db, "FOLDER").await, (0, 0));
 }
 
-/// What a deleted object comes back as is judged as a creation is: our own
-/// design, the `revert` edge being RM common master06 §Version Lifecycle.
-#[tokio::test]
-async fn a_deleted_persistent_composition_comes_back_only_when_no_other_lives() {
-    let (db, app, ehr) = templates("431").await;
-    let list = persistent(FIRST);
-    let (status, first, said) = post(&app, &ehr, "composition", &list).await;
-    assert_eq!(status, StatusCode::CREATED, "{said}");
-    let (status, said) = commit(&app, &ehr, &[deletion(&first)]).await;
-    assert_eq!(status, StatusCode::CREATED, "{said}");
-    let (status, second, said) = post(&app, &ehr, "composition", &list).await;
-    assert_eq!(status, StatusCode::CREATED, "after the delete: {said}");
-
-    let back = restoration(&next(&first), &list);
-    for set in [
-        vec![back.clone()],
-        vec![modification(&second, &list), back.clone()],
-    ] {
-        let (status, said) = commit(&app, &ehr, &set).await;
-        assert_eq!(status, StatusCode::CONFLICT, "while another lives: {said}");
-        assert!(
-            said.contains(&format!("versions[{}]", set.len() - 1)),
-            "{said}"
-        );
-    }
-    assert_eq!(stored(&db, "COMPOSITION").await, (1, 3));
-
-    let (status, said) = commit(&app, &ehr, &[back, deletion(&second)]).await;
-    assert_eq!(status, StatusCode::CREATED, "in place of the other: {said}");
-    assert_eq!(stored(&db, "COMPOSITION").await, (1, 5));
-}
-
 #[tokio::test]
 async fn a_deleted_directory_root_comes_back_only_when_no_other_has_it() {
     let (db, app) = common::test_router().await;
@@ -448,69 +395,36 @@ async fn a_live_directory_may_be_renamed_to_another_root() {
     assert_eq!(stored(&db, "FOLDER").await, (2, 3));
 }
 
-/// Every state but the deleted one is live (RM common master06 §Version
-/// Lifecycle), so a draft, a deactivated and an abandoned one each stand in
-/// the way of a second.
+/// An EHR can hold two directories of one root, here by a rename. A set is
+/// judged on what it brings to life alone, so it attests and updates either.
 #[tokio::test]
-async fn a_first_in_any_state_but_deleted_refuses_a_second() {
-    let (_db, app, _) = templates("431").await;
-    let list = persistent(FIRST);
-    let (draft, inactive) = (("553", "incomplete"), ("800", "inactive"));
-    for states in [
-        vec![draft],
-        vec![inactive],
-        vec![draft, ("801", "abandoned")],
-    ] {
-        let ehr = create_ehr(&app).await;
-        let (status, mut tip, said) = post(&app, &ehr, "composition", &list).await;
-        assert_eq!(status, StatusCode::CREATED, "{said}");
-        for state in &states {
-            let member = after(&tip, ("251", "modification"), *state, Some(&list));
-            let (status, said) = commit(&app, &ehr, &[member]).await;
-            assert_eq!(status, StatusCode::CREATED, "{state:?}: {said}");
-            tip = next(&tip);
-        }
-        let (status, _, said) = post(&app, &ehr, "composition", &list).await;
-        assert_eq!(status, StatusCode::CONFLICT, "POST, {states:?}: {said}");
-        let (status, said) = commit(&app, &ehr, &[creation(&list)]).await;
-        assert_eq!(
-            status,
-            StatusCode::CONFLICT,
-            "CONTRIBUTION, {states:?}: {said}"
-        );
-    }
-}
-
-/// An EHR can hold two of a kind from an import. A set is judged on what it
-/// brings to life alone, so it attests and updates either of them.
-#[tokio::test]
-async fn a_set_is_not_refused_for_an_object_it_only_attests_or_updates() {
-    let (db, app, ehr) = templates("431").await;
-    let (status, first, said) = post(&app, &ehr, "composition", &persistent(FIRST)).await;
+async fn a_set_is_not_refused_for_a_directory_it_only_attests_or_updates() {
+    let (db, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let (root, older) = (folder("directory", "root"), folder("directory", "older"));
+    let (status, first, said) = post(&app, &ehr, "directory", &root).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
-    let (status, _, said) = post(&app, &ehr, "composition", &persistent(SECOND)).await;
+    let (status, said) = commit(&app, &ehr, &[creation(&older)]).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
-    sqlx::query("UPDATE clinical.vo_head SET template_id = $1 WHERE kind = 'COMPOSITION'")
-        .bind(FIRST)
-        .execute(&db.pool())
-        .await
-        .expect("two of one template");
+    let (status, said) = commit(&app, &ehr, &[modification(&first, &older)]).await;
+    assert_eq!(status, StatusCode::CREATED, "two of one root: {said}");
 
-    let set = [creation(&folder("directory", "root")), attested(&first)];
+    let set = [creation(&folder("episodes", "a")), attested(&first)];
     let (status, said) = commit(&app, &ehr, &set).await;
     assert_eq!(status, StatusCode::CREATED, "attested: {said}");
     let set = [
-        creation(&folder("episodes", "root")),
-        modification(&first, &persistent(FIRST)),
+        creation(&folder("episodes", "b")),
+        modification(&next(&first), &older),
     ];
     let (status, said) = commit(&app, &ehr, &set).await;
     assert_eq!(status, StatusCode::CREATED, "updated: {said}");
+    assert_eq!(stored(&db, "FOLDER").await, (4, 6));
 }
 
 /// A set that makes its EHR modifiable again writes the EHR row after it took
-/// the lock of the rule, and creates what the EHR holds one of.
+/// the lock of the rule, and creates a directory beside a composition.
 #[tokio::test]
-async fn a_set_that_reactivates_its_ehr_creates_what_it_holds_one_of() {
+async fn a_set_that_reactivates_its_ehr_creates_a_directory() {
     let (db, app, ehr) = templates("431").await;
     let path = format!("{BASE}/ehr/{ehr}/ehr_status");
     let (status, headers, said) = send(&app, req("GET", path.as_str()).build()).await;
@@ -680,50 +594,4 @@ async fn a_hierarchy_of_another_root_is_stored_beside_a_new_directory() {
         1
     };
     assert_eq!(stored(&db, "FOLDER").await, (hierarchies, hierarchies));
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn of_writes_that_create_one_persistent_composition_at_once_one_is_stored() {
-    let (db, app, ehr) = templates("431").await;
-    let list = persistent(FIRST);
-    let writes = vec![
-        posted(&ehr, "contribution", &set_of(&creation(&list))),
-        posted(&ehr, "composition", &list),
-        posted(&ehr, "composition", &list),
-    ];
-    one_wins(&db, &app, &ehr, writes).await;
-    assert_eq!(stored(&db, "COMPOSITION").await, (1, 1));
-}
-
-/// How many CONTRIBUTIONs and item tags the store holds.
-async fn contributions_and_tags(db: &testkit::TestDb) -> (i64, i64) {
-    sqlx::query_as(
-        "SELECT (SELECT count(*) FROM clinical.contribution), \
-                (SELECT count(*) FROM clinical.item_tag)",
-    )
-    .fetch_one(&db.pool())
-    .await
-    .expect("the counts")
-}
-
-/// A creation refused inside its transaction leaves neither its CONTRIBUTION
-/// nor the item tags its request brought.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_creation_refused_in_its_transaction_leaves_nothing() {
-    let (db, app, ehr) = templates("431").await;
-    let list = persistent(FIRST);
-    let (contributions, tags) = contributions_and_tags(&db).await;
-    let tagged = || {
-        req("POST", format!("{BASE}/ehr/{ehr}/composition"))
-            .header("openehr-item-tag", "key=\"reviewed\"")
-            .json(list.to_string())
-            .build()
-    };
-    one_wins(&db, &app, &ehr, vec![tagged(), tagged()]).await;
-    assert_eq!(stored(&db, "COMPOSITION").await, (1, 1));
-    assert_eq!(
-        contributions_and_tags(&db).await,
-        (contributions + 1, tags + 1),
-        "one CONTRIBUTION and one tag"
-    );
 }

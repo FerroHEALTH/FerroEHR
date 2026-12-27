@@ -66,17 +66,6 @@
       "deviation": "The STRUCTURED answer names a quantity's unit |units, the corrected suffix of ITS-REST master (SPECPR-526, openEHR/specifications-ITS-REST#139), where the released text and the catalogue read |unit. FerroEHR still accepts |unit on input.",
       "decision": "https://github.com/FerroHEALTH/FerroEHR/issues/7825",
       "upstream_report": "https://github.com/FerroHEALTH/FerroEHR/issues/8012"
-    },
-    {
-      "case": "contribution_create/commit_contribution-two_persistent_compositions",
-      "clause": {
-        "source": "specs/openehr/CNF/docs/platform_test_schedule/master08-func_tc_ehr_contribution.adoc",
-        "section": "Combinations of data sets, B",
-        "quote": "depending on the server implementation, some servers might not accept the second `COMPOSITION` if both `COMPOSITIONs` reference the same persistent OPT. So this test case considers both `COMPOSITIONs` reference different persistent OPTs."
-      },
-      "deviation": "The case commits one persistent template twice in one CONTRIBUTION and expects 201; FerroEHR refuses the second with 409, as POST does. The schedule allows that and asks for two different persistent OPTs, so the fault is the catalogue's; FerroEHR accepts two templates.",
-      "decision": "https://github.com/FerroHEALTH/FerroEHR/issues/8498",
-      "upstream_report": "https://github.com/Vernum-Projecten/Veredictum/issues/1095"
     }
   ]
 }

@@ -11,12 +11,10 @@
 use ferroehr::db::domain::DomainPools;
 use ferroehr::ids::VoId;
 use ferroehr::service::FerroEhrService;
-use ferroehr::storage::version_repo::gate::{self, Ask, Persistent, Shape};
-use serde_json::Value;
-use sqlx::{PgConnection, Row as _};
+use ferroehr::storage::version_repo::gate::{self, Ask, Shape};
+use sqlx::PgConnection;
 
 use crate::fixtures::{composition, create_ehr, uv};
-use crate::storage_plans::{Scan, scans};
 
 /// The executions of each form, past the five custom plans.
 const RUNS: usize = 8;
@@ -54,25 +52,15 @@ async fn every_gate_read_settles_on_a_generic_plan() {
         vo_ids.push(created.vo_id);
     }
     let one = &vo_ids[..1];
-    let persistent = Persistent {
-        template_id: "ferroehr.test.v1",
-        category_code: "431",
-        deleted_state: "523",
-    };
     let ask = |targets, shape| Ask {
         ehr_id,
         targets,
         shape,
-        persistent: None,
         addressed: None,
         items: &[],
     };
     let asks = [
         ask(&[], Shape::Plain),
-        Ask {
-            persistent: Some(persistent),
-            ..ask(&[], Shape::Plain)
-        },
         ask(one, Shape::Update),
         Ask {
             addressed: Some((1, 0, 0)),
@@ -96,7 +84,7 @@ async fn every_gate_read_settles_on_a_generic_plan() {
         }
     }
     let gates = plans(&mut clinical, "SELECT e.is_modifiable").await;
-    assert_eq!(gates.len(), 8, "one statement per form: {gates:?}");
+    assert_eq!(gates.len(), 7, "one statement per form: {gates:?}");
     let mut party = ferroehr::db::acquire::acquire(&pools.party)
         .await
         .expect("a party connection");
@@ -119,88 +107,6 @@ async fn every_gate_read_settles_on_a_generic_plan() {
         "custom plans, generic plans and statement of each form that keeps planning: \
          {unsettled:#?}"
     );
-}
-
-/// The generic plan of the one statement on `conn` whose text starts with
-/// `prefix` and holds `part`, sequential scans discouraged.
-async fn generic_plan(conn: &mut PgConnection, prefix: &str, part: &str) -> Vec<Scan> {
-    let mut statements = plans(conn, prefix).await;
-    statements.retain(|(_, _, statement)| statement.contains(part));
-    let [(_, _, statement)] = statements.as_slice() else {
-        panic!("one statement of {prefix:?}: {statements:?}");
-    };
-    sqlx::query("SET enable_seqscan = off")
-        .execute(&mut *conn)
-        .await
-        .expect("discourage sequential scans");
-    let plan: Value = sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "EXPLAIN (GENERIC_PLAN, FORMAT JSON) {statement}"
-    )))
-    .fetch_one(&mut *conn)
-    .await
-    .expect("explain the generic plan")
-    .try_get(0)
-    .expect("EXPLAIN FORMAT JSON returns one json column");
-    scans(&plan)
-}
-
-/// What an EHR holds one of is looked for from its head rows, by the key of
-/// the EHR, and in the node rows by theirs, so neither the gate read of a
-/// persistent create nor the read that judges it in its transaction scans a
-/// partition of the archive, which has no key by EHR or template.
-#[tokio::test]
-async fn a_second_of_a_kind_is_found_by_key_in_every_tier() {
-    let db = testkit::db().await.expect("testkit database");
-    let pools = DomainPools::from_shared(&db.pool());
-    let svc = FerroEhrService::new(&pools);
-    let ehr_id = create_ehr(&svc).await;
-    let created = svc
-        .create_composition(ehr_id, uv(&composition("one"), "249", None))
-        .await
-        .expect("the composition commits");
-    let mut conn = ferroehr::db::acquire::acquire(&pools.clinical)
-        .await
-        .expect("a clinical connection");
-    let persistent = Persistent {
-        template_id: "ferroehr.test.v1",
-        category_code: "431",
-        deleted_state: "523",
-    };
-    let ask = Ask {
-        ehr_id,
-        targets: &[],
-        shape: Shape::Plain,
-        persistent: Some(persistent),
-        addressed: None,
-        items: &[],
-    };
-    gate::read(&mut conn, ask).await.expect("the gate read");
-    let second =
-        ferroehr::storage::ehr_repo::second_of_a_kind(&mut conn, ehr_id, &[created.vo_id], "431")
-            .await
-            .expect("the judging read");
-    assert!(second.is_none(), "{second:?}");
-    for (prefix, part) in [
-        ("SELECT e.is_modifiable", "FROM vo_head ph"),
-        ("WITH made AS", "FROM made m"),
-    ] {
-        let read = generic_plan(&mut conn, prefix, part).await;
-        let heads = read.iter().filter(|scan| scan.relation == "vo_head");
-        assert!(heads.count() > 0, "{prefix} reads the head rows: {read:#?}");
-        let unkeyed: Vec<_> = read
-            .iter()
-            .filter(|scan| {
-                ["vo_head", "version", "node"]
-                    .iter()
-                    .any(|table| scan.relation.starts_with(table))
-            })
-            .filter(|scan| scan.index_cond.is_none() && scan.node_type != "Bitmap Heap Scan")
-            .collect();
-        assert!(
-            unkeyed.is_empty(),
-            "{prefix} reads by key alone: {unkeyed:#?}"
-        );
-    }
 }
 
 /// The tier of every version and of the head row of `vo_id`.
@@ -236,7 +142,6 @@ async fn a_gate_read_brings_an_archived_target_back_to_the_hot_tier() {
             ehr_id,
             targets: &[created.vo_id],
             shape: Shape::Update,
-            persistent: None,
             addressed: None,
             items: &[],
         },
@@ -259,7 +164,6 @@ async fn a_gate_read_brings_an_archived_target_back_to_the_hot_tier() {
             ehr_id,
             targets: &[created.vo_id],
             shape: Shape::Update,
-            persistent: None,
             addressed: None,
             items: &[],
         },

@@ -7,7 +7,7 @@
 
 use super::{Beside, DIRECTORY_SLOT_LOCK, SetMember};
 use crate::db::server_version::FindOrStore;
-use crate::storage::ehr_repo::ONE_OF_A_KIND_LOCK;
+use crate::storage::ehr_repo::FOLDER_ROOT_LOCK;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::version_repo::audit_shared::{SharedPlan, SharedRef, shared_value};
 use crate::storage::version_repo::{commit, ehr_create, fence, head_upsert};
@@ -278,7 +278,7 @@ fn guard_ctes(
 /// head as its gate read found them ([`super::DirectorySlot`]), read by
 /// `directory_slot_held` once its argument took the EHR's
 /// [`super::DIRECTORY_SLOT_LOCK`]; `true` otherwise. A new hierarchy
-/// (`$first + 3`) takes [`ONE_OF_A_KIND_LOCK`] before it, so a CONTRIBUTION that
+/// (`$first + 3`) takes [`FOLDER_ROOT_LOCK`] before it, so a CONTRIBUTION that
 /// adds one or brings one back waits for it, or is seen by it.
 fn slot_held(sql: &mut SqlText, ehr: Token, lead: Lead) {
     match lead {
@@ -290,7 +290,7 @@ fn slot_held(sql: &mut SqlText, ehr: Token, lead: Lead) {
             sql.push("directory_slot_held( (SELECT count(pg_advisory_xact_lock(l.class, hashtext(")
                 .token(ehr)
                 .push("::text))) > 0 FROM (SELECT w.class FROM (SELECT count(*) FROM e) AS r, (VALUES (1, ")
-                .integer(i64::from(ONE_OF_A_KIND_LOCK))
+                .integer(i64::from(FOLDER_ROOT_LOCK))
                 .push(", ")
                 .param(first + 3)
                 .push("::bool), (2, ")
