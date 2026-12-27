@@ -193,6 +193,12 @@ const shell = {
     },
     composeForm: {
         required: 'Required',
+        // A folded entry that holds a value.
+        filled: 'Filled in',
+        refused: {
+            one: '{count} value was refused. Nothing is saved.',
+            other: '{count} values were refused. Nothing is saved.',
+        },
         none: 'None',
         yes: 'Yes',
         no: 'No',

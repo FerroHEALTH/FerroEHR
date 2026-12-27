@@ -285,12 +285,22 @@ clipboard.
 `/patients/{ehr_id}/compositions/new`. Pick one of the CDR's ADL 1.4
 templates and the viewer builds the form from its operational template
 (ITS-REST 1.1.0, `GET /definition/template/adl1.4/{template_id}`): one card
-per item of the composition, with the item's archetype beside its name, and
-one field per element the template gives a value. A field is named as the
+per entry, under the names of the sections around it, and one field per element
+the template gives a value. A field is named as the
 template names it, with its unit, the range the template allows and its
 coded list. Fields the template marks as required say so. A template that the
 access policy keeps your role from writing is not in the list, and the form
 names it.
+
+Select the name of an entry to open or fold its card. An entry the template does
+not ask for starts folded when it holds nothing, so a problem, the exclusion of
+one and "Absence of information" stand apart, and you open the one you mean. A
+folded entry that holds a value says "Filled in". The form of a new version, a
+draft and a change in a contribution draws its entries the same way.
+
+When the viewer refuses values, the form lists each of them with its sections,
+its entry and its field. Select one to go to it; its card opens. A contribution
+opens the first change with a refused value.
 
 An element that may hold one of several kinds of value has a field for each
 kind, with the kind behind its name. It holds one of them: while one field has a
@@ -512,8 +522,8 @@ fields you change put into it:
 - A version that is no draft states the `archetype_details` of each entry. A
   draft may lack them, and no field asks for them: they follow from the
   entry's archetype.
-- The form draws the first of what repeats. When an item holds more stored
-  values than the form shows, it says how many. They stay as they are.
+- The form draws the first of what repeats. When an entry holds more stored
+  values than the form shows, its card says how many. They stay as they are.
 - A version the form cannot read entry by entry is not opened for an edit.
   Correct it through the API.
 

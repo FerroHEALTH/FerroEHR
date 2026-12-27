@@ -11,10 +11,19 @@ const VITAL_SIGNS = new URL('../../../../../corpus/templates/ckm/vital-signs.opt
 /** The prescription template, whose elements take several kinds of value; any template named for one. */
 const PRESCRIPTION = new URL('../../../../../corpus/templates/ckm/eprescription-fhir.opt', import.meta.url);
 
+/** The International Patient Summary, whose sections hold several entries each; any template named for a summary. */
+const SUMMARY = new URL('../../../../../corpus/templates/ckm/international-patient-summary.opt', import.meta.url);
+
+/** The operational template the ADL 1.4 template `id` stands for. */
+function source(id: string): URL {
+    if (id.includes('summary')) return SUMMARY;
+    return id.includes('prescription') ? PRESCRIPTION : VITAL_SIGNS;
+}
+
 /** The ADL 1.4 template `id` as `accept` asks for it: its OPT, or its web template. */
 function adl14(id: string, accept: string): Reply {
     return accept.startsWith('application/xml')
-        ? { type: 'application/xml', body: readFileSync(id.includes('prescription') ? PRESCRIPTION : VITAL_SIGNS) }
+        ? { type: 'application/xml', body: readFileSync(source(id)) }
         : fixture('web-template.json');
 }
 

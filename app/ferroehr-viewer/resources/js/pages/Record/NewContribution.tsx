@@ -30,7 +30,7 @@ import {
 } from '@ferrohealth/ui';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ChevronDownIcon, PlusIcon, XIcon } from 'lucide-react';
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { BarredTemplates } from '@/components/BarredTemplates';
 import { CodeSelect } from '@/components/CodeSelect';
@@ -453,22 +453,39 @@ export default function NewContribution(props: Readonly<Props>) {
             },
         });
     const stage = (change: StagedChange) => {
-        restage(
-            staged.some((other) => other.id === change.id)
-                ? staged.map((other) => (other.id === change.id ? change : other))
-                : [...staged, change],
-        );
+        const at = staged.findIndex((other) => other.id === change.id);
+        if (at < 0) restage([...staged, change]);
+        else {
+            setStaged(staged.with(at, change));
+            // The other changes keep their place, and so do their refusals.
+            const others = Object.entries(errors).filter(
+                ([key]) => key.startsWith('changes.') && !key.startsWith(`changes.${at}.`),
+            );
+            form.clearErrors();
+            form.setError(Object.fromEntries(others) as Record<'description', string>);
+        }
         setPanel({ kind: 'show', id: change.id });
     };
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.transform((data) => ({ ...data, changes: staged.map(postedChange) }));
-        form.post(recordHref(ehrId, 'contributions'), { preserveScroll: true });
+        form.post(recordHref(ehrId, 'contributions'), {
+            preserveScroll: true,
+            // The form of the first refused change opens, which lists each value and leads to it.
+            onError: (refused) => {
+                const change = staged.find((_, index) => Object.keys(changeErrors(refused, index)).length > 0);
+                if (change) setPanel({ kind: 'edit', change });
+            },
+        });
     };
 
     const shown = panel?.kind === 'show' ? staged.find((change) => change.id === panel.id) : undefined;
     const editing = panel?.kind === 'edit' ? panel.change : undefined;
     const editingIndex = editing ? staged.findIndex((change) => change.id === editing.id) : -1;
+    const editingErrors = useMemo(
+        () => (editingIndex >= 0 ? changeErrors(errors, editingIndex) : {}),
+        [errors, editingIndex],
+    );
     const formError = errors.changes ? t.errors.count : errors.committer ? t.errors.committer : undefined;
 
     let beside: ReactNode = null;
@@ -527,7 +544,7 @@ export default function NewContribution(props: Readonly<Props>) {
                 key={editing.id}
                 initial={editing}
                 isStaged={editingIndex >= 0}
-                errors={editingIndex >= 0 ? changeErrors(errors, editingIndex) : {}}
+                errors={editingErrors}
                 changeTypes={changeTypes}
                 title={nameOf(editing)}
                 onStage={stage}

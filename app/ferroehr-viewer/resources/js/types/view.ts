@@ -423,10 +423,23 @@ export type FormField = {
     clearing?: { parts: string[]; clusters: string[]; stays: string };
 };
 
-/** The fields under one item of the composition (`views::form::Group`). */
+/** A section around an entry (`views::form::cards::Section`). */
+export type FormSection = {
+    key: string;
+    name: string;
+    /** Whether the template asks for it. */
+    required: boolean;
+};
+
+/** The fields of one entry, or of another item that is no section (`views::form::cards::Group`). */
 export type FormGroup = {
+    key: string;
+    /** The sections around it, the outermost first. */
+    sections: FormSection[];
     name: string;
     archetype: string | null;
+    /** Whether the template asks for it in the sections around it. */
+    required: boolean;
     fields: FormField[];
     /** How many stored values of the item the form does not show. */
     more?: number;

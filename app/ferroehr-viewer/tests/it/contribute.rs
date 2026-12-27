@@ -25,7 +25,7 @@ use wiremock::matchers::{header, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::amend::{corrected, stored, untouched, version_in};
-use crate::compose::{TEMPERATURE, UNIT, serve_person, vital_signs};
+use crate::compose::{PULSE, TEMPERATURE, UNIT, serve_person, vital_signs};
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
 /// The invented EHR.
@@ -625,4 +625,26 @@ async fn a_commit_without_a_description_is_refused() {
     commit(&viewer, &session, &form)
         .await
         .assert_invalid_messages(&[("description", "description")]);
+}
+
+/// One answer names the refused values of every change.
+#[tokio::test]
+async fn a_commit_names_the_refused_values_of_each_change() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve(&viewer).await;
+    commits_answer(&viewer, 201).await;
+    let mut version = amendment();
+    if let Staged::Version { values, .. } = &mut version {
+        values.extend(temperature("hot"));
+        values.insert(String::from(PULSE), String::from("fast"));
+    }
+    commit(&viewer, &session, &posted(vec![creation("warm"), version]))
+        .await
+        .assert_invalid_messages(&[
+            (&format!("changes.0.values.{TEMPERATURE}"), "decimal"),
+            (&format!("changes.1.values.{TEMPERATURE}"), "decimal"),
+            (&format!("changes.1.values.{PULSE}"), "decimal"),
+        ]);
+    assert!(committed(&viewer).await.is_empty(), "nothing is committed");
 }

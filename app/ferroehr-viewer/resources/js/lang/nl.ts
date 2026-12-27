@@ -194,6 +194,12 @@ const shell: ShellWords = {
     },
     composeForm: {
         required: 'Verplicht',
+        // A folded entry that holds a value.
+        filled: 'Ingevuld',
+        refused: {
+            one: '{count} waarde is geweigerd. Er is niets opgeslagen.',
+            other: '{count} waarden zijn geweigerd. Er is niets opgeslagen.',
+        },
         none: 'Geen',
         yes: 'Ja',
         no: 'Nee',
