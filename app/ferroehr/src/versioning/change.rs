@@ -175,7 +175,9 @@ impl Committed {
 
 /// Meter a just-committed version on the
 /// [`COMPOSITIONS_COMMITTED`](crate::telemetry::metrics::COMPOSITIONS_COMMITTED)
-/// counter; kinds other than COMPOSITION are ignored.
+/// counter, kinds other than COMPOSITION ignored, and count it towards the
+/// next refresh of the planner statistics
+/// ([`COMMITTED`](crate::db::parent_statistics::COMMITTED)).
 ///
 /// Every commit route calls this after its transaction has committed, so a
 /// rolled-back write is never counted; the increment therefore cannot live in
@@ -186,6 +188,7 @@ impl Committed {
 /// stores (`AUDIT_DETAILS.Change_type_valid`, RM common master04 §Audit
 /// Details), so the series survives terminology display-text changes.
 pub(crate) fn meter_committed(committed: &Committed) {
+    crate::db::parent_statistics::COMMITTED.count();
     if committed.kind == Kind::Composition {
         crate::telemetry::metrics::metrics()
             .compositions_committed

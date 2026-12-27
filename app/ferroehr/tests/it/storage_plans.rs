@@ -1270,6 +1270,20 @@ fn dated_composition(name: &str, start: &str) -> Value {
 /// and the statistics over them.
 async fn seed_dated(svc: &FerroEhrService, pool: &PgPool, targets: &[&str]) {
     seed(svc, pool).await;
+    commit_dated(svc, targets).await;
+    pool.execute("ANALYZE")
+        .await
+        .expect("give the planner statistics over the dated compositions");
+    ferroehr::db::parent_statistics::refresh_pools(
+        &ferroehr::db::domain::DomainPools::from_shared(pool),
+    )
+    .await
+    .expect("analyze the partitioned parents");
+}
+
+/// One EHR with [`DATED_COMPOSITIONS`] compositions a minute apart, each with
+/// a link to every one of `targets`.
+async fn commit_dated(svc: &FerroEhrService, targets: &[&str]) {
     let ehr = crate::fixtures::create_ehr(svc).await;
     for minute in 0..DATED_COMPOSITIONS {
         let start = format!(
@@ -1295,14 +1309,6 @@ async fn seed_dated(svc: &FerroEhrService, pool: &PgPool, targets: &[&str]) {
             .await
             .expect("commit a dated composition");
     }
-    pool.execute("ANALYZE")
-        .await
-        .expect("give the planner statistics over the dated compositions");
-    ferroehr::db::parent_statistics::refresh_pools(
-        &ferroehr::db::domain::DomainPools::from_shared(pool),
-    )
-    .await
-    .expect("analyze the partitioned parents");
 }
 
 /// Holds the page of ten rows of `aql` over the population to the start-time
@@ -1339,6 +1345,59 @@ async fn the_newest_compositions_page_reads_the_start_time_index() {
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
     seed_dated(&svc, &pool, &[]).await;
     assert_page_off_the_start_time_index(&pool, NEWEST_AQL).await;
+}
+
+/// A new store's first queries plan on what it holds: once the refresh that
+/// follows its growth ran, with no other `ANALYZE`, the same page reads the
+/// start-time index and stops at its limit (#8471).
+#[tokio::test]
+async fn a_store_that_just_grew_reads_the_newest_page_off_the_start_time_index() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    crate::bulk_statistics::without_autovacuum(&pool).await;
+    // NOTE: PostgreSQL 18, §27.2, a backend reports its changed rows at the latest when it exits.
+    let writer = PgPool::connect(db.url()).await.expect("the writer's pool");
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&writer));
+    commit_dated(&svc, &[]).await;
+    drop(svc);
+    writer.close().await;
+    let reported = || async {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT n_mod_since_analyze = (SELECT count(*) FROM clinical.node_hot) \
+             FROM pg_stat_all_tables WHERE schemaname = 'clinical' AND relname = 'node_hot'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("the statistics state of the nodes reads")
+    };
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !reported().await {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the changed rows reach the statistics"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+
+    let pools = ferroehr::db::domain::DomainPools::from_shared(&pool);
+    let grown = ferroehr::db::parent_statistics::refresh_grown(&pools)
+        .await
+        .expect("refresh the stores that grew");
+    for table in ["clinical.node", "clinical.node_hot"] {
+        assert!(
+            grown.analyzed.iter().any(|analyzed| analyzed == table),
+            "{table} is analyzed: {grown:?}"
+        );
+    }
+    assert_page_off_the_start_time_index(&pool, NEWEST_AQL).await;
+
+    let again = ferroehr::db::parent_statistics::refresh_grown(&pools)
+        .await
+        .expect("refresh the stores again");
+    assert!(
+        !again.analyzed.iter().any(|table| table == "clinical.node"),
+        "a parent no write moved since is left alone: {again:?}"
+    );
 }
 
 /// The same page with a list inside each composition opened into rows, or
