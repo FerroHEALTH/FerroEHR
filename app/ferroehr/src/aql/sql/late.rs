@@ -32,7 +32,7 @@ use crate::storage::access_projection::POLICY_REVISIONS;
 use super::anchor::ValueAnchor;
 use super::defer::{PARENT_KEY, bound_rows};
 use super::entry::{Entry, SUBTREE_AGG, SUBTREE_ROWS, ehr_type_indexed};
-use super::expr::{col, derived_col, hot, iden};
+use super::expr::{always, col, derived_col, hot, iden};
 use super::stream::{StreamPlan, subtree_rows};
 use super::value::promoted_column;
 use super::{
@@ -126,7 +126,7 @@ impl Late {
             JoinType::Join,
             bound_rows(VersionRow::Table, &inner, on),
             iden(&self.version),
-            Expr::val(true),
+            always(),
         );
     }
 
@@ -158,7 +158,7 @@ impl Late {
         for (column, suffix) in PARENT_KEY {
             keys.expr_as(derived_col(page, &format!("{key}_{suffix}")), column);
         }
-        outer.join_lateral(JoinType::Join, keys, iden(&k), Expr::val(true));
+        outer.join_lateral(JoinType::Join, keys, iden(&k), always());
         let inner = format!("{}_l", self.root);
         let Some(joint) = joint else {
             let on = hot(&inner, Node::Tier)
@@ -166,7 +166,7 @@ impl Late {
                 .and(col(&inner, Node::SysVersion).eq(col(&k, Node::SysVersion)))
                 .and(col(&inner, Node::Num).eq(col(&k, Node::Num)));
             let rows = bound_rows(Node::Table, &inner, on);
-            outer.join_lateral(JoinType::Join, rows, iden(&self.root), Expr::val(true));
+            outer.join_lateral(JoinType::Join, rows, iden(&self.root), always());
             return;
         };
         let r = self.scanned();
@@ -196,24 +196,19 @@ impl Late {
             iden(SUBTREE_ROWS),
         )
         .from_subquery(scan, iden(SCAN));
-        outer.join_lateral(JoinType::Join, rows, iden(&read), Expr::val(true));
+        outer.join_lateral(JoinType::Join, rows, iden(&read), always());
         let mut root = Query::select();
         root.column((iden(&inner), Asterisk))
             .from_function(subtree_rows(&read), iden(&inner))
             .and_where(col(&inner, Node::Num).eq(col(&k, Node::Num)));
-        outer.join_lateral(JoinType::Join, root, iden(&self.root), Expr::val(true));
+        outer.join_lateral(JoinType::Join, root, iden(&self.root), always());
         let n = format!("{}_n", joint.alias);
         let mut step = Query::select();
         step.column((iden(&n), Asterisk))
             .from_function(subtree_rows(&read), iden(&n))
             .and_where(joint.elem)
             .limit(1);
-        outer.join_lateral(
-            JoinType::LeftJoin,
-            step,
-            iden(&joint.alias),
-            Expr::val(true),
-        );
+        outer.join_lateral(JoinType::LeftJoin, step, iden(&joint.alias), always());
     }
 }
 

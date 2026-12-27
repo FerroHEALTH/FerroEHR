@@ -34,7 +34,7 @@ use super::Builder;
 use super::anchor::{
     ELEMENT_LITERAL, RangeEntry, TextLeaf, ValueAnchor, held_value, leaf_step, text_leaf, text_test,
 };
-use super::expr::{call, col};
+use super::expr::{always, call, col};
 
 /// The most runs one pattern asks the index for: any of them keep every match,
 /// and these are more than enough to find few rows.
@@ -148,7 +148,7 @@ impl<'a> Builder<'a> {
             }
             Ok((
                 col(node, Node::RmType).eq(Expr::cust(ELEMENT_LITERAL)),
-                kept.unwrap_or_else(|| Expr::val(true)),
+                kept.unwrap_or_else(always),
             ))
         })
     }

@@ -537,7 +537,7 @@ fn a_demographic_statement_carries_no_per_ehr_gate() {
         clinical.sql
     );
     assert!(
-        format!("{:?}", clinical.values.0.0).contains("EHR_ACCESS"),
+        clinical.sql.contains("\"kind\" <> 'EHR_ACCESS'"),
         "a clinical statement gates the EHR_ACCESS objects"
     );
     assert!(
@@ -552,7 +552,7 @@ fn a_demographic_statement_carries_no_per_ehr_gate() {
         demographic.sql
     );
     assert!(
-        !format!("{:?}", demographic.values.0.0).contains("EHR_ACCESS"),
+        !demographic.sql.contains("EHR_ACCESS"),
         "a demographic statement gates no EHR_ACCESS object"
     );
     assert!(
@@ -661,4 +661,84 @@ fn a_folder_is_read_without_the_references_a_verdict_withholds() {
     );
     let other = built(PINNED, None);
     assert!(!other.contains(FILTER), "no folder is read: {other}");
+}
+
+/// A page that states no value but its limit writes the limit into its text,
+/// so the plan PostgreSQL keeps for it is the plan of that page; each limit
+/// is a shape of its own (#8471).
+#[test]
+fn a_page_that_states_no_value_writes_its_limit() {
+    let lineage = Arc::new(ArchetypeLineage::default());
+    for aql in [
+        POPULATION,
+        "SELECT c/uid/value, c/context/start_time/value FROM EHR e CONTAINS COMPOSITION c \
+         ORDER BY c/context/start_time/value DESC",
+    ] {
+        let ir = plan(aql);
+        let shapes = Shapes::new(&ir);
+        let mut ctx = ctx(AccessCondition::default(), &lineage);
+        for (limit, bound) in [
+            (10, 0),
+            (10, 0),
+            (10, 1),
+            (20, 1),
+            (10, 2),
+            (20, 2),
+            (20, 3),
+        ] {
+            ctx.limit = Some(limit);
+            let page = prepared(&shapes, &ir, &Params::default(), &ctx);
+            assert!(
+                page.sql.contains(&format!(" LIMIT {limit}")),
+                "{}",
+                page.sql
+            );
+            assert_eq!(shapes.bound(), bound, "{aql}, limit {limit}");
+        }
+    }
+}
+
+/// A page whose entry a value decides keeps its limit bound, so no plan made
+/// without that value is taken for a cheap one (#8471): an archetype, a
+/// condition, a predicate in a path, an offset, and a caller who may not read
+/// every EHR alike.
+#[test]
+fn a_page_that_a_value_decides_binds_its_limit() {
+    const OBSERVATIONS: &str = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
+         CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]";
+    let lineage = Arc::new(ArchetypeLineage::default());
+    let open = AccessCondition::default();
+    let judged = classes(
+        jiff::Timestamp::now(),
+        &["party"],
+        Care::Ehrs(vec![cared_ehr(Uuid::now_v7(), Vec::new())].into()),
+        None,
+    );
+    for (aql, condition, offset) in [
+        (OBSERVATIONS, &open, None),
+        (
+            "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE c/name/value = 'x'",
+            &open,
+            None,
+        ),
+        (
+            "SELECT o/data[at0001]/origin/value FROM EHR e CONTAINS COMPOSITION c \
+             CONTAINS OBSERVATION o",
+            &open,
+            None,
+        ),
+        (POPULATION, &open, Some(10)),
+        (POPULATION, &judged, None),
+    ] {
+        let mut ctx = ctx(condition.clone(), &lineage);
+        ctx.limit = Some(10);
+        ctx.offset = offset;
+        let page = crate::aql::sql::build_executed(&plan(aql), &Params::default(), &ctx)
+            .expect("the request builds");
+        assert!(
+            page.sql.contains(" LIMIT $") && !page.sql.contains(" LIMIT 10"),
+            "{aql}: {}",
+            page.sql
+        );
+    }
 }

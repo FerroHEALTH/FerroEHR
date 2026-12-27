@@ -38,7 +38,9 @@ use crate::aql::ir::{
 use crate::db::iden::{CommitAudit, Ehr, Node, VersionRow};
 
 use super::contained::contained_rows;
-use super::expr::{any_of, cast, col, hot, iden, type_cond};
+use super::expr::{
+    always, any_of, cast, col, constant, hot, iden, root_num, type_cond, type_literals,
+};
 use super::head::{HeadPlacement, bind_head, is_root_only, node_key, trunk_head_version};
 use super::{Builder, VoGroup};
 
@@ -122,7 +124,7 @@ fn folder_items_exists(parent_node: &str, child_node: &str) -> Expr {
     sub.and_where(
         col(&sf, Node::Num).between(col(parent_node, Node::Num), col(parent_node, Node::NumCap)),
     );
-    sub.and_where(col(&sf, Node::RmType).eq(Expr::val("FOLDER")));
+    sub.and_where(col(&sf, Node::RmType).eq(constant("FOLDER")));
     sub.and_where(Expr::cust_with_exprs(
         "EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE($1 -> 'items', '[]'::jsonb)) AS item \
          WHERE split_part(item.value #>> '{id,value}', '::', 1) = ($2)::text)",
@@ -634,7 +636,7 @@ impl Builder<'_> {
         let on = conds(self, &inner)?
             .into_iter()
             .reduce(sea_query::ExprTrait::and)
-            .unwrap_or_else(|| Expr::val(true));
+            .unwrap_or_else(always);
         if self.streaming {
             let sub = match table {
                 BoundTable::Node => super::defer::bound_rows(Node::Table, &inner, on),
@@ -647,12 +649,8 @@ impl Builder<'_> {
                     sub
                 }
             };
-            self.q.join_lateral(
-                JoinType::LeftJoin,
-                sub,
-                iden(alias.as_str()),
-                Expr::val(true),
-            );
+            self.q
+                .join_lateral(JoinType::LeftJoin, sub, iden(alias.as_str()), always());
         } else {
             self.q.from_function(
                 binding_rows(&table, &alias, &inner, on),
@@ -820,9 +818,9 @@ impl Builder<'_> {
             self.vo_alias.insert(sid, voa.clone());
             let named = !is_root_only(&r.rm_type) && self.names_roots(sid, &r.rm_type)?;
             if named || is_root_only(&r.rm_type) {
-                self.q.and_where(col(&node, Node::Num).eq(0));
+                self.q.and_where(col(&node, Node::Num).eq(root_num()));
                 // NOTE: our own design (#5782), a uid-ordered walk skips other classes first.
-                let kinds = r.rm_type.names().iter().cloned();
+                let kinds = type_literals(&r.rm_type)?;
                 self.q.and_where(col(&voa, VersionRow::Kind).is_in(kinds));
             }
             // The audit join is summoned lazily (`ensure_audit`) by the
@@ -1081,8 +1079,8 @@ impl Builder<'_> {
         self.q.and_where(hot(&vo, VersionRow::Tier));
         self.q.and_where(hot(&node, Node::Tier));
         self.q
-            .and_where(col(&vo, VersionRow::Kind).eq(Expr::val("EHR_STATUS")));
-        self.q.and_where(col(&node, Node::Num).eq(Expr::val(0)));
+            .and_where(col(&vo, VersionRow::Kind).eq(constant("EHR_STATUS")));
+        self.q.and_where(col(&node, Node::Num).eq(root_num()));
         self.ehr_status_node.insert(ehr_sid, node.clone());
         self.ehr_status_vo.insert(ehr_sid, vo);
         // Register as the source node so `source_node`/`whole_object_alias`/

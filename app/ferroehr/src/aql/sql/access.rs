@@ -22,7 +22,7 @@ use sea_query::extension::postgres::PgFunc;
 use sea_query::{Expr, ExprTrait, Func, Query, SelectStatement};
 use uuid::Uuid;
 
-use super::expr::{col, iden};
+use super::expr::{always, col, iden};
 use super::fold::simplified;
 use crate::access_eval::class::Keepers;
 use crate::access_eval::condition::{AccessCondition, CallerKeys, ConditionGroups, VerdictPair};
@@ -67,7 +67,7 @@ pub(super) fn on_head(condition: &AccessCondition, h: &str) -> Option<Expr> {
     }
     let admits = |pair: &VerdictPair, facts: Facts<'_>| -> Option<Expr> {
         if pair.admits_all() {
-            Some(Expr::val(true))
+            Some(always())
         } else if pair.admits_none() {
             None
         } else {
@@ -191,6 +191,16 @@ fn bounded(
         Some(caseload) => held.and(caseload),
         None => held,
     }
+}
+
+/// Whether `condition` admits every row alike, so no value of the caller
+/// decides how many rows a statement keeps: every settings class admits every
+/// item, and neither a confinement nor a conflict of interest leaves an EHR out.
+pub(super) fn admits_alike(condition: &AccessCondition) -> bool {
+    condition.pinned().is_none()
+        && condition.groups().is_none_or(|groups| {
+            admits_every_known(groups) && groups.confined.is_none() && groups.conflicts.is_empty()
+        })
 }
 
 /// Whether every class `condition` knows, an EHR held closed and an EHR with
@@ -327,7 +337,7 @@ pub(super) fn settled(condition: &AccessCondition, target: Expr) -> Expr {
     }
     let mut row = settings_row(target);
     row.clear_selects();
-    row.expr(Expr::val(true));
+    row.expr(always());
     Expr::cust_with_exprs(
         "COALESCE($1, false)",
         [Expr::SubQuery(None, Box::new(row.into()))],
@@ -357,7 +367,7 @@ fn by_settings(
         "COALESCE($1, $2)",
         [
             Expr::SubQuery(None, Box::new(row.into())),
-            default.unwrap_or_else(|| Expr::val(true)),
+            default.unwrap_or_else(always),
         ],
     )
 }
@@ -409,14 +419,14 @@ fn admitted(
 /// `pred` on the head row `h`, its facts read with `facts`.
 fn pred(pred: &Pred, h: &str, facts: Facts<'_>) -> Expr {
     match pred {
-        Pred::True => Expr::val(true),
+        Pred::True => always(),
         Pred::False => Expr::val(false),
         Pred::Not(inner) => self::pred(inner, h, facts).not(),
         Pred::All(preds) => preds
             .iter()
             .map(|p| self::pred(p, h, facts))
             .reduce(ExprTrait::and)
-            .unwrap_or_else(|| Expr::val(true)),
+            .unwrap_or_else(always),
         Pred::Any(preds) => or_all(preds.iter().map(|p| self::pred(p, h, facts)).collect()),
         Pred::Data(data, polarity) => data_match(data, *polarity, h),
         Pred::InEpisodes(named) => in_episodes(h, named),
@@ -501,7 +511,7 @@ fn ehr_fact(fact: EhrFact, facts: Facts<'_>) -> Expr {
             atoms
                 .into_iter()
                 .reduce(ExprTrait::and)
-                .unwrap_or_else(|| Expr::val(true))
+                .unwrap_or_else(always)
         }
         EhrFact::Party(at) => {
             fact_text(at).eq(Expr::from(PgFunc::any(Expr::val(caller.parties.to_vec()))))
@@ -546,7 +556,7 @@ fn data_match(data: &DataMatch, polarity: Polarity, h: &str) -> Expr {
     atoms
         .into_iter()
         .reduce(ExprTrait::and)
-        .unwrap_or_else(|| Expr::val(true))
+        .unwrap_or_else(always)
 }
 
 /// The template of `h`, case-folded, is one of `templates`.
@@ -684,7 +694,7 @@ fn recorded_in(h: &str, recorded: &Recorded) -> Expr {
     atoms
         .into_iter()
         .reduce(ExprTrait::and)
-        .unwrap_or_else(|| Expr::val(true))
+        .unwrap_or_else(always)
 }
 
 /// The instant of `edge`, known or a fact.

@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::super::composition_reads::CompositionReads;
 use super::super::own_records::OwnRecords;
+use super::super::paging;
 use super::super::readers::{CareRelationships, EhrAccessReaders, PolicyParties};
 use super::super::{EhrScopeKind, SqlCtx};
 use crate::access_eval::caseload::Caseload;
@@ -20,21 +21,24 @@ use crate::aql::lineage::ArchetypeLineage;
 /// What the running request's task decides of the text: whether the EHDS
 /// Art. 3(3) delay withholds held data, and whether a statement of its ride
 /// reads the party store's revisions or, through the clinical door, the
-/// policy revisions (#6320).
+/// policy revisions (#6320); and the page limit the text writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Ambient {
     person_withheld: bool,
     ride: bool,
     clinical_door: bool,
+    /// The page limit the text writes ([`paging::stated`]).
+    limit: Option<u64>,
 }
 
 impl Ambient {
-    /// The running request's.
-    pub(super) fn now() -> Self {
+    /// The running request's, for a statement of `ir`.
+    pub(super) fn now(ir: &QueryIr, ctx: &SqlCtx) -> Self {
         Self {
             person_withheld: crate::system_log::access_context::access_delay_enforced(),
             ride: crate::party_binding::request::reads_door(),
             clinical_door: crate::policy_register::observed::reads_clinical_door(),
+            limit: paging::stated(ir, ctx),
         }
     }
 }

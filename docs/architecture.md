@@ -281,7 +281,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   classes (`ITEM_*`, `HISTORY`, the events, `EVENT_CONTEXT`, `ACTIVITY`), which
   no read enters through; `idx_node_hot_value_search` keeps only the rows with
   a search text; the AQL emitter writes RM types as literals so a generic plan
-  proves the partial predicates. A statement over named EHRs reads those EHRs'
+  proves the partial predicates, and its own constants and the limit of a page
+  that states no other value so the plan is kept (#8471). A statement over named EHRs reads those EHRs'
   versions, heads and roots once each as materialized CTEs and joins them by
   key, and probes by key only for an entry's matches and the rows it serves.
   A count of `LATEST_VERSION` root objects with no other condition reads the

@@ -16,8 +16,8 @@
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
-use sea_query::{Asterisk, Expr, PostgresQueryBuilder, Query, Value, Values};
-use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
+use sea_query::{Asterisk, Expr, Query, Value, Values};
+use sea_query_sqlx::SqlxValues;
 
 use super::POLICY_REVISION_COL;
 use super::expr::{col, iden};
@@ -281,6 +281,8 @@ fn wrap(
 /// named EHRs once ([`Reads::versions`]), so the served versions read them in
 /// memory.
 ///
+/// `limit` is the page limit the text writes ([`super::paging::stated`]).
+///
 /// # Errors
 /// [`SqlError::Unsupported`] when the hoisted text lacks its `q`, which the
 /// rendering rules out.
@@ -289,15 +291,16 @@ pub(super) fn render(
     statement: sea_query::SelectStatement,
     served: Option<Served<'_>>,
     reads: &Reads<'_>,
+    limit: Option<u64>,
 ) -> Result<(String, SqlxValues), SqlError> {
     let Some(Served { locators, keys }) = served else {
-        return Ok(with(ctes, statement));
+        return Ok(with(ctes, statement, limit));
     };
     if reads.versions.is_some() {
-        let (sql, values) = hoisted(ctes, statement);
+        let (sql, values) = hoisted(ctes, statement, limit);
         return wrap(&sql, values, locators, keys, reads);
     }
-    let (sql, values) = with(ctes, statement);
+    let (sql, values) = with(ctes, statement, limit);
     let unread = Reads {
         versions: None,
         roots: None,
@@ -310,15 +313,16 @@ pub(super) fn render(
 fn with(
     ctes: Vec<sea_query::CommonTableExpression>,
     statement: sea_query::SelectStatement,
+    limit: Option<u64>,
 ) -> (String, SqlxValues) {
     if ctes.is_empty() {
-        return statement.build_sqlx(PostgresQueryBuilder);
+        return super::paging::render(&statement, limit);
     }
     let mut with = sea_query::WithClause::new();
     for cte in ctes {
         with.cte(cte);
     }
-    statement.with(with).build_sqlx(PostgresQueryBuilder)
+    super::paging::render(&statement.with(with), limit)
 }
 
 /// What a statement that selects its served facts names of its rows.
@@ -352,6 +356,7 @@ const HOISTED_TAIL: &str = " SELECT * FROM \"q\"";
 fn hoisted(
     ctes: Vec<sea_query::CommonTableExpression>,
     statement: sea_query::SelectStatement,
+    limit: Option<u64>,
 ) -> (String, SqlxValues) {
     let mut with = sea_query::WithClause::new();
     for cte in ctes {
@@ -362,7 +367,7 @@ fn hoisted(
     with.cte(q);
     let mut main = Query::select();
     main.column(Asterisk).from("q");
-    main.with(with).build_sqlx(PostgresQueryBuilder)
+    super::paging::render(&main.with(with), limit)
 }
 
 /// The served versions of the locator `union` read from the version rows

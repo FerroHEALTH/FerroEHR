@@ -19,7 +19,7 @@ use crate::aql::ir::{ContainsTree, RmSource, Source};
 use crate::db::iden::Node;
 
 use super::Builder;
-use super::expr::{hot, iden};
+use super::expr::{always, hot, iden};
 use super::from::{EdgeKind, ExistsAnchor, classify_edge};
 
 impl Builder<'_> {
@@ -62,7 +62,7 @@ impl Builder<'_> {
                 .rm_conds(&alias, r)?
                 .into_iter()
                 .reduce(sea_query::ExprTrait::and)
-                .unwrap_or_else(|| Expr::val(true));
+                .unwrap_or_else(always);
             any = Some(match any {
                 Some(earlier) => earlier.or(one),
                 None => one,

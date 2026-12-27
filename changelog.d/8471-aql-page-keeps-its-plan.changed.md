@@ -1,0 +1,2 @@
+- **A page of the whole population is planned once per connection.** A query with a `LIMIT` and no condition, such as the newest compositions, could be planned by PostgreSQL again on every request; its answer is unchanged.
+- **A query that shows one whole composition on several rows reads it from the database once.** Before, its text was sent for every row; its answer is unchanged.

@@ -39,7 +39,7 @@
 use sea_query::{Expr, ExprTrait as _};
 
 use super::composition_reads::CompositionReads;
-use super::expr::col;
+use super::expr::{col, constant};
 use super::own_records::OwnRecords;
 use super::readers::{CareRelationships, EhrAccessReaders, PolicyParties};
 use crate::access_eval::caseload::Caseload;
@@ -203,7 +203,7 @@ impl<'a> Gates<'a> {
         }
         // NOTE: EHDS Art. 8, an EHR_ACCESS whose settings the caller may not read
         // contributes no row, so a restriction stays invisible (our own design).
-        let other_kind = || col(h, VoHead::Kind).ne(Expr::val("EHR_ACCESS"));
+        let other_kind = || col(h, VoHead::Kind).ne(constant("EHR_ACCESS"));
         match self.access_settings {
             Some(EhrAccessReaders::Only(keepers)) => {
                 predicates.push(if keepers.groups.is_empty() {
@@ -250,7 +250,7 @@ const NEVER_CARE: &str = "NOT EXISTS (SELECT FROM version care_v WHERE care_v.vo
 /// a `PARTY_RELATIONSHIP` as `care` decides. A version that names the code
 /// outside a care relationship is left out as one, never served.
 fn care_readable(care: &CareRelationships, h: &str) -> Expr {
-    let other = col(h, VoHead::Kind).ne(Expr::val("PARTY_RELATIONSHIP"));
+    let other = col(h, VoHead::Kind).ne(constant("PARTY_RELATIONSHIP"));
     let vo = col(h, VoHead::VoId);
     let never = || Expr::cust_with_exprs(NEVER_CARE, [vo.clone()]);
     let refused = |refused: &[uuid::Uuid]| {

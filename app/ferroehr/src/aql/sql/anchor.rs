@@ -70,7 +70,7 @@ use crate::db::iden::{Node, RelationshipTarget, VersionRow, VoHead};
 
 use super::Builder;
 use super::anchorable::Anchorable;
-use super::expr::{binoper, call, col, derived_col, hot, iden};
+use super::expr::{always, binoper, call, col, derived_col, hot, iden};
 use super::listed::{SetElement, in_hidden_set};
 
 /// The RM type of the one structure node that carries a `value`, as a SQL
@@ -264,10 +264,7 @@ impl<'a> Builder<'a> {
         };
         let members = super::expr::type_literals(types)?;
         self.row_anchor(leaf, predicate, (true, true), |_, node| {
-            Ok((
-                col(node, Node::RmType).is_in(members.clone()),
-                Expr::val(true),
-            ))
+            Ok((col(node, Node::RmType).is_in(members.clone()), always()))
         })
     }
 
@@ -425,7 +422,7 @@ impl<'a> Builder<'a> {
                 .iter()
                 .map(|(op, bound)| ranged.read(node).binary(binoper(*op), bound.clone()))
                 .reduce(ExprTrait::and)
-                .unwrap_or_else(|| Expr::val(true));
+                .unwrap_or_else(always);
             Ok((
                 Expr::cust_with_exprs(
                     format!("$1 IN ({})", ranged.literals()),
@@ -481,7 +478,7 @@ impl<'a> Builder<'a> {
                     .into_iter()
                     .map(|column| col(&alias, column).eq(col(start, column)))
                     .reduce(ExprTrait::and)
-                    .unwrap_or_else(|| Expr::val(true)),
+                    .unwrap_or_else(always),
             );
         } else if first {
             // In the flat shape the probe joins the statement beside the

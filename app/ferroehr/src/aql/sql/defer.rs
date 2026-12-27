@@ -24,7 +24,7 @@ use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{Coercion, LeafPath, PathTarget, StructureStep};
 use crate::db::iden::Node;
 
-use super::expr::{col, derived_col, iden, type_cond};
+use super::expr::{always, col, derived_col, iden, type_cond};
 use super::from::attribute_child;
 use super::late::{self, Joint, Late};
 use super::{Builder, ValueMode};
@@ -136,15 +136,10 @@ impl Deferred {
             for (column, suffix) in PARENT_KEY {
                 key.expr_as(derived_col(PAGE, &format!("dp{k}_{suffix}")), column);
             }
-            outer.join_lateral(JoinType::Join, key, iden(parent.as_str()), Expr::val(true));
+            outer.join_lateral(JoinType::Join, key, iden(parent.as_str()), always());
         }
         for (alias, rows) in self.bindings {
-            outer.join_lateral(
-                JoinType::LeftJoin,
-                rows,
-                iden(alias.as_str()),
-                Expr::val(true),
-            );
+            outer.join_lateral(JoinType::LeftJoin, rows, iden(alias.as_str()), always());
         }
         for (key, ascending) in keys {
             let order = if *ascending { Order::Asc } else { Order::Desc };

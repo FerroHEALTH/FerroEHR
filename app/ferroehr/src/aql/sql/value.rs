@@ -34,7 +34,7 @@ use super::coerce::coerce_value;
 use super::compact::{compact_read, subject_is_self};
 use super::elements::filtered;
 use super::expr::{
-    as_text, call, cast, col, derived_col, extract_base, fragment_source, iden, to_jsonb,
+    always, as_text, call, cast, col, derived_col, extract_base, fragment_source, iden, to_jsonb,
     version_field_expr,
 };
 use super::field::{ehr_field_expr, field_as};
@@ -401,7 +401,7 @@ impl Builder<'_> {
             sea_query::JoinType::Join,
             wrapper,
             iden(probe.as_str()),
-            Expr::val(true),
+            always(),
         );
         derived_col(&probe, "hit")
     }

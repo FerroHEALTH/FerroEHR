@@ -38,7 +38,7 @@ use crate::db::iden::{NODE_EHR_TYPE_UNINDEXED, Node, VersionRow, VoHead};
 
 use super::Builder;
 use super::anchor::{RangeEntry, ValueAnchor};
-use super::expr::{cast, col, hot, iden, type_cond};
+use super::expr::{always, cast, col, hot, iden, root_num, type_cond};
 use super::one_ehr::pinned_ehr;
 use super::stream::StreamPlan;
 
@@ -302,7 +302,7 @@ impl Builder<'_> {
             .column((iden(node.as_str()), Node::SysVersion))
             .from_as(Node::Table, iden(node.as_str()))
             .and_where(hot(&node, Node::Tier))
-            .and_where(col(&node, Node::Num).eq(Expr::val(0)));
+            .and_where(col(&node, Node::Num).eq(root_num()));
         if let Some(cond) = type_cond(&node, &r.rm_type)? {
             select.and_where(cond);
         }
@@ -391,7 +391,7 @@ impl Builder<'_> {
             let Ok(Some(of_type)) = type_cond(alias, types) else {
                 return None;
             };
-            rows.and_where(col(alias, Node::Num).eq(Expr::val(0)))
+            rows.and_where(col(alias, Node::Num).eq(root_num()))
                 .and_where(of_type);
         }
         self.materialized(rows)
@@ -452,7 +452,7 @@ impl Builder<'_> {
             sea_query::JoinType::Join,
             rows,
             iden(alias.as_str()),
-            Expr::val(true),
+            always(),
         );
         alias
     }

@@ -120,6 +120,30 @@ pub(super) fn hot_unaliased() -> Expr {
 /// pruning from plan time to execution time.
 const HOT_TIER_LITERAL: &str = "'hot'";
 
+/// The truth value `TRUE`, written and never bound.
+///
+/// A generic plan cannot drop a bound condition, so each `ON $n` was a node of
+/// its own that checked it at every run (PostgreSQL 18, "PREPARE", Notes).
+pub(super) fn always() -> Expr {
+    Expr::Constant(Value::Bool(Some(true)))
+}
+
+/// The number of a root node row, written for the reason [`constant`] gives.
+pub(super) fn root_num() -> Expr {
+    Expr::Constant(Value::Int(Some(0)))
+}
+
+/// `word`, a name or a code of this crate that every request compares alike,
+/// written into the statement.
+///
+/// A generic plan estimates a bound value from the number of distinct values
+/// alone: `lifecycle_state <> $n` keeps no row where every version has one
+/// state, and the page above it is taken for one that reads the whole store
+/// (PostgreSQL 18, "PREPARE", Notes). The type admits no text of a request.
+pub(super) fn constant(word: &'static str) -> Expr {
+    Expr::Constant(Value::from(word))
+}
+
 /// A typed custom-function call `name(args...)`.
 pub(super) fn call(name: &str, args: Vec<Expr>) -> Expr {
     let mut f = Func::cust(Alias::new(name));

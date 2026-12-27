@@ -141,7 +141,7 @@ impl Shapes {
         params: &Params,
         ctx: &SqlCtx,
     ) -> Result<PreparedQuery, AqlError> {
-        let ambient = Ambient::now();
+        let ambient = Ambient::now(ir, ctx);
         let found = self.find(ir, params, ctx, ambient);
         if let Some(Entry {
             state: State::Shaped(shape),
@@ -225,8 +225,8 @@ impl Shapes {
         prepared: &PreparedQuery,
     ) -> Option<Shape> {
         let (one, two) = (Sentinels::draw(1), Sentinels::draw(2));
-        let (params_one, ctx_one) = one.mask(&self.live_params, params, ctx);
-        let (params_two, ctx_two) = two.mask(&self.live_params, params, ctx);
+        let (params_one, ctx_one) = one.mask(ir, &self.live_params, params, ctx);
+        let (params_two, ctx_two) = two.mask(ir, &self.live_params, params, ctx);
         // NOTE: our own design (#5783), a stand-in the build refuses leaves the key unshaped.
         let first = super::build_executed(ir, &params_one, &ctx_one).ok()?;
         let second = super::build_executed(ir, &params_two, &ctx_two).ok()?;

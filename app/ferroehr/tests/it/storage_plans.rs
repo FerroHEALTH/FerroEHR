@@ -1347,6 +1347,69 @@ async fn the_newest_compositions_page_reads_the_start_time_index() {
     assert_page_off_the_start_time_index(&pool, NEWEST_AQL).await;
 }
 
+/// The root plan node of `plan`.
+fn root_plan(plan: &Value) -> &Value {
+    plan.pointer("/0/Plan").expect("the plan has a root node")
+}
+
+/// The plan PostgreSQL keeps for a page that states no value costs what the
+/// plan of one execution costs, so it is kept after the first executions and
+/// the page is not planned again on every request; the sorted page enters by
+/// the start-time index in it (#8471).
+///
+/// PostgreSQL 18, "PREPARE", Notes: the generic plan is kept when its
+/// estimated cost is not much more than that of the custom plans.
+#[tokio::test]
+async fn a_page_that_states_no_value_keeps_the_plan_of_one_execution() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    seed_dated(&svc, &pool, &[]).await;
+    let cost = |plan: &Value| {
+        root_plan(plan)
+            .get("Total Cost")
+            .and_then(Value::as_f64)
+            .expect("the root node states its cost")
+    };
+    for (aql, index) in [
+        (NEWEST_AQL, Some("idx_node_hot_composition_start")),
+        (CONTAINS_AQL, None),
+    ] {
+        let prepared = aql_sql_limited(aql, Vec::new(), Some(2));
+        let mut tx = explain_tx(&pool).await;
+        let kept: Value = sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "EXPLAIN (GENERIC_PLAN, FORMAT JSON) {}",
+            prepared.sql
+        )))
+        .fetch_one(&mut *tx)
+        .await
+        .expect("explain the generic plan")
+        .try_get(0)
+        .expect("EXPLAIN FORMAT JSON returns one json column");
+        let once: Value = sqlx::query_scalar_with(
+            sqlx::AssertSqlSafe(format!("EXPLAIN (FORMAT JSON) {}", prepared.sql)),
+            prepared.values,
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .expect("explain the plan of one execution");
+        tx.rollback().await.expect("roll the explain back");
+        eprintln!("{aql}: generic {} custom {}", cost(&kept), cost(&once));
+        assert!(
+            cost(&kept) <= cost(&once) * 1.01,
+            "#8471: {aql}: the generic plan costs {}, the plan of one execution {}:\n{kept:#}",
+            cost(&kept),
+            cost(&once)
+        );
+        if let Some(index) = index {
+            assert!(
+                kept.to_string().contains(index),
+                "#8471: {aql}: the generic plan enters by {index}:\n{kept:#}"
+            );
+        }
+    }
+}
+
 /// A new store's first queries plan on what it holds: once the refresh that
 /// follows its growth ran, with no other `ANALYZE`, the same page reads the
 /// start-time index and stops at its limit (#8471).

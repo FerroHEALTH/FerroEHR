@@ -8,11 +8,11 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use super::super::SqlCtx;
+use super::super::{SqlCtx, paging};
 use crate::access_eval::condition::care::{Care, CaredEhr, CaredSubject, ProjectedCare};
 use crate::access_eval::condition::pinned::PinnedEhr;
 use crate::access_eval::condition::{AccessCondition, CallerKeys, ConditionGroups};
-use crate::aql::ir::{ParamValue, Params};
+use crate::aql::ir::{ParamValue, Params, QueryIr};
 use crate::ids::EhrId;
 use crate::storage::access_projection::{EhrSubject, Revision};
 
@@ -67,9 +67,10 @@ impl Sentinels {
 
     /// `params` and `ctx` with every live source replaced by its stand-in:
     /// a source the request does not carry stays absent, so the stand-ins
-    /// take the request's shape.
+    /// take the request's shape. A limit the text of `ir` writes stays as it is.
     pub(super) fn mask(
         &self,
+        ir: &QueryIr,
         live_params: &[String],
         params: &Params,
         ctx: &SqlCtx,
@@ -86,7 +87,7 @@ impl Sentinels {
         if !masked.ehr_ids.is_empty() {
             masked.ehr_ids = self.ids().into_iter().map(EhrId).collect();
         }
-        if masked.limit.is_some_and(|limit| limit >= 0) {
+        if masked.limit.is_some_and(|limit| limit >= 0) && paging::stated(ir, ctx).is_none() {
             masked.limit = Some(self.limit);
         }
         if masked.offset.is_some_and(|offset| offset > 0) {

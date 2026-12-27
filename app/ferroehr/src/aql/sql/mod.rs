@@ -56,6 +56,7 @@ mod listed;
 pub(crate) mod one_ehr;
 mod or_exists;
 pub mod own_records;
+mod paging;
 mod param;
 mod partner;
 mod pinned;
@@ -756,7 +757,8 @@ impl Builder<'_> {
             roots: named.roots,
             visible: visible.as_deref(),
         };
-        let (mut sql, values) = served::render(ctes, statement, served, &reads)?;
+        let (mut sql, values) =
+            served::render(ctes, statement, served, &reads, paging::stated(ir, ctx))?;
         sql.insert_str(0, super::exec::READ_MARK);
         Ok(PreparedQuery {
             sql: sql.into(),

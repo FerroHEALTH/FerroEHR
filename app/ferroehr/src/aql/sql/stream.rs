@@ -19,7 +19,9 @@ use crate::db::iden::{Ehr, Node, VersionRow, VoHead};
 
 use super::anchor::ValueAnchor;
 use super::entry::Entry;
-use super::expr::{col, hot, hot_unaliased, iden, type_cond};
+use super::expr::{
+    always, col, constant, hot, hot_unaliased, iden, root_num, type_cond, type_literals,
+};
 use super::from::{ExistsAnchor, is_vo_root_type, referenced_sources, strict_descendant};
 use super::head::{head_alias, node_key};
 use super::late::Late;
@@ -429,7 +431,7 @@ impl Builder<'_> {
         if !self.named.spine {
             self.q.and_where(hot(&v, VersionRow::Tier));
         }
-        let kinds: Vec<String> = root.rm_type.names().to_vec();
+        let kinds = type_literals(&root.rm_type)?;
         self.q.and_where(col(&v, VersionRow::Kind).is_in(kinds));
         self.push_scope(&v, &root.scope)?;
         // The `ehr_ids` scope also binds the spine itself: on the root node
@@ -511,7 +513,7 @@ impl Builder<'_> {
                     .and_where(col(&inner, Node::Num).gt(0));
             }
             self.q
-                .join_lateral(JoinType::Join, sub, iden(alias.as_str()), Expr::val(true));
+                .join_lateral(JoinType::Join, sub, iden(alias.as_str()), always());
             for cond in self.rm_conds(&alias, &r)? {
                 self.q.and_where(cond);
             }
@@ -630,7 +632,7 @@ impl Builder<'_> {
                         )
                         .offset(0);
                     self.q
-                        .join_lateral(JoinType::Join, version, iden(v), Expr::val(true));
+                        .join_lateral(JoinType::Join, version, iden(v), always());
                 } else {
                     let version_link = col(v, VersionRow::VoId).eq(col(&h, VoHead::VoId)).and(
                         col(v, VersionRow::SysVersion).eq(col(&h, VoHead::TrunkHeadSysVersion)),
@@ -714,7 +716,7 @@ impl Builder<'_> {
         if !root_node_needed {
             self.q.and_where(
                 col(v, VersionRow::LifecycleState)
-                    .ne(Expr::val(crate::versioning::lifecycle::state::DELETED)),
+                    .ne(constant(crate::versioning::lifecycle::state::DELETED)),
             );
             return Ok(v.to_owned());
         }
@@ -747,14 +749,10 @@ impl Builder<'_> {
             .and_where(hot_unaliased())
             .and_where(Expr::col(Node::VoId).eq(col(v, VersionRow::VoId)))
             .and_where(Expr::col(Node::SysVersion).eq(node_key(v, &root.scope)))
-            .and_where(Expr::col(Node::Num).eq(Expr::val(0)))
+            .and_where(Expr::col(Node::Num).eq(root_num()))
             .offset(0);
-        self.q.join_lateral(
-            JoinType::Join,
-            sub,
-            iden(root_alias.as_str()),
-            Expr::val(true),
-        );
+        self.q
+            .join_lateral(JoinType::Join, sub, iden(root_alias.as_str()), always());
         self.node_alias.insert(plan.root, root_alias.clone());
         for cond in self.rm_conds(&root_alias, root)? {
             self.q.and_where(cond);
@@ -770,7 +768,7 @@ impl Builder<'_> {
         match self.named_table(Ehr::Table, Ehr::Id, false, None) {
             Some(rows) => {
                 let pinned = self.named.spine && self.ctx.ehr_ids.is_empty();
-                let link = if pinned { Expr::val(true) } else { link };
+                let link = if pinned { always() } else { link };
                 self.q.join_as(JoinType::Join, rows, iden(e), link);
             }
             None => {

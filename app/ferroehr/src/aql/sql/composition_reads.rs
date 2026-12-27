@@ -18,7 +18,7 @@ use std::sync::Arc;
 use sea_query::extension::postgres::PgFunc;
 use sea_query::{Expr, ExprTrait};
 
-use super::expr::col;
+use super::expr::{col, constant};
 use crate::db::iden::VoHead;
 
 /// The templates a query's caller reads COMPOSITIONs of.
@@ -105,7 +105,7 @@ impl CompositionReads {
         };
         Some(
             col(h, VoHead::Kind)
-                .eq(Expr::val("COMPOSITION"))
+                .eq(constant("COMPOSITION"))
                 .and(Expr::cust_with_exprs("COALESCE($1, false)", [matched])),
         )
     }
