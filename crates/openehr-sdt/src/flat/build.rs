@@ -965,6 +965,11 @@ fn direct_rm_path(host: &str, seg: &str) -> Option<DirectPath> {
             attr: "performer",
             rm_type: "PARTY_PROXY",
         },
+        // master05 §PARTICIPATION `mode` names the openEHR group.
+        ("PARTICIPATION", "mode") => CodedGroup {
+            attr: "mode",
+            group: "participation_mode",
+        },
         // master05 §EVENT_CONTEXT `/start_time` and `/setting`.
         ("EVENT_CONTEXT", "start_time") => Leaf {
             attr: "start_time",
