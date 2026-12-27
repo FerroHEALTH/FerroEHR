@@ -8,7 +8,9 @@
 # Each run starts the quickstart (docker-compose.yml) on fresh volumes, once per
 # side, the order alternating between runs. The "on" side runs the load test
 # with --audit, which counts the measured window's access records through ITI-81
-# and times paged retrievals. The verdict on the claims stated in
+# and times paged retrievals. Each run then takes 60 operations of each kind
+# alone, whose medians it prints and no claim reads (#8471). The verdict on the
+# claims stated in
 # website/book/src/compliance/logging-performance.md is
 # scripts/perf/audit-verdict.sh over the medians. No specification names a
 # method: our own design.
@@ -101,14 +103,15 @@ measure() {
     down "$side"
     exit 2
   fi
-  if ! "$loadtest" --base-url "$base_url" ${audit[@]+"${audit[@]}"} --out "$out/$side/run-$n.json"; then
+  if ! "$loadtest" --base-url "$base_url" ${audit[@]+"${audit[@]}"} --alone 60 --out "$out/$side/run-$n.json"; then
     echo "::error::the load test failed with the access log $side" >&2
     compose "$side" logs --tail 200 ferroehr >&2 || true
     down "$side"
     exit 2
   fi
   down "$side"
-  jq -r '"    \(.throughput_ops_per_second * 10 | round / 10) op/s, p50 \(.p50_ms * 10 | round / 10) ms, p95 \(.p95_ms * 10 | round / 10) ms"' \
+  jq -r '"    \(.throughput_ops_per_second * 10 | round / 10) op/s, p50 \(.p50_ms * 10 | round / 10) ms, p95 \(.p95_ms * 10 | round / 10) ms",
+    "    alone, p50: \([.alone // {} | to_entries[] | "\(.key) \(.value.p50_ms * 10 | round / 10) ms"] | join(", "))"' \
     "$out/$side/run-$n.json"
 }
 

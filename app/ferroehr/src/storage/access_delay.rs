@@ -20,12 +20,6 @@ use uuid::Uuid;
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
-
-/// The deployment's configured category held the object at its creation.
-pub const BASIS_CATEGORY: &str = "category";
-/// A health professional placed the hold.
-pub const BASIS_PROFESSIONAL: &str = "professional";
-
 /// One row of the access-delay register, serialized as the admin register
 /// route answers it.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -36,7 +30,8 @@ pub struct AccessDelayRow {
     pub ehr_id: EhrId,
     /// The held versioned object.
     pub vo_id: VoId,
-    /// [`BASIS_CATEGORY`] or [`BASIS_PROFESSIONAL`].
+    /// `category` when the deployment's configured category held the object at
+    /// its creation, `professional` when a health professional placed the hold.
     pub basis: String,
     /// When the hold began.
     pub withheld_at: jiff::Timestamp,

@@ -634,8 +634,8 @@ async fn the_migrations_of_the_grown_store_are_timed() {
     let pool = db.pool();
     grown_store(&pool).await;
     sqlx::raw_sql(
-        "DROP INDEX idx_commit_audit_shared, idx_commit_audit_time_brin, \
-                    idx_commit_audit_shared_committer, idx_commit_audit_committer; \
+        "DROP INDEX idx_commit_audit_shared, idx_commit_audit_shared_committer, \
+                    idx_commit_audit_committer; \
          CREATE INDEX idx_commit_audit_time_committed ON commit_audit_facts (time_committed); \
          UPDATE commit_audit_facts SET committer = jsonb_build_object( \
              '_type', 'PARTY_IDENTIFIED', 'external_ref', jsonb_build_object( \

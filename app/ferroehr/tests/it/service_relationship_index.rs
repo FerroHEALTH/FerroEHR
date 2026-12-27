@@ -9,7 +9,6 @@ use ferroehr::service::version_update::WriteRequest;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::fixtures::db_now;
 use crate::fixtures::uv;
 use crate::fixtures::{commit_audit, committer};
 use crate::fixtures::{uid, vo_of};
@@ -80,14 +79,14 @@ async fn parties(svc: &FerroEhrService) -> (String, String) {
 
 // ─── PARTY_RELATIONSHIP ───────────────────────────────────────────────────────
 
-/// Whether a live relationship is served under `vo_id`: the read answers a
-/// body, where a deleted current version reads empty.
+/// Whether a live relationship is served under `vo_id`: its current version
+/// carries data, where a deleted one carries none.
 async fn relationship_is_live(svc: &FerroEhrService, vo_id: ferroehr::ids::VoId) -> bool {
-    !svc.party_relationship_get(crate::fixtures::at(vo_id.to_string()), None)
+    crate::fixtures::relationship_now(svc, vo_id.to_string())
         .await
         .expect("the relationship reads")
-        .body
-        .is_empty()
+        .get("data")
+        .is_some_and(|data| !data.is_null())
 }
 
 /// The relationship round trip through the service calls the REST routes
@@ -109,14 +108,11 @@ async fn relationship_typed_calls_round_trip() {
     .expect("create_party_relationship");
 
     assert!(relationship_is_live(&svc, vo_id).await, "live relationship");
-    let got = svc
-        .party_relationship_get(crate::fixtures::at(vo_id.to_string()), None)
+    let got = crate::fixtures::relationship_now(&svc, vo_id.to_string())
         .await
-        .expect("get_party_relationship")
-        .body
-        .body;
-    assert_eq!(got["_type"], "PARTY_RELATIONSHIP");
-    assert_eq!(got["name"]["value"], "parent-of");
+        .expect("the current version");
+    assert_eq!(got["data"]["_type"], "PARTY_RELATIONSHIP");
+    assert_eq!(got["data"]["name"]["value"], "parent-of");
 
     let v1 = got["uid"]["value"].as_str().expect("uid.value").to_owned();
     let by_ver = svc
@@ -143,13 +139,10 @@ async fn relationship_typed_calls_round_trip() {
         .expect("the update answers its version")
         .uid;
     assert!(v2.ends_with("::2"), "second version, got {v2}");
-    let got2 = svc
-        .party_relationship_get(crate::fixtures::at(vo_id.to_string()), None)
+    let got2 = crate::fixtures::relationship_now(&svc, vo_id.to_string())
         .await
-        .expect("get after update")
-        .body
-        .body;
-    assert_eq!(got2["name"]["value"], "guardian-of");
+        .expect("the version after the update");
+    assert_eq!(got2["data"]["name"]["value"], "guardian-of");
 
     // The delete of the latest version → the relationship is no longer present.
     let del = svc
@@ -166,16 +159,6 @@ async fn relationship_typed_calls_round_trip() {
     assert!(
         !relationship_is_live(&svc, vo_id).await,
         "a deleted relationship is no longer present"
-    );
-    // A deleted relationship reads empty, served as `204`.
-    let after = svc
-        .party_relationship_get(crate::fixtures::at(vo_id.to_string()), None)
-        .await
-        .expect("a deleted relationship reads")
-        .body;
-    assert!(
-        after.is_empty(),
-        "get after delete serves no body, got {after:?}"
     );
 }
 
@@ -209,31 +192,12 @@ async fn relationship_lifecycle_end_to_end() {
         "a relationship has no EHR scope"
     );
 
-    // get current (bare HIER_OBJECT_ID)
-    let got = svc
-        .party_relationship_get(crate::fixtures::at(vo.clone()), None)
+    // the current version
+    let got = crate::fixtures::relationship_now(&svc, &vo)
         .await
-        .expect("get relationship")
-        .body;
-    assert_eq!(got.body["name"]["value"], "parent-of");
-
-    // get by OBJECT_VERSION_ID
-    let by_ovid = svc
-        .party_relationship_get(crate::fixtures::at(ovid_v1.clone()), None)
-        .await
-        .expect("get by ovid")
-        .body;
-    assert_eq!(uid(&by_ovid.body), ovid_v1);
-
-    // time-travel: capture a time inside v1 FROM THE DB CLOCK, then update. The
-    // reference instant MUST come from the server clock (the clock that stamps
-    // `version.committed_at`), never the test-process wall clock — a client/DB
-    // clock skew under parallel-load testcontainers races the at-time read
-    // against the version validity intervals (a real flake this fixes).
-    let t_v1 = db_now(&pool).await;
-    // A short gap so v2's commit transaction timestamp is strictly greater than
-    // t_v1 even at microsecond resolution (both are now on the DB clock).
-    tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+        .expect("the current version");
+    assert_eq!(uid(&got), ovid_v1);
+    assert_eq!(got["data"]["name"]["value"], "parent-of");
 
     // update (If-Match = current OVID) → v2
     let updated = svc
@@ -247,14 +211,6 @@ async fn relationship_lifecycle_end_to_end() {
     let ovid_v2 = uid(&updated.body).to_owned();
     assert!(ovid_v2.ends_with("::2"), "second version, got {ovid_v2}");
     assert_eq!(updated.body["name"]["value"], "guardian-of");
-
-    // at-time read returns v1
-    let at_v1 = svc
-        .party_relationship_get(crate::fixtures::at(vo.clone()), Some(t_v1.to_string()))
-        .await
-        .expect("at-time")
-        .body;
-    assert_eq!(at_v1.body["name"]["value"], "parent-of");
 
     // stale If-Match → 412
     let stale = svc
@@ -285,8 +241,12 @@ async fn relationship_lifecycle_end_to_end() {
         .expect("version by id")
         .body;
     assert_eq!(ov.body["_type"], "ORIGINAL_VERSION");
+    assert_eq!(
+        ov.body["data"]["name"]["value"], "parent-of",
+        "the first version stays as it was"
+    );
 
-    // delete (mandatory OBJECT_VERSION_ID) → 204; subsequent get → 204 (Null)
+    // delete (mandatory OBJECT_VERSION_ID) → 204
     let deleted = svc
         .party_relationship_delete(
             crate::fixtures::object(&ovid_v2),
@@ -296,12 +256,10 @@ async fn relationship_lifecycle_end_to_end() {
         .await
         .expect("delete");
     assert!(deleted.is_empty());
-    let after = svc
-        .party_relationship_get(crate::fixtures::at(vo.clone()), None)
-        .await
-        .expect("get after delete")
-        .body;
-    assert!(after.is_empty(), "deleted current read is 204 (Null body)");
+    assert!(
+        !relationship_is_live(&svc, crate::fixtures::object(&vo)).await,
+        "the version the delete commits carries no data"
+    );
 }
 
 #[tokio::test]
@@ -309,9 +267,7 @@ async fn relationship_error_cases() {
     let (_db, svc) = crate::fixtures::service().await;
 
     // unknown id → 404
-    let unknown = svc
-        .party_relationship_get(crate::fixtures::at(Uuid::now_v7().to_string()), None)
-        .await;
+    let unknown = crate::fixtures::relationship_now(&svc, Uuid::now_v7().to_string()).await;
     assert!(
         matches!(
             unknown,
@@ -342,30 +298,22 @@ async fn relationship_error_cases() {
         "a PARTY_RELATIONSHIP without its mandatory target must be refused, got {refused:?}"
     );
 
-    // a PERSON is not a relationship → wrong-kind get is 404
+    // a PERSON is not a relationship → its read as one is 404
     let (a, b) = parties(&svc).await;
     let created = svc
         .party_relationship_create(WriteRequest::new(typed(&relationship("r", &a, &b))))
         .await
         .expect("create");
     let vo = vo_uuid(&created.body);
-    // reading the same id as a relationship works; reading a fresh (unknown) id
-    // as its revision history is 404
-    let vp_unknown = svc
-        .party_relationship_revision_history(crate::fixtures::object(Uuid::now_v7().to_string()))
-        .await;
+    let person = crate::fixtures::relationship_now(&svc, &a).await;
     assert!(matches!(
-        vp_unknown,
+        person,
         Err(ServiceError::NotFound(Refusal {
             kind: Missing::VersionedObject,
             ..
         }))
     ));
-    assert!(
-        svc.party_relationship_get(crate::fixtures::at(vo), None)
-            .await
-            .is_ok()
-    );
+    assert!(crate::fixtures::relationship_now(&svc, vo).await.is_ok());
 }
 
 #[tokio::test]

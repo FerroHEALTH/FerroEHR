@@ -163,36 +163,6 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// Commits the default `EHR_ACCESS`, with no settings, for every EHR that
-    /// holds none, each in its own transaction, and returns how many it
-    /// restored.
-    ///
-    /// `EHR.ehr_access` is 1..1 (RM ehr `ehr.adoc` invariant
-    /// `Ehr_access_valid`); an EHR is left without one only when a migration
-    /// drops settings of a scheme the server does not keep, so a boot finds
-    /// none on every other occasion.
-    ///
-    /// # Errors
-    /// The storage read errors and the commit's write errors.
-    pub async fn restore_default_ehr_access(&self) -> Result<usize, ServiceError> {
-        let missing = crate::storage::version_repo::ehr_access::ehrs_without_ehr_access(&self.pool)
-            .await
-            .map_err(ServiceError::from)?;
-        for ehr_id in &missing {
-            let mut conn = crate::db::acquire::acquire(&self.pool).await?;
-            let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-            self.commit_default_ehr_access(&mut tx, *ehr_id, "EHR_ACCESS restored at boot")
-                .await?;
-            // NOTE: our own design (#5762), the boot-time restore, which runs outside any request.
-            tx.commit().await?;
-            self.invalidate_ehr_access(*ehr_id).await;
-        }
-        if !missing.is_empty() {
-            tracing::info!(restored = missing.len(), "default EHR_ACCESS restored");
-        }
-        Ok(missing.len())
-    }
-
     /// Read the EHR's projected `EHR_ACCESS` settings and its subject (the
     /// miss path). The settings are `None` when the EHR's `EHR_ACCESS`
     /// carries none, which the server-wide default governs.

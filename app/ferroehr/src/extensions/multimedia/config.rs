@@ -362,16 +362,6 @@ impl MultimediaConfig {
         }
     }
 
-    /// The `url` key of the configured backend, for messages.
-    #[must_use]
-    pub const fn url_key(&self) -> &'static str {
-        match self.backend {
-            Backend::S3 => "record.multimedia.s3.url",
-            Backend::Azblob => "record.multimedia.azblob.url",
-            Backend::Gcs => "record.multimedia.gcs.url",
-        }
-    }
-
     /// Whether the store is reached over plain HTTP: an `http://` `url` of the
     /// configured backend, which a dev SeaweedFS or an emulator speaks.
     #[must_use]
@@ -491,12 +481,6 @@ fn parse_endpoint(
 }
 
 impl S3Config {
-    /// Whether the client sends unsigned requests (no credentials given).
-    #[must_use]
-    pub fn is_anonymous(&self) -> bool {
-        self.access_key_id.is_none() && self.secret_access_key.is_none()
-    }
-
     /// Parses [`Self::url`] into the absolute `http`/`https` URL the S3
     /// client connects to; `None` when the key is absent.
     ///
@@ -582,7 +566,6 @@ mod tests {
         assert_eq!(c.threshold, ByteSize::from_kib(256));
         assert_eq!(c.backend, Backend::S3);
         assert_eq!(c.s3.bucket, "openehr-multimedia");
-        assert!(c.s3.is_anonymous());
         assert!(!c.names_a_store());
     }
 
@@ -711,6 +694,5 @@ mod tests {
                 .any(|e| e.contains("record.multimedia.gcs.url")),
             "{refused:?}"
         );
-        assert_eq!(c.url_key(), "record.multimedia.gcs.url");
     }
 }

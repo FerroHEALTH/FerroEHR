@@ -98,12 +98,12 @@ pub(super) async fn upload(state: &AppState, parts: &RequestParts) -> Result<Res
     let source = negotiate::decode::text_body(&parts.body)?;
     // An unparseable or AOM2-invalid source is a `400`, the invalid one carrying
     // its rule codes as violations, and a duplicate HRID a `409`.
-    let hrid = state
+    let stored = state
         .backend()
         .template_adl2_upload(&source)
         .await
         .map_err(|e| RestError::from(e).into_template_upload_refusal())?;
-    let hrid = hrid.as_str();
+    let hrid = stored.id.as_str();
     let location = format!(
         "{}/definition/template/adl2/{hrid}",
         state.config().api.base_path
@@ -115,6 +115,7 @@ pub(super) async fn upload(state: &AppState, parts: &RequestParts) -> Result<Res
     // NOTE: the weak `ETag` is the resolved `ARCHETYPE_HRID` (AM `v2_4`), whose SEMVER
     // `release_version` changes whenever the served artefact does.
     negotiate::resource::set_etag(&mut resp, hrid);
+    negotiate::resource::set_unverified(&mut resp, &stored.unverified);
     Ok(resp)
 }
 

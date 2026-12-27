@@ -1,0 +1,136 @@
+# The HL7 v2 overlay: FerroBRIDGE with its MLLP listener open to one sender
+# outside the cluster over TLS, beside the CDR and FerroTERM. Every name,
+# address and number is invented: the network is one RFC 5737 reserves for
+# documentation, the OIDs lie under 2.999. The render of the plain listener
+# and of a ClusterIP Service is checked in validate.sh.
+#
+# The Basic-auth shape is that of bridge-values.yaml, so no new
+# credential-shaped string enters the tree.
+database:
+  existingSecret: ferroehr-db
+  existingSecretKey: FERROEHR__DATABASE__URL
+
+secrets:
+  basicUserPasswordHashes:
+    clinician: "$argon2id$v=19$m=19456,t=2,p=1$ZmVycm9laHJEZXZTYWx0$be5nPwWjfUl1qvSrvkvqvdMOuCgM0VFcN/VN4MFLjT8"
+
+config:
+  # The chart has no default posture and refuses to render without one.
+  deployment:
+    profile: sandbox
+  auth:
+    # The issuer the Basic users bind under. It signs nothing: its key set,
+    # which every FerroEHR image carries, is the public half of a key pair
+    # whose private key was discarded, for local lanes only.
+    issuer:
+      basic_users:
+        issuer: https://basic-users.ferroehr.invalid
+        audience: [ferroehr-basic-users]
+        jwks_file: /opt/sandbox-posture/basic-users-jwks.json
+        party:
+          identifier_issuer: urn:example:basic-user
+          identifier_type: login
+      # The issuer FerroBRIDGE's client credentials tokens come from
+      # (RFC 6749 §4.4): the CDR trusts its tokens, and bridge.cdr.oauth
+      # names FerroBRIDGE's client at it.
+      machines:
+        issuer: https://machines.example.org/realms/ferroehr
+        audience: [ferroehr-machines]
+    basic:
+      users:
+        - user: clinician
+  authz:
+    # The first administrator: `clinician` holds ADMIN and the product scope
+    # from the configuration; any other scope is a grant on its PERSON.
+    rbac:
+      first_admin: clinician
+    party_binding:
+      # The healthcare provider this deployment acts for (an example id
+      # under the OID arc 2.999).
+      provider: { issuer: "urn:oid:2.999.7.9", id: "bridge" }
+      basic_user:
+        - user: clinician
+          key_issuer: urn:example:basic-user
+          key: clinician
+  record:
+    subject_index: local
+
+terminology:
+  enabled: true
+
+bridge:
+  enabled: true
+  cdr:
+    existingSecret: ferroehr-bridge-cdr
+    oauth:
+      issuer: https://machines.example.org/realms/ferroehr
+      clientId: ferrobridge
+      scope: system/template-*.cr system/composition-*.cru
+      audience: ferroehr-machines
+  state:
+    existingSecret: ferroehr-bridge-state
+    seal:
+      existingSecret: ferroehr-bridge-seal
+    numbers:
+      existingSecret: ferroehr-bridge-numbers
+  hl7v2:
+    enabled: true
+    ingressFrom:
+      - ipBlock:
+          cidr: 192.0.2.10/32
+    service:
+      type: LoadBalancer
+    tls:
+      existingSecret: ferroehr-bridge-hl7v2-tls
+  # Messages are written through the facade, each patient keyed by the
+  # pseudonym of the identity source, and the senders are added at the operator
+  # API.
+  config:
+    auth:
+      issuer:
+        callers:
+          issuer: https://idp.example.org
+    operations:
+      enabled: false
+    mappings:
+      store_templates: true
+    facade:
+      enabled: true
+      base_url: https://bridge.example.org/fhir
+      ehr_policy: create_on_first_write
+      composition_language: en
+      composition_territory: NL
+      custodian:
+        name: Example hospital
+        identifier_system: urn:oid:2.999.7.2
+        identifier_value: EXAMPLE
+    identity_source:
+      pseudonym_domain: urn:oid:2.999.30
+      source_domains: [urn:oid:2.999.1.1]
+      endpoint:
+        url: https://pix.example.org/fhir
+        credentials:
+          oauth:
+            issuer: https://machines.example.org/realms/ferroehr
+            client_id: ferrobridge
+            client_secret_file: /etc/ferrobridge/secrets/cdr/client_secret
+            scope: system/Patient.cruds
+    inbound:
+      enabled: true
+    operator:
+      enabled: true
+  networkPolicy:
+    ingressFrom:
+      - podSelector:
+          matchLabels:
+            ferrobridge.example/client: "true"
+    # The identity source and the token endpoint are outside the cluster, and the
+    # state store is a database the chart does not run.
+    extraEgress:
+      - ports:
+          - { port: 443, protocol: TCP }
+          - { port: 5432, protocol: TCP }
+
+# The identity source is a PIX Manager outside this release.
+ferropix:
+  enabled: false

@@ -961,10 +961,11 @@ k8s_term_pf_stop() {
 # cost this file a red row twice: a short-lived container regularly completes
 # before the attach is established, and the output is then lost.
 k8s_term_nc() {
-  local ns="$1" ip="$2" name="probe-term-nc-$$-$RANDOM" out phase _i
+  local ns="$1" ip="$2" port="${3:-8080}" name="probe-term-nc-$$-$RANDOM" out phase _i
   # shellcheck disable=SC2016 # $? belongs to the busybox shell, not this one
   kubectl -n "$ns" run "$name" --image=busybox:1.37 --restart=Never \
-    --env="TERM_IP=$ip" --command -- sh -c 'nc -w4 -z "$TERM_IP" 8080; echo exit=$?' \
+    --env="TERM_IP=$ip" --env="TERM_PORT=$port" \
+    --command -- sh -c 'nc -w4 -z "$TERM_IP" "$TERM_PORT"; echo exit=$?' \
     >/dev/null 2>&1
   for _i in $(seq 1 25); do
     phase="$(kubectl -n "$ns" get pod "$name" -o jsonpath="$K8S_PHASE_PATH" 2>/dev/null)"
@@ -1309,10 +1310,16 @@ bridge:
         ports:
           - port: 8080
             protocol: TCP
+YAML
+  k8s_machines_cdr_values >> "$PROBE_TMP/bridge-values.yaml"
+}
+
 # The CDR trusts the machines issuer beside the issuers of $K8S_AUTH_VALUES
 # (the issuer tables are named, so the values merge), checking its tokens
 # against the key set read from it. It has no party table: its tokens are
 # clients' own.
+k8s_machines_cdr_values() {
+  cat <<YAML
 config:
   files:
     machines-jwks.json: '$(cat "$PROBE_TMP/machines-jwks.json")'
@@ -1574,9 +1581,10 @@ probes_k8s_bridge() {
   probes_k8s_bridge_cred
   probes_k8s_bridge_serve
   probes_k8s_bridge_netpol
+  probes_k8s_bridge_hl7v2
 
-  uncovered "FerroBRIDGE's FHIR facade (GET /fhir/metadata and the resource routes)" \
-    "the facade keeps an identity map in a file it must write, and the chart mounts no writable volume for it; this run serves the operations lane alone"
+  uncovered "FerroBRIDGE's FHIR routes (GET /fhir/metadata and the resource routes)" \
+    "the HL7 v2 family writes through the facade and reads the record by AQL; no row asks a FHIR route"
 }
 
 probes_k8s_bridge_runtime() {

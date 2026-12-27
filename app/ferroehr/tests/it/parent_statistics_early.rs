@@ -14,7 +14,9 @@ use sqlx::PgPool;
 use tokio::sync::Mutex;
 
 use ferroehr::db::domain::DomainPools;
-use ferroehr::db::parent_statistics::{EARLY_REFRESHES, REFRESH_INTERVAL, refreshing};
+use ferroehr::db::parent_statistics::{
+    EARLY_REFRESHES, GROWN_AT, Growth, REFRESH_INTERVAL, refreshing,
+};
 use ferroehr::service::FerroEhrService;
 
 use crate::fixtures::{composition, uv};
@@ -76,6 +78,28 @@ async fn refreshing_runs_at_each_offset_then_at_the_interval() {
     assert!(runs.len() >= 5, "five refreshes ran: {runs:?}");
     for (run, offset) in runs.iter().zip(offsets) {
         assert!(*run >= offset, "a refresh ran before its offset: {runs:?}");
+    }
+}
+
+/// A refresh is due at each of the marks a growing store passes, and at no
+/// version between them (#8471).
+#[tokio::test]
+async fn a_growing_store_is_refreshed_at_each_mark() {
+    let growth = Growth::new();
+    let mut committed = 0_u64;
+    for mark in GROWN_AT {
+        while committed < mark {
+            assert!(
+                futures::FutureExt::now_or_never(growth.grown()).is_none(),
+                "no refresh is due at {committed} versions, before {mark}"
+            );
+            growth.count();
+            committed += 1;
+        }
+        assert!(
+            futures::FutureExt::now_or_never(growth.grown()).is_some(),
+            "a refresh is due at {mark} versions"
+        );
     }
 }
 

@@ -657,7 +657,7 @@ async fn a_user_that_acts_for_a_provider_is_deleted() {
         .await
         .expect("the deletion is not refused");
     assert!(deleted);
-    svc.party_relationship_get(crate::fixtures::at(relationship.to_string()), None)
+    crate::fixtures::relationship_now(&svc, relationship.to_string())
         .await
         .expect("the relationship is an administrator's to end");
     let lookup = svc

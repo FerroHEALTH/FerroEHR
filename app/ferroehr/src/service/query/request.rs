@@ -86,18 +86,6 @@ impl Default for QueryAccess {
     }
 }
 
-impl AqlQueryRequest {
-    /// The single-EHR scope of the ITS-REST wire (`ehr_id` query parameter /
-    /// `openehr-ehr-id` header), if exactly one EHR is scoped.
-    #[must_use]
-    pub fn single_ehr_id(&self) -> Option<EhrId> {
-        match self.ehr_ids.as_slice() {
-            [one] => Some(*one),
-            _ => None,
-        }
-    }
-}
-
 /// The outcome of an AQL execution.
 ///
 /// Carries the assembled `RESULT_SET` (rendered as ITS-REST canonical JSON)

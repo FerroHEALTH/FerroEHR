@@ -12,9 +12,11 @@ CLUSTER-INTERNAL. FerroBRIDGE checks the caller of its FHIRconnect operations,
 FHIR facade and operator API through `[auth]` (`bridge.config.auth`), and
 `auth.enabled = false` serves them open. A caller it admits acts on the CDR
 with the credential below, so no Ingress is rendered and no value renders one,
-the Service is ClusterIP, and the NetworkPolicy admits only the
+the HTTP Service is ClusterIP, and the NetworkPolicy admits only the
 `bridge.networkPolicy.ingressFrom` peers: an empty peer list is refused here and
-an admit-everything peer is refused by the values schema.
+an admit-everything peer is refused by the values schema. The HL7 v2 listener
+(`bridge.hl7v2`) has a Service and a peer list of its own, so a sender reaches
+the MLLP port and never the HTTP one.
 
 The pod-security posture is NOT inherited from the server's values: a second
 workload is exactly where a hardened posture is quietly lost, so this one
@@ -22,6 +24,9 @@ carries its own copy and the chart's security gate checks all of them.
 */}}
 {{- if not .Values.bridge.networkPolicy.ingressFrom }}
 {{- fail "bridge.enabled=true with an empty bridge.networkPolicy.ingressFrom: name the peers that may reach FerroBRIDGE (a podSelector for the in-cluster clients that call it, a namespaceSelector, or an ipBlock). An ingress rule with no `from` admits EVERY source, and a caller FerroBRIDGE admits acts on the CDR with FerroBRIDGE's credential, every caller once `bridge.config.auth.enabled` is false. There is no key that admits every source." }}
+{{- end }}
+{{- if and .Values.bridge.hl7v2.enabled (not .Values.bridge.hl7v2.ingressFrom) }}
+{{- fail "bridge.hl7v2.enabled=true with an empty bridge.hl7v2.ingressFrom: no sender is named, so nobody could deliver a message. Name the networks or pods the HL7 v2 senders connect from (an ipBlock for a system outside the cluster, a podSelector or namespaceSelector for one inside it). There is no key that admits every source." }}
 {{- end }}
 {{- if not .Values.bridge.cdr.existingSecret }}
 {{- fail "bridge.enabled=true with an empty bridge.cdr.existingSecret: create a Secret holding the client secret of FerroBRIDGE's OAuth client and name it there. It carries the key `client_secret`, the secret of bridge.cdr.oauth.clientId at bridge.cdr.oauth.issuer. The chart never takes the credential as a value." }}
@@ -142,6 +147,41 @@ spec:
       appProtocol: http
   selector:
     {{- include "ferroehr.bridgeSelectorLabels" . | nindent 4 }}
+{{- if .Values.bridge.hl7v2.enabled }}
+{{- $service := .Values.bridge.hl7v2.service }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ferroehr.bridgeHl7v2Fullname" . }}
+  {{- /* One annotations mapping: the operator's values win on a collision. */}}
+  annotations:
+    {{- $tls := "TLS with a client certificate from every sender." }}
+    {{- if not .Values.bridge.hl7v2.tls.existingSecret }}
+    {{- $tls = "NOT ENCRYPTED: anyone on the path can read and change the messages, and a sender is known by its network address alone. Set bridge.hl7v2.tls.existingSecret, or keep the senders on a network that carries nothing else." }}
+    {{- end }}
+    {{- $description := dict "kubernetes.io/description" (printf "FerroBRIDGE's HL7 v2 listener (MLLP over TCP), %s It takes a message only from a sender added at FerroBRIDGE's operator API (POST /operator/sources)." $tls) }}
+    {{- toYaml (merge (deepCopy (default dict $service.annotations)) $description) | nindent 4 }}
+  labels:
+    {{- include "ferroehr.bridgeLabels" . | nindent 4 }}
+spec:
+  {{- if ne $service.type "ClusterIP" }}
+  type: {{ $service.type }}
+  {{- /* `Cluster` rewrites a sender's address to a node's, and both the
+         NetworkPolicy and a sender's `source_cidrs` in FerroBRIDGE read that
+         address (https://kubernetes.io/docs/tutorials/services/source-ip/). */}}
+  externalTrafficPolicy: {{ $service.externalTrafficPolicy }}
+  {{- end }}
+  ports:
+    - name: mllp
+      port: {{ $service.port }}
+      targetPort: mllp
+      {{- if and $service.nodePort (ne $service.type "ClusterIP") }}
+      nodePort: {{ $service.nodePort }}
+      {{- end }}
+  selector:
+    {{- include "ferroehr.bridgeSelectorLabels" . | nindent 4 }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -195,6 +235,11 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+            {{- if .Values.bridge.hl7v2.enabled }}
+            - name: mllp
+              containerPort: 2575
+              protocol: TCP
+            {{- end }}
           env:
             - name: FERROBRIDGE_CONFIG
               value: {{ printf "%s/config.toml" (include "ferroehr.bridgeConfigDir" .) | quote }}
@@ -262,6 +307,11 @@ spec:
               readOnly: true
             {{- end }}
             {{- end }}
+            {{- if and .Values.bridge.hl7v2.enabled .Values.bridge.hl7v2.tls.existingSecret }}
+            - name: hl7v2-tls
+              mountPath: {{ include "ferroehr.bridgeHl7v2TlsDir" . }}
+              readOnly: true
+            {{- end }}
             {{- range .Values.bridge.mappings.files }}
             - name: mappings
               mountPath: {{ printf "%s/%s" (include "ferroehr.bridgeMappingsDir" $) . | quote }}
@@ -320,6 +370,18 @@ spec:
                 path: ca.crt
         {{- end }}
         {{- end }}
+        {{- if and .Values.bridge.hl7v2.enabled .Values.bridge.hl7v2.tls.existingSecret }}
+        - name: hl7v2-tls
+          secret:
+            secretName: {{ .Values.bridge.hl7v2.tls.existingSecret }}
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+              - key: ca.crt
+                path: ca.crt
+        {{- end }}
         {{- with .Values.bridge.mappings.existingConfigMap }}
         - name: mappings
           configMap:
@@ -376,7 +438,7 @@ metadata:
   name: {{ include "ferroehr.bridgeFullname" . }}
   annotations:
     kubernetes.io/description: >-
-      Ingress for FerroBRIDGE: only its HTTP port, and only from the bridge.networkPolicy.ingressFrom peers. Egress admits this release's CDR{{ if .Values.terminology.enabled }}, its FerroTERM{{ end }}{{ if and .Values.ferropix.enabled (eq (toString (dig "facade" "enabled" false (.Values.bridge.config | default dict))) "true") }}, its FerroPIX{{ end }}{{ if .Values.bridge.networkPolicy.extraEgress }}, the bridge.networkPolicy.extraEgress rules{{ end }} and DNS.
+      Ingress for FerroBRIDGE: only its HTTP port, and only from the bridge.networkPolicy.ingressFrom peers{{ if .Values.bridge.hl7v2.enabled }}, and its HL7 v2 port, only from the bridge.hl7v2.ingressFrom peers{{ end }}. Egress admits this release's CDR{{ if .Values.terminology.enabled }}, its FerroTERM{{ end }}{{ if and .Values.ferropix.enabled (eq (toString (dig "facade" "enabled" false (.Values.bridge.config | default dict))) "true") }}, its FerroPIX{{ end }}{{ if .Values.bridge.networkPolicy.extraEgress }}, the bridge.networkPolicy.extraEgress rules{{ end }} and DNS.
   labels:
     {{- include "ferroehr.bridgeLabels" . | nindent 4 }}
 spec:
@@ -397,6 +459,13 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    {{- if .Values.bridge.hl7v2.enabled }}
+    - from:
+        {{- toYaml .Values.bridge.hl7v2.ingressFrom | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 2575
+    {{- end }}
   egress:
     - to:
         - podSelector:

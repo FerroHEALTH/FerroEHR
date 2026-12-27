@@ -16,6 +16,10 @@
 //! times paged ITI-81 retrievals over them. `scripts/perf/audit.sh` runs it with the log on and
 //! off and turns the figures into the verdict on the stated claims.
 //!
+//! With `--alone <n>` the run then takes `n` operations of each kind one at a
+//! time at a fixed rate, reported beside the mix and never judged: an operation
+//! dearer in the mix and not alone waits behind the others there (#8471).
+//!
 //! No openEHR specification governs load testing: our own design. The
 //! comparison against the previous release is `scripts/perf/compare.sh`.
 //!
@@ -39,7 +43,7 @@ use tokio::task::JoinSet;
 
 mod report;
 
-use report::{AuditReport, OperationReport, Report, millis, percentile};
+use report::{AuditReport, OperationReport, Report, by_operation, millis, percentile};
 
 /// The ADL 1.4 operational template every composition conforms to.
 const TEMPLATE: &str = include_str!("../../../corpus/templates/ckm/vital-signs.opt");
@@ -105,10 +109,18 @@ struct Args {
     /// Records per ITI-81 page.
     #[arg(long, default_value_t = 50)]
     page_size: usize,
+    /// Operations of each kind run alone after the mix, one at a time at a
+    /// fixed rate, reported beside it; `0` runs none.
+    #[arg(long, default_value_t = 0)]
+    alone: usize,
     /// Where the JSON report is written.
     #[arg(long)]
     out: PathBuf,
 }
+
+/// How long after the start of one lone operation the next starts, so a kind's
+/// own cost shows without the wait behind the others (#8471).
+const ALONE_EVERY: Duration = Duration::from_millis(50);
 
 /// One kind of operation in the measured mix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,6 +142,14 @@ impl Op {
             _ => Self::AqlOrderBy,
         }
     }
+
+    /// Every kind, in the order of the mix.
+    const ALL: [Self; 4] = [
+        Self::CompositionCreate,
+        Self::CompositionRead,
+        Self::AqlContains,
+        Self::AqlOrderBy,
+    ];
 
     /// The operation's name in the report.
     fn name(self) -> &'static str {
@@ -259,7 +279,12 @@ impl Target {
 
     /// Runs the `i`th slot of the mix and returns how long it took.
     async fn run(&self, i: usize) -> anyhow::Result<(Op, Duration)> {
-        let op = Op::at(i);
+        self.run_op(Op::at(i), i).await
+    }
+
+    /// Runs `op` on the records the `i`th slot uses and returns how long it
+    /// took.
+    async fn run_op(&self, op: Op, i: usize) -> anyhow::Result<(Op, Duration)> {
         let started = Instant::now();
         match op {
             Op::CompositionCreate => {
@@ -382,6 +407,21 @@ async fn drive(
         all.extend(joined.context("a worker panicked")??);
     }
     Ok(all)
+}
+
+/// Runs `count` operations of each kind, one kind after the other and one
+/// operation at a time, each due [`ALONE_EVERY`] after the last one was.
+async fn drive_alone(target: &Target, count: usize) -> anyhow::Result<Vec<(Op, Duration)>> {
+    let mut timings = Vec::with_capacity(count.saturating_mul(Op::ALL.len()));
+    for op in Op::ALL {
+        let mut due = tokio::time::interval(ALONE_EVERY);
+        due.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        for i in 0..count {
+            due.tick().await;
+            timings.push(target.run_op(op, i).await?);
+        }
+    }
+    Ok(timings)
 }
 
 /// The code system of the ITS-REST operation id a record carries as its
@@ -631,6 +671,12 @@ async fn run(args: Args) -> anyhow::Result<()> {
             .await
             .context("the access log")?,
         );
+    }
+    if args.alone > 0 {
+        let timings = drive_alone(&target, args.alone)
+            .await
+            .context("the operations alone")?;
+        report.alone = Some(by_operation(&timings));
     }
     let json = serde_json::to_string_pretty(&report).context("serialise the report")?;
     tokio::fs::write(&args.out, json)
