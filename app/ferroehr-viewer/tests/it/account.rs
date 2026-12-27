@@ -11,11 +11,7 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{PASSWORD, SESSION_COOKIE, Viewer, carried, fixture};
-
-/// The `Authorization` header of the test account, `user:password` in
-/// base64 (RFC 7617 §2).
-const BASIC: &str = "Basic c3ludGhldGljLXVzZXI6c3ludGhldGljLWFjY291bnQtcGFzc3dvcmQ=";
+use crate::support::{BASIC, PASSWORD, SESSION_COOKIE, Viewer, carried, fixture};
 
 /// The form of the test account.
 fn form(password: &str) -> BTreeMap<&str, &str> {
