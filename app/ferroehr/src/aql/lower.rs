@@ -17,12 +17,14 @@ use super::analyze::{
     Binding, BindingKind, Bindings, analyze_path, param_name, resolve_ehr_predicate,
     resolve_node_predicate, typed_lit,
 };
+use super::brackets;
 use super::error::{AnalysisError, AqlError, AqlFeatureError};
 use super::ir::{
     AggFunc, Bind, Coercion, Contained, ContainsTree, EhrConstraint, EhrPredicate, EhrSource, Expr,
     LikePattern, Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn,
     SelectValue, Source, SourceId, TypeSet, TypedLit, VersionScope, VersionSource,
 };
+use super::ir_impl::comparison_coercion;
 use super::version_path::{last_attestation, resolve_version_predicate};
 use crate::versioning::Kind;
 
@@ -89,7 +91,7 @@ pub(crate) fn lower(
 
     let (limit, offset, limit_is_top) = lower_limit(query)?;
 
-    Ok(QueryIr {
+    let ir = QueryIr {
         domain,
         sources: planner.sources,
         contains,
@@ -101,7 +103,9 @@ pub(crate) fn lower(
         limit_is_top,
         offset,
         params: Vec::new(), // filled by `plan`
-    })
+    };
+    brackets::all_applied(query, &ir)?;
+    Ok(ir)
 }
 
 /// Refuse a SELECT that mixes an aggregate with a plain projection.
@@ -245,6 +249,11 @@ impl Planner {
             } => {
                 let id = self.next_id();
                 if rm_type == "VERSIONED_OBJECT" {
+                    if predicate.is_some() {
+                        return Err(
+                            AqlFeatureError::UnsupportedPathPredicate(rm_type.clone()).into()
+                        );
+                    }
                     // Opens no relation: like a VERSION envelope it adopts the
                     // version group of what it contains, and imposes no scope
                     // of its own (RM common master06 §VERSIONED_OBJECT).
@@ -569,7 +578,7 @@ impl Planner {
             }),
             IdentifiedExpr::Matches { path, operand } => {
                 let target = analyze_path(path, &self.bindings)?;
-                let coercion = target_coercion(&target);
+                let coercion = target.coercion();
                 let values = match operand {
                     MatchesOperand::ValueList(items) => items
                         .iter()
@@ -757,35 +766,6 @@ fn bind_from_value_item(item: &ValueListItem) -> Result<Bind, AqlError> {
         ValueListItem::Primitive(p) => Ok(Bind::Literal(typed_lit(p))),
         ValueListItem::Parameter(p) => Ok(Bind::Param(param_name(p))),
         ValueListItem::Terminology(_) => Err(AqlFeatureError::MatchesTerminology.into()),
-    }
-}
-
-/// The coercion for a comparison: the data-leaf operand's coercion drives it
-/// (left preferred, then right); non-path/scalar pairs fall back to
-/// [`Coercion::Raw`].
-fn comparison_coercion(lhs: &Operand, rhs: &Operand) -> Coercion {
-    if let Operand::Path(t) = lhs {
-        return target_coercion(t);
-    }
-    if let Operand::Path(t) = rhs {
-        return target_coercion(t);
-    }
-    Coercion::Raw
-}
-
-fn target_coercion(t: &PathTarget) -> Coercion {
-    match t {
-        PathTarget::Data(l)
-        | PathTarget::EhrStatus(l)
-        | PathTarget::Attestations { leaf: l, .. } => l.coercion,
-        PathTarget::Version { field, .. } => field.coercion(),
-        PathTarget::Ehr { field, .. } => {
-            if *field == super::ir::EhrField::TimeCreated {
-                Coercion::Temporal
-            } else {
-                Coercion::Text
-            }
-        }
     }
 }
 

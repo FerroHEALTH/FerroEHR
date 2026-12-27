@@ -218,6 +218,29 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   compares instants and a whole data value compares with a value of its own
   kind, by the rules above. This holds on every step of a path, a list inside
   one node's data included.
+- **Every predicate counts, or the query is refused**: a predicate stands on an
+  object of the record, on its variable (`c[name/value = 'x']/uid/value`) or on
+  a step of its path. An `EHR`, a `VERSION` and a `VERSIONED_OBJECT` take none
+  in a path, and a `VERSIONED_OBJECT` none in `FROM`: the query is refused with
+  a 400 that names the place. Write `v[commit_audit/change_type/value =
+  'creation']` in `FROM`, or the condition in `WHERE`.
+- **A function compares as a literal of the value it gives**: `LENGTH(p) = 2`
+  compares numbers, `CONTAINS(p, 'x') = true` Booleans, and a date/time path
+  compares with `NOW()`, `CURRENT_TIME()` or `SUBSTRING(p, 1, 7)` as with the
+  same text. A pair that does not compare, such as a magnitude with a
+  `CONCAT`, and an argument of another kind, such as `ABS` of a name, are
+  refused with a 400 that names the function. Every value may stand where a
+  function takes a text, a number as it is written.
+- **A function without a result answers `null`**, so one stored value never
+  fails the whole query: `MOD(x, 0)`, and `SUBSTRING` with a length below 0. A
+  comparison with it is unknown and keeps no row. AQL 1.1.0 does not say what
+  these answer; this is FerroEHR's own decision.
+- **`LIKE` and the string functions read a time the server recorded**
+  (`time_committed` of a version, `time_created` of an EHR) as the result set
+  writes it: `e/time_created/value LIKE '2026-0?-*'`.
+- **`SELECT DISTINCT`** changes no order: `ORDER BY` sorts the rows that are left
+  as it sorts them without `DISTINCT`, by the value and not by its text. A sort
+  key must be a selected column.
 - **Date/time comparisons accept reduced precision** on both sides: openEHR
   admits partial values (`2019`, `1985-06`), and the engine compares them by
   flooring to the first instant they contain (a partial date assumes the first

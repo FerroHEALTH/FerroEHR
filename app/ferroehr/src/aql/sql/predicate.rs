@@ -1,15 +1,13 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The scalar WHERE tests (QUERY master03 §WHERE, §Operators), the
-//! whitelisted scalar functions (§Functions), and the node/source predicate
-//! conditions (§Standard predicate, §Node predicate).
+//! The scalar WHERE tests (QUERY master03 §WHERE, §Operators) and the
+//! node/source predicate conditions (§Standard predicate, §Node predicate).
 //!
 //! No openEHR spec governs the SQL shapes — this is our own design. Every
-//! operator maps to a typed `sea-query` binary op; string functions extract as
-//! text and numeric functions through the magnitude coercion, following each
-//! function's declared signature. The WHERE clause's boolean structure and
-//! its step bindings live in the `condition` module.
+//! operator maps to a typed `sea-query` binary op. The scalar functions are the
+//! `function` module, the WHERE clause's boolean structure and its step
+//! bindings the `condition` module.
 
 use sea_query::{Expr, ExprTrait, Query};
 
@@ -18,8 +16,8 @@ use crate::aql::ir::{
     ArchetypeConstraint, Bind, Coercion, EhrField, LikePattern, NameConstraint, NodeConstraint,
     Operand, PathTarget, RmSource, SUBJECT_IS_SELF, StdPredicate, TypedLit,
 };
+use crate::aql::ir_impl::function_result;
 use crate::db::iden::{Ehr, Node};
-use openehr_query::ast::{BuiltinFunction, DateTimeFunction, NumericFunction, StringFunction};
 use openehr_query::lexer::CompOp;
 
 use super::archetype::archetype_predicate;
@@ -29,6 +27,7 @@ use super::expr::{
     any_of, aql_like_to_sql, binoper, cast, col, derived_col, fragment_source, iden, jsonb_path,
 };
 use super::from::is_vo_root_type;
+use super::function::read_as;
 use super::jsonpath::jsonpath;
 use super::value::path_items;
 use super::{Builder, ValueMode};
@@ -259,112 +258,6 @@ impl Builder<'_> {
         )
     }
 
-    /// Render a whitelisted scalar function call (QUERY master03 §Functions) to
-    /// `PostgreSQL`. Arity was validated at lowering; argument typing follows each
-    /// function's declared signature (string args extract as text, numeric args
-    /// through the magnitude coercion).
-    pub(super) fn scalar_fn_expr(
-        &mut self,
-        func: BuiltinFunction,
-        args: &[Operand],
-    ) -> Result<Expr, AqlError> {
-        // Arity was validated at lowering, but the argument is still fetched
-        // rather than indexed: a lowering defect must surface as a typed reject,
-        // never a panic on a request path.
-        let arg = |i: usize| -> Result<&Operand, AqlError> {
-            args.get(i).ok_or_else(|| {
-                AqlError::from(SqlError::Unsupported(format!(
-                    "{} called with {} argument(s); argument {i} is missing",
-                    func.as_str(),
-                    args.len()
-                )))
-            })
-        };
-        let text = |this: &mut Self, i: usize| this.operand_value(arg(i)?, Coercion::Text);
-        let num = |this: &mut Self, i: usize| this.operand_value(arg(i)?, Coercion::Magnitude);
-        Ok(match func {
-            BuiltinFunction::String(StringFunction::Length) => {
-                Expr::cust_with_exprs("length($1)", [text(self, 0)?])
-            }
-            // SUBSTRING(expression, position[, length]) — 1-based positions,
-            // omitted length extracts to end-of-string (PG substr matches).
-            BuiltinFunction::String(StringFunction::Substring) => match args.len() {
-                2 => {
-                    Expr::cust_with_exprs("substr($1, ($2)::int4)", [text(self, 0)?, num(self, 1)?])
-                }
-                _ => Expr::cust_with_exprs(
-                    "substr($1, ($2)::int4, ($3)::int4)",
-                    [text(self, 0)?, num(self, 1)?, num(self, 2)?],
-                ),
-            },
-            // POSITION(substring, expression): 1-based index of the first
-            // occurrence, 0 when absent — exactly PG strpos(expression, sub).
-            BuiltinFunction::String(StringFunction::Position) => {
-                Expr::cust_with_exprs("strpos($2, $1)", [text(self, 0)?, text(self, 1)?])
-            }
-            // The string function CONTAINS(expression, substring) → Boolean.
-            BuiltinFunction::String(StringFunction::Contains) => {
-                Expr::cust_with_exprs("(strpos($1, $2) > 0)", [text(self, 0)?, text(self, 1)?])
-            }
-            BuiltinFunction::String(
-                string @ (StringFunction::Concat | StringFunction::ConcatWs),
-            ) => {
-                let name = if string == StringFunction::Concat {
-                    "concat"
-                } else {
-                    "concat_ws"
-                };
-                let rendered = (0..args.len())
-                    .map(|i| text(self, i))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let placeholders = (1..=rendered.len())
-                    .map(|n| format!("${n}"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                Expr::cust_with_exprs(format!("{name}({placeholders})"), rendered)
-            }
-            BuiltinFunction::Numeric(NumericFunction::Abs) => {
-                Expr::cust_with_exprs("abs($1)", [num(self, 0)?])
-            }
-            BuiltinFunction::Numeric(NumericFunction::Mod) => Expr::cust_with_exprs(
-                "mod(($1)::numeric, ($2)::numeric)",
-                [num(self, 0)?, num(self, 1)?],
-            ),
-            // CEIL/FLOOR return Integer (QUERY master03 §Numeric functions).
-            BuiltinFunction::Numeric(NumericFunction::Ceil) => {
-                Expr::cust_with_exprs("(ceil($1))::int8", [num(self, 0)?])
-            }
-            BuiltinFunction::Numeric(NumericFunction::Floor) => {
-                Expr::cust_with_exprs("(floor($1))::int8", [num(self, 0)?])
-            }
-            // ROUND(expression[, decimal]) — decimal defaults to 0.
-            // NOTE: QUERY master03 §ROUND fixes no mode; the `::numeric` cast
-            // pins half-away-from-zero (PostgreSQL docs §Mathematical
-            // Functions — numeric ties round away from zero), test-pinned.
-            BuiltinFunction::Numeric(NumericFunction::Round) => match args.len() {
-                1 => Expr::cust_with_exprs("round(($1)::numeric, 0)", [num(self, 0)?]),
-                _ => Expr::cust_with_exprs(
-                    "round(($1)::numeric, ($2)::int4)",
-                    [num(self, 0)?, num(self, 1)?],
-                ),
-            },
-            // Date/time functions: the exact string formats of QUERY master03
-            // §Date and time functions.
-            BuiltinFunction::DateTime(DateTimeFunction::CurrentDate) => {
-                Expr::cust("to_char(now(), 'YYYY-MM-DD')")
-            }
-            BuiltinFunction::DateTime(DateTimeFunction::CurrentTime) => {
-                Expr::cust("to_char(now(), 'HH24:MI:SS')")
-            }
-            BuiltinFunction::DateTime(
-                DateTimeFunction::CurrentDateTime | DateTimeFunction::Now,
-            ) => Expr::cust("to_char(now(), 'YYYY-MM-DD\"T\"HH24:MI:SS.MSTZH:TZM')"),
-            BuiltinFunction::DateTime(DateTimeFunction::CurrentTimezone) => {
-                Expr::cust("to_char(now(), 'TZH:TZM')")
-            }
-        })
-    }
-
     pub(super) fn operand_value(
         &mut self,
         op: &Operand,
@@ -379,14 +272,7 @@ impl Builder<'_> {
             Operand::Param(p) => coerce_rhs(self.param_value(p)?, coercion),
             Operand::Function { func, args } => {
                 let expr = self.scalar_fn_expr(*func, args)?;
-                // A function operand joins the comparison in the requested
-                // coercion space like any literal: the date/time functions
-                // render ISO-8601 text (QUERY master03 §Date and time
-                // functions), which a temporal comparison must cast.
-                Ok(match coercion {
-                    Coercion::Temporal => cast(expr, "timestamptz"),
-                    _ => expr,
-                })
+                read_as(expr, function_result(*func), coercion, func.as_str())
             }
         }
     }

@@ -278,13 +278,20 @@ pub enum AqlFeatureError {
     #[error("version predicate on `{0}` is not supported (QUERY §Predicates/Standard predicate)")]
     UnsupportedVersionPredicate(String),
 
-    /// An `e/ehr_status[/...]` path form the engine does not resolve. The whole
-    /// `EHR_STATUS` object and inline/structure-child leaf extraction under it
-    /// are supported; a predicate on the EHR variable or on `ehr_status` itself
-    /// (`EHR_STATUS` is a singleton VO, not a filterable node set) is not.
-    /// RM 1.2.0 `EHR.ehr_status` (`docs/specs/openehr/RM/docs/ehr/`).
-    #[error("EHR path form `{0}` is not supported (RM EHR.ehr_status)")]
-    UnsupportedEhrStatusPath(String),
+    /// A predicate no reader of its place can test: on an `EHR`, `VERSION` or
+    /// `VERSIONED_OBJECT` variable of a path, on a step the reader knows by
+    /// its name alone, or on a `VERSIONED_OBJECT` class. QUERY §Identified
+    /// Paths.
+    #[error(
+        "a predicate on `{0}` is not supported there; test it in WHERE, or in the predicate of \
+         its class in FROM (QUERY §Identified Paths)"
+    )]
+    UnsupportedPathPredicate(String),
+
+    /// A predicate that reached no condition of the plan, which would answer
+    /// as if it were not written: the planner's own guard ([`crate::aql::plan`]).
+    #[error("a predicate of the query cannot be applied where it is written (QUERY §Predicates)")]
+    UnappliedPredicate,
 
     /// A SELECT mixing an aggregate function with a plain projection. QUERY
     /// master03 §Aggregate functions defines the five functions over the rows
@@ -456,6 +463,19 @@ pub enum SqlError {
          correct the value"
     )]
     UncoercibleTemporal,
+
+    /// A path or a function of one kind where the query needs another: a text
+    /// beside a number, or an argument its function does not take (→ 400).
+    /// QUERY master03 §Functions names each argument and result type.
+    #[error("{what} is {held}, where the query needs {wanted}")]
+    MismatchedKind {
+        /// The path or the function, never a value.
+        what: String,
+        /// The kind it gives.
+        held: &'static str,
+        /// The kind its place in the query needs.
+        wanted: &'static str,
+    },
 
     /// A query value of a kind the compared path never holds: a Boolean
     /// against a number, or a number against a Boolean (→ 400). No reading of

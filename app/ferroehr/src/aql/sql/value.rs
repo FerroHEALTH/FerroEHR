@@ -24,18 +24,20 @@ use sea_query::{Expr, ExprTrait as _, Order, Query, WindowStatement};
 use crate::aql::error::{AnalysisError, AqlError, SqlError};
 use crate::aql::ir::{
     Coercion, EhrField, FragmentStep, LeafPath, OrderKey, PathTarget, QueryIr, SUBJECT_IS_SELF,
-    Source, StructureStep, VersionField,
+    SelectColumn, SelectValue, Source, StructureStep, VersionField,
 };
 use crate::db::iden::{Ehr, Node, VersionRow};
 use crate::storage::promoted::{PROMOTED_LEAVES, PromotedKind};
 
 use super::coerce::{coerce_value, raw_order_modes, target_types};
 use super::compact::{compact_read, subject_is_self};
+use super::distinct::group_key;
 use super::elements::filtered;
 use super::expr::{
     call, cast, col, derived_col, extract_base, fragment_source, iden, order_coercion, to_jsonb,
     version_field_expr,
 };
+use super::field::{ehr_field_expr, field_as};
 use super::folder_refs::FolderRefs;
 use super::from::{attribute_child, is_vo_root_type};
 use super::jsonpath::jsonpath_vars;
@@ -59,14 +61,15 @@ impl Builder<'_> {
                 let voa = self.version_vo.get(&source.0).cloned().ok_or_else(|| {
                     SqlError::Unsupported("VERSION path without a bound version".to_owned())
                 })?;
-                Ok(version_field_expr(&voa, || self.ensure_audit(&voa), *field))
+                self.version_field(&voa, *field, mode)
             }
             PathTarget::Attestations { leaf, last } => self.attestation_value(leaf, *last, mode),
             PathTarget::Ehr { source, field } => {
                 let alias = self.ehr_alias.get(&source.0).cloned().ok_or_else(|| {
                     SqlError::Unsupported("EHR path without a bound EHR".to_owned())
                 })?;
-                Ok(ehr_field_expr(&alias, *field, &self.ctx.system_id))
+                let value = ehr_field_expr(&alias, *field, &self.ctx.system_id);
+                field_as(value, field.coercion(), mode, "an EHR attribute")
             }
             // A scalar leaf under `e/ehr_status` (e.g. `.../subject/...`,
             // `.../is_queryable`): join the EHR_STATUS root, then extract from
@@ -572,6 +575,7 @@ impl Builder<'_> {
     /// expression or bound value repeated; the keys come back with their
     /// direction.
     ///
+    /// A row of a `SELECT DISTINCT` is ordered by [`group_key`].
     /// An aggregate answers one row, which is sorted by any key, so its
     /// statement carries no order. PostgreSQL refuses the ungrouped key.
     pub(super) fn build_order_by(
@@ -588,26 +592,12 @@ impl Builder<'_> {
         for key in self.ir.order_by.clone() {
             let OrderKey { path, ascending } = key;
             let order = if ascending { Order::Asc } else { Order::Desc };
-            // PostgreSQL requires every ORDER BY expression of a SELECT
-            // DISTINCT to appear in the select list, so a selected sort key
-            // orders by its output column and an unselected one is a typed
-            // reject — QUERY master03 §DISTINCT defines no semantics for it.
-            if self.ir.distinct {
-                let selected = self.ir.select.iter().position(
-                    |c| matches!(&c.value, crate::aql::ir::SelectValue::Path(p) if *p == path),
-                );
-                match selected {
-                    Some(i) => {
-                        keys.push((format!("col{i}"), ascending));
-                        let output = iden(&format!("col{i}"));
-                        window.order_by(output.clone(), order.clone());
-                        self.q.order_by(output, order);
-                        continue;
-                    }
-                    None => {
-                        return Err(AnalysisError::DistinctOrderByUnselected.into());
-                    }
-                }
+            // QUERY master03 §DISTINCT defines no order of the remaining rows
+            // by an expression they do not carry.
+            let selected =
+                |column: &SelectColumn| matches!(&column.value, SelectValue::Path(p) if *p == path);
+            if self.ir.distinct && !self.ir.select.iter().any(selected) {
+                return Err(AnalysisError::DistinctOrderByUnselected.into());
             }
             // ORDER BY `e/ehr_id[/value]` sorts by the raw `ehr.id` column: a
             // UUID's canonical text form is fixed-length lowercase hex (BASE
@@ -633,6 +623,11 @@ impl Builder<'_> {
                 }
             };
             for expr in exprs {
+                let expr = if self.ir.distinct {
+                    group_key(&path, expr, ascending)
+                } else {
+                    expr
+                };
                 window.order_by_expr(expr.clone(), order.clone());
                 if hidden {
                     let output = format!("{}{}", super::ORDER_KEY_PREFIX, keys.len());
@@ -796,18 +791,6 @@ fn fragment_read(
         case = case.case(value_type().is_in(types.iter().copied()), read);
     }
     case.into()
-}
-
-// ── VERSION / EHR fields ────────────────────────────────────────────────────
-
-/// The typed SQL for an EHR attribute (`ehr_id/value`, `time_created`,
-/// `system_id`). RM 1.2.0 `EHR` (`docs/specs/openehr/RM/docs/ehr/`).
-pub(super) fn ehr_field_expr(alias: &str, field: EhrField, system_id: &str) -> Expr {
-    match field {
-        EhrField::EhrId | EhrField::Whole => cast(col(alias, Ehr::Id), "text"),
-        EhrField::TimeCreated => col(alias, Ehr::TimeCreated),
-        EhrField::SystemId => Expr::val(system_id.to_owned()),
-    }
 }
 
 /// AND-combine a lowered condition list, `None` for an absent/empty list.

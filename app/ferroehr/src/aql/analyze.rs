@@ -90,10 +90,19 @@ pub(crate) fn analyze_path(
         .get(&path.root)
         .ok_or_else(|| AnalysisError::UnknownVariable(path.root.clone()))?;
     let source = binding.source;
+    // NOTE: QUERY master03 §Identified Paths lets a predicate follow any variable; an EHR and a
+    // version are no nodes a path predicate is tested on, so it is refused, never dropped.
+    if path.predicate.is_some() && !matches!(binding.kind, BindingKind::Rm(_)) {
+        return Err(AqlFeatureError::UnsupportedPathPredicate(path.root.clone()).into());
+    }
     match &binding.kind {
-        BindingKind::Ehr => analyze_ehr_path(source, path, bindings.profile),
+        BindingKind::Ehr => analyze_ehr_path(source, path.path.as_ref(), bindings.profile),
         BindingKind::Version => {
-            match super::version_path::analyze_attestation_path(source, path, bindings.profile)? {
+            match super::version_path::analyze_attestation_path(
+                source,
+                path.path.as_ref(),
+                bindings.profile,
+            )? {
                 Some(leaf) => Ok(PathTarget::Attestations {
                     leaf: Box::new(leaf),
                     last: false,
@@ -439,78 +448,69 @@ fn classify(types: &TypeSet) -> Coercion {
 /// field resolved directly.
 fn analyze_ehr_path(
     source: SourceId,
-    path: &IdentifiedPath,
+    path: Option<&ObjectPath>,
     profile: crate::config::profile::SpecProfile,
 ) -> Result<PathTarget, AqlError> {
-    let heads_ehr_status = path
-        .path
-        .as_ref()
-        .and_then(|op| op.parts.first())
-        .is_some_and(|p| p.name == "ehr_status");
-    if !heads_ehr_status {
+    let Some((status, rest)) = path
+        .and_then(|op| op.parts.split_first())
+        .filter(|(head, _)| head.name == "ehr_status")
+    else {
         return Ok(PathTarget::Ehr {
             source,
-            field: resolve_ehr_field(path.path.as_ref())?,
+            field: resolve_ehr_field(&plain_names(path)?)?,
         });
-    }
-    // `EHR_STATUS` is a singleton VO per EHR, not a filterable node set, so a
-    // predicate on the EHR variable (`e[...]/ehr_status`) or on `ehr_status`
-    // itself (`e/ehr_status[...]`) is a typed reject (never a wrong result).
-    if path.predicate.is_some() {
-        return Err(AqlFeatureError::UnsupportedEhrStatusPath(
-            "predicate on the EHR variable".to_owned(),
-        )
-        .into());
-    }
-    let Some(op) = path.path.as_ref() else {
-        // Unreachable in practice: this branch is entered only for
-        // `e/ehr_status…` heads, which always carry a path; reject typed
-        // rather than panic.
-        return Err(AqlFeatureError::UnsupportedEhrStatusPath(
-            "missing ehr_status path".to_owned(),
-        )
-        .into());
     };
-    if op
-        .parts
-        .first()
-        .is_some_and(|part| part.predicate.is_some())
-    {
-        return Err(AqlFeatureError::UnsupportedEhrStatusPath(
-            "predicate on ehr_status".to_owned(),
-        )
-        .into());
+    // `EHR_STATUS` is a singleton VO per EHR, not a filterable node set, so a
+    // predicate on it is a typed reject (never a wrong result).
+    if status.predicate.is_some() {
+        return Err(AqlFeatureError::UnsupportedPathPredicate(status.name.clone()).into());
     }
     // The residual path below `ehr_status`, analysed against EHR_STATUS. Empty ⇒
     // the whole EHR_STATUS object.
-    let mut rest = op.clone();
-    rest.parts.remove(0);
-    let rest_ref = if rest.parts.is_empty() {
-        None
-    } else {
-        Some(&rest)
-    };
+    let rest = (!rest.is_empty()).then(|| ObjectPath {
+        parts: rest.to_vec(),
+    });
     let ehr_status = TypeSet::new(vec!["EHR_STATUS".to_owned()]);
-    let leaf = analyze_rm_path(source, &ehr_status, None, rest_ref, profile)?;
+    let leaf = analyze_rm_path(source, &ehr_status, None, rest.as_ref(), profile)?;
     Ok(PathTarget::EhrStatus(Box::new(leaf)))
 }
 
-fn resolve_ehr_field(object_path: Option<&ObjectPath>) -> Result<EhrField, AqlError> {
-    let Some(op) = object_path else {
-        return Ok(EhrField::Whole);
-    };
-    let head = op.parts.first().map(|p| p.name.as_str());
-    match head {
-        Some("ehr_id") => Ok(EhrField::EhrId),
-        Some("system_id") => Ok(EhrField::SystemId),
-        Some("time_created") => Ok(EhrField::TimeCreated),
-        Some(other) => Err(AnalysisError::UnresolvableAttribute {
-            attribute: other.to_owned(),
+/// The EHR field at the attribute `names`, the whole EHR for none.
+///
+/// # Errors
+/// [`AnalysisError::UnresolvableAttribute`] for a path that names none of the
+/// identifiers and the time of an `EHR` (RM ehr §EHR Class), each read whole
+/// or by its `value`.
+fn resolve_ehr_field(names: &[&str]) -> Result<EhrField, AqlError> {
+    match names {
+        [] => Ok(EhrField::Whole),
+        ["ehr_id"] | ["ehr_id", "value"] => Ok(EhrField::EhrId),
+        ["system_id"] | ["system_id", "value"] => Ok(EhrField::SystemId),
+        ["time_created"] | ["time_created", "value"] => Ok(EhrField::TimeCreated),
+        _ => Err(AnalysisError::UnresolvableAttribute {
+            attribute: names.join("/"),
             on: "EHR".to_owned(),
         }
         .into()),
-        None => Ok(EhrField::Whole),
     }
+}
+
+/// The attribute names of `path`, none for no path, for a reader that knows a
+/// path by its names alone.
+///
+/// # Errors
+/// [`AqlFeatureError::UnsupportedPathPredicate`] for a predicate on a step,
+/// which such a reader would drop.
+pub(super) fn plain_names(path: Option<&ObjectPath>) -> Result<Vec<&str>, AqlError> {
+    let parts = path.map_or(&[][..], |op| op.parts.as_slice());
+    let mut names = Vec::with_capacity(parts.len());
+    for part in parts {
+        names.push(part.name.as_str());
+        if part.predicate.is_some() {
+            return Err(AqlFeatureError::UnsupportedPathPredicate(names.join("/")).into());
+        }
+    }
+    Ok(names)
 }
 
 // ── predicate resolution ─────────────────────────────────────────────────────
@@ -519,19 +519,7 @@ fn resolve_ehr_field(object_path: Option<&ObjectPath>) -> Result<EhrField, AqlEr
 pub(crate) fn resolve_ehr_predicate(
     sp: &StandardPredicate,
 ) -> Result<(EhrField, CompOp, Bind), AqlError> {
-    let parts: Vec<&str> = sp.path.parts.iter().map(|p| p.name.as_str()).collect();
-    let field = match parts.as_slice() {
-        ["ehr_id", ..] => EhrField::EhrId,
-        ["system_id", ..] => EhrField::SystemId,
-        ["time_created", ..] => EhrField::TimeCreated,
-        _ => {
-            return Err(AnalysisError::UnresolvableAttribute {
-                attribute: parts.join("/"),
-                on: "EHR".to_owned(),
-            }
-            .into());
-        }
-    };
+    let field = resolve_ehr_field(&plain_names(Some(&sp.path))?)?;
     Ok((field, sp.op, bind_from_operand(&sp.operand)?))
 }
 

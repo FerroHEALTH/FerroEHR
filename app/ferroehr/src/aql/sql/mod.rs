@@ -34,13 +34,16 @@ pub mod composition_reads;
 mod condition;
 mod contained;
 mod defer;
+mod distinct;
 mod elements;
 mod entry;
 pub(crate) mod expr;
 mod extreme;
+mod field;
 mod fold;
 mod folder_refs;
 mod from;
+mod function;
 mod gates;
 mod given;
 mod grams;
@@ -732,9 +735,7 @@ impl Builder<'_> {
         if revisions {
             b.build_revision_columns(crate::party_binding::request::reads_door(), &order);
         }
-        if ir.distinct {
-            b.q.distinct();
-        }
+        b.drop_duplicates(&columns);
         let served_facts = !locators.is_empty();
         // NOTE: our own design (#7553), a page whose steps bind after it holds its served facts
         // too: the wrap selects them through, and the rows name the cells bound after it.

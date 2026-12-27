@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! Behaviour on the typed query IR ([`super::ir`]): the comparison strategy of
-//! a version field and the identified-path visitors.
+//! what a field, a path or a function gives, and the identified-path visitors.
+
+use openehr_query::ast::{BuiltinFunction, StringFunction};
 
 use super::ir::{
-    ArchetypeConstraint, Coercion, Expr, NameConstraint, NodeConstraint, Operand, PathTarget,
-    QueryIr, SelectValue, VersionField,
+    ArchetypeConstraint, Coercion, EhrField, Expr, NameConstraint, NodeConstraint, Operand,
+    PathTarget, QueryIr, SelectValue, VersionField,
 };
 
 impl VersionField {
@@ -19,6 +21,68 @@ impl VersionField {
             VersionField::TimeCommitted => Coercion::Temporal,
             VersionField::CommitAuditIsPending => Coercion::Boolean,
             _ => Coercion::Text,
+        }
+    }
+}
+
+impl EhrField {
+    /// The typed comparison strategy the field's column reads under: the
+    /// creation instant is temporal, every other field text.
+    #[must_use]
+    pub fn coercion(self) -> Coercion {
+        match self {
+            EhrField::TimeCreated => Coercion::Temporal,
+            EhrField::EhrId | EhrField::SystemId | EhrField::Whole => Coercion::Text,
+        }
+    }
+}
+
+impl PathTarget {
+    /// The typed comparison strategy of what the path reads.
+    #[must_use]
+    pub fn coercion(&self) -> Coercion {
+        match self {
+            PathTarget::Data(leaf)
+            | PathTarget::EhrStatus(leaf)
+            | PathTarget::Attestations { leaf, .. } => leaf.coercion,
+            PathTarget::Version { field, .. } => field.coercion(),
+            PathTarget::Ehr { field, .. } => field.coercion(),
+        }
+    }
+}
+
+/// The kind of value `func` gives (QUERY master03 §Functions, the result type
+/// of each). A date/time function gives a String of the format it names.
+pub(super) const fn function_result(func: BuiltinFunction) -> Coercion {
+    match func {
+        BuiltinFunction::Numeric(_)
+        | BuiltinFunction::String(StringFunction::Length | StringFunction::Position) => {
+            Coercion::Magnitude
+        }
+        BuiltinFunction::String(StringFunction::Contains) => Coercion::Boolean,
+        BuiltinFunction::String(
+            StringFunction::Substring | StringFunction::Concat | StringFunction::ConcatWs,
+        )
+        | BuiltinFunction::DateTime(_) => Coercion::Text,
+    }
+}
+
+/// The coercion for a comparison: a path's, the left one's of two, drives it,
+/// and without a path the kind of value the function gives. Of two functions
+/// the one that gives no text decides, so `a op b` reads as its mirror does.
+pub(super) fn comparison_coercion(lhs: &Operand, rhs: &Operand) -> Coercion {
+    match (lhs, rhs) {
+        (Operand::Path(path), _) | (_, Operand::Path(path)) => path.coercion(),
+        (Operand::Function { func, .. }, Operand::Function { func: other, .. })
+            if function_result(*func) == Coercion::Text =>
+        {
+            function_result(*other)
+        }
+        (Operand::Function { func, .. }, _) | (_, Operand::Function { func, .. }) => {
+            function_result(*func)
+        }
+        (Operand::Literal(_) | Operand::Param(_), Operand::Literal(_) | Operand::Param(_)) => {
+            Coercion::Raw
         }
     }
 }

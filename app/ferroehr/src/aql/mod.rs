@@ -10,6 +10,7 @@
 
 pub mod access_log;
 mod analyze;
+mod brackets;
 pub mod cell;
 pub mod constraints;
 pub mod error;
