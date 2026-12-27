@@ -251,7 +251,7 @@ impl FerroEhrService {
         for lifecycle in next.commits.iter().copied() {
             // NOTE: RM common master06 §Abandoned and Inactive States, an abandoned
             // item is one that lost relevance while incomplete, so its content is.
-            let incomplete = matches!(lifecycle, state::INCOMPLETE | state::ABANDONED);
+            let incomplete = state::may_lack_values(lifecycle);
             // The content a deactivation leaves as it is stays the stored value.
             let typed = decoded(Kind::Person, next.body.clone(), incomplete || next.alone)?;
             if !next.alone {

@@ -119,7 +119,7 @@ pub async fn lock_newest(conn: &mut PgConnection) -> Result<Option<PolicyRow>, S
 }
 
 /// Append `new` as trunk version `version` on `conn`, which holds the lock of
-/// [`lock_newest`].
+/// [`lock_newest`], and return it as stored.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -127,11 +127,13 @@ pub async fn append(
     conn: &mut PgConnection,
     version: i32,
     new: &NewVersion<'_>,
-) -> Result<(), StorageError> {
-    sqlx::query(
+) -> Result<PolicyRow, StorageError> {
+    let written = sqlx::query(
         "INSERT INTO access_policy_version (version, vo_id, system_id, contribution_id, \
          commit_audit, time_committed, lifecycle_state, data) \
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8::jsonb)",
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8::jsonb) \
+         RETURNING version, vo_id, system_id, contribution_id, commit_audit::text AS \
+         commit_audit, time_committed, lifecycle_state, data::text AS data",
     )
     .bind(version)
     .bind(new.vo_id)
@@ -141,9 +143,9 @@ pub async fn append(
     .bind(jiff_sqlx::Timestamp::from(new.time_committed))
     .bind(new.lifecycle_state)
     .bind(new.data)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?;
-    Ok(())
+    read_row(&written)
 }
 
 /// One policy row read off the database.

@@ -204,6 +204,7 @@ async fn read(state: AppState, parts: RequestParts) -> Result<Response, RestErro
 
 /// The `admin_policy_register_write` operation.
 async fn write(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
+    negotiate::require_acceptable(&parts.headers, &[negotiate::WireFormat::CanonicalJson])?;
     let register = register(&parts)?;
     let replaces = crate::overview::version_id::if_match(&parts.headers)?
         .ok_or_else(|| {
@@ -224,11 +225,10 @@ async fn write(state: AppState, parts: RequestParts) -> Result<Response, RestErr
             &e,
         ))
     })?;
-    state
+    let version = state
         .backend()
         .put_policy_register(register, replaces, &document)
         .await?;
-    let version = state.backend().policy_register(register).await?;
     answer(&parts, &version)
 }
 

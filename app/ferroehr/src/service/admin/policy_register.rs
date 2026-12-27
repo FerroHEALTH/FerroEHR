@@ -219,20 +219,22 @@ impl FerroEhrService {
     /// committed transaction produced and are confirmed at it: the writer's
     /// next read decides on them at once.
     ///
-    /// # Errors
-    /// `service_overloaded` (`503`) when a version the heads name does not
-    /// read.
-    pub(crate) async fn confirm_written_policy(
-        &self,
-        heads: &policy_register::PolicyHeads,
-    ) -> Result<(), ServiceError> {
-        self.registers.confirm(heads).await.map_err(|error| {
-            ServiceError::overloaded("the policy registers could not be read", error)
-        })?;
-        self.access_policy
-            .confirm(heads)
-            .await
-            .map_err(|error| ServiceError::overloaded("the access policy could not be read", error))
+    /// The write is stored, so a version the heads name that does not read
+    /// leaves the copies unconfirmed and never refuses it: the next request
+    /// reads a newer revision than they hold and brings them there first.
+    pub(crate) async fn confirm_written_policy(&self, heads: &policy_register::PolicyHeads) {
+        if let Err(error) = self.registers.confirm(heads).await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "the policy registers could not be read after a policy write"
+            );
+        }
+        if let Err(error) = self.access_policy.confirm(heads).await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "the access policy could not be read after a policy write"
+            );
+        }
     }
 
     /// Read the newest version of every register and install each one this
@@ -300,7 +302,7 @@ impl FerroEhrService {
         register: Register,
         replaces: i64,
         document: &str,
-    ) -> Result<i64, ServiceError> {
+    ) -> Result<RegisterVersion, ServiceError> {
         self.read_policy_registers().await?;
         let canonical = match register {
             Register::AuditCategories => self.checked_categories(document)?.1,
@@ -314,7 +316,7 @@ impl FerroEhrService {
             policy_register::append(&mut tx, register.as_str(), replaces, &canonical, &committer)
                 .await
                 .map_err(ServiceError::Storage)?;
-        let Some(version) = written else {
+        let Some(written) = written else {
             return Err(ServiceError::version_conflict(format!(
                 "the {register} register is no longer at version {replaces}: read it again and \
                  write the change over the newest version"
@@ -329,7 +331,7 @@ impl FerroEhrService {
         // NOTE: PostgreSQL 18 NOTIFY (sql-notify) delivers at commit, to every listening replica.
         sqlx::query("SELECT pg_notify($1, $2)")
             .bind(crate::policy_register::listen::CHANNEL)
-            .bind(format!("{register}:{version}"))
+            .bind(format!("{register}:{}", written.version))
             .execute(&mut *tx)
             .await
             .map_err(ServiceError::Database)?;
@@ -340,8 +342,8 @@ impl FerroEhrService {
         // NOTE: our own design (#5879), the connection goes back before the next read, which
         // would otherwise wait for a second one while every connection is held so.
         drop(conn);
-        self.confirm_written_policy(&heads).await?;
-        Ok(version)
+        self.confirm_written_policy(&heads).await;
+        Ok(RegisterVersion::stored(register, written))
     }
 
     /// The category map `document` compiled and written canonically, when it

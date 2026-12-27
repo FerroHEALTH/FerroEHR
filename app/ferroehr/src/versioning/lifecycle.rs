@@ -40,6 +40,15 @@ pub(crate) mod state {
     /// completion (master06 §Abandoned and Inactive States).
     pub(crate) const ABANDONED: &str = "801";
 
+    /// Whether a version in the state `code` may lack mandatory values: an
+    /// incomplete one, whose "mandatory attributes may be absent", and an
+    /// abandoned one, which is an incomplete one given up "before it is ever
+    /// completed" (master06 §Incomplete Content, §Abandoned and Inactive
+    /// States).
+    pub(crate) fn may_lack_values(code: &str) -> bool {
+        matches!(code, INCOMPLETE | ABANDONED)
+    }
+
     /// The constant of the group code `code`, `None` for any other text.
     pub(crate) fn known(code: &str) -> Option<&'static str> {
         [COMPLETE, INCOMPLETE, DELETED, INACTIVE, ABANDONED]

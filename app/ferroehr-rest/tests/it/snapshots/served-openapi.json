@@ -19109,7 +19109,7 @@
           "DIRECTORY"
         ],
         "summary": "Update the directory (FOLDER) (`PUT /ehr/{ehr_id}/directory`).",
-        "description": "The whole hierarchy is replaced by the submitted FOLDER tree: a new version\nof the EHR's directory versioned object is committed inside a new\nCONTRIBUTION, with a new `ORIGINAL_VERSION`. The committal\nheaders `openehr-version` / `openehr-audit-details` are accepted and merged\ninto that commit (`Requests_and_responses.md` §openehr-version-and-audit-details).",
+        "description": "The whole hierarchy is replaced by the submitted FOLDER tree: a new version\nof the EHR's directory versioned object is committed inside a new\nCONTRIBUTION, with a new `ORIGINAL_VERSION`. The committal\nheaders `openehr-version` / `openehr-audit-details` are accepted and merged\ninto that commit (`Requests_and_responses.md` §openehr-version-and-audit-details).\n\nThe `openehr-item-tag` and `openehr-version-item-tag` headers do not apply to a\nFOLDER (same document, §\"openehr-item-tag and openehr-version-item-tag\"): the\nserver ignores them on the request, stores no tag from them and returns neither.",
         "operationId": "directory_update",
         "parameters": [
           {
@@ -19161,30 +19161,6 @@
             "name": "openehr-audit-details",
             "in": "header",
             "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this update commits, as an attribute-path list; the header MAY repeat — e.g. `description.value=\"Episode folder added\"`, `committer.name=\"John Doe\",committer.external_ref.id=\"BC8132EA-8F4A-11E7-BB31-BE2E44B06B34\",committer.external_ref.namespace=\"demographic\",committer.external_ref.type=\"PERSON\"`, `system_id=\"example.openehr.systemid\"`. `change_type` defaults to `251|modification|` and is client-overridable to `250|amendment|` or `253|unknown|`; every other audit_change_type code is a `400`, and `252|synthesis|`, `666|attestation|`, `816|restoration|` and `817|format conversion|` are committed through the CONTRIBUTION endpoint. `time_committed` \"is always set by the server\", and an omitted `system_id` defaults to the server's configured identifier.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "openehr-item-tag",
-            "in": "header",
-            "description": "Item tags to set on the directory's VERSIONED_OBJECT target; an empty value removes all (`Requests_and_responses.md` §\"openehr-item-tag and openehr-version-item-tag\", \"Usage in Requests\"). MAY be echoed back in the response header of the same name.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "openehr-version-item-tag",
-            "in": "header",
-            "description": "Item tags to set on the new FOLDER VERSION; an empty value removes all (same section, \"Usage in Requests\"). MAY be echoed back in the response header of the same name.",
             "required": false,
             "schema": {
               "type": [
@@ -19278,18 +19254,6 @@
                   "type": "string"
                 },
                 "description": "`return=minimal` | `return=identifier` | `return=representation` — the preference the service honoured (§\"Representation details negotiation\")."
-              },
-              "openehr-item-tag": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Echo of the ITEM_TAG list now stored on the directory's VERSIONED_OBJECT, present only when the request carried the header (§\"openehr-item-tag and openehr-version-item-tag\", \"Usage in Responses\")."
-              },
-              "openehr-version-item-tag": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Echo of the ITEM_TAG list now stored on the new FOLDER VERSION, present only when the request carried the header (same section, \"Usage in Responses\")."
               }
             },
             "content": {
@@ -19387,18 +19351,6 @@
                   "type": "string"
                 },
                 "description": "`return=minimal` — the preference the service honoured (§\"Representation details negotiation\")."
-              },
-              "openehr-item-tag": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Echo of the ITEM_TAG list now stored on the directory's VERSIONED_OBJECT, present only when the request carried the header (§\"openehr-item-tag and openehr-version-item-tag\", \"Usage in Responses\")."
-              },
-              "openehr-version-item-tag": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Echo of the ITEM_TAG list now stored on the new FOLDER VERSION, present only when the request carried the header (same section, \"Usage in Responses\")."
               }
             }
           },
@@ -19503,7 +19455,7 @@
           "DIRECTORY"
         ],
         "summary": "Create the directory (FOLDER) (`POST /ehr/{ehr_id}/directory`).",
-        "description": "Creates the EHR's directory hierarchy from a complete FOLDER tree: a new\n`VERSIONED_OBJECT`, its first `ORIGINAL_VERSION` and a new CONTRIBUTION.\nThe committal headers\n`openehr-version` / `openehr-audit-details` are accepted and merged into\nthat commit (`Requests_and_responses.md` §openehr-version-and-audit-details).",
+        "description": "Creates the EHR's directory hierarchy from a complete FOLDER tree: a new\n`VERSIONED_OBJECT`, its first `ORIGINAL_VERSION` and a new CONTRIBUTION.\nThe committal headers\n`openehr-version` / `openehr-audit-details` are accepted and merged into\nthat commit (`Requests_and_responses.md` §openehr-version-and-audit-details).\n\nThe `openehr-item-tag` and `openehr-version-item-tag` headers do not apply to a\nFOLDER (same document, §\"openehr-item-tag and openehr-version-item-tag\"): the\nserver ignores them on the request, stores no tag from them and returns neither.",
         "operationId": "directory_create",
         "parameters": [
           {
@@ -19545,30 +19497,6 @@
             "name": "openehr-audit-details",
             "in": "header",
             "description": "Committal AUDIT_DETAILS for the CONTRIBUTION this creation commits, as an attribute-path list; the header MAY repeat — e.g. `description.value=\"Initial episode index\"`, `committer.name=\"John Doe\",committer.external_ref.id=\"BC8132EA-8F4A-11E7-BB31-BE2E44B06B34\",committer.external_ref.namespace=\"demographic\",committer.external_ref.type=\"PERSON\"`, `system_id=\"example.openehr.systemid\"`. `change_type` is constrained to `249|creation|` (a create commits a first version — RM common master06 §Contributions); `time_committed` \"is always set by the server\", and an omitted `system_id` defaults to the server's configured identifier.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "openehr-item-tag",
-            "in": "header",
-            "description": "Item tags to set on the directory's VERSIONED_OBJECT target; an empty value removes all (`Requests_and_responses.md` §\"openehr-item-tag and openehr-version-item-tag\", \"Usage in Requests\"). MAY be echoed back in the response header of the same name.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "openehr-version-item-tag",
-            "in": "header",
-            "description": "Item tags to set on the created FOLDER VERSION; an empty value removes all (same section, \"Usage in Requests\"). MAY be echoed back in the response header of the same name.",
             "required": false,
             "schema": {
               "type": [
@@ -19662,18 +19590,6 @@
                   "type": "string"
                 },
                 "description": "`return=minimal` | `return=identifier` | `return=representation` — the preference the service honoured (§\"Representation details negotiation\")."
-              },
-              "openehr-item-tag": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Echo of the ITEM_TAG list now stored on the directory's VERSIONED_OBJECT, present only when the request carried the header (§\"openehr-item-tag and openehr-version-item-tag\", \"Usage in Responses\": servers \"MAY include\" it \"to confirm the actual list of ITEM_TAGs stored on the server side\")."
-              },
-              "openehr-version-item-tag": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Echo of the ITEM_TAG list now stored on the created FOLDER VERSION, present only when the request carried the header (same section, \"Usage in Responses\")."
               }
             },
             "content": {

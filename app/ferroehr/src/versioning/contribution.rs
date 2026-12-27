@@ -479,9 +479,7 @@ pub(crate) fn plan_version<D: Into<MemberData>>(
     if action == Action::Delete {
         reject_contradictory_delete_lifecycle(&lifecycle_state).map_err(|e| e.for_member(index))?;
     }
-    // A `553|incomplete|` version gets relaxed content validation (master06
-    // §Incomplete Content).
-    let incomplete = lifecycle_state == state::INCOMPLETE;
+    let incomplete = state::may_lack_values(&lifecycle_state);
     // Every supplied attestation is converted — never a `filter_map` that
     // would drop one silently.
     let attestations = attestations

@@ -364,6 +364,7 @@ pub(crate) async fn archetype_adl14_upload(
     // this route. A payload DECLARING another media type cannot be
     // processed as ADL, so it is refused before parsing; an absent
     // `Content-Type` declares nothing to refuse.
+    negotiate::require_acceptable(h, &[negotiate::WireFormat::CanonicalJson])?;
     negotiate::decode::require_text_plain(h)?;
     let adl = negotiate::decode::text_body(&parts.body)?;
     let archetype_id = state.backend().upload_archetype(adl).await?;
@@ -376,11 +377,12 @@ pub(crate) async fn archetype_adl2_upload(
     parts: RequestParts,
 ) -> Result<Response, RestError> {
     let h = &parts.headers;
+    negotiate::require_acceptable(h, &[negotiate::WireFormat::CanonicalJson])?;
     negotiate::decode::require_text_plain(h)?;
     let adl = negotiate::decode::text_body(&parts.body)?;
     let stored = state.backend().archetype_adl2_upload(&adl).await?;
     let mut resp = created(&state, h, "adl2", &stored.id);
-    negotiate::resource::set_unverified(&mut resp, &stored.unverified);
+    negotiate::unverified::set_unverified(&mut resp, &stored.unverified);
     Ok(resp)
 }
 

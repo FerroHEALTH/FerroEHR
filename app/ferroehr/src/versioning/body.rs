@@ -442,6 +442,40 @@ fn read_member<S: Canonical + ?Sized>(kind: Kind, data: &S) -> Result<Body, Json
     }
 }
 
+/// Whether the content of `stored` fails the strict reader only for want of
+/// mandatory values.
+///
+/// The relaxed check that admits an incomplete version then takes it (RM common
+/// master06 §Incomplete Content); content that check refuses too is damaged, and so
+/// is a VERSION whose lifecycle state demands every value. A bare body carries no
+/// state and is judged by its content alone.
+pub(crate) fn lacks_values(stored: &Value) -> bool {
+    let state = |version: &Value| {
+        version
+            .pointer("/lifecycle_state/defining_code/code_string")
+            .and_then(Value::as_str)
+            .map(crate::versioning::lifecycle::state::may_lack_values)
+    };
+    if stored.get("item").and_then(state).or_else(|| state(stored)) == Some(false) {
+        return false;
+    }
+    let content = stored
+        .pointer("/item/data")
+        .or_else(|| stored.get("data"))
+        .unwrap_or(stored);
+    let Some(kind) = content
+        .get("_type")
+        .and_then(Value::as_str)
+        .and_then(Kind::from_type)
+    else {
+        return false;
+    };
+    let rm_type = kind.as_str();
+    read_member(kind, content).is_err()
+        && openehr_sdt::rm_instance::validate_rm_and_terminology_incomplete_as(content, rm_type)
+            .is_empty()
+}
+
 /// The body a server-built write of `kind` commits from its canonical value
 /// `data`, which it takes from what is stored: its typed RM, or the value itself
 /// for a `553|incomplete|` one.

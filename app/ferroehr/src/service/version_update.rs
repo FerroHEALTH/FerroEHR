@@ -172,6 +172,14 @@ impl<T> WriteRequest<T> {
         }
     }
 
+    /// Whether the version may lack mandatory values, by the lifecycle state
+    /// the caller states ([`lifecycle::state::may_lack_values`]).
+    pub(crate) fn may_lack_values(&self) -> bool {
+        self.lifecycle_state
+            .as_deref()
+            .is_some_and(lifecycle::state::may_lack_values)
+    }
+
     /// The same request carrying `f(data)`.
     #[must_use]
     pub fn map<U>(self, f: impl FnOnce(T) -> U) -> WriteRequest<U> {

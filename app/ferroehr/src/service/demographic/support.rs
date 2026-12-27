@@ -37,7 +37,6 @@ use crate::system_log::event::{
     AccessDomain, AuditEvent, EventActionCode, EventOutcome, ObjectClass,
 };
 use crate::versioning::Kind;
-use crate::versioning::change::Committed;
 use crate::versioning::object_version_id::{
     TreeId, VersionIdError, hier_object_id, object_version_id, version_id,
 };
@@ -210,40 +209,6 @@ pub(super) fn commit_rewrites_body(service: &FerroEhrService) -> bool {
 #[cfg(not(feature = "multimedia"))]
 pub(super) fn commit_rewrites_body(_service: &FerroEhrService) -> bool {
     false
-}
-
-/// The create/update representation built **from the commit result**, never a
-/// post-commit re-read: the served body is the just-written `canonical` with
-/// the `uid` injected, and the identity + commit instant come straight from
-/// [`Committed`] (RM common master06 §Committal and Audits — the
-/// written version identity). Byte-identical to a fresh read: the served form is
-/// `inject_uid(reassemble(decompose(canonical)))`, and the node codec
-/// round-trips `canonical` losslessly (pinned by a test). The caller passes
-/// the pre-write `canonical`, and only when [`commit_rewrites_body`] says the
-/// commit stores that body unchanged; otherwise it re-reads the stored form.
-///
-/// # Errors
-/// [`VersionIdError`] when the committed `creating_system_id` is not a legal
-/// BASE `uid` (see [`inject_uid`]).
-pub(super) fn committed_response(
-    canonical: Value,
-    committed: &Committed,
-) -> Result<ServiceResponse, VersionIdError> {
-    let vo_id = committed.vo_id;
-    let meta = ResourceMeta::new(
-        String::new(),
-        object_version_id(vo_id, &committed.creating_system_id, committed.tree),
-    )
-    .with_last_modified(committed.time_committed);
-    Ok(ServiceResponse::new(
-        inject_uid(
-            canonical,
-            vo_id,
-            &committed.creating_system_id,
-            committed.tree,
-        )?,
-        meta,
-    ))
 }
 
 impl FerroEhrService {

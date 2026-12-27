@@ -854,3 +854,42 @@ async fn versioned_composition_version_by_id_is_container_scoped() {
     .await;
     assert_eq!(status, StatusCode::OK, "coherent read: {body}");
 }
+
+/// "If the request body already contains a COMPOSITION.uid.value, it must match
+/// the `uid_based_id` in the URL" (ITS-REST EHR API, `composition_update`): the
+/// object's own identifier matches it, as a version of the object does, and
+/// another object's does not, in either form.
+#[tokio::test]
+async fn a_put_takes_a_body_uid_of_the_object_in_the_url() {
+    let (_pg, app) = common::app(common::api_config(false)).await;
+    let (ehr_id, v1) = commit_ips_composition(&app).await;
+    let vo = vo_of(&v1).to_owned();
+    let other = "8849182c-82ad-4088-a07f-48ead4180515";
+    let mut latest = v1.clone();
+    for (class, uid, taken) in [
+        ("HIER_OBJECT_ID", other.to_owned(), false),
+        ("OBJECT_VERSION_ID", v1.replace(&vo, other), false),
+        ("HIER_OBJECT_ID", vo.clone(), true),
+        ("OBJECT_VERSION_ID", v1.clone(), true),
+    ] {
+        let mut body = ips_canonical_composition();
+        body["uid"] = serde_json::json!({ "_type": class, "value": uid });
+        let req = common::req("PUT", format!("{BASE}/ehr/{ehr_id}/composition/{vo}"))
+            .if_match(format!("\"{latest}\""))
+            .json(body.to_string())
+            .build();
+        let (status, headers, said) = send(&app, req).await;
+        if !taken {
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uid}: {said}");
+            continue;
+        }
+        assert_eq!(status, StatusCode::NO_CONTENT, "{uid}: {said}");
+        let written = etag_uid(&headers);
+        assert_ne!(written, latest, "a version of its own is stored");
+        latest = written;
+        let uri = format!("{BASE}/ehr/{ehr_id}/composition/{latest}");
+        let (_, _, stored) = send(&app, common::req("GET", uri).build()).await;
+        let stored: Value = serde_json::from_str(&stored).expect("JSON");
+        assert_eq!(stored["uid"]["value"], latest, "stamped with its own uid");
+    }
+}

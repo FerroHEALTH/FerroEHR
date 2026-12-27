@@ -98,13 +98,7 @@ where
             }
             let typed: T = match openehr_its::json::from_canonical_value(value) {
                 Ok(t) => t,
-                Err(e) => {
-                    return crate::overview::error::internal_fault(
-                        "re-type the canonical JSON for the XML response",
-                        &format!("<{root_tag}>: {e}"),
-                    )
-                    .into_response_body();
-                }
+                Err(e) => return no_xml_form(value, root_tag, &e),
             };
             respond_xml(headers, status, &typed, root_tag)
         }
@@ -178,11 +172,10 @@ where
             };
             match openehr_its::json::from_canonical_slice::<T>(bytes) {
                 Ok(typed) => respond_xml(headers, status, &typed, root_tag),
-                Err(e) => crate::overview::error::internal_fault(
-                    "re-type the stored canonical JSON for the XML response",
-                    &format!("<{root_tag}>: {e}"),
-                )
-                .into_response_body(),
+                Err(e) => {
+                    let stored = serde_json::from_slice(bytes).unwrap_or_default();
+                    no_xml_form(&stored, root_tag, &e)
+                }
             }
         }
         _ => not_canonical(),
@@ -207,12 +200,7 @@ pub(crate) fn respond_xml<T: ToXml>(
     // `version` is an aspect of the request the service cannot fulfill → 406
     // (Resources.md §XML Format).
     let Some(ns) = accept_xml_namespace(headers) else {
-        return ApiError::NotAcceptable(
-            "canonical XML is served in the openEHR ITS-XML lineages \
-             `version=1` and `version=2` (default)"
-                .to_owned(),
-        )
-        .into_response_body();
+        return super::unserved_lineage().into_response_body();
     };
     let serialized = match openehr_its::xml::declared_abstract_root_type(root_tag) {
         Some(declared) => openehr_its::xml::runtime::to_xml_declared(typed, root_tag, declared, ns),
@@ -277,6 +265,30 @@ impl IntoErrorResponse for ApiError {
     }
 }
 
+/// The answer to a request for the XML of `stored`, which its RM type `error`
+/// refuses: a `406` for an incomplete version, else the `500` of a damaged body.
+///
+/// NOTE: ITS-REST overview, XML Format, XML responses "MUST conform to the published XSDs", which a
+/// version without a mandatory value cannot (RM common master06 §Incomplete Content allows one).
+fn no_xml_form(
+    stored: &serde_json::Value,
+    root_tag: &str,
+    error: &openehr_its::json::JsonParseError,
+) -> Response {
+    if ferroehr::error::stored_incomplete(stored) {
+        return ApiError::NotAcceptable(
+            "this version lacks a value the XML schema demands; request it as application/json"
+                .to_owned(),
+        )
+        .into_response_body();
+    }
+    crate::overview::error::internal_fault(
+        "re-type the stored canonical JSON for the XML response",
+        &format!("<{root_tag}>: {error}"),
+    )
+    .into_response_body()
+}
+
 /// The `500` of a stored body that does not read back.
 fn stored_fault(e: &ferroehr::storage::error::StorageError) -> Response {
     crate::overview::error::internal_fault("read the stored body", e).into_response_body()
@@ -338,6 +350,45 @@ mod tests {
         let value = serde_json::json!({"_type": "DV_TEXT", "value": "hello"});
         let resp = respond_rm::<DvText>(&h, StatusCode::OK, &value, "value");
         assert_eq!(resp.status(), StatusCode::NOT_ACCEPTABLE);
+    }
+
+    /// RM common master06 §Incomplete Content allows a stored version without
+    /// its composer, which the published XSD does not; a damaged body is a fault.
+    #[test]
+    fn an_incomplete_version_has_no_xml_form_and_a_damaged_one_is_a_fault() {
+        use openehr_rm::prelude::{Composition, Version};
+        let xml = headers(&[("accept", "application/xml")]);
+        let draft = serde_json::json!({
+            "_type": "COMPOSITION",
+            "name": {"_type": "DV_TEXT", "value": "note"},
+            "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
+            "archetype_details": {
+                "_type": "ARCHETYPED",
+                "archetype_id": {
+                    "_type": "ARCHETYPE_ID",
+                    "value": "openEHR-EHR-COMPOSITION.encounter.v1"
+                },
+                "rm_version": "1.1.0"
+            },
+        });
+        let mut damaged = draft.clone();
+        damaged["name"] = serde_json::json!(5);
+        for (stored, status) in [
+            (draft, StatusCode::NOT_ACCEPTABLE),
+            (damaged, StatusCode::INTERNAL_SERVER_ERROR),
+        ] {
+            let bare = respond_rm::<Composition>(&xml, StatusCode::OK, &stored, "composition");
+            assert_eq!(bare.status(), status);
+            // A version whose state demands every value is damaged without one.
+            for (state, status) in [("553", status), ("532", StatusCode::INTERNAL_SERVER_ERROR)] {
+                let mut version = original_version_envelope();
+                version["lifecycle_state"]["defining_code"]["code_string"] = state.into();
+                version["data"] = stored.clone();
+                let version =
+                    respond_rm::<Version<Composition>>(&xml, StatusCode::OK, &version, "version");
+                assert_eq!(version.status(), status, "{state}");
+            }
+        }
     }
 
     #[test]
