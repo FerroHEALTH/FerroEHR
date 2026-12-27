@@ -82,10 +82,43 @@ async fn a_committal_header_that_cannot_be_merged_creates_no_ehr() {
     assert_eq!(status, StatusCode::CREATED, "{body}");
 }
 
+/// The item tag headers that name an attribute `UpdateItemTag.yaml` does not.
+const MALFORMED_TAGS: [(&str, &str); 3] = [
+    ("openehr-item-tag", r#"key="a",vale="1""#),
+    ("openehr-version-item-tag", r#"key="a",key="b""#),
+    ("openehr-item-tag", r#"key="a"; stray"#),
+];
+
 #[tokio::test]
-async fn an_item_tag_header_with_an_unknown_attribute_writes_no_directory() {
+async fn an_item_tag_header_with_an_unknown_attribute_writes_no_ehr_status() {
     let (_db, app) = common::app(common::api_config(false)).await;
     let ehr = common::create_ehr(&app).await;
+    let at = format!("{BASE}/ehr/{ehr}/ehr_status");
+    let (status, headers, stored) = common::send(&app, common::get(&at)).await;
+    assert_eq!(status, StatusCode::OK, "{stored}");
+    let current = common::etag_uid(&headers);
+    for (header, value) in MALFORMED_TAGS {
+        let request = common::req("PUT", at.clone())
+            .header(http::header::IF_MATCH, format!("\"{current}\""))
+            .header(header, value)
+            .json(stored.clone());
+        let (status, body) = common::send_body(&app, request.build()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}: {body}");
+    }
+    let (_, headers, _) = common::send(&app, common::get(&at)).await;
+    assert_eq!(
+        common::etag_uid(&headers),
+        current,
+        "no version was written"
+    );
+}
+
+/// The item tag headers do not apply to a directory (ITS-REST 1.1.0 overview,
+/// "openehr-item-tag and openehr-version-item-tag"), so what they say, well
+/// formed or not, changes nothing of the write (#8485).
+#[tokio::test]
+async fn a_directory_is_written_whatever_an_item_tag_header_says() {
+    let (_db, app) = common::app(common::api_config(false)).await;
     let folder = serde_json::json!({
         "_type": "FOLDER",
         "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
@@ -96,18 +129,13 @@ async fn an_item_tag_header_with_an_unknown_attribute_writes_no_directory() {
         },
         "name": { "_type": "DV_TEXT", "value": "root" }
     });
-    let at = format!("{BASE}/ehr/{ehr}/directory");
-    for (header, value) in [
-        ("openehr-item-tag", r#"key="a",vale="1""#),
-        ("openehr-version-item-tag", r#"key="a",key="b""#),
-        ("openehr-item-tag", r#"key="a"; stray"#),
-    ] {
-        let request = common::req("POST", at.clone())
+    for (header, value) in MALFORMED_TAGS {
+        let ehr = common::create_ehr(&app).await;
+        let request = common::req("POST", format!("{BASE}/ehr/{ehr}/directory"))
             .header(header, value)
             .json(folder.to_string());
-        let (status, body) = common::send_body(&app, request.build()).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}: {body}");
+        let (status, headers, body) = common::send(&app, request.build()).await;
+        assert_eq!(status, StatusCode::CREATED, "{value}: {body}");
+        assert!(headers.get(header).is_none(), "{header} is not sent back");
     }
-    let (status, body) = common::send_body(&app, common::get(&at)).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "no directory: {body}");
 }
