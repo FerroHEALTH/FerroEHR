@@ -331,11 +331,12 @@ fn the_select_as_label_never_becomes_a_sql_identifier() {
         "the SQL alias must be the index-derived `col0`: {}",
         prepared.sql
     );
-    // Under DISTINCT the sort key references the OUTPUT column, which is the
-    // same generated alias — never the label.
+    // Under DISTINCT the rows are grouped by the OUTPUT column and their ties
+    // sorted by it, which is the same generated alias, never the label.
     assert!(
-        prepared.sql.contains(r#"ORDER BY "col0" DESC"#),
-        "the DISTINCT sort key must reference `col0`: {}",
+        prepared.sql.contains(r#"GROUP BY "col0" ORDER BY MAX("#)
+            && prepared.sql.contains(r#" DESC, "col0" ASC"#),
+        "a DISTINCT must group and sort by `col0`: {}",
         prepared.sql
     );
     assert_eq!(

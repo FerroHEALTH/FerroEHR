@@ -7,9 +7,11 @@
 //! whose jsonb order is no order of values. So the rows are grouped by every
 //! output column, which drops the same duplicates, and each group is ordered
 //! by the key its equal rows share: the order the query has without
-//! `DISTINCT`. No openEHR spec governs the SQL shape: our own design.
+//! `DISTINCT`. Groups whose keys tie follow their output columns, so the order
+//! is total and the pages of `LIMIT` and `OFFSET` neither repeat nor skip a
+//! row. No openEHR spec governs the SQL shape: our own design.
 
-use sea_query::{Expr, Func};
+use sea_query::{Expr, Func, Order};
 
 use crate::aql::ir::{Coercion, EhrField, PathTarget};
 
@@ -18,7 +20,8 @@ use super::{Builder, ColumnSpec};
 
 impl Builder<'_> {
     /// Keeps one of the rows whose `columns` are equal, when the query asks
-    /// for distinct rows; an aggregate answers a single row in any case.
+    /// for distinct rows; an aggregate answers a single row in any case. The
+    /// `ORDER BY` keys are on the statement before it is called.
     pub(super) fn drop_duplicates(&mut self, columns: &[ColumnSpec]) {
         if !self.ir.distinct {
             return;
@@ -29,6 +32,7 @@ impl Builder<'_> {
         }
         for column in columns.iter().flat_map(|column| &column.sql_cols) {
             self.q.group_by_col(iden(column));
+            self.q.order_by(iden(column), Order::Asc);
         }
     }
 }

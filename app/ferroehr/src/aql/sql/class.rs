@@ -15,7 +15,7 @@
 //! |---|---|---|
 //! | number | a JSON number; a whole `DV_QUANTITY`, `DV_COUNT`, `DV_PROPORTION`, `DV_ORDINAL`, `DV_SCALE`, `DV_DURATION` | its magnitude or value (RM `data_types` master06) |
 //! | date | a whole `DV_DATE` or `DV_DATE_TIME`, and its `value` | its instant (RM `data_types` master07) |
-//! | time | a whole `DV_TIME`, and its `value` | its instant on no date |
+//! | time | a whole `DV_TIME`, and its `value` | the seconds since the start of the day, which its offset does not move (RM `DV_TIME.magnitude`) |
 //! | text | any other JSON string; a whole text, URI, code or identifier | its text |
 //! | flag | a JSON Boolean, a whole `DV_BOOLEAN` | its Boolean |
 //!
@@ -23,11 +23,20 @@
 //! unknown, so it keeps no row under `=`, `!=` or `NOT`. The text defines the
 //! operators for primitives and `Ordered` types only (§ORDER BY); the unknown
 //! answer, and the order of the classes in `ORDER BY`, `MIN` and `MAX`, are our
-//! own design. Units are not converted: a `DV_QUANTITY` orders by its magnitude.
+//! own design. One pair is known: a number, a Boolean and a whole duration equal
+//! the string they are written as ([`Texts::Written`]).
 //!
-//! A whole text compares by its string: §LIKE admits a path to data that "has a
-//! String representation" and says that a pattern without a wildcard "acts like
-//! the `=` (equal) operator".
+//! Two whole values compare only where the RM says they do (`DV_ORDERED`
+//! `is_strictly_comparable_to`): of one type, a `DV_QUANTITY` of the same units
+//! and units system, a `DV_PROPORTION` of the same `type` ([`Key::Measure`]).
+//! The class text names no condition for two `DV_ORDINAL`s. A bare number has no
+//! unit, so a whole value compares with it by its magnitude, and `ORDER BY`,
+//! `MIN` and `MAX` order by the magnitude too: no unit is converted.
+//!
+//! A whole text compares by its string: our own design, for AQL says nothing of
+//! it. §LIKE is the nearest text: it admits a path to data that "has a String
+//! representation" and says that a pattern without a wildcard "acts like the `=`
+//! (equal) operator".
 
 use openehr_query::lexer::CompOp;
 use sea_query::{Expr, ExprTrait as _};
@@ -49,6 +58,9 @@ pub(super) enum Key {
     Text(Texts),
     /// The Boolean of a value of the flag class.
     Flag,
+    /// What the number or the instant of a whole value measures, equal for two
+    /// that are strictly comparable; `NULL` for a primitive value.
+    Measure,
     /// The amount `SUM` and `AVG` add; any other value fails the statement.
     Amount,
     /// The record `MIN` and `MAX` compare, which [`extreme_answer`] reads back.
@@ -60,8 +72,8 @@ pub(super) enum Key {
 pub(super) enum Texts {
     /// The text class alone, which `<` and `>` compare.
     Strings,
-    /// The text class, and a JSON number or Boolean as it is written, which `=`,
-    /// `!=` and `matches` compare with a string (#6090).
+    /// The text class, and a JSON number, a Boolean or a whole duration as it is
+    /// written, which `=`, `!=` and `matches` compare with a string (#6090).
     Written,
     /// The text class and the flags, the last key of `ORDER BY`.
     Sorted,
@@ -75,7 +87,7 @@ pub(super) enum TemporalKinds {
     Date,
     /// A `DV_TIME`, which a time compares with.
     Time,
-    /// All three, the ORDER BY key.
+    /// All three: the ORDER BY key, and a literal that may be a date and a time.
     Any,
 }
 
@@ -88,6 +100,35 @@ impl TemporalKinds {
             Self::Any => &DATE_TIME_TYPES,
         }
     }
+
+    /// The kinds, each of which reads a text in its own way ([`reading`]).
+    const fn each(self) -> &'static [Self] {
+        match self {
+            Self::Date => &[Self::Date],
+            Self::Time => &[Self::Time],
+            Self::Any => &[Self::Date, Self::Time],
+        }
+    }
+}
+
+/// The SQL that reads the text `text` as a date/time of `kinds`, `NULL` when it
+/// is none.
+///
+/// A time is read after a `T`, which tells `1030` from a year, and without its
+/// offset, on one day for every time: RM `data_types` `DV_TIME.magnitude` is the
+/// "seconds since the start of day".
+fn reading(kinds: TemporalKinds, text: &str) -> String {
+    match kinds {
+        TemporalKinds::Time => {
+            format!("openehr_timestamp('T' || substring({text}, '^[^Zz+-]+') || 'Z')")
+        }
+        TemporalKinds::Date | TemporalKinds::Any => format!("openehr_timestamp({text})"),
+    }
+}
+
+/// The date/time of `kinds` that `text` names ([`reading`]).
+pub(super) fn moment(kinds: TemporalKinds, text: Expr) -> Expr {
+    Expr::cust_with_exprs(reading(kinds, "$1"), [text])
 }
 
 /// The whole date/time data values (RM `data_types` master07 §Date/Time package).
@@ -210,21 +251,24 @@ pub(super) fn key(stored: Stored, key: Key, types: &[String]) -> Expr {
             whole_arm(&NUMERIC_TYPES, "openehr_magnitude($1)"),
         ]),
         Key::Moment(kinds) => {
-            let mut arms = Vec::with_capacity(2);
-            if stored.kind.is_some() {
-                arms.push(format!(
-                    "WHEN $2 IN ({}) THEN openehr_timestamp($1 #>> '{{}}'::text[])",
-                    type_list(kinds.types())
-                ));
+            let mut arms = Vec::with_capacity(4);
+            for kind in kinds.each() {
+                if stored.kind.is_some() {
+                    arms.push(format!(
+                        "WHEN $2 IN ({}) THEN {}",
+                        type_list(kind.types()),
+                        reading(*kind, "($1 #>> '{}'::text[])")
+                    ));
+                }
+                arms.push(whole_arm(kind.types(), &reading(*kind, "($1 ->> 'value')")));
             }
-            arms.push(whole_arm(
-                kinds.types(),
-                "openehr_timestamp($1 ->> 'value')",
-            ));
             stored.case(&arms)
         }
         Key::Text(Texts::Strings) => text(stored, "'string'", &TEXTS, types),
-        Key::Text(Texts::Written) => text(stored, "'string', 'number', 'boolean'", &TEXTS, types),
+        Key::Text(Texts::Written) => {
+            let valued = [&TEXTS[..], &["DV_DURATION"]].concat();
+            text(stored, "'string', 'number', 'boolean'", &valued, types)
+        }
         Key::Text(Texts::Sorted) => {
             let valued = [&TEXTS[..], &["DV_BOOLEAN"]].concat();
             text(stored, "'string', 'boolean'", &valued, types)
@@ -233,6 +277,11 @@ pub(super) fn key(stored: Stored, key: Key, types: &[String]) -> Expr {
             "WHEN jsonb_typeof($1) = 'boolean' THEN ($1 #>> '{}'::text[])::boolean".to_owned(),
             whole_arm(&["DV_BOOLEAN"], "($1 ->> 'value')::boolean"),
         ]),
+        // NOTE: RM `data_types` `is_strictly_comparable_to`: a `DV_QUANTITY` goes by its units and
+        // units system, a `DV_PROPORTION` by its `type`, any other by its class alone.
+        Key::Measure => stored.case(&["WHEN jsonb_typeof($1) = 'object' THEN \
+             jsonb_build_array($1 -> '_type', $1 -> 'units', $1 -> 'units_system', $1 -> 'type')"
+            .to_owned()]),
         Key::Amount => stored.case(&[
             "WHEN jsonb_typeof($1) = 'number' THEN ($1 #>> '{}'::text[])::numeric".to_owned(),
             "WHEN jsonb_typeof($1) = 'null' THEN NULL".to_owned(),
@@ -376,40 +425,61 @@ pub(super) fn order_keys(leaf: Candidates<'_>) -> Vec<Key> {
     keys
 }
 
+/// The shape of an ISO 8601 date or date-time, reduced precision and compact
+/// forms included (BASE `foundation_types` master06 §Time Types); the space
+/// before a time is the form PostgreSQL's own parser accepts.
+///
+/// Rust and PostgreSQL both read this pattern and [`TIME_SHAPE`], so a literal
+/// and a text a function gives are dates and times by one rule.
+const DATE_SHAPE: &str = "[0-9]{4}(?:-[0-9]{2}(?:-[0-9]{2})?|[0-9]{2}(?:[0-9]{2})?)?\
+    (?:[Tt ][0-9]{2}(?::[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]+)?)?\
+    |[0-9]{2}(?:[0-9]{2}(?:[.,][0-9]+)?)?)?(?:[Zz]|[+-][0-9]{2}(?::?[0-9]{2})?)?)?";
+
+/// The shape of an ISO 8601 time of the day, whose fields a day has, so `1299`
+/// is none.
+const TIME_SHAPE: &str = "[Tt]?(?:[01][0-9]|2[0-4])\
+    (?::[0-5][0-9](?::[0-5][0-9](?:[.,][0-9]+)?)?\
+    |[0-5][0-9](?:[0-5][0-9](?:[.,][0-9]+)?)?)?(?:[Zz]|[+-][0-9]{2}(?::?[0-9]{2})?)?";
+
+/// The date/time of `kind` that the text a statement computes names, `NULL`
+/// for a text that has another shape.
+fn computed_moment(kind: TemporalKinds, text: Expr) -> Expr {
+    let shape = match kind {
+        TemporalKinds::Time => TIME_SHAPE,
+        TemporalKinds::Date | TemporalKinds::Any => DATE_SHAPE,
+    };
+    let shaped = Expr::cust_with_exprs(format!("substring($1, '^({shape})$')"), [text]);
+    moment(kind, shaped)
+}
+
 /// Whether `s` is an ISO-8601 date, time, or date-time literal in the shapes
-/// the temporal floor accepts — reduced precision and compact forms included
-/// (BASE `foundation_types` master06 §Time Types). The whole values it compares
-/// with: a date or a date-time names an instant on the calendar, a time one on
-/// no date. A string of four digits reads as a year first. `None` for a string
-/// that is no date/time at all.
+/// the temporal floor accepts ([`DATE_SHAPE`], [`TIME_SHAPE`]). The whole values
+/// it compares with: a date or a date-time names an instant on the calendar, a
+/// time one on no date. A string that has both shapes, as `2026` and `104500`
+/// do, is of both kinds, and the class of the value it meets decides. `None` for
+/// a string that is no date/time at all.
 pub(super) fn temporal_kinds(s: &str) -> Option<TemporalKinds> {
     static ISO_TEMPORAL: std::sync::LazyLock<(regex::Regex, regex::Regex)> =
         std::sync::LazyLock::new(|| {
-            // The separator set includes the space form PostgreSQL's own parser
-            // accepts.
-            let time = r"\d{2}(:\d{2}(:\d{2}([.,]\d+)?)?|\d{2}(\d{2}([.,]\d+)?)?)?";
-            let offset = r"([Zz]|[+-]\d{2}(:?\d{2})?)?";
-            let date = r"\d{4}(-\d{2}(-\d{2})?|\d{2}(\d{2})?)?";
             #[expect(
                 clippy::expect_used,
                 reason = "a hardcoded regex literal should always compile; covered by \
                           the temporal planner tests"
             )]
             let shapes = (
-                regex::Regex::new(&format!("^{date}([Tt ]{time}{offset})?$"))
+                regex::Regex::new(&format!("^(?:{DATE_SHAPE})$"))
                     .expect("hardcoded ISO-8601 date shape regex should be valid"),
-                regex::Regex::new(&format!("^[Tt]?{time}{offset}$"))
+                regex::Regex::new(&format!("^(?:{TIME_SHAPE})$"))
                     .expect("hardcoded ISO-8601 time shape regex should be valid"),
             );
             shapes
         });
     let (date, time) = &*ISO_TEMPORAL;
-    if date.is_match(s) {
-        Some(TemporalKinds::Date)
-    } else if time.is_match(s) {
-        Some(TemporalKinds::Time)
-    } else {
-        None
+    match (date.is_match(s), time.is_match(s)) {
+        (true, true) => Some(TemporalKinds::Any),
+        (true, false) => Some(TemporalKinds::Date),
+        (false, true) => Some(TemporalKinds::Time),
+        (false, false) => None,
     }
 }
 
@@ -429,13 +499,13 @@ pub(super) enum Partner {
     Number(Expr),
     /// A Boolean.
     Flag(Expr),
-    /// A string and, for an ISO 8601 date/time where the leaf can be one, the
-    /// kinds it compares with and its instant.
+    /// A string and, for an ISO 8601 date/time where the leaf can be one, each
+    /// kind it compares with and what it names as that kind.
     Text {
         /// The string.
         text: Expr,
-        /// The kinds and the instant.
-        moment: Option<(TemporalKinds, Expr)>,
+        /// Each kind and the date/time of it.
+        moments: Vec<(TemporalKinds, Expr)>,
     },
 }
 
@@ -452,15 +522,30 @@ impl Partner {
             sea_query::Value::String(Some(s)) => temporal_kinds(s),
             _ => None,
         };
-        Self::text(cast(Expr::val(value), "text"), kinds, leaf)
+        let kinds = kinds.map_or(&[][..], TemporalKinds::each);
+        Self::text(cast(Expr::val(value), "text"), kinds, leaf, moment)
     }
 
-    /// The partner the string `text` makes for `leaf`, a date/time of `kinds`.
-    pub(super) fn text(text: Expr, kinds: Option<TemporalKinds>, leaf: Candidates<'_>) -> Self {
-        let moment = kinds
-            .filter(|kinds| leaf.moments(*kinds))
-            .map(|kinds| (kinds, call("openehr_timestamp", vec![text.clone()])));
-        Self::Text { text, moment }
+    /// The partner the string a function gives makes for `leaf`: each row's own
+    /// text says whether it is a date or a time, as a literal of it would.
+    pub(super) fn computed(text: Expr, leaf: Candidates<'_>) -> Self {
+        Self::text(text, TemporalKinds::Any.each(), leaf, computed_moment)
+    }
+
+    /// The partner the string `text` makes for `leaf`, a date/time of each of
+    /// `kinds` as `named` reads it.
+    fn text(
+        text: Expr,
+        kinds: &[TemporalKinds],
+        leaf: Candidates<'_>,
+        named: fn(TemporalKinds, Expr) -> Expr,
+    ) -> Self {
+        let moments = kinds
+            .iter()
+            .filter(|kind| leaf.moments(**kind))
+            .map(|kind| (*kind, named(*kind, text.clone())))
+            .collect();
+        Self::Text { text, moments }
     }
 
     /// The comparison `leaf op partner`, or `partner op leaf` when the leaf is
@@ -477,14 +562,18 @@ impl Partner {
         let pairs = match self {
             Self::Number(n) => vec![(Key::Number, n)],
             Self::Flag(b) => vec![(Key::Flag, b)],
-            Self::Text { text, moment } => {
+            Self::Text { text, moments } => {
                 let texts = if matches!(op, CompOp::Eq | CompOp::Ne) {
                     Texts::Written
                 } else {
                     Texts::Strings
                 };
                 std::iter::once((Key::Text(texts), text))
-                    .chain(moment.map(|(kinds, instant)| (Key::Moment(kinds), instant)))
+                    .chain(
+                        moments
+                            .into_iter()
+                            .map(|(kind, instant)| (Key::Moment(kind), instant)),
+                    )
                     .collect()
             }
         };
@@ -517,12 +606,14 @@ impl Members {
         match Partner::of(value, leaf) {
             Partner::Number(n) => self.numbers.push(n),
             Partner::Flag(b) => self.flags.push(b),
-            Partner::Text { text, moment } => {
+            Partner::Text { text, moments } => {
                 self.texts.push(text);
-                match moment {
-                    Some((TemporalKinds::Time, instant)) => self.times.push(instant),
-                    Some((_, instant)) => self.dates.push(instant),
-                    None => {}
+                for (kind, instant) in moments {
+                    if kind == TemporalKinds::Time {
+                        self.times.push(instant);
+                    } else {
+                        self.dates.push(instant);
+                    }
                 }
             }
         }
@@ -623,15 +714,31 @@ fn readings(target: &PathTarget) -> Vec<(Class, ValueMode)> {
     }
 }
 
-/// The modes two paths are read in to compare them, one pair for each class
-/// both may have; `None` for two paths of one known class, which compare as
-/// that class does.
-pub(super) fn shared_readings(
-    left: &PathTarget,
-    right: &PathTarget,
-) -> Option<Vec<(ValueMode, ValueMode)>> {
-    let one = left.coercion();
-    if one != Coercion::Raw && one == right.coercion() {
+/// How two paths are read to compare them as one class both may have.
+pub(super) struct Shared {
+    /// The mode of the path on the left.
+    pub(super) left: ValueMode,
+    /// The mode of the path on the right.
+    pub(super) right: ValueMode,
+    /// Whether both may be whole values that the RM does not compare
+    /// ([`Key::Measure`]).
+    pub(super) measured: bool,
+}
+
+/// The readings two paths compare by, one for each class both may have; `None`
+/// for two paths of one known class, which compare as that class does.
+pub(super) fn shared_readings(left: &PathTarget, right: &PathTarget) -> Option<Vec<Shared>> {
+    // Whether a path may reach a whole value the RM orders.
+    let whole = |target: &PathTarget| {
+        let leaf = Candidates::of(target);
+        leaf.any(&NUMERIC_TYPES) || leaf.any(&DATE_TIME_TYPES)
+    };
+    let (one, other) = (Candidates::of(left).types, Candidates::of(right).types);
+    let alike = matches!(one, [only] if one == other
+        && !matches!(only.as_str(), "DV_QUANTITY" | "DV_PROPORTION"));
+    let measured = whole(left) && whole(right) && !alike;
+    let coercion = left.coercion();
+    if coercion != Coercion::Raw && coercion == right.coercion() && !measured {
         return None;
     }
     let right = readings(right);
@@ -639,11 +746,22 @@ pub(super) fn shared_readings(
         readings(left)
             .into_iter()
             .filter_map(|(class, mode)| {
-                right
-                    .iter()
-                    .find(|(other, _)| *other == class)
-                    .map(|(_, other)| (mode, *other))
+                let (_, other) = right.iter().find(|(other, _)| *other == class)?;
+                Some(Shared {
+                    left: mode,
+                    right: *other,
+                    measured: measured && matches!(class, Class::Number | Class::Date),
+                })
             })
             .collect(),
+    )
+}
+
+/// `test` of two values whose [`Key::Measure`] are `left` and `right`; unknown
+/// for two whole values that are not strictly comparable.
+pub(super) fn where_comparable(left: Expr, right: Expr, test: Expr) -> Expr {
+    Expr::cust_with_exprs(
+        "CASE WHEN ($1 = $2) IS NOT FALSE THEN $3 END",
+        [left, right, test],
     )
 }

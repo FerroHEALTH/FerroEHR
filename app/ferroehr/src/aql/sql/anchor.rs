@@ -14,8 +14,8 @@
 //!   strings, by its search text (`ext.node_search_text`,
 //!   `idx_node_hot_value_search`), and on the `value` member a text in plain
 //!   decimal form also by the number of an ordinal or a scale
-//!   (`ext.node_number`, `idx_node_hot_value_number`, #6090) and a date or a
-//!   date-time by the texts its instant may be stored as (`super::instants`);
+//!   (`ext.node_number`, `idx_node_hot_value_number`, #6090) and a date/time by
+//!   the texts it may be stored as (`super::instants`);
 //! - the code of an `ELEMENT` value under `=` or `matches` over a list of
 //!   strings, the `defining_code` of a coded text or of an ordinal's symbol,
 //!   by `ext.node_code` (`idx_node_hot_value_code`);
@@ -693,8 +693,8 @@ pub(super) fn text_leaf(steps: &[FragmentStep]) -> Option<TextLeaf> {
 
 /// The test that the text an index holds of the `ELEMENT` row `node` under
 /// `kind` is one of `texts`. On the `value` member a text in plain decimal form
-/// also reads the number of an ordinal or a scale ([`plain_decimal`]), and a date
-/// or a date-time also the stored ones of the same instant (`super::instants`).
+/// also reads the number of an ordinal or a scale ([`plain_decimal`]), and a
+/// date/time also the stored ones it equals (`super::instants`).
 pub(super) fn text_test(node: &str, kind: TextLeaf, texts: &[&str]) -> Expr {
     let (function, column) = match kind {
         TextLeaf::Code => ("node_code", Node::ValueCode),

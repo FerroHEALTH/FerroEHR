@@ -995,8 +995,11 @@ as an `IN` list, when every member could anchor its equality (#6084). A date or
 a date-time in it equals every stored one of the same instant, whatever its
 offset, format or precision (`aql::sql::class`), so its anchor also reads one
 range of texts per format around its day, held to the instant
-(`aql::sql::instants`, #8488). A time of day equals a stored one at any
-offset, which no range of texts holds, so it has no anchor. In a
+(`aql::sql::instants`, #8488); a list of more than 128 separate days joins the
+closest. A time of day equals every stored one of the same second of its day
+(RM `DV_TIME.magnitude`, which no offset moves), so its anchor reads the
+ranges of its texts, at most six for most times and about thirty for one that
+looks like a year; a list whose times take more than 512 ranges has no anchor. In a
 demographic query that reads the latest version, an equality of a party's
 `relationships/target/id/value` with a text that names a party enters
 through the open rows of `party_relationship_target`, which hold the party

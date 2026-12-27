@@ -171,11 +171,11 @@ impl<'a> Builder<'a> {
             }
             _ => return None,
         };
-        // NOTE: our own design, a time of day equals a stored `DV_TIME` at any offset, whose
-        // texts have no order an index of texts could enter by (`super::instants`).
-        let timed = text_leaf(&leaf.fragment) == Some(TextLeaf::Value)
-            && texts.iter().any(|text| instants::is_time(text));
-        (!texts.is_empty() && !timed).then_some((leaf, texts))
+        // NOTE: our own design, a long list of times equals stored ones in more ranges of
+        // texts than an index is an entry for (`super::instants`).
+        let enters =
+            text_leaf(&leaf.fragment) != Some(TextLeaf::Value) || instants::enterable(&texts);
+        (!texts.is_empty() && enters).then_some((leaf, texts))
     }
 
     /// Whether the archetype of `leaf`'s source, rather than a range on the

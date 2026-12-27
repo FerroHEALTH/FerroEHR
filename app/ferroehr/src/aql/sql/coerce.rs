@@ -102,17 +102,24 @@ pub(super) fn written(extreme: Expr) -> Expr {
 /// [`SqlError::UncoercibleTemporal`] when a temporal bound is not a string
 /// holding an ISO-8601 date, time, or date-time (reduced precision is
 /// accepted): a number, boolean or NULL bound is refused the same way.
-/// [`SqlError::UncoercibleComparison`] for a Boolean bound in a numeric
-/// comparison or a number in a Boolean one.
+/// [`SqlError::UncoercibleComparison`] for a Boolean or a text that is no number
+/// in a numeric comparison, and for a number or a text other than `true` and
+/// `false` in a Boolean one.
 pub(super) fn coerce_rhs(value: sea_query::Value, coercion: Coercion) -> Result<Expr, AqlError> {
     Ok(match coercion {
         Coercion::Magnitude => numeric_value(value)?,
         Coercion::Boolean => {
             // NOTE: QUERY master03 §Built-in Types types a number literal as Integer or Real, which
             // no Boolean equals or orders against: our own design refuses the pair as the caller's.
-            if is_number(&value) {
+            let refused = match &value {
+                sea_query::Value::String(Some(s)) => (!s.eq_ignore_ascii_case("true")
+                    && !s.eq_ignore_ascii_case("false"))
+                .then_some("a text other than true and false"),
+                _ => is_number(&value).then_some("a number"),
+            };
+            if let Some(value) = refused {
                 return Err(SqlError::UncoercibleComparison {
-                    value: "a number",
+                    value,
                     compared: "a Boolean",
                 }
                 .into());
@@ -149,16 +156,34 @@ pub(super) fn coerce_rhs(value: sea_query::Value, coercion: Coercion) -> Result<
 ///
 /// # Errors
 /// [`SqlError::UncoercibleComparison`] for a Boolean, which no number equals
-/// or orders against.
+/// or orders against, and for a text that writes no number.
 pub(super) fn numeric_value(value: sea_query::Value) -> Result<Expr, AqlError> {
-    if matches!(value, sea_query::Value::Bool(Some(_))) {
+    let refused = match &value {
+        sea_query::Value::Bool(Some(_)) => Some("a Boolean"),
+        sea_query::Value::String(Some(s)) => {
+            (!writes_number(s)).then_some("a text that is no number")
+        }
+        _ => None,
+    };
+    if let Some(value) = refused {
         return Err(SqlError::UncoercibleComparison {
-            value: "a Boolean",
+            value,
             compared: "a number",
         }
         .into());
     }
     Ok(numeric_cast(value))
+}
+
+/// Whether `text` writes a number a `numeric` holds: one a double reaches,
+/// which neither overflows nor vanishes, in at most a thousand characters.
+fn writes_number(text: &str) -> bool {
+    let digits = text.split(['e', 'E']).next().unwrap_or_default();
+    let zero = !digits.contains(|c: char| matches!(c, '1'..='9'));
+    text.len() <= 1000
+        && text
+            .parse::<f64>()
+            .is_ok_and(|number| number.is_finite() && (zero || number != 0.0))
 }
 
 /// [`numeric_value`] of a value that is no Boolean.

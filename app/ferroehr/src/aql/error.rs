@@ -283,8 +283,9 @@ pub enum AqlFeatureError {
     /// its name alone, or on a `VERSIONED_OBJECT` class. QUERY §Identified
     /// Paths.
     #[error(
-        "a predicate on `{0}` is not supported there; test it in WHERE, or in the predicate of \
-         its class in FROM (QUERY §Identified Paths)"
+        "a predicate on `{0}` is not supported there; compare the path it tests in WHERE, as \
+         in `WHERE vo/uid/value = $uid` or `WHERE e/ehr_status/uid/value = $uid` \
+         (QUERY §Identified Paths)"
     )]
     UnsupportedPathPredicate(String),
 
@@ -477,8 +478,9 @@ pub enum SqlError {
         wanted: &'static str,
     },
 
-    /// A query value of a kind the compared path never holds: a Boolean
-    /// against a number, or a number against a Boolean (→ 400). No reading of
+    /// A query value of a kind the compared side never holds: a Boolean or a
+    /// text that is no number against a number, or a number or a text other
+    /// than `true` and `false` against a Boolean (→ 400). No reading of
     /// QUERY master03 §Comparison operators compares the two; refusing is our
     /// own design. The message names the two kinds only, never the value.
     #[error(

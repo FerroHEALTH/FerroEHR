@@ -15,19 +15,26 @@ use ferroehr::aql::ir::Params;
 use ferroehr::aql::lineage::ArchetypeLineage;
 use ferroehr::aql::sql::SqlCtx;
 use ferroehr::config::profile::SpecProfile;
+use ferroehr::ids::EhrId;
 
-/// The statement text of `aql`, or its refusal.
+/// The statement text of `aql` over the population, or its refusal.
 fn statement(aql: &str) -> Result<Arc<str>, AqlError> {
+    built(aql, Vec::new(), None)
+}
+
+/// The statement text of `aql` over `ehr_ids`, all EHRs for none, with at most
+/// `limit` rows, or its refusal.
+fn built(aql: &str, ehr_ids: Vec<EhrId>, limit: Option<i64>) -> Result<Arc<str>, AqlError> {
     let ast = openehr_query::parser::parse_str(aql)
         .unwrap_or_else(|e| panic!("{aql} is no query of the grammar: {e}"));
     let params = Params::default();
     let ir = ferroehr::aql::plan(&ast, &params, SpecProfile::default())?;
     let ctx = SqlCtx {
         system_id: "dropped.parts.test".to_owned(),
-        ehr_ids: Vec::new(),
+        ehr_ids,
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
-        limit: None,
+        limit,
         offset: None,
         archetype_lineage: Arc::new(ArchetypeLineage::default()),
         policy_parties: ferroehr::aql::sql::readers::PolicyParties::Served,
@@ -43,6 +50,30 @@ fn statement(aql: &str) -> Result<Arc<str>, AqlError> {
 /// The statement text of `aql`, which the server answers.
 fn answered(aql: &str) -> Arc<str> {
     statement(aql).unwrap_or_else(|e| panic!("{aql} is answered, got {e}"))
+}
+
+/// Asserts that `with`, which is `without` and a predicate, has another
+/// statement in every shape: over the population and over one named EHR, whole
+/// and as a page.
+fn predicate_reaches(without: &str, with: &str) {
+    let named = || vec![EhrId(uuid::Uuid::from_u128(1))];
+    for (ehr_ids, limit) in [
+        (Vec::new(), None),
+        (Vec::new(), Some(10)),
+        (named(), None),
+        (named(), Some(10)),
+    ] {
+        let of = |aql: &str| {
+            built(aql, ehr_ids.clone(), limit)
+                .unwrap_or_else(|e| panic!("{aql} is answered, got {e}"))
+        };
+        assert_ne!(
+            of(without),
+            of(with),
+            "{with} drops its predicate over {} EHRs with the limit {limit:?}",
+            ehr_ids.len()
+        );
+    }
 }
 
 const FROM: &str = "FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c CONTAINS OBSERVATION o";
@@ -66,6 +97,7 @@ fn places(path: &str) -> Vec<String> {
         format!("SELECT {uid} {FROM} WHERE EXISTS {path}"),
         format!("SELECT {uid} {FROM} WHERE NOT EXISTS {path}"),
         format!("SELECT {uid} {FROM} ORDER BY {path}"),
+        format!("SELECT {path} {FROM} ORDER BY c/context/start_time/value"),
     ]
 }
 
@@ -96,11 +128,7 @@ fn a_predicate_in_a_path_reaches_the_statement() {
         let without = places(&path.replace("{}", ""));
         let with = places(&path.replace("{}", predicate));
         for (without, with) in without.iter().zip(&with) {
-            assert_ne!(
-                answered(without),
-                answered(with),
-                "{with} drops its predicate"
-            );
+            predicate_reaches(without, with);
         }
     }
 }
@@ -139,12 +167,7 @@ fn a_predicate_on_a_class_reaches_the_statement() {
             "[ALL_VERSIONS]",
         ),
     ] {
-        let with = query.replace("{}", predicate);
-        assert_ne!(
-            answered(&query.replace("{}", "")),
-            answered(&with),
-            "{with} drops its predicate"
-        );
+        predicate_reaches(&query.replace("{}", ""), &query.replace("{}", predicate));
     }
 }
 
@@ -214,6 +237,33 @@ fn a_predicate_beside_the_nodes_is_refused_by_name() {
     );
 }
 
+/// The refusal of a predicate on a `VERSIONED_OBJECT` or an `ehr_status` names
+/// a condition the server answers (#8492).
+#[test]
+fn the_refusal_names_a_condition_that_is_answered() {
+    let versions = "FROM EHR e CONTAINS VERSIONED_OBJECT vo CONTAINS COMPOSITION c";
+    for (refused, way, from) in [
+        (
+            "SELECT c/uid/value FROM EHR e CONTAINS VERSIONED_OBJECT vo[uid/value='x'] \
+             CONTAINS COMPOSITION c",
+            "WHERE vo/uid/value = $uid",
+            versions,
+        ),
+        (
+            "SELECT e/ehr_status[uid/value='x']/uid/value FROM EHR e",
+            "WHERE e/ehr_status/uid/value = $uid",
+            "FROM EHR e",
+        ),
+    ] {
+        let message = statement(refused).expect_err("a refusal").to_string();
+        assert!(message.contains(way), "{message}");
+        answered(&format!(
+            "SELECT e/ehr_id/value {from} {}",
+            way.replace("$uid", "'x'")
+        ));
+    }
+}
+
 /// What the refused predicate of `aql` stands on.
 fn refused_predicate(aql: &str) -> Option<String> {
     match statement(aql) {
@@ -263,6 +313,10 @@ fn a_distinct_orders_by_the_value() {
     assert!(
         sql.contains(r#"GROUP BY "col0", "col1" ORDER BY MAX("#),
         "{sql}"
+    );
+    assert!(
+        sql.contains(r#" DESC, "col0" ASC, "col1" ASC"#),
+        "rows whose keys tie have an order: {sql}"
     );
     let plain = answered(&format!("SELECT DISTINCT c/name/value {from}"));
     assert!(
@@ -327,4 +381,48 @@ fn a_function_of_another_kind_is_refused_by_name() {
         ),
         "a whole party has no value to compare"
     );
+}
+
+/// A text beside a number or a Boolean that writes none is refused before the
+/// statement runs, and one that writes it compares (#8496, QUERY master03
+/// §Built-in Types).
+#[test]
+fn a_text_that_writes_no_number_is_refused_unread() {
+    let magnitude = "o/data/events/data/items/value/magnitude";
+    let pending = "v/commit_audit/is_pending";
+    let refused = |condition: &str| {
+        matches!(
+            statement(&format!("SELECT c/uid/value {FROM} WHERE {condition}")),
+            Err(AqlError::Sql(SqlError::UncoercibleComparison { .. }))
+        )
+    };
+    for text in [
+        "two",
+        "",
+        "NaN",
+        "infinity",
+        "1e999999",
+        "1e-999999",
+        "0x10",
+        " 5",
+    ] {
+        for left in ["LENGTH(c/name/value)", magnitude, "ABS(1)"] {
+            assert!(refused(&format!("{left} = '{text}'")), "{left} = '{text}'");
+        }
+        let argument = format!("SUBSTRING(c/name/value, '{text}') = 'x'");
+        assert!(refused(&argument), "{argument}");
+    }
+    for text in ["yes", "t", "1", ""] {
+        for left in ["CONTAINS(c/name/value, 'x')", pending] {
+            assert!(refused(&format!("{left} = '{text}'")), "{left} = '{text}'");
+        }
+    }
+    for condition in [
+        "LENGTH(c/name/value) = '2'".to_owned(),
+        format!("{magnitude} > '-2.5e1'"),
+        format!("{magnitude} = '0.0'"),
+        format!("{pending} = 'TRUE'"),
+    ] {
+        answered(&format!("SELECT c/uid/value {FROM} WHERE {condition}"));
+    }
 }

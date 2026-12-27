@@ -28,7 +28,7 @@ use super::expr::{
     any_of, aql_like_to_sql, binoper, cast, col, derived_col, fragment_source, iden, jsonb_path,
 };
 use super::from::is_vo_root_type;
-use super::function::{moment_given, read_as};
+use super::function::read_as;
 use super::jsonpath::jsonpath;
 use super::value::path_items;
 use super::{Builder, ValueMode};
@@ -130,9 +130,16 @@ impl Builder<'_> {
         {
             let tests = readings
                 .into_iter()
-                .map(|(l, r)| {
-                    let l = self.value_expr(left, l)?;
-                    Ok(l.binary(binoper(op), self.value_expr(right, r)?))
+                .map(|shared| {
+                    let l = self.value_expr(left, shared.left)?;
+                    let test = l.binary(binoper(op), self.value_expr(right, shared.right)?);
+                    if !shared.measured {
+                        return Ok(test);
+                    }
+                    let measure = ValueMode::Raw(class::Key::Measure);
+                    let l = self.value_expr(left, measure)?;
+                    let r = self.value_expr(right, measure)?;
+                    Ok(class::where_comparable(l, r, test))
                 })
                 .collect::<Result<Vec<_>, AqlError>>()?;
             return Ok(class::by_class(tests));
@@ -172,7 +179,7 @@ impl Builder<'_> {
                     Coercion::Magnitude => Partner::Number(call),
                     Coercion::Boolean => Partner::Flag(call),
                     Coercion::Text | Coercion::Temporal | Coercion::Raw => {
-                        Partner::text(call, moment_given(*func), leaf)
+                        Partner::computed(call, leaf)
                     }
                 }
             }

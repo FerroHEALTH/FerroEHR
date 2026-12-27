@@ -13,6 +13,7 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::query::request::AqlQueryRequest;
 
 use crate::fixtures::{observation_composition, queried, setup, uv};
+use crate::service_aql_value_edges::of_a_template;
 
 const FROM: &str = "FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c CONTAINS OBSERVATION o";
 /// The whole value of the one ELEMENT.
@@ -242,4 +243,171 @@ async fn a_distinct_keeps_the_order_of_the_values() {
     assert_eq!(first, [json!(["2026-06-01T10:00:00+02:00"])]);
     let whole = queried(&svc, ehr, &format!("SELECT DISTINCT c {FROM} ORDER BY c")).await;
     assert_eq!(whole.len(), 4, "a whole object is answered");
+}
+
+/// A function that gives a text compares with a date/time in an ELEMENT as a
+/// literal of that text does, on either side, by the class of each stored value
+/// (#8496, QUERY master03 §Dates and Times).
+#[tokio::test]
+async fn a_text_function_compares_with_the_dates_of_an_element() {
+    let (_db, svc, ehr) = setup().await;
+    let start = "2019-03-01T10:00:00Z";
+    for (name, class, value) in [
+        ("date", "DV_DATE", "2019-04-10"),
+        ("instant", "DV_DATE_TIME", "2019-04-10T18:00:00Z"),
+        ("text", "DV_TEXT", "2019-04-10"),
+        ("time", "DV_TIME", "10:00:00"),
+    ] {
+        let value = json!({ "_type": class, "value": value });
+        commit(&svc, ehr, name, start, value).await;
+    }
+    let day = "SUBSTRING(c/context/start_time/value, 1, 10)";
+    for item in [ITEM.to_owned(), format!("{ITEM}/value")] {
+        for (condition, want) in [
+            (format!("{item} >= {day}"), &["date", "instant", "text"][..]),
+            (format!("{day} <= {item}"), &["date", "instant", "text"]),
+            (format!("{item} != {day}"), &["date", "instant", "text"]),
+            (format!("{item} < {day}"), &[]),
+            (format!("{item} = {day}"), &[]),
+            (
+                format!("{item} = CONCAT('2019-04', '-10')"),
+                &["date", "text"],
+            ),
+            (
+                format!("CONCAT('2019-04', '-10') = {item}"),
+                &["date", "text"],
+            ),
+            (
+                format!("{item} >= CONCAT('2019', '')"),
+                &["date", "instant", "text"],
+            ),
+            (
+                format!("{item} = SUBSTRING(c/context/start_time/value, 12, 5)"),
+                &["time"],
+            ),
+            (format!("{item} != CONCAT('un', 'known')"), &["text"]),
+        ] {
+            let got = kept(&svc, ehr, &condition).await;
+            assert_eq!(got, want, "{condition}");
+        }
+    }
+}
+
+/// The date-times and times of documents of a template compare with a text a
+/// function gives as with the literal (#8496).
+#[tokio::test]
+async fn a_text_function_compares_with_the_dates_of_a_template() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let each = |class: &str, texts: [&str; 3]| {
+        texts.map(|value| json!({ "_type": class, "value": value }))
+    };
+    let instants = [
+        "2026-06-01T10:00:00Z",
+        "2026-06-02T00:00:00+14:00",
+        "2026-06-01T10:30:00Z",
+    ];
+    let times = ["104500", "10:45:00", "1030"];
+    of_a_template(
+        &svc,
+        "../dv_date_time_open",
+        &each("DV_DATE_TIME", instants),
+    )
+    .await;
+    of_a_template(&svc, "../dv_time_open", &each("DV_TIME", times)).await;
+    for (literal, function, found) in [
+        (
+            "'2026-06-01T10:00:00Z'",
+            "CONCAT('2026-06-01', 'T10:00:00Z')",
+            2,
+        ),
+        ("'10:45'", "SUBSTRING('at 10:45', 4)", 2),
+        ("'2030'", "CONCAT('20', '30')", 0),
+    ] {
+        for path in [ITEM.to_owned(), format!("{ITEM}/value")] {
+            let mut answers = Vec::new();
+            for given in [literal, function] {
+                let aql = format!("SELECT c/uid/value {FROM} WHERE {path} = {given}");
+                let rows = svc
+                    .execute_aql(&aql, None, &AqlQueryRequest::default())
+                    .await
+                    .unwrap_or_else(|e| panic!("{aql}: {e:?}"))
+                    .result_set
+                    .to_value()
+                    .expect("the result set renders")["rows"]
+                    .as_array()
+                    .expect("rows")
+                    .len();
+                answers.push(rows);
+            }
+            assert_eq!(answers, [found, found], "{path} = {function}");
+        }
+    }
+}
+
+/// A name that begins as a date and goes on as a long number fails no query of
+/// a time with a function of it: its row is unknown and the others answer
+/// (#8496).
+#[tokio::test]
+async fn a_function_of_an_odd_text_fails_no_query() {
+    let (_db, svc, ehr) = setup().await;
+    for name in ["20260601 12345678901234567890", "2018-01-01", "BP"] {
+        commit(&svc, ehr, name, "2019-03-01T10:00:00Z", quantity(1.0)).await;
+    }
+    for condition in [
+        "c/context/start_time/value > CONCAT(c/name/value, '')",
+        "CONCAT(c/name/value, '') < c/context/start_time/value",
+    ] {
+        assert_eq!(
+            kept(&svc, ehr, condition).await,
+            ["2018-01-01"],
+            "{condition}"
+        );
+    }
+}
+
+/// The pages of a `SELECT DISTINCT` hold every row once where its keys tie, and
+/// keep the order of keys in two directions, one without a value included
+/// (#8491, QUERY master03 §LIMIT).
+#[tokio::test]
+async fn the_pages_of_a_distinct_hold_every_row_once() {
+    let (_db, svc, ehr) = setup().await;
+    let start = "2019-03-01T10:00:00Z";
+    let none = json!({ "_type": "DV_TEXT", "value": "none" });
+    for (name, value) in [
+        ("d", quantity(2.0)),
+        ("b", none),
+        ("a", quantity(1.0)),
+        ("c", quantity(2.0)),
+    ] {
+        commit(&svc, ehr, name, start, value).await;
+    }
+    let time = "c/context/start_time/value";
+    let magnitude = format!("{ITEM}/magnitude");
+    for (columns, order, want) in [
+        (
+            format!("c/name/value, {time}"),
+            time.to_owned(),
+            ["a", "b", "c", "d"],
+        ),
+        (
+            format!("c/name/value, {magnitude}"),
+            format!("{magnitude} DESC, c/name/value"),
+            ["b", "c", "d", "a"],
+        ),
+        (
+            format!("c/name/value, {magnitude}"),
+            format!("{magnitude}, c/name/value DESC"),
+            ["a", "d", "c", "b"],
+        ),
+    ] {
+        let mut paged = Vec::new();
+        for offset in 0..5 {
+            let aql = format!(
+                "SELECT DISTINCT {columns} {FROM} ORDER BY {order} LIMIT 1 OFFSET {offset}"
+            );
+            let page = queried(&svc, ehr, &aql).await;
+            paged.extend(page.into_iter().map(|row| row[0].clone()));
+        }
+        assert_eq!(paged, want, "ORDER BY {order}");
+    }
 }
