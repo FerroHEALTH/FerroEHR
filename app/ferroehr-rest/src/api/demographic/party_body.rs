@@ -33,33 +33,33 @@ pub(super) fn decode_party_body(
             kind.rm_type(),
             profile,
         )
-        .map(Party::from),
+        .map(|content| content.map(Party::from)),
         PartyKind::Group => rm_party::<openehr_rm::v1_1::demographic::group::Group, Group>(
             h,
             body,
             kind.rm_type(),
             profile,
         )
-        .map(Party::from),
+        .map(|content| content.map(Party::from)),
         PartyKind::Organisation => rm_party::<
             openehr_rm::v1_1::demographic::organisation::Organisation,
             Organisation,
         >(h, body, kind.rm_type(), profile)
-        .map(Party::from),
+        .map(|content| content.map(Party::from)),
         PartyKind::Person => rm_party::<openehr_rm::v1_1::demographic::person::Person, Person>(
             h,
             body,
             kind.rm_type(),
             profile,
         )
-        .map(Party::from),
+        .map(|content| content.map(Party::from)),
         PartyKind::Role => rm_party::<openehr_rm::v1_1::demographic::role::Role, Role>(
             h,
             body,
             kind.rm_type(),
             profile,
         )
-        .map(Party::from),
+        .map(|content| content.map(Party::from)),
     }
 }
 

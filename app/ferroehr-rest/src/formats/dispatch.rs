@@ -34,6 +34,8 @@ use openehr_its::rest::generated::ehr::NewContribution;
 use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::Composition;
 
+use ferroehr::service::content::Content;
+
 use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::overview::error::RestError;
