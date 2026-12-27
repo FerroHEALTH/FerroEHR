@@ -24,7 +24,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use http::{Method, StatusCode};
 use openehr_its::rest::client::Request;
 use openehr_its::rest::generated::query::ResultSet;
-use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
@@ -101,15 +100,12 @@ impl Cdr {
         credential: &Credential,
         uid: Uuid,
     ) -> Result<Option<Party>, CdrError> {
-        let request = Request::new(
-            Method::GET,
-            format!("/demographic/versioned_party/{uid}/version"),
-        );
-        match self
-            .send::<OriginalVersion<Party>>(request, credential)
-            .await
-        {
-            Ok(version) => Ok(version.data),
+        let path = format!("/demographic/versioned_party/{uid}/version");
+        let read = self
+            .stored_version::<Party>(credential, &self.api, path)
+            .await;
+        match read {
+            Ok(version) => Ok(version.content),
             Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => Ok(None),
             Err(error) => Err(error),
         }

@@ -662,6 +662,37 @@ impl Viewer {
     }
 }
 
+/// The `Authorization` header of the test account, `user:password` in
+/// base64 (RFC 7617 §2).
+pub(crate) const BASIC: &str = "Basic c3ludGhldGljLXVzZXI6c3ludGhldGljLWFjY291bnQtcGFzc3dvcmQ=";
+
+/// Signs the test account in at `viewer`, which offers the account form, and
+/// returns the session cookie's value. The CDR knows the account as `party`, the
+/// body of its caller route.
+pub(crate) async fn sign_in_account(
+    viewer: &Viewer,
+    party: &str,
+) -> Result<String, Box<dyn Error>> {
+    for (at, body) in [
+        (
+            "/ferroehr/rest/openehr/v1/definition/template/adl1.4",
+            fixture("templates-adl1.4.json")?,
+        ),
+        (CALLER, party.to_owned()),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(at))
+            .and(header("authorization", BASIC))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(body, "application/json"))
+            .with_priority(1)
+            .mount(&viewer.cdr)
+            .await;
+    }
+    let form = BTreeMap::from([("username", "synthetic-user"), ("password", PASSWORD)]);
+    let signed = viewer.app.post("/sign-in").form(form).await;
+    Ok(signed.cookie(SESSION_COOKIE).ok_or("a session cookie")?)
+}
+
 /// Everything `response` carries: its status, every header and its body.
 pub(crate) fn carried(response: &TestResponse) -> String {
     let headers: Vec<String> = response
@@ -778,3 +809,11 @@ pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dy
 
 /// Where the CDR answers whom one EHR is about.
 pub(crate) const SUBJECT: &str = "^/ferroehr/rest/extensions/v1/ehr/[0-9a-f-]+/subject$";
+
+/// The version `original`, canonical JSON, as the `IMPORTED_VERSION` a CDR that
+/// received it answers.
+pub(crate) fn imported(original: &str) -> Result<String, Box<dyn Error>> {
+    let copy = fixture("composition-imported.json")?;
+    let open = copy.trim_end().strip_suffix('}').ok_or("an object")?;
+    Ok(format!("{open},\"item\":{original}}}"))
+}

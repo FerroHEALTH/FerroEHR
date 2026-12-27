@@ -15,6 +15,7 @@ import {
     TabsList,
     TabsTrigger,
     buttonVariants,
+    useFormat,
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
@@ -23,6 +24,7 @@ import { ContentView, lineItems } from '@/components/ContentView';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
+import { useCommitter } from '@/lib/committer';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import { useReadingWords } from '@/lib/reading';
@@ -30,7 +32,7 @@ import { useRecorded } from '@/lib/use-recorded';
 import { readComposition, type Reading } from '@/lib/rm';
 import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
-import type { CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
+import type { Commit, CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
 
 /** The formats the Document tab reads (`cdr::composition::Format`). */
 const formats = ['json', 'xml', 'flat', 'structured'] as const;
@@ -167,6 +169,8 @@ export default function RecordComposition({
     const t = useViewerMessages().composition;
     const { barredTemplates } = useReach();
     const { written } = useRecorded();
+    const { moment } = useFormat();
+    const committerOf = useCommitter();
     const how = useReadingWords();
     const shown = composition.state === 'read' ? composition.value : null;
     const reading = shown?.document ? readComposition(shown.document, how) : null;
@@ -177,6 +181,15 @@ export default function RecordComposition({
         reading?.facts.start ? written(reading.facts.start) : null,
         shown?.number && latest ? fill(t.versionOf, { number: shown.number, latest }) : null,
     ].filter(Boolean);
+    const said = (words: string, commit: Commit) =>
+        fill(words, { time: moment(commit.committed), by: committerOf(commit) });
+    const origin = shown?.original
+        ? [
+              fill(t.received, { system: shown.original.system }),
+              said(t.committedThere, shown.original.commit),
+              said(t.storedHere, shown.commit),
+          ].join(' · ')
+        : null;
     return (
         <>
             <Head title={shown?.name ?? t.unnamed} />
@@ -196,6 +209,11 @@ export default function RecordComposition({
                                 <CardHeader>
                                     <CardTitle className="text-lg">{composition.value.name ?? t.unnamed}</CardTitle>
                                     <CardDescription>{line.join(' · ')}</CardDescription>
+                                    {origin === null ? null : (
+                                        <p role="note" className="text-sm">
+                                            {origin}
+                                        </p>
+                                    )}
                                 </CardHeader>
                                 <CardContent className="flex flex-col gap-4">
                                     <div className="flex flex-wrap gap-2">

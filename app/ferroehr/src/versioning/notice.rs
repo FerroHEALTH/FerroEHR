@@ -7,8 +7,13 @@
 //! version lists them. They never stand in the COMPOSITION. No openEHR spec
 //! governs either: our own design (#8189).
 
+use openehr_base::validate::InvariantViolation;
+use openehr_sdt::flat::validation::ConstraintBindingCheck;
 use openehr_sdt::flat::validation::unchecked::UncheckedCode;
 use serde::{Deserialize, Serialize};
+
+use crate::ids::VoId;
+use crate::versioning::object_version_id::TreeId;
 
 /// One thing a commit accepted without anyone checking it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,6 +34,51 @@ pub enum Notice {
         /// Why nobody could check it.
         reason: Unchecked,
     },
+    /// An imported version this CDR holds no operational template for, so no
+    /// template checked it (#8335).
+    TemplateMissing {
+        /// Whether the count of the import's answer holds it.
+        counted: bool,
+        /// The `archetype_details.template_id` the COMPOSITION names.
+        template_id: String,
+    },
+    /// An imported version the validation of a commit refuses. An import
+    /// stores what the source committed (RM common master06 §The Copy
+    /// Operation), so the version is held and says so (#8335).
+    TemplateRefused {
+        /// Whether the count of the import's answer holds it.
+        counted: bool,
+        /// The `archetype_details.template_id` the COMPOSITION names, if any.
+        template_id: Option<String>,
+        /// What the validation found.
+        violations: Vec<Violation>,
+    },
+}
+
+/// One finding of the validation of an imported version.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Violation {
+    /// The path of the node, empty for the COMPOSITION as a whole.
+    pub path: String,
+    /// What the rule asks.
+    pub message: String,
+}
+
+impl std::fmt::Debug for Violation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Violation")
+            .field("path", &self.path)
+            .finish_non_exhaustive()
+    }
+}
+
+impl From<InvariantViolation> for Violation {
+    fn from(found: InvariantViolation) -> Self {
+        Self {
+            path: found.path,
+            message: found.message,
+        }
+    }
 }
 
 /// Why nobody could check a code.
@@ -39,15 +89,33 @@ pub enum Unchecked {
     /// may mean one terminology (BASE `master05-identification_package.adoc`
     /// §Equivalence).
     OtherTerminologyName,
+    /// Its value set is a terminology server's, which an import does not ask:
+    /// the import would hold its transaction open while the server answers.
+    ServerNotAsked,
 }
 
 impl std::fmt::Debug for Notice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self::NotChecked { path, reason, .. } = self;
-        f.debug_struct("NotChecked")
-            .field("path", path)
-            .field("reason", reason)
-            .finish_non_exhaustive()
+        match self {
+            Self::NotChecked { path, reason, .. } => f
+                .debug_struct("NotChecked")
+                .field("path", path)
+                .field("reason", reason)
+                .finish_non_exhaustive(),
+            Self::TemplateMissing { template_id, .. } => f
+                .debug_struct("TemplateMissing")
+                .field("template_id", template_id)
+                .finish_non_exhaustive(),
+            Self::TemplateRefused {
+                template_id,
+                violations,
+                ..
+            } => f
+                .debug_struct("TemplateRefused")
+                .field("template_id", template_id)
+                .field("violations", violations)
+                .finish_non_exhaustive(),
+        }
     }
 }
 
@@ -64,14 +132,67 @@ impl From<UncheckedCode> for Notice {
     }
 }
 
+impl From<ConstraintBindingCheck> for Notice {
+    fn from(bound: ConstraintBindingCheck) -> Self {
+        Self::NotChecked {
+            counted: true,
+            path: bound.path,
+            terminology: bound.instance_terminology,
+            code: bound.instance_code,
+            constrained_to: vec![bound.query_uri],
+            reason: Unchecked::ServerNotAsked,
+        }
+    }
+}
+
+/// The notices of one version an import stores, by the identity the version
+/// came with.
+#[derive(Debug)]
+pub(crate) struct NoticedVersion {
+    /// The versioned object.
+    pub(crate) vo_id: VoId,
+    /// The system that created the version.
+    pub(crate) creating_system_id: String,
+    /// Its place in the version tree.
+    pub(crate) tree: TreeId,
+    /// What nobody checked in it.
+    pub(crate) notices: Vec<Notice>,
+}
+
 /// How many notices of `notices` a commit's answer counts as not checked.
 #[must_use]
 pub fn not_checked(notices: &[Notice]) -> usize {
     notices
         .iter()
-        .filter(|notice| {
-            let Notice::NotChecked { counted, .. } = notice;
-            *counted
-        })
+        .filter(|notice| matches!(notice, Notice::NotChecked { counted: true, .. }))
         .count()
+}
+
+/// What the answer of an import counts over the versions it stored.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ImportNotices {
+    /// The versions whose operational template this CDR does not hold.
+    pub template_missing: usize,
+    /// The versions the validation of a commit refuses.
+    pub template_refused: usize,
+    /// The codes nobody could check.
+    pub not_checked: usize,
+}
+
+impl ImportNotices {
+    /// The count over `versions`.
+    pub(crate) fn of(versions: &[NoticedVersion]) -> Self {
+        let mut count = Self::default();
+        for version in versions {
+            count.not_checked += not_checked(&version.notices);
+            for notice in &version.notices {
+                match notice {
+                    Notice::TemplateMissing { .. } => count.template_missing += 1,
+                    Notice::TemplateRefused { .. } => count.template_refused += 1,
+                    Notice::NotChecked { .. } => {}
+                }
+            }
+        }
+        count
+    }
 }

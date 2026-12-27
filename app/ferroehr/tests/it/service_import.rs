@@ -1340,7 +1340,8 @@ async fn import_refuses_a_branch_version_without_its_branch_predecessor() {
             openehr_its::json::from_canonical_value(&exported).expect("EXTRACT decodes"),
         )
         .await
-        .expect("first receipt lands the trunk");
+        .expect("first receipt lands the trunk")
+        .ehr_id;
 
     let err = target
         .import_ehr_extract(ehr_id, retree_status_version(&exported, "2", "2.1.2"))
@@ -1377,7 +1378,8 @@ async fn import_accepts_a_branch_version_whose_closure_is_already_stored() {
             openehr_its::json::from_canonical_value(&exported).expect("EXTRACT decodes"),
         )
         .await
-        .expect("first receipt lands the trunk");
+        .expect("first receipt lands the trunk")
+        .ehr_id;
 
     target
         .import_ehr_extract(ehr_id, retree_status_version(&exported, "2", "2.1.1"))
@@ -1418,7 +1420,8 @@ async fn import_advances_an_open_branch_lineage_and_rejects_a_stale_branch_versi
             openehr_its::json::from_canonical_value(&exported).expect("EXTRACT decodes"),
         )
         .await
-        .expect("first receipt lands the trunk");
+        .expect("first receipt lands the trunk")
+        .ehr_id;
     target
         .import_ehr_extract(ehr_id, retree_status_version(&exported, "2", "2.1.1"))
         .await
