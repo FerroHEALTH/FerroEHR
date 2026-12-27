@@ -407,6 +407,15 @@ impl Builder<'_> {
     /// versioned-object root ([`Self::version_uid_expr`]), with whether the
     /// path names the whole `uid` object.
     pub(super) fn version_uid_text(&mut self, leaf: &LeafPath) -> Option<(Expr, bool)> {
+        let (voa, whole) = self.version_uid_leaf(leaf)?;
+        let voa = voa.to_owned();
+        let uid = version_field_expr(&voa, || self.ensure_audit(&voa), VersionField::Uid);
+        Some((uid, whole))
+    }
+
+    /// The version alias a direct `uid[/value]` path on a versioned-object root
+    /// names, with whether the path names the whole `uid` object.
+    pub(super) fn version_uid_leaf(&self, leaf: &LeafPath) -> Option<(&str, bool)> {
         // Only a direct `uid[/value]` — no structure hop, no path predicate.
         if !leaf.anchor.is_empty()
             || leaf.root_predicate.is_some()
@@ -429,9 +438,8 @@ impl Builder<'_> {
         if r.rm_type.is_empty() || !r.rm_type.names().iter().all(|t| is_vo_root_type(t)) {
             return None;
         }
-        let voa = self.vo_alias.get(&leaf.source.0).cloned()?;
-        let uid = version_field_expr(&voa, || self.ensure_audit(&voa), VersionField::Uid);
-        Some((uid, whole))
+        let voa = self.vo_alias.get(&leaf.source.0)?;
+        Some((voa.as_str(), whole))
     }
 
     /// The committed template id of a `COMPOSITION` root, compared as text:

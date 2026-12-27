@@ -298,6 +298,10 @@ pub struct Layout {
     /// per bound VO root, with the class of them all when the root has one
     /// ([`ACCESS_OBJECT_PREFIX`]).
     pub access_object_cols: Vec<(String, Option<PartyClass>)>,
+    /// The SELECT columns that name whom the rows of a `SELECT DISTINCT` were
+    /// served from, or `None` where they do not name each one
+    /// ([`ACCESS_EHR_PREFIX`]).
+    pub selected_ids: Option<Vec<SelectedId>>,
     /// Whether the statement selects, on its first served row, the facts of
     /// the versions it served for the access record, with the revisions
     /// beside them (#6839): a statement with version-locator or
@@ -315,7 +319,9 @@ pub struct Layout {
 /// A statement is one access to every EHR it served (NEN 7513, EHDS Art. 9),
 /// so it carries the EHR id of each bound `EHR` source and VO root beside the
 /// projection, and the served set is read off the served rows. A `SELECT
-/// DISTINCT` carries none and is recorded as a statement-level access; an
+/// DISTINCT` carries none, since a further column changes which rows are
+/// distinct: whom it served is read off its own columns where they hold the
+/// ids ([`Layout::selected_ids`]), and else its record says it is unnamed. An
 /// aggregate carries per row the array of the EHRs it read (#5639). No openEHR
 /// spec governs this: our own design.
 pub const ACCESS_EHR_PREFIX: &str = "access_ehr_";
@@ -393,6 +399,16 @@ pub const MAX_NAMED_PARTIES: usize = 10_000;
 /// subject of care of the access. A root of one class needs no column. No
 /// openEHR spec governs this: our own design.
 pub const ACCESS_CLASS_PREFIX: &str = "access_class_";
+
+/// A SELECT column that holds the id of an EHR or a party a row was served
+/// from ([`Layout::selected_ids`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SelectedId {
+    /// The position of the column in the projection.
+    pub column: usize,
+    /// The class of the party; `None` for an EHR.
+    pub class: Option<PartyClass>,
+}
 
 /// Where the class of a served demographic object is read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -721,6 +737,7 @@ impl Builder<'_> {
         let (access_ehr_cols, access_settled_cols) = b.build_access_ehr_columns(ir);
         let access_version_cols = b.build_access_version_columns(ir);
         let access_class_cols = b.build_access_class_columns(ir, access_version_cols.len());
+        let selected_ids = b.build_selected_ids(ir);
         let locators = served::locators(&access_version_cols, &columns);
         // NOTE: our own design (#6320, #6839), a statement that selects its served facts reads
         // the revisions beside them, so no row of the query proper carries them.
@@ -779,6 +796,7 @@ impl Builder<'_> {
                 access_version_cols,
                 access_class_cols,
                 access_object_cols,
+                selected_ids,
                 served_facts,
                 revisions,
             }),

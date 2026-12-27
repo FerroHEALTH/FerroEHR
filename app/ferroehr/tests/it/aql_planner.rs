@@ -1711,9 +1711,6 @@ fn a_list_of_ehr_ids_is_uuid_typed() {
     );
 }
 
-/// A pattern that opens with a whole object id names its object beside the
-/// `LIKE`, on the column the version's key holds; one that does not is the
-/// `LIKE` alone.
 /// BASE `base_types` master05 §Composite Identifiers and Case: "two identifiers
 /// identical apart from case are considered to be identical", in every form
 /// that names an EHR.
@@ -1737,6 +1734,9 @@ fn an_ehr_id_in_capitals_makes_the_statement_of_the_same_id() {
     }
 }
 
+/// A pattern that opens with a whole object id names its object beside the
+/// `LIKE`, on the column the version's key holds; one that does not is the
+/// `LIKE` alone.
 #[test]
 fn a_pattern_over_one_objects_uids_names_the_object() {
     let named = r#""v0"."vo_id" = CAST($"#;
@@ -2895,17 +2895,32 @@ fn an_ehr_only_statement_names_the_ehrs_it_serves() {
         vec!["access_ehr_0".to_owned()],
         "a root no EHR source covers names its own EHR"
     );
-    assert!(
-        prepare(
-            "SELECT DISTINCT e/ehr_id/value FROM EHR e",
-            Vec::new(),
-            None
-        )
-        .layout
-        .access_ehr_cols
-        .is_empty(),
-        "an extra column would change which rows are distinct"
-    );
+    // NOTE: our own design (#8430), a DISTINCT that selects the ids names whom it served by
+    // them, and its statement selects no column more.
+    for (query, column) in [
+        ("SELECT DISTINCT e/ehr_id/value FROM EHR e", Some(0)),
+        (
+            "SELECT DISTINCT c/name/value, e/ehr_id/value FROM EHR e CONTAINS COMPOSITION c",
+            Some(1),
+        ),
+        (
+            "SELECT DISTINCT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
+            None,
+        ),
+        ("SELECT DISTINCT c/uid/value FROM COMPOSITION c", None),
+    ] {
+        let prepared = prepare(query, Vec::new(), None);
+        assert!(!prepared.sql.contains("access_ehr_"), "{query}");
+        assert!(prepared.layout.access_ehr_cols.is_empty(), "{query}");
+        assert_eq!(
+            prepared.layout.selected_ids,
+            column.map(|column| vec![ferroehr::aql::sql::SelectedId {
+                column,
+                class: None
+            }]),
+            "{query}"
+        );
+    }
     // NOTE: EHDS Art. 9(1), every EHR an aggregate read is accessed, so the aggregate
     // names them as an array of the distinct EHRs beside its own columns (#5639).
     let counted = prepare("SELECT COUNT(e/ehr_id/value) FROM EHR e", Vec::new(), None);

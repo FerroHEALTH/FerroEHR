@@ -2122,3 +2122,61 @@ async fn a_projected_episode_relationship_the_copy_has_not_seen_admits_nothing()
         "a whole-record relationship"
     );
 }
+
+/// A `SELECT DISTINCT` names the EHRs its rows show the `ehr_id` of, each judged
+/// as a direct read of it is, and the one EHR its text names; one that shows no
+/// id says that its EHRs are unnamed (#8430).
+#[tokio::test]
+async fn a_distinct_query_names_the_ehrs_it_shows() {
+    let world = Box::pin(World::new()).await;
+    let permit = directive(
+        "consent",
+        "permit",
+        &json!({ "applies_to": [{ "caller_kind": term("professional") }],
+                 "legal_grounds": [coded("urn:example:law", "gdpr-9-2-h")] }),
+    );
+    world
+        .settings(0, &settings("consent_required", &[permit], &[]))
+        .await;
+    let ask = Ask::professional(&world);
+    let ehr = world.ehrs[0].0;
+
+    let shown = request_of(&ask);
+    let aql = "SELECT DISTINCT e/ehr_id/value FROM EHR e CONTAINS COMPOSITION c";
+    let outcome = run_query(&world, &ask, &shown, aql, None).await;
+    let rows = outcome.result_set.to_value().expect("a RESULT_SET")["rows"].clone();
+    let served: Vec<Value> = outcome
+        .served_ehrs
+        .iter()
+        .map(|(ehr, count)| {
+            assert_eq!(*count, 1, "a row for each EHR");
+            json!([ehr])
+        })
+        .collect();
+    assert_eq!(rows, json!(served));
+    assert!(served.contains(&json!([ehr.0])) && !outcome.served_unnamed);
+    let decision = shown.decision(Some(ehr));
+    assert!(
+        decision
+            .grounds
+            .iter()
+            .any(|ground| ground.kind.value == "consent"),
+        "the settings of the EHR are read: {decision:?}"
+    );
+
+    for (filter, named) in [
+        (format!(" WHERE e/ehr_id/value = '{}'", ehr.0), true),
+        (String::new(), false),
+    ] {
+        let aql = format!("SELECT DISTINCT c/name/value FROM EHR e CONTAINS COMPOSITION c{filter}");
+        let outcome = run_query(&world, &ask, &request_of(&ask), &aql, None).await;
+        assert!(outcome.served_rows > 0, "{aql}");
+        let expected = if named {
+            vec![(ehr.0.to_string(), outcome.served_rows)]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(outcome.served_ehrs, expected, "{aql}");
+        assert_eq!(outcome.served_unnamed, !named, "{aql}");
+    }
+}

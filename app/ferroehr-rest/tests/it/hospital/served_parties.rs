@@ -373,7 +373,8 @@ async fn a_queried_care_relationship_is_recorded_once_by_its_subject() {
 }
 
 /// A stored query names the parties it served as the same text sent does, and
-/// a `SELECT DISTINCT`, which cannot, is answered and its record says so.
+/// so does a `SELECT DISTINCT` of their `uid`. One that selects no id cannot, over
+/// parties or EHRs: it is answered and its record says so.
 #[tokio::test]
 async fn a_stored_query_names_its_parties_and_a_distinct_one_says_it_cannot() {
     let world = Box::pin(world()).await;
@@ -411,8 +412,6 @@ async fn a_stored_query_names_its_parties_and_a_distinct_one_says_it_cannot() {
         expected
     );
 
-    // NOTE: RM common LOCATABLE.name, the two hold one name, that of their template, so a row for
-    // each is their uid.
     let distinct = query(
         &world,
         "root",
@@ -420,15 +419,33 @@ async fn a_stored_query_names_its_parties_and_a_distinct_one_says_it_cannot() {
     )
     .await;
     assert_eq!(distinct.json()["rows"].as_array().map(Vec::len), Some(2));
-    let said: Option<Value> =
-        sqlx::query_scalar("SELECT summary FROM audit.audit_event WHERE request_id = $1")
-            .bind(distinct.request_id())
-            .fetch_one(&world.pool)
-            .await
-            .expect("the record of the statement");
     assert_eq!(
-        said,
-        Some(json!({ "count": 2, "ehr_ids": [], "parties_unnamed": true })),
-        "the record says that it does not name the parties"
+        served_parties(&world, &distinct.request_id(), 2).await,
+        expected,
+        "the uid each row shows names its party"
     );
+
+    for (aql, unnamed) in [
+        (
+            format!("SELECT DISTINCT p/name/value {of_two}"),
+            "parties_unnamed",
+        ),
+        (
+            "SELECT DISTINCT e/ehr_status/is_queryable FROM EHR e".to_owned(),
+            "ehrs_unnamed",
+        ),
+    ] {
+        let distinct = query(&world, "root", &aql).await;
+        let answered = distinct.json()["rows"].as_array().map_or(0, Vec::len);
+        assert!(answered > 0, "{aql}: {}", distinct.body);
+        let said: Option<Value> =
+            sqlx::query_scalar("SELECT summary FROM audit.audit_event WHERE request_id = $1")
+                .bind(distinct.request_id())
+                .fetch_one(&world.pool)
+                .await
+                .expect("the record of the statement");
+        let mut expected = json!({ "count": answered, "ehr_ids": [] });
+        expected[unnamed] = json!(true);
+        assert_eq!(said, Some(expected), "{aql}");
+    }
 }

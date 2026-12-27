@@ -11,7 +11,9 @@
 use sea_query::{Expr, Query, SelectStatement};
 
 use crate::access_log::member::PartyClass;
-use crate::aql::ir::{QueryDomain, QueryIr, Source};
+use crate::aql::ir::{
+    EhrField, PathTarget, QueryDomain, QueryIr, SelectValue, Source, VersionField,
+};
 use crate::db::iden::VersionRow;
 
 use super::Builder;
@@ -118,6 +120,75 @@ impl Builder<'_> {
             });
         }
         classes
+    }
+
+    /// The SELECT columns that hold the id of everything the rows of a `SELECT
+    /// DISTINCT` are served from: the `ehr_id` of each `EHR` source, or the
+    /// `uid` of each party root of one class; `None` for any other statement
+    /// and where one of them is not selected.
+    ///
+    /// Such a row is of one EHR or party, so its access record names it by the
+    /// answer itself, and the statement stays the one the query asks for.
+    pub(super) fn build_selected_ids(&self, ir: &QueryIr) -> Option<Vec<super::SelectedId>> {
+        if !ir.distinct {
+            return None;
+        }
+        let column = |names: &dyn Fn(&PathTarget) -> bool| {
+            ir.select
+                .iter()
+                .position(|c| matches!(&c.value, SelectValue::Path(target) if names(target)))
+        };
+        let roots = self.served_roots();
+        let ids: Vec<super::SelectedId> = match ir.domain {
+            QueryDomain::Clinical => {
+                if roots
+                    .iter()
+                    .any(|(root, _)| !self.roots_linked_to_ehr.contains_key(root))
+                {
+                    return None;
+                }
+                self.ehr_alias
+                    .keys()
+                    .map(|sid| {
+                        let column = column(&|target| {
+                            matches!(target, PathTarget::Ehr { source, field: EhrField::EhrId }
+                                if source.0 == *sid)
+                        })?;
+                        Some(super::SelectedId {
+                            column,
+                            class: None,
+                        })
+                    })
+                    .collect::<Option<_>>()?
+            }
+            QueryDomain::Demographic => roots
+                .iter()
+                .map(|(_, version)| {
+                    let class = self.root_class(version)?;
+                    let column = column(&|target| self.names_version(target, version))?;
+                    Some(super::SelectedId {
+                        column,
+                        class: Some(class),
+                    })
+                })
+                .collect::<Option<_>>()?,
+        };
+        (!ids.is_empty()).then_some(ids)
+    }
+
+    /// Whether `target` is the `uid/value` of the version alias `version`.
+    fn names_version(&self, target: &PathTarget, version: &str) -> bool {
+        match target {
+            PathTarget::Data(leaf) => self.version_uid_leaf(leaf) == Some((version, false)),
+            PathTarget::Version {
+                source,
+                field: VersionField::Uid,
+            } => self.version_vo.get(&source.0).is_some_and(|v| v == version),
+            PathTarget::Version { .. }
+            | PathTarget::Ehr { .. }
+            | PathTarget::EhrStatus(_)
+            | PathTarget::Attestations { .. } => false,
+        }
     }
 
     /// The one class of party the root bound as the version alias `version`
