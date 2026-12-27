@@ -280,7 +280,7 @@ data:
       migrations = "verify"
     
     [deployment]
-      accepts = ["plaintext_listener"]
+      accepts = ["plaintext_listener", "merges_not_followed"]
       profile = "production"
     
     [management]
@@ -526,7 +526,7 @@ spec:
         # secret values. Hashing the ConfigMap template alone missed the last two,
         # so a rotated passphrase or an edited mounted file propagated into the
         # volume while every pod kept running on the value it read at startup.
-        checksum/config: 5d1e95a83fba3ec56aa49d63940f665ff226af6f7545a0141edd45ad143d4750
+        checksum/config: 91568f23a565cd25c05cd56143132bb638c3ea6a18df9c65b6adcba454c71480
       labels:
         app.kubernetes.io/name: ferroehr
         app.kubernetes.io/instance: ferroehr

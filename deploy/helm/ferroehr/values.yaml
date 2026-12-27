@@ -844,6 +844,17 @@ config:
     # with the client secret in `secrets.ehrIndexClientSecret`. Another PIX
     # Manager: `ferropix.enabled: false`, subject_index "pixm" and
     # pixm.endpoint.url.
+    # The chart does not follow the source's merges and splits: until you declare
+    # config.pix, a lookup after a merge finds the survivor's EHR alone, and the
+    # server names it at every start as the gap merges_not_followed (a production
+    # deployment accepts that by name or does not start). The subscription needs
+    # HTTPS on both servers (IHE PMIR ITI-93 §2:3.93.5):
+    #   server: {public_base_url: https://ehr.example.org}
+    #   pix:                                     # beside record:, under config
+    #     feed_issuer: https://idp.example.org     # who signs FerroPIX's token
+    #     feed_client_id: ferropix
+    #     endpoint: {url: https://pix.example.org/fhir}
+    # with its credential beside it, as the book's [pix] section has it.
     # A FerroEHR run on its own: `ferropix.enabled: false` and subject_index
     # "local". With neither the render is refused, as the server's boot would
     # be.

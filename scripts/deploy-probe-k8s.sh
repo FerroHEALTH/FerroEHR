@@ -416,7 +416,7 @@ probes_k8s_production() {
   probe_done
 
   probe "P-K8S-PROD-BOOT" "working" "server" "#3692" \
-    "the chart's migration Job prepares three clusters on their own migrators, and values-production.yaml then boots under production with migrate = verify, its only gap plaintext_listener, accepted by name"
+    "the chart's migration Job prepares three clusters on their own migrators, and values-production.yaml then boots under production with migrate = verify, its only gaps plaintext_listener and merges_not_followed, accepted by name"
   local -a helm_args=()
   local line
   while IFS= read -r line; do helm_args+=("$line"); done < <(k8s_prod_helm_args)
@@ -442,10 +442,10 @@ probes_k8s_production() {
       accepted="$(jq -r '.deployment.accepted | join(" ")' <<<"$report" 2>/dev/null)"
       assert_eq "production" "$(jq -r '.deployment.profile' <<<"$report" 2>/dev/null)" \
         "ferroehr report inside the running pod, over its live pools"
-      assert_eq "plaintext_listener" "$gaps" \
+      assert_eq "plaintext_listener merges_not_followed" "$gaps" \
         "the measured gaps over three clusters: shared_cluster must not be among them"
-      assert_eq "plaintext_listener" "$accepted" \
-        "the overlay accepts exactly this one gap by name"
+      assert_eq "plaintext_listener merges_not_followed" "$accepted" \
+        "the overlay accepts exactly these two gaps by name"
     fi
   fi
   probe_done
@@ -539,7 +539,7 @@ render_check() {
   fi
   for want in \
     'profile = "production"' \
-    'accepts = ["plaintext_listener"]' \
+    'accepts = ["plaintext_listener", "merges_not_followed"]' \
     'migrations = "verify"' \
     "name: probe-db-migrate" \
     "name: probe-db-clinical" \

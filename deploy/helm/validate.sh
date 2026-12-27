@@ -1096,7 +1096,7 @@ production_overlay_gate() {
       || { red "  [${section}] ${key} renders '${got}', the overlay claims ${want:-the key absent}"; missing=1; }
   done <<'CLAIMS'
 deployment|profile|"production"
-deployment|accepts|["plaintext_listener"]
+deployment|accepts|["plaintext_listener", "merges_not_followed"]
 database|migrations|"verify"
 audit|enabled|true
 authz.rbac|ehr_access_default|"restricted"
@@ -1125,7 +1125,7 @@ CLAIMS
   [[ "$(yq -r 'select(.kind == "Ingress") | .spec.tls | length' <<<"$rendered")" -gt 0 ]] \
     || { red "  the Ingress carries no tls block: the plaintext_listener acceptance rests on TLS ending there"; missing=1; }
   if [[ "$missing" -eq 0 ]]; then
-    echo "  production, every evaluated separation made, plaintext_listener accepted behind a TLS Ingress and a narrowed NetworkPolicy"
+    echo "  production, every evaluated separation made but the merges of the patient index, plaintext_listener accepted behind a TLS Ingress and a narrowed NetworkPolicy"
   else
     FAIL=1
   fi

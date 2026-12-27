@@ -165,6 +165,8 @@ probes_deployment_posture() {
     "one cluster for four domains, audit included, is a shared cluster"
   assert_contains "$full_status" '"migrate_on_runtime_credential"' \
     "the quickstart applies its own migrations on the runtime credential"
+  assert_contains "$full_status" '"merges_not_followed"' \
+    "the quickstart asks FerroPIX who a patient is and holds no [pix] subscription"
   probe_done
 
   # The shipped defaults are deliberate and disclosed, which is only true if
