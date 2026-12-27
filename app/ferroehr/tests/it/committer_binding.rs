@@ -182,9 +182,12 @@ pub(crate) async fn bound(svc: &FerroEhrService, sub: &str, key: &str) -> Commit
 }
 
 /// A composition commit naming `committer`, or with no stated audit, whose
-/// composer is the placeholder naming the login `sub` (#6130).
-fn version(committer: Option<&Value>, sub: &str) -> WriteRequest<openehr_rm::prelude::Composition> {
-    let mut request = write(&composed_by("c", &placeholder(ISSUER, sub)), None);
+/// composer is the placeholder `composer` naming the caller's login (#6130).
+fn version(
+    committer: Option<&Value>,
+    composer: &Value,
+) -> WriteRequest<openehr_rm::prelude::Composition> {
+    let mut request = write(&composed_by("c", composer), None);
     if let Some(committer) = committer {
         request.audit = Some(
             openehr_its::json::from_canonical_value(&json!({
@@ -204,7 +207,8 @@ async fn commit(
     identity: CommitterIdentity,
     committer: Option<&Value>,
 ) -> Result<Value, ServiceError> {
-    let request = version(committer, &identity.subject);
+    let issuer = identity.issuer.as_deref().unwrap_or(&identity.local_issuer);
+    let request = version(committer, &placeholder(issuer, &identity.subject));
     let written = with_committer(
         Some(identity),
         Box::pin(svc.create_composition(ehr, request)),
@@ -328,6 +332,32 @@ async fn a_committer_that_is_not_the_callers_is_refused() {
         Err(ServiceError::Unprocessable { .. }) => {}
         other => panic!("expected 422, got {other:?}"),
     }
+}
+
+/// A Basic account bound to a `PERSON` is known by the `PERSON`'s name, so its
+/// user name as the committer's name is another one (#8451).
+#[tokio::test]
+async fn a_basic_account_is_named_as_its_person() {
+    let (_db, svc, ehr) = service().await;
+    professional(&svc, "Dr Jane Roe", KEY).await;
+    let account = CommitterIdentity {
+        subject: "jroe".to_owned(),
+        id_type: "basic",
+        issuer: None,
+        ..bound(&svc, "sub-a", KEY).await
+    };
+    let user_name = json!({ "_type": "PARTY_IDENTIFIED", "name": "jroe" });
+    forbidden(commit(&svc, ehr, account.clone(), Some(&user_name)).await);
+    let known = commit(&svc, ehr, account.clone(), None)
+        .await
+        .expect("commits");
+    assert_eq!(known["name"], "Dr Jane Roe");
+    assert_eq!(known["identifiers"][0]["id"], "jroe");
+    // The party the caller route answers is the committer the server writes.
+    let stated = commit(&svc, ehr, account, Some(&known))
+        .await
+        .expect("commits as the known party");
+    assert_eq!(stated, known);
 }
 
 #[tokio::test]

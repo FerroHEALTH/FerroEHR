@@ -324,7 +324,7 @@ pub async fn store(
         until,
     };
     match cdr
-        .add_care_relationship(&credential, by, person, &care)
+        .add_care_relationship(&credential, &by, person, &care)
         .await
     {
         Ok(()) => Ok(Redirect::to(format!("/patients/{ehr_id}/care")).with(NOTICE, "careAdded")),

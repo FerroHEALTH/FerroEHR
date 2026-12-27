@@ -668,8 +668,9 @@ nothing and keeps every staged change.
 
 The write is ITS-REST 1.1.0's `POST /ehr/{ehr_id}/contribution`. Each new
 version names the version it replaces. The committer the viewer states is your
-login at the provider, or your user name when you sign in with a CDR account;
-the CDR checks it against the caller.
+login at the provider. When you sign in with a CDR account it is the person the CDR
+knows that account as, or your user name when it knows none. The CDR checks it
+against the caller.
 
 ## Tags
 

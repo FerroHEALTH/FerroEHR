@@ -30,7 +30,7 @@ use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::cdr::caller::composer;
+use crate::cdr::caller::{composer, named};
 use crate::cdr::composition::VersionUid;
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::contribute::{Audit, Change, Provider, composition};
@@ -461,8 +461,9 @@ pub async fn commit(
         invalid!(committer => "none");
     };
     // Only a new composition names its composer; a new version keeps the one it has.
-    let known = if input.changes.iter().any(|staged| staged.kind == CREATION) {
-        cdr.caller(&credential)
+    let composes = input.changes.iter().any(|staged| staged.kind == CREATION);
+    let known = if composes || committer.is_account() {
+        cdr.known(&credential)
             .await
             .or_else(|error| failed(&error))?
     } else {
@@ -473,7 +474,7 @@ pub async fn commit(
         credential: &credential,
         ehr_id,
         site: &site,
-        composer: composer(known, User::of(&held).as_ref()),
+        composer: composer(known.clone().and_then(named), User::of(&held).as_ref()),
         now: jiff::Timestamp::now(),
         locale,
     };
@@ -488,7 +489,7 @@ pub async fn commit(
         }
     }
     let audit = Audit {
-        committer,
+        committer: committer.stated(known),
         kind,
         description: Some(input.description.trim().to_owned()),
     };

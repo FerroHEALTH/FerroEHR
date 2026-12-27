@@ -25,8 +25,8 @@ use wiremock::matchers::{header, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::amend::{corrected, stored, untouched, version_in};
-use crate::compose::{TEMPERATURE, UNIT, serve_person, vital_signs};
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::compose::{PERSON, TEMPERATURE, UNIT, serve_person, vital_signs};
+use crate::support::{ACCESS, BASIC, SESSION_COOKIE, Viewer, fixture, sign_in_account};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -547,7 +547,7 @@ async fn a_contributions_new_composition_is_composed_by_the_person() {
     else {
         panic!("a composition");
     };
-    let known: Known = serde_json::from_str(crate::compose::PERSON).expect("a party");
+    let known: Known = serde_json::from_str(PERSON).expect("a party");
     assert_eq!(*created.composer, known.party);
 }
 
@@ -625,4 +625,60 @@ async fn a_commit_without_a_description_is_refused() {
     commit(&viewer, &session, &form)
         .await
         .assert_invalid_messages(&[("description", "description")]);
+}
+
+/// The one contribution an account that the CDR knows as `party` commits of
+/// `changes`.
+async fn stated_by_an_account(party: &str, changes: Vec<Staged>) -> NewContribution {
+    let viewer = Viewer::offering(true).await.expect("the viewer starts");
+    let session = sign_in_account(&viewer, party)
+        .await
+        .expect("the account signs in");
+    serve(&viewer).await;
+    Mock::given(method("POST"))
+        .and(path(contributions()))
+        .and(header("authorization", BASIC))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    commit(&viewer, &session, &posted(changes))
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/contributions"));
+    committed(&viewer).await.remove(0)
+}
+
+/// The CDR refuses a committer named otherwise than the `PERSON` it knows the
+/// caller as (`committer_binding`, `a_basic_account_is_named_as_its_person`),
+/// so an account states that party and never its user name (#8451).
+#[tokio::test]
+async fn an_account_bound_to_a_person_commits_as_that_person() {
+    let sent = stated_by_an_account(PERSON, vec![creation("37.5"), status()]).await;
+    let known: Known = serde_json::from_str(PERSON).expect("the party");
+    for audit in std::iter::once(&sent.audit).chain(sent.versions.iter().map(|v| &v.commit_audit)) {
+        assert_eq!(plain(audit).committer, known.party);
+    }
+    let Some(Versionable::Composition(created)) = sent
+        .versions
+        .first()
+        .and_then(|version| version.data.as_ref())
+    else {
+        panic!("a composition");
+    };
+    assert_eq!(
+        *created.composer, known.party,
+        "the composer is the same person"
+    );
+}
+
+#[tokio::test]
+async fn an_account_the_cdr_knows_no_person_of_commits_under_its_name() {
+    let sent = stated_by_an_account(r#"{"party":null}"#, vec![status()]).await;
+    let PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(party)) =
+        &plain(&sent.audit).committer
+    else {
+        panic!("an account is a PARTY_IDENTIFIED");
+    };
+    assert_eq!(party.name.as_deref(), Some("synthetic-user"));
+    assert_eq!(party.identifiers, None);
 }
