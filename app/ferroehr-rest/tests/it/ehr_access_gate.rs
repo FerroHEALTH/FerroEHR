@@ -335,7 +335,7 @@ async fn the_administrator_attests_the_settings() {
         ("bob", StatusCode::FORBIDDEN),
         ("root", StatusCode::CREATED),
     ] {
-        let (code, answer) = common::send_json(
+        let code = status(
             &app,
             req(
                 "POST",
@@ -345,7 +345,7 @@ async fn the_administrator_attests_the_settings() {
             ),
         )
         .await;
-        assert_eq!(code, expected, "{user}: {answer}");
+        assert_eq!(code, expected, "{user}");
     }
 }
 
