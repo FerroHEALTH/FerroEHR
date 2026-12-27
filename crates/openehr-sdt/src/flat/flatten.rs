@@ -453,6 +453,10 @@ fn emit_direct_rm_paths<'a, I: Instance<'a>>(node: &WebTemplateNode, rm: I, out:
             emit_direct_leaf(node, out, "time", "DV_DATE_TIME", rm.attr("time"));
         }
         "INTERVAL_EVENT" => emit_interval_event_paths(node, rm, out),
+        // RM `participation.adoc` has `performer` 1..1, which a template need not name.
+        "PARTICIPATION" => {
+            emit_direct_leaf(node, out, "performer", "PARTY_PROXY", rm.attr("performer"));
+        }
         "DV_INTERVAL" => emit_interval_flags(rm, out),
         _ => {}
     }
