@@ -8,33 +8,47 @@
 
 use openehr_rm::v1_2::paths::{PathSegment, Predicate};
 
+use super::declared::rm_declares_attribute;
 use super::{SiblingNameIndex, group_occurrences, is_locatable};
 use crate::flat::instance::{Instance, matches};
 use crate::flat::rmpath::{NameFallback, fallback_allowed};
+use crate::flat::webtemplate::constraint::{WebTemplateClosedAttribute, WebTemplateExistence};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
-/// A word that differs for most different ids: the length of `id` and its last
+/// The bytes of an id a [`mark`] holds.
+const MARKED: usize = 7;
+
+/// A word that differs for most different ids, and for any two of which one is
+/// no longer than [`MARKED`]: the length of `id`, at most 255, and its last
 /// seven bytes, where the codes of one archetype differ.
-fn mark(id: &str) -> u64 {
-    let len = u64::try_from(id.len()).unwrap_or(u64::MAX);
+pub(crate) fn mark(id: &str) -> u64 {
+    let len = u8::try_from(id.len()).unwrap_or(u8::MAX);
     id.bytes()
         .rev()
-        .take(7)
-        .fold(len & 0xff, |word, byte| (word << 8) | u64::from(byte))
+        .take(MARKED)
+        .fold(u64::from(len), |word, byte| (word << 8) | u64::from(byte))
 }
 
 /// An `archetype_node_id` the plan asks for, with its [`mark`] beside it, so a
-/// member under another id is passed over with no read of the text.
+/// member under another id is passed over with no read of the text, and one
+/// under an at-code is taken with none.
 #[derive(Debug, Clone)]
-struct Id {
+pub(crate) struct Id {
     mark: u64,
     text: Box<str>,
 }
 
 impl Id {
+    fn new(text: &str) -> Self {
+        Self {
+            mark: mark(text),
+            text: text.into(),
+        }
+    }
+
     /// Whether `other`, whose mark is `mark`, is this id.
-    fn is(&self, other: Option<&str>, mark: u64) -> bool {
-        self.mark == mark && other == Some(&*self.text)
+    pub(crate) fn is(&self, other: Option<&str>, mark: u64) -> bool {
+        self.mark == mark && (matches!(self.text.len(), 1..=MARKED) || other == Some(&*self.text))
     }
 }
 
@@ -52,10 +66,7 @@ impl Filter {
     fn new(predicate: &Predicate) -> Self {
         let mut rest = predicate.clone();
         rest.position = None;
-        let id = rest.archetype_node_id.take().map(|text| Id {
-            mark: mark(&text),
-            text: text.into_boxed_str(),
-        });
+        let id = rest.archetype_node_id.take().map(|text| Id::new(&text));
         Self {
             position: predicate.position,
             id,
@@ -79,13 +90,9 @@ impl Filter {
     fn pick<'i, I: Instance<'i>>(&self, members: &Members<'i, I>, out: &mut Vec<I>) {
         let admitted = |member: &&Member<'i, I>| self.admits(member);
         if let (None, Some(want), false) = (self.position, &self.id, members.by_id.is_empty()) {
-            let start = members
-                .by_id
-                .partition_point(|&i| members.mark(i) < want.mark);
-            let same = members.by_id.iter().skip(start);
-            let picked = same.take_while(|&&i| members.mark(i) == want.mark);
             out.extend(
-                picked
+                members
+                    .marked(want.mark)
                     .filter_map(|&i| members.items.get(i))
                     .filter(admitted)
                     .map(|member| member.node),
@@ -162,6 +169,23 @@ impl<'i, I: Instance<'i>> Members<'i, I> {
 
     fn mark(&self, index: usize) -> u64 {
         self.items.get(index).map_or(0, |member| member.mark)
+    }
+
+    /// The members with `mark`, off the ordered ids of a list long enough to
+    /// have them.
+    fn marked(&self, mark: u64) -> impl Iterator<Item = &usize> {
+        let start = self.by_id.partition_point(|&i| self.mark(i) < mark);
+        let same = self.by_id.iter().skip(start);
+        same.take_while(move |&&i| self.mark(i) == mark)
+    }
+
+    /// Whether a member may be under `id`.
+    fn may_hold(&self, id: &Id) -> bool {
+        if self.by_id.is_empty() {
+            self.items.iter().any(|member| member.mark == id.mark)
+        } else {
+            self.marked(id.mark).next().is_some()
+        }
     }
 }
 
@@ -241,7 +265,14 @@ impl Selector {
                     .is_none_or(|name| !self.excluded.iter().any(|e| e == name))
             });
         }
+        // The fallback asks for the same id, so with no member under it there is
+        // nothing to retry, as for most places of a template.
         if out.is_empty()
+            && self
+                .primary
+                .id
+                .as_ref()
+                .is_none_or(|id| members.may_hold(id))
             && let Some(fallback) = &self.fallback
         {
             fallback.pick(members, &mut out);
@@ -272,6 +303,11 @@ pub(crate) fn reach<'i, I: Instance<'i>>(node: I, steps: &[Selector], out: &mut 
 /// an instance, and an empty one opens no template node.
 #[derive(Debug, Clone)]
 pub(crate) struct GroupPlan {
+    /// The group's first template node, by its index in
+    /// [`WebTemplateNode::children`].
+    pub(crate) first: usize,
+    /// The nodes after it, the alternatives of a polymorphic place.
+    pub(crate) others: Box<[usize]>,
     /// The member source of the identity ([`Compiled::sources`]).
     pub(crate) source: usize,
     /// The least and most members the group may have, `-1` for no upper limit;
@@ -288,24 +324,50 @@ pub(crate) struct GroupPlan {
     pub(crate) trailing: Box<[Selector]>,
 }
 
-/// A node's constraint paths compiled: index-aligned with the plan's child
-/// groups, slot groups and the node's constraint vectors.
+/// A group of hoisted-wrapper slot constraints sharing one absolute path.
+#[derive(Debug, Clone)]
+pub(crate) struct SlotPlan {
+    /// The container prefix.
+    pub(crate) prefix: usize,
+    pub(crate) identity: Selector,
+    /// The allowed RM types, in first-seen order, which the refusal lists.
+    pub(crate) allowed: Vec<String>,
+    /// The absolute slot path, which the refusal names.
+    pub(crate) path: String,
+}
+
+/// A closed attribute compiled.
+#[derive(Debug, Clone)]
+pub(crate) struct ClosedPlan {
+    /// The container prefix.
+    pub(crate) prefix: usize,
+    pub(crate) attribute: Box<str>,
+    /// The ids of its fixed siblings, index-aligned with
+    /// [`WebTemplateClosedAttribute::allowed_ids`], side by side so that a
+    /// child is told from its siblings with no read of their texts.
+    pub(crate) allowed: Box<[Id]>,
+}
+
+/// A node's constraint paths compiled. A constraint vector is index-aligned
+/// with the node's own, `None` for a constraint the walk skips.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Compiled {
     /// The distinct container prefixes.
     pub(crate) prefixes: Vec<Vec<Selector>>,
     /// The distinct `(prefix, attribute)` pairs the group identities read.
     pub(crate) sources: Vec<(usize, String)>,
-    /// Per child group, `None` for one the walk skips.
-    pub(crate) groups: Vec<Option<GroupPlan>>,
-    /// Per slot group, its prefix and identity selector.
-    pub(crate) slots: Vec<Option<(usize, Selector)>>,
-    /// Per existence constraint, its prefix.
-    pub(crate) existence: Vec<Option<usize>>,
-    /// Per cardinality constraint, its prefix.
-    pub(crate) cardinalities: Vec<Option<usize>>,
-    /// Per closed attribute, its prefix.
-    pub(crate) closed: Vec<Option<usize>>,
+    /// The child groups, in first-seen order.
+    pub(crate) groups: Vec<GroupPlan>,
+    /// The slot groups, in first-seen order.
+    pub(crate) slots: Vec<SlotPlan>,
+    /// Per existence constraint that makes an attribute mandatory, its prefix
+    /// and the attribute. One no RM class declares cannot be present;
+    /// [`super::unenforceable_existence_constraints`] reports it instead.
+    pub(crate) existence: Vec<Option<(usize, Box<str>)>>,
+    /// Per cardinality constraint, its prefix and last step.
+    pub(crate) cardinalities: Vec<Option<(usize, PathSegment)>>,
+    /// Per closed attribute, its plan.
+    pub(crate) closed: Vec<Option<ClosedPlan>>,
 }
 
 /// Builds [`Compiled`], deduplicating the prefixes and member sources.
@@ -334,30 +396,57 @@ impl<'a> Compiler<'a> {
         self.keys.len() - 1
     }
 
-    /// The prefix of each constraint path: everything before its last
-    /// segment.
-    pub(crate) fn constraints(
-        &mut self,
-        paths: &'a [Option<Vec<PathSegment>>],
-    ) -> Vec<Option<usize>> {
-        paths
-            .iter()
-            .map(|segs| {
-                let (_, intermediate) = segs.as_deref()?.split_last()?;
-                Some(self.prefix(intermediate))
-            })
-            .collect()
+    /// The prefix of a constraint path, everything before its last segment,
+    /// and that segment.
+    fn constraint(&mut self, segs: &'a [PathSegment]) -> Option<(usize, &'a PathSegment)> {
+        let (last, intermediate) = segs.split_last()?;
+        Some((self.prefix(intermediate), last))
+    }
+
+    /// Compiles the existence constraint `ex` at `segs`, which are empty for a
+    /// path not under the node's own.
+    pub(crate) fn existence(&mut self, ex: &WebTemplateExistence, segs: &'a [PathSegment]) {
+        let binds = |last: &PathSegment| ex.min >= 1 && rm_declares_attribute(&last.attribute);
+        let plan = segs
+            .last()
+            .is_some_and(binds)
+            .then(|| self.constraint(segs))
+            .flatten()
+            .map(|(prefix, last)| (prefix, last.attribute.as_str().into()));
+        self.out.existence.push(plan);
+    }
+
+    /// Compiles the cardinality constraint at `segs`, as [`Self::existence`].
+    pub(crate) fn cardinality(&mut self, segs: &'a [PathSegment]) {
+        let plan = self
+            .constraint(segs)
+            .map(|(prefix, last)| (prefix, last.clone()));
+        self.out.cardinalities.push(plan);
+    }
+
+    /// Compiles the closed attribute `ca` at `segs`, as [`Self::existence`].
+    pub(crate) fn closed(&mut self, ca: &WebTemplateClosedAttribute, segs: &'a [PathSegment]) {
+        let plan = self.constraint(segs).map(|(prefix, last)| ClosedPlan {
+            prefix,
+            attribute: last.attribute.as_str().into(),
+            allowed: ca.allowed_ids.iter().map(|id| Id::new(id)).collect(),
+        });
+        self.out.closed.push(plan);
     }
 
     /// Compiles one child group over `segs` under the sibling index `names`, its
-    /// template nodes `members`.
+    /// template nodes the `members` of `children`. The walk skips a group with
+    /// no `segs`.
     pub(crate) fn group(
         &mut self,
         segs: &'a [PathSegment],
         names: &SiblingNameIndex,
-        members: &[&WebTemplateNode],
+        members: &[usize],
+        children: &[WebTemplateNode],
     ) {
         let plan = (!segs.is_empty()).then(|| {
+            let (first, others) = members.split_first()?;
+            let members: Vec<_> = members.iter().filter_map(|&i| children.get(i)).collect();
             let identity = segs
                 .iter()
                 .rposition(|s| !s.predicate.is_empty())
@@ -388,8 +477,10 @@ impl<'a> Compiler<'a> {
                 && selector.has_id()
                 && !members.iter().any(|c| c.in_context == Some(true));
             Some(GroupPlan {
+                first: *first,
+                others: others.into(),
                 source,
-                occurrences: apply.then(|| group_occurrences(members)),
+                occurrences: apply.then(|| group_occurrences(&members)),
                 is_value: matches!(
                     trailing,
                     [value] if value.attribute == "value" && value.predicate.is_empty()
@@ -398,15 +489,25 @@ impl<'a> Compiler<'a> {
                 trailing: steps(trailing, self.table).into_boxed_slice(),
             })
         });
-        self.out.groups.push(plan.flatten());
+        self.out.groups.extend(plan.flatten());
     }
 
-    /// Compiles one slot group over `segs` under the sibling index `names`.
-    pub(crate) fn slot(&mut self, segs: &'a [PathSegment], names: &SiblingNameIndex) {
-        let plan = segs.split_last().map(|(last, intermediate)| {
-            (self.prefix(intermediate), Selector::identity(last, names))
+    /// Compiles one slot group over `segs` under the sibling index `names`: the
+    /// `allowed` types at `path`. The walk skips a group with no `segs`.
+    pub(crate) fn slot(
+        &mut self,
+        segs: &'a [PathSegment],
+        names: &SiblingNameIndex,
+        allowed: Vec<String>,
+        path: &str,
+    ) {
+        let plan = self.constraint(segs).map(|(prefix, last)| SlotPlan {
+            prefix,
+            identity: Selector::identity(last, names),
+            allowed,
+            path: path.to_owned(),
         });
-        self.out.slots.push(plan);
+        self.out.slots.extend(plan);
     }
 
     pub(crate) fn finish(self) -> Compiled {
@@ -484,5 +585,40 @@ impl<'i, I: Instance<'i>> Frame<'i, I> {
             .get(source)
             .and_then(Option::as_deref)
             .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Id, mark};
+
+    /// An id is itself and no other: not one of the same length and tail, not
+    /// one whose length differs by a whole byte's range, and not a missing one.
+    #[test]
+    fn an_id_is_told_from_every_other() {
+        let tail = "openEHR-EHR-CLUSTER.at0004.1";
+        let wide = format!("{}t0004.1", "x".repeat(256));
+        let ids = [
+            "at0004",
+            "at0005",
+            "at0004.1",
+            "t0004.1",
+            "4",
+            "",
+            "openEHR-EHR-SECTION.at0004.1",
+            tail,
+            &wide,
+        ];
+        for asked in ids {
+            let id = Id::new(asked);
+            for given in ids {
+                assert_eq!(
+                    id.is(Some(given), mark(given)),
+                    asked == given,
+                    "{asked} against {given}"
+                );
+            }
+            assert!(!id.is(None, 0), "{asked} against a value without an id");
+        }
     }
 }

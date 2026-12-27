@@ -240,22 +240,26 @@ impl SimNode {
         child.place(index.unwrap_or(0))
     }
 
-    /// The child `name`, created empty if absent; the name is copied only on
-    /// creation.
+    /// The child `name`, created empty if absent.
+    ///
+    /// A document in tree order asks for the child it added last until it is
+    /// done with it, so that one is found with no hash of the name.
     #[expect(
         clippy::indexing_slicing,
-        reason = "`i` is the index `get_index_of` or `insert_full` just returned for this map"
+        reason = "`at` is the index of the last child, or of the entry just filled"
     )]
     fn child_mut(&mut self, name: &str) -> &mut SimChild {
-        let i = match self.children.get_index_of(name) {
-            Some(i) => i,
-            None => {
-                self.children
-                    .insert_full(name.to_owned(), SimChild::default())
-                    .0
-            }
+        let last = self.children.len().checked_sub(1);
+        let named = |at: &usize| self.children.get_index(*at).is_some_and(|c| c.0 == name);
+        let at = if let Some(at) = last.filter(named) {
+            at
+        } else {
+            let entry = self.children.entry(name.to_owned());
+            let at = entry.index();
+            entry.or_default();
+            at
         };
-        &mut self.children[i]
+        &mut self.children[at]
     }
 
     /// The child occurrence at position `i`, created (with any intermediate
