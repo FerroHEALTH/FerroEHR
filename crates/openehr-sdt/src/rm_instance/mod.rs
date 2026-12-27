@@ -441,6 +441,27 @@ mod tests {
         assert!(!refused(Value::Null), "absent is missing, not wrong");
     }
 
+    /// Every member of a list of an abstract class names its own, in a draft
+    /// too: a list that holds a structure and an unnamed object cannot be stored.
+    #[test]
+    fn every_member_of_an_abstract_list_names_its_class_in_a_draft() {
+        for member in [
+            json!({ "foo": 1 }),
+            json!({ "_type": null }),
+            json!({ "_type": 5 }),
+        ] {
+            let form = json!({ "_type": "COMPOSITION", "content": [
+                { "_type": "OBSERVATION", "archetype_node_id": "at0001" }, member] });
+            let out = validate_rm_and_terminology_incomplete_as(&form, "COMPOSITION");
+            assert!(out.iter().any(|m| m.path == "/content[1]"), "{out:?}");
+            assert!(!out.iter().any(|m| m.path == "/content[0]"), "{out:?}");
+        }
+        // A concrete class is the declared one when none is named.
+        let folder = json!({ "_type": "FOLDER", "folders": [{ "archetype_node_id": "at0001" }] });
+        let out = validate_rm_and_terminology_incomplete_as(&folder, "FOLDER");
+        assert!(out.is_empty(), "{out:?}");
+    }
+
     // ── LOCATABLE root identity + Links_valid (RM invariant pass) ─────────────
 
     /// Run only pass 1 (the RM class invariants over the whole instance).

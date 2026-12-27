@@ -65,10 +65,11 @@ const COMPOSITION_FORMATS: &[WireFormat] = &[
 ];
 
 /// Decode a COMPOSITION request body, a draft that lacks a mandatory value
-/// included, per its `Content-Type`: canonical JSON/XML through the RM decoder, FLAT/STRUCTURED through the Simplified-Formats
-/// adapter. A `Content-Type` outside `ContentType_LOCATABLE` (e.g. the
-/// Web Template media type, a deprecated `…schema+json`, or an unknown type) is
-/// `415` (Resources.md §Simplified Formats MUST).
+/// included, per its `Content-Type`: canonical JSON/XML through the RM decoder,
+/// FLAT/STRUCTURED through the Simplified-Formats adapter. A
+/// `Content-Type` outside `ContentType_LOCATABLE` (e.g. the Web Template media
+/// type, a deprecated `…schema+json`, or an unknown type) is `415` (Resources.md
+/// §Simplified Formats MUST).
 async fn decode_composition_body(
     state: &AppState,
     parts: &RequestParts,

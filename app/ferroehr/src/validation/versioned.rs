@@ -24,14 +24,19 @@ use crate::ids::{EhrId, VoId};
 use crate::validation::category::code;
 
 /// `VERSIONED_COMPOSITION` cross-version invariants, enforced against the
-/// FIRST stored version's root (RM ehr `versioned_composition.adoc`):
+/// first stored version that states the value (RM ehr
+/// `versioned_composition.adoc`):
 ///
 /// - `Archetype_node_id_valid`: every version's `data.archetype_node_id`
-///   equals the first version's — a versioned composition cannot switch
+///   equals the first stated — a versioned composition cannot switch
 ///   archetype;
-/// - `Persistent_validity`: every version's `is_persistent` equals the first
-///   version's — the persistence category (`431|persistent|`) is fixed for
+/// - `Persistent_validity`: every version's `is_persistent` equals the
+///   first stated — the persistence category (`431|persistent|`) is fixed for
 ///   the container's life.
+///
+/// Both hold "for_all v in all_versions", and a draft may lack either value (RM
+/// common master06 §Incomplete Content), so a later version that states it binds
+/// the ones after it.
 ///
 /// # Errors
 /// [`ServiceError::Unprocessable`] naming the violated invariant (→ 422);
@@ -44,25 +49,32 @@ pub(crate) async fn check_versioned_composition_invariants(
     // NOTE: no openEHR spec governs the `spec_profile` gate — our own
     // design/extension: this write-path read compares two root fields and
     // serves nothing, so it stays ungated.
-    let first_root = crate::storage::node_repo::first_version_root(tx, vo_id).await?;
-    check_versioned_composition_first_root(first_root, body)
+    let first_root = crate::storage::node_repo::first_version_root(&mut *tx, vo_id).await?;
+    check_versioned_composition_first_root(tx, vo_id, first_root, body).await
 }
 
-/// The pure half of [`check_versioned_composition_invariants`]: compare the
-/// incoming root against the first stored version's `(archetype_node_id,
-/// category code)` pair, already read — the direct update path threads it off
-/// its merged pre-read instead of paying a second statement.
+/// [`check_versioned_composition_invariants`] on the first stored version's
+/// `(archetype_node_id, category code)` pair, already read: the direct update
+/// path takes it off its merged pre-read, and only a first version that lacks a
+/// value costs a second statement.
 ///
 /// # Errors
-/// [`ServiceError::Unprocessable`] naming the violated invariant (→ 422).
-pub(crate) fn check_versioned_composition_first_root(
+/// As [`check_versioned_composition_invariants`].
+pub(crate) async fn check_versioned_composition_first_root(
+    conn: &mut PgConnection,
+    vo_id: VoId,
     first_root: Option<(Option<String>, Option<String>)>,
     body: &Body,
 ) -> Result<(), ServiceError> {
-    let Some((first_ani, first_category)) = first_root else {
+    let Some(first) = first_root else {
         // No stored content version (e.g. every prior version deleted) — no
         // first-version root to compare against.
         return Ok(());
+    };
+    let (first_ani, first_category) = if first.0.is_some() && first.1.is_some() {
+        first
+    } else {
+        crate::storage::node_repo::first_stated_root(conn, vo_id).await?
     };
     let incoming_ani = body.archetype_node_id();
     if let (Some(stored), Some(incoming)) = (first_ani.as_deref(), incoming_ani)
@@ -70,7 +82,7 @@ pub(crate) fn check_versioned_composition_first_root(
     {
         return Err(ServiceError::content_invalid(
             Violation::new(format!(
-                "{incoming:?} differs from the versioned object's first version {stored:?}"
+                "{incoming:?} differs from the versioned object's {stored:?}"
             ))
             .with_path("COMPOSITION.archetype_node_id")
             .with_invariant("VERSIONED_COMPOSITION.Archetype_node_id_valid"),
@@ -83,7 +95,7 @@ pub(crate) fn check_versioned_composition_first_root(
         return Err(ServiceError::content_invalid(
             Violation::new(format!(
                 "{incoming} changes the persistence of the versioned object \
-                 (first version: {stored}) — is_persistent is fixed across versions"
+                 ({stored}) — is_persistent is fixed across versions"
             ))
             .with_path("COMPOSITION.category")
             .with_invariant("VERSIONED_COMPOSITION.Persistent_validity"),

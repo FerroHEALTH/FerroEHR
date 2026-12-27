@@ -77,9 +77,7 @@ pub fn validate_rm_invariants_relaxed_as(
         validate_rm_value_typed(ty, value, out);
         return;
     }
-    // Missing mandatory data is not wrong data: an invariant over an absent
-    // attribute has nothing to judge (§Incomplete Content).
-    let _vouched = openehr_rm::v1_2::validate::try_fast_validate(ty, value, out);
+    openehr_rm::v1_2::validate::incomplete::judge_held_values(ty, value, out);
 }
 
 /// The violation for the first undeclared member of `value` under class `ty`,

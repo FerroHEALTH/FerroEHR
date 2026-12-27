@@ -371,7 +371,8 @@ impl FerroEhrService {
         Ok(resp)
     }
 
-    /// Commits a new version of `vo_id` from the caller's full `UPDATE_VERSION` envelope, returning the
+    /// Commits a new version of `vo_id` from the caller's full
+    /// `UPDATE_VERSION` envelope, returning the
     /// committed version identity.
     ///
     /// The whole write pre-check rides one in-transaction statement
@@ -487,9 +488,12 @@ impl FerroEhrService {
                 // VERSIONED_COMPOSITION cross-version invariants (RM ehr
                 // `versioned_composition.adoc`), checked off the same merged read.
                 crate::validation::versioned::check_versioned_composition_first_root(
+                    conn,
+                    vo_id,
                     pre.first_root,
                     &composition,
-                )?;
+                )
+                .await?;
                 Ok(Write::new(
                     Some(ehr_id),
                     Change::modify(

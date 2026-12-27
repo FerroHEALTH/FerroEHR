@@ -67,6 +67,36 @@ fn half_filled() -> Value {
     form
 }
 
+/// The form of [`half_filled`] with every value a complete version demands.
+fn finished() -> Value {
+    let code = |terminology: &str, code: &str| {
+        json!({ "_type": "CODE_PHRASE", "code_string": code,
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology } })
+    };
+    let at = json!({ "_type": "DV_DATE_TIME", "value": "2026-12-28T10:00:00Z" });
+    let mut form = half_filled();
+    form["language"] = code("ISO_639-1", "en");
+    form["territory"] = code("ISO_3166-1", "NL");
+    form["composer"] = json!({ "_type": "PARTY_IDENTIFIED", "name": "Dr Form" });
+    form["category"] = category("431", "persistent");
+    let entry = &mut form["content"][0];
+    entry["language"] = code("ISO_639-1", "en");
+    entry["encoding"] = code("IANA_character-sets", "UTF-8");
+    entry["subject"] = json!({ "_type": "PARTY_SELF" });
+    entry["data"]["origin"] = at.clone();
+    entry["data"]["events"][0]["time"] = at;
+    let items = &mut entry["data"]["events"][0]["data"]["items"];
+    items[1]["items"] = json!([items[0]]);
+    form
+}
+
+/// A `COMPOSITION.category` of the openEHR code `code`.
+fn category(code: &str, rubric: &str) -> Value {
+    json!({ "_type": "DV_CODED_TEXT", "value": rubric,
+        "defining_code": { "_type": "CODE_PHRASE", "code_string": code,
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" } } })
+}
+
 async fn write(
     app: &Router,
     (method, uri): (&str, &str),
@@ -163,6 +193,95 @@ async fn a_half_filled_composition_is_saved_and_finished_later() {
         "value": "3fa85f64-5717-4562-b3fc-2c963f66afa6" });
     let (status, _, said) = write(&app, ("PUT", &at(&uid)), Some(DRAFT), Some(&uid), &other).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
+
+    let (status, _, said) = write(&app, ("PUT", &at(&uid)), None, Some(&uid), &finished()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "finished: {said}");
+}
+
+/// RM ehr VERSIONED_COMPOSITION: `Archetype_node_id_valid` and
+/// `Persistent_validity` hold "for_all v in all_versions". A draft that lacked
+/// the value binds nothing, and the first version that states it does.
+#[tokio::test]
+async fn a_finished_composition_keeps_its_archetype_and_persistence() {
+    let (_db, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let compositions = format!("{BASE}/ehr/{ehr}/composition");
+    let mut draft = half_filled();
+    let members = draft.as_object_mut().expect("an object");
+    members.remove("archetype_node_id");
+    let (status, headers, said) =
+        write(&app, ("POST", &compositions), Some(DRAFT), None, &draft).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let draft = etag_uid(&headers);
+    let at = format!("{compositions}/{}", object(&draft));
+    let form = finished();
+    let (status, headers, said) = write(&app, ("PUT", &at), None, Some(&draft), &form).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "finished: {said}");
+    let uid = etag_uid(&headers);
+
+    let mut event = form.clone();
+    event["category"] = category("433", "event");
+    let mut other = form.clone();
+    let archetype = "openEHR-EHR-COMPOSITION.other.v1";
+    other["archetype_node_id"] = json!(archetype);
+    other["archetype_details"]["archetype_id"]["value"] = json!(archetype);
+    for (body, invariant) in [
+        (event, "Persistent_validity"),
+        (other, "Archetype_node_id_valid"),
+    ] {
+        for state in [COMPLETE, DRAFT] {
+            let (status, _, said) = write(&app, ("PUT", &at), Some(state), Some(&uid), &body).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
+            assert!(said.contains(invariant), "{invariant}: {said}");
+        }
+    }
+    let (status, _, said) = write(&app, ("PUT", &at), None, Some(&uid), &form).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{said}");
+}
+
+/// RM common master06 §Incomplete Content: "data may be missing, but it may not
+/// be wrong", in one object that lacks a value and holds a wrong one too, and
+/// in a list whose later member names no class.
+#[tokio::test]
+async fn a_draft_is_refused_for_what_is_wrong_and_told_where() {
+    let (_db, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let compositions = format!("{BASE}/ehr/{ehr}/composition");
+    let kg =
+        |magnitude: i32| json!({ "_type": "DV_QUANTITY", "magnitude": magnitude, "units": "kg" });
+    let cell = "/content[0]/data/events[0]/data/items[0]";
+    let with = |member: &str, value: Value| {
+        let mut form = finished();
+        form["content"][0]["data"]["events"][0]["data"]["items"][0][member] = value;
+        form
+    };
+    let mut unnamed = finished();
+    unnamed["content"]
+        .as_array_mut()
+        .expect("a list")
+        .push(json!({ "foo": 1 }));
+    for (form, place) in [
+        (
+            with(
+                "value",
+                json!({ "_type": "DV_QUANTITY", "magnitude": 5, "magnitude_status": "bogus" }),
+            ),
+            format!("{cell}/value"),
+        ),
+        (
+            with(
+                "value",
+                json!({ "_type": "DV_INTERVAL", "lower": kg(5), "upper": kg(2) }),
+            ),
+            format!("{cell}/value"),
+        ),
+        (unnamed, "/content[1]".to_owned()),
+    ] {
+        let (status, _, said) =
+            write(&app, ("POST", &compositions), Some(DRAFT), None, &form).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
+        assert!(said.contains(&place), "{place}: {said}");
+    }
 }
 
 #[tokio::test]

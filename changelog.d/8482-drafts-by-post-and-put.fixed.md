@@ -2,3 +2,5 @@
 - A query finds the content of a draft whose objects leave out an optional `_type`, and the `data` of an `EVENT` that names no `ITEM_STRUCTURE` is refused with `422` in a draft too.
 - An archive export as canonical XML holds a draft that has no XML form as canonical JSON. One such draft ended the whole export.
 - `GET` of a composition that names no template answers `406` as FLAT or STRUCTURED. It answered `500`.
+- A draft that holds a wrong value is refused with `422` also when the same object lacks another value: a `DV_QUANTITY` without units and with an unknown `magnitude_status`, an interval without its flags whose lower limit is above its upper. A CONTRIBUTION stored these. An object without `_type` in a list whose class is abstract, such as `COMPOSITION.content`, is refused with `422` at its place in a draft. It answered `500`.
+- The archetype and the persistence of a composition are held to the first version that states them. When the first version was a draft without them, later versions could change both.

@@ -38,10 +38,10 @@ the package version is the crate's own SemVer line
   `check_cluster_items_present`, `check_data_structure_shapes`; the
   `x /= Void implies not x.is_empty` family needs no evaluator — those
   attributes emit `Option<NonEmptyVec<T>>`, #1730/#2445), plus
-  `validate::incomplete` — the two pure model-driven predicates
+  `validate::incomplete` — the pure model-driven predicates
   (`mandatory_data_present` / `contradicts_rm_type`) that split a node's
-  structural judgement into "is anything missing?" and "is anything wrong?"
-  for the `553|incomplete|` relaxation of RM common
+  structural judgement into "is anything missing?" and "is anything wrong?",
+  and `judge_held_values`, the class invariants on what a node holds, for the `553|incomplete|` relaxation of RM common
   `master06-change_control_package.adoc` §Incomplete Content. The strict
   (`532|complete|`) path never calls them. **Container shapes carry their own bounds:**
   an optional container emits `Option<Vec<T>>` (absence and present-but-

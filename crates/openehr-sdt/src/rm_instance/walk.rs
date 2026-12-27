@@ -14,7 +14,7 @@
 use std::fmt::Write as _;
 
 use openehr_base::validate::InvariantViolation;
-use openehr_rm::v1_2::model::{declared_concrete_type, is_a};
+use openehr_rm::v1_2::model::{self, class, declared_concrete_type, is_a};
 use serde_json::Value;
 
 use super::{LowerBounds, ValidationKind, ValidationMessage, norm_path, push, rm_invariant_pass};
@@ -75,6 +75,26 @@ pub(super) fn event_data(
     Some(InvariantViolation::at("data", message))
 }
 
+/// The member `item` of the list `parent.attribute` that does not say which
+/// class it is of, where the list is declared of an abstract one.
+///
+/// ITS-JSON lets `_type` out where the declared class is the class. Elsewhere
+/// it is no missing value: without it nothing says what the object is, and
+/// typed RM refuses it of a complete version.
+fn unnamed_member(parent: &str, attribute: &str, item: &Value) -> Option<InvariantViolation> {
+    match item.get("_type") {
+        Some(Value::String(_)) => None,
+        None | Some(Value::Null) => {
+            let declared = model::attribute(parent, attribute)?.declared_type;
+            class(declared).filter(|c| c.is_abstract)?;
+            Some(InvariantViolation::here(format!(
+                "names no `_type`, which a {declared} needs"
+            )))
+        }
+        Some(_) => Some(InvariantViolation::here("its `_type` is not a class name")),
+    }
+}
+
 /// Descends into one attribute of a node, checking each member's declared slot
 /// type on the way down.
 pub(super) fn descend_attribute(
@@ -92,6 +112,11 @@ pub(super) fn descend_attribute(
                 let base = path.len();
                 let _ = write!(path, "/{k}[{i}]");
                 if item.is_object() {
+                    if bounds == LowerBounds::Relaxed
+                        && let Some(iv) = ty.and_then(|parent| unnamed_member(parent, k, item))
+                    {
+                        push(out, norm_path(path), iv.message, ValidationKind::Invariant);
+                    }
                     check_slot_type(out, ty, k, item, path);
                     rm_invariant_pass(out, item, path, child_declared, bounds);
                 } else if let Some(iv) = ty.and_then(|parent| {

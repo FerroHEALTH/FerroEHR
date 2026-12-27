@@ -93,6 +93,7 @@ use crate::storage::dump_repo::{
 use crate::storage::error::StorageError;
 use crate::storage::{node_write, version_repo};
 use crate::system_log::event::EventActionCode;
+use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 use crate::versioning::wire::{OriginalVersionParts, build_original_version, contribution_ref};
@@ -938,7 +939,7 @@ impl DemographicRecord {
 /// `attestations` are those of the record that holds the versions. A
 /// logically-deleted version stores no content, so it gets no document (its
 /// `body` is already `null` and its `body_entry` stays `None`), and a draft that
-/// lacks a value the XML demands keeps its `body`.
+/// typed RM does not read keeps its `body`, whatever it lacks.
 ///
 /// # Errors
 /// [`ServiceError`] `exception` on a codec failure or a version whose commit audit
@@ -966,8 +967,11 @@ fn externalize_versions(
         })?;
         let envelope = original_version_envelope(v, audit, &attestation_rows)?;
         // NOTE: ITS-REST overview, XML Format: a document conforms to the published XSDs, which a
-        // draft without a mandatory value cannot, so it stays inline in its record.
-        if crate::versioning::body::lacks_values(&envelope) {
+        // draft typed RM does not read cannot, so it stays inline in its record.
+        if crate::versioning::lifecycle::state::may_lack_values(&v.lifecycle_state)
+            && !Kind::from_type(&v.kind)
+                .is_some_and(|kind| crate::versioning::body::reads(kind, &v.body))
+        {
             continue;
         }
         let document = version_document(&v.kind, &envelope)?;
@@ -1495,12 +1499,12 @@ async fn load_versions(
     versions: Vec<VersionRecord>,
 ) -> Result<(), ServiceError> {
     for v in &versions {
-        let kind = crate::versioning::Kind::from_type(&v.kind);
+        let kind = Kind::from_type(&v.kind);
         let clinical = kind.is_some_and(|kind| !kind.is_demographic());
         if clinical && !v.body.is_null() {
             privacy.enforce(&v.kind, &v.body)?;
         }
-        if kind == Some(crate::versioning::Kind::Composition) && !v.body.is_null() {
+        if kind == Some(Kind::Composition) && !v.body.is_null() {
             crate::versioning::episode::placed(&v.body)?;
         }
     }
