@@ -305,6 +305,10 @@ pub async fn scheduled(pools: DomainPools) {
 
 /// Refreshes what [`COMMITTED`] left behind at each of [`GROWN_AT`]. It ends
 /// only when the runtime drops it.
+#[expect(
+    clippy::infinite_loop,
+    reason = "a background task runs until the runtime drops it"
+)]
 async fn following_growth(pools: &DomainPools) {
     loop {
         COMMITTED.grown().await;
