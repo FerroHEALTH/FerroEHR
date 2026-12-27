@@ -238,6 +238,15 @@ pub struct PatientSection {
     /// which an EHR names this patient: a `DV_IDENTIFIER` directly in `details`,
     /// where the `[pix]` feed writes the pseudonym of a `PERSON` it makes.
     pub record_subject: Option<String>,
+    /// The path of the patient's name, a `DV_TEXT` in `identities`, where
+    /// `[pix] demographics` writes it.
+    pub name: Option<String>,
+    /// The path of the patient's date of birth, a `DV_DATE` in `details`, where
+    /// `[pix] demographics` writes it.
+    pub birth_date: Option<String>,
+    /// The path of the patient's administrative sex, a `DV_CODED_TEXT` or
+    /// `DV_TEXT` in `details`, where `[pix] demographics` writes it.
+    pub sex: Option<String>,
 }
 
 /// The mapping sections of `[authz.party_binding]`.
@@ -574,12 +583,19 @@ fn patient_errors(patient: &PatientSection, errors: &mut Vec<String>) {
             patient.identifier
         ));
     }
-    if let Some(path) = &patient.record_subject
-        && !crate::party_binding::parses(path)
-    {
-        errors.push(format!(
-            "authz.party_binding.patient.record_subject {path:?} is not an absolute path of \
-             attribute steps with an optional node id predicate each"
-        ));
+    for (key, path) in [
+        ("record_subject", &patient.record_subject),
+        ("name", &patient.name),
+        ("birth_date", &patient.birth_date),
+        ("sex", &patient.sex),
+    ] {
+        if let Some(path) = path
+            && !crate::party_binding::parses(path)
+        {
+            errors.push(format!(
+                "authz.party_binding.patient.{key} {path:?} is not an absolute path of attribute \
+                 steps with an optional node id predicate each"
+            ));
+        }
     }
 }

@@ -28,6 +28,8 @@ enum Carries {
     Identifier,
     /// A `DV_TEXT` (or a `DV_CODED_TEXT`).
     Text,
+    /// A `DV_DATE`.
+    Date,
     /// Any data value.
     Any,
 }
@@ -38,6 +40,7 @@ impl Carries {
         match self {
             Self::Identifier => rm_type == "DV_IDENTIFIER",
             Self::Text => matches!(rm_type, "DV_TEXT" | "DV_CODED_TEXT"),
+            Self::Date => rm_type == "DV_DATE",
             Self::Any => true,
         }
     }
@@ -47,6 +50,7 @@ impl Carries {
         match self {
             Self::Identifier => "DV_IDENTIFIER",
             Self::Text => "DV_TEXT",
+            Self::Date => "DV_DATE",
             Self::Any => "data value",
         }
     }
@@ -158,6 +162,15 @@ impl FerroEhrService {
                 Carries::Identifier,
                 errors,
             );
+            for (name, path, carries) in [
+                ("name", &patient.name, Carries::Text),
+                ("birth_date", &patient.birth_date, Carries::Date),
+                ("sex", &patient.sex, Carries::Text),
+            ] {
+                if let Some(path) = path {
+                    path_errors(&wt, at, name, path, carries, errors);
+                }
+            }
         }
         Ok(())
     }

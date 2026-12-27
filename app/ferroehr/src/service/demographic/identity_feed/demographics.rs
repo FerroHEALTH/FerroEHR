@@ -173,7 +173,7 @@ impl FerroEhrService {
         let mut values = Vec::new();
         if let Some(name) = &stated.name
             && let Some(path) = free(&patient.name)
-            && !self.is_named(body)?
+            && !is_named(body)
         {
             let text = crate::versioning::audit::dv_text(name);
             values.push((path, openehr_its::json::to_canonical_value(&text)));
@@ -193,16 +193,39 @@ impl FerroEhrService {
         }
         Ok(values)
     }
+}
 
-    /// Whether the identities of the patient `PERSON` `body` hold a name, one
-    /// in parts included.
-    fn is_named(&self, body: &Value) -> Result<bool, ServiceError> {
-        let card = self
-            .binding
-            .patient_card(&body.to_string())
-            .map_err(|e| ServiceError::internal("reading a PERSON's name", e))?;
-        Ok(card.name.is_some() || card.untold.is_some())
+/// Whether the identities of the patient `PERSON` `body` hold a name, one in
+/// parts included. Of several identities nobody says which one a name belongs
+/// in, so they count as named.
+fn is_named(body: &Value) -> bool {
+    match body.get("identities").and_then(Value::as_array) {
+        Some(identities) => match identities.as_slice() {
+            [] => false,
+            [only] => only.get("details").is_some_and(holds_text),
+            _ => true,
+        },
+        None => false,
     }
+}
+
+/// Whether an `ELEMENT` in the structure `node` holds a text.
+fn holds_text(node: &Value) -> bool {
+    let of_element = node.get("value").is_some_and(|value| {
+        let text = |member: &str| value.get(member).and_then(Value::as_str);
+        matches!(text("_type"), Some("DV_TEXT" | "DV_CODED_TEXT"))
+            && text("value").is_some_and(|text| !text.trim().is_empty())
+    });
+    // RM data_structures: an ITEM_TREE, ITEM_LIST and CLUSTER hold `items`, an ITEM_SINGLE
+    // an `item` and an ITEM_TABLE `rows`.
+    of_element
+        || ["items", "item", "rows"]
+            .iter()
+            .filter_map(|attribute| node.get(attribute))
+            .any(|held| match held {
+                Value::Array(nodes) => nodes.iter().any(holds_text),
+                node => holds_text(node),
+            })
 }
 
 #[cfg(test)]
@@ -276,6 +299,23 @@ mod tests {
         for date in ["", "71", "1971-13", "1971-02-30", "1971-3-04", "1971/03/04"] {
             assert!(!is_date(date), "{date}");
         }
+    }
+
+    #[test]
+    fn a_person_is_named_by_any_text_of_its_identity() {
+        let identity = |texts: &[&str]| {
+            let items: Vec<Value> = texts
+                .iter()
+                .map(|text| json!({ "_type": "ELEMENT", "value": { "_type": "DV_TEXT", "value": text } }))
+                .collect();
+            json!({ "_type": "PARTY_IDENTITY", "details": { "_type": "ITEM_TREE",
+                "items": [{ "_type": "CLUSTER", "items": items }] } })
+        };
+        let person = |identities: &[Value]| json!({ "_type": "PERSON", "identities": identities });
+        assert!(!is_named(&json!({ "_type": "PERSON" })));
+        assert!(!is_named(&person(&[identity(&[" "])])));
+        assert!(is_named(&person(&[identity(&["Ada", "Voorbeeld"])])));
+        assert!(is_named(&person(&[identity(&[]), identity(&[])])));
     }
 
     #[test]

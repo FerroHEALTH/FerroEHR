@@ -48,9 +48,9 @@ pub struct PixConfig {
     #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "optional")))]
     pub refused_degraded_at: u32,
     /// Whether the feed also writes who a patient is, the name, the date of birth
-    /// and the administrative sex the Registry states, where the `PERSON` of a patient with a pseudonym holds
-    /// none. The store then names the person behind the pseudonym; by default the
-    /// index alone does.
+    /// and the administrative sex the Registry states, where the `PERSON` of a
+    /// patient with a pseudonym holds none. The store then names the person
+    /// behind the pseudonym; by default the index alone does.
     #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "optional")))]
     pub demographics: bool,
 }
