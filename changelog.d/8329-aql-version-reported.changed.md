@@ -1,0 +1,1 @@
+- FerroEHR and the crate `openehr-query` report AQL 1.2.0, the development text they implement, where they reported 1.1.0. `openehr_query::SPEC_VERSION` is now `"1.2.0"`. No query is read differently.
