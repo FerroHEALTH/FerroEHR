@@ -96,10 +96,23 @@ impl std::fmt::Debug for Committer {
     }
 }
 
-impl From<&Committer> for PartyProxy {
-    fn from(committer: &Committer) -> Self {
-        let (name, identifiers) = match committer {
-            Committer::Login { issuer, subject } => (
+impl Committer {
+    /// Whether the CDR has to say who this user is before a contribution can name
+    /// them: it knows an account that is bound to a `PERSON` by the name of that
+    /// `PERSON`, and refuses the account's own name beside it.
+    #[must_use]
+    pub const fn is_account(&self) -> bool {
+        matches!(self, Self::Account(_))
+    }
+
+    /// The committer a contribution states: for a login its identifier, which the
+    /// CDR replaces by whom it knows, and for an account the party `known` to the
+    /// CDR ([`Cdr::known`]), else the account's name.
+    #[must_use]
+    pub fn stated(&self, known: Option<PartyProxy>) -> PartyProxy {
+        let (name, identifiers) = match (self, known) {
+            (Self::Account(_), Some(party)) => return party,
+            (Self::Login { issuer, subject }, _) => (
                 None,
                 Some(NonEmptyVec::of(DvIdentifier {
                     issuer: Some(issuer.clone()),
@@ -108,9 +121,9 @@ impl From<&Committer> for PartyProxy {
                     r#type: None,
                 })),
             ),
-            Committer::Account(name) => (Some(name.clone()), None),
+            (Self::Account(name), None) => (Some(name.clone()), None),
         };
-        Self::PartyIdentified(PartyIdentified::PartyIdentified(PartyIdentifiedData {
+        PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(PartyIdentifiedData {
             external_ref: None,
             name,
             identifiers,
@@ -142,8 +155,8 @@ impl<T> std::fmt::Debug for Change<T> {
 /// The audit every version of a contribution shares.
 #[derive(Clone)]
 pub struct Audit {
-    /// Who commits.
-    pub committer: Committer,
+    /// Who commits ([`Committer::stated`]).
+    pub committer: PartyProxy,
     /// The change type of the contribution itself.
     pub kind: AuditChangeType,
     /// Why the record changes, when the user is asked.
@@ -196,7 +209,7 @@ impl Audit {
                     encoding: None,
                 })
             }),
-            committer: PartyProxy::from(&self.committer),
+            committer: self.committer.clone(),
             additional_properties: std::collections::BTreeMap::new(),
         })
     }

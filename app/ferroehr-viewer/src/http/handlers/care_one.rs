@@ -190,7 +190,7 @@ async fn replace(
         state: sent.state(),
         data: Some(sent.content().clone()),
     };
-    let answer = cdr.commit_care(credential, by.clone(), next).await;
+    let answer = cdr.commit_care(credential, by, next).await;
     if let Err(error) = answer
         && attempt
             .landed(
@@ -390,7 +390,7 @@ pub async fn remove(
                 state: VersionLifecycleState::Deleted,
                 data: None,
             };
-            if let Err(error) = cdr.commit_care(&credential, by, removal).await
+            if let Err(error) = cdr.commit_care(&credential, &by, removal).await
                 && !attempt.removed(&error, history).await
             {
                 return version_refused(&error, REMOVE);

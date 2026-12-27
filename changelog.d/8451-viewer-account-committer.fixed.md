@@ -1,0 +1,1 @@
+- In the viewer, a user signed in with a CDR account that is bound to a `PERSON` can commit a contribution and change a care relationship again when the name of that `PERSON` differs from the user name. The viewer stated the user name as the committer, which the CDR refuses with `403`; it now states the party the CDR knows the caller as.

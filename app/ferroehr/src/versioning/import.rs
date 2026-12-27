@@ -120,8 +120,9 @@ pub(crate) struct ImportVersion {
     /// The wrapped original's `commit_audit`, preserved verbatim as the
     /// canonical `AUDIT_DETAILS` fragment received.
     pub(crate) commit_audit: Value,
-    /// The version data (`Value::Null` for a `523|deleted|` version — no nodes).
-    pub(crate) data: Value,
+    /// The version data (`Value::Null` for a `523|deleted|` version — no nodes),
+    /// shared with the check that runs beside the import.
+    pub(crate) data: std::sync::Arc<Value>,
     /// The wrapped original's `VERSION.signature` (preserved, never re-signed).
     pub(crate) signature: Option<String>,
     /// The wrapped original's `ATTESTATION`s (already full RM objects),
@@ -540,12 +541,12 @@ async fn import_one_version(
     // out of the clinical side; the demographic kinds are the domain that
     // holds identity and take no scan (#3237).
     if !cursor.kind.is_demographic() && !version.data.is_null() {
-        act.privacy.enforce(cursor.kind.as_str(), &version.data)?;
+        act.privacy.enforce(cursor.kind.as_str(), &*version.data)?;
     }
     // NOTE: draft access control, Episodes of Care: an imported COMPOSITION is
     // placed by the same rule as a committed one; `sync_heads` keeps its episodes.
     if cursor.kind == Kind::Composition && !version.data.is_null() {
-        crate::versioning::episode::placed(&version.data)?;
+        crate::versioning::episode::placed(&*version.data)?;
     }
     // The content, decomposed once: the node rows to write AND — through
     // `reassemble` — the exact bytes a later read will serve.
@@ -564,7 +565,7 @@ async fn import_one_version(
     let served = if version.data.is_null() {
         Value::Null
     } else {
-        reassembly_order(version.data.clone())?
+        reassembly_order(Value::clone(&version.data))?
     };
     let item = crate::versioning::wire::build_original_version(
         crate::versioning::wire::OriginalVersionParts {

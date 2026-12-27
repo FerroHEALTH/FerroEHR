@@ -25,7 +25,7 @@
 //! - [`config`]: the `[terminology]` config section (no openEHR spec governs
 //!   configuration: our own design).
 
-mod binding;
+pub(super) mod binding;
 pub mod bundle;
 pub mod config;
 mod expander;

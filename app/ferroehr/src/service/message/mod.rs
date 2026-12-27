@@ -27,6 +27,7 @@ mod export_objects;
 mod export_versions;
 mod extract_type;
 mod import;
+mod import_beside;
 pub mod import_check;
 pub mod import_policy;
 
