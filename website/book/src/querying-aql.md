@@ -260,8 +260,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   no row, nor does their `NOT`. Name the attribute: `c/name/value != 'Report'`,
   `c/language/code_string = 'en'`. The same holds for the `value` of an `ELEMENT`
   and for a whole duration beside a string. AQL does not say how a whole text
-  compares; this reading is FerroEHR's own. Two whole texts compare by their
-  strings.
+  compares; this reading is FerroEHR's own. Two whole texts are unknown to each
+  other too: compare `c/name/value = o/name/value`.
 - **`LIKE`, the string functions, `ORDER BY`, `MIN` and `MAX` read the string of
   a whole text or code**, and `LIKE` and the string functions the ISO 8601 text
   of a date, a time or a duration, as it is stored: `c/name LIKE 'Rep*'`.

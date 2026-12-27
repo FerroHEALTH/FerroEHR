@@ -7,6 +7,7 @@
   | `V/value < 'M'`, a number or a Boolean | by the text | no row | compare with a number or a Boolean |
   | `S >= V`, `V` a `DV_DATE` ("diagnosed before this encounter") | the rows, by the instant | no row: a date and a date-time are two types | `S/value >= V/value` |
   | `V/value <= S/value`, `V` the day of the encounter itself | the row, by the text | by the instant: the day starts at midnight in the server's time zone, and an encounter early that day with an offset ahead of the server is before it | by the day as the encounter is written: `V/value <= SUBSTRING(S/value, 1, 10)` |
+  | `S/value < V/value`, a `DV_TEXT` such as `unknown` | no row, though `V/value > S/value` gave it | the row, by the text, from either side | leave such texts out: `AND V/value < '9999-12-31'` |
   | `V/value = S/value`, a `DV_DATE` and midnight of that day | no row | the row | `V/value LIKE '2026-06-01'` finds the date alone |
   | `V < NOW()`, a whole `DV_DATE` or `DV_DATE_TIME` | no row | the row | |
   | `V/value < NOW()` or `V/value != '2026-06-01'`, a `DV_TIME`; the same for a `DV_DATE` beside a time | by the text | no row: a time has no date | compare with a time, such as `CURRENT_TIME()`, or ask for the text: `NOT V/value LIKE '2026-06-01'` |

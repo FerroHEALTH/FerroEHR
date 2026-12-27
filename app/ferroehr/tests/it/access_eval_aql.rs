@@ -2293,19 +2293,21 @@ async fn a_distinct_of_whole_objects_records_whom_it_served() {
     ] {
         for named in [false, true] {
             let id = if named { "e/ehr_id/value, " } else { "" };
-            let aql = format!("SELECT DISTINCT {id}{cell} {from}");
-            let outcome = run_query(&world, &ask, &request_of(&ask), &aql, None).await;
-            assert_eq!(outcome.served_rows, 2 * rows_each, "{aql}");
-            let mut served = outcome.served_ehrs;
-            served.sort();
             let mut expected: Vec<(String, u64)> = world.ehrs[1..]
                 .iter()
                 .filter(|_| named)
                 .map(|(ehr, _, _)| (ehr.0.to_string(), rows_each))
                 .collect();
             expected.sort();
-            assert_eq!(served, expected, "{aql}");
-            assert_eq!(outcome.served_unnamed, !named, "{aql}");
+            for order in [String::new(), format!(" ORDER BY {cell}")] {
+                let aql = format!("SELECT DISTINCT {id}{cell} {from}{order}");
+                let outcome = run_query(&world, &ask, &request_of(&ask), &aql, None).await;
+                assert_eq!(outcome.served_rows, 2 * rows_each, "{aql}");
+                let mut served = outcome.served_ehrs;
+                served.sort();
+                assert_eq!(served, expected, "{aql}");
+                assert_eq!(outcome.served_unnamed, !named, "{aql}");
+            }
         }
     }
 }

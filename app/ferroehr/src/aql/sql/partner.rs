@@ -194,7 +194,9 @@ impl Partner {
                 .into_iter()
                 .map(|kind| (kind, computed_moment(kind, text.clone())))
                 .collect(),
-            undated: Candidates::of(target).dated.then(|| computed_undated(text)),
+            undated: Candidates::of(target)
+                .dated_string(target.coercion())
+                .then(|| computed_undated(text)),
         }
     }
 

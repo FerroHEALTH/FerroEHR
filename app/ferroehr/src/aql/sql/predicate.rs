@@ -175,10 +175,10 @@ impl Builder<'_> {
         let typed = dated.coercion() == Coercion::Temporal;
         partner
             .compare(op, dated_left, Truth::Three, |key| {
-                let mode = if typed {
-                    ValueMode::Value(Coercion::Temporal)
-                } else {
-                    ValueMode::Raw(key)
+                let mode = match (typed, key) {
+                    (false, key) => ValueMode::Raw(key),
+                    (true, class::Key::Text(_)) => ValueMode::Value(Coercion::Text),
+                    (true, _) => ValueMode::Value(Coercion::Temporal),
                 };
                 self.value_expr(dated, mode)
             })

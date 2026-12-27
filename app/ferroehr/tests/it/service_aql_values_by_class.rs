@@ -477,7 +477,9 @@ async fn two_paths_compare_by_the_class_both_have() {
         (">=", "<="),
     ];
     // `number_kinds` is an ordinal and a count, which are not strictly comparable.
-    let greater = ["ordinals", "counts", "quantities", "dates", "texts"];
+    // Two whole texts are unknown to each other: AQL is silent, and the answer of the earlier
+    // candidates stays.
+    let greater = ["ordinals", "counts", "quantities", "dates"];
     for (inner, held) in [
         // A count and a quantity have no `value`.
         ("/value", &["ordinals", "dates", "texts"][..]),
@@ -572,7 +574,9 @@ async fn a_path_compares_with_a_typed_path_and_a_function() {
     // AQL is silent on a date kept in a text; the answer of the earlier candidates stays.
     let mut kept_in_a_text = holding("text", text("2019-01-01"));
     kept_in_a_text["context"]["start_time"] = date_time("2026-06-01T09:00:00Z");
-    let ehr = seeded(&svc, vec![early, number, two, kept_in_a_text]).await;
+    let mut word = holding("word", text("unknown"));
+    word["context"]["start_time"] = date_time("2026-06-01T09:00:00Z");
+    let ehr = seeded(&svc, vec![early, number, two, kept_in_a_text, word]).await;
     let none = BTreeMap::new();
     for (condition, want) in [
         (
@@ -587,6 +591,19 @@ async fn a_path_compares_with_a_typed_path_and_a_function() {
             format!("c/context/start_time > {INNER}"),
             &["early", "text"],
         ),
+        // A string that names no date compares with the text of one, on either side.
+        (format!("{INNER} > c/context/start_time/value"), &["word"]),
+        (format!("c/context/start_time/value < {INNER}"), &["word"]),
+        (
+            format!("{INNER} != c/context/start_time/value"),
+            &["early", "text", "word"],
+        ),
+        (
+            format!("{INNER} > c/context/start_time/value AND {INNER} < '9999-12-31'"),
+            &[],
+        ),
+        (format!("{WHOLE} != c/context/start_time/value"), &["early"]),
+        (format!("c/context/start_time < {INNER}"), &[]),
         (format!("{WHOLE} < c/context/start_time"), &["early"]),
         (format!("{WHOLE} >= c/context/start_time"), &[]),
         (format!("{INNER} = c/name/value"), &[]),
@@ -594,7 +611,7 @@ async fn a_path_compares_with_a_typed_path_and_a_function() {
         (format!("{WHOLE} != NOW()"), &["early"]),
         (
             format!("{INNER} != NOW()"),
-            &["early", "number", "two", "text"],
+            &["early", "number", "two", "text", "word"],
         ),
         (format!("{INNER} >= LENGTH(c/name/value)"), &["two"]),
     ] {
@@ -612,7 +629,7 @@ async fn a_path_compares_with_a_typed_path_and_a_function() {
 /// A whole text or code a path always names is unknown to a literal, in `WHERE`
 /// and in a class predicate, under `!=` and `NOT` too: AQL is silent, `=` keeps
 /// the answer of the earlier candidates, and `!=` kept every row by the JSON
-/// (#8495). Two of them compare by their string, and an order goes by it.
+/// (#8495). Two of them are unknown to each other, and an order goes by the string.
 #[tokio::test]
 async fn a_whole_text_or_code_is_unknown_to_a_literal() {
     let (_db, svc) = crate::fixtures::service().await;
@@ -641,8 +658,8 @@ async fn a_whole_text_or_code_is_unknown_to_a_literal() {
         ("c/name/value != 'Report'", &["Letter"]),
         ("c/language/code_string = 'en'", &["Report", "Letter"]),
         ("c/name = o/name", &[]),
-        ("c/name != o/name", &["Report", "Letter"]),
-        ("c/name = c/name", &["Report", "Letter"]),
+        ("c/name != o/name", &[]),
+        ("c/name = c/name", &[]),
         ("c/name LIKE 'Rep*'", &["Report"]),
         ("c/name LIKE '*DV_TEXT*'", &[]),
         ("LENGTH(c/name) = 6", &["Report", "Letter"]),
@@ -666,6 +683,18 @@ async fn a_whole_text_or_code_is_unknown_to_a_literal() {
         ),
         (
             "VERSION v CONTAINS COMPOSITION c WHERE v/commit_audit/description != 5",
+            &[],
+        ),
+        (
+            "VERSION v[commit_audit/description = 'x'] CONTAINS COMPOSITION c",
+            &[],
+        ),
+        (
+            "VERSION v[commit_audit/description != 'x'] CONTAINS COMPOSITION c",
+            &[],
+        ),
+        (
+            "VERSION v[commit_audit/reason != 'x'] CONTAINS COMPOSITION c",
             &[],
         ),
     ] {

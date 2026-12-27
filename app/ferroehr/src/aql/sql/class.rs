@@ -18,7 +18,6 @@
 //! | time | a whole `DV_TIME`, and its `value` | its instant on one day, its offset applied |
 //! | text | any other JSON string | its text |
 //! | flag | a JSON Boolean | its Boolean |
-//! | whole text | a whole text, URI, code or identifier | its string, with another of the class alone |
 //!
 //! Values of two classes have no order together: a comparison of them is
 //! unknown, so it keeps no row under `=`, `!=` or `NOT`. The text defines the
@@ -45,10 +44,10 @@
 //! midnight: our own design.
 //!
 //! A whole text, code, identifier or Boolean is no primitive and not `Ordered`,
-//! so a string, a number and a Boolean are unknown to it, and a whole duration
-//! compares with a number alone: our own design, for AQL says nothing of it. Its
-//! string is what `LIKE` reads, which admits a path to data that "has a String
-//! representation" (§LIKE), and what `ORDER BY`, `MIN` and `MAX` go by.
+//! so every value is unknown to it, another whole text included, and a whole
+//! duration compares with a number or a duration alone: our own design, for AQL
+//! says nothing of it. Its string is what `LIKE` reads, which admits a path to
+//! data that "has a String representation" (§LIKE), and what `ORDER BY`, `MIN` and `MAX` go by.
 
 use sea_query::Expr;
 
@@ -87,7 +86,7 @@ impl Key {
             | Self::Flag
             | Self::Measure
             | Self::Amount
-            | Self::Text(Texts::Strings | Texts::Written | Texts::Whole) => false,
+            | Self::Text(Texts::Strings | Texts::Written) => false,
         }
     }
 }
@@ -116,8 +115,6 @@ pub(super) enum Texts {
     /// [`Self::Written`] without the date/times, which compare with a date/time
     /// by their instant.
     UndatedWritten,
-    /// The string of a whole text, code or identifier alone.
-    Whole,
     /// The text class, the whole texts and the flags, the last key of `ORDER BY`.
     Sorted,
 }
@@ -217,17 +214,23 @@ impl<'a> Candidates<'a> {
                 types: leaf.types.names(),
                 dated: leaf.dated,
             },
-            PathTarget::Version {
-                field: VersionField::Description | VersionField::CommitAuditReason,
-                ..
-            } => Self {
-                types: AUDIT_TEXT.as_slice(),
-                dated: false,
-            },
-            PathTarget::Version { .. } | PathTarget::Ehr { .. } => Self {
+            PathTarget::Version { field, .. } => Candidates::of_field(*field),
+            PathTarget::Ehr { .. } => Self {
                 types: &[],
                 dated: false,
             },
+        }
+    }
+
+    /// The candidates of the VERSION attribute `field`, none for a primitive.
+    pub(super) fn of_field(field: VersionField) -> Candidates<'static> {
+        let types: &'static [String] = match field {
+            VersionField::Description | VersionField::CommitAuditReason => AUDIT_TEXT.as_slice(),
+            _ => &[],
+        };
+        Candidates {
+            types,
+            dated: false,
         }
     }
 
@@ -239,6 +242,17 @@ impl<'a> Candidates<'a> {
                 .types
                 .iter()
                 .all(|t| t.starts_with("DV_") || t == "CODE_PHRASE")
+    }
+
+    /// Whether the leaf is a whole text, code, identifier or Boolean in every
+    /// row, to which every value is unknown.
+    pub(super) fn incomparable(self) -> bool {
+        self.whole() && !self.any(&NUMERIC_TYPES) && !self.any(&DATE_TIME_TYPES)
+    }
+
+    /// Whether the leaf may be the `String` that a date/time holds.
+    pub(super) fn dated_string(self, coercion: Coercion) -> bool {
+        self.dated || (coercion == Coercion::Temporal && !self.whole())
     }
 
     /// Whether some value of the leaf may compare with a number.
@@ -357,12 +371,6 @@ pub(super) fn key(stored: Stored, key: Key, types: &[String]) -> Expr {
         Key::Text(Texts::Written | Texts::UndatedWritten) => {
             let arm = scalar_arm(&stored, "'string', 'number', 'boolean'");
             stored.case(&[arm])
-        }
-        Key::Text(Texts::Whole) => {
-            // The arm of the scalars keeps the `CASE` whole for a leaf without a whole text.
-            let mut arms = vec!["WHEN jsonb_typeof($1) <> 'object' THEN NULL::text".to_owned()];
-            arms.extend(string_arms(&TEXTS, types));
-            stored.case(&arms)
         }
         Key::Text(Texts::Sorted) => {
             let valued = [&TEXTS[..], &["DV_BOOLEAN"]].concat();
@@ -541,7 +549,6 @@ enum Class {
     Time,
     Text,
     Flag,
-    WholeText,
 }
 
 /// The typed comparison strategy of `target`: the path's own, and that of a
@@ -615,12 +622,6 @@ fn readings(target: &PathTarget) -> Vec<(Class, ValueMode)> {
                     leaf.any(&["String"]),
                 ),
                 (Class::Flag, Key::Flag, leaf.any(&["Boolean"])),
-                (
-                    Class::WholeText,
-                    Key::Text(Texts::Whole),
-                    leaf.whole()
-                        && (leaf.any(&TEXTS) || leaf.any(&["CODE_PHRASE", "DV_IDENTIFIER"])),
-                ),
             ]
             .into_iter()
             .filter(|(_, _, may)| *may)
