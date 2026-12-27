@@ -7,6 +7,7 @@ use std::fmt;
 
 use serde::Serialize;
 
+use crate::cdr::lifecycle::Draft;
 use crate::cdr::record::Entry;
 use crate::views::record::about::About;
 use crate::views::record::event::Summarised;
@@ -39,6 +40,8 @@ pub struct Analyte {
     pub about: Option<About>,
     /// The version id of the composition that holds it.
     pub composition: Option<String>,
+    /// Whether that version is a draft, `None` for a finished one.
+    pub draft: Option<Draft>,
     /// The test the analyte belongs to.
     pub test: Option<String>,
     /// The analyte's name.
@@ -97,6 +100,7 @@ impl From<Entry> for Analyte {
         let row = Self {
             about: entry.subject.as_ref().and_then(About::other),
             composition: entry.composition,
+            draft: entry.draft,
             test: cells.next().flatten(),
             name: cells.next().flatten(),
             value: cells.next().flatten(),
@@ -181,6 +185,7 @@ mod tests {
         cells.extend(rest);
         Analyte::from(Entry {
             composition: None,
+            draft: None,
             subject: None,
             cells: cells
                 .into_iter()
@@ -241,6 +246,7 @@ mod tests {
             let filled = |cell: &&str| Some((*cell).to_owned()).filter(|cell| !cell.is_empty());
             Analyte::from(Entry {
                 composition: None,
+                draft: None,
                 subject: None,
                 cells: cells.iter().map(filled).collect(),
                 headings: None,
@@ -290,6 +296,7 @@ mod tests {
     fn the_precision_a_value_was_stated_in_is_kept() {
         let entry = |cells: &[&str]| Entry {
             composition: None,
+            draft: None,
             subject: None,
             cells: cells.iter().map(|cell| Some((*cell).to_owned())).collect(),
             headings: None,

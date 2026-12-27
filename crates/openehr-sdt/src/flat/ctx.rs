@@ -20,12 +20,11 @@
               (#1694)"
 )]
 
-use std::collections::BTreeMap;
-
 use serde_json::Value;
 
+use crate::flat::ctx_participations::resolve_participations;
 use crate::flat::error::FlatError;
-use crate::flat::refs::{PARTICIPATION_ID, party_ref};
+use crate::flat::refs::party_ref;
 use openehr_rm::v1_2::access;
 
 use crate::flat::map::coded_from_group;
@@ -208,10 +207,14 @@ pub(crate) fn resolve(ctx: Option<&SimNode>, now: &str) -> Result<CtxDefaults, F
     out.instruction_narrative = bare_str("instruction_narrative")?.map(str::to_owned);
 
     if let Some(s) = bare_str("setting")? {
-        out.setting = Some(coded_from_group("setting", s)?);
+        out.setting = Some(group_code("setting", s, "setting")?);
     }
     if let Some(s) = bare_str("action_ism_transition_current_state")? {
-        out.action_ism_current_state = Some(coded_from_group("instruction_states", s)?);
+        out.action_ism_current_state = Some(group_code(
+            "instruction_states",
+            s,
+            "action_ism_transition_current_state",
+        )?);
     }
 
     // Compute into locals first — these read the `id_namespace`/`id_scheme`
@@ -229,6 +232,16 @@ pub(crate) fn resolve(ctx: Option<&SimNode>, now: &str) -> Result<CtxDefaults, F
     out.participations = participations;
     out.links = links;
     Ok(out)
+}
+
+/// The code of `group` the text `token` of `ctx/<key>` names, by its code or its
+/// rubric (master06, "either value or code is accepted").
+///
+/// # Errors
+/// [`FlatError::InvalidValue`] naming the key, for a token the group does not
+/// have.
+pub(super) fn group_code(group: &str, token: &str, key: &str) -> Result<Obj, FlatError> {
+    coded_from_group(group, token).map_err(|e| e.under(|| format!("ctx/{key}")))
 }
 
 /// The text of the bare `ctx/<name>` value.
@@ -312,12 +325,10 @@ fn resolve_workflow(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatE
         return Ok(None);
     };
     let part = |key: &str| suffix_text(wf, "work_flow_id", key);
-    let Some(id) = part("id")? else {
-        return Ok(None);
-    };
     let missing = |key: &str| FlatError::MissingRequiredSuffix {
         key: format!("ctx/work_flow_id|{key}"),
     };
+    let id = part("id")?.ok_or_else(|| missing("id"))?;
     let ty = part("type")?.ok_or_else(|| missing("type"))?;
     let scheme = part("id_scheme")?
         .or(d.id_scheme.as_deref())
@@ -358,149 +369,9 @@ fn resolve_links(ctx: &SimNode) -> Result<Vec<Obj>, FlatError> {
         .collect()
 }
 
-/// master06 §Participation: build a `PARTICIPATION` per index from the parallel
-/// `participation_name`/`_function`/`_mode`/`_id`/`_identifiers` families.
-fn resolve_participations(ctx: &SimNode, d: &CtxDefaults) -> Result<Vec<Obj>, FlatError> {
-    let occ = |name: &str, i: usize| {
-        ctx.children
-            .get(name)
-            .and_then(|c| c.occurrences.get(i))
-            .filter(|o| !o.is_empty())
-    };
-    let text = |name: &str, i: usize| match occ(name, i) {
-        Some(node) => node
-            .text("")
-            .map_err(|e| e.under(|| format!("ctx/{name}:{i}"))),
-        None => Ok(None),
-    };
-    let max = [
-        "participation_name",
-        "participation_function",
-        "participation_mode",
-        "participation_id",
-        "participation_identifiers",
-    ]
-    .iter()
-    .filter_map(|n| ctx.children.get(*n).map(|c| c.occurrences.len()))
-    .max()
-    .unwrap_or(0);
-
-    let mut out = Vec::new();
-    for i in 0..max {
-        let name = occ("participation_name", i).and_then(SimNode::bare);
-        let function = text("participation_function", i)?;
-        let mode = text("participation_mode", i)?;
-        let id = text("participation_id", i)?;
-        let identifiers = occ("participation_identifiers", i)
-            .map(|n| participation_identifiers(n, i))
-            .transpose()?
-            .unwrap_or_default();
-
-        if name.is_none()
-            && function.is_none()
-            && mode.is_none()
-            && id.is_none()
-            && identifiers.is_empty()
-        {
-            continue;
-        }
-
-        // `PARTICIPATION.function` is 1..1 (`org.openehr.rm.common.participation.adoc`),
-        // so a participation without one is refused by name.
-        let Some(function) = function else {
-            return Err(FlatError::MissingRequiredSuffix {
-                key: format!("ctx/participation_function:{i}"),
-            });
-        };
-        let mut p = typed::make(
-            "PARTICIPATION",
-            [("function", o(typed::dv_text(function)?))],
-        )?;
-        // The performer is a PARTY_IDENTIFIED (master06 §Participation); its
-        // identifiers make it identified even without a name.
-        let performer = if identifiers.is_empty() {
-            party_identified(name, id, PARTICIPATION_ID, d, "PERSON")?
-        } else {
-            let mut performer = access::construct("PARTY_IDENTIFIED")?;
-            if let Some(n) = name {
-                performer.put_datum("name", n)?;
-            }
-            if let Some(id) = id {
-                performer.put(
-                    "external_ref",
-                    o(party_ref(id, PARTICIPATION_ID, d, "PERSON")?),
-                )?;
-            }
-            for identifier in identifiers {
-                performer.push_obj("identifiers", identifier)?;
-            }
-            performer
-        };
-        p.put("performer", o(performer))?;
-        if let Some(m) = mode {
-            p.put("mode", o(coded_from_group("participation_mode", m)?))?;
-        }
-        out.push(p);
-    }
-    Ok(out)
-}
-
-/// The performer identifiers of one participation, in the compact or the
-/// non-compact master06 form.
-fn participation_identifiers(node: &SimNode, index: usize) -> Result<Vec<Obj>, FlatError> {
-    // Compact bare form (master06 §Participation example, index 0).
-    let compact = node
-        .text("")
-        .map_err(|e| e.under(|| format!("ctx/participation_identifiers:{index}")))?;
-    if let Some(compact) = compact {
-        return parse_compact_identifiers(compact, index);
-    }
-    // Non-compact form: `|<field>:j` attrs grouped by `j`.
-    let mut by_index: BTreeMap<u32, Vec<(&str, &Value)>> = BTreeMap::new();
-    for (key, value) in &node.attrs {
-        let Some((field, j)) = key.split_once(':') else {
-            continue;
-        };
-        let Ok(j) = j.parse::<u32>() else { continue };
-        if !matches!(field, "id" | "issuer" | "assigner" | "type") {
-            continue;
-        }
-        by_index.entry(j).or_default().push((field, value));
-    }
-    by_index
-        .into_values()
-        .map(|fields| crate::flat::map::parties::identifier_from_fields(&fields))
-        .collect()
-}
-
-/// Parses the compact `"issuer::assigner::id::TYPE;…"` list (master06
-/// §Participation), four parts per entry.
-fn parse_compact_identifiers(compact: &str, index: usize) -> Result<Vec<Obj>, FlatError> {
-    let mut out = Vec::new();
-    for entry in compact.split(';').filter(|s| !s.is_empty()) {
-        let parts: Vec<&str> = entry.split("::").collect();
-        let [issuer, assigner, id, id_type] = parts.as_slice() else {
-            return Err(FlatError::InvalidValue {
-                path: format!("ctx/participation_identifiers:{index}"),
-                reason: format!("compact identifier {entry:?} must be issuer::assigner::id::type"),
-            });
-        };
-        out.push(typed::make(
-            "DV_IDENTIFIER",
-            [
-                ("issuer", s(*issuer)),
-                ("assigner", s(*assigner)),
-                ("id", s(*id)),
-                ("type", s(*id_type)),
-            ],
-        )?);
-    }
-    Ok(out)
-}
-
 /// A PARTY_IDENTIFIED, or PARTY_SELF with neither name nor id, honouring
 /// `ctx/id_scheme` and `ctx/id_namespace` (master06 §Composer).
-fn party_identified(
+pub(super) fn party_identified(
     name: Option<&Value>,
     id: Option<&str>,
     key: &str,

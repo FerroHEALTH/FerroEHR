@@ -15,6 +15,7 @@ import {
 import { Link } from '@inertiajs/react';
 
 import { EmptyList } from '@/components/ArchivedNote';
+import { DraftNote } from '@/components/DraftNote';
 import { FailureNote } from '@/components/FailureNote';
 import { useViewerMessages } from '@/lang';
 import { flagOf, writtenValue } from '@/lib/clinical';
@@ -51,6 +52,7 @@ function Tile({ reading }: Readonly<{ reading: Reading }>) {
                 <span className="text-xl font-semibold tabular-nums">{value}</span>
                 {units ? <span className="text-muted-foreground text-sm">{units}</span> : null}
                 {flag === null ? null : <StatusBadge tone="warn">{flag === 'high' ? t.high : t.low}</StatusBadge>}
+                <DraftNote draft={reading.draft} />
             </dd>
             {reading.summarised === null ? null : (
                 <dd className="text-muted-foreground text-xs">

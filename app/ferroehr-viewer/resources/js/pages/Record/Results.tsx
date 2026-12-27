@@ -20,6 +20,7 @@ import { useState } from 'react';
 
 import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
+import { DraftNote } from '@/components/DraftNote';
 import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
@@ -36,12 +37,13 @@ import { placeOf } from '@/lib/recorded';
 import { useRecorded } from '@/lib/use-recorded';
 import { useChartPeriod } from '@/lib/use-chart-period';
 import type { FrameProps } from '@/types/global';
-import type { About, Part, PatientRow, Summarised } from '@/types/view';
+import type { About, Draft, Part, PatientRow, Summarised } from '@/types/view';
 
 /** A laboratory result for one analyte (`views::record::Analyte`). */
 type Analyte = {
     about: About | null;
     composition: string | null;
+    draft: Draft | null;
     test: string | null;
     name: string | null;
     value: string | null;
@@ -129,6 +131,7 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
     const locale = useLocale();
     const write = magnitudeWriter(locale);
     const { entry } = useViewerMessages().values;
+    const { drafts } = useViewerMessages().record;
     const summed = (summarised: Summarised) => summarisedText(summarised, entry, durationWriter(locale));
     const latest = series.rows[0];
     const units = latest?.units ?? '';
@@ -143,7 +146,7 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
     const data: ChartPoint[] = drawn.map(({ when, row }) => ({
         when,
         value: Number(row.value),
-        written: valueLine(row, write, t),
+        written: [valueLine(row, write, t), row.draft && drafts[row.draft]].filter(Boolean).join(', '),
         bound: row.bound ?? '=',
     }));
     const recordedAt = new Map(drawn.map(({ when, time }) => [when, time]));
@@ -179,6 +182,7 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
                         {series.name}
                     </h2>
                     <AboutNote about={series.about} />
+                    <DraftNote draft={latest?.draft ?? null} />
                     <p className="text-muted-foreground text-sm">
                         {[
                             units,
@@ -255,7 +259,10 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
                                 )}
                             </TableCell>
                             <TableCell className="text-right font-medium tabular-nums">
-                                {valueLine(row, write, t)}
+                                <span className="flex flex-col items-end gap-1">
+                                    {valueLine(row, write, t)}
+                                    <DraftNote draft={row.draft} />
+                                </span>
                                 {row.summarised === null ? null : (
                                     <span className="text-muted-foreground block text-xs font-normal">
                                         {summed(row.summarised)}
@@ -314,6 +321,7 @@ export default function RecordResults({ ehrId, record, cut, results, now }: Read
                                             <span className="mr-auto flex min-w-0 flex-col gap-0.5">
                                                 <span className="font-medium">{series.name}</span>
                                                 <AboutNote about={series.about} />
+                                                <DraftNote draft={latest?.draft ?? null} />
                                                 <span className="text-muted-foreground text-xs">
                                                     {latest?.time
                                                         ? fill(t.latest, {

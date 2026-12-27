@@ -49,11 +49,6 @@ use crate::flat::webtemplate::model::{CodedName, WebTemplate, WebTemplateNode};
 /// none (RM `master03-archetyped_package.adoc` §ARCHETYPED).
 pub const RM_VERSION: &str = "1.2.0";
 
-/// The fixed time of the RM-mandatory temporal fields the simplified form
-/// never carries (`HISTORY.origin`, an `EVENT.time` with no origin), so a
-/// round trip is stable.
-pub(crate) const DEFAULT_TIME: &str = "1970-01-01T00:00:00Z";
-
 /// What a caller chooses about a build beyond the document and the template.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -141,8 +136,8 @@ pub(crate) fn composition_tree(
     let mut ctx_node = None;
     for (name, child) in &doc.children {
         match name.as_str() {
-            "ctx" => ctx_node = child.occurrences.first(),
-            n if n == root_id => data_root = child.occurrences.first(),
+            "ctx" => ctx_node = Some(only(&child.occurrences, "ctx")?),
+            n if n == root_id => data_root = Some(only(&child.occurrences, root_id)?),
             other => return Err(FlatError::UnknownPath(other.to_owned())),
         }
     }
@@ -152,6 +147,9 @@ pub(crate) fn composition_tree(
         ));
     }
 
+    if let Some(ctx) = ctx_node {
+        map::known::refuse_unread_ctx(ctx)?;
+    }
     let empty = SimNode::default();
     let data_root = data_root.unwrap_or(&empty);
     // Root-level path spellings of the context attributes (`master05
@@ -264,7 +262,7 @@ fn build_root_tree(
     for (name, child) in &doc.children {
         match name.as_str() {
             "ctx" => return Err(FlatError::ContextOnParty),
-            n if n == root_id => data_root = child.occurrences.first(),
+            n if n == root_id => data_root = Some(only(&child.occurrences, root_id)?),
             other => return Err(FlatError::UnknownPath(other.to_owned())),
         }
     }
@@ -288,6 +286,18 @@ fn build_root_tree(
     ensure_template_id(&mut *root, &wt.tree, &wt.template_id, options.rm_version)?;
     complete_tree(&mut *root, None)?;
     Ok(root)
+}
+
+/// The one occurrence of a node at `path` that occurs once.
+///
+/// # Errors
+/// [`FlatError::InvalidValue`] for an index past the first, whose value would
+/// be passed over.
+fn only<'a>(occurrences: &'a [SimNode], path: &str) -> Result<&'a SimNode, FlatError> {
+    map::known::refuse_index(occurrences, &|| path.to_owned())?;
+    occurrences
+        .first()
+        .ok_or_else(|| FlatError::UnknownPath(path.to_owned()))
 }
 
 /// Decodes `value` as the party class `class`.
@@ -347,7 +357,13 @@ fn merge_root_ctx_spellings(ctx_node: Option<&SimNode>, data_root: &SimNode) -> 
     fill("location", context_attr("_location", ""));
     fill(
         "setting",
-        context_attr("setting", "code").or_else(|| context_attr("setting", "value")),
+        // A setting the group does not have stands on its path alone.
+        context_attr("setting", "code")
+            .or_else(|| context_attr("setting", "value"))
+            .filter(|token| {
+                let token = token.as_str();
+                token.is_some_and(|token| map::coded_from_group("setting", token).is_ok())
+            }),
     );
     if merged.is_empty() {
         None
@@ -621,7 +637,9 @@ fn build(
     {
         hist.put("origin", o(typed::dv_date_time(ts)?))?;
     }
-    apply_interval_flags(&mut *obj, &node.rm_type)?;
+    if is_interval_value(node) {
+        map::data_values::complete_flags(&mut *obj)?;
+    }
     Ok(Some(obj))
 }
 
@@ -636,13 +654,22 @@ fn build(
 /// [`FlatError::MissingRequiredSuffix`] naming the FLAT key.
 fn require_stated(obj: &dyn RmObject, path: &str, ctx: &BuildCtx<'_>) -> Result<(), FlatError> {
     let missing = match obj.rm_type() {
-        "INSTRUCTION" if !ctx.narrative_in_ctx && !obj.is_set("narrative") => "narrative",
-        "ACTION" if !ctx.state_in_ctx && !states_ism(obj) => "ism_transition/current_state|code",
-        "INTERVAL_EVENT" if !obj.is_set("width") => "width",
+        "INSTRUCTION" if !ctx.narrative_in_ctx && !obj.is_set("narrative") => "/narrative",
+        "ACTION" if !ctx.state_in_ctx && !states_ism(obj) => "/ism_transition/current_state|code",
+        "INTERVAL_EVENT" if !obj.is_set("width") => "/width",
+        // RM `party_identified.adoc`, Basic_validity: a name, an identifier or a reference.
+        "PARTY_IDENTIFIED" | "PARTY_RELATED"
+            if !["name", "identifiers", "external_ref"]
+                .iter()
+                .any(|part| obj.is_set(part)) =>
+        {
+            "|name"
+        }
+        "PARTICIPATION" if !obj.is_set("performer") => "/performer|name",
         _ => return Ok(()),
     };
     Err(FlatError::MissingRequiredSuffix {
-        key: format!("{path}/{missing}"),
+        key: format!("{path}{missing}"),
     })
 }
 
@@ -665,10 +692,14 @@ fn build_leaf(
     path: &str,
     refs: RefDefaults<'_>,
 ) -> Result<Option<Obj>, FlatError> {
-    if is_null_flavoured(sim) {
-        return Ok(None);
-    }
     let base = base_name(&node.rm_type);
+    if is_null_flavoured(sim) {
+        // An ELEMENT without a value has none for a family of the value to stand on.
+        return match sim.children.keys().find(|seg| !is_element_level(seg)) {
+            Some(seg) => Err(FlatError::UnknownPath(format!("{path}/{seg}"))),
+            None => Ok(None),
+        };
+    }
     let stated = if is_party(base) {
         refs.party(sim)
     } else {
@@ -823,21 +854,6 @@ fn child_is_walked(node: &WebTemplateNode, child: &WebTemplateNode) -> bool {
     true
 }
 
-/// Sets the four boundary flags of an interval built from bound children,
-/// from bound presence; an explicit flag wins (BASE `Interval`
-/// `Limits_consistent`).
-fn apply_interval_flags(m: &mut dyn RmObject, rm_type: &str) -> Result<(), FlatError> {
-    if base_name(rm_type) != "DV_INTERVAL" {
-        return Ok(());
-    }
-    let has_lower = m.is_set("lower");
-    let has_upper = m.is_set("upper");
-    m.or_put("lower_unbounded", || Ok(RmValue::Boolean(!has_lower)))?;
-    m.or_put("upper_unbounded", || Ok(RmValue::Boolean(!has_upper)))?;
-    m.or_put("lower_included", || Ok(RmValue::Boolean(has_lower)))?;
-    m.or_put("upper_included", || Ok(RmValue::Boolean(has_upper)))
-}
-
 /// A direct RM-attribute path the master05 tables make addressable on `host`
 /// where the template has no child.
 enum DirectPath {
@@ -939,9 +955,20 @@ fn direct_rm_path(host: &str, seg: &str) -> Option<DirectPath> {
             attr: "width",
             rm_type: "DV_DURATION",
         },
-        ("INTERVAL_EVENT", "math_function") => Leaf {
+        ("INTERVAL_EVENT", "math_function") => CodedGroup {
             attr: "math_function",
-            rm_type: "DV_CODED_TEXT",
+            group: "event_math_function",
+        },
+        // RM `participation.adoc` has `performer` 1..1, which a template that constrains the
+        // participation need not name.
+        ("PARTICIPATION", "performer") => Leaf {
+            attr: "performer",
+            rm_type: "PARTY_PROXY",
+        },
+        // master05 §PARTICIPATION `mode` names the openEHR group.
+        ("PARTICIPATION", "mode") => CodedGroup {
+            attr: "mode",
+            group: "participation_mode",
         },
         // master05 §EVENT_CONTEXT `/start_time` and `/setting`.
         ("EVENT_CONTEXT", "start_time") => Leaf {
@@ -978,6 +1005,16 @@ fn place_direct_rm_path(
     };
     let occ = occurrences.iter().find(|o| !o.is_empty());
     let sub_path = format!("{path}/{seg}");
+    map::known::refuse_index(occurrences, &|| sub_path.clone())?;
+    if let Some(node) = occ
+        && matches!(
+            dp,
+            DirectPath::ActionArchetypeId | DirectPath::HistoryOrigin
+        )
+    {
+        // Both are one text: a suffix or a sub-path below them is read by nothing.
+        map::known::refuse_unread(node, "STRING", "", &|| sub_path.clone())?;
+    }
     if occ.is_some()
         && let Some(attr) = dp.attribute()
     {
@@ -1037,6 +1074,9 @@ fn build_party_ref(node: &SimNode, path: &str) -> Result<Obj, FlatError> {
     if let Some(raw) = map::raw_value(node, path, &["PARTY_REF"]) {
         return raw;
     }
+    if let Some(seg) = node.children.keys().next() {
+        return Err(FlatError::UnknownPath(format!("{path}/{seg}")));
+    }
     if let Some(suffix) = node
         .attrs
         .keys()
@@ -1072,7 +1112,9 @@ fn build_party_ref(node: &SimNode, path: &str) -> Result<Obj, FlatError> {
 }
 
 /// The DV_CODED_TEXT of a direct path bound to an openEHR group: a bare
-/// `|code` resolves its rubric (master06 §setting), `|value` stands as given.
+/// `|code` resolves its rubric (master06 §setting), `|value` stands as given,
+/// and a code of the group is no external one, so it needs no `|terminology`
+/// (master05 §DV_CODED_TEXT).
 ///
 /// # Errors
 /// [`FlatError`] from the leaf build.
@@ -1082,15 +1124,37 @@ fn coded_group_value(node: &SimNode, group: &str, sub_path: &str) -> Result<Obj,
         .map_err(|e| e.under(|| sub_path.to_owned()))?
         .filter(|_| !node.attrs.contains_key("value") && !node.attrs.contains_key("terminology"));
     match bound {
-        Some(code) => map::coded_from_group(group, code),
+        Some(code) => {
+            map::known::refuse_unread(node, "DV_CODED_TEXT", "", &|| sub_path.to_owned())?;
+            map::coded_from_group(group, code).map_err(|e| e.under(|| format!("{sub_path}|code")))
+        }
+        None if !node.attrs.contains_key("terminology") && names_code_of(node, group) => {
+            let mut named = node.clone();
+            named
+                .attrs
+                .insert(Cow::Borrowed("terminology"), Value::from("openehr"));
+            map::build_leaf(&named, "DV_CODED_TEXT", sub_path)
+        }
         None => map::build_leaf(node, "DV_CODED_TEXT", sub_path),
     }
+}
+
+/// Whether the `|code` of `node` is one of the openEHR `group`.
+fn names_code_of(node: &SimNode, group: &str) -> bool {
+    let code = node.attrs.get("code").and_then(Value::as_str);
+    code.is_some_and(|code| openehr_term::bundle::openehr().is_valid_code(group, code))
 }
 
 /// Builds an `ACTION.ism_transition` from `/current_state`, `/transition`,
 /// `/careflow_step` and `/_reason:i` (master05 §ISM_TRANSITION).
 fn build_ism_transition(node: &SimNode, path: &str) -> Result<Obj, FlatError> {
     let mut ism = access::construct("ISM_TRANSITION")?;
+    map::known::refuse_unread_suffixes(node, "ISM_TRANSITION", &|| path.to_owned())?;
+    for seg in ["current_state", "transition", "careflow_step"] {
+        if let Some(child) = node.children.get(seg) {
+            map::known::refuse_index(&child.occurrences, &|| format!("{path}/{seg}"))?;
+        }
+    }
     for (seg, group) in [
         ("current_state", Some("instruction_states")),
         ("transition", Some("instruction_transitions")),
@@ -1127,9 +1191,13 @@ fn build_ism_coded(node: &SimNode, group: Option<&str>, path: &str) -> Result<Ob
         && let Some(code) = text("code")?
         && matches!(terminology, None | Some("openehr"))
     {
-        return map::coded_from_group(group, code);
+        map::known::refuse_unread(node, "DV_CODED_TEXT", "", &|| path.to_owned())?;
+        return map::coded_from_group(group, code).map_err(|e| e.under(|| format!("{path}|code")));
     }
-    map::build_leaf(node, "DV_CODED_TEXT", path)
+    match group {
+        Some(group) => coded_group_value(node, group, path),
+        None => map::build_leaf(node, "DV_CODED_TEXT", path),
+    }
 }
 
 /// Apply one `_`-segment RM attribute family onto the RM object under
@@ -1517,19 +1585,9 @@ fn new_struct<'a>(
             o.put("archetype_node_id", s(nid))?;
         }
     }
-    match rm_type {
-        // No `events` until an event lands: ITS-JSON `HISTORY.json` gives the
-        // array `minItems: 1`.
-        "HISTORY" => {
-            o.put("origin", typed::o(typed::dv_date_time(DEFAULT_TIME)?))?;
-        }
-        "POINT_EVENT" | "EVENT" | "INTERVAL_EVENT" => {
-            o.put("time", typed::o(typed::dv_date_time(DEFAULT_TIME)?))?;
-        }
-        // The list attributes are filled from content; an empty list is never
-        // written (ITS-REST Resources.md §JSON Format).
-        _ => {}
-    }
+    // The list attributes are filled from content; an empty list is never written
+    // (ITS-REST Resources.md §JSON Format). A time no one states comes from
+    // `defaults::apply_node_defaults`.
     Ok(o)
 }
 
@@ -1606,53 +1664,28 @@ fn finish_identity(
     rm_version: &str,
 ) -> Result<(), FlatError> {
     let rm_type = concrete_type(&node.rm_type);
-    if fill_non_locatable(obj, rm_type)? {
+    if is_no_locatable(rm_type) {
         return Ok(());
     }
     stamp_locatable_identity(obj, node, rm_type)?;
-    fill_time_anchor(obj, rm_type)?;
     stamp_archetype_details(obj, node, is_root, template_id, rm_version)?;
     fill_mandatory_entry_attributes(obj, node, rm_type)?;
     crate::flat::stubbed::fill_stubbed_descendants(obj, node)
 }
 
-/// Completes a non-LOCATABLE node, returning whether it was one.
-fn fill_non_locatable(obj: &mut dyn RmObject, rm_type: &str) -> Result<bool, FlatError> {
+/// Whether a node of `rm_type` has no LOCATABLE identity to complete.
+fn is_no_locatable(rm_type: &str) -> bool {
     if rm_type.starts_with("DV_") || rm_type == "CODE_PHRASE" {
-        return Ok(true); // leaves already complete
+        return true; // leaves already complete
     }
     if rm_type == "EVENT_CONTEXT" {
-        return Ok(true); // PATHABLE, not LOCATABLE; fields come from ctx/
+        return true; // PATHABLE, not LOCATABLE; fields come from ctx/
     }
-    // PARTICIPATION is not LOCATABLE; its mandatory `performer` is a `PARTY_SELF`.
-    if rm_type == "PARTICIPATION" {
-        obj.or_put("performer", || Ok(o(access::construct("PARTY_SELF")?)))?;
-        return Ok(true);
-    }
-    // A PARTY_PROXY's `name` is a String; `Basic_validity` needs a name,
-    // identifiers or external_ref.
-    if matches!(rm_type, "PARTY_SELF" | "PARTY_IDENTIFIED" | "PARTY_RELATED") {
-        if rm_type != "PARTY_SELF"
-            && !obj.is_set("name")
-            && !obj.is_set("identifiers")
-            && !obj.is_set("external_ref")
-        {
-            obj.put("name", s("Example party"))?;
-        }
-        return Ok(true);
-    }
-    Ok(false)
-}
-
-/// Fills the mandatory time anchor of the two RM classes that carry one.
-fn fill_time_anchor(obj: &mut dyn RmObject, rm_type: &str) -> Result<(), FlatError> {
-    match rm_type {
-        "POINT_EVENT" | "INTERVAL_EVENT" => {
-            obj.or_put("time", || Ok(o(typed::dv_date_time(DEFAULT_TIME)?)))
-        }
-        "HISTORY" => obj.or_put("origin", || Ok(o(typed::dv_date_time(DEFAULT_TIME)?))),
-        _ => Ok(()),
-    }
+    // No LOCATABLE either; [`require_stated`] asks for who they name.
+    matches!(
+        rm_type,
+        "PARTICIPATION" | "PARTY_SELF" | "PARTY_IDENTIFIED" | "PARTY_RELATED"
+    )
 }
 
 /// Fills the RM-mandatory ENTRY attributes with no content: the template's
@@ -1676,17 +1709,14 @@ fn fill_mandatory_entry_attributes(
         "EVALUATION" | "ADMIN_ENTRY" => obj.or_put("data", || {
             Ok(o(structural_from_stub(node, "data", "ITEM_TREE", "Tree")?))
         }),
-        "ACTION" => {
-            obj.or_put("time", || Ok(o(typed::dv_date_time(DEFAULT_TIME)?)))?;
-            obj.or_put("description", || {
-                Ok(o(structural_from_stub(
-                    node,
-                    "description",
-                    "ITEM_TREE",
-                    "Tree",
-                )?))
-            })
-        }
+        "ACTION" => obj.or_put("description", || {
+            Ok(o(structural_from_stub(
+                node,
+                "description",
+                "ITEM_TREE",
+                "Tree",
+            )?))
+        }),
         _ => Ok(()),
     }
 }
@@ -1726,17 +1756,13 @@ fn concrete_structural(rm_type: &str) -> &str {
 }
 
 fn structural_container(rm_type: &str, node_id: &str, name: &str) -> Result<Obj, FlatError> {
-    let mut o = typed::make(
+    typed::make(
         rm_type,
         [
             ("archetype_node_id", s(node_id)),
             ("name", o(typed::dv_text(name)?)),
         ],
-    )?;
-    if rm_type == "HISTORY" {
-        o.put("origin", typed::o(typed::dv_date_time(DEFAULT_TIME)?))?;
-    }
-    Ok(o)
+    )
 }
 
 /// Supplies `COMPOSITION.category` when the input names none.
@@ -1851,16 +1877,9 @@ fn holds_no_structure(rm_type: &str) -> bool {
 
 /// Fills the absent RM-mandatory fields the simplified wire never carries.
 fn fill_structural_mandatory(obj: &mut dyn RmObject, rm_type: &str) -> Result<(), FlatError> {
-    let date_time =
-        |value: &str| -> Result<RmValue, FlatError> { Ok(o(typed::dv_date_time(value)?)) };
     match rm_type {
-        "HISTORY" => obj.or_put("origin", || date_time(DEFAULT_TIME)),
-        "POINT_EVENT" | "EVENT" => {
-            obj.or_put("time", || date_time(DEFAULT_TIME))?;
-            obj.or_put("data", empty_item_tree)
-        }
+        "POINT_EVENT" | "EVENT" => obj.or_put("data", empty_item_tree),
         "INTERVAL_EVENT" => {
-            obj.or_put("time", || date_time(DEFAULT_TIME))?;
             obj.or_put("data", empty_item_tree)?;
             // NOTE: master04 §"Conditionally Collapsed Wrapper Types" leaves a collapsed event no key
             // for its `width`, so one without a node of its own reads as P0D: our own design.
@@ -1903,13 +1922,14 @@ mod tests {
 
     /// ITS-JSON `Data_structures/HISTORY.json` gives `events` `minItems: 1`,
     /// so neither a synthesised nor a completed HISTORY carries `events: []`.
+    /// Its `origin` is a time only the document or its context gives.
     #[test]
     fn a_history_without_an_event_carries_no_events_member() {
         let built = structural_container("HISTORY", "at0001", "History").unwrap();
         assert!(!built.is_set("events"), "{built:?}");
         let mut obj = access::construct("HISTORY").unwrap();
         fill_structural_mandatory(&mut *obj, "HISTORY").unwrap();
-        assert!(obj.is_set("origin") && !obj.is_set("events"), "{obj:?}");
+        assert!(!obj.is_set("origin") && !obj.is_set("events"), "{obj:?}");
     }
 
     /// The two `_` families a PARTY leaf consumes itself.

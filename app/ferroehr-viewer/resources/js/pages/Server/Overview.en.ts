@@ -27,6 +27,7 @@ export const server = {
         plaintext_audit_feed: 'TLS on the audit feed',
         plaintext_object_store: 'TLS to the object store',
         unverified_database: 'A verified database connection',
+        merges_not_followed: 'The merges of the patient index',
     } as Record<string, string>,
     status: 'Status',
     profile: 'Profile',

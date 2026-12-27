@@ -1,0 +1,20 @@
+{
+  "_type": "IMPORTED_VERSION",
+  "contribution": {
+    "_type": "OBJECT_REF",
+    "id": { "_type": "HIER_OBJECT_ID", "value": "5a1e9c7d-3b2f-4d60-8e14-c0b9a8d7e6f5" },
+    "namespace": "local",
+    "type": "CONTRIBUTION"
+  },
+  "commit_audit": {
+    "_type": "AUDIT_DETAILS",
+    "system_id": "example.cdr",
+    "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-12-19T08:20:00Z" },
+    "change_type": {
+      "_type": "DV_CODED_TEXT",
+      "value": "creation",
+      "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "249" }
+    },
+    "committer": { "_type": "PARTY_IDENTIFIED", "name": "Record exchange of Example Hospital" }
+  }
+}

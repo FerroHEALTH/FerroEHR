@@ -16,12 +16,13 @@ import { useState } from 'react';
 
 import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
+import { DraftNote } from '@/components/DraftNote';
 import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { FiledUnder } from '@/components/FiledUnder';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
-import { problemsIn, type ProblemList } from '@/lib/clinical';
+import { problemsIn, useEnded, type ProblemList } from '@/lib/clinical';
 import { useRecorded } from '@/lib/use-recorded';
 import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import type { FrameProps } from '@/types/global';
@@ -42,6 +43,7 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
     const t = useViewerMessages().problems;
     const { number } = useFormat();
     const { day } = useRecorded();
+    const ended = useEnded();
     const [shown, setShown] = useState<Shown>('open');
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
     const all = problems.state === 'read' ? problems.value : [];
@@ -71,6 +73,7 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
                     ) : (
                         <span className="font-medium">{row.original.name ?? t.unnamed}</span>
                     )}
+                    <DraftNote draft={row.original.draft} />
                     <AboutNote about={row.original.about} />
                     <FiledUnder sections={row.original.sections} />
                 </span>
@@ -104,11 +107,18 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
             id: 'status',
             header: t.status,
             meta: { oneLine: true, phone: 'under' },
-            cell: ({ row }) => (
-                <StatusBadge tone={row.original.standing === 'active' ? 'info' : 'neutral'}>
-                    {t.standings[row.original.standing]}
-                </StatusBadge>
-            ),
+            cell: ({ row }) => {
+                const { standing } = row.original;
+                const end = ended(row.original);
+                return (
+                    <span className="flex flex-col items-start gap-0.5">
+                        <StatusBadge tone={standing === 'active' || standing === 'relapsed' ? 'info' : 'neutral'}>
+                            {t.standings[standing]}
+                        </StatusBadge>
+                        {end === null ? null : <span className="text-muted-foreground text-xs">{end}</span>}
+                    </span>
+                );
+            },
         },
     ];
     const pick = (value: unknown) => {

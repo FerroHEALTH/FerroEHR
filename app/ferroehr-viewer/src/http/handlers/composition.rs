@@ -16,12 +16,10 @@ use axum::extract::{Path, Query};
 use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
-use openehr_rm::v1_2::composition::composition::Composition;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::cdr::composition::{Format, VersionUid};
+use crate::cdr::composition::{Format, Held, VersionUid};
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Failure};
@@ -51,10 +49,7 @@ pub(crate) fn version_uid(text: &str) -> laravel::Result<VersionUid> {
 
 /// The version a read answered as the page draws it; a `404` of the CDR is
 /// the page's own.
-fn shown(
-    uid: &VersionUid,
-    read: Result<OriginalVersion<Composition>, CdrError>,
-) -> laravel::Result<Part<Shown>> {
+fn shown(uid: &VersionUid, read: Result<Held, CdrError>) -> laravel::Result<Part<Shown>> {
     if let Err(CdrError::Status {
         status: StatusCode::NOT_FOUND,
         ..

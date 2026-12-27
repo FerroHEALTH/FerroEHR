@@ -394,6 +394,14 @@ fn walk(
     {
         emitted |= walk_null_flavour(&node.null_constraints, &cx, out);
     }
+    // RM `participation.adoc`: `performer` is 1..1, whether the template names it or not.
+    let performer = format!("{prefix}/performer");
+    if node.rm_type == "PARTICIPATION"
+        && emitted
+        && !out.keys().any(|key| key.starts_with(&performer))
+    {
+        put(out, &performer, "name", json!("Example participant"));
+    }
     emitted
 }
 

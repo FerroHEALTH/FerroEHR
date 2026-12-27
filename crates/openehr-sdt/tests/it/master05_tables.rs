@@ -1485,6 +1485,7 @@ fn master05_activity() {
     let built = composition_from_flat(
         &flat_of(&[
             ("test/entry/activity/timing", json!("R1/P1D")),
+            ("test/entry/activity/timing|formalism", json!("timing")),
             ("test/entry/narrative", json!("Once a day")),
         ]),
         &web_template(root_node(vec![{
@@ -1723,7 +1724,7 @@ fn master05_event_context() {
     );
 }
 
-/// master05 §PARTICIPATION — 10 rows, plus the section's own `time` NOTE.
+/// master05 §PARTICIPATION — 10 rows.
 #[test]
 fn master05_participation() {
     let flat = flat_context(json!({
@@ -1731,9 +1732,6 @@ fn master05_participation() {
             "_type": "PARTICIPATION",
             "function": dv_text("requester"),
             "mode": dv_coded("face-to-face communication", "openehr", "216"),
-            "time": {"_type": "DV_INTERVAL",
-                     "lower": dv_date_time("2021-12-21T14:00:00+01:00"),
-                     "lower_unbounded": false, "upper_unbounded": true},
             "performer": performer_with_identifiers(),
         }],
     }));
@@ -1760,8 +1758,25 @@ fn master05_participation() {
             row("|identifiers_type:0", At(Str), "no", ""),
         ],
     );
-    // The section's closing NOTE: "PARTICIPATION's `time` … is not currently
-    // emitted by FLAT mappings" — a spec-declared hole, asserted as absent.
+}
+
+/// master05 §PARTICIPATION, the closing NOTE: `time` "is not currently emitted
+/// by FLAT mappings", and such an entry requires "the canonical RM JSON form".
+#[test]
+fn master05_participation_with_a_time_is_raw() {
+    let mut timed = participation(party_identified("Susan Doe", "199"));
+    merge(
+        &mut timed,
+        json!({"time": {"_type": "DV_INTERVAL",
+                        "lower": dv_date_time("2021-12-21T14:00:00+01:00"),
+                        "lower_unbounded": false, "upper_unbounded": true}}),
+    );
+    let flat = flat_context(json!({"participations": [timed]}));
+    let base = format!("{CONTEXT}/_participation:0");
+    assert_eq!(
+        flat[&format!("{base}|raw")]["time"]["lower"]["value"],
+        json!("2021-12-21T14:00:00+01:00")
+    );
     for spelling in ["|time", "/time"] {
         assert!(
             !addressed(&flat, &format!("{base}{spelling}")),
@@ -2220,8 +2235,8 @@ fn master05_code_phrase() {
     let flat = flat_leaf("DV_TEXT", value);
     let enforced = "RM data_types §CODE_PHRASE declares `terminology_id` and `code_string` \
                     1..1; the flat build REJECTS a CODE_PHRASE leaf without `|code` \
-                    (`FlatError::InvalidValue`) and defaults an absent `|terminology` to \
-                    the template's terminology, else `local`";
+                    (`FlatError::InvalidValue`) and takes an absent `|terminology` from \
+                    the template's terminology, else it is refused";
     check(
         &flat,
         &format!("{LEAF}/_language"),
@@ -2798,7 +2813,7 @@ fn master05_dv_parsable() {
                 At(Str),
                 "Yes",
                 "RM data_types §DV_PARSABLE declares `formalism` 1..1; the flat build \
-                 substitutes an empty string rather than rejecting",
+                 refuses a leaf without it by its key",
             ),
             row("/_charset", At(Sub("|code")), "no", ""),
             row("/_language", At(Sub("|code")), "no", ""),
@@ -2826,7 +2841,7 @@ fn master05_dv_multimedia() {
     merge(&mut value, json!({"thumbnail": multimedia}));
     let flat = flat_leaf("DV_MULTIMEDIA", value);
     let enforced = "RM data_types §DV_MULTIMEDIA declares `media_type` 1..1 and `size` 1..1; \
-                    the flat build omits an absent `|mediatype`/`|size` rather than rejecting";
+                    the flat build refuses a leaf without either by its key";
     check(
         &flat,
         LEAF,

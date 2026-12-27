@@ -7,16 +7,14 @@
 
 use std::fmt;
 
-use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::common::generic::audit_details::AuditDetails;
 use openehr_rm::v1_2::common::generic::party_identified::PartyIdentified;
 use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
-use openehr_rm::v1_2::composition::composition::Composition;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use serde::Serialize;
 
-use crate::cdr::composition::VersionUid;
+use crate::cdr::composition::{Held, VersionUid};
 
 /// The text of a `DV_TEXT` or a `DV_CODED_TEXT`.
 #[must_use]
@@ -108,6 +106,35 @@ impl From<&AuditDetails> for Commit {
     }
 }
 
+/// Where a version this CDR received was committed first.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Original {
+    /// How its author committed it.
+    pub commit: Commit,
+    /// The id of the system it was committed in.
+    pub system: String,
+}
+
+impl fmt::Debug for Original {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Original").finish_non_exhaustive()
+    }
+}
+
+impl From<&AuditDetails> for Original {
+    fn from(audit: &AuditDetails) -> Self {
+        let system = match audit {
+            AuditDetails::AuditDetails(data) => &data.system_id,
+            AuditDetails::Attestation(attestation) => &attestation.system_id,
+        };
+        Self {
+            commit: Commit::from(audit),
+            system: system.clone(),
+        }
+    }
+}
+
 /// One version of a composition, as its pages draw it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -120,8 +147,10 @@ pub struct Shown {
     pub name: Option<String>,
     /// The composition as canonical JSON, `None` for a deleted version.
     pub document: Option<String>,
-    /// How the version was committed.
+    /// How the version was committed in this CDR.
     pub commit: Commit,
+    /// How it was committed first, `None` for a version written here.
+    pub original: Option<Original>,
     /// The lifecycle state's text: complete, incomplete, deleted.
     pub lifecycle: String,
     /// Whether the version carries a signature.
@@ -139,9 +168,11 @@ impl fmt::Debug for Shown {
 }
 
 impl Shown {
-    /// The version `version`, read as `uid`.
+    /// The version `held`, read as `uid`.
     #[must_use]
-    pub fn of(uid: &VersionUid, version: &OriginalVersion<Composition>) -> Self {
+    pub fn of(uid: &VersionUid, held: &Held) -> Self {
+        let version = &held.original;
+        let first = version.commit_audit.as_ref();
         Self {
             uid: uid.to_string(),
             number: uid.number(),
@@ -153,7 +184,8 @@ impl Shown {
                 .data
                 .as_ref()
                 .map(openehr_its::json::to_canonical_json),
-            commit: Commit::from(version.commit_audit.as_ref()),
+            commit: Commit::from(held.imported.as_deref().unwrap_or(first)),
+            original: held.imported.as_ref().map(|_copy| Original::from(first)),
             lifecycle: version.lifecycle_state.value.clone(),
             signed: version.signature.is_some(),
             attestations: version.attestations.as_ref().map_or(0, |list| list.len()),

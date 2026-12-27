@@ -289,7 +289,7 @@ fn a_value_of_another_type_is_refused_and_not_replaced_by_the_default() {
     let function = format!("{participation}|function");
     let refused = refusal_beside_a_quantity(&[(&function, json!(987_654))]);
     assert!(
-        refused.contains("_other_participation|function") && !refused.contains("987654"),
+        refused.contains("_other_participation:0|function") && !refused.contains("987654"),
         "{refused}"
     );
 

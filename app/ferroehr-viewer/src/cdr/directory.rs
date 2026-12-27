@@ -27,15 +27,15 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
-use crate::cdr::lifecycle::{VERSION, version_header};
+use crate::cdr::lifecycle::{Draft, VERSION, version_header};
 use crate::cdr::query::Scope;
 use crate::cdr::status::AUDIT_DETAILS;
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
-/// The latest version of each of the record's compositions with its name,
-/// its template and its commit time.
-pub const COMPOSITIONS: &str = "SELECT v/uid/value, c/name/value, \
-     c/archetype_details/template_id/value, v/commit_audit/time_committed/value \
+/// The latest version of each of the record's compositions with its lifecycle
+/// state, its name, its template and its commit time.
+pub const COMPOSITIONS: &str = "SELECT v/uid/value, v/lifecycle_state/defining_code/code_string, \
+     c/name/value, c/archetype_details/template_id/value, v/commit_audit/time_committed/value \
      FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c WHERE e/ehr_id/value = $ehr_id";
 
 /// The newest version of the record's directory that holds its folders, which
@@ -59,6 +59,8 @@ pub const VERSIONS: &str = "SELECT v/uid/value, v/commit_audit/system_id, v/comm
 pub struct Referred {
     /// The latest version's id.
     pub version: String,
+    /// Whether that version is a draft, `None` for a finished one.
+    pub draft: Option<Draft>,
     /// The composition's name.
     pub name: String,
     /// The template it was written with.
@@ -174,7 +176,7 @@ impl Cdr {
         set.rows
             .iter()
             .map(|row| {
-                let [uid, name, template, committed] = row.as_slice() else {
+                let [uid, state, name, template, committed] = row.as_slice() else {
                     return Err(CdrError::Shape);
                 };
                 let (Some(version), Some(name)) = (uid.as_str(), name.as_str()) else {
@@ -188,6 +190,7 @@ impl Cdr {
                     object,
                     Referred {
                         version: version.to_owned(),
+                        draft: Draft::of(state.as_str())?,
                         name: name.to_owned(),
                         template: template.as_str().map(str::to_owned),
                         committed: committed.as_str().map(str::to_owned),

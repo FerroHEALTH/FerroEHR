@@ -29,6 +29,7 @@ export const server: typeof en.server = {
         plaintext_audit_feed: 'TLS op de auditfeed',
         plaintext_object_store: 'TLS naar de objectopslag',
         unverified_database: 'Een geverifieerde databaseverbinding',
+        merges_not_followed: 'De samenvoegingen van de patiëntenindex',
     } as Record<string, string>,
     status: 'Status',
     profile: 'Profiel',

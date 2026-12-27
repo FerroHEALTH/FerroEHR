@@ -12,6 +12,7 @@ use std::fmt;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::cdr::lifecycle::Draft;
 use crate::cdr::patients::NameUnknown;
 use crate::cdr::record_subject::RecordSubject;
 use crate::cdr::template_compositions::Committed;
@@ -27,6 +28,8 @@ pub struct Row {
     pub ehr_id: Uuid,
     /// The version id.
     pub uid: Option<String>,
+    /// Whether that version is a draft, `None` for a finished one.
+    pub draft: Option<Draft>,
     /// The name.
     pub name: Option<String>,
     /// The composer's name.
@@ -51,6 +54,7 @@ impl From<Committed> for Row {
             ehr_id: committed.ehr_id,
             version: committed.uid.as_deref().and_then(version_of),
             uid: committed.uid,
+            draft: committed.draft,
             name: committed.name,
             composer: committed.composer,
             start: committed.start,

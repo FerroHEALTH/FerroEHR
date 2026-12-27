@@ -128,6 +128,8 @@ async fn the_tab_lists_the_compositions_with_their_patients() {
         .equals("page.today", 2914)
         .has_count("page.listing.value.rows", 5)
         .equals("page.listing.value.rows.2.version", 2)
+        .equals("page.listing.value.rows.2.draft", Option::<String>::None)
+        .equals("page.listing.value.rows.3.draft", "incomplete")
         .equals("page.patients.value.0.name", "Jordan Sample")
         .equals("page.patients.value.0.subjectLast", "4821")
         .missing("page.patients.value.0.namespace");

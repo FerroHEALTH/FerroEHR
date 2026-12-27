@@ -23,6 +23,7 @@
     reason = "a stored value is read by the RM attribute the form names, from canonical JSON of any class"
 )]
 
+mod keyed;
 mod keys;
 mod places;
 mod roots;
@@ -41,6 +42,7 @@ use serde_json::{Map, Value};
 use crate::cdr::carried::{CarryError, Stored};
 use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::preferences::Locale;
+use crate::views::edited::keyed::keyed;
 use crate::views::edited::keys::{
     element_of, given_text, is_data, is_of_the_element, says_why_null, stays_with, uid_key,
 };
@@ -143,7 +145,8 @@ impl EditedComposition {
         locale: Locale,
     ) -> Result<Self, Unopened> {
         let stored = Stored::of(composition).map_err(Unopened::Marks)?;
-        let flat = rm_to_flat(stored.marked(), wt).map_err(|refusal| match refusal {
+        let read = keyed(stored.marked()).map_err(Unopened::Marks)?;
+        let flat = rm_to_flat(&read, wt).map_err(|refusal| match refusal {
             FlatError::ContentWithoutPath { .. } => Unopened::Nodes,
             other => Unopened::Flat(other),
         })?;
@@ -408,6 +411,14 @@ impl EditedComposition {
                     .is_some_and(|element| below(key, element).is_some_and(says_why_null))
             });
             field.write(values, &mut document)?;
+            // NOTE: Simplified Formats `master05`, `DV_CODED_TEXT`: a text under `|other` has no
+            // `|terminology`, so the one of the stored code goes with the code.
+            let terminology = format!("{}|terminology", field.key);
+            if document.contains_key(&format!("{}|other", field.key))
+                && given(values.get(&terminology)).is_none()
+            {
+                document.remove(&terminology);
+            }
             written.push(field.key.clone());
         }
         let is_given = |field: &Field| written.contains(&field.key);

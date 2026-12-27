@@ -21,6 +21,7 @@
 
 pub(crate) mod data_values;
 pub(crate) mod emit;
+pub(crate) mod known;
 pub(crate) mod parties;
 pub(crate) mod structures;
 
@@ -76,7 +77,16 @@ pub(crate) fn build_datum(
         });
     }
 
-    reject_unknown_suffixes(node, base, path)?;
+    // master05 §DV_CODED_TEXT is the one table with an `|other` row.
+    let other = node.attrs.get("other").filter(|_| base == "DV_CODED_TEXT");
+    if other.is_none() {
+        known::refuse_unread_suffixes(node, base, &|| path.to_owned())?;
+        let limit = match base {
+            "DV_INTERVAL" => data_values::interval_limit(rm_type),
+            _ => String::new(),
+        };
+        refuse_plain_children(node, (base, &limit), path)?;
+    }
 
     // NOTE: ITS-REST master05 §DV_QUANTITY: `|unit` aliases `|units`, so a leaf gives one of them.
     if node.attrs.contains_key("units") && node.attrs.contains_key(DEPRECATED_UNITS_SUFFIX) {
@@ -88,7 +98,7 @@ pub(crate) fn build_datum(
 
     // `|other` (master04 §"Open Value-Sets and the `|other` Suffix") is a `DV_TEXT`,
     // exclusive with the coded suffixes and refused on a closed value-set.
-    if let Some(other) = node.attrs.get("other") {
+    if let Some(other) = other {
         if ["code", "value", "terminology", "preferred_term"]
             .iter()
             .any(|s| node.attrs.contains_key(*s))
@@ -100,6 +110,20 @@ pub(crate) fn build_datum(
         }
         let mut text = access::construct("DV_TEXT")?;
         text.put_datum("value", other)?;
+        if let Some(suffix) = node
+            .attrs
+            .keys()
+            .find(|key| !matches!(key.as_ref(), "other" | "formatting"))
+        {
+            return Err(FlatError::UnknownSuffix {
+                rm_type: "DV_TEXT".to_owned(),
+                suffix: suffix.to_string(),
+                path: path.to_owned(),
+            });
+        }
+        if let Some(formatting) = node.attrs.get("formatting") {
+            text.put_datum("formatting", formatting)?;
+        }
         return Ok(text);
     }
 
@@ -125,6 +149,9 @@ pub(crate) fn build_datum(
 /// # Errors
 /// As [`build_datum`], and [`FlatError::Rm`] for a family the leaf refuses.
 pub(crate) fn build_leaf(node: &SimNode, rm_type: &str, path: &str) -> Result<Obj, FlatError> {
+    if node.raw.is_none() {
+        known::refuse_unread(node, base_name(rm_type), "", &|| path.to_owned())?;
+    }
     let mut built = build_datum(node, rm_type, None, path)?;
     if node.raw.is_none() && !node.attrs.contains_key("other") {
         data_values::attach_value_internal(&mut *built, base_name(rm_type), node)
@@ -136,6 +163,26 @@ pub(crate) fn build_leaf(node: &SimNode, rm_type: &str, path: &str) -> Result<Ob
 /// Refuses a bare DV_PROPORTION value that disagrees with its numerator and
 /// denominator (master05 §DV_PROPORTION: "calculated on output"; RM
 /// `data_types` §DV_PROPORTION).
+/// Refuses a sub-path without an underscore that the leaf `node` of class
+/// `base` does not read; the walk routes each `_` family itself.
+fn refuse_plain_children(
+    node: &SimNode,
+    (base, limit): (&str, &str),
+    path: &str,
+) -> Result<(), FlatError> {
+    match base {
+        // The builder reads these whole, and no `_` family of theirs is routed.
+        "PARTY_PROXY" | "PARTY_SELF" | "PARTY_IDENTIFIED" | "PARTY_RELATED" => {
+            known::refuse_unread(node, base, "", &|| path.to_owned())
+        }
+        "DV_INTERVAL" => known::refuse_unread(node, base, limit, &|| path.to_owned()),
+        _ => match node.children.keys().find(|seg| !seg.starts_with('_')) {
+            Some(seg) => Err(FlatError::UnknownPath(format!("{path}/{seg}"))),
+            None => Ok(()),
+        },
+    }
+}
+
 // NOTE: no specification says how close an input magnitude must be; our own
 // design accepts one that equals the quotient to the decimals the client wrote.
 fn check_proportion_magnitude(
@@ -400,7 +447,11 @@ pub(crate) fn coded_from_group(group_id: &str, token: &str) -> Result<Obj, FlatE
     {
         return typed::dv_coded_text(token, "openehr", &concept.id);
     }
-    typed::dv_coded_text(token, "openehr", token)
+    // A token the group does not have names no code, and none is made of it.
+    Err(FlatError::InvalidValue {
+        path: String::new(),
+        reason: format!("is no code and no rubric of the openEHR group {group_id}"),
+    })
 }
 
 /// The `listOpen` marker from the first web-template input that carries one
@@ -501,7 +552,18 @@ fn is_known_suffix(base: &str, suffix: &str) -> bool {
             "integrity_check_algorithm",
             "data",
         ],
-        "DV_INTERVAL" => &[
+        "TERM_MAPPING" => &["match"],
+        "LINK" => &["type", "meaning", "target"],
+        "OBJECT_REF" => &["type", "id", "id_scheme", "scheme", "namespace"],
+        "FEEDER_AUDIT_DETAILS" => &["system_id", "version_id", "time"],
+        "INSTRUCTION_DETAILS" => &["path", "composition_uid", "activity_id"],
+        "PARTICIPATION" => {
+            return matches!(
+                suffix,
+                "function" | "mode" | "name" | "id" | "id_scheme" | "id_namespace"
+            ) || known::is_inline_identifier(suffix);
+        }
+        "DV_INTERVAL" | "REFERENCE_RANGE" => &[
             "lower_unbounded",
             "upper_unbounded",
             "lower_included",
@@ -511,27 +573,6 @@ fn is_known_suffix(base: &str, suffix: &str) -> bool {
         _ => &[],
     };
     base_ok.contains(&suffix)
-}
-
-/// Reject any `|suffix` on `node` not defined for `base` (master05 per-type
-/// tables); the bare datum and `other` are always tolerated here.
-fn reject_unknown_suffixes(node: &SimNode, base: &str, path: &str) -> Result<(), FlatError> {
-    for key in node.attrs.keys() {
-        if key.is_empty() || key == "other" {
-            continue;
-        }
-        // A leaf datum suffix is single-level; guard defensively against a
-        // chained key by checking its leading part.
-        let head = key.split('|').next().unwrap_or(key);
-        if !is_known_suffix(base, head) {
-            return Err(FlatError::UnknownSuffix {
-                rm_type: base.to_owned(),
-                suffix: key.to_string(),
-                path: path.to_owned(),
-            });
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
