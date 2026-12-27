@@ -57,6 +57,7 @@ pub(crate) mod one_ehr;
 mod or_exists;
 pub mod own_records;
 mod param;
+mod partner;
 mod pinned;
 mod predicate;
 mod project;

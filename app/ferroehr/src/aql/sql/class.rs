@@ -16,15 +16,19 @@
 //! | number | a JSON number; a whole `DV_QUANTITY`, `DV_COUNT`, `DV_PROPORTION`, `DV_ORDINAL`, `DV_SCALE`, `DV_DURATION` | its magnitude or value (RM `data_types` master06) |
 //! | date | a whole `DV_DATE` or `DV_DATE_TIME`, and its `value` | its instant (RM `data_types` master07) |
 //! | time | a whole `DV_TIME`, and its `value` | its instant on one day, its offset applied |
-//! | text | any other JSON string; a whole text, URI, code or identifier | its text |
-//! | flag | a JSON Boolean, a whole `DV_BOOLEAN` | its Boolean |
+//! | text | any other JSON string | its text |
+//! | flag | a JSON Boolean | its Boolean |
+//! | whole text | a whole text, URI, code or identifier | its string, with another of the class alone |
 //!
 //! Values of two classes have no order together: a comparison of them is
 //! unknown, so it keeps no row under `=`, `!=` or `NOT`. The text defines the
 //! operators for primitives and `Ordered` types only (§ORDER BY); the unknown
 //! answer, and the order of the classes in `ORDER BY`, `MIN` and `MAX`, are our
-//! own design. One pair is known: a number, a Boolean and a whole duration equal
-//! the string they are written as ([`Texts::Written`]).
+//! own design. Two pairs are known. A number and a Boolean equal the string they
+//! are written as ([`Texts::Written`]). The `value` of a date/time is a `String`
+//! (RM `data_types` master07), so with a string that names no date/time it
+//! compares by its text; the text of a function or another path is read as the
+//! literal of it is.
 //!
 //! Two whole values compare only where the RM says they do (`DV_ORDERED`
 //! `is_strictly_comparable_to`): of one type, a `DV_QUANTITY` of the same units
@@ -40,19 +44,17 @@
 //! one is a local time of the session, as a date-time is, and none wraps at
 //! midnight: our own design.
 //!
-//! A whole text compares by its string: our own design, for AQL says nothing of
-//! it. §LIKE is the nearest text: it admits a path to data that "has a String
-//! representation" and says that a pattern without a wildcard "acts like the `=`
-//! (equal) operator".
+//! A whole text, code, identifier or Boolean is no primitive and not `Ordered`,
+//! so a string, a number and a Boolean are unknown to it, and a whole duration
+//! compares with a number alone: our own design, for AQL says nothing of it. Its
+//! string is what `LIKE` reads, which admits a path to data that "has a String
+//! representation" (§LIKE), and what `ORDER BY`, `MIN` and `MAX` go by.
 
-use openehr_query::lexer::CompOp;
-use sea_query::{Expr, ExprTrait as _};
+use sea_query::Expr;
 
-use crate::aql::ir::{Coercion, PathTarget};
+use crate::aql::ir::{Coercion, PathTarget, VersionField};
 
 use super::ValueMode;
-use super::coerce::{is_number, numeric_cast};
-use super::expr::{binoper, call, cast};
 
 /// What a comparison or an order reads of a mixed-type leaf.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,12 +82,12 @@ impl Key {
         match self {
             Self::Moment(_)
             | Self::Extreme
-            | Self::Text(Texts::Strings | Texts::Written | Texts::Sorted) => true,
+            | Self::Text(Texts::UndatedStrings | Texts::UndatedWritten | Texts::Sorted) => true,
             Self::Number
             | Self::Flag
             | Self::Measure
             | Self::Amount
-            | Self::Text(Texts::Sought) => false,
+            | Self::Text(Texts::Strings | Texts::Written | Texts::Whole) => false,
         }
     }
 }
@@ -103,15 +105,20 @@ pub(super) enum Truth {
 /// Which values a text key reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Texts {
-    /// The text class alone, which `<` and `>` compare.
+    /// Every JSON string, which `<` and `>` compare with a string that names no
+    /// date/time.
     Strings,
-    /// The text class, and a JSON number, a Boolean or a whole duration as it is
-    /// written, which `=`, `!=` and `matches` compare with a string (#6090).
+    /// The text class alone, which `<` and `>` compare with a date/time.
+    UndatedStrings,
+    /// Every JSON string, and a number or a Boolean as it is written, which `=`,
+    /// `!=` and `matches` compare with a string (#6090).
     Written,
-    /// [`Self::Written`], and a date/time by its text, for an equality that does
-    /// not tell false from unknown ([`Truth::Two`]).
-    Sought,
-    /// The text class and the flags, the last key of `ORDER BY`.
+    /// [`Self::Written`] without the date/times, which compare with a date/time
+    /// by their instant.
+    UndatedWritten,
+    /// The string of a whole text, code or identifier alone.
+    Whole,
+    /// The text class, the whole texts and the flags, the last key of `ORDER BY`.
     Sorted,
 }
 
@@ -183,6 +190,11 @@ const NUMERIC_TYPES: [&str; 6] = [
 /// such as the date/time types" (RM `data_types` §`DV_AMOUNT`).
 const AMOUNT_TYPES: [&str; 4] = ["DV_QUANTITY", "DV_COUNT", "DV_PROPORTION", "DV_DURATION"];
 
+/// The type of a whole text of the commit audit (RM `common` master05
+/// §`AUDIT_DETAILS`, §`ATTESTATION`).
+static AUDIT_TEXT: std::sync::LazyLock<[String; 1]> =
+    std::sync::LazyLock::new(|| ["DV_TEXT".to_owned()]);
+
 /// The primitive types whose JSON form is a number.
 const NUMBERS: [&str; 4] = ["Integer", "Integer64", "Real", "Double"];
 
@@ -195,8 +207,8 @@ pub(super) struct Candidates<'a> {
 }
 
 impl<'a> Candidates<'a> {
-    /// The candidates of the leaf a path target reads, none for a VERSION or
-    /// EHR field.
+    /// The candidates of the leaf a path target reads, none for a primitive
+    /// VERSION or EHR field.
     pub(super) fn of(target: &'a PathTarget) -> Self {
         match target {
             PathTarget::Data(leaf)
@@ -205,11 +217,39 @@ impl<'a> Candidates<'a> {
                 types: leaf.types.names(),
                 dated: leaf.dated,
             },
+            PathTarget::Version {
+                field: VersionField::Description | VersionField::CommitAuditReason,
+                ..
+            } => Self {
+                types: AUDIT_TEXT.as_slice(),
+                dated: false,
+            },
             PathTarget::Version { .. } | PathTarget::Ehr { .. } => Self {
                 types: &[],
                 dated: false,
             },
         }
+    }
+
+    /// Whether the leaf holds a whole data value or a code in every row, and so
+    /// no string, number or Boolean of its own.
+    fn whole(self) -> bool {
+        !self.types.is_empty()
+            && self
+                .types
+                .iter()
+                .all(|t| t.starts_with("DV_") || t == "CODE_PHRASE")
+    }
+
+    /// Whether some value of the leaf may compare with a number.
+    pub(super) fn counts(self) -> bool {
+        !self.whole() || self.any(&NUMERIC_TYPES)
+    }
+
+    /// Whether some value of the leaf may compare with a string or a Boolean
+    /// that it writes itself.
+    pub(super) fn writes(self) -> bool {
+        !self.whole()
     }
 
     /// Whether some candidate type is one of `set`.
@@ -286,6 +326,11 @@ fn whole_arm(types: &[&str], then: &str) -> String {
 /// What `key` reads of `stored`, a leaf of `types`; `NULL` for a value the key
 /// does not read, so a comparison with it is unknown.
 pub(super) fn key(stored: Stored, key: Key, types: &[String]) -> Expr {
+    let stored = if key.reads_kind() {
+        stored
+    } else {
+        Stored::whole(stored.value)
+    };
     match key {
         Key::Number => stored.case(&[
             "WHEN jsonb_typeof($1) = 'number' THEN ($1 #>> '{}'::text[])::numeric".to_owned(),
@@ -305,10 +350,19 @@ pub(super) fn key(stored: Stored, key: Key, types: &[String]) -> Expr {
             }
             stored.case(&arms)
         }
-        Key::Text(Texts::Strings) => text(stored, "'string'", &TEXTS, types),
-        Key::Text(Texts::Written | Texts::Sought) => {
-            let valued = [&TEXTS[..], &["DV_DURATION"]].concat();
-            text(stored, "'string', 'number', 'boolean'", &valued, types)
+        Key::Text(Texts::Strings | Texts::UndatedStrings) => {
+            let arm = scalar_arm(&stored, "'string'");
+            stored.case(&[arm])
+        }
+        Key::Text(Texts::Written | Texts::UndatedWritten) => {
+            let arm = scalar_arm(&stored, "'string', 'number', 'boolean'");
+            stored.case(&[arm])
+        }
+        Key::Text(Texts::Whole) => {
+            // The arm of the scalars keeps the `CASE` whole for a leaf without a whole text.
+            let mut arms = vec!["WHEN jsonb_typeof($1) <> 'object' THEN NULL::text".to_owned()];
+            arms.extend(string_arms(&TEXTS, types));
+            stored.case(&arms)
         }
         Key::Text(Texts::Sorted) => {
             let valued = [&TEXTS[..], &["DV_BOOLEAN"]].concat();
@@ -316,7 +370,6 @@ pub(super) fn key(stored: Stored, key: Key, types: &[String]) -> Expr {
         }
         Key::Flag => stored.case(&[
             "WHEN jsonb_typeof($1) = 'boolean' THEN ($1 #>> '{}'::text[])::boolean".to_owned(),
-            whole_arm(&["DV_BOOLEAN"], "($1 ->> 'value')::boolean"),
         ]),
         // NOTE: RM `data_types` `is_strictly_comparable_to`: a `DV_QUANTITY` goes by its units and
         // units system, UCUM where it is not set, a `DV_PROPORTION` by its `type`, any other by
@@ -384,17 +437,22 @@ fn string_arms(valued: &[&str], types: &[String]) -> Vec<String> {
     arms
 }
 
-/// The text of a JSON scalar of one of the JSON types `scalars` that is no
-/// date/time, and of a whole value ([`string_arms`]).
-fn text(stored: Stored, scalars: &str, valued: &[&str], types: &[String]) -> Expr {
+/// The arm that reads the text of a JSON scalar of one of the JSON types
+/// `scalars`; where the kind of `stored` was read ([`Key::reads_kind`]), of one
+/// that is no date/time.
+fn scalar_arm(stored: &Stored, scalars: &str) -> String {
     let undated = if stored.kind.is_some() {
         format!(" AND ($2 IN ({})) IS NOT TRUE", type_list(&DATE_TIME_TYPES))
     } else {
         String::new()
     };
-    let mut arms = vec![format!(
-        "WHEN jsonb_typeof($1) IN ({scalars}){undated} THEN $1 #>> '{{}}'::text[]"
-    )];
+    format!("WHEN jsonb_typeof($1) IN ({scalars}){undated} THEN $1 #>> '{{}}'::text[]")
+}
+
+/// The text of a JSON scalar of one of the JSON types `scalars` that is no
+/// date/time, and of a whole value ([`string_arms`]).
+fn text(stored: Stored, scalars: &str, valued: &[&str], types: &[String]) -> Expr {
+    let mut arms = vec![scalar_arm(&stored, scalars)];
     arms.extend(string_arms(valued, types));
     stored.case(&arms)
 }
@@ -475,194 +533,6 @@ pub(super) fn order_keys(leaf: Candidates<'_>) -> Vec<Key> {
     keys
 }
 
-/// The shape of an ISO 8601 date or date-time, reduced precision and compact
-/// forms included (BASE `foundation_types` master06 §Time Types); the space
-/// before a time is the form PostgreSQL's own parser accepts.
-///
-/// Rust and PostgreSQL both read this pattern and [`TIME_SHAPE`], so a literal
-/// and a text a function gives are dates and times by one rule.
-const DATE_SHAPE: &str = "[0-9]{4}(?:-[0-9]{2}(?:-[0-9]{2})?|[0-9]{2}(?:[0-9]{2})?)?\
-    (?:[Tt ][0-9]{2}(?::[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]+)?)?\
-    |[0-9]{2}(?:[0-9]{2}(?:[.,][0-9]+)?)?)?(?:[Zz]|[+-][0-9]{2}(?::?[0-9]{2})?)?)?";
-
-/// The shape of an ISO 8601 time of the day, whose fields a day has, so `1299`
-/// is none.
-///
-/// `2026-05` is a month and never 20:26 five hours behind UTC: our own design,
-/// for a query that names a month asks for dates. With a `T` or the minutes of
-/// the offset (`T2026-05`, `2026-05:00`) it is that time.
-const TIME_SHAPE: &str = "[Tt](?:[01][0-9]|2[0-4])\
-    (?::[0-5][0-9](?::[0-5][0-9](?:[.,][0-9]+)?)?\
-    |[0-5][0-9](?:[0-5][0-9](?:[.,][0-9]+)?)?)?(?:[Zz]|[+-][0-9]{2}(?::?[0-9]{2})?)?\
-    |(?:[01][0-9]|2[0-4])\
-    (?::[0-5][0-9](?::[0-5][0-9](?:[.,][0-9]+)?)?\
-    |[0-5][0-9][0-5][0-9](?:[.,][0-9]+)?)?(?:[Zz]|[+-][0-9]{2}(?::?[0-9]{2})?)?\
-    |(?:[01][0-9]|2[0-4])[0-5][0-9]\
-    (?:[Zz]|[+][0-9]{2}(?::?[0-9]{2})?|-[0-9]{2}:?[0-9]{2})?";
-
-/// The date/time of `kind` that the text a statement computes names, `NULL`
-/// for a text that has another shape.
-fn computed_moment(kind: TemporalKinds, text: Expr) -> Expr {
-    let shape = match kind {
-        TemporalKinds::Time => TIME_SHAPE,
-        TemporalKinds::Date | TemporalKinds::Any => DATE_SHAPE,
-    };
-    let shaped = Expr::cust_with_exprs(format!("substring($1, '^({shape})$')"), [text]);
-    moment(kind, shaped)
-}
-
-/// Whether `s` is an ISO-8601 date, time, or date-time literal in the shapes
-/// the temporal floor accepts ([`DATE_SHAPE`], [`TIME_SHAPE`]). The whole values
-/// it compares with: a date or a date-time names an instant on the calendar, a
-/// time one on no date. A string that has both shapes, as `2026` and `104500`
-/// do, is of both kinds, and the class of the value it meets decides. `None` for
-/// a string that is no date/time at all.
-pub(super) fn temporal_kinds(s: &str) -> Option<TemporalKinds> {
-    static ISO_TEMPORAL: std::sync::LazyLock<(regex::Regex, regex::Regex)> =
-        std::sync::LazyLock::new(|| {
-            #[expect(
-                clippy::expect_used,
-                reason = "a hardcoded regex literal should always compile; covered by \
-                          the temporal planner tests"
-            )]
-            let shapes = (
-                regex::Regex::new(&format!("^(?:{DATE_SHAPE})$"))
-                    .expect("hardcoded ISO-8601 date shape regex should be valid"),
-                regex::Regex::new(&format!("^(?:{TIME_SHAPE})$"))
-                    .expect("hardcoded ISO-8601 time shape regex should be valid"),
-            );
-            shapes
-        });
-    let (date, time) = &*ISO_TEMPORAL;
-    match (date.is_match(s), time.is_match(s)) {
-        (true, true) => Some(TemporalKinds::Any),
-        (true, false) => Some(TemporalKinds::Date),
-        (false, true) => Some(TemporalKinds::Time),
-        (false, false) => None,
-    }
-}
-
-/// The first of `tests` that is known. Each reads a key of another class, at
-/// most one of which a value has, so the answer is that one's, `NULL` included.
-pub(super) fn by_class(mut tests: Vec<Expr>) -> Expr {
-    match tests.len() {
-        0 => Expr::cust("NULL::boolean"),
-        1 => tests.remove(0),
-        _ => call("COALESCE", tests),
-    }
-}
-
-/// Whether one of `tests` holds, asked in their order; `false` without one.
-pub(super) fn some_holds(tests: Vec<Expr>) -> Expr {
-    tests
-        .into_iter()
-        .reduce(sea_query::ExprTrait::or)
-        .unwrap_or_else(|| Expr::val(false))
-}
-
-/// What a mixed-type leaf is compared with, by its class.
-pub(super) enum Partner {
-    /// A number.
-    Number(Expr),
-    /// A Boolean.
-    Flag(Expr),
-    /// A string and, for an ISO 8601 date/time where the leaf can be one, each
-    /// kind it compares with and what it names as that kind.
-    Text {
-        /// The string.
-        text: Expr,
-        /// Each kind and the date/time of it.
-        moments: Vec<(TemporalKinds, Expr)>,
-    },
-}
-
-impl Partner {
-    /// The partner a bound value makes for `leaf`.
-    pub(super) fn of(value: sea_query::Value, leaf: Candidates<'_>) -> Self {
-        if is_number(&value) {
-            return Self::Number(numeric_cast(value));
-        }
-        if matches!(value, sea_query::Value::Bool(Some(_))) {
-            return Self::Flag(cast(Expr::val(value), "boolean"));
-        }
-        let kinds = match &value {
-            sea_query::Value::String(Some(s)) => temporal_kinds(s),
-            _ => None,
-        };
-        Self::text(cast(Expr::val(value), "text"), kinds, leaf, moment)
-    }
-
-    /// The partner the string a function gives makes for `leaf`: each row's own
-    /// text says whether it is a date or a time, as a literal of it would.
-    pub(super) fn computed(text: Expr, leaf: Candidates<'_>) -> Self {
-        Self::text(text, Some(TemporalKinds::Any), leaf, computed_moment)
-    }
-
-    /// The partner the string `text` makes for `leaf`, a date/time of `kinds` as
-    /// `named` reads it.
-    fn text(
-        text: Expr,
-        kinds: Option<TemporalKinds>,
-        leaf: Candidates<'_>,
-        named: fn(TemporalKinds, Expr) -> Expr,
-    ) -> Self {
-        let moments = leaf
-            .kinds(kinds)
-            .map(|kind| (kind, named(kind, text.clone())))
-            .collect();
-        Self::Text { text, moments }
-    }
-
-    /// The comparison `leaf op partner`, or `partner op leaf` when the leaf is
-    /// on the right, over the keys `read` answers, which tells apart what
-    /// `truth` names.
-    ///
-    /// # Errors
-    /// The error of `read`.
-    pub(super) fn compare<E>(
-        self,
-        op: CompOp,
-        leaf_left: bool,
-        truth: Truth,
-        mut read: impl FnMut(Key) -> Result<Expr, E>,
-    ) -> Result<Expr, E> {
-        // A date written as the text sought is equal, and needs no reading of either.
-        let sought = truth == Truth::Two && op == CompOp::Eq;
-        let pairs = match self {
-            Self::Number(n) => vec![(Key::Number, n)],
-            Self::Flag(b) => vec![(Key::Flag, b)],
-            Self::Text { text, moments } => {
-                let texts = match op {
-                    CompOp::Eq if sought => Texts::Sought,
-                    CompOp::Eq | CompOp::Ne => Texts::Written,
-                    _ => Texts::Strings,
-                };
-                std::iter::once((Key::Text(texts), text))
-                    .chain(
-                        moments
-                            .into_iter()
-                            .map(|(kind, instant)| (Key::Moment(kind), instant)),
-                    )
-                    .collect()
-            }
-        };
-        let mut tests = Vec::with_capacity(pairs.len());
-        for (by, value) in pairs {
-            let read = read(by)?;
-            tests.push(if leaf_left {
-                read.binary(binoper(op), value)
-            } else {
-                value.binary(binoper(op), read)
-            });
-        }
-        Ok(if sought {
-            some_holds(tests)
-        } else {
-            by_class(tests)
-        })
-    }
-}
-
 /// A class of values that have an order together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Class {
@@ -671,12 +541,50 @@ enum Class {
     Time,
     Text,
     Flag,
+    WholeText,
+}
+
+/// The typed comparison strategy of `target`: the path's own, and that of a
+/// mixed-type leaf for a whole text, code, identifier or Boolean, which is no
+/// string and no Boolean (see the module header).
+pub(crate) fn comparison(target: &PathTarget) -> Coercion {
+    compared_as(target.coercion(), Candidates::of(target).types)
+}
+
+/// [`comparison`] of a leaf of `types` whose own strategy is `coercion`.
+pub(crate) fn compared_as(coercion: Coercion, types: &[String]) -> Coercion {
+    let leaf = Candidates {
+        types,
+        dated: false,
+    };
+    match coercion {
+        Coercion::Text | Coercion::Boolean if leaf.whole() => Coercion::Raw,
+        _ => coercion,
+    }
+}
+
+/// The kinds of date/time `target` may hold.
+pub(super) fn date_kinds(target: &PathTarget) -> Vec<TemporalKinds> {
+    if target.coercion() == Coercion::Temporal {
+        return vec![TemporalKinds::Date];
+    }
+    Candidates::of(target)
+        .kinds(Some(TemporalKinds::Any))
+        .collect()
+}
+
+/// The mode that reads the strings of `target` that are no date/time, `None`
+/// for a path that holds none.
+pub(super) fn strings(target: &PathTarget) -> Option<ValueMode> {
+    readings(target)
+        .into_iter()
+        .find_map(|(class, mode)| (class == Class::Text).then_some(mode))
 }
 
 /// The classes the values of `target` may have, each with the mode that reads
 /// a value of it and `NULL` for any other.
 fn readings(target: &PathTarget) -> Vec<(Class, ValueMode)> {
-    let coercion = target.coercion();
+    let coercion = comparison(target);
     let one = |class| vec![(class, ValueMode::Value(coercion))];
     match coercion {
         Coercion::Magnitude => one(Class::Number),
@@ -703,10 +611,16 @@ fn readings(target: &PathTarget) -> Vec<(Class, ValueMode)> {
                 ),
                 (
                     Class::Text,
-                    Key::Text(Texts::Strings),
-                    leaf.any(&["String", "CODE_PHRASE", "DV_IDENTIFIER"]) || leaf.any(&TEXTS),
+                    Key::Text(Texts::UndatedStrings),
+                    leaf.any(&["String"]),
                 ),
-                (Class::Flag, Key::Flag, leaf.any(&["Boolean", "DV_BOOLEAN"])),
+                (Class::Flag, Key::Flag, leaf.any(&["Boolean"])),
+                (
+                    Class::WholeText,
+                    Key::Text(Texts::Whole),
+                    leaf.whole()
+                        && (leaf.any(&TEXTS) || leaf.any(&["CODE_PHRASE", "DV_IDENTIFIER"])),
+                ),
             ]
             .into_iter()
             .filter(|(_, _, may)| *may)
@@ -739,8 +653,8 @@ pub(super) fn shared_readings(left: &PathTarget, right: &PathTarget) -> Option<V
     let alike = matches!(one, [only] if one == other
         && !matches!(only.as_str(), "DV_QUANTITY" | "DV_PROPORTION"));
     let measured = whole(left) && whole(right) && !alike;
-    let coercion = left.coercion();
-    if coercion != Coercion::Raw && coercion == right.coercion() && !measured {
+    let coercion = comparison(left);
+    if coercion != Coercion::Raw && coercion == comparison(right) && !measured {
         return None;
     }
     let right = readings(right);

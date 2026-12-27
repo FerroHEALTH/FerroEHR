@@ -505,7 +505,9 @@ impl Builder<'_> {
         if !matches!(
             mode,
             ValueMode::Value(Coercion::Text | Coercion::Raw)
-                | ValueMode::Raw(Key::Text(Texts::Written | Texts::Sought | Texts::Strings))
+                | ValueMode::Raw(Key::Text(
+                    Texts::Written | Texts::UndatedWritten | Texts::Strings | Texts::UndatedStrings
+                ))
         ) || !leaf.anchor.is_empty()
             || leaf.root_predicate.is_some()
             || leaf.fragment.iter().any(|s| s.predicate.is_some())

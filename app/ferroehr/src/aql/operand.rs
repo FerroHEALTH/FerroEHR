@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! How the operands of a comparison, a pattern and a function are typed: a path
-//! to a whole text stands for its string, and the type of the path decides how
-//! the two sides compare (QUERY master03 §Comparison operators, §LIKE).
+//! to a whole text stands for its string in a pattern, a function and an order,
+//! and the type of the path decides how the two sides of a comparison compare
+//! (QUERY master03 §Comparison operators, §LIKE).
 
 use super::analyze::{all_date_time, leaf_coercion};
 use super::ir::{Coercion, FragmentStep, Operand, PathTarget, TypeSet, TypedLit};
 use super::ir_impl::function_result;
-use super::sql::class::text_member;
+use super::sql::class::{comparison, text_member};
 
-/// The path of the string `target` stands for in a comparison or an order when
-/// it names a whole text, code or identifier ([`text_member`]), as
+/// The path of the string `target` stands for in a pattern, a function or an
+/// order when it names a whole text, code or identifier ([`text_member`]), as
 /// `c/name/value` for `c/name`; any other path unchanged.
 ///
 /// With `rendition`, for `LIKE` and the string functions, a whole date/time or
@@ -40,11 +41,11 @@ pub(crate) fn as_text(mut target: PathTarget, rendition: bool) -> PathTarget {
     target
 }
 
-/// The operand `op` as it is compared, or read as a string with `rendition`: a
-/// path to a whole text by its string ([`as_text`]).
-pub(super) fn compared(op: Operand, rendition: bool) -> Operand {
+/// The operand `op` as a string function reads it: a path to a whole text or
+/// date/time by its string ([`as_text`]).
+pub(super) fn read_as_text(op: Operand) -> Operand {
     match op {
-        Operand::Path(target) => Operand::Path(as_text(target, rendition)),
+        Operand::Path(target) => Operand::Path(as_text(target, true)),
         other => other,
     }
 }
@@ -54,7 +55,7 @@ pub(super) fn compared(op: Operand, rendition: bool) -> Operand {
 /// the one that gives no text decides, so `a op b` reads as its mirror does.
 pub(super) fn comparison_coercion(lhs: &Operand, rhs: &Operand) -> Coercion {
     match (lhs, rhs) {
-        (Operand::Path(path), _) | (_, Operand::Path(path)) => path.coercion(),
+        (Operand::Path(path), _) | (_, Operand::Path(path)) => comparison(path),
         (Operand::Function { func, .. }, Operand::Function { func: other, .. })
             if function_result(*func) == Coercion::Text =>
         {

@@ -8,10 +8,9 @@ use std::collections::BTreeSet;
 
 use sea_query::{ArrayType, Expr, ExprTrait as _, Value};
 
-use super::class::{
-    Candidates, Key, TemporalKinds, Texts, Truth, by_class, moment, some_holds, temporal_kinds,
-};
+use super::class::{Candidates, Key, TemporalKinds, Texts, Truth, moment};
 use super::expr::cast;
+use super::partner::{by_class, some_holds, temporal_kinds};
 
 /// Whether `value` equals one of `members`, bound as one array of
 /// `element`s and read through an initplan, so a custom plan sees the set no
@@ -79,10 +78,17 @@ fn among(value: Expr, items: &[String], element: SetElement) -> Expr {
 pub(super) struct Members {
     numbers: Vec<String>,
     flags: BTreeSet<bool>,
+    /// The strings a value the leaf writes itself compares with.
     texts: Vec<String>,
+    /// Those of `texts` that name no date/time the leaf can be, which the `value`
+    /// of one compares with by its text.
+    undated: Vec<String>,
     dates: Vec<String>,
     times: Vec<String>,
-    /// Whether the list names a `NULL`, which no value is known to equal.
+    /// How many strings name a date/time the leaf can be, a date, a time or both.
+    dated: usize,
+    /// Whether the list names a `NULL` or an item of another kind than the leaf
+    /// holds, which no value is known to equal.
     unknown: bool,
 }
 
@@ -91,19 +97,30 @@ impl Members {
     /// or a `NULL`, which are all a query binds (`Builder::bind_value`).
     pub(super) fn add(&mut self, value: Value, leaf: Candidates<'_>) {
         match value {
-            Value::BigInt(Some(n)) => self.numbers.push(n.to_string()),
-            Value::Double(Some(n)) => self.numbers.push(n.to_string()),
-            Value::Bool(Some(b)) => {
+            Value::BigInt(Some(n)) if leaf.counts() => self.numbers.push(n.to_string()),
+            Value::Double(Some(n)) if leaf.counts() => self.numbers.push(n.to_string()),
+            Value::Bool(Some(b)) if leaf.writes() => {
                 self.flags.insert(b);
             }
             Value::String(Some(text)) => {
+                let mut dated = false;
                 for kind in leaf.kinds(temporal_kinds(&text)) {
+                    dated = true;
                     match kind {
                         TemporalKinds::Time => self.times.push(text.clone()),
                         TemporalKinds::Date | TemporalKinds::Any => self.dates.push(text.clone()),
                     }
                 }
-                self.texts.push(text);
+                self.dated += usize::from(dated);
+                match (leaf.writes(), dated) {
+                    (true, true) => self.texts.push(text),
+                    (true, false) => {
+                        self.undated.push(text.clone());
+                        self.texts.push(text);
+                    }
+                    (false, true) => {}
+                    (false, false) => self.unknown = true,
+                }
             }
             _ => self.unknown = true,
         }
@@ -136,13 +153,19 @@ impl Members {
                 .map(|b| cast(Expr::val(b), "boolean"));
             any.push(read(Key::Flag)?.is_in(flags));
         }
-        if !self.texts.is_empty() {
-            let written = read(Key::Text(if sought {
-                Texts::Sought
-            } else {
-                Texts::Written
-            }))?;
-            let mut tests = vec![among(written, &self.texts, SetElement::Text)];
+        if !self.texts.is_empty() || self.dated > 0 {
+            let mut tests = Vec::with_capacity(4);
+            if !self.texts.is_empty() {
+                let written = read(Key::Text(if sought || self.dated == 0 {
+                    Texts::Written
+                } else {
+                    Texts::UndatedWritten
+                }))?;
+                tests.push(among(written, &self.texts, SetElement::Text));
+            }
+            // An item that names a date/time of another kind leaves the `OR` unknown where
+            // no item is equal.
+            let or_unknown = |test: Expr| test.or(Expr::cust("NULL::boolean"));
             for (kinds, items) in [
                 (TemporalKinds::Date, &self.dates),
                 (TemporalKinds::Time, &self.times),
@@ -152,12 +175,16 @@ impl Members {
                 }
                 let moment = read(Key::Moment(kinds))?;
                 let test = among(moment, items, SetElement::Moment(kinds));
-                // An item of another class leaves the `OR` unknown where no item is equal.
-                tests.push(if sought || items.len() == self.texts.len() {
+                tests.push(if sought || items.len() == self.dated {
                     test
                 } else {
-                    test.or(Expr::cust("NULL::boolean"))
+                    or_unknown(test)
                 });
+            }
+            // A date/time none of the lists above reads, beside strings that name none.
+            if !sought && self.dated > 0 && !self.undated.is_empty() {
+                let strings = read(Key::Text(Texts::Strings))?;
+                tests.push(or_unknown(among(strings, &self.undated, SetElement::Text)));
             }
             any.push(if sought {
                 some_holds(tests)

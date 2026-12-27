@@ -21,7 +21,7 @@ use crate::db::iden::{Ehr, Node};
 use openehr_query::lexer::CompOp;
 
 use super::archetype::archetype_predicate;
-use super::class::{self, Candidates, Partner, Stored, Truth};
+use super::class::{self, Candidates, Stored, Truth};
 use super::coerce::{coerce_rhs, coerce_value};
 use super::compact::{subject_is_self, version_uid_text};
 use super::expr::{
@@ -31,6 +31,7 @@ use super::from::is_vo_root_type;
 use super::function::read_as;
 use super::jsonpath::jsonpath;
 use super::listed::Members;
+use super::partner::{Partner, by_class};
 use super::value::path_items;
 use super::{Builder, ValueMode};
 
@@ -129,7 +130,7 @@ impl Builder<'_> {
         if let (Operand::Path(left), Operand::Path(right)) = (lhs, rhs)
             && let Some(readings) = class::shared_readings(left, right)
         {
-            let tests = readings
+            let mut tests = readings
                 .into_iter()
                 .map(|shared| {
                     let l = self.value_expr(left, shared.left)?;
@@ -143,11 +144,45 @@ impl Builder<'_> {
                     Ok(class::where_comparable(l, r, test))
                 })
                 .collect::<Result<Vec<_>, AqlError>>()?;
-            return Ok(class::by_class(tests));
+            tests.extend(self.date_beside_text(left, op, right, true)?);
+            tests.extend(self.date_beside_text(right, op, left, false)?);
+            return Ok(by_class(tests));
         }
         let l = self.operand_value(lhs, coercion)?;
         let r = self.operand_value(rhs, coercion)?;
         Ok(l.binary(binoper(op), r))
+    }
+
+    /// The comparison of the date/times of `dated` with the strings of `texts`,
+    /// each as the literal of it would compare, `dated` on the left where
+    /// `dated_left`; `None` where no row has such a pair.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the path lowerings.
+    fn date_beside_text(
+        &mut self,
+        dated: &PathTarget,
+        op: CompOp,
+        texts: &PathTarget,
+        dated_left: bool,
+    ) -> Result<Option<Expr>, AqlError> {
+        let kinds = class::date_kinds(dated);
+        let Some(mode) = class::strings(texts).filter(|_| !kinds.is_empty()) else {
+            return Ok(None);
+        };
+        let text = self.value_expr(texts, mode)?;
+        let partner = Partner::of_dates(text, dated, kinds);
+        let typed = dated.coercion() == Coercion::Temporal;
+        partner
+            .compare(op, dated_left, Truth::Three, |key| {
+                let mode = if typed {
+                    ValueMode::Value(Coercion::Temporal)
+                } else {
+                    ValueMode::Raw(key)
+                };
+                self.value_expr(dated, mode)
+            })
+            .map(Some)
     }
 
     /// The path, what it is compared with by class ([`Partner`]) and whether
@@ -177,8 +212,8 @@ impl Builder<'_> {
             Operand::Function { func, args } => {
                 let call = self.scalar_fn_expr(*func, args)?;
                 match function_result(*func) {
-                    Coercion::Magnitude => Partner::Number(call),
-                    Coercion::Boolean => Partner::Flag(call),
+                    Coercion::Magnitude => Partner::number(call, leaf),
+                    Coercion::Boolean => Partner::flag(call, leaf),
                     Coercion::Text | Coercion::Temporal | Coercion::Raw => {
                         Partner::computed(call, leaf)
                     }
