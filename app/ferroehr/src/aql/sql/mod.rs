@@ -34,6 +34,7 @@ pub mod composition_reads;
 mod condition;
 mod contained;
 mod defer;
+mod elements;
 mod entry;
 pub(crate) mod expr;
 mod extreme;
@@ -78,6 +79,7 @@ use super::error::{AqlError, SqlError};
 use super::ir::{Coercion, Params, QueryDomain, QueryIr};
 use super::lineage::ArchetypeLineage;
 
+use elements::StepBinding;
 use expr::col;
 use readers::{EhrAccessReaders, PolicyParties};
 
@@ -202,9 +204,6 @@ pub struct FragmentCell {
     pub group: usize,
     /// The fragment path, `None` for the whole fragment.
     pub path: Option<crate::aql::fragment::FragmentPath>,
-    /// Whether every match is one array cell (`NULL` for none) rather than
-    /// the first match.
-    pub list: bool,
     /// Whether the first SQL column is the source's root predicate, which
     /// must hold for the cell to carry a value.
     pub guarded: bool,
@@ -526,7 +525,7 @@ struct Builder<'a> {
     /// The EHDS Art. 8 and Art. 3(3) access gates, read once when the builder
     /// starts (`crate::system_log::access_context`).
     gates: gates::Gates<'a>,
-    /// The structure steps the SELECT paths bind once per row
+    /// The structure steps and list elements the SELECT paths bind once per row
     /// ([`Builder::bind_select_paths`]), one entry per distinct step prefix.
     step_bindings: Vec<StepBinding>,
     /// The node aliases whose stored columns the projection returns, in
@@ -543,15 +542,6 @@ struct Builder<'a> {
     /// The walks two or more aggregates read alike, each one `LATERAL` the
     /// aggregates share (`select::SharedWalk`).
     shared_walks: Vec<shared_walk::SharedWalk>,
-}
-
-/// One bound structure-step prefix: the steps from `source` down, and the
-/// alias of the node the last of them binds in this row.
-#[derive(Debug, Clone)]
-struct StepBinding {
-    source: usize,
-    steps: Vec<super::ir::StructureStep>,
-    alias: String,
 }
 
 impl<'a> Builder<'a> {

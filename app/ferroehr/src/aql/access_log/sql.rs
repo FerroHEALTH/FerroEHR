@@ -7,8 +7,8 @@
 //! A path the store keeps as a search column reads the column, so a condition
 //! on the EHR and the time of an entry is served by the `(ehr_id,
 //! time_recorded)` index; any other path reads the stored canonical form, and
-//! one that crosses a container reaches its members through a lax SQL/JSON
-//! path (<https://www.postgresql.org/docs/18/functions-json.html>). For the
+//! one that crosses a list reads the element the row or the clause has opened
+//! ([`super::elements`]). For the
 //! person, a path the subject view leaves out reads as absent, so a condition
 //! can no more test it than a column can show it (EHDS Art. 9(2),
 //! `docs/law/eu/ehds/text.html`). No openEHR spec governs AQL over the access
@@ -22,6 +22,8 @@ use sea_query::{
 };
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 
+use super::elements::{self, Opened};
+use super::part::Part;
 use super::path::{Leaf, LogPath};
 use super::{LogCondition, LogPlan, LogQueryError, LogValue, feature};
 use crate::access_log::view::{LogReader, Restrictions, subject_withholds};
@@ -29,6 +31,8 @@ use crate::aql::error::AqlError;
 use crate::aql::ir::{ParamValue, Params};
 use crate::aql::sql::expr::aql_like_to_sql;
 use crate::ids::EhrId;
+
+mod lists;
 
 /// The alias of the record table in the statement.
 const RECORD: &str = "r";
@@ -110,9 +114,8 @@ enum Reach {
     /// The canonical form, at one value: the part that holds it, and the
     /// path in it.
     Single(&'static str, String),
-    /// The canonical form, at every member of a container: the part that
-    /// holds it, and the SQL/JSON path in it.
-    Many(Part, String),
+    /// The canonical form, through a list: the part that holds it.
+    Many(Part),
     /// Nowhere the reader may see.
     Withheld,
 }
@@ -171,6 +174,9 @@ pub fn statement(
                 .union(UnionType::All, page(second));
             for (at, order) in directions(plan).into_iter().enumerate() {
                 merged.order_by(Alias::new(key_name(at)), order);
+            }
+            for at in 0..elements::selected(plan, scope.reader, scope.restrictions).len() {
+                merged.order_by(Alias::new(elements::place_column(at)), Order::Asc);
             }
             merged
         }
@@ -273,8 +279,14 @@ impl Builder<'_> {
         if let Some(about) = about {
             select.and_where(about);
         }
+        let opened = self.open(
+            &mut select,
+            elements::selected(plan, self.reader, self.restrictions),
+            &[],
+            ("l", false),
+        )?;
         if let Some(filter) = &plan.filter {
-            select.and_where(self.condition(filter)?);
+            select.and_where(self.clause(filter, &opened, "w")?);
         }
         let mut read: Vec<Expr> = plan.order.iter().map(|(path, _)| self.key(path)).collect();
         if read.is_empty() {
@@ -293,6 +305,16 @@ impl Builder<'_> {
                 }
             }
         }
+        // NOTE: our own design (#8439), the rows of one entry keep the order of its lists, so a
+        // page ends and the next begins at the same row.
+        for (at, list) in opened.iter().enumerate() {
+            let name = Alias::new(elements::place_column(at));
+            select.expr_as(
+                Expr::col((Alias::new(&list.alias), Alias::new("n"))),
+                name.clone(),
+            );
+            select.order_by(name, Order::Asc);
+        }
         Ok(select)
     }
 
@@ -302,35 +324,40 @@ impl Builder<'_> {
         if self.reader == LogReader::Person && subject_withholds(&names, self.restrictions) {
             return Reach::Withheld;
         }
-        if let Some((_, name, typed)) = COLUMNS.iter().find(|(steps, ..)| *steps == names) {
+        // A column holds the value whatever a predicate on the way to it says.
+        if path.predicates.is_empty()
+            && let Some((_, name, typed)) = COLUMNS.iter().find(|(steps, ..)| *steps == names)
+        {
             return Reach::Column(name, *typed);
         }
         let part = Part::of(path.steps.first().map(String::as_str));
-        if path.multiple {
-            let members = path.steps.iter().map(|step| format!(".\"{step}\""));
-            return Reach::Many(
-                part,
-                std::iter::once("$".to_owned()).chain(members).collect(),
-            );
+        if !path.lists.is_empty() {
+            return Reach::Many(part);
         }
         Reach::Single(part.sql(), format!("{{{}}}", path.steps.join(",")))
     }
 
-    /// The SQL of `condition`.
-    fn condition(&self, condition: &LogCondition) -> Result<Expr, AqlError> {
+    /// The SQL of `condition`, over the elements `held` has opened.
+    fn condition(&self, condition: &LogCondition, held: &[Opened]) -> Result<Expr, AqlError> {
         Ok(match condition {
             LogCondition::Constant(constant) => truth(*constant),
-            LogCondition::Not(inner) => self.condition(inner)?.not(),
-            LogCondition::And(left, right) => self.condition(left)?.and(self.condition(right)?),
-            LogCondition::Or(left, right) => self.condition(left)?.or(self.condition(right)?),
-            LogCondition::Exists(path) => self.exists(path),
-            LogCondition::Compare { path, op, value } => self.test(path, |operand, typed| {
-                self.compare(path, operand, typed, *op, value)
-            })?,
-            LogCondition::Like { path, pattern } => self.test(path, |operand, typed| {
+            LogCondition::Not(inner) => self.condition(inner, held)?.not(),
+            LogCondition::And(left, right) => self
+                .condition(left, held)?
+                .and(self.condition(right, held)?),
+            LogCondition::Or(left, right) => {
+                self.condition(left, held)?.or(self.condition(right, held)?)
+            }
+            LogCondition::Exists(path) => self.exists(path, held)?,
+            LogCondition::Compare { path, op, value } => {
+                self.test(path, held, |operand, typed| {
+                    self.compare(path, operand, typed, *op, value)
+                })?
+            }
+            LogCondition::Like { path, pattern } => self.test(path, held, |operand, typed| {
                 self.like(path, operand, typed, pattern)
             })?,
-            LogCondition::Matches { path, values } => self.test(path, |operand, typed| {
+            LogCondition::Matches { path, values } => self.test(path, held, |operand, typed| {
                 values
                     .iter()
                     .map(|value| self.compare(path, operand.clone(), typed, CompOp::Eq, value))
@@ -340,45 +367,36 @@ impl Builder<'_> {
         })
     }
 
-    /// `EXISTS path`: whether the reader sees a value at `path`.
-    fn exists(&self, path: &LogPath) -> Expr {
-        match self.reach(path) {
-            Reach::Withheld => truth(false),
-            Reach::Column(name, _) => column(name).is_not_null(),
-            Reach::Single(part, steps) => {
-                Expr::cust_with_values(format!("({part} #> $1::text[]) IS NOT NULL"), [steps])
-            }
-            Reach::Many(part, jsonpath) => Expr::cust_with_values(
-                format!("jsonb_path_exists({}, $1::jsonpath)", part.sql()),
-                [jsonpath],
-            ),
-        }
-    }
-
-    /// The test `on` builds over `path`'s value, held to every member when
-    /// the path reaches a container.
+    /// The test `on` builds over `path`'s value, of the element `held` has opened
+    /// when the path goes through a list.
     fn test(
         &self,
         path: &LogPath,
+        held: &[Opened],
         on: impl Fn(Expr, Typed) -> Result<Expr, AqlError>,
     ) -> Result<Expr, AqlError> {
         let typed = typed_leaf(path.leaf);
         Ok(match self.reach(path) {
             // NOTE: EHDS Art. 9(2), what the subject view leaves out reads as absent.
-            Reach::Withheld if path.multiple => truth(false),
             Reach::Withheld => on(Expr::cust("NULL::text"), typed)?,
             Reach::Column(name, column_typed) => on(column(name), column_typed)?,
             Reach::Single(part, steps) => on(
                 Expr::cust_with_values(format!("({part} #>> $1::text[])"), [steps]),
                 typed,
             )?,
-            Reach::Many(part, jsonpath) => Expr::cust_with_exprs(
-                part.any_member(),
-                [
-                    Expr::val(jsonpath),
-                    on(Expr::cust("(m.v #>> '{}')"), typed)?,
-                ],
-            ),
+            Reach::Many(_) => {
+                let Some((list, rest)) = elements::innermost(held, &path.steps, &path.predicates)
+                else {
+                    return Err(unopened());
+                };
+                on(
+                    Expr::cust_with_exprs(
+                        "($1 #>> ($2)::text[])",
+                        [element(list), Expr::val(format!("{{{}}}", rest.join(",")))],
+                    ),
+                    typed,
+                )?
+            }
         })
     }
 
@@ -509,108 +527,22 @@ impl Builder<'_> {
                 typed,
             ),
             // NOTE: our own design, a key the reader may not see orders as an absent value.
-            Reach::Withheld | Reach::Many(..) => Expr::cust("NULL::text"),
+            Reach::Withheld | Reach::Many(_) => Expr::cust("NULL::text"),
         }
     }
 }
 
-/// The stored part of an entry a path is read in ([`Part::of`]).
-#[derive(Debug, Clone, Copy)]
-enum Part {
-    /// The record as one document, `audit.access_log_document`.
-    Document,
-    /// The row part with the members its index columns give back.
-    Restored,
-    /// The shared part.
-    Shared,
-    /// The row part as stored.
-    Row,
+/// The refusal of a read of a list the statement has not opened, a lowering
+/// defect.
+fn unopened() -> AqlError {
+    feature(LogQueryError::Unsupported(
+        "test of a list its clause has not opened",
+    ))
 }
 
-macro_rules! document {
-    () => {
-        "CASE WHEN r.member_group IS NULL \
-              THEN audit.access_log_document(r.content, r.shared_content, r.record_type, \
-                   r.uid, r.time_recorded, r.ehr_id, r.request_id, r.resource_id) \
-              ELSE audit.access_log_party_document(audit.access_log_member_document( \
-                   audit.access_log_document(r.content, r.shared_content, r.record_type, \
-                   r.uid, r.time_recorded, r.ehr_id, r.request_id, r.resource_id), \
-                   r.member_subject, r.member_namespace, r.member_failed, r.member_count, \
-                   r.member_categories), r.member_class, r.resource_id) END"
-    };
-}
-
-macro_rules! row_part {
-    () => {
-        "audit.access_log_row_part(r.content::jsonb, r.request_id, r.resource_id)"
-    };
-}
-
-macro_rules! shared {
-    () => {
-        "r.shared_content::jsonb"
-    };
-}
-
-macro_rules! row {
-    () => {
-        "r.content::jsonb"
-    };
-}
-
-/// Whether some member the SQL/JSON path `$1` reaches in the part `$part!`
-/// writes meets the test `$2`, over the member as `m.v`.
-macro_rules! any_member {
-    ($part:ident) => {
-        concat!(
-            "EXISTS (SELECT 1 FROM jsonb_path_query(",
-            $part!(),
-            ", $1::jsonpath) AS m(v) WHERE $2)"
-        )
-    };
-}
-
-impl Part {
-    /// The stored part that holds the top-level member `first` of an entry's
-    /// canonical form: the shared part for a member only it keeps, the row
-    /// part for one only the row keeps, and the record as one document for a
-    /// member both parts or the columns hold, `items` (whose only item's
-    /// categories the shared part keeps, #6322), `outcome`, `query`, the
-    /// access details, `_type`, `uid`, `time_recorded` and `ehr_id`, and the
-    /// row part with the members its index columns give back for `channel`
-    /// (#6005).
-    fn of(first: Option<&str>) -> Self {
-        match first {
-            Some(name) if crate::access_log::stored_form::SHARED.contains(&name) => Self::Shared,
-            Some("channel") => Self::Restored,
-            Some(
-                "items" | "outcome" | "query" | "other_details" | "_type" | "uid" | "time_recorded"
-                | "ehr_id",
-            )
-            | None => Self::Document,
-            Some(_) => Self::Row,
-        }
-    }
-
-    /// The SQL of this part.
-    fn sql(self) -> &'static str {
-        match self {
-            Self::Document => document!(),
-            Self::Restored => row_part!(),
-            Self::Shared => shared!(),
-            Self::Row => row!(),
-        }
-    }
-
-    /// [`any_member!`] over this part.
-    fn any_member(self) -> &'static str {
-        match self {
-            Self::Document => any_member!(document),
-            Self::Restored => any_member!(row_part),
-            Self::Shared => any_member!(shared),
-            Self::Row => any_member!(row),
-        }
-    }
+/// The element `list` opened, as jsonb.
+fn element(list: &Opened) -> Expr {
+    Expr::col((Alias::new(&list.alias), Alias::new("v")))
 }
 
 /// The comparison type of a path read from the canonical form.
@@ -671,6 +603,36 @@ mod tests {
         statement(&plan, &Params::default(), &scope)
             .expect("builds")
             .0
+    }
+
+    /// A selected list is opened once, its rows in the order of the list, and
+    /// the condition reads the element the row shows (#8439).
+    #[test]
+    fn a_selected_list_is_opened_once() {
+        let text = sql(
+            "SELECT l/items/version_id/value, l/items/rm_type FROM ACCESS_LOG_ENTRY l \
+             WHERE l/items/rm_type = 'COMPOSITION'",
+            LogReader::Reviewer,
+            &[],
+        );
+        assert_eq!(text.matches("jsonb_path_query(").count(), 1, "{text}");
+        assert!(!text.contains("EXISTS"), "{text}");
+        assert!(text.contains(r#""list_0" ASC"#), "{text}");
+    }
+
+    /// The tests of a list no column reads hold for one element together, and
+    /// add no row (#8439).
+    #[test]
+    fn the_tests_of_an_unselected_list_read_one_element() {
+        let text = sql(
+            "SELECT l/uid/value FROM ACCESS_LOG_ENTRY l \
+             WHERE l/items/rm_type = 'COMPOSITION' AND l/items/was_delivered = true",
+            LogReader::Reviewer,
+            &[],
+        );
+        assert_eq!(text.matches("jsonb_path_query(").count(), 1, "{text}");
+        assert_eq!(text.matches("EXISTS").count(), 1, "{text}");
+        assert!(!text.contains("list_0"), "{text}");
     }
 
     #[test]

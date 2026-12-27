@@ -206,8 +206,9 @@ impl FerroEhrService {
         let mut ast = openehr_query::parser::parse_str(query_text).map_err(|err| {
             ServiceError::bad_request(
                 format!(
-                    "stored query text is not valid AQL: {}",
-                    crate::error::ErrorChain::new(&err)
+                    "stored query text is not valid AQL: {}{}",
+                    crate::error::ErrorChain::new(&err),
+                    crate::aql::error::grammar_hint(&err)
                 ),
                 err,
             )

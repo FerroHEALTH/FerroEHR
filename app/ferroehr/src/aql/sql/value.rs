@@ -16,20 +16,22 @@
 //! (`Builder::bind_select_paths`), and an aggregate walks every item
 //! (`Builder::leaf_items`). The extracted fragment is coerced per the resolved [`Coercion`]; a
 //! missing path reads `NULL`, so a test of it is unknown under SQL's
-//! three-valued logic, and a read never multiplies rows.
+//! three-valued logic, and a read never multiplies rows. A path through a list
+//! inside the fragment reads the element bound for it (the `elements` module).
 
 use sea_query::{Expr, ExprTrait as _, Order, Query, WindowStatement};
 
 use crate::aql::error::{AnalysisError, AqlError, SqlError};
 use crate::aql::ir::{
-    Coercion, EhrField, LeafPath, OrderKey, PathTarget, QueryIr, SUBJECT_IS_SELF, Source,
-    StructureStep, VersionField,
+    Coercion, EhrField, FragmentStep, LeafPath, OrderKey, PathTarget, QueryIr, SUBJECT_IS_SELF,
+    Source, StructureStep, VersionField,
 };
 use crate::db::iden::{Ehr, Node, VersionRow};
 use crate::storage::promoted::{PROMOTED_LEAVES, PromotedKind};
 
 use super::coerce::{coerce_value, raw_order_modes, target_types};
 use super::compact::{compact_read, subject_is_self};
+use super::elements::filtered;
 use super::expr::{
     call, cast, col, derived_col, extract_base, fragment_source, iden, order_coercion, to_jsonb,
     version_field_expr,
@@ -111,34 +113,14 @@ impl Builder<'_> {
             .as_ref()
             .map(|p| self.node_constraint_conds(&src, p))
             .transpose()?;
-        let fragment = self.fragment_path(leaf)?;
-        let jp = fragment.as_ref().map(|(jp, _)| jp.clone());
-        // NOTE: QUERY master03 §Identified Paths is silent on projecting a
-        // list-valued fragment path — our own decision: every match as ONE
-        // jsonb array cell; scalar contexts keep the first-match extraction.
-        let projected_array =
-            matches!(mode, ValueMode::Projection) && jp.is_some() && leaf.fragment_multi_valued();
-        let presence = self.presence_only;
-        let refs = self.folder_refs();
-        let refs = refs.as_ref();
-        let extract = |alias: &str, root: Option<&str>| -> Expr {
-            let vars = fragment.as_ref().and_then(|(_, v)| v.clone());
-            match (&jp, projected_array) {
-                (Some(jp), true) => super::expr::jsonb_path_array(
-                    fragment_source(alias, Some(jp), root, refs),
-                    jp,
-                    vars,
-                ),
-                _ => fragment_read(alias, leaf, jp.as_deref(), vars, presence, (root, refs)),
-            }
-        };
-
         let (start, rest) = self.walk_start(leaf)?;
         if rest.is_empty() {
             let value = if let Some(read) = self.event_time_of(leaf, mode) {
                 col(&start, read)
+            } else if let Some(read) = self.element_read(leaf)? {
+                coerce_value(read, mode, leaf.types.names())
             } else {
-                let base = extract(&start, self.root_version_alias(&start).as_deref());
+                let base = self.node_read(leaf, &start)?;
                 coerce_value(base, mode, leaf.types.names())
             };
             // A root predicate guards the inline read: the value only exists
@@ -159,7 +141,7 @@ impl Builder<'_> {
                 sub.and_where(cond);
             }
         }
-        let base = extract(&last, None);
+        let base = self.node_read(leaf, &last)?;
         sub.expr(coerce_value(base, mode, leaf.types.names()));
         // NOTE: QUERY master03 §ORDER BY is silent on a key reaching several nodes;
         // an unbound step reads the first match in document order.
@@ -248,10 +230,10 @@ impl Builder<'_> {
     /// coerced per-item value, and the node each walked step binds.
     /// The walk starts at the deepest node the SELECT bindings hold for the
     /// leaf's anchor ([`Self::walk_start`]), descends the unbound anchor steps,
-    /// and, for a list-valued fragment tail (`links`, `participations`,
-    /// `identifiers`, `mappings`), adds the set-returning `jsonb_path_query`
-    /// so every element is an item. The source's root predicate is part of the
-    /// walk. `None` for a single-valued read off a bound or source node, uid
+    /// and binds an element of every list the fragment tail crosses (`links`,
+    /// `participations`, `identifiers`, `mappings`) that the SELECT bindings do
+    /// not hold ([`Self::walk_elements`]). The source's root predicate is part
+    /// of the walk. `None` for a single-valued read off a bound or source node, uid
     /// synthesis, a promoted column, and a VERSION or EHR field, where the
     /// scalar [`Self::value_expr`] already reads the one item exactly.
     ///
@@ -282,37 +264,16 @@ impl Builder<'_> {
         if self.has_column_read(leaf, mode) {
             return Ok(None);
         }
-        let fragment = self.fragment_path(leaf)?;
-        let multi = fragment.is_some() && leaf.fragment_multi_valued();
         let (start, rest) = self.walk_start(leaf)?;
-        if rest.is_empty() && !multi {
+        if rest.is_empty() && !self.crosses_unbound_list(leaf) {
             return Ok(None);
         }
         let src = self.source_node(leaf.source.0)?;
         let (mut sub, aliases) = self.anchored_walk(&start, rest)?;
         let last = aliases.last().cloned().unwrap_or_else(|| start.clone());
-        let root = self.root_version_alias(&last);
-        let refs = self.folder_refs();
-        let refs = refs.as_ref();
-        let base = match (fragment, multi) {
-            (Some((jp, vars)), true) => fragment_items(
-                &mut sub,
-                fragment_source(&last, Some(&jp), root.as_deref(), refs),
-                &jp,
-                vars,
-                self.next_ctr(),
-            ),
-            (fragment, _) => {
-                let (jp, vars) = fragment.unzip();
-                fragment_read(
-                    &last,
-                    leaf,
-                    jp.as_deref(),
-                    vars.flatten(),
-                    self.presence_only,
-                    (root.as_deref(), refs),
-                )
-            }
+        let (base, elements) = match self.walk_elements(leaf, &last, &mut sub)? {
+            Some(read) => read,
+            None => (self.node_read(leaf, &last)?, Vec::new()),
         };
         if let Some(pred) = &leaf.root_predicate {
             for c in self.node_constraint_conds(&src, pred)? {
@@ -328,9 +289,11 @@ impl Builder<'_> {
             bindings.push(super::StepBinding {
                 source: leaf.source.0,
                 steps: prefix.clone(),
+                list: Vec::new(),
                 alias,
             });
         }
+        bindings.extend(elements);
         Ok(Some(ItemWalk {
             sub,
             item: coerce_value(base, mode, leaf.types.names()),
@@ -338,50 +301,40 @@ impl Builder<'_> {
         }))
     }
 
-    /// Reads `leaf`'s value off the node `at` its anchor reaches.
-    ///
-    /// Returns the coerced value, plus, for a list-valued fragment tail, the
-    /// subquery whose FROM yields one element per row (the value then names
-    /// the element), and `None` for a single-valued read.
+    /// The coerced value of `leaf`, which crosses no list, off the node `at` its
+    /// anchor reaches.
     ///
     /// # Errors
     /// [`AqlError`] from the fragment path's lowering.
     pub(super) fn item_at(
-        &mut self,
+        &self,
         leaf: &LeafPath,
         mode: ValueMode,
         at: &str,
-    ) -> Result<(Option<sea_query::SelectStatement>, Expr), AqlError> {
-        let fragment = self.fragment_path(leaf)?;
-        let multi = fragment.is_some() && leaf.fragment_multi_valued();
+    ) -> Result<Expr, AqlError> {
+        let base = self.node_read(leaf, at)?;
+        Ok(coerce_value(base, mode, leaf.types.names()))
+    }
+
+    /// The jsonb `leaf` reads off the node `at` its anchor reaches.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the fragment path's lowering.
+    fn node_read(&self, leaf: &LeafPath, at: &str) -> Result<Expr, AqlError> {
+        if !leaf.fragment.iter().all(filtered) {
+            return self.first_item(self.node_data(leaf, at), &leaf.fragment);
+        }
+        let (jp, vars) = self.fragment_path(leaf)?.unzip();
         let root = self.root_version_alias(at);
         let refs = self.folder_refs();
-        let refs = refs.as_ref();
-        Ok(match (fragment, multi) {
-            (Some((jp, vars)), true) => {
-                let mut sub = Query::select();
-                let base = fragment_items(
-                    &mut sub,
-                    fragment_source(at, Some(&jp), root.as_deref(), refs),
-                    &jp,
-                    vars,
-                    self.next_ctr(),
-                );
-                (Some(sub), coerce_value(base, mode, leaf.types.names()))
-            }
-            (fragment, _) => {
-                let (jp, vars) = fragment.unzip();
-                let base = fragment_read(
-                    at,
-                    leaf,
-                    jp.as_deref(),
-                    vars.flatten(),
-                    self.presence_only,
-                    (root.as_deref(), refs),
-                );
-                (None, coerce_value(base, mode, leaf.types.names()))
-            }
-        })
+        Ok(fragment_read(
+            at,
+            leaf,
+            jp.as_deref(),
+            vars.flatten(),
+            self.presence_only,
+            (root.as_deref(), refs.as_ref()),
+        ))
     }
 
     /// Whether `leaf` reads a column rather than its fragment: uid synthesis,
@@ -550,14 +503,25 @@ impl Builder<'_> {
         &self,
         leaf: &LeafPath,
     ) -> Result<Option<(String, Option<Expr>)>, AqlError> {
-        Ok(self.fragment_program(leaf)?.map(|program| {
+        self.steps_path(&leaf.fragment)
+    }
+
+    /// [`Self::fragment_path`] of the fragment steps `steps` alone.
+    ///
+    /// # Errors
+    /// [`AqlError`] from a step predicate's lowering.
+    pub(super) fn steps_path(
+        &self,
+        steps: &[FragmentStep],
+    ) -> Result<Option<(String, Option<Expr>)>, AqlError> {
+        Ok(self.fragment_program(steps)?.map(|program| {
             let (jp, vars) = program.sql_text();
             (jp, jsonpath_vars(vars))
         }))
     }
 
-    /// The leaf's fragment path, or `None` when the leaf addresses the whole
-    /// anchor node.
+    /// The path of the fragment steps `steps`, or `None` without one, when a
+    /// leaf addresses the whole anchor node.
     ///
     /// A step predicate becomes a filter on the step's member
     /// (`$.links[*] ? (@.archetype_node_id == $p0).target.value` — QUERY
@@ -566,13 +530,13 @@ impl Builder<'_> {
     /// identifiers ([`Self::node_conditions`]).
     pub(super) fn fragment_program(
         &self,
-        leaf: &LeafPath,
+        fragment: &[FragmentStep],
     ) -> Result<Option<FragmentPath>, AqlError> {
-        if leaf.fragment.is_empty() {
+        if fragment.is_empty() {
             return Ok(None);
         }
-        let mut steps = Vec::with_capacity(leaf.fragment.len());
-        for step in &leaf.fragment {
+        let mut steps = Vec::with_capacity(fragment.len());
+        for step in fragment {
             let filter = match &step.predicate {
                 Some(pred) => self.node_conditions(pred)?,
                 None => Vec::new(),
@@ -866,14 +830,19 @@ pub(super) fn fragment_items(
     n: usize,
 ) -> Expr {
     let alias = format!("f{n}");
+    sub.from_function(path_items(data, jp, vars), iden(alias.as_str()));
+    derived_col(&alias, &alias)
+}
+
+/// `jsonb_path_query(<data>, '<jp>'::jsonpath[, vars])`, one row per match.
+pub(super) fn path_items(data: Expr, jp: &str, vars: Option<Expr>) -> sea_query::FunctionCall {
     let mut func = sea_query::Func::cust(iden("jsonb_path_query"))
         .arg(data)
         .arg(cast(Expr::val(jp.to_owned()), "jsonpath"));
     if let Some(vars) = vars {
         func = func.arg(vars);
     }
-    sub.from_function(func, iden(alias.as_str()));
-    derived_col(&alias, &alias)
+    func
 }
 
 /// The per-row walk over every data item a path selects

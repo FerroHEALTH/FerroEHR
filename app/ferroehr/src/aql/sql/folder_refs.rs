@@ -7,9 +7,10 @@
 //! `FOLDER.items` names versioned objects (RM common `folder.adoc`), so a
 //! path into it, in the projection or a condition, would name an object no
 //! row of the query may come from. The fragment such a path reads leaves the
-//! reference out, both where the statement evaluates the path and where it
-//! hands the stored columns to the executor ([`super::project`]), judged by
-//! the predicates every head row carries ([`super::gates::Gates::on_head`]).
+//! reference out where the statement opens the list, judged by the predicates
+//! every head row carries ([`super::gates::Gates::on_head`]), and the stored
+//! columns the statement hands to the executor ([`super::project`]) hold no
+//! `items` at all.
 //! A whole folder served as a cell is filtered once it is read
 //! (`crate::service::ehr::folder_refs`). No openEHR spec governs this: our
 //! own design.
@@ -44,6 +45,15 @@ impl Builder<'_> {
             .reduce(sea_query::ExprTrait::and)
             .map(FolderRefs)
     }
+}
+
+/// `data`, a fragment of the node row `alias`, without the `items` of a
+/// `FOLDER`, for the cells that read none.
+pub(super) fn without_items(alias: &str, data: &Expr) -> Expr {
+    Expr::cust_with_exprs(
+        "CASE WHEN $1 = 'FOLDER' THEN $2 - 'items' ELSE $3 END",
+        [col(alias, Node::RmType), data.clone(), data.clone()],
+    )
 }
 
 /// `data`, a fragment of the node row `alias` that holds its `items`, without

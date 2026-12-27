@@ -175,7 +175,8 @@ impl Builder<'_> {
     /// Only a streaming statement with a sort and a `LIMIT`, no `DISTINCT` and
     /// no aggregate binds after its page. A prefix binds after it when every
     /// leaf through it is a SELECT data leaf, neither a whole object nor
-    /// guarded by a root predicate, whose steps are all single-valued; a WHERE
+    /// guarded by a root predicate, whose steps are all single-valued and which
+    /// crosses no list, whose elements are rows of the page; a WHERE
     /// leaf, or a sort key that does not read a promoted column, keeps every
     /// prefix it descends through in the page.
     pub(super) fn plan_deferral(&mut self) {
@@ -204,6 +205,7 @@ impl Builder<'_> {
                 PathTarget::Data(leaf)
                     if !leaf.is_whole_object()
                         && leaf.root_predicate.is_none()
+                        && !leaf.fragment_multi_valued()
                         && leaf.anchor.iter().all(|s| !s.multi_valued) =>
                 {
                     wanted.extend(prefixes(leaf));

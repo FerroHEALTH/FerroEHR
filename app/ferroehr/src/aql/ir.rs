@@ -442,6 +442,8 @@ pub struct StdPredicate {
     pub types: TypeSet,
     /// The typed comparison strategy of the leaf.
     pub coercion: Coercion,
+    /// Whether the path crosses a list, any item of which may meet the test.
+    pub multi_valued: bool,
 }
 
 /// The typed extraction/comparison strategy for a leaf (design §Coercion table).

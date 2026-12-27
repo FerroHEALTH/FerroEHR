@@ -367,6 +367,18 @@ async fn the_worklist_returns_a_pending_version_until_it_is_signed() {
     )
     .await;
     assert_eq!(first_cells(&by_reason), std::slice::from_ref(&pending));
+    // A time in a predicate compares as an instant, as in WHERE (#8439).
+    for (time, held) in [("2000-01-01", 2), ("2999-01-01", 0)] {
+        let since = run_with(
+            &svc,
+            "SELECT COUNT(v/attestations[time_committed/value > $since]) \
+             FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c",
+            ehr,
+            json!({ "since": time }),
+        )
+        .await;
+        assert_eq!(since[0][0], json!(held), "after {time}");
+    }
     let counted = run(
         &svc,
         "SELECT COUNT(v/attestations) FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c",

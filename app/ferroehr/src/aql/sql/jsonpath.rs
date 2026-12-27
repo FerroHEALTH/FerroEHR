@@ -15,13 +15,69 @@ use openehr_query::lexer::CompOp;
 use sea_query::Expr;
 
 use crate::aql::error::{AqlError, SqlError};
-use crate::aql::fragment::Condition;
+use crate::aql::fragment::{Condition, conditions_text};
 use crate::aql::ir::{ArchetypeConstraint, Coercion, NameConstraint, NodeConstraint, StdPredicate};
 
 use super::Builder;
-use super::expr::cast;
+use super::expr::{any_of, call, cast};
 
 impl Builder<'_> {
+    /// The conditions `pred` puts on the jsonb object `item`, an element of a
+    /// list or an object a step below a node reaches, all of which must hold
+    /// (QUERY master03 §Predicates; `AqlParser.g4`, `nodePredicate`).
+    ///
+    /// What a jsonpath filter compares as WHERE does is one filter; every
+    /// other comparison is made in SQL, as WHERE makes it.
+    ///
+    /// # Errors
+    /// [`AqlError`] when a parameter is unbound or a value does not compare
+    /// with the predicate's leaf.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the jsonpath vars object is SQL/JSON wire material (the bound \
+                  third argument of jsonb_path_exists), not an RM value — no \
+                  generated type models it"
+    )]
+    pub(super) fn object_conds(
+        &self,
+        item: &Expr,
+        pred: &NodeConstraint,
+    ) -> Result<Vec<Expr>, AqlError> {
+        let (standard, compared): (Vec<_>, Vec<_>) =
+            pred.standard.iter().cloned().partition(filter_compares);
+        let (alternatives, mixed): (Vec<_>, Vec<_>) = pred
+            .any_of
+            .iter()
+            .cloned()
+            .partition(|members| members.iter().all(filter_holds));
+        let filtered = self.node_conditions(&NodeConstraint {
+            archetype: pred.archetype.clone(),
+            name: pred.name.clone(),
+            standard,
+            any_of: alternatives,
+        })?;
+        let mut conds = Vec::new();
+        if !filtered.is_empty() {
+            let mut vars = serde_json::Map::new();
+            let jp = format!("$ ? ({})", conditions_text(&filtered, &mut vars));
+            let mut args = vec![item.clone(), cast(Expr::val(jp), "jsonpath")];
+            args.extend(jsonpath_vars(vars));
+            conds.push(call("jsonb_path_exists", args));
+        }
+        for sp in &compared {
+            conds.push(self.object_test(item.clone(), sp)?);
+        }
+        for members in &mixed {
+            conds.push(any_of(
+                members
+                    .iter()
+                    .map(|member| self.object_conds(item, member))
+                    .collect::<Result<_, _>>()?,
+            ));
+        }
+        Ok(conds)
+    }
+
     /// The filter conditions of a node predicate on a step below a node
     /// (QUERY master03 §Node predicate). An archetype constraint is plain
     /// equality on `archetype_node_id`: a fragment object is no `node` row, so
@@ -96,6 +152,25 @@ impl Builder<'_> {
     }
 }
 
+/// Whether a jsonpath filter decides `pred` as WHERE does.
+pub(super) fn filter_holds(pred: &NodeConstraint) -> bool {
+    pred.standard.iter().all(filter_compares) && pred.any_of.iter().flatten().all(filter_holds)
+}
+
+/// Whether a jsonpath filter compares the leaf of `sp` as WHERE does: a
+/// primitive, whose JSON form is its value. It would compare a date or a time,
+/// a whole data value and a mixed-type leaf by the serialized JSON.
+fn filter_compares(sp: &StdPredicate) -> bool {
+    matches!(
+        sp.coercion,
+        Coercion::Text | Coercion::Magnitude | Coercion::Boolean
+    ) && sp
+        .types
+        .names()
+        .iter()
+        .all(|t| PRIMITIVES.contains(&t.as_str()))
+}
+
 /// The leaf types a jsonpath filter compares as the same comparison in WHERE
 /// does: the primitives, whose JSON form is their value.
 const PRIMITIVES: [&str; 6] = [
@@ -115,21 +190,15 @@ const PRIMITIVES: [&str; 6] = [
 ///
 /// # Errors
 /// [`SqlError::UncoercibleComparison`] for a value the leaf's type does not
-/// compare with, and [`SqlError::UnsupportedStepLeaf`] for a date/time, a whole data
-/// value or a mixed-type leaf, which a jsonpath filter would compare by its
-/// serialized JSON.
+/// compare with, and [`SqlError::Unsupported`] for a leaf no filter compares
+/// ([`filter_compares`]), which is compared in SQL.
 fn jsonpath_operand(
     sp: &StdPredicate,
     value: sea_query::Value,
 ) -> Result<sea_query::Value, AqlError> {
     use sea_query::Value;
-    let primitive = sp
-        .types
-        .names()
-        .iter()
-        .all(|t| PRIMITIVES.contains(&t.as_str()));
-    if !primitive {
-        return Err(unsupported_leaf(sp));
+    if !filter_compares(sp) {
+        return Err(unfiltered_leaf(sp));
     }
     let refuse = |value: &'static str, compared: &'static str| -> Result<Value, AqlError> {
         Err(SqlError::UncoercibleComparison { value, compared }.into())
@@ -144,14 +213,14 @@ fn jsonpath_operand(
         | (Coercion::Boolean, v @ Value::Bool(_)) => Ok(v),
         (Coercion::Magnitude, _) => refuse("not a number", "a number"),
         (Coercion::Boolean, _) => refuse("not a Boolean", "a Boolean"),
-        (Coercion::Temporal | Coercion::Raw, _) => Err(unsupported_leaf(sp)),
+        (Coercion::Temporal | Coercion::Raw, _) => Err(unfiltered_leaf(sp)),
     }
 }
 
-/// The refusal of a predicate whose leaf a jsonpath filter cannot compare as
-/// WHERE does.
-fn unsupported_leaf(sp: &StdPredicate) -> AqlError {
-    SqlError::UnsupportedStepLeaf(sp.path.join("/")).into()
+/// The refusal of a jsonpath filter over a leaf it does not compare, a
+/// lowering defect.
+fn unfiltered_leaf(sp: &StdPredicate) -> AqlError {
+    SqlError::Unsupported(format!("a jsonpath filter on `{}`", sp.path.join("/"))).into()
 }
 
 /// The bound `vars` jsonb argument of a jsonpath call, `None` when the path

@@ -7,8 +7,8 @@
 //!
 //! Each read is a correlated subquery over the attestations of that one
 //! version, at committal and after it, as the version read serves them. The
-//! predicate on `attestations` is a `jsonb_path_exists` filter on the stored
-//! canonical `ATTESTATION` and the residual path a jsonpath into it, every
+//! predicate on `attestations` is a condition on the stored canonical
+//! `ATTESTATION` ([`super::jsonpath`]) and the residual path a jsonpath into it, every
 //! compared value bound in the `vars` jsonb. The rows carry `tier = 'hot'` as a
 //! literal, so the cold partition is pruned at plan time, and the
 //! `(vo_id, sys_version)` probe is the one `idx_vo_attestation_hot_version`
@@ -18,13 +18,12 @@
 use sea_query::{Expr, ExprTrait as _, Order, Query};
 
 use crate::aql::error::{AqlError, SqlError};
-use crate::aql::fragment::conditions_text;
 use crate::aql::ir::LeafPath;
 use crate::db::iden::{VersionRow, VoAttestation};
 
 use super::coerce::coerce_value;
-use super::expr::{call, cast, col, hot, iden, jsonb_path};
-use super::jsonpath::jsonpath_vars;
+use super::elements::filtered;
+use super::expr::{col, derived_col, hot, iden};
 use super::value::{ItemWalk, fragment_items};
 use super::{Builder, ValueMode};
 
@@ -36,12 +35,6 @@ impl Builder<'_> {
     /// # Errors
     /// [`AqlError`] when the VERSION variable is bound to no version row, a
     /// parameter is unbound, or a compared value is no scalar.
-    #[expect(
-        clippy::disallowed_types,
-        reason = "the jsonpath vars object is SQL/JSON wire material (the bound \
-                  third argument of jsonb_path_exists), not an RM value — no \
-                  generated type models it"
-    )]
     pub(super) fn attestation_walk(
         &mut self,
         leaf: &LeafPath,
@@ -62,21 +55,25 @@ impl Builder<'_> {
         sub.and_where(col(&alias, VoAttestation::SysVersion).eq(col(&voa, VersionRow::SysVersion)));
         let data = col(&alias, VoAttestation::Data);
         if let Some(pred) = &leaf.root_predicate {
-            let mut vars = serde_json::Map::new();
-            let conds = self.node_conditions(pred)?;
-            if !conds.is_empty() {
-                let jp = format!("$ ? ({})", conditions_text(&conds, &mut vars));
-                let mut args = vec![data.clone(), cast(Expr::val(jp), "jsonpath")];
-                args.extend(jsonpath_vars(vars));
-                sub.and_where(call("jsonb_path_exists", args));
+            for cond in self.object_conds(&data, pred)? {
+                sub.and_where(cond);
             }
         }
-        let base = match self.fragment_path(leaf)? {
-            None => data,
-            Some((jp, vars)) if leaf.fragment_multi_valued() => {
-                fragment_items(&mut sub, data, &jp, vars, self.next_ctr())
+        let base = if leaf.fragment_multi_valued() && leaf.fragment.iter().all(filtered) {
+            let (jp, vars) = self.fragment_path(leaf)?.unzip();
+            let jp = jp.unwrap_or_else(|| "$".to_owned());
+            fragment_items(&mut sub, data, &jp, vars.flatten(), self.next_ctr())
+        } else {
+            let mut reached = data;
+            let mut steps = leaf.fragment.as_slice();
+            while let Some(at) = steps.iter().position(|step| step.multi_valued) {
+                let (upto, below) = steps.split_at(at + 1);
+                let element = format!("f{}", self.next_ctr());
+                self.open_items(&mut sub, reached, upto, &element)?;
+                reached = derived_col(&element, &element);
+                steps = below;
             }
-            Some((jp, vars)) => jsonb_path(data, &jp, vars),
+            self.first_item(reached, steps)?
         };
         let walk = ItemWalk {
             sub,

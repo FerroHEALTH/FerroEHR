@@ -317,8 +317,9 @@ impl Builder<'_> {
     /// `EVENT` read the same `EVENT`. A step matching several nodes yields a row
     /// per node (BASE `architecture_overview/master11-paths.adoc` §Archetype path
     /// Predicate); one matching none yields one row with `NULL` cells, so the
-    /// projection removes no row. The row grain is our own design, since the
-    /// specification leaves it open.
+    /// projection removes no row. A list inside a node's data is bound the same
+    /// way, a row per element (`Builder::bind_elements`). The row grain is our
+    /// own design (#8439 for the lists), since the specification leaves it open.
     ///
     /// # Errors
     /// [`AqlError`] from resolving a path's source node or a step predicate.
@@ -336,19 +337,14 @@ impl Builder<'_> {
             if ehr_status {
                 self.ensure_ehr_status_root(leaf.source.0)?;
             }
-            if leaf.anchor.is_empty() {
+            if leaf.anchor.is_empty() && !leaf.fragment_multi_valued() {
                 continue;
             }
             let mut parent = self.source_node(leaf.source.0)?;
             let mut prefix: Vec<StructureStep> = Vec::with_capacity(leaf.anchor.len());
             for step in &leaf.anchor {
                 prefix.push(step.clone());
-                let existing = self
-                    .step_bindings
-                    .iter()
-                    .find(|b| b.source == leaf.source.0 && b.steps == prefix)
-                    .map(|b| b.alias.clone());
-                if let Some(alias) = existing {
+                if let Some(alias) = self.bound_step(leaf.source.0, &prefix) {
                     parent = alias;
                     continue;
                 }
@@ -375,12 +371,23 @@ impl Builder<'_> {
                 self.step_bindings.push(super::StepBinding {
                     source: leaf.source.0,
                     steps: prefix.clone(),
+                    list: Vec::new(),
                     alias: alias.clone(),
                 });
                 parent = alias;
             }
+            self.bind_elements(&leaf, &parent, None)?;
         }
         Ok(())
+    }
+
+    /// The alias of the node bound for the structure steps `steps` below
+    /// `source`, if any.
+    pub(super) fn bound_step(&self, source: usize, steps: &[StructureStep]) -> Option<String> {
+        self.step_bindings
+            .iter()
+            .find(|b| b.list.is_empty() && b.source == source && b.steps == steps)
+            .map(|b| b.alias.clone())
     }
 
     /// The deepest node bound for `leaf`'s anchor prefix, and the anchor steps
@@ -396,10 +403,7 @@ impl Builder<'_> {
         let mut rest = leaf.anchor.as_slice();
         let mut depth = 0;
         for binding in &self.step_bindings {
-            if binding.source != leaf.source.0
-                || binding.steps.len() <= depth
-                || !leaf.anchor.starts_with(&binding.steps)
-            {
+            if !binding.list.is_empty() || binding.steps.len() <= depth || !binding.leads_to(leaf) {
                 continue;
             }
             let Some(below) = leaf.anchor.get(binding.steps.len()..) else {

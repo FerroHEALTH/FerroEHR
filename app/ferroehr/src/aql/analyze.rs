@@ -214,8 +214,8 @@ fn leaf_coercion(parent_types: &TypeSet, last: Option<&str>, types: &TypeSet) ->
 }
 
 /// The candidate types and the [`Coercion`] of the leaf an object path of
-/// attribute `names` reaches from a node of `node_types`, the same typing a
-/// `WHERE` path gets ([`analyze_rm_path`]).
+/// attribute `names` reaches from a node of `node_types`, and whether the path
+/// crosses a list, the same typing a `WHERE` path gets ([`analyze_rm_path`]).
 ///
 /// # Errors
 /// [`AnalysisError::UnresolvableAttribute`] or
@@ -225,15 +225,18 @@ pub(super) fn leaf_typing(
     node_types: &TypeSet,
     names: &[String],
     profile: crate::config::profile::SpecProfile,
-) -> Result<(TypeSet, Coercion), AqlError> {
+) -> Result<(TypeSet, Coercion, bool), AqlError> {
     let mut parent = node_types.clone();
     let mut current = node_types.clone();
+    let mut multi = false;
     for name in names {
         parent = current;
-        current = resolve_attribute(&parent, name, profile)?.0;
+        let (types, container) = resolve_attribute(&parent, name, profile)?;
+        current = types;
+        multi |= container;
     }
     let coercion = leaf_coercion(&parent, names.last().map(String::as_str), &current);
-    Ok((current, coercion))
+    Ok((current, coercion, multi))
 }
 
 /// The attribute `attr` of the class `ty`, or its function `attr` when a path
@@ -574,6 +577,14 @@ fn apply_standard(
     node: &NodeTyping<'_>,
     out: &mut NodeConstraint,
 ) -> Result<(), AqlError> {
+    if sp.path.parts.iter().any(|part| part.predicate.is_some()) {
+        return Err(AnalysisError::TypeMismatch(
+            "a predicate on a step inside another predicate is not supported; write the inner \
+             list as a step of the path, as in `EXISTS list/inner[a = 'x' AND b = 'y']`"
+                .to_owned(),
+        )
+        .into());
+    }
     let parts: Vec<String> = sp.path.parts.iter().map(|p| p.name.clone()).collect();
     let value = bind_from_operand(&sp.operand)?;
     // `name/value = <text|param>` is the common name shortcut.
@@ -608,13 +619,14 @@ fn apply_standard(
         });
         return Ok(());
     }
-    let (types, coercion) = leaf_typing(node.types, &parts, node.profile)?;
+    let (types, coercion, multi_valued) = leaf_typing(node.types, &parts, node.profile)?;
     out.standard.push(StdPredicate {
         path: parts,
         op: sp.op,
         value,
         types,
         coercion,
+        multi_valued,
     });
     Ok(())
 }
@@ -665,7 +677,7 @@ fn apply_node(
     }
 }
 
-fn resolve_node_name(n: &NodeNameConstraint) -> NameConstraint {
+pub(super) fn resolve_node_name(n: &NodeNameConstraint) -> NameConstraint {
     match n {
         NodeNameConstraint::String(s) => NameConstraint::Value(s.clone()),
         NodeNameConstraint::Parameter(p) => NameConstraint::Param(param_name(p)),

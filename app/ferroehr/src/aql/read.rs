@@ -24,7 +24,6 @@ use openehr_base::v1_3::base_types::identification::object_version_id::ObjectVer
 use super::cell::{self, Cell};
 use super::error::{AqlError, ExecError};
 use super::fragment::FragmentPath;
-use super::fragment::write_jsonb;
 use super::ir::SUBJECT_IS_SELF;
 use super::sql::{CellKind, ColumnRender, ColumnSpec, FragmentCell, Layout};
 
@@ -180,47 +179,20 @@ impl Plan {
             Some(first) => slot.member(row, start, rm_type, first, path)?,
             None => Member::Unread,
         };
-        let items = match reached {
-            Member::Absent => Vec::new(),
-            Member::Written(cell) => return Ok(cell),
-            Member::Borrowed(value) if !fc.list => {
-                return Ok(path
-                    .first_below(value)
-                    .map_or_else(Cell::null, Cell::of_jsonb));
-            }
-            Member::Owned(value) if !fc.list => {
-                return Ok(path
-                    .first_below(&value)
-                    .map_or_else(Cell::null, Cell::of_jsonb));
-            }
-            Member::Borrowed(value) => return Ok(list_cell(&path.all_below(value))),
-            Member::Owned(value) => return Ok(list_cell(&path.all_below(&value))),
-            Member::Unread => {
-                let fragment = slot.full(row, start)?;
-                if !fc.list {
-                    return Ok(path.first(fragment).map_or_else(Cell::null, Cell::of_jsonb));
-                }
-                path.all(fragment)
-            }
-        };
-        Ok(list_cell(&items))
+        Ok(match reached {
+            Member::Absent => Cell::null(),
+            Member::Written(cell) => cell,
+            Member::Borrowed(value) => path
+                .first_below(value)
+                .map_or_else(Cell::null, Cell::of_jsonb),
+            Member::Owned(value) => path
+                .first_below(&value)
+                .map_or_else(Cell::null, Cell::of_jsonb),
+            Member::Unread => path
+                .first(slot.full(row, start)?)
+                .map_or_else(Cell::null, Cell::of_jsonb),
+        })
     }
-}
-
-/// The array cell of every match, `null` for none.
-fn list_cell(items: &[&Value]) -> Cell {
-    if items.is_empty() {
-        return Cell::null();
-    }
-    let mut out = String::from("[");
-    for (i, item) in items.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        write_jsonb(item, &mut out);
-    }
-    out.push(']');
-    Cell::of_text(out)
 }
 
 /// The members a node row's columns or markers put back into its fragment
