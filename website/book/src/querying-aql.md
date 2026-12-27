@@ -244,7 +244,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   with a 400.
 - **A text such as `2026` or `104500` may be a date and a time.** The stored
   value decides: `= '2026'` finds a `DV_DATE` of 2026, a `DV_TIME` of 20:26 and
-  the text `2026`.
+  the text `2026`. `'2026-05'` is a month and no time: for 20:26 five hours
+  behind UTC, write `'T2026-05'`.
 - **Two whole values compare only where openEHR calls them strictly
   comparable**: two of the same type, two `DV_QUANTITY` of the same units and
   units system (UCUM where none is set), two `DV_PROPORTION` of the same
@@ -306,8 +307,9 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   writes it: `e/time_created/value LIKE '2026-0?-*'`.
 - **`SELECT DISTINCT`** changes no order: `ORDER BY` sorts the rows that are left
   as it sorts them without `DISTINCT`, by the value and not by its text. A sort
-  key must be a selected column. Rows whose keys tie follow their selected
-  columns, so pages neither repeat nor skip a row.
+  key must be a selected column. Rows with the same selected values are one row,
+  which stands where the first of them would. Rows whose keys tie follow their
+  selected columns, so pages neither repeat nor skip a row.
 
 ### Entries about someone else
 

@@ -218,6 +218,27 @@ async fn a_time_equals_itself_in_every_format() {
     }
 }
 
+/// A text beside a time compares by the text (QUERY master03 is silent: our own
+/// design), so a query for the times after one bounds them above by `24:00`.
+#[tokio::test]
+async fn times_are_kept_apart_from_texts_by_the_end_of_the_day() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let time = |value: &str| data_value("DV_TIME", &json!(value));
+    let ehr = seeded(
+        &svc,
+        vec![
+            holding("early", time("09:00:00")),
+            holding("late", time("20:26:00")),
+            holding("text", text("unknown")),
+        ],
+    )
+    .await;
+    let after = format!("{WHOLE} > '10:30'");
+    keeps(&svc, &ehr, &after, &["late", "text"]).await;
+    let within = format!("({after} AND {WHOLE} < '24:00')");
+    keeps(&svc, &ehr, &within, &["late"]).await;
+}
+
 /// The first `count` of the days 1 to 28 of every month from 1990 on.
 pub(crate) fn dates(count: usize) -> Vec<String> {
     (1990..2100)

@@ -299,9 +299,9 @@ fn an_unknown_path_below_an_ehr_attribute_is_refused() {
     answered("SELECT e/ehr_id, e/time_created, e/system_id FROM EHR e");
 }
 
-/// `SELECT DISTINCT` keeps one row of equal cells and orders the rows by the
-/// value, never by the cell's jsonb (#8491, QUERY master03
-/// §ORDER BY).
+/// `SELECT DISTINCT` keeps one row of equal cells, whatever their sort keys, and
+/// orders the rows by the value, never by the cell's jsonb (#8491, QUERY master03
+/// §DISTINCT, §ORDER BY).
 #[test]
 fn a_distinct_orders_by_the_value() {
     let from = "FROM EHR e CONTAINS COMPOSITION c";
@@ -310,8 +310,10 @@ fn a_distinct_orders_by_the_value() {
         "SELECT DISTINCT c/name/value, {time} {from} ORDER BY {time} DESC"
     ));
     assert!(
-        sql.contains("SELECT DISTINCT") && !sql.contains("GROUP BY"),
-        "{sql}"
+        sql.contains(r#"SELECT DISTINCT ON ("col0", "col1") * FROM (SELECT DISTINCT "#)
+            && sql
+                .contains(r#") AS "dr" ORDER BY "col0" ASC, "col1" ASC, "ord_k_0" DESC) AS "dc""#),
+        "the rows are distinct over the cells alone: {sql}"
     );
     assert!(
         sql.contains(r#"ORDER BY "ord_k_0" DESC, "col0" ASC, "col1" ASC"#),
@@ -322,6 +324,15 @@ fn a_distinct_orders_by_the_value() {
         plain.contains("SELECT DISTINCT") && !plain.contains("ord_k_"),
         "without an order there is no sort key: {plain}"
     );
+    // The whole EHR_STATUS is one cell however many compositions its EHR holds.
+    for order in ["", " ORDER BY e/ehr_status"] {
+        let whole = answered(&format!("SELECT DISTINCT e/ehr_status {from}{order}"));
+        let rows = crate::served_q::query_text(&whole);
+        assert!(
+            !rows.contains(r#"AS "served_"#) && !rows.contains(r#"AS "access_"#),
+            "no column but a cell and its key tells two rows apart: {rows}"
+        );
+    }
     let unselected = statement(&format!(
         "SELECT DISTINCT c/name/value {from} ORDER BY {time}"
     ));

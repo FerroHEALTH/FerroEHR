@@ -693,6 +693,8 @@ const ALIAS_PATTERNS: &[&str] = &[
     r"^ehr_pin$",
     r"^ids$",
     r"^dq$",
+    // The distinct rows of a sorted `SELECT DISTINCT` (`aql::sql::distinct`).
+    r"^d[rc]$",
     r"^dp[0-9]+_(vo|sv|num|cap)$",
     r"^hit$",
 ];

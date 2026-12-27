@@ -425,9 +425,9 @@ pub enum ServedClass {
 
 /// The alias prefix of the hidden sort-key columns of a served-facts statement.
 ///
-/// A statement that selects the served facts ([`Layout::served_facts`])
-/// carries them, and the statement wrapped around it orders by them. No
-/// openEHR spec governs this: our own design.
+/// A statement that selects the served facts ([`Layout::served_facts`]) and a
+/// sorted `SELECT DISTINCT` carry them, and the statement wrapped around it orders
+/// by them. No openEHR spec governs this: our own design.
 pub const ORDER_KEY_PREFIX: &str = "ord_k_";
 
 // `SqlxValues` is not `Debug`; project the bound-value count instead so the
@@ -718,17 +718,18 @@ impl Builder<'_> {
         let revisions = clinical && ctx.ehr_access.groups().is_some() && locators.is_empty();
         b.build_where()?;
         let access_object_cols = b.build_access_object_columns(ir);
-        let (order, keys) =
+        let (order, mut keys) =
             b.build_order_by(!locators.is_empty() || b.deferred.is_some() || ir.distinct)?;
+        b.drop_duplicates(&columns, &mut keys);
         b.build_paging();
         if revisions {
             b.build_revision_columns(crate::party_binding::request::reads_door(), &order);
         }
-        b.drop_duplicates(&columns, &keys);
         let served_facts = !locators.is_empty();
         // NOTE: our own design (#7553), a page whose steps bind after it holds its served facts
-        // too: the wrap selects them through, and the rows name the cells bound after it.
-        let mut visible = (served_facts && b.named.versions.is_none())
+        // too, which the wrap selects through beside the cells bound after it. A DISTINCT holds
+        // none, for they would tell equal cells of two versions apart.
+        let mut visible = (served_facts && b.named.versions.is_none() && !ir.distinct)
             .then(|| b.held_facts())
             .flatten();
         let statement = match b.deferred.take() {

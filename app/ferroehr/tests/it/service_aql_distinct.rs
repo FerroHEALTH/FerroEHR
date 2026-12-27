@@ -15,6 +15,7 @@ use ferroehr::service::query::request::AqlQueryRequest;
 use crate::aql_matches_anchor::person_born;
 use crate::fixtures::{attestation_by, create_party, observation_composition, setup, uv};
 use crate::service_aql_attestation::commit_with;
+use crate::service_aql_values_by_class::{data_value, date_time, holding, ordinal, seeded, text};
 
 /// The whole objects of the record, each a cell of its own however alike two are.
 const OBJECTS: [&str; 5] = ["c", "c/context", "o", "o/data", "el"];
@@ -84,6 +85,7 @@ async fn holds_each_once(
     (cell, objects): (&str, Option<usize>),
     from: &str,
 ) {
+    let unsorted = answered(svc, ehr, &format!("SELECT DISTINCT {cell} {from}")).await;
     for direction in ["", " DESC"] {
         let query = format!("{cell} {from} ORDER BY {cell}{direction}");
         let plain: BTreeSet<String> = answered(svc, ehr, &format!("SELECT {query}"))
@@ -93,6 +95,7 @@ async fn holds_each_once(
         let distinct = answered(svc, ehr, &format!("SELECT DISTINCT {query}")).await;
         let count = objects.unwrap_or(plain.len());
         assert_eq!(distinct.len(), count, "{query}: {distinct:?}");
+        assert_eq!(unsorted.len(), count, "{cell} {from}: {unsorted:?}");
         assert_eq!(
             distinct.iter().cloned().collect::<BTreeSet<_>>(),
             plain,
@@ -148,6 +151,65 @@ async fn every_kind_of_cell_is_distinct_and_sorted() {
     )
     .await;
     assert_eq!(names, [r#"["other"]"#, r#"["same"]"#]);
+}
+
+/// Values of several classes with one text are one cell, and its row stands where
+/// the first of them does in the order asked for: a `DISTINCT` drops the repeats
+/// of the plain query and changes no order.
+#[tokio::test]
+async fn one_text_of_several_classes_is_one_row() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let dated = |class: &str, value: &str| holding(class, data_value(class, &json!(value)));
+    let ehr = seeded(
+        &svc,
+        vec![
+            dated("DV_DATE", "2026-06-01"),
+            dated("DV_TEXT", "2026-06-01"),
+            holding("DV_DATE_TIME", date_time("2026-06-01")),
+            dated("DV_DATE", "2026"),
+            dated("DV_TIME", "2026"),
+            dated("DV_TEXT", "2026"),
+            holding("DV_ORDINAL", ordinal(10)),
+            holding("DV_TEXT", text("10")),
+            holding("DV_TEXT", text("beta")),
+        ],
+    )
+    .await;
+    let from = "FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o CONTAINS ELEMENT el";
+    let cell = "el/value/value";
+    for scope in [Some(ehr), None] {
+        holds_each_once(&svc, scope, (cell, None), from).await;
+        for (direction, want) in [
+            (
+                "ASC",
+                [
+                    r#"["2026"]"#,
+                    r#"["2026-06-01"]"#,
+                    "[10]",
+                    r#"["10"]"#,
+                    r#"["beta"]"#,
+                ],
+            ),
+            (
+                "DESC",
+                [
+                    r#"["beta"]"#,
+                    r#"["2026-06-01"]"#,
+                    r#"["2026"]"#,
+                    r#"["10"]"#,
+                    "[10]",
+                ],
+            ),
+        ] {
+            let query = format!("{cell} {from} ORDER BY {cell} {direction}");
+            let distinct = answered(&svc, scope, &format!("SELECT DISTINCT {query}")).await;
+            assert_eq!(distinct, want, "{query}");
+            let mut seen = BTreeSet::new();
+            let mut plain = answered(&svc, scope, &format!("SELECT {query}")).await;
+            plain.retain(|row| seen.insert(row.clone()));
+            assert_eq!(distinct, plain, "{query}");
+        }
+    }
 }
 
 /// The cells of a party are distinct and sorted as those of the record are.
