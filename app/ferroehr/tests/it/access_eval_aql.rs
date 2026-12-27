@@ -1780,6 +1780,88 @@ async fn an_archetype_scope_reads_the_root_of_the_trunk_head() {
     assert_reads(&world, &ask, &expected, "the encounters and the report").await;
 }
 
+/// The root archetype each head row of both stores names, by object.
+async fn head_archetypes(world: &World) -> Vec<(uuid::Uuid, Option<String>)> {
+    sqlx::query_as(
+        "SELECT vo_id, root_archetype FROM clinical.vo_head UNION ALL \
+         SELECT vo_id, root_archetype FROM party.vo_head ORDER BY 1",
+    )
+    .fetch_all(&world.db.pool())
+    .await
+    .expect("the head rows")
+}
+
+/// Leaves every head row as the archive load of 6.0.0-rc17 writes it, before the
+/// nodes and so without the root archetype.
+async fn heads_as_the_candidate_loads_them(world: &World) {
+    for statement in [
+        "UPDATE clinical.vo_head SET root_archetype = NULL",
+        "UPDATE party.vo_head SET root_archetype = NULL",
+    ] {
+        sqlx::query(statement)
+            .execute(&world.db.pool())
+            .await
+            .expect("the heads lose their archetype");
+    }
+}
+
+/// The start fills the root archetype of the heads an earlier candidate loaded, so
+/// an archetype scope covers them again; a deleted object has none, and a second
+/// start fills nothing (#8463).
+#[tokio::test]
+async fn a_start_brings_loaded_compositions_under_an_archetype_scope() {
+    let world = Box::pin(World::new()).await;
+    let ask = Ask::professional(&world);
+    let (ehr, _, objects) = &world.ehrs[1];
+    let deleted: uuid::Uuid = objects[0].parse().expect("an object id");
+    let uid = format!("{deleted}::{DEFAULT_SYSTEM_ID}::1");
+    world
+        .svc
+        .delete_composition(
+            *ehr,
+            &uid.parse().expect("a version uid"),
+            crate::fixtures::deleting(None),
+            &ferroehr::service::ehr::scope::Unscoped,
+        )
+        .await
+        .expect("the delete");
+    let encounters = json!({ "data": [{ "archetypes": [
+        { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.encounter.v1" }] }] });
+    world
+        .settings(
+            0,
+            &settings(
+                "open",
+                &[directive("restriction", "deny", &encounters)],
+                &[],
+            ),
+        )
+        .await;
+    let withheld = sorted_ids(&world, &ask, UNLINKED).await;
+    let written = head_archetypes(&world).await;
+
+    heads_as_the_candidate_loads_them(&world).await;
+    let passed_over = sorted_ids(&world, &ask, UNLINKED).await;
+    assert_eq!(
+        passed_over.len(),
+        withheld.len() + world.ehrs[0].2.len(),
+        "the restriction covers no head without an archetype"
+    );
+
+    let filled = world.svc.fill_head_archetypes().await.expect("the step");
+    let named = written.iter().filter(|(_, name)| name.is_some()).count();
+    assert_eq!(usize::try_from(filled).ok(), Some(named));
+    assert_eq!(head_archetypes(&world).await, written);
+    assert!(
+        written.contains(&(deleted, None)),
+        "a deleted object names no archetype"
+    );
+    assert_eq!(sorted_ids(&world, &ask, UNLINKED).await, withheld);
+
+    let again = world.svc.fill_head_archetypes().await.expect("the step");
+    assert_eq!(again, 0, "a second start fills nothing");
+}
+
 /// The issuer of the hospital's episode identifiers.
 const HOSPITAL: &str = "urn:example:hospital";
 
