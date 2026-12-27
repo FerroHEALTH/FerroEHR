@@ -218,7 +218,11 @@ pub(super) fn analyze_rm_path(
 /// parent of `parent_types`: the `value` of a date/time data value is
 /// temporal (its ISO 8601 String; QUERY master03 §Dates and Times), any other
 /// leaf is classified by its own types.
-fn leaf_coercion(parent_types: &TypeSet, last: Option<&str>, types: &TypeSet) -> Coercion {
+pub(super) fn leaf_coercion(
+    parent_types: &TypeSet,
+    last: Option<&str>,
+    types: &TypeSet,
+) -> Coercion {
     if last == Some("value") && all_date_time(parent_types) {
         Coercion::Temporal
     } else {
@@ -233,36 +237,6 @@ fn may_be_dated(parent_types: &TypeSet, last: Option<&str>, coercion: Coercion) 
     coercion == Coercion::Raw
         && last == Some("value")
         && DATE_TIME_TYPES.iter().any(|t| parent_types.contains(t))
-}
-
-/// The path of the string `target` stands for in a comparison or an order when
-/// it names a whole text, code or identifier ([`text_member`]), as
-/// `c/name/value` for `c/name`; any other path unchanged.
-///
-/// With `rendition`, for `LIKE` and the string functions, a whole date/time or
-/// duration stands for its ISO 8601 text too: QUERY master03 §LIKE takes data
-/// that "has a String representation", as in its own example
-/// `c/context/start_time LIKE '2019-0?-*'`.
-pub(crate) fn as_text(mut target: PathTarget, rendition: bool) -> PathTarget {
-    let (PathTarget::Data(leaf)
-    | PathTarget::EhrStatus(leaf)
-    | PathTarget::Attestations { leaf, .. }) = &mut target
-    else {
-        return target;
-    };
-    let iso = rendition && (all_date_time(&leaf.types) || leaf.types.names() == ["DV_DURATION"]);
-    let Some(member) = text_member(leaf.types.names()).or(iso.then_some("value")) else {
-        return target;
-    };
-    let string = TypeSet::single("String");
-    leaf.coercion = leaf_coercion(&leaf.types, Some(member), &string);
-    leaf.types = string;
-    leaf.fragment.push(FragmentStep {
-        name: member.to_owned(),
-        predicate: None,
-        multi_valued: false,
-    });
-    target
 }
 
 /// How the leaf of an object path compares, as the same `WHERE` path does.
@@ -459,7 +433,7 @@ fn categorize(name: &str) -> Option<Cat> {
 /// QUERY master03 §Dates and Times lets the processor type as a date/time
 /// quantity. A `DV_DURATION` is not one of the three, so its `value` stays a
 /// String, ordered and compared as text (§ORDER BY).
-fn all_date_time(types: &TypeSet) -> bool {
+pub(super) fn all_date_time(types: &TypeSet) -> bool {
     !types.is_empty()
         && types.names().iter().all(|t| {
             matches!(

@@ -67,26 +67,6 @@ pub(super) const fn function_result(func: BuiltinFunction) -> Coercion {
     }
 }
 
-/// The coercion for a comparison: a path's, the left one's of two, drives it,
-/// and without a path the kind of value the function gives. Of two functions
-/// the one that gives no text decides, so `a op b` reads as its mirror does.
-pub(super) fn comparison_coercion(lhs: &Operand, rhs: &Operand) -> Coercion {
-    match (lhs, rhs) {
-        (Operand::Path(path), _) | (_, Operand::Path(path)) => path.coercion(),
-        (Operand::Function { func, .. }, Operand::Function { func: other, .. })
-            if function_result(*func) == Coercion::Text =>
-        {
-            function_result(*other)
-        }
-        (Operand::Function { func, .. }, _) | (_, Operand::Function { func, .. }) => {
-            function_result(*func)
-        }
-        (Operand::Literal(_) | Operand::Param(_), Operand::Literal(_) | Operand::Param(_)) => {
-            Coercion::Raw
-        }
-    }
-}
-
 impl NodeConstraint {
     /// Whether the constraint asks anything beside its own archetype.
     #[must_use]

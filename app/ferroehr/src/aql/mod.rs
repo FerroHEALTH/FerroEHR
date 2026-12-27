@@ -21,6 +21,7 @@ mod ir_impl;
 pub mod join;
 pub mod lineage;
 mod lower;
+mod operand;
 mod read;
 pub mod redact;
 pub mod sql;
