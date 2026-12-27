@@ -480,14 +480,15 @@ async fn paths_into_relationships_contacts_roles_and_capabilities() {
         .expect("uid")
         .to_owned();
 
+    // A list inside a party answers a row per element, the element itself (#8439).
     for (aql, expected) in [
         (
             "SELECT p/relationships[at0030]/target/id/value FROM PERSON p",
-            json!([[party_id(&acme)]]),
+            json!([party_id(&acme)]),
         ),
         (
             "SELECT p/relationships[at0030 and name/value='employment']/target/type FROM PERSON p",
-            json!([["ORGANISATION"]]),
+            json!(["ORGANISATION"]),
         ),
         (
             "SELECT p/contacts[at0010]/addresses[at0011]/details[at0012]/items[at0013]/value/value \
@@ -496,7 +497,7 @@ async fn paths_into_relationships_contacts_roles_and_capabilities() {
         ),
         (
             "SELECT p/roles/id/value FROM PERSON p",
-            json!([[party_id(&nurse)]]),
+            json!([party_id(&nurse)]),
         ),
         (
             "SELECT r/capabilities[at0020]/credentials[at0021]/items[at0022]/value/id FROM ROLE r",

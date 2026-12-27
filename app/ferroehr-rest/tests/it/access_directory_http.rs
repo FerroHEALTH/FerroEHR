@@ -184,6 +184,7 @@ async fn a_directory_is_read_without_and_written_back_with_what_is_hidden() {
     };
     assert_eq!(rows(&app, &ehr, &naming(&seen[0])).await.len(), 1);
     assert_eq!(rows(&app, &ehr, &naming(&hidden[0])).await.len(), 0);
+    assert_no_row_tells_of(&app, &ehr, &seen, &hidden).await;
 
     let mut renamed = current;
     renamed["name"]["value"] = json!("renamed");
@@ -197,6 +198,96 @@ async fn a_directory_is_read_without_and_written_back_with_what_is_hidden() {
     }
     let whole = read(&app, &ehr, "/directory").await;
     assert_eq!(shape(&whole), shape(&tree("renamed")), "all after a lift");
+    let counted = "SELECT COUNT(f/items/id/value) FROM EHR e CONTAINS FOLDER f";
+    assert_eq!(rows(&app, &ehr, counted).await, [json!([5])], "each counts");
+}
+
+/// A row per reference tells of no hidden one (#8439), in the rows, their
+/// number, a condition, a sort, a page and an aggregate: a folder with hidden
+/// references alone answers as an empty folder does.
+async fn assert_no_row_tells_of(app: &Router, ehr: &str, seen: &[String; 2], hidden: &[String; 2]) {
+    const ID: &str = "f/items/id/value";
+    let none = Vec::<Value>::new();
+    let greatest = seen.iter().max().expect("two seen compositions");
+    let least = seen.iter().min().expect("two seen compositions");
+    let not_naming = format!("WHERE NOT EXISTS f/items[id/value = '{}']", hidden[0]);
+    let all = vec![
+        json!(["covered", null]),
+        json!(["mixed", seen[1]]),
+        json!(["record", seen[0]]),
+    ];
+    let names = |names: &[&str]| names.iter().map(|name| json!([name])).collect::<Vec<_>>();
+    for (select, tail, expected) in [
+        (format!("f/name/value, {ID}"), String::new(), all.clone()),
+        (
+            format!("DISTINCT f/name/value, {ID}"),
+            String::new(),
+            all.clone(),
+        ),
+        (
+            format!("f/name/value, {ID}"),
+            format!("ORDER BY {ID} LIMIT 10"),
+            all.clone(),
+        ),
+        (format!("f/name/value, {ID}"), "LIMIT 10".to_owned(), all),
+        (
+            ID.to_owned(),
+            format!("WHERE {ID} = '{}'", hidden[1]),
+            none.clone(),
+        ),
+        (
+            "f/name/value".to_owned(),
+            format!("WHERE {ID} != '{}'", seen[0]),
+            names(&["mixed"]),
+        ),
+        (
+            "f/name/value".to_owned(),
+            "WHERE EXISTS f/items".to_owned(),
+            names(&["mixed", "record"]),
+        ),
+        (
+            "f/name/value".to_owned(),
+            "WHERE NOT EXISTS f/items".to_owned(),
+            names(&["covered"]),
+        ),
+        (
+            "f/name/value".to_owned(),
+            not_naming,
+            names(&["covered", "mixed", "record"]),
+        ),
+        (format!("COUNT({ID})"), String::new(), vec![json!([2])]),
+        ("COUNT(f/items)".to_owned(), String::new(), vec![json!([2])]),
+        (
+            format!("COUNT(DISTINCT {ID})"),
+            String::new(),
+            vec![json!([2])],
+        ),
+        (
+            "COUNT(f/name/value)".to_owned(),
+            format!("WHERE {ID} = '{}'", hidden[0]),
+            vec![json!([0])],
+        ),
+        (
+            format!("MIN({ID}), MAX({ID})"),
+            String::new(),
+            vec![json!([least, greatest])],
+        ),
+    ] {
+        let q = format!("SELECT {select} FROM EHR e CONTAINS FOLDER f {tail}");
+        let mut answered = rows(app, ehr, &q).await;
+        answered.sort_by_key(Value::to_string);
+        assert_eq!(answered, expected, "{q}");
+    }
+    let sorted = format!(
+        "SELECT f/name/value FROM EHR e CONTAINS FOLDER f \
+         WHERE f/name/value != 'covered' ORDER BY {ID}"
+    );
+    let first = if seen[0] < seen[1] {
+        ["record", "mixed"]
+    } else {
+        ["mixed", "record"]
+    };
+    assert_eq!(rows(app, ehr, &sorted).await, names(&first), "{sorted}");
 }
 
 /// Naming a hidden composition in the directory is refused as naming one no

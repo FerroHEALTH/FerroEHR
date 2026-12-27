@@ -264,6 +264,94 @@ async fn the_person_queries_their_own_redacted_entries() {
     );
 }
 
+/// A withheld path through a list opens no list for the person, so the number
+/// of rows does not tell how many elements carry it, and no condition can
+/// (#8439).
+#[tokio::test]
+async fn a_withheld_path_through_a_list_opens_no_row() {
+    let fx = logged().await;
+    let mut value = serde_json::to_value(entry(6, fx.first)).expect("the entry writes");
+    let origin = |system: &str| {
+        json!({ "_type": "ACCESS_ORIGIN", "system_id": system,
+                "endpoint": { "_type": "DV_URI", "value": "https://node.example.org" } })
+    };
+    value["items"][0]["origins"] = json!([origin("one"), origin("two")]);
+    append(&fx, vec![value]).await;
+
+    let sixth = "l/uid/value = '0193f1a2-7c1e-7b4a-9f00-000000000006'";
+    let endpoint = "l/items/origins/endpoint/value";
+    let listed = format!("SELECT {endpoint} FROM ACCESS_LOG_ENTRY l WHERE {sixth}");
+    let tested = format!(
+        "SELECT l/uid/value FROM ACCESS_LOG_ENTRY l \
+         WHERE {sixth} AND {endpoint} = 'https://node.example.org'"
+    );
+    let exists = format!("SELECT l/uid/value FROM ACCESS_LOG_ENTRY l WHERE EXISTS {endpoint}");
+    let person = request(LogStanding::person(vec![fx.first], None));
+    let reviewer = request(LogStanding::Reviewer);
+    assert_eq!(rows(&fx.svc, &listed, &person).await, [json!([null])]);
+    assert_eq!(rows(&fx.svc, &listed, &reviewer).await.len(), 2);
+    for aql in [&tested, &exists] {
+        assert_eq!(rows(&fx.svc, aql, &person).await.len(), 0, "{aql}");
+        assert_eq!(rows(&fx.svc, aql, &reviewer).await.len(), 1, "{aql}");
+    }
+}
+
+/// An entry that names a composition held from the person answers none of its
+/// items' rows, those of its other items included, and a page is cut from the
+/// rows the person is shown (EHDS Art. 3(3), #8439).
+#[tokio::test]
+async fn an_entry_about_a_held_composition_answers_no_row_of_its_items() {
+    let fx = logged().await;
+    let held = uuid::Uuid::now_v7();
+    let mut value = serde_json::to_value(entry(6, fx.first)).expect("the entry writes");
+    let mut item = value["items"][0].clone();
+    item["version_id"]["value"] = json!(format!("{held}::cdr.example.org::1"));
+    value["items"].as_array_mut().expect("the items").push(item);
+    append(&fx, vec![value]).await;
+
+    let version = "l/items/version_id/value";
+    let listed = format!("SELECT {version} FROM ACCESS_LOG_ENTRY l");
+    let named = format!("{listed} WHERE {version} = '{held}::cdr.example.org::1'");
+    let person = request(LogStanding::person(vec![fx.first], None));
+    assert_eq!(rows(&fx.svc, &listed, &person).await.len(), 5, "no hold");
+    assert_eq!(rows(&fx.svc, &named, &person).await.len(), 1, "no hold");
+
+    sqlx::query(
+        "INSERT INTO clinical.access_delay (ehr_id, vo_id, basis, withheld_until) \
+         VALUES ($1, $2, 'professional', now() + interval '1 hour')",
+    )
+    .bind(fx.first.0)
+    .bind(held)
+    .execute(&fx.db.pool())
+    .await
+    .expect("hold the composition");
+    let shown = rows(&fx.svc, &listed, &person).await;
+    assert_eq!(shown.len(), 3, "the other three entries: {shown:?}");
+    assert!(!Value::from(shown).to_string().contains(&held.to_string()));
+    assert_eq!(rows(&fx.svc, &named, &person).await.len(), 0, "a condition");
+    assert_eq!(
+        rows(&fx.svc, &format!("{listed} LIMIT 2"), &person)
+            .await
+            .len(),
+        2,
+        "a full page"
+    );
+    let reviewer = request(LogStanding::Reviewer);
+    assert_eq!(rows(&fx.svc, &named, &reviewer).await.len(), 1);
+}
+
+/// Appends the entries `values` to the log of `fx`.
+async fn append(fx: &Logged, values: Vec<Value>) {
+    let entries = values
+        .into_iter()
+        .map(|value| serde_json::from_value(value).expect("the entry reads"))
+        .collect();
+    AccessLogStore::new(fx.db.pool())
+        .append(entries)
+        .await
+        .expect("the entries append");
+}
+
 /// A caller who is neither the person nor a reviewer is refused, and a query
 /// that puts the log inside an EHR containment is refused for everyone.
 #[tokio::test]
@@ -316,6 +404,20 @@ async fn the_persons_lookup_by_time_reads_the_ehr_index() {
     assert!(
         scans.iter().all(|(node, _)| node != "Seq Scan"),
         "no sequential scan: {scans:?}"
+    );
+}
+
+/// A list the lookup opens into rows leaves the entries read by the same index
+/// (#8439).
+#[tokio::test]
+async fn a_lookup_that_opens_a_list_reads_the_ehr_index() {
+    let fx = logged().await;
+    let aql = "SELECT l/items/version_id/value FROM ACCESS_LOG_ENTRY l \
+               WHERE l/time_recorded/value >= $from AND l/items/rm_type = 'COMPOSITION'";
+    let scans = persons_scans(&fx.db.pool(), aql, &[fx.first], None).await;
+    assert!(
+        reads(&scans, "ix_access_log_entry_ehr"),
+        "the lookup reads ix_access_log_entry_ehr: {scans:?}"
     );
 }
 
