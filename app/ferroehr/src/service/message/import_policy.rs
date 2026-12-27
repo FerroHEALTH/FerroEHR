@@ -145,7 +145,7 @@ impl FerroEhrService {
         let mut placed = BTreeSet::new();
         for container in containers.iter().filter(|c| c.kind == Kind::Composition) {
             for version in container.versions.iter().filter(|v| !v.data.is_null()) {
-                placed.extend(crate::versioning::episode::placed(&version.data)?);
+                placed.extend(crate::versioning::episode::placed(&*version.data)?);
             }
         }
         if placed.is_empty() {
@@ -188,7 +188,7 @@ impl FerroEhrService {
                 let Some(head) = party.head() else {
                     continue;
                 };
-                let facts = GrantFacts::of(Kind::PartyRelationship, &head.data);
+                let facts = GrantFacts::of(Kind::PartyRelationship, &*head.data);
                 if facts.care_source != Some(person) {
                     continue;
                 }

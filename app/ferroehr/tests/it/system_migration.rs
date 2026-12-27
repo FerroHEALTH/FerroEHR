@@ -175,7 +175,7 @@ async fn a_migration_agent_imports_and_exports_only_its_granted_namespaces() {
         first.vo_id, first.creating_system_id, first.tree
     );
     let envelope = target
-        .composition_version_envelope(imported, ovid.parse().expect("an OBJECT_VERSION_ID"))
+        .composition_version_envelope(imported.ehr_id, ovid.parse().expect("an OBJECT_VERSION_ID"))
         .await
         .expect("the imported version");
     assert_eq!(

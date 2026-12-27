@@ -419,6 +419,7 @@ pub async fn edit(
         cdr.record(&credential, ehr_id),
         cdr.composition_version(&credential, ehr_id, &uid),
     );
+    let version = version.map(|held| held.original);
     let record = header(head)?;
     if let Err(CdrError::Status {
         status: StatusCode::NOT_FOUND,
@@ -527,7 +528,8 @@ pub async fn update(
     let version = cdr
         .composition_version(&credential, ehr_id, &uid)
         .await
-        .or_else(|error| refused(WRITE, &error))?;
+        .or_else(|error| refused(WRITE, &error))?
+        .original;
     let Some(state) = next_state(state_of(&version), &input.lifecycle) else {
         invalid!(lifecycle => "lifecycle");
     };
@@ -599,7 +601,10 @@ async fn committed(
     version: String,
 ) -> Result<InState<Composition>, CdrError> {
     let uid: VersionUid = version.parse().map_err(|_no_version_id| CdrError::Shape)?;
-    let version = cdr.composition_version(credential, ehr_id, &uid).await?;
+    let version = cdr
+        .composition_version(credential, ehr_id, &uid)
+        .await?
+        .original;
     let state = state_of(&version);
     InState::held(Stored {
         content: version.data,

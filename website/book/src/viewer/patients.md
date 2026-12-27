@@ -447,6 +447,10 @@ the Summary. **Document** shows the composition as canonical JSON, and
 as XML, FLAT or STRUCTURED once you pick one, each read from the CDR in the
 format its `Accept` names. The version is the CDR's `ORIGINAL_VERSION`
 (ITS-REST 1.1.0, `GET /ehr/{ehr_id}/versioned_composition/{uid}/version/{version_uid}`).
+One received from another system is an `IMPORTED_VERSION` (RM 1.2.0 common), and
+a line under the name says so: "Received from" that system, when and by whom it
+was committed there, and when and by whom it was stored here. **Versions** shows
+the same in the envelope.
 
 **Versions** lists the revision history (`.../revision_history`) with each
 version's commit time, committer and change type. Pick a version to see its
@@ -681,8 +685,9 @@ nothing and keeps every staged change.
 
 The write is ITS-REST 1.1.0's `POST /ehr/{ehr_id}/contribution`. Each new
 version names the version it replaces. The committer the viewer states is your
-login at the provider, or your user name when you sign in with a CDR account;
-the CDR checks it against the caller.
+login at the provider. When you sign in with a CDR account it is the person the CDR
+knows that account as, or your user name when it knows none. The CDR checks it
+against the caller.
 
 ## Tags
 

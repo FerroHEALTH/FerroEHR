@@ -3505,7 +3505,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "`<base_path>/demographic/party_relationship/<version_uid>`: the URL of the newly created resource (§Location: used \"in `201 Created` responses when a new resource is successfully created\")."
+                "description": "`<base_path>/demographic/versioned_party_relationship/<versioned_object_uid>/version/<version_uid>`: the URL of the newly created resource (§Location: used \"in `201 Created` responses when a new resource is successfully created\")."
               },
               "Preference-Applied": {
                 "schema": {
@@ -3625,156 +3625,6 @@
       }
     },
     "/ferroehr/rest/extensions/v1/demographic/party_relationship/{uid_based_id}": {
-      "get": {
-        "tags": [
-          "demographic-relationship"
-        ],
-        "summary": "Retrieve a `PARTY_RELATIONSHIP` by uid-based id\n(`GET /demographic/party_relationship/{uid_based_id}`).",
-        "description": "**Our own extension: no ITS-REST operation governs this** (see\n[`party_relationship_create`] and the module docs) and is excluded from any\nconformance-profile claim.",
-        "operationId": "party_relationship_get",
-        "parameters": [
-          {
-            "name": "uid_based_id",
-            "in": "path",
-            "description": "Either an OBJECT_VERSION_ID (a specific `version_uid`) or a HIER_OBJECT_ID (`versioned_object_uid`) for the latest / at-time version: the dual form the released party reads use (`Resources.md` §\"Identifier types\" and §\"Multiple identifiers for the same resource\"), applied here to an extension resource.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "1f2a3b4c-5d6e-4f70-8192-a3b4c5d6e7f8::openEHRSys.example.com::1"
-          },
-          {
-            "name": "version_at_time",
-            "in": "query",
-            "description": "A given time in the extended ISO 8601 format; when the path id is a `versioned_object_uid`, selects the version extant at that instant (latest when omitted). The timezone is optional: server-local when absent.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "example": "2015-01-20T19:30:22.765+01:00"
-          },
-          {
-            "name": "Accept",
-            "in": "header",
-            "description": "`application/json` (default) or `application/xml`. A Simplified-only `Accept` is `406`.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "example": "application/json"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The relationship as canonical JSON/XML. No `Location`: §Location says the header \"MUST NOT be used to indicate an alternate representation of an existing resource (e.g. via `GET` method)\" (`Requests_and_responses.md`), a rule this extension follows.",
-            "headers": {
-              "ETag": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The weak entity tag `W/\"<version_uid>\"` of the served version (§\"ETag and Last-Modified\": identifier `ETag`s are weak-type)."
-              },
-              "Last-Modified": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The served version's commit instant as an HTTP-date, \"derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\")."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {},
-                "example": {
-                  "_type": "PARTY_RELATIONSHIP",
-                  "uid": {
-                    "_type": "OBJECT_VERSION_ID",
-                    "value": "1f2a3b4c-5d6e-4f70-8192-a3b4c5d6e7f8::openEHRSys.example.com::1"
-                  },
-                  "name": {
-                    "_type": "DV_TEXT",
-                    "value": "carer"
-                  },
-                  "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.carer.v1",
-                  "source": {
-                    "_type": "PARTY_REF",
-                    "namespace": "demographic",
-                    "type": "PERSON",
-                    "id": {
-                      "_type": "HIER_OBJECT_ID",
-                      "value": "8849182c-82ad-4088-a07f-48ead4180515"
-                    }
-                  },
-                  "target": {
-                    "_type": "PARTY_REF",
-                    "namespace": "demographic",
-                    "type": "PERSON",
-                    "id": {
-                      "_type": "HIER_OBJECT_ID",
-                      "value": "6cb19121-4307-4648-9da0-d62e4d51f19b"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "204": {
-            "description": "The version the request selects is a deletion marker: a successful read of a logically deleted resource, mirroring the released party read's own `204` branch (`specifications/responses/204_deleted_at_time.yaml`)."
-          },
-          "400": {
-            "description": "The `uid_based_id` is neither an OBJECT_VERSION_ID nor a HIER_OBJECT_ID, or `version_at_time` is not an extended ISO 8601 instant: the overview table's `400` row, \"syntactically invalid content\" (`Requests_and_responses.md` §\"HTTP status codes\").",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such relationship or version, or a care relationship the caller may not read: the overview table's `404` row, \"The origin service did not find the target resource or is not willing to disclose that one exists\".",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "406": {
-            "description": "The `Accept` header cannot be satisfied: an untemplated resource is served in the canonical formats only, so a Simplified-only `Accept` is refused (`Resources.md` §\"Simplified Formats\").",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "The request DECLARES a Simplified `Content-Type`. A `GET` sends no payload, but the declaration is refused before the read because an untemplated resource has no template to expand one against (`Resources.md` §\"Simplified Formats\"). An absent `Content-Type` declares nothing to refuse.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
       "put": {
         "tags": [
           "demographic-relationship"
@@ -3924,7 +3774,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "`<base_path>/demographic/party_relationship/<new version_uid>`: the version this update created (§Location + §\"Prefer minimal, identifier or full representation response\": \"the newly created or updated resource\")."
+                "description": "`<base_path>/demographic/versioned_party_relationship/<versioned_object_uid>/version/<new version_uid>`: the version this update created (§Location + §\"Prefer minimal, identifier or full representation response\": \"the newly created or updated resource\")."
               },
               "Preference-Applied": {
                 "schema": {
@@ -3958,7 +3808,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "`<base_path>/demographic/party_relationship/<new version_uid>`."
+                "description": "`<base_path>/demographic/versioned_party_relationship/<versioned_object_uid>/version/<new version_uid>`."
               },
               "Preference-Applied": {
                 "schema": {
@@ -4480,7 +4330,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The notices of the version, OUR OWN payload shape, `application/json` only. A `not-checked` entry is a code whose `terminology` has another name than the ones the template constrains it to (`constrained_to`). Two names can mean one terminology (BASE base_types, §\"Equivalence\"), so the code was accepted.",
+            "description": "The notices of the version, OUR OWN payload shape, `application/json` only. A `not-checked` entry is a code whose `terminology` has another name than the ones the template constrains it to (`constrained_to`). Two names can mean one terminology (BASE base_types, §\"Equivalence\"), so the code was accepted. Of an imported version, the reason `server-not-asked` marks a code whose value set, named in `constrained_to`, only a terminology server knows: an import does not ask it. An imported version can also carry `template-missing`, with the `template_id` this server holds no operational template for, and `template-refused`, with the `violations` a commit would refuse it for.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5411,6 +5261,14 @@
         "responses": {
           "201": {
             "description": "The EHR was cloned. The body names the created EHR (`{ \"uid\": … }`), which a caller that supplied no `ehr_id` cannot otherwise know.",
+            "headers": {
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what no template checked, as `template-missing=<count>` for the COMPOSITION versions whose operational template this server does not hold, `template-refused=<count>` for those a commit would refuse, and `not-checked=<count>` for the codes nobody could check. They are stored as the source committed them (RM common `master06` §Copying), and each version lists its own at `/ehr/{ehr_id}/composition/{version_uid}/notices`. A kind with none is left out; absent when there is none at all."
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {},
@@ -5601,7 +5459,15 @@
         },
         "responses": {
           "204": {
-            "description": "The extract's versions landed. No body: the operation returns nothing, and the affected resources are read through their own released endpoints."
+            "description": "The extract's versions landed. No body: the operation returns nothing, and the affected resources are read through their own released endpoints.",
+            "headers": {
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what no template checked, as `template-missing=<count>` for the COMPOSITION versions whose operational template this server does not hold, `template-refused=<count>` for those a commit would refuse, and `not-checked=<count>` for the codes nobody could check. They are stored as the source committed them (RM common `master06` §Copying), and each version lists its own at `/ehr/{ehr_id}/composition/{version_uid}/notices`. A kind with none is left out; absent when there is none at all."
+              }
+            }
           },
           "400": {
             "description": "The body is not a well-formed `EXTRACT`, `ehr_id` is not a well-formed UUID, or a content item / `ORIGINAL_VERSION` is malformed.",
