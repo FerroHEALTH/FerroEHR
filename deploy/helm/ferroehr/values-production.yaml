@@ -39,6 +39,13 @@
 #   rbac_off                     made: authorization stays on through the chart
 #                                default config.authz.rbac.enabled: true, which
 #                                this overlay leaves as it is.
+#   merges_not_followed          ACCEPTED by name: the server asks FerroPIX who a patient
+#                                is and hears of no merge or split there, so after a
+#                                merge a lookup finds the survivor's EHR alone. The
+#                                subscription needs values only you have: declare
+#                                config.pix with an HTTPS endpoint and the feed client
+#                                (values.yaml, under subject_index), then take the name
+#                                out of the list.
 #   plaintext_listener           ACCEPTED by name: TLS terminates at the Ingress,
 #                                and the pod listener speaks plain HTTP on the pod
 #                                network. The NetworkPolicy admits only the
@@ -101,8 +108,8 @@ migrations:
 config:
   deployment:
     profile: production
-    # The one gap this overlay accepts, and why: see plaintext_listener above.
-    accepts: [plaintext_listener]
+    # The gaps this overlay accepts, and why: see each above.
+    accepts: [plaintext_listener, merges_not_followed]
 
   # The system that authors this deployment's data, stamped into every
   # EHR, AUDIT_DETAILS and version id: a production deployment names it, by

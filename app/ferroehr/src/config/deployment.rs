@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::FerroEhrConfig;
 use crate::config::rest::binds_loopback;
 use crate::db::MigrationMode;
+use crate::service::ehr_index::config::merges_not_followed;
 
 /// How rigorously this deployment is held to the separations.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -195,6 +196,13 @@ pub enum DeploymentGap {
     /// ([`transport::UnverifiedDatabase`], `docs/law/eu/cra/text.html Annex I
     /// Part I(2)(e)`).
     UnverifiedDatabase,
+    /// `record.subject_index` is `pixm` and there is no `[pix]` table: the server
+    /// asks the patient identity source who a patient is and never hears that it
+    /// merged two or split them, so a lookup finds the survivor's EHR alone.
+    ///
+    /// `docs/law/eu/gdpr/text.html Art. 5(1)(d)`: personal data shall be
+    /// "accurate and, where necessary, kept up to date".
+    MergesNotFollowed,
 }
 
 impl DeploymentGap {
@@ -215,6 +223,7 @@ impl DeploymentGap {
             Self::PlaintextAuditFeed => "plaintext_audit_feed",
             Self::PlaintextObjectStore => "plaintext_object_store",
             Self::UnverifiedDatabase => "unverified_database",
+            Self::MergesNotFollowed => "merges_not_followed",
         }
     }
 
@@ -292,6 +301,12 @@ impl DeploymentGap {
                  the database server is not verified and the clinical data goes to whoever \
                  answers; name sslmode=verify-full with sslrootcert in every database URL, connect \
                  over loopback or a Unix socket, or accept unverified_database by name"
+            }
+            Self::MergesNotFollowed => {
+                "record.subject_index is `pixm` and there is no [pix] table, so this server asks \
+                 the patient identity source who a patient is and does not hear of its merges and \
+                 splits: after a merge a lookup finds the survivor's EHR alone; add [pix] to \
+                 follow them, or accept merges_not_followed by name"
             }
         }
     }
@@ -422,6 +437,9 @@ impl DeploymentPosture {
         let unverified_databases = transport::unverified_databases(&config.database);
         if !unverified_databases.is_empty() {
             gaps.push(DeploymentGap::UnverifiedDatabase);
+        }
+        if merges_not_followed(config.record.subject_index, config.pix.as_ref()) {
+            gaps.push(DeploymentGap::MergesNotFollowed);
         }
         let accepted = gaps
             .iter()

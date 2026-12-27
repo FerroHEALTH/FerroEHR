@@ -225,6 +225,7 @@ fn tokens_round_trip() {
         DeploymentGap::PlaintextAuditFeed,
         DeploymentGap::PlaintextObjectStore,
         DeploymentGap::UnverifiedDatabase,
+        DeploymentGap::MergesNotFollowed,
     ] {
         assert_eq!(
             serde_json::to_string(&gap).ok(),
@@ -252,6 +253,7 @@ fn every_gap_token_is_the_shared_vocabulary() {
         DeploymentGap::PlaintextAuditFeed => 10,
         DeploymentGap::PlaintextObjectStore => 11,
         DeploymentGap::UnverifiedDatabase => 12,
+        DeploymentGap::MergesNotFollowed => 13,
     };
     for (i, token) in DEPLOYMENT_GAPS.iter().enumerate() {
         let gap: DeploymentGap =
@@ -571,6 +573,41 @@ fn production_refuses_a_plaintext_audit_feed_and_object_store_unless_accepted() 
     );
     let accepted = accepting(store(true, true), vec![DeploymentGap::PlaintextObjectStore]);
     assert!(DeploymentPosture::evaluate(&accepted, &distinct_clusters()).permits_boot());
+}
+
+/// A server that asks a patient identity source and does not subscribe to its
+/// merges is an open gap; one that follows them, or keeps the index itself, has
+/// none.
+#[test]
+fn a_patient_index_whose_merges_are_not_followed_is_a_gap() {
+    use crate::service::demographic::identity_feed::config::PixConfig;
+    use crate::service::ehr_index::config::SubjectIndex;
+    let asks = |index: SubjectIndex| {
+        let mut config = production(separated());
+        config.record.subject_index = Some(index);
+        config
+    };
+    let posture = DeploymentPosture::evaluate(&asks(SubjectIndex::Pixm), &distinct_clusters());
+    assert_eq!(posture.gaps, [DeploymentGap::MergesNotFollowed]);
+    assert!(!posture.permits_boot());
+    let message = posture.refusal_message();
+    assert!(
+        message.contains("merges_not_followed") && message.contains("[pix]"),
+        "{message}"
+    );
+
+    let accepted = accepting(
+        asks(SubjectIndex::Pixm),
+        vec![DeploymentGap::MergesNotFollowed],
+    );
+    assert!(DeploymentPosture::evaluate(&accepted, &distinct_clusters()).permits_boot());
+
+    let mut follows = asks(SubjectIndex::Pixm);
+    follows.pix = Some(PixConfig::default());
+    let gaps =
+        |config: &FerroEhrConfig| DeploymentPosture::evaluate(config, &distinct_clusters()).gaps;
+    assert_eq!(gaps(&follows), []);
+    assert_eq!(gaps(&asks(SubjectIndex::Local)), []);
 }
 
 /// The category map is the audit category register, so a map that
