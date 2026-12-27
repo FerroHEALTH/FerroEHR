@@ -40,11 +40,14 @@ ferrohealth-server.workspace = true
 ferrohealth-telemetry.workspace = true
 ferrohealth-usage-report.workspace = true
 ferroehr-rest = { path = "../ferroehr-rest", default-features = false }
+openehr-base = { path = "../../crates/openehr-base" }
 openehr-its = { path = "../../crates/openehr-its" }
+openehr-rm = { path = "../../crates/openehr-rm", features = ["draft", "terminology"] }
 
 anyhow.workspace = true
 clap.workspace = true
 jiff.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true

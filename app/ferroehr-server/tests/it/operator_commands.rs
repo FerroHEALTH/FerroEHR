@@ -31,8 +31,13 @@ fn every_act_names_its_operator() {
         "audit-delivery retry-all",
         "audit-delivery dismiss --sink syslog --chain system --record-id 7",
         "audit-delivery forget --sink syslog",
+        "ehr-access repair",
         "party delete",
         "party-binding rekey",
+        "pmir undone-merges",
+        "pmir undone-merge 7d44b88c-4199-4bad-97dc-d78268e01398",
+        "pmir decide 7d44b88c-4199-4bad-97dc-d78268e01398",
+        "access-log erase",
         "definitions delete-template vitals",
         "definitions delete-archetype openEHR-EHR-OBSERVATION.bp.v1",
         "definitions delete-artefact openEHR-EHR-OBSERVATION.bp.v1.0.0",
@@ -89,6 +94,19 @@ fn a_query_deletion_reads_its_name_and_version_by_the_its_rest_grammar() {
         "org.example::probe 01.0.0",
     ] {
         let line = format!("definitions delete-query {refused} --operator s");
+        assert!(!parses(&line), "{line}");
+    }
+}
+
+/// What an act writes is read from a file or standard input: it can name a
+/// person, and the process list shows every account a command line.
+#[test]
+fn an_act_takes_its_input_from_a_file_alone() {
+    let merge = "pmir decide 7d44b88c-4199-4bad-97dc-d78268e01398";
+    for act in ["access-log erase", "ehr-access repair", merge] {
+        let line = format!("{act} --operator s --input decision.json");
+        assert!(parses(&line), "{line}");
+        let line = format!("{act} --operator s {{\"reason\":\"theirs\"}}");
         assert!(!parses(&line), "{line}");
     }
 }

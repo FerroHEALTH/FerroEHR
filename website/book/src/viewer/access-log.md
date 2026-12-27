@@ -28,16 +28,16 @@ The accesses to one record are on its own tab:
 
 [The same page in the dark theme](img/access-log-review-dark.png)
 
-**Check the log** names the two commands an operator runs on the server: `ferroehr
+**Check the log** names the commands an operator runs on the server: `ferroehr
 access-log verify` recomputes the log's chain and checks it against its newest
 signed checkpoint, and `ferroehr access-log checkpoint` signs the log as it
 stands ([audit integrity](../audit-integrity.md)).
 
-**Erase** replaces one entry by a tombstone, for an erasure a law orders before
-the entry's retention ends (`POST
-/ferroehr/rest/extensions/v1/admin/access-log/erase`). It cannot be undone.
-The confirmation asks for the law, the provision and the ground in words, which
-the CDR records in the tombstone. The log then shows the entry as removed.
+It also names `ferroehr access-log erase`, with which an operator replaces one entry
+by a tombstone, for an erasure a law orders before the entry's retention ends
+([retention](../ehds-logging.md#retention-and-who-chooses-it)). The entry's id is
+the last part of the address **Open** leads to. The log then shows the entry as
+removed.
 
 The CDR logs every search here, each patient a page names, and every entry
 you open.

@@ -15,8 +15,8 @@
 //! the response leaves; a record that cannot be written turns the response into
 //! `503` (#5747). An auth rejection always records a failure, a login record
 //! marks only a verified Basic credential's cache miss unless
-//! `suppress_login_events` is on, and an operation whose act wrote its own
-//! record ([`EntryScope::Written`]) gets no second one.
+//! `suppress_login_events` is on, and an operation whose commit holds its
+//! record gets no second one.
 
 #![expect(
     clippy::disallowed_types,
@@ -93,9 +93,7 @@ pub struct AuditObject {
     /// The query the operation ran, named and never quoted.
     pub query: Option<QueryNaming>,
     /// Whether the operation's record writes an access-log entry by its
-    /// domain or as a read of the access log itself, or whether the act wrote
-    /// wrote the record itself ([`EntryScope::Written`]), so the
-    /// middleware writes none.
+    /// domain or as a read of the access log itself.
     pub entry: EntryScope,
 }
 
@@ -317,12 +315,9 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
     let refusal = crate::system_log::refusals::is_refusal(&resp);
 
     let mut records = Vec::new();
-    // NOTE: our own design (#5602, #5762), the act or its commit wrote the operation record
-    // itself, so a second one would be a second record of one event.
-    let written = recorder.holds_operation_record()
-        || object
-            .as_ref()
-            .is_some_and(|object| object.entry == EntryScope::Written);
+    // NOTE: our own design (#5762), a commit of the request wrote the operation record, so a
+    // second one would be a second record of one event.
+    let written = recorder.holds_operation_record();
     let mut op_recorded = written;
     // NOTE: Regulation (EU) 2025/327 Annex II 3.2 logs access to personal electronic health
     // data (#7478), so a response that disclosed none is no access event.

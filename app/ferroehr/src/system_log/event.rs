@@ -666,9 +666,7 @@ pub enum EntryScope {
     /// restriction of its subject view in the access policy, naming the
     /// operation that made it; the record names the version.
     LogMeaning,
-    /// No entry: the caller wrote the record's entry itself, in the
-    /// transaction of the act it records, so the request writes no second
-    /// record of the act.
+    /// No entry: the record was read back from the entry it is stored as.
     Written,
     /// No entry of its own: the record is one EHR the request's operation
     /// record reached, which the drain writes as a member of that record's

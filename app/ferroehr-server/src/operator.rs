@@ -50,6 +50,12 @@ pub enum OperatorCmd {
         #[command(subcommand)]
         cmd: crate::audit_delivery::AuditDeliveryCmd,
     },
+    /// The access settings of an EHR: repair ones that do not parse.
+    EhrAccess {
+        /// Which step to run.
+        #[command(subcommand)]
+        cmd: crate::ehr_access::EhrAccessCmd,
+    },
     /// The demographic parties: physically delete one.
     Party {
         /// Which step to run.
@@ -76,6 +82,7 @@ impl OperatorCmd {
             Self::AuditDelivery { cmd } => {
                 Box::pin(crate::audit_delivery::run(cmd, file, sets)).await
             }
+            Self::EhrAccess { cmd } => Box::pin(crate::ehr_access::run(cmd, file, sets)).await,
             Self::Party { cmd } => Box::pin(crate::party::run(cmd, file, sets)).await,
         }
     }
@@ -183,6 +190,26 @@ pub(crate) async fn text(source: &Path) -> anyhow::Result<String> {
         .await
         .context("reading standard input")?
         .context("reading standard input")
+}
+
+/// The JSON document `text` holds; `what` says what it is.
+///
+/// It can name a person, so a refusal says where the text stops reading and
+/// quotes none of it.
+///
+/// # Errors
+/// `text` does not read as one.
+pub(crate) fn document<T: serde::de::DeserializeOwned>(
+    text: &str,
+    what: &str,
+) -> anyhow::Result<T> {
+    serde_json::from_str(text).map_err(|refused| {
+        anyhow::anyhow!(
+            "the input does not read at line {} column {}: it is {what}",
+            refused.line(),
+            refused.column()
+        )
+    })
 }
 
 /// The ids in `text`, one a line, blank lines left out.

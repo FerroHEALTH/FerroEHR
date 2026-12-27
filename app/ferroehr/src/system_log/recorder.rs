@@ -162,6 +162,12 @@ impl WriteRecorder {
         self.lock().built = false;
     }
 
+    /// Notes that the act wrote its operation record itself, in a transaction
+    /// of its own that no reservation holds.
+    pub(crate) fn wrote_operation_record(&self) {
+        self.lock().built = true;
+    }
+
     /// Hand `records`, the act's own records, to the request's next commit,
     /// which holds them with its operation record.
     pub(crate) fn defer(&self, records: Vec<AuditEvent>) {

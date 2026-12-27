@@ -61,6 +61,7 @@ mod config_check;
 pub mod db_cmd;
 pub mod definitions;
 pub mod dump_load;
+pub mod ehr_access;
 pub mod instances;
 pub mod integrity;
 pub mod operator;
@@ -138,7 +139,7 @@ pub enum Command {
         #[command(subcommand)]
         cmd: definitions::DefinitionsCmd,
     },
-    /// The access log: seal a checkpoint, verify, export and import.
+    /// The access log: seal a checkpoint, verify, export, import and erase.
     AccessLog {
         /// Which step to run.
         #[command(subcommand)]
@@ -160,7 +161,8 @@ pub enum Command {
         #[command(subcommand)]
         cmd: party_binding::PartyBindingCmd,
     },
-    /// The PMIR feed: list, retry or settle the messages refused, or read the patients back.
+    /// The PMIR feed: the messages refused, the patients read back and the
+    /// merges that were undone.
     Pmir {
         /// Which step to run.
         #[command(subcommand)]
@@ -217,9 +219,7 @@ pub(crate) async fn dispatch(cli: Cli) -> anyhow::Result<()> {
         Some(Command::PartyBinding { cmd }) => {
             Box::pin(party_binding::run(&cmd, config, set)).await
         }
-        Some(Command::Pmir { cmd }) => {
-            Box::pin(pmir::run(&cmd, &ferroehr::config::load(config, set)?)).await
-        }
+        Some(Command::Pmir { cmd }) => Box::pin(pmir::run(&cmd, config, set)).await,
         Some(Command::UsageReport { print: _, event }) => {
             usage_report_cmd::run(event, config, set).await
         }

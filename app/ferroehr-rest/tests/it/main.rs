@@ -49,7 +49,7 @@ mod access_evaluator_patient_routes_http;
 mod access_evaluator_representative_routes_http;
 mod access_justified_http;
 mod access_log_aql_http;
-mod access_log_erasure_http;
+mod access_log_erasure;
 mod access_log_filters_http;
 mod access_log_http;
 mod access_log_management_http;

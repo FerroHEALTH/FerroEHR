@@ -8,12 +8,14 @@
 //! this replica's applier of the stored ITI-93 messages (PMIR 1.6.0 §2:3.93,
 //! §2:3.94), with the `pmir_refused_messages` indicator. `ferroehr pmir …`
 //! is the operator's list, retry and settlement of the refused messages
-//! (#5725), and has the tied patients read back.
+//! (#5725), has the tied patients read back, and holds the review of the merges
+//! that were undone (#8332).
 //!
 //! An advisory lock keeps the subscription check, and a lease each message, to
 //! one replica at a time. No specification governs the schedule: our own
 //! design.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -30,11 +32,26 @@ use ferrohealth_health::registry::HealthIndicator;
 
 use crate::operator::{committer, os_account};
 
-/// `ferroehr pmir …` subcommands. Each names its operator, whom the access
-/// record of every message it lists, retries or settles names, beside the
-/// operating-system account that ran the command.
+mod undone;
+
+/// `ferroehr pmir …` subcommands.
 #[derive(Debug, Subcommand)]
 pub enum PmirCmd {
+    /// The messages of the feed.
+    #[command(flatten)]
+    Feed(FeedCmd),
+    /// The merges that were undone.
+    #[command(flatten)]
+    Undone(undone::UndoneCmd),
+}
+
+/// The subcommands on the messages of the feed.
+///
+/// Each names its operator, whom the access record of every message it
+/// lists, retries or settles names, beside the operating-system account that
+/// ran the command.
+#[derive(Debug, Subcommand)]
+pub enum FeedCmd {
     /// Print the refused messages still to retry or settle, oldest first, as
     /// JSON: each with its refusal code, receipt and refusal time, attempts,
     /// the Registry's identities it names and the `PERSON`s it keeps split,
@@ -126,22 +143,31 @@ pub(crate) fn start(
     Ok(())
 }
 
-/// Runs one `ferroehr pmir …` subcommand under the loaded `config` as its
-/// operator, with the configured audit trail recording each act, and prints
-/// its answer.
+/// Runs one `ferroehr pmir …` subcommand as its operator, with the configured
+/// audit trail recording each act, and prints its answer.
 ///
 /// # Errors
 /// The configuration does not load or validate, the decision is unknown, the
 /// store refuses, or the act is refused (no such message, not refused,
-/// superseded, or a reason out of bounds).
+/// superseded, no such merge or document, one that cannot be moved, or a reason
+/// out of bounds).
 #[expect(
     clippy::print_stdout,
     reason = "the pmir subcommands' PURPOSE is console output \
               (.claude/rules/reliability.md §tools)"
 )]
-pub async fn run(cmd: &PmirCmd, config: &ferroehr::config::FerroEhrConfig) -> anyhow::Result<()> {
+pub async fn run(
+    cmd: &PmirCmd,
+    file: Option<&Path>,
+    sets: &[(String, String)],
+) -> anyhow::Result<()> {
+    let cmd = match cmd {
+        PmirCmd::Undone(cmd) => return undone::run(cmd, file, sets).await,
+        PmirCmd::Feed(cmd) => cmd,
+    };
+    let config = ferroehr::config::load(file, sets)?;
     config.validate()?;
-    let pools = crate::pools::connect(config, crate::pools::Opening::OneShot).await?;
+    let pools = crate::pools::connect(&config, crate::pools::Opening::OneShot).await?;
     let (sender, handle) =
         crate::start_audit(&config.audit_section(), &pools.clinical, &pools.audit).await?;
     let mut service = FerroEhrService::new(&pools)
@@ -163,30 +189,30 @@ pub async fn run(cmd: &PmirCmd, config: &ferroehr::config::FerroEhrConfig) -> an
 ///
 /// # Errors
 /// As [`run`].
-pub async fn act(service: &FerroEhrService, cmd: &PmirCmd) -> anyhow::Result<String> {
-    let (PmirCmd::List { operator }
-    | PmirCmd::ReadBack { operator }
-    | PmirCmd::Retry { operator, .. }
-    | PmirCmd::Settle { operator, .. }) = cmd;
+async fn act(service: &FerroEhrService, cmd: &FeedCmd) -> anyhow::Result<String> {
+    let (FeedCmd::List { operator }
+    | FeedCmd::ReadBack { operator }
+    | FeedCmd::Retry { operator, .. }
+    | FeedCmd::Settle { operator, .. }) = cmd;
     anyhow::ensure!(!operator.trim().is_empty(), "--operator names the operator");
     let account = os_account()?;
     with_committer(
         Some(committer(operator, &account, service.basic_issuer())),
         async {
             match cmd {
-                PmirCmd::List { .. } => {
+                FeedCmd::List { .. } => {
                     let listed = service.pmir_refused().await.context("listing")?;
                     Ok::<_, anyhow::Error>(serde_json::to_string_pretty(&listed)?)
                 }
-                PmirCmd::Retry { message_id, .. } => {
+                FeedCmd::Retry { message_id, .. } => {
                     let retried = service.pmir_retry(message_id).await.context("retrying")?;
                     Ok(serde_json::to_string_pretty(&retried)?)
                 }
-                PmirCmd::ReadBack { .. } => {
+                FeedCmd::ReadBack { .. } => {
                     let standing = service.pmir_read_back().await.context("reading back")?;
                     Ok(serde_json::to_string_pretty(&standing)?)
                 }
-                PmirCmd::Settle {
+                FeedCmd::Settle {
                     message_id,
                     decision,
                     reason,

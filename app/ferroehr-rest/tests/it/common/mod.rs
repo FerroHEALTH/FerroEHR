@@ -53,7 +53,6 @@ const EXTENSION_ROOTS: &[&str] = &[
     "/admin/ehr-access",
     "/admin/ehr-existence",
     "/admin/outbox",
-    "/admin/pmir",
     "/admin/registers",
     "/admin/research-objection",
     "/admin/restriction",
@@ -785,6 +784,24 @@ fn sign(claims: &Value, omitted: Option<&str>) -> String {
     .expect("the committed test key");
     let token = encode(&header, &claims, &key).expect("encode");
     format!("Bearer {token}")
+}
+
+/// The operator `name` of a `ferroehr` command, as the binary names one.
+pub(crate) fn operator(name: &str) -> ferroehr::versioning::committer::CommitterIdentity {
+    ferroehr::versioning::committer::CommitterIdentity {
+        subject: name.to_owned(),
+        id_type: "operator",
+        issuer: None,
+        local_issuer: ferroehr::service::DEFAULT_SYSTEM_ID.into(),
+        client: Some("os:operator/1001".to_owned()),
+        person: false,
+        party: None,
+        representative: false,
+        bound: None,
+        system: false,
+        agent: None,
+        external: None,
+    }
 }
 
 /// Auditing on, recording to the local audit store with no retention or
