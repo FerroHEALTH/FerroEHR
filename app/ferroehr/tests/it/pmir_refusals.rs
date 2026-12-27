@@ -77,6 +77,7 @@ pub(crate) fn merged(id: &str, survivor: &str) -> Patient {
 }
 
 pub(crate) fn message(id: &str, notices: &[Notice]) -> Vec<u8> {
+    crate::pmir_registry::decided(notices);
     let registry = Url::parse("https://pix.example/fhir").expect("a URL");
     let destination = Url::parse(FEED).expect("a URL");
     let history = Uuid::now_v7().to_string();
@@ -104,7 +105,7 @@ pub(crate) async fn receive(svc: &FerroEhrService, id: &str, notices: &[Notice])
 }
 
 pub(crate) async fn apply(svc: &FerroEhrService) -> Option<Applied> {
-    Box::pin(svc.pmir_apply_next(Uuid::now_v7()))
+    crate::pmir_registry::apply_next(svc)
         .await
         .expect("the apply runs")
 }

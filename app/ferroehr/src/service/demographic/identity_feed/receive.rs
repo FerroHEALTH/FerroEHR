@@ -146,21 +146,29 @@ fn events(feed: &Feed, domain: Option<&str>) -> Vec<FeedEvent> {
         .collect()
 }
 
-/// The state `identity` was read back in (ITI-78), as the change that would
-/// announce it.
-///
-/// `None` when it says that the record is not in use and not which one replaced
-/// it: a Supplier need not state that (PDQm 3.2.0 §2:3.78.4.3.3).
-pub(super) fn state(identity: &PatientIdentity, domain: Option<&str>) -> Option<FeedEvent> {
-    let active = identity.active()?;
+/// What the Registry answers for a patient it is asked about (ITI-78).
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Answer {
+    /// Their state, as the change that would announce it.
+    Stands(FeedEvent),
+    /// It has no such patient in use: none at all, or one replaced or deleted that it
+    /// does not say more of, as a Supplier may (PDQm 3.2.0 §2:3.78.4.3.3).
+    NotInUse,
+    /// Nothing that reads as a state of theirs.
+    Unreadable,
+}
+
+/// The state `identity` was read back in (ITI-78).
+pub(super) fn state(identity: &PatientIdentity, domain: Option<&str>) -> Answer {
     let read = event(ChangeKind::Update, identity, domain);
-    match (active, &read.replaced_by) {
-        (true, _) => Some(read),
-        (false, Some(_)) => Some(FeedEvent {
+    match (identity.active(), &read.replaced_by) {
+        (None, _) => Answer::Unreadable,
+        (Some(true), _) => Answer::Stands(read),
+        (Some(false), Some(_)) => Answer::Stands(FeedEvent {
             kind: ChangeKind::Merge,
             ..read
         }),
-        (false, None) => None,
+        (Some(false), None) => Answer::NotInUse,
     }
 }
 

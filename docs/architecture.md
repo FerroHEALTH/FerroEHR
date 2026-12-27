@@ -2536,7 +2536,11 @@ transaction stamps the holders and notifies, so every replica drops its copy,
 and the patient identifier lookup and both record subject reads skip a
 suppressed row. The response leaves after that commit: a split closes at
 receipt, before its contribution commits. One replica then applies the
-messages in arrival order under a lease (`pmir_apply_next`): it locks the
+messages in arrival order under a lease (`pmir_apply_next`): it asks the Registry
+for each patient the message would merge, take out of a merge or move an
+identifier of (`identity_feed::confirm`, ITI-78, #8392) and puts its present state
+in the place of what no longer holds, since nothing orders the messages of two
+subscriptions; then it locks the
 message row and, in that transaction, commits one demographic CONTRIBUTION as
 the feed's client (its committer and its policy grants, so the commit checks
 hold it to what it may write), records the merges (`pmir_merge`, with the

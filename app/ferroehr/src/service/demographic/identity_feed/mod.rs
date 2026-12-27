@@ -40,6 +40,10 @@
 //! identity's `PERSON` declares refuses the message and is never moved, but by
 //! a merge and its undoing.
 //!
+//! A change that would merge, undo a merge or move an identifier is worked in only
+//! as the Registry states the patient when it is applied ([`confirm`], ITI-78), so
+//! what was decided last holds, whichever message arrives last (#8392).
+//!
 //! A feed that stood still is made up for by reading every tied patient back
 //! ([`read_back`], ITI-78): a state that differs is stored as a message and
 //! applied as every other one, and [`standing`] says how far it is (#8342).
@@ -60,6 +64,7 @@ pub mod subscribe;
 pub mod undone;
 
 mod body;
+mod confirm;
 mod plan;
 
 use std::fmt;
