@@ -47,6 +47,25 @@ impl Cdr {
         )
     }
 
+    /// Reads what the current version of the relationship with the versions
+    /// `history` holds, `None` for a deleted one.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] for a history that names no version, and
+    /// the errors of [`Self::relationship_version`].
+    pub async fn current_relationship(
+        &self,
+        credential: &Credential,
+        history: &RevisionHistory,
+    ) -> Result<Option<PartyRelationship>, CdrError> {
+        // NOTE: RM 1.2.0 common, REVISION_HISTORY.items: in most-recent-last order.
+        let uid = history
+            .most_recent_version()
+            .and_then(|uid| uid.parse::<VersionUid>().ok())
+            .ok_or(CdrError::Shape)?;
+        Ok(self.relationship_version(credential, &uid).await?.content)
+    }
+
     /// Reads the version `uid` of a relationship.
     ///
     /// # Errors

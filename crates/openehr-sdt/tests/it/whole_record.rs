@@ -598,3 +598,38 @@ fn a_raw_container_beside_other_values_is_refused() {
         other => panic!("the value beside |raw is refused, got {other:?}"),
     }
 }
+
+/// Each PARTICIPATION below `v`, in the order it stands there.
+fn participations<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+    match v {
+        Value::Object(members) => {
+            if members.get("_type").and_then(Value::as_str) == Some("PARTICIPATION") {
+                out.push(v);
+            }
+            members.values().for_each(|m| participations(m, out));
+        }
+        Value::Array(items) => items.iter().for_each(|i| participations(i, out)),
+        _ => {}
+    }
+}
+
+/// RM common `participation.adoc`: `performer` is 1..1. A template that
+/// constrains a participation without naming its performer keeps who took part.
+#[test]
+fn a_participation_of_a_template_keeps_its_performer() {
+    let (file, wt) = every_template()
+        .into_iter()
+        .find(|(file, _)| file.ends_with("ZN - Vital Functions Encounter.opt"))
+        .expect("the corpus holds the template");
+    let record = example_composition(&wt, DetailLevel::Complete).expect("an example");
+    let mut stored = Vec::new();
+    participations(&record, &mut stored);
+    assert!(!stored.is_empty(), "{file} states a participation");
+    let flat = composition_to_flat(&record, &wt).expect("the record goes to FLAT");
+    let back = composition_from_flat(&flat, &wt, NOW).expect("FLAT comes back");
+    let mut kept = Vec::new();
+    participations(&back, &mut kept);
+    let performers =
+        |all: &[&Value]| -> Vec<Value> { all.iter().map(|p| p["performer"].clone()).collect() };
+    assert_eq!(performers(&kept), performers(&stored));
+}

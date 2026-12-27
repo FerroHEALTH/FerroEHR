@@ -170,6 +170,17 @@ pub enum FlatError {
         place: String,
     },
 
+    /// One document gives the value at one place more than once, under two keys
+    /// that name the same instance.
+    #[error(
+        "{path} is given more than once: a key without an index names the first instance, as :0 \
+         does; send one of them"
+    )]
+    GivenTwice {
+        /// The key read second, or its property in a STRUCTURED document.
+        path: String,
+    },
+
     /// A `|raw` value without `_type` (master04 §Raw canonical JSON).
     #[error("invalid |raw payload at {path}: the value must be a canonical-JSON object with _type")]
     RawWithoutType {

@@ -90,11 +90,14 @@ async fn a_party_version_argument_out_of_range_is_400() {
 #[tokio::test]
 async fn a_relationship_version_argument_out_of_range_is_400() {
     let (_db, app) = common::app(common::api_config(false)).await;
-    let uri = format!("/demographic/party_relationship/{}", out_of_range(VO));
+    let uri = format!(
+        "/demographic/versioned_party_relationship/{VO}/version/{}",
+        out_of_range(VO)
+    );
     assert_400(&app, &uri, "PARTY_RELATIONSHIP by version").await;
     assert_400(
         &app,
-        "/demographic/party_relationship/not-a-uuid",
+        "/demographic/versioned_party_relationship/not-a-uuid/revision_history",
         "PARTY_RELATIONSHIP by uid",
     )
     .await;

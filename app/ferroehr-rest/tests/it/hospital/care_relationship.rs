@@ -315,21 +315,8 @@ async fn every_path_to_a_care_relationship_is_decided_and_logged_per_subject() {
     let first = relate(&world, &direct(&world, "ATND")).await;
     let id = vo_of(&first);
     let versioned = format!("{EXT}/demographic/versioned_party_relationship/{id}");
-    let later = (jiff::Timestamp::now() + jiff::SignedDuration::from_secs(3600)).to_string();
     // Each read is named by its route alone, so no assertion message carries an id.
     let reads = [
-        (
-            "the current version",
-            format!("{EXT}/demographic/party_relationship/{id}"),
-        ),
-        (
-            "a version by its uid",
-            format!("{EXT}/demographic/party_relationship/{first}"),
-        ),
-        (
-            "a version at a time",
-            format!("{EXT}/demographic/party_relationship/{id}?version_at_time={later}"),
-        ),
         (
             "the revision history",
             format!("{versioned}/revision_history"),
@@ -424,6 +411,20 @@ pub(super) async fn query_as(world: &World, caller: &str, aql: &str) -> Answer {
     .await
 }
 
+/// The uid of the current version of the relationship `id`, the last item of
+/// the revision history its writer reads.
+async fn latest(world: &World, id: &str) -> String {
+    let at = format!("{EXT}/demographic/versioned_party_relationship/{id}/revision_history");
+    let history = read(world, "client:adt", &at).await;
+    assert_eq!(history.status, StatusCode::OK, "{}", history.body);
+    history.json()["items"]
+        .as_array()
+        .and_then(|items| items.last())
+        .and_then(|item| item["version_id"]["value"].as_str())
+        .expect("a version")
+        .to_owned()
+}
+
 #[tokio::test]
 async fn a_write_tells_no_one_the_reads_hide_a_relationship_from_that_it_exists() {
     let world = Box::pin(world()).await;
@@ -486,9 +487,11 @@ async fn a_write_tells_no_one_the_reads_hide_a_relationship_from_that_it_exists(
     );
 
     // The writer's own writes keep their order and succeed.
-    let kept = read(&world, "client:adt", &one).await;
-    assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
-    assert_eq!(kept.etag(), current, "no refused write changed it");
+    assert_eq!(
+        latest(&world, &id).await,
+        current,
+        "no refused write changed it"
+    );
 }
 
 #[tokio::test]
@@ -524,9 +527,11 @@ async fn every_write_of_a_care_relationship_needs_its_writer_whatever_it_changes
         "a DELETE: {}",
         deleted.body
     );
-    let kept = read(&world, "client:adt", &one).await;
-    assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
-    assert_eq!(kept.etag(), current, "no refused write committed a version");
+    assert_eq!(
+        latest(&world, &id).await,
+        current,
+        "no refused write committed a version"
+    );
 
     // The writer commits the same unchanged body.
     let written = call_matching(

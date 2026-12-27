@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A membership of a care team over a `wiremock` CDR, at the resource it
-//! serves them at (`{ext}demographic/party_relationship`): its page, a new
-//! one, its change and its end, each write naming the version it replaces.
+//! A membership of a care team over a `wiremock` CDR, read at its versions
+//! (`{ext}demographic/versioned_party_relationship`) and written at
+//! `{ext}demographic/party_relationship`: its page, a new one, its change and
+//! its end, each write naming the version it replaces.
 
 use std::error::Error;
 
@@ -18,6 +19,9 @@ use crate::support::{SESSION_COOKIE, Viewer, fixture, serve_party};
 
 /// The relationships stored on their own.
 const RELATIONSHIPS: &str = "/ferroehr/rest/extensions/v1/demographic/party_relationship";
+
+/// Where the CDR serves the versions of the invented membership.
+const VERSIONS: &str = "/ferroehr/rest/extensions/v1/demographic/versioned_party_relationship/6f00ff00-0000-4000-8000-000000000001";
 
 /// The invented membership and its current version.
 const UID: &str = "6f00ff00-0000-4000-8000-000000000001";
@@ -43,20 +47,24 @@ fn answer(name: &str) -> ResponseTemplate {
 async fn holding(name: &str) -> (Viewer, String) {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("GET"))
-        .and(path(format!("{RELATIONSHIPS}/{UID}")))
-        .respond_with(answer(name))
-        .mount(&viewer.cdr)
-        .await;
+    serve_history(&viewer).await;
     serve_state_of(
         &viewer,
         Stored::Membership,
         VersionLifecycleState::Complete,
-        &serde_json::from_str(&fixture("membership.json").expect("a fixture"))
-            .expect("the membership"),
+        &stored(name),
     )
     .await;
     (viewer, session)
+}
+
+/// Serves the versions of the membership, of which [`VERSION`] is the last.
+async fn serve_history(viewer: &Viewer) {
+    Mock::given(method("GET"))
+        .and(path(format!("{VERSIONS}/revision_history")))
+        .respond_with(answer("membership-history.json"))
+        .mount(&viewer.cdr)
+        .await;
 }
 
 /// Serves each of `parties` by its id.
@@ -138,13 +146,6 @@ async fn the_page_is_behind_the_sign_in() {
 #[tokio::test]
 async fn the_page_draws_who_is_a_member_of_what_with_its_versions() {
     let (viewer, session) = holding("membership.json").await;
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/ferroehr/rest/extensions/v1/demographic/versioned_party_relationship/{UID}/revision_history"
-        )))
-        .respond_with(answer("membership-history.json"))
-        .mount(&viewer.cdr)
-        .await;
     let page = viewer
         .app
         .get(page())
@@ -166,27 +167,44 @@ async fn the_page_draws_who_is_a_member_of_what_with_its_versions() {
 async fn a_relationship_that_is_no_persons_membership_has_no_page() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    // The CDR holds none of that id.
+    viewer
+        .app
+        .get(page())
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_not_found();
     let teams = fixture("membership.json")
         .expect("a fixture")
         .replace("\"PERSON\"", "\"GROUP\"");
-    for answer in [
-        ResponseTemplate::new(200).set_body_raw(teams, "application/json"),
-        ResponseTemplate::new(204),
-        ResponseTemplate::new(404),
+    let teams: PartyRelationship = serde_json::from_str(&teams).expect("a relationship");
+    // A relationship of two groups, and the version that deleted one, which holds nothing.
+    for (state, data) in [
+        (VersionLifecycleState::Complete, Some(teams)),
+        (VersionLifecycleState::Deleted, None),
     ] {
-        let held = Mock::given(method("GET"))
-            .and(path(format!("{RELATIONSHIPS}/{UID}")))
-            .respond_with(answer)
-            .mount_as_scoped(&viewer.cdr)
-            .await;
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve_history(&viewer).await;
+        let at = format!("{VERSIONS}/version/{VERSION}");
+        viewer.serve_version(&at, state, &data).await;
         viewer
             .app
             .get(page())
             .cookie(SESSION_COOKIE, &session)
             .await
             .assert_not_found();
-        drop(held);
+        assert!(asked(&viewer, &at).await, "the version was read");
     }
+}
+
+/// Whether the CDR was asked for `at`.
+async fn asked(viewer: &Viewer, at: &str) -> bool {
+    let requests = viewer.cdr.received_requests().await;
+    requests
+        .expect("the requests are recorded")
+        .iter()
+        .any(|request| request.url.path() == at)
 }
 
 #[tokio::test]

@@ -658,6 +658,15 @@ These values are filled in when the document gives none:
 | the text and terminology of a template's code | those of the template |
 | a side of a range without a limit | unbounded |
 
+### One value for one place
+
+A key without an index names the first instance, as `:0` does:
+`report/context/status` and `report/context/status:0` are one place. A document
+that gives a value there under both keys answers `400` and names the key, because
+keeping either value would lose the other. Two parts of one value may stand under
+the two spellings, such as `value|magnitude` beside `value:0|units`. The same
+holds in STRUCTURED, where an index may stay in a property name.
+
 ### Coded text and open value sets
 
 A coded field whose template value set is **open** accepts free text under the
