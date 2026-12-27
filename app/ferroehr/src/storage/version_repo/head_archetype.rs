@@ -12,11 +12,53 @@ use super::import::lock_containers;
 use crate::ids::VoId;
 use crate::storage::error::StorageError;
 
+/// The fill of one store, open from its migration until a pass over every head is
+/// done. The mark is one row, read by its key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Step {
+    /// The clinical store, marked in `access_projection_state`.
+    Clinical,
+    /// The party store, marked in `party_pending_step`.
+    Party,
+}
+
+impl Step {
+    /// Whether the store still has the fill to run.
+    ///
+    /// # Errors
+    /// Returns [`StorageError::Database`] on a driver failure.
+    pub(crate) async fn open(self, conn: &mut PgConnection) -> Result<bool, StorageError> {
+        let mark = match self {
+            Self::Clinical => {
+                "SELECT heads_without_archetype FROM access_projection_state WHERE singleton"
+            }
+            Self::Party => {
+                "SELECT EXISTS (SELECT 1 FROM party_pending_step WHERE step = 'head_archetypes')"
+            }
+        };
+        Ok(sqlx::query_scalar(mark).fetch_one(&mut *conn).await?)
+    }
+
+    /// Records that the fill of the store is done.
+    ///
+    /// # Errors
+    /// Returns [`StorageError::Database`] on a driver failure.
+    pub(crate) async fn close(self, conn: &mut PgConnection) -> Result<(), StorageError> {
+        let done = match self {
+            Self::Clinical => {
+                "UPDATE access_projection_state SET heads_without_archetype = false WHERE singleton"
+            }
+            Self::Party => "DELETE FROM party_pending_step WHERE step = 'head_archetypes'",
+        };
+        sqlx::query(done).execute(&mut *conn).await?;
+        Ok(())
+    }
+}
+
 /// At most `limit` objects after `after`, in id order, whose head row names no
 /// root archetype and is not logically deleted.
 ///
-/// `idx_vo_head_no_archetype` holds the heads without a root archetype alone, so
-/// the read passes over the deleted objects and reads no other head.
+/// The read walks the primary key, so a whole pass reads the head table once.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.

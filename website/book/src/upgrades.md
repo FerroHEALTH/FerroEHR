@@ -95,11 +95,12 @@ How to move a running deployment to a new release, and how long a release is sup
 - **The first start of v6.0.0-rc18 fills the archetype of loaded records.** An
   archive load of an earlier candidate left it out of the row that names the
   latest version, and an access rule on an archetype, or on a category that is
-  mapped by archetype, did not apply to those records. The start fills it, 200 in
-  one transaction, and logs how many it filled. The clinical migration `0029` and the
-  party migration `0031` build a small index for it, and commits wait while each
-  reads the table of the latest versions once. In a rolling upgrade, load no
-  archive through an old replica.
+  mapped by archetype, did not apply to those records. The clinical
+  migration `0029` and the party migration `0031` look once whether a store holds such
+  records, and commits go on meanwhile. The start then fills them, 200 in one
+  transaction, and logs how many. A start that stops part way goes on at the next
+  one. In a rolling upgrade, load no archive through an old replica once the first
+  new one has started: no later start looks for those records.
 - **The chart's production overlay asks for a new Secret per cluster from
   v6.0.0-rc17 on.** The serving pod checks the schema on a login of its own, so that it
   no longer holds the migrator's. Before you upgrade with `values-production.yaml`,

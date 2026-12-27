@@ -141,12 +141,9 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   Afterwards, §24.1.6 The Autovacuum Daemon; #7488); the serving roles hold
   `MAINTAIN` on every table of their store for it. No specification governs
   planner statistics: our own design.
-  No index names a column a commit changes, which is the condition PostgreSQL
-  18 §"Heap-Only Tuples (HOT)" states for a heap-only update, but for one
-  partial index over the heads that name no root archetype, which the start
-  reads to fill them (#8463): a commit that deletes an object or changes its
-  root archetype is not heap-only. `fillfactor = 90` reserves the same-page
-  room. `root_archetype` is
+  None of the columns a commit changes appears in an index, which is the
+  condition PostgreSQL 18 §"Heap-Only Tuples (HOT)" states for a heap-only
+  update; `fillfactor = 90` reserves the same-page room. `root_archetype` is
   the latest version's root archetype, so the judged read of a COMPOSITION
   reads the head row and the version row by key and no other row of either
   when the version is the latest: the head's facts come off the head,
