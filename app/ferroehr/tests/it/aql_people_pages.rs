@@ -552,3 +552,25 @@ async fn a_patient_search_finds_the_persons_and_then_their_records() {
     );
     assert_eq!(answered(&svc, &count).await, serde_json::json!([[1]]));
 }
+
+/// An EHR id in capitals names the same EHR in every form of condition (BASE
+/// `base_types` master05 §Composite Identifiers and Case, #8444).
+#[tokio::test]
+async fn an_ehr_id_in_capitals_finds_the_ehr_in_every_form() {
+    let (_db, svc) = service().await;
+    let ehr = crate::fixtures::create_ehr(&svc).await.0;
+    crate::fixtures::create_ehr(&svc).await;
+    let id = ehr.to_string().to_uppercase();
+    for named in [
+        format!("FROM EHR e WHERE e/ehr_id/value = '{id}'"),
+        format!("FROM EHR e WHERE e/ehr_id/value matches {{'{id}'}}"),
+        format!("FROM EHR e WHERE e/ehr_id/value = '{id}' OR e/ehr_id/value = '{ehr}'"),
+        format!("FROM EHR e[ehr_id/value = '{id}']"),
+    ] {
+        assert_eq!(
+            answered(&svc, &format!("SELECT e/ehr_id/value {named}")).await,
+            serde_json::json!([[ehr]]),
+            "{named}"
+        );
+    }
+}

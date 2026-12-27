@@ -1711,6 +1711,29 @@ fn a_list_of_ehr_ids_is_uuid_typed() {
 /// A pattern that opens with a whole object id names its object beside the
 /// `LIKE`, on the column the version's key holds; one that does not is the
 /// `LIKE` alone.
+/// BASE `base_types` master05 §Composite Identifiers and Case: "two identifiers
+/// identical apart from case are considered to be identical", in every form
+/// that names an EHR.
+#[test]
+fn an_ehr_id_in_capitals_makes_the_statement_of_the_same_id() {
+    let id = "abcdef01-2222-4333-8444-555555555555";
+    for query in [
+        "SELECT e/ehr_id/value FROM EHR e WHERE e/ehr_id/value = '{}'",
+        "SELECT e/ehr_id/value FROM EHR e WHERE e/ehr_id/value matches {'{}'}",
+        "SELECT e/ehr_id/value FROM EHR e WHERE NOT e/ehr_id/value matches {'{}', 'x'}",
+        "SELECT e/ehr_id/value FROM EHR e WHERE e/ehr_id/value = '{}' OR e/ehr_id/value = 'x'",
+        "SELECT e/ehr_id/value FROM EHR e[ehr_id/value = '{}']",
+    ] {
+        let sql = |id: &str| {
+            let prepared = prepare(&query.replace("{}", id), Vec::new(), None);
+            (prepared.sql.to_string(), format!("{:?}", prepared.values))
+        };
+        let small = sql(id);
+        assert!(small.0.contains("AS uuid)"), "{query}: {}", small.0);
+        assert_eq!(sql(&id.to_uppercase()), small, "{query}");
+    }
+}
+
 #[test]
 fn a_pattern_over_one_objects_uids_names_the_object() {
     let named = r#""v0"."vo_id" = CAST($"#;
