@@ -35,7 +35,7 @@ definition
             }
         }
         identities matches {
-            PARTY_IDENTITY[id4] matches {
+            PARTY_IDENTITY[id4] occurrences matches {0..1} matches {
                 details matches {
                     ITEM_TREE[id5] matches {
                         items matches {

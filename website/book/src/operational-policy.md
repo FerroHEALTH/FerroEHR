@@ -826,7 +826,8 @@ At boot FerroEHR stores each one through the normal definition path only
 when no definition of its id is stored. It never refuses a definition you
 changed, and never seeds over your change. A text an earlier release shipped
 [gives way](installation/default-demographic-definitions.md#the-files) to the
-present one when that only adds to it.
+present one. An access role and the system agent carry one name at most: one stored with two
+stays readable and keeps its grants, and its next version has to state one.
 After that they are ordinary definitions: upload a new version, a renamed or
 a specialised template through the definition API, as for any other. The
 [default demographic definitions](installation/default-demographic-definitions.md)
