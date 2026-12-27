@@ -194,13 +194,12 @@ fn only_a_top_level_comparison_of_an_event_time_is_anchored() {
     assert_eq!(time_anchors(&both), 3, "each conjunct is anchored\n{both}");
 }
 
-/// Each comparison of a magnitude but an inequality is anchored on the ELEMENT
-/// rows, against a literal and against a parameter, under the operator it
-/// states.
+/// Each ordering comparison of a magnitude is anchored on the ELEMENT rows,
+/// against a literal and against a parameter, under the operator it states.
 #[test]
-fn a_comparison_of_a_magnitude_is_anchored() {
+fn an_ordering_comparison_of_a_magnitude_is_anchored() {
     let params = Params::default().with("x", ParamValue::Real(7.5));
-    for op in ["<", "<=", ">", ">=", "="] {
+    for op in ["<", "<=", ">", ">="] {
         for filter in [
             format!("{MAGNITUDE_LEAF} {op} 7.5"),
             format!("{MAGNITUDE_LEAF} {op} 7"),
@@ -239,60 +238,13 @@ fn a_comparison_of_a_magnitude_is_anchored() {
     );
 }
 
-/// Beside an archetype, a statement that reads every match enters by the
-/// versions that hold both a row of the archetype and a row in each range, and
-/// one that may stop at its LIMIT or names its EHRs does not (#8473).
+/// An equality, an inequality, a conjunct under `OR` or `NOT`, a comparison
+/// with another path and any other numeric leaf imply no magnitude anchor.
 #[test]
-fn a_range_beside_an_archetype_meets_its_rows() {
-    let filter = format!("{MAGNITUDE_LEAF} > 7 AND {EVENT_LEAF} >= '2026-03-01'");
-    let counted = format!("SELECT COUNT(o) {FROM_OBSERVATION} WHERE {filter}");
-    let sql = lowered_limited(&counted, false);
-    let sql = crate::served_q::query_text(&sql).to_owned();
-    assert_eq!(
-        sql.matches(" INTERSECT (").count(),
-        2,
-        "the archetype's rows meet those of both ranges\n{sql}"
-    );
-    assert_eq!(magnitude_anchors(&sql) + time_anchors(&sql), 2, "{sql}");
-    let page = |key: &str| {
-        format!("SELECT c/uid/value {FROM_OBSERVATION} WHERE {filter} ORDER BY {key} DESC")
-    };
-    assert!(
-        lowered_limited(&page(MAGNITUDE_LEAF), false).contains(" INTERSECT ("),
-        "a page ordered by the value reads every match"
-    );
-    let newest = page("c/context/start_time/value");
-    for (name, sql) in [
-        ("the newest page", lowered_limited(&newest, false)),
-        (
-            "a page in no order",
-            lowered_limited(
-                &format!("SELECT c/uid/value {FROM_OBSERVATION} WHERE {filter}"),
-                false,
-            ),
-        ),
-        ("a count over one EHR", lowered_limited(&counted, true)),
-        (
-            "a count beside an equality",
-            lowered_limited(
-                &format!(
-                    "{counted} AND {} = 'kPa'",
-                    MAGNITUDE_LEAF.replace("/magnitude", "/units")
-                ),
-                false,
-            ),
-        ),
-    ] {
-        assert!(!sql.contains("INTERSECT"), "{name}\n{sql}");
-    }
-}
-
-/// An inequality, a conjunct under `OR` or `NOT`, a comparison with another
-/// path and any other numeric leaf imply no magnitude anchor.
-#[test]
-fn only_a_top_level_comparison_of_a_magnitude_is_anchored() {
+fn only_a_top_level_ordering_of_a_magnitude_is_anchored() {
     let value = MAGNITUDE_LEAF.trim_end_matches("/magnitude");
     for (name, filter) in [
+        ("an equality", format!("{MAGNITUDE_LEAF} = 7")),
         ("an inequality", format!("{MAGNITUDE_LEAF} != 7")),
         (
             "an OR",
@@ -865,8 +817,8 @@ fn magnitude_values() -> Vec<Value> {
     values
 }
 
-/// Every comparison of a magnitude answers the same rows with its anchor and
-/// without it, over the typed columns and the fragment alike.
+/// Every ordering comparison of a magnitude answers the same rows with its
+/// anchor and without it, over the typed columns and the fragment alike.
 #[tokio::test]
 async fn an_anchored_magnitude_comparison_answers_the_rows_the_unanchored_one_does() {
     let (db, svc) = crate::fixtures::service().await;
@@ -911,37 +863,6 @@ async fn an_anchored_magnitude_comparison_answers_the_rows_the_unanchored_one_do
             "s/value/magnitude",
         ),
     ];
-    // Beside the archetype: the same comparisons, one page and one count each.
-    for condition in [
-        format!("{MAGNITUDE_LEAF} = 8"),
-        format!("{MAGNITUDE_LEAF} matches {{7, 8, 7.5}}"),
-        format!("{MAGNITUDE_LEAF} >= 7 AND {MAGNITUDE_LEAF} < 9"),
-        format!("{MAGNITUDE_LEAF} > 0 AND {EVENT_LEAF} >= '2026-03-01T11:00:00Z'"),
-        format!("{MAGNITUDE_LEAF} >= -1000000"),
-    ] {
-        for (select, order) in [
-            ("COUNT(o)", String::new()),
-            ("c/uid/value", format!(" ORDER BY {MAGNITUDE_LEAF}")),
-        ] {
-            let of =
-                |filter: &str| format!("SELECT {select} {FROM_OBSERVATION} WHERE {filter}{order}");
-            let entered = of(&condition);
-            assert!(
-                lowered(&entered, &Params::default()).contains(" INTERSECT ("),
-                "{entered}"
-            );
-            assert_eq!(
-                rows(&svc, &entered, BTreeMap::new()).await,
-                rows(
-                    &svc,
-                    &of(&format!("({condition}) OR ({condition})")),
-                    BTreeMap::new()
-                )
-                .await,
-                "{entered}: the entry changes no row"
-            );
-        }
-    }
     let mut partial = 0_usize;
     for (from, leaf) in &sources {
         let all = rows(
@@ -951,7 +872,7 @@ async fn an_anchored_magnitude_comparison_answers_the_rows_the_unanchored_one_do
         )
         .await
         .len();
-        for op in ["<", "<=", ">", ">=", "="] {
+        for op in ["<", "<=", ">", ">="] {
             for bound in [
                 json!(-41),
                 json!(0),
@@ -1218,81 +1139,6 @@ async fn a_population_filter_on_a_magnitude_starts_from_the_magnitude_index() {
         buffers > f64::from(COMPOSITIONS),
         "the same filter without its anchor reads the store: {buffers} buffers"
     );
-}
-
-/// Beside an archetype, a condition on a value of an at-code another archetype
-/// shares reads each index once, whether it keeps few values or all of them,
-/// and probes only the versions that hold both (#8473).
-#[tokio::test]
-async fn a_condition_beside_an_archetype_reads_each_index_once() {
-    const COMPOSITIONS: u32 = 600;
-    let db = testkit::db().await.expect("testkit database");
-    let pool = db.pool();
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
-    let ehr = create_ehr(&svc).await;
-    for index in 0..COMPOSITIONS {
-        let (name, magnitude) = (format!("reading {index}"), f64::from(index));
-        let body = if index % 2 == 0 {
-            wide_observation_composition(&name, magnitude)
-        } else {
-            late_composition(&name, magnitude)
-        };
-        svc.create_composition(ehr, uv(&body, "249", None))
-            .await
-            .expect("seed a reading");
-    }
-    analyze_as_autovacuum(&pool).await;
-    ferroehr::db::parent_statistics::refresh_pools(
-        &ferroehr::db::domain::DomainPools::from_shared(&pool),
-    )
-    .await
-    .expect("refresh the partitioned parents' statistics");
-
-    let leaf = wide_leaf("at0004");
-    for (over, kept) in [(580_u32, 10_u32), (0, 300)] {
-        for (select, order, answered) in [
-            ("COUNT(DISTINCT c/uid/value)", String::new(), 1),
-            ("c/uid/value", format!(" ORDER BY {leaf} DESC"), kept),
-        ] {
-            let aql = format!(
-                "SELECT {select} FROM EHR e CONTAINS COMPOSITION c \
-                 CONTAINS OBSERVATION o[{LATE_ARCHETYPE}] WHERE {leaf} >= {over}{order}"
-            );
-            let plan = explain_aql(
-                &pool,
-                aql_sql_with(&aql, &Params::default(), Vec::new(), Some(1000)),
-            )
-            .await;
-            let returned = plan
-                .pointer("/0/Plan/Actual Rows")
-                .and_then(Value::as_f64)
-                .expect("the root plan node reports its rows");
-            assert!(
-                (returned - f64::from(answered)).abs() < f64::EPSILON,
-                "{aql} answers {answered} rows: {returned}"
-            );
-            let scans = scans(&plan);
-            for index in ["idx_node_hot_value_magnitude", "idx_node_hot_ehr_entry"] {
-                assert!(
-                    scans
-                        .iter()
-                        .any(|scan| scan.index.as_deref() == Some(index) && scan.loops <= 1.0),
-                    "{aql} reads {index} once:\n{}",
-                    render(&scans)
-                );
-            }
-            let probed = scans
-                .iter()
-                .filter(|scan| scan.relation == "node_hot")
-                .map(|scan| scan.loops)
-                .fold(0.0, f64::max);
-            assert!(
-                probed <= f64::from(kept),
-                "{aql} probes the {kept} versions that hold both, {probed} loops:\n{}",
-                render(&scans)
-            );
-        }
-    }
 }
 
 // ── a store grown past its statistics ────────────────────────────────────────

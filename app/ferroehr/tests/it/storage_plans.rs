@@ -935,6 +935,20 @@ fn aql_sql_owning(
     policy_parties: ferroehr::aql::sql::readers::PolicyParties,
     own_records: Option<ferroehr::aql::sql::own_records::OwnRecords>,
 ) -> ferroehr::aql::sql::PreparedQuery {
+    let (ir, mut ctx) = planned(aql, params, ehr_ids, limit);
+    ctx.policy_parties = policy_parties;
+    ctx.own_records = own_records;
+    ferroehr::aql::sql::build(&ir, params, &ctx).expect("the AQL lowers to SQL")
+}
+
+/// An AQL statement planned, with the context it is lowered in for a caller
+/// no access condition narrows.
+pub(crate) fn planned(
+    aql: &str,
+    params: &Params,
+    ehr_ids: Vec<EhrId>,
+    limit: Option<i64>,
+) -> (ferroehr::aql::ir::QueryIr, SqlCtx) {
     let ast = openehr_query::parser::parse_str(aql).expect("the AQL parses");
     let ir = ferroehr::aql::plan(&ast, params, SpecProfile::default()).expect("the AQL plans");
     let ctx = SqlCtx {
@@ -945,14 +959,14 @@ fn aql_sql_owning(
         limit,
         offset: None,
         archetype_lineage: Arc::new(ArchetypeLineage::default()),
-        policy_parties,
+        policy_parties: ferroehr::aql::sql::readers::PolicyParties::Served,
         access_settings: ferroehr::aql::sql::readers::EhrAccessReaders::Every,
-        own_records,
+        own_records: None,
         caseload: None,
         care_relationships: ferroehr::aql::sql::readers::CareRelationships::default(),
         composition_reads: ferroehr::aql::sql::composition_reads::CompositionReads::Every,
     };
-    ferroehr::aql::sql::build(&ir, params, &ctx).expect("the AQL lowers to SQL")
+    (ir, ctx)
 }
 
 /// `EXPLAIN` a lowered AQL statement inside a rolled-back transaction.

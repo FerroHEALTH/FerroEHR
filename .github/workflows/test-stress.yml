@@ -36,6 +36,11 @@ on:
         required: false
         default: "2"
         type: string
+      ignored:
+        description: "Also run the tests marked ignored that the filter selects, such as a measurement over a large store"
+        required: false
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -123,6 +128,9 @@ jobs:
           FILTER: ${{ inputs.filter }}
           COUNT: ${{ inputs.count }}
           LOAD_RUNS: ${{ inputs.load_runs }}
+          RUN_IGNORED: ${{ inputs.ignored && 'all' || 'default' }}
+          # What a measurement prints is its result.
+          NEXTEST_SUCCESS_OUTPUT: ${{ inputs.ignored && 'immediate' || 'never' }}
         run: |
           set -euo pipefail
           [[ "$COUNT" =~ ^[1-9][0-9]*$ ]] || { echo "count must be a positive integer" >&2; exit 2; }
@@ -136,7 +144,7 @@ jobs:
           done
           status=0
           cargo nextest run --locked -p "$PACKAGE" --all-features --profile ci \
-            --stress-count "$COUNT" -E "$FILTER" 2>&1 | tee stress-out/stress.log || status=$?
+            --stress-count "$COUNT" --run-ignored "$RUN_IGNORED" -E "$FILTER" 2>&1 | tee stress-out/stress.log || status=$?
           for pid in "${load_pids[@]}"; do
             wait "$pid" || echo "a load run exited non-zero (see its log)" >&2
           done

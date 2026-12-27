@@ -21,9 +21,9 @@
 //! - the `time` of an event and the `origin` of a history under `=`, `<`,
 //!   `<=`, `>` or `>=`, by `node.event_time`, which the node insert fills
 //!   with the value the comparison reads (`idx_node_hot_event_time`);
-//! - the `magnitude` of an `ELEMENT` value under the same operators or under
-//!   `matches` over a list, by `ext.node_magnitude`
-//!   (`idx_node_hot_value_magnitude`);
+//! - the `magnitude` of an `ELEMENT` value under `<`, `<=`, `>` or `>=`, by
+//!   `ext.node_magnitude` (`idx_node_hot_value_magnitude`), and beside an
+//!   archetype under `=` and `matches` too;
 //! - the `relationships/target/id/value` of a party root under `=` or
 //!   `matches` over a list of strings, in a demographic query that reads the
 //!   latest version, by the open rows of `party_relationship_target`
@@ -51,10 +51,9 @@
 //! share one anchor: a window `>= $from AND < $to` reads the rows inside it.
 //!
 //! A range index keys a row by its own `archetype_node_id`, and an at-code is
-//! shared by every archetype. Beside a source that names an archetype, a
-//! statement that reads every match enters by the versions that hold both a
-//! row of the archetype and a row in the range, each side read once from its
-//! index (`super::range`, #8473).
+//! shared by every archetype. Beside a source that names an archetype, a range
+//! has an anchor only when a look at the store found that it holds few rows
+//! (`super::range`, #8473).
 //!
 //! A FROM item rather than an `EXISTS`: PostgreSQL pulls an `EXISTS` up into
 //! a semi-join it orders freely only while the FROM list stays within
@@ -74,9 +73,9 @@ use crate::aql::ir::{
 use crate::db::iden::{Node, RelationshipTarget, VersionRow, VoHead};
 
 use super::Builder;
-use super::anchorable::{Anchorable, Bound};
+use super::anchorable::Anchorable;
 use super::expr::{call, col, derived_col, hot, iden};
-use super::range::{Kept, Range};
+use super::range::Range;
 
 /// The RM type of the one structure node that carries a `value`, as a SQL
 /// LITERAL: the value indexes are partial on it, and a partial index serves a
@@ -162,7 +161,7 @@ impl Ranged {
     }
 
     /// The coercion of the comparison.
-    const fn coercion(self) -> Coercion {
+    pub(super) const fn coercion(self) -> Coercion {
         match self {
             Self::EventTime | Self::Origin => Coercion::Temporal,
             Self::Magnitude => Coercion::Magnitude,
@@ -200,25 +199,7 @@ impl<'a> Builder<'a> {
                     ranged,
                     bounds,
                 } => {
-                    let bounds = bounds
-                        .into_iter()
-                        .map(|bound| {
-                            Ok(match bound {
-                                Bound::Compared(op, bound) => Kept::Compared(
-                                    op,
-                                    self.operand_value(bound, ranged.coercion())?,
-                                ),
-                                Bound::OneOf(values) => {
-                                    Kept::OneOf(self.matches_members(values, ranged.coercion())?.1)
-                                }
-                            })
-                        })
-                        .collect::<Result<Vec<_>, AqlError>>()?;
-                    ranges.push(Range {
-                        leaf,
-                        ranged,
-                        bounds,
-                    });
+                    ranges.push(self.range(leaf, ranged, bounds)?);
                 }
             }
         }
@@ -235,13 +216,6 @@ impl<'a> Builder<'a> {
             if leading && found {
                 return Ok(anchors);
             }
-        }
-        let (led, ranges): (Vec<_>, Vec<_>) = ranges
-            .into_iter()
-            .partition(|range| self.archetype_leads(range.leaf));
-        // An equality keeps few rows and is the entry beside such a range.
-        if anchors.is_empty() {
-            anchors.extend(self.meeting(&led)?);
         }
         for range in ranges {
             let anchor = self.range_anchor(&range, leading)?;
@@ -603,9 +577,8 @@ pub(super) struct ValueAnchor {
     /// the SELECT binds the leaf to, or no earlier row of its version is one
     /// the item would also keep, the first row of each version.
     tie: Option<Expr>,
-    /// The item: `SELECT DISTINCT vo_id, sys_version FROM node …`, the first
-    /// row of each version for a range, or the versions two or more such
-    /// reads share (`Builder::meeting`).
+    /// The item: `SELECT DISTINCT vo_id, sys_version FROM node …`, or the
+    /// first row of each version for a range.
     pub(super) select: SelectStatement,
 }
 

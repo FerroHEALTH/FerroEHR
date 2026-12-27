@@ -392,6 +392,19 @@ pub(super) fn streaming_eligible(ir: &QueryIr, ctx: &SqlCtx) -> bool {
         && !ir.aggregates()
 }
 
+/// The chain a statement of `ir` streams over; `None` for the flat shape.
+///
+/// A query aimed at named EHRs, or pinned to one by its own text, reads only
+/// those EHRs' versions, which the spine enters through the `ehr_id` index, so
+/// it streams whatever its clauses (#5076).
+pub(super) fn statement_plan(ir: &QueryIr, ctx: &SqlCtx) -> Option<StreamPlan> {
+    streaming_plan(ir).filter(|plan| {
+        streaming_eligible(ir, ctx)
+            || ctx.names_ehrs()
+            || (ctx.ehr_ids.is_empty() && (plan.counts_roots(ir) || plan.pins_one_ehr(ir)))
+    })
+}
+
 impl Builder<'_> {
     /// Emits the streaming FROM shape for a LIMIT-bearing, unordered query: the
     /// version spine is the single FROM item and every node source a `LATERAL`

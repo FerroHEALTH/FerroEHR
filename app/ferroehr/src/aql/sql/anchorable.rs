@@ -47,6 +47,13 @@ pub(super) enum Bound<'q> {
     OneOf(&'q [Bind]),
 }
 
+impl Bound<'_> {
+    /// Whether the comparison is an equality or a list of them.
+    const fn equals(self) -> bool {
+        matches!(self, Self::Compared(CompOp::Eq, _) | Self::OneOf(_))
+    }
+}
+
 impl<'a> Builder<'a> {
     /// Whether the WHERE clause has a conjunct a value index serves, which
     /// [`Builder::value_anchors`] makes an anchor of: the flat FROM then reads
@@ -92,7 +99,11 @@ impl<'a> Builder<'a> {
                 ir::Expr::Compare { .. } | ir::Expr::Matches { .. }
                     if let Some((leaf, reads, bound)) = self.bounded(expr) =>
                 {
-                    if self.archetype_leads(leaf) && !self.reads_every_match(filter, leaf) {
+                    if self.archetype_leads(leaf) {
+                        if !self.enters_beside(leaf) {
+                            continue;
+                        }
+                    } else if reads == Ranged::Magnitude && bound.equals() {
                         continue;
                     }
                     let same = found.iter_mut().find_map(|conjunct| match conjunct {
@@ -311,16 +322,14 @@ mod tests {
         let sibling = ["c/uid/value, ", units].concat();
         let equal = [leaf, " = 7"].concat();
         // The OBSERVATION's archetype is the entry over a range on an at-code
-        // node, so a range fences nothing there unless the statement reads every
-        // match (#8473); an equality of a text still does.
+        // node, so a range fences nothing there; an equality still does.
         for (select, filter, fenced) in [
             ("c/uid/value", Some(over.as_str()), false),
             (projected.as_str(), Some(over.as_str()), false),
             (sibling.as_str(), Some(over.as_str()), false),
             (sibling.as_str(), Some(kpa.as_str()), true),
             (time, Some(over.as_str()), false),
-            (count.as_str(), Some(over.as_str()), true),
-            (count.as_str(), Some(equal.as_str()), true),
+            (count.as_str(), Some(over.as_str()), false),
             ("c/uid/value", Some(equal.as_str()), false),
             ("c/uid/value", None, false),
         ] {
@@ -349,59 +358,6 @@ mod tests {
                       CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.timed.v1] \
                       WHERE o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude > 7";
         assert_eq!(walked_and_built(shared), (0, false, 0), "{shared}");
-    }
-
-    /// Beside an archetype the ranges of a statement that reads every match are
-    /// one entry with it, and none where another entry may read less or the
-    /// statement may stop at its LIMIT (#8473).
-    #[test]
-    fn a_range_beside_an_archetype_enters_with_it_when_every_match_is_read() {
-        let items = "o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude";
-        let over = [items, " > 7"].concat();
-        let count = "count(o)";
-        let from = "FROM EHR e CONTAINS COMPOSITION c \
-                    CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.timed.v1]";
-        let time = "o/data[at0001]/events[at0002]/time/value > '2026-01-01'";
-        let named = "e/ehr_id/value = '7d44b88c-4199-4bad-97dc-d78268e01398'";
-        for (select, filter, order, walked, built) in [
-            (count, over.clone(), "", 1, 1),
-            (count, [&over, " AND ", time].concat(), "", 2, 1),
-            (count, [items, " matches {7, 8}"].concat(), "", 1, 1),
-            (
-                "o",
-                over.clone(),
-                [" ORDER BY ", items].concat().as_str(),
-                1,
-                1,
-            ),
-            (
-                "o",
-                over.clone(),
-                " ORDER BY c/context/start_time/value",
-                0,
-                0,
-            ),
-            ("o", over.clone(), "", 0, 0),
-            (
-                count,
-                [&over, " AND c/context/start_time/value > '2026'"].concat(),
-                "",
-                0,
-                0,
-            ),
-            (count, [&over, " AND ", named].concat(), "", 0, 0),
-            (count, [&over, " OR ", &over].concat(), "", 0, 0),
-        ] {
-            let aql = format!("SELECT {select} {from} WHERE {filter}{order}");
-            assert_eq!(walked_and_built(&aql), (walked, walked > 0, built), "{aql}");
-        }
-        let every = [
-            "SELECT count(o) FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c \
-             CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.timed.v1] WHERE ",
-            over.as_str(),
-        ]
-        .concat();
-        assert_eq!(walked_and_built(&every), (0, false, 0), "{every}");
     }
 
     /// A statement over an OBSERVATION that names no archetype, whose ranges
@@ -442,8 +398,7 @@ mod tests {
                 1,
             ),
             (format!("{items}/value/value matches {{'a', 'b'}}"), 1),
-            (format!("{items}/value/magnitude = 7"), 1),
-            (format!("{items}/value/magnitude matches {{7, 8}}"), 1),
+            (format!("{items}/value/magnitude = 7"), 0),
             (format!("{items}/value/magnitude != 7"), 0),
             (
                 format!("{items}/value/magnitude > 1 OR {items}/value/magnitude > 1"),
