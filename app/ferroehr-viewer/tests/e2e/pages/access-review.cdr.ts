@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { get, json, type Answer } from '../answer.ts';
+import { aql, json, type Answer } from '../answer.ts';
 import { accessLogPage, coded } from './access-log.cdr.ts';
 
 /** The EHRs of the invented patients the review's accesses are about, in turn. */
@@ -22,11 +22,11 @@ const LONG_ACCESSOR = {
     roles: [coded('local', 'role', 'Physician, Paediatric intensive care and emergency medicine')],
 };
 
-/** The review of the invented accesses the search's `outcome` and `justification` keep. */
-function accessLogReview(search: URLSearchParams) {
-    const refused = search.get('outcome') === 'openehr_access|refused';
-    const ground = search.get('justification');
-    const entries = accessLogPage()
+/** The entries of the invented review the conditions of `q` keep. */
+function reviewed(q: string) {
+    const refused = q.includes("code_string = 'refused'");
+    const ground = /EXISTS l\/authorisations\[kind\/defining_code\/code_string = '(\w+)'\]\/reason/.exec(q)?.[1];
+    return accessLogPage()
         .entries.map((entry, index) => ({
             ...entry,
             accessor: index === 1 ? LONG_ACCESSOR : entry.accessor,
@@ -45,18 +45,36 @@ function accessLogReview(search: URLSearchParams) {
         .filter(
             (entry) =>
                 (!refused || entry.outcome.result.defining_code.code_string === 'refused') &&
-                (ground === null ||
+                (ground === undefined ||
                     entry.authorisations?.some((held) => held.kind.defining_code.code_string === ground)),
         );
-    const narrowed = refused || ground !== null;
-    return {
-        offset: 0,
-        fetch: 25,
-        entries,
-        total: narrowed ? entries.length : 1842,
-        counts: { emergency: narrowed ? 0 : 6, refused: refused ? entries.length : narrowed ? 0 : 41 },
-    };
 }
 
-/** The review of every record's accesses. */
-export const answers: Answer[] = [get('extensions/v1/admin/access-log', ({ search }) => json(accessLogReview(search)))];
+/** Four rounds of `entries`, each with ids of its own, so a page of 25 has a next one. */
+function repeated<T extends { uid: { value: string } }>(entries: T[]): T[] {
+    return Array.from({ length: 4 }, (_, round) =>
+        entries.map((entry) => ({
+            ...entry,
+            uid: { ...entry.uid, value: entry.uid.value.replace('9f00', `9f0${round}`) },
+        })),
+    ).flat();
+}
+
+/** The review of every record's accesses, a page at a time. */
+export const answers: Answer[] = [
+    aql(
+        "of every record's access log",
+        (q) => q.startsWith('SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/time_recorded/value >= $from'),
+        ({ aql: asked, body }) => {
+            const { offset, fetch } = JSON.parse(body) as { offset: number; fetch: number };
+            const q = asked?.q ?? '';
+            const entries = reviewed(q);
+            const all = q.includes(' AND l/outcome') || q.includes(' AND EXISTS') ? entries : repeated(entries);
+            return json({
+                q: '',
+                columns: [{ name: '#0', path: 'l' }],
+                rows: all.slice(offset, offset + fetch).map((entry) => [entry]),
+            });
+        },
+    ),
+];

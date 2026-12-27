@@ -13,7 +13,7 @@ use http::StatusCode;
 use serde_json::{Value, json};
 
 use crate::access_log_reads_http::log_of;
-use crate::common::EXT;
+use crate::common::BASE;
 use crate::hospital::abac::{answered, read};
 use crate::hospital::build::world;
 use crate::hospital::ledger::{Expect, Ledger};
@@ -27,12 +27,13 @@ fn entries(answer: &Answer) -> Vec<Value> {
         .collect()
 }
 
-/// The entries of a page of the review.
-fn reviewed(answer: &Answer) -> Vec<Value> {
-    answer.json()["entries"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
+/// `caller`'s query of the whole log, across EHRs, under `condition`.
+async fn whole_log(world: &World, caller: &str, condition: &str) -> Answer {
+    let aql =
+        format!("SELECT l FROM ACCESS_LOG_ENTRY l{condition} ORDER BY l/time_recorded/value DESC");
+    let body = json!({ "q": aql });
+    let route = format!("{BASE}/query/aql");
+    call(&world.app, caller, "POST", &route, None, Some(&body)).await
 }
 
 /// The entry of the request `request_id` in `page`, when it shows one.
@@ -146,32 +147,17 @@ async fn hans_reads_everything_and_the_chains_verify() {
     );
     assert!(entry["accessor"].get("provider").is_some(), "{entry}");
     assert!(entry.get("channel").is_some(), "{entry}");
-    let review = call(
-        &world.app,
-        "hans",
-        "GET",
-        &format!("{EXT}/admin/access-log?ehr_id={}", world.ehr),
-        None,
-        None,
-    )
-    .await;
+    let of_ehr = format!(" WHERE l/ehr_id/value = '{}'", world.ehr);
+    let review = whole_log(&world, "hans", &of_ehr).await;
     assert_eq!(review.status, StatusCode::OK, "{}", review.body);
     assert!(
-        reviewed(&review)
+        entries(&review)
             .iter()
             .any(|entry| entry["channel"]["request_id"] == json!(request)),
         "the review shows it: {}",
         review.body
     );
-    let refused = call(
-        &world.app,
-        "jansen",
-        "GET",
-        &format!("{EXT}/admin/access-log"),
-        None,
-        None,
-    )
-    .await;
+    let refused = whole_log(&world, "jansen", "").await;
     assert_eq!(
         refused.status,
         StatusCode::FORBIDDEN,

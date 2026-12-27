@@ -288,8 +288,13 @@ professional's own login. The administrator's role is not needed.
 curl -sS "$API/query/aql" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"q": "SELECT e/ehr_id/value FROM EHR e", "caseload": "all"}'
 
-# 2. Whom a record is about: name, birth date and sex
-curl -sS "$EXT/ehr/$EHR_ID/subject" -H "Authorization: Bearer $TOKEN"
+# 2. Whom a record is about: the subject its status names, then that person with name,
+#    birth date and sex
+SUBJECT="$(curl -sS "$API/ehr/$EHR_ID/ehr_status" -H "Authorization: Bearer $TOKEN" \
+  | jq -r '.subject.external_ref.id.value')"
+jq -n --arg id "$SUBJECT" '{q: "SELECT p FROM PERSON p WHERE p/details/items/value/id = $id",
+    query_parameters: {id: $id}}' \
+  | curl -sS "$API/query/aql" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d @-
 ```
 
 The list holds only patients whose record the caller may read, and each record it

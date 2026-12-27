@@ -13,21 +13,15 @@ use sqlx::PgPool;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::types::ExportSpec;
-use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::ehr::object::EhrObject;
 
 use crate::admin_fixture::{archive_dir, repository, seed_full_ehr};
-use crate::fixtures::{composition, create_ehr, create_ehr_for_party, uid, uv};
-use crate::patient_fixtures::{FEMALE, patient, service};
-use crate::policy_fixtures::create;
+use crate::fixtures::{composition, create_ehr, record_notices, uid, uv};
 use crate::whole_repository::WholeRepository as _;
 
-/// Since when `ehr` is archived, as the read of whom it is about says.
+/// Since when `ehr` is archived, as each answer that opens it says.
 async fn archived_at(svc: &FerroEhrService, ehr: EhrId) -> Option<jiff::Timestamp> {
-    svc.record_subject(ehr)
-        .await
-        .expect("the subject reads")
-        .archived_at
+    record_notices(svc, ehr).await.archived_at
 }
 
 #[tokio::test]
@@ -104,13 +98,24 @@ async fn a_restore_that_fails_leaves_the_mark() {
 
 #[tokio::test]
 async fn a_loaded_ehr_keeps_the_mark_of_the_one_exported() {
-    let (_source_db, _source_pool, source) = repository().await;
+    let (_source_db, source_pool, source) = repository().await;
     let (_target_db, _target_pool, target) = repository().await;
     let archived = seed_full_ehr(&source).await;
     let kept = seed_full_ehr(&source).await;
     source.archive_ehrs(&[archived]).await.expect("archive");
     let since = archived_at(&source, archived).await;
     assert!(since.is_some());
+    sqlx::query(
+        "UPDATE ehr SET undone_merges = jsonb_build_object($1::text, $2::text) WHERE id = $3",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind("2026-12-20T08:30:00Z")
+    .bind(kept)
+    .execute(&source_pool)
+    .await
+    .expect("a merge of its patient waits for a decision");
+    let undone = record_notices(&source, kept).await;
+    assert!(undone.undone_merge_since.is_some());
 
     let dir = archive_dir();
     let exported = source
@@ -122,7 +127,7 @@ async fn a_loaded_ehr_keeps_the_mark_of_the_one_exported() {
     assert!(loaded.is_empty(), "every EHR is loaded: {loaded:?}");
 
     assert_eq!(archived_at(&target, archived).await, since);
-    assert_eq!(archived_at(&target, kept).await, None);
+    assert_eq!(record_notices(&target, kept).await, undone);
 }
 
 /// Runs the statement by which the migration that adds the mark fills it.
@@ -153,35 +158,4 @@ async fn the_migration_marks_an_ehr_archived_before_it() {
     backfill(&pool).await;
     assert_eq!(archived_at(&svc, ehr).await, since);
     assert_eq!(archived_at(&svc, other).await, None);
-}
-
-/// A record whose patient's `PERSON` is archived still says whose it is, and
-/// a `PERSON` under a restriction of processing (GDPR Art. 18) is not named,
-/// archived or not.
-#[tokio::test]
-async fn a_record_names_an_archived_person_and_no_restricted_one() {
-    let (db, svc) = service().await;
-    let (person, _) = create(
-        &svc,
-        PartyKind::Person,
-        &patient("Ada Voorbeeld", "1971-03-04", FEMALE),
-    )
-    .await
-    .expect("the patient is created");
-    let ehr = create_ehr_for_party(&svc, person).await;
-
-    svc.archive_parties(&[person]).await.expect("archive");
-    let about = svc.record_subject(ehr).await.expect("the subject reads");
-    assert_eq!(about.card.name.as_deref(), Some("Ada Voorbeeld"));
-
-    sqlx::query("UPDATE party.vo_head SET restricted_at = now() WHERE vo_id = $1")
-        .bind(person)
-        .execute(&db.pool())
-        .await
-        .expect("the person is restricted");
-    let about = svc.record_subject(ehr).await.expect("the subject reads");
-    assert!(
-        about.card.name.is_none() && about.person.is_none(),
-        "a restricted person is not named"
-    );
 }

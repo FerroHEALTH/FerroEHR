@@ -10,11 +10,7 @@ export const accessReview = {
     integrityLine:
         'An operator verifies the log against its newest signed checkpoint, and signs a new one, on the server:',
     eraseLine: 'When a law orders an entry gone before its retention ends, an operator erases it there:',
-    accesses: 'Accesses',
-    emergency: 'Emergency',
-    emergencyLine: 'Admitted by an emergency',
     refused: 'Refused',
-    refusedLine: 'The CDR gave no data',
     days: 'Days',
     time: 'Time',
     patient: 'Patient',

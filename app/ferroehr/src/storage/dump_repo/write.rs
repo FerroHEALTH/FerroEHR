@@ -11,6 +11,7 @@
 
 use serde_json::Value;
 use sqlx::PgConnection;
+use sqlx::types::Json;
 use uuid::Uuid;
 
 use crate::db::server_version::FindOrStore;
@@ -226,14 +227,15 @@ pub async fn insert_contributions(
 /// failure.
 pub async fn insert_ehr(tx: &mut PgConnection, ehr: &EhrRow) -> Result<(), StorageError> {
     sqlx::query(
-        "INSERT INTO ehr (id, system_id, time_created, subject_id, subject_namespace) \
-         VALUES ($1, $2, $3::timestamptz, $4, $5)",
+        "INSERT INTO ehr (id, system_id, time_created, subject_id, subject_namespace, undone_merges) \
+         VALUES ($1, $2, $3::timestamptz, $4, $5, $6)",
     )
     .bind(ehr.id)
     .bind(&ehr.system_id)
     .bind(&ehr.time_created)
     .bind(&ehr.subject_id)
     .bind(&ehr.subject_namespace)
+    .bind(ehr.undone_merges.as_ref().map(Json))
     .execute(tx)
     .await
     .map_err(|e| match &e {

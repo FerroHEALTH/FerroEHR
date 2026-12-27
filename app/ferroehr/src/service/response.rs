@@ -20,6 +20,7 @@ use jiff::Timestamp;
 use openehr_rm::prelude::ItemTag;
 use serde_json::Value;
 
+use crate::storage::ehr_repo::RecordNotices;
 use crate::storage::error::StorageError;
 
 /// Typed metadata about a versioned resource a write/read produced, from
@@ -74,6 +75,9 @@ pub struct ResourceMeta {
     /// with how many ([`crate::versioning::notice`]); empty for a read. The
     /// protocol adapter counts them in a header and links their lists.
     pub not_checked: Vec<(String, usize)>,
+    /// What an answer that opens a record tells of the whole of it; nothing on
+    /// any other. The protocol adapter names it in a header.
+    pub notices: Option<Box<RecordNotices>>,
 }
 
 impl ResourceMeta {
@@ -91,7 +95,22 @@ impl ResourceMeta {
             version_item_tags: None,
             redacted: false,
             not_checked: Vec::new(),
+            notices: None,
         }
+    }
+
+    /// Attach what the EHR's row tells of the whole record.
+    #[must_use]
+    pub fn with_notices(mut self, notices: RecordNotices) -> Self {
+        // Next to no record has any, so an answer without them carries a pointer alone.
+        self.notices = (notices != RecordNotices::default()).then(|| Box::new(notices));
+        self
+    }
+
+    /// What the answer tells of the whole record.
+    #[must_use]
+    pub fn record_notices(&self) -> RecordNotices {
+        self.notices.as_deref().copied().unwrap_or_default()
     }
 
     /// Attach what the commit of `versions` accepted without anyone checking

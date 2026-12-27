@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! Whom a record is about, to the staff of the hospital (#8277): the caller
-//! who may read Eva's record reads her name beside it, without the ADMIN role,
-//! and nobody else does. A restriction
-//! answers as an EHR that is not there (EHDS Art. 8). The route is our own
-//! design; which caller gets which answer is the matrix's table.
+//! who may read Eva's record reads her name with ITS-REST and AQL, without the
+//! ADMIN role, and what holds of the whole record in a header of the answer that
+//! opens it. Which caller gets which answer is the matrix's table; the header is
+//! our own design.
 
 use std::time::{Duration, Instant};
 
@@ -13,11 +13,11 @@ use ferroehr::ids::EhrId;
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::common::{BASE, EXT};
+use crate::common::BASE;
 use crate::hospital::build::world;
 use crate::hospital::world::{Answer, World, call};
 
-/// The subject of Eva's record, or its `EHR_STATUS`, as `caller` reads it.
+/// The answer `caller` gets at `route`, asking to treat.
 async fn read(world: &World, caller: &str, route: &str) -> Answer {
     let purpose = Some("TREAT");
     call(&world.app, caller, "GET", route, purpose, None).await
@@ -44,30 +44,38 @@ async fn disclosed(world: &World, request_id: &str) -> Vec<String> {
     }
 }
 
-/// Dr. Jansen holds the role of a clinician alone: she reads Eva's name with
-/// the flags of her record, the id masked, and the log names Eva's `PERSON`.
+/// The `PERSON` whose id is `person`, as `caller` asks for it in AQL.
+async fn person(world: &World, caller: &str, person: &str) -> Answer {
+    let aql = format!("SELECT p FROM PERSON p WHERE p/uid/value LIKE '{person}::*'");
+    let body = json!({ "q": aql });
+    let route = format!("{BASE}/query/aql");
+    call(
+        &world.app,
+        caller,
+        "POST",
+        &route,
+        Some("TREAT"),
+        Some(&body),
+    )
+    .await
+}
+
+/// Dr. Jansen holds the role of a clinician alone: the `EHR_STATUS` of the record
+/// she opens names Eva, AQL answers Eva's `PERSON` with her name, and the log
+/// names the `PERSON` disclosed.
 #[tokio::test]
 async fn a_clinician_reads_whose_record_she_opens() {
     let world = Box::pin(world()).await;
-    let about = read(
-        &world,
-        "jansen",
-        &format!("{EXT}/ehr/{}/subject", world.ehr),
-    )
-    .await;
-    assert_eq!(about.status, StatusCode::OK, "{}", about.body);
-    let shown = about.json();
-    assert_eq!(shown["ehr_id"], json!(world.ehr), "{shown}");
-    assert_eq!(shown["name"], "Eva Visser", "{shown}");
-    assert_eq!(shown["is_queryable"], true, "{shown}");
-    assert_eq!(shown["is_modifiable"], true, "{shown}");
-    assert_eq!(shown["subject_namespace"], "demographic", "{shown}");
-    assert!(
-        !about.body.contains(&world.eva),
-        "the subject id is masked: {shown}"
-    );
+    let route = format!("{BASE}/ehr/{}/ehr_status", world.ehr);
+    let status = read(&world, "jansen", &route).await;
+    assert_eq!(status.status, StatusCode::OK, "{}", status.body);
+    let subject = status.json()["subject"]["external_ref"]["id"]["value"].clone();
+    assert_eq!(subject, json!(world.eva), "{}", status.body);
+    let eva = person(&world, "jansen", &world.eva).await;
+    assert_eq!(eva.status, StatusCode::OK, "{}", eva.body);
+    assert!(eva.body.contains("Eva Visser"), "{}", eva.body);
     assert_eq!(
-        disclosed(&world, &about.request_id()).await,
+        disclosed(&world, &eva.request_id()).await,
         vec![world.eva.clone()],
         "the read names the PERSON it disclosed"
     );
@@ -135,53 +143,59 @@ async fn a_page_of_records_in_aql_holds_those_the_caller_reads() {
     }
 }
 
-/// Dr. Bakker has no care relationship with Eva and Gina is kept out by Eva's
-/// restriction: each gets the answer of the record's `EHR_STATUS`, which
-/// names nobody.
-#[tokio::test]
-async fn who_may_not_read_the_record_learns_no_name() {
-    let world = Box::pin(world()).await;
-    for caller in ["bakker", "gina"] {
-        let about = read(&world, caller, &format!("{EXT}/ehr/{}/subject", world.ehr)).await;
-        let status = read(
-            &world,
-            caller,
-            &format!("{BASE}/ehr/{}/ehr_status", world.ehr),
-        )
-        .await;
-        assert_eq!(about.status, status.status, "{caller}: {}", about.body);
-        assert_ne!(about.status, StatusCode::OK, "{caller}: {}", about.body);
-        assert_eq!(about.refusal(), status.refusal(), "{caller}");
-        assert!(!about.body.contains("Visser"), "{caller}: {}", about.body);
-        assert_eq!(about.json().get("name"), None::<&Value>, "{caller}");
-    }
+/// What an answer that opens a record tells of the whole of it.
+fn notices(answer: &Answer) -> Option<String> {
+    let value = answer.headers.get("ferroehr-notices")?;
+    Some(value.to_str().expect("text").to_owned())
 }
 
-/// Since when Eva's record is archived reads the same for each caller who may
-/// read it, and a refused one does not learn that it is (#8224).
+/// The two answers that open a record tell the same facts of it to each caller who
+/// may read it, and a refused one learns of neither (#8224, #8421): that it is
+/// archived, and that a merge of its patient was undone and waits for a person.
 #[tokio::test]
-async fn who_may_read_the_record_learns_that_it_is_archived() {
+async fn who_opens_the_record_is_told_what_holds_of_the_whole_of_it() {
     let world = Box::pin(world()).await;
     let ehr = [world.ehr.parse::<EhrId>().expect("the EHR's id")];
-    world.svc.archive_ehrs(&ehr).await.expect("archived");
+    let routes = [
+        format!("{BASE}/ehr/{}", world.ehr),
+        format!("{BASE}/ehr/{}/ehr_status", world.ehr),
+    ];
+    for route in &routes {
+        let opened = read(&world, "jansen", route).await;
+        assert_eq!(opened.status, StatusCode::OK, "{}", opened.body);
+        assert_eq!(notices(&opened), None, "{route}: nothing holds");
+    }
 
-    let route = format!("{EXT}/ehr/{}/subject", world.ehr);
-    let clinician = read(&world, "jansen", &route).await;
-    assert_eq!(clinician.status, StatusCode::OK, "{}", clinician.body);
-    let since = clinician.json()["archived_at"].clone();
-    assert!(since.is_string(), "{}", clinician.body);
+    world.svc.archive_ehrs(&ehr).await.expect("archived");
+    let undone = "undone-merge=2026-12-20T08:30:00Z";
+    sqlx::query(
+        "UPDATE clinical.ehr SET undone_merges = \
+           jsonb_build_object($1::text, '2026-12-20T08:30:00Z', $2::text, '2026-12-21T08:30:00Z') \
+         WHERE id = $3",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(ehr[0])
+    .execute(&world.pool)
+    .await
+    .expect("two undone merges wait");
     let patient = format!("eva:{}", world.ehr);
-    let own = call(&world.app, &patient, "GET", &route, None, None).await;
-    assert_eq!(own.status, StatusCode::OK, "{}", own.body);
-    assert_eq!(own.json()["archived_at"], since, "{}", own.body);
-    for caller in ["bakker", "gina"] {
-        let refused = read(&world, caller, &route).await;
-        assert_ne!(refused.status, StatusCode::OK, "{caller}: {}", refused.body);
-        assert!(
-            !refused.body.contains("archived"),
-            "{caller}: {}",
-            refused.body
-        );
+    for route in &routes {
+        let clinician = read(&world, "jansen", route).await;
+        assert_eq!(clinician.status, StatusCode::OK, "{}", clinician.body);
+        let told = notices(&clinician).expect("both facts are told");
+        let (archived, merge) = told.split_once(", ").expect("two facts");
+        let since = archived.strip_prefix("archived=").expect("the first one");
+        since.parse::<jiff::Timestamp>().expect("an instant");
+        assert_eq!(merge, undone, "the longest waiting one");
+        let own = call(&world.app, &patient, "GET", route, None, None).await;
+        assert_eq!(own.status, StatusCode::OK, "{}", own.body);
+        assert_eq!(notices(&own), Some(told), "{route}");
+        for caller in ["bakker", "gina"] {
+            let refused = read(&world, caller, route).await;
+            assert_ne!(refused.status, StatusCode::OK, "{caller}: {}", refused.body);
+            assert_eq!(notices(&refused), None, "{caller} at {route}");
+        }
     }
 
     world
@@ -189,6 +203,6 @@ async fn who_may_read_the_record_learns_that_it_is_archived() {
         .restore_archived_ehrs(&ehr)
         .await
         .expect("restored");
-    let back = read(&world, "jansen", &route).await;
-    assert!(back.json()["archived_at"].is_null(), "{}", back.body);
+    let back = read(&world, "jansen", &routes[0]).await;
+    assert_eq!(notices(&back).as_deref(), Some(undone));
 }

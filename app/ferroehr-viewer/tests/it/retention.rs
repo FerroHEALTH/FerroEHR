@@ -9,10 +9,10 @@ use std::collections::BTreeMap;
 
 use app::cdr::retention::{Anchor, NewPeriod};
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{body_json, method, path, query_param};
+use wiremock::matchers::{body_json, method, path, path_regex, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture, role_refusal};
+use crate::support::{SESSION_COOKIE, STATUS, Viewer, fixture, role_refusal};
 
 /// The register.
 const REGISTER: &str = "/ferroehr/rest/extensions/v1/admin/retention/policy";
@@ -38,6 +38,12 @@ async fn serve_retention(viewer: &Viewer) {
             fixture("retention-due.json").expect("a fixture"),
             "application/json",
         ))
+        .mount(&viewer.cdr)
+        .await;
+    // The CDR shows the user no record behind the second one that is due.
+    Mock::given(method("GET"))
+        .and(path_regex(STATUS))
+        .respond_with(ResponseTemplate::new(404))
         .mount(&viewer.cdr)
         .await;
     viewer

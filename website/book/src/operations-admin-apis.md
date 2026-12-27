@@ -206,10 +206,11 @@ Two consequences to plan for:
   composition, a folder, a party, a version, a revision history) keeps working
   as before. Restoring puts the record back in query results.
   Anything built on AQL shows an archived record as an empty one, and the
-  answer does not say why. The member `archived_at` of
-  [whom the record is about](using-the-api/resources.md#whom-the-record-is-about)
-  does, which each reader of the record may ask. It is there from the archive
-  until the restore, also when a write brought part of the record back.
+  answer does not say why. The answers of `GET /ehr/{ehr_id}` and `GET
+  /ehr/{ehr_id}/ehr_status` do, in the
+  [header](using-the-api/resources.md#what-holds-of-the-whole-record)
+  `ferroehr-notices: archived=<since>`. It is there from the archive until the
+  restore, also when a write brought part of the record back.
   Do not archive a record that is still used for care.
 - **There are three ways back, and only one of them is deliberate.** The
   restore commands above reverse a whole set on request; a write to an
@@ -278,7 +279,6 @@ anything.
 | `GET {ext}/admin/access-delay` | `?ehr_id=…` | **200**: the access-delay register, newest hold first, each with its `basis` (`category` or `professional`), its end and its release |
 | `POST {ext}/admin/access-delay/release` | `{"ehr_id": "…", "vo_id": "…"}` | **204**: every hold of the composition still in force is released, and the person reads it |
 | `POST {ext}/ehr/{ehr_id}/versioned_composition/{versioned_object_uid}/access-delay/release` | none | **204**: the treating professional's release from the clinical surface, with the checks of a write to that EHR; **403** to a request that may be the person's |
-| `GET {ext}/admin/access-log` | `?ehr_id=…&from=…&to=…&outcome=…&offset=…&fetch=…` and the other filters | **200**: the access log's records across EHRs, newest first, in the full view ([Reading the access log over ITS-REST](access-log.md#reading-the-access-log-over-its-rest)); the read writes its own access-log entry |
 | `POST {ext}/admin/ehr-access` | `{"ehr_id": "…", "preceding_version_uid": "…", "settings": {…} or null}` | **200** `{"ehr_id", "version_uid"}`: the `EHR_ACCESS` settings are committed on the person's instruction as a new version over `preceding_version_uid`; they hold the EHDS Art. 8 restriction and the Art. 10 opt-out as `restriction` and `opt_out` directives ([Security](access-control.md#restriction-of-access-by-health-professionals-ehds-art-8)); **400** for settings that do not parse; **422** for settings that break an invariant of the draft model, a restricted object id that names no versioned object, or an `opt_out` directive while `[authz.grants] allowed` does not allow `access_service`; **412** when `preceding_version_uid` is not the current version |
 | `GET {ext}/admin/ehr-access` | `?ehr_id=…` | **200** `{"ehr_id", "versions": [{"version_uid", "settings"}]}`: every `EHR_ACCESS` version, newest first, so the person's lifted restrictions and reversed opt-outs stay readable |
 

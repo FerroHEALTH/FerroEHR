@@ -605,6 +605,24 @@ pub(crate) async fn create_ehr(svc: &ferroehr::service::FerroEhrService) -> EhrI
         .expect("create_ehr")
 }
 
+/// What the reads that open the record `ehr` tell of the whole of it, the EHR
+/// and its `EHR_STATUS` alike.
+pub(crate) async fn record_notices(
+    svc: &ferroehr::service::FerroEhrService,
+    ehr: EhrId,
+) -> ferroehr::storage::ehr_repo::RecordNotices {
+    let opened = svc.ehr_read(ehr).await.expect("the EHR reads").meta;
+    let status = svc
+        .ehr_object_raw(ehr, ferroehr::service::ehr::object::EhrObject::Status, None)
+        .await
+        .expect("its EHR_STATUS reads")
+        .meta;
+    let [opened, status] =
+        [opened, status].map(|meta| meta.expect("its metadata").record_notices());
+    assert_eq!(opened, status, "both answers tell the same");
+    opened
+}
+
 /// The rows `aql` answers over the one EHR `ehr`.
 pub(crate) async fn queried(
     svc: &ferroehr::service::FerroEhrService,

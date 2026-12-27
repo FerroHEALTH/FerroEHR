@@ -257,6 +257,13 @@ async fn a_status_the_cdr_refuses_fails_the_list_and_asks_for_no_relationship() 
         .respond_with(ResponseTemplate::new(404))
         .mount(&viewer.cdr)
         .await;
+    Mock::given(method("GET"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/restriction"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(r#"{"restrictions":[]}"#, "application/json"),
+        )
+        .mount(&viewer.cdr)
+        .await;
     asked("SELECT", "FROM")
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "q": "", "rows": [] })))
         .expect(0)

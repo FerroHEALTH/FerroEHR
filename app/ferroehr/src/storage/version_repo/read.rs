@@ -31,6 +31,7 @@ use uuid::Uuid;
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::access_facts::{Statements, visible, with_episodes};
+use crate::storage::ehr_repo::RecordNotices;
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::{StoredText, body_of};
 use crate::versioning::object_version_id::TreeId;
@@ -126,6 +127,9 @@ pub struct StoredVersion {
     pub head_episodes: Option<Vec<crate::versioning::episode::EpisodeKey>>,
     /// Whether an EHDS Art. 3(3) delay withholds the object from the person.
     pub person_withheld: bool,
+    /// What the owning EHR's row tells of the whole record, on a read of the
+    /// EHR's one container of a kind; nothing on any other.
+    pub notices: RecordNotices,
     /// The revision of the owning EHR's settings row the read found.
     pub access_revision: crate::storage::access_projection::Revision,
     /// The materialized canonical body (`version.body` — written from the
@@ -172,18 +176,22 @@ fn served(rows: Vec<PgRow>) -> Result<Vec<StoredVersion>, StorageError> {
 /// the four forms a request chooses from ([`Statements`]), and for a read the
 /// party pool runs, its plain and ride forms reading the policy and
 /// definition revisions through the clinical door (`policy_revisions!`).
+/// Columns before the `;` are selected beside the version's in every form.
 macro_rules! point_reads {
     ($(#[$doc:meta])* $vis:vis $plain:ident, $ride:ident, $all:ident ($held:literal) = $tail:expr) => {
+        point_reads!($(#[$doc])* $vis $plain, $ride, $all ($held) = ""; $tail);
+    };
+    ($(#[$doc:meta])* $vis:vis $plain:ident, $ride:ident, $all:ident ($held:literal) = $head:expr; $tail:expr) => {
         $(#[$doc])*
-        $vis const $plain: &str = version_select!($tail);
+        $vis const $plain: &str = version_select!($head; $tail);
         #[doc = concat!("[`", stringify!($plain), "`] with the party store's revisions.")]
-        $vis const $ride: &str = version_select!(party_revisions!($held); $tail);
+        $vis const $ride: &str = version_select!(concat!($head, party_revisions!($held)); $tail);
         #[doc = concat!("[`", stringify!($plain), "`] in each of its forms.")]
         $vis const $all: Statements = Statements {
             plain: $plain,
             ride: $ride,
-            episodes: version_select!(head_episodes!(); $tail),
-            ride_episodes: version_select!(concat!(party_revisions!($held), head_episodes!()); $tail),
+            episodes: version_select!(concat!($head, head_episodes!()); $tail),
+            ride_episodes: version_select!(concat!($head, party_revisions!($held), head_episodes!()); $tail),
         };
     };
     (
@@ -346,6 +354,7 @@ fn stored_version_fields(
             .map(jiff_sqlx::Timestamp::to_jiff),
         head_episodes: crate::storage::access_facts::episodes(row)?,
         person_withheld: row.try_get("person_withheld")?,
+        notices: RecordNotices::default(),
         access_revision: crate::storage::access_projection::Revision::read(row)?,
         canonical,
         canonical_text,
@@ -516,7 +525,9 @@ point_reads! {
     /// The statement [`read_one`] runs for [`VersionAt::CurrentOfKind`]: the
     /// latest version of the EHR's one container of a kind.
     READ_CURRENT_OF_KIND_SQL, READ_CURRENT_OF_KIND_RIDE_SQL, READ_CURRENT_OF_KIND ("$3") =
-        "WHERE v.ehr_id = $1 AND v.kind = $2 AND h.trunk_head_sys_version = v.sys_version"
+        record_notices!();
+        "JOIN ehr e ON e.id = v.ehr_id \
+         WHERE v.ehr_id = $1 AND v.kind = $2 AND h.trunk_head_sys_version = v.sys_version"
 }
 
 point_reads! {
@@ -524,7 +535,8 @@ point_reads! {
     /// version of the EHR's one container of a kind that was its latest at an
     /// instant (`latest_at!`).
     VERSION_AT_OF_KIND_SQL, VERSION_AT_OF_KIND_RIDE_SQL, VERSION_AT_OF_KIND ("$4") =
-        concat!("WHERE v.ehr_id = $1 AND v.kind = $2 AND ", latest_at!("$3"))
+        record_notices!();
+        concat!("JOIN ehr e ON e.id = v.ehr_id WHERE v.ehr_id = $1 AND v.kind = $2 AND ", latest_at!("$3"))
 }
 
 point_reads! {
@@ -676,10 +688,15 @@ pub async fn read_one(
         return Ok(None);
     };
     let vo_id: VoId = row.try_get("vo_id")?;
-    let stored = match body {
+    let notices = match at {
+        VersionAt::CurrentOfKind(..) | VersionAt::InstantOfKind(..) => RecordNotices::read(&row)?,
+        _ => RecordNotices::default(),
+    };
+    let mut stored = match body {
         Body::Parsed => stored_version(vo_id, &row)?,
         Body::Text => stored_version_raw(vo_id, row)?,
     };
+    stored.notices = notices;
     Ok(Some(stored).filter(visible))
 }
 

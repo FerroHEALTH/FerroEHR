@@ -12,7 +12,6 @@
 use serde_json::{Value, json};
 use sqlx::{Connection, Executor as _};
 
-use ferroehr::access_log::search::LogQuery;
 use ferroehr::access_log::store::AccessLogStore;
 use ferroehr::access_log::view::{LogReader, LogStanding, Restrictions};
 use ferroehr::aql::access_log::sql::{LogScope, statement};
@@ -100,8 +99,7 @@ async fn rows(svc: &FerroEhrService, aql: &str, request: &AqlQueryRequest) -> Ve
     rows
 }
 
-/// A time less than a microsecond beside an entry's compares exactly, in AQL
-/// and in the search of the log (#8305).
+/// A time less than a microsecond beside an entry's compares exactly (#8305).
 #[tokio::test]
 async fn a_time_finer_than_an_entrys_compares_exactly() {
     let fx = logged().await;
@@ -120,21 +118,6 @@ async fn a_time_finer_than_an_entrys_compares_exactly() {
         );
         assert_eq!(rows(&fx.svc, &aql, &reviewer).await.len(), held, "{op}");
     }
-    let store = AccessLogStore::new(fx.db.pool());
-    let within = async |from: Option<&str>, to: Option<&str>| {
-        let at = |text: &str| text.parse().expect("an instant");
-        store
-            .search(&LogQuery {
-                from: from.map(at),
-                to: to.map(at),
-                ..LogQuery::default()
-            })
-            .await
-            .expect("the log is searched")
-            .len()
-    };
-    assert_eq!(within(None, Some(before)).await, 2);
-    assert_eq!(within(Some("2026-11-07T09:03:00.0000004Z"), None).await, 2);
 }
 
 /// A reviewer reads every EHR's entries in the full view, newest first by
@@ -347,6 +330,14 @@ async fn a_predicate_on_a_step_asks_of_one_element() {
             1,
         ),
         ("l/authorisations[name = 'ACCESS_POLICY']", 6),
+        (
+            "l/authorisations[kind/defining_code/code_string = 'justification']/reason",
+            6,
+        ),
+        (
+            "l/authorisations[kind/defining_code/code_string = 'emergency']/reason",
+            0,
+        ),
         ("l/accessor[credential/subject = 'a1b2c3']/party", 6),
         ("l/accessor[credential/subject = 'other']/party", 0),
         ("l/action[defining_code/code_string = 'R']", 6),

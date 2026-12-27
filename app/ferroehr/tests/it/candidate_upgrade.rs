@@ -19,6 +19,7 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
+    &["ALTER TABLE clinical.ehr DROP COLUMN undone_merges"],
     &[
         "DROP INDEX clinical.idx_version_hot_at_time",
         "CREATE INDEX idx_version_hot_trunk_at_time \
