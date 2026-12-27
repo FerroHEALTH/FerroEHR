@@ -314,8 +314,7 @@ async fn members(
         let found = at.and_then(|at| gate.targets.get(at));
         if let (Change::Modify { vo_id, body, .. }, Some(found)) = (&change, found) {
             crate::validation::versioned::check_versioned_composition_first_root(
-                &mut *conn,
-                *vo_id,
+                (&mut *conn, *vo_id),
                 found.first_root.clone(),
                 body,
             )

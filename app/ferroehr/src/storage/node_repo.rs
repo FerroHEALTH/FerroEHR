@@ -567,10 +567,10 @@ pub async fn first_version_root(
     .await?)
 }
 
-/// Reads the `(archetype_node_id, category code)` pair a versioned object
-/// holds, each from the first of its content versions that states it: a draft
-/// may lack either (RM common master06 §Incomplete Content).
+/// Reads the first `archetype_node_id` and the first category code that any
+/// content version of a versioned object states.
 ///
+/// A draft may lack either (RM common master06 §Incomplete Content).
 /// Over both storage tiers, as [`first_version_root`].
 ///
 /// # Errors

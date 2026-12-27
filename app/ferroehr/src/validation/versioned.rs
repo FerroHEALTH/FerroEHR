@@ -34,7 +34,7 @@ use crate::validation::category::code;
 ///   first stated — the persistence category (`431|persistent|`) is fixed for
 ///   the container's life.
 ///
-/// Both hold "for_all v in all_versions", and a draft may lack either value (RM
+/// Both hold `for_all v in all_versions`, and a draft may lack either value (RM
 /// common master06 §Incomplete Content), so a later version that states it binds
 /// the ones after it.
 ///
@@ -50,7 +50,7 @@ pub(crate) async fn check_versioned_composition_invariants(
     // design/extension: this write-path read compares two root fields and
     // serves nothing, so it stays ungated.
     let first_root = crate::storage::node_repo::first_version_root(&mut *tx, vo_id).await?;
-    check_versioned_composition_first_root(tx, vo_id, first_root, body).await
+    check_versioned_composition_first_root((tx, vo_id), first_root, body).await
 }
 
 /// [`check_versioned_composition_invariants`] on the first stored version's
@@ -61,8 +61,7 @@ pub(crate) async fn check_versioned_composition_invariants(
 /// # Errors
 /// As [`check_versioned_composition_invariants`].
 pub(crate) async fn check_versioned_composition_first_root(
-    conn: &mut PgConnection,
-    vo_id: VoId,
+    (conn, vo_id): (&mut PgConnection, VoId),
     first_root: Option<(Option<String>, Option<String>)>,
     body: &Body,
 ) -> Result<(), ServiceError> {

@@ -36,6 +36,7 @@ use crate::storage::version_repo::gate::{self, Ask, Gate, Shape, Target};
 use crate::storage::version_repo::guarded::Guard;
 use crate::storage::version_repo::read::VersionAt;
 use crate::system_log::categories::ContentIds;
+use crate::validation::versioned::check_versioned_composition_first_root;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
@@ -487,13 +488,8 @@ impl FerroEhrService {
                 }
                 // VERSIONED_COMPOSITION cross-version invariants (RM ehr
                 // `versioned_composition.adoc`), checked off the same merged read.
-                crate::validation::versioned::check_versioned_composition_first_root(
-                    conn,
-                    vo_id,
-                    pre.first_root,
-                    &composition,
-                )
-                .await?;
+                check_versioned_composition_first_root((conn, vo_id), pre.first_root, &composition)
+                    .await?;
                 Ok(Write::new(
                     Some(ehr_id),
                     Change::modify(

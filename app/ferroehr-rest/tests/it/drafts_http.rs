@@ -199,7 +199,7 @@ async fn a_half_filled_composition_is_saved_and_finished_later() {
 }
 
 /// RM ehr VERSIONED_COMPOSITION: `Archetype_node_id_valid` and
-/// `Persistent_validity` hold "for_all v in all_versions". A draft that lacked
+/// `Persistent_validity` hold `for_all v in all_versions`. A draft that lacked
 /// the value binds nothing, and the first version that states it does.
 #[tokio::test]
 async fn a_finished_composition_keeps_its_archetype_and_persistence() {
