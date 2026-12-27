@@ -40,8 +40,8 @@
 //! master07 §Requirements asks for the offset so that times in different
 //! timezones "are comparable", and §General Approach says it places them "on the
 //! same timeline". `DV_TIME.magnitude` does not name the offset. A time without
-//! one is a local time of the session, as a date-time is, and none wraps at
-//! midnight: our own design.
+//! one is in the standard time of the session's zone, and none wraps at midnight:
+//! our own design.
 //!
 //! A whole text, code, identifier or Boolean is no primitive and not `Ordered`,
 //! so every value is unknown to it, another whole text included, and a whole

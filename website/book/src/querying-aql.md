@@ -232,9 +232,10 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   the offset so that times from different time zones can be compared. FerroEHR's
   own part, on which openEHR is silent: a time without an offset is read in the
   time zone of the database server, and a time does not wrap at midnight, so
-  `23:00-05:00` comes after `23:30Z`. Run the database on UTC or a fixed offset,
-  or write offsets: with a named zone, a time without an offset can miss one that
-  has it ([#8508](https://github.com/FerroHEALTH/FerroEHR/issues/8508)).
+  `23:00-05:00` comes after `23:30Z`. A named zone gives its standard time, in
+  summer too, since a time alone names no day: on `Europe/Amsterdam`, `10:45` is
+  `10:45+01:00`. That is the smaller of the offsets the zone has on 1 January and
+  on 1 July of this year. Write the offset where it matters.
   On a path that holds dates alone, a time is before every date.
 - **A date is an instant too**, the start of its day: `2026-06-01` is
   `2026-06-01T00:00:00`, a partial date its first day, and a partial time zero in
