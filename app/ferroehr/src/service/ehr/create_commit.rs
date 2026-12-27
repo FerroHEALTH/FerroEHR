@@ -25,7 +25,7 @@ use crate::system_log::sender::ResolvedSubject;
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
-use crate::versioning::change::set::{Member, Set, prepare_guarded_set};
+use crate::versioning::change::set::{Listed, Member, Set, prepare_guarded_set};
 use crate::versioning::change::{Change, CommittedContribution};
 use crate::versioning::restriction;
 
@@ -127,7 +127,7 @@ impl FerroEhrService {
             let ready = Box::pin(prepare_guarded_set(
                 &mut conn,
                 set,
-                (members, &[]),
+                (members, &Listed::default()),
                 &signing_ctx,
             ))
             .await?;

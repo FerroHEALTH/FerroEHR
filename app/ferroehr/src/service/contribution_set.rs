@@ -174,7 +174,7 @@ impl FerroEhrService {
             let ready = Box::pin(prepare_guarded_set(
                 &mut conn,
                 set,
-                (members, order.of()),
+                (members, order.listed()),
                 &signing_ctx,
             ))
             .await?;
@@ -331,19 +331,19 @@ fn members(
     (gate, order): (&Gate, &Places),
 ) -> Result<Vec<Member>, ServiceError> {
     let mut members = Vec::with_capacity(changes.len());
-    for (((audit, change), at), place) in changes.into_iter().zip(placed).zip(order.of()) {
+    for (((audit, change), at), index) in changes.into_iter().zip(placed).zip(0..) {
         let found = at.and_then(|at| gate.targets.get(at));
         if let (Change::Modify { body, .. }, Some(found)) = (&change, found) {
             crate::validation::versioned::ensure_same_template(
                 found.stored_template.as_deref(),
                 body.template_id(),
             )
-            .map_err(|error| error.for_member(*place))?;
+            .map_err(|error| error.at_place(order.listed().place(index)))?;
             crate::validation::versioned::check_versioned_composition_first_root(
                 found.first_root.clone(),
                 body,
             )
-            .map_err(|error| error.for_member(*place))?;
+            .map_err(|error| error.at_place(order.listed().place(index)))?;
         }
         let deleted = found
             .and_then(|found| found.content.as_ref())

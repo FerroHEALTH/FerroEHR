@@ -33,14 +33,14 @@ async fn hierarchies(pool: &PgPool, ehr: EhrId) -> i64 {
     .expect("the live hierarchies")
 }
 
-/// How many live persistent COMPOSITIONs of [`TEMPLATE`] `ehr` holds.
+/// How many live COMPOSITIONs `ehr` holds, each a [`list`]. An imported version
+/// names its template in its body alone, so the head row is not asked for it.
 async fn lists(pool: &PgPool, ehr: EhrId) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM clinical.vo_head \
-         WHERE ehr_id = $1 AND template_id = $2 AND lifecycle_state <> '523'",
+         WHERE ehr_id = $1 AND kind = 'COMPOSITION' AND lifecycle_state <> '523'",
     )
     .bind(ehr)
-    .bind(TEMPLATE)
     .fetch_one(pool)
     .await
     .expect("the live lists")

@@ -1077,8 +1077,8 @@ pub(crate) fn record_commit(committed: &Committed) {
 /// `contribution_audit` is the CONTRIBUTION's audit, and each change carries
 /// its own; `attests` are `666|attestation|` items on existing versions;
 /// `restriction` is the EHR's restriction and settings revision when the
-/// caller read them on this transaction; `places` is where each change stands
-/// in the request, which its refusal names, empty when no request lists them.
+/// caller read them on this transaction; `listed` is where each change stands
+/// in the request, which its refusal names.
 /// Every audit takes the one commit instant this function reads, and keeps
 /// its own committer. The locks of the existing objects are taken first in
 /// ascending `vo_id` order, as an import takes them
@@ -1095,7 +1095,7 @@ pub(crate) async fn commit_contribution(
     ehr_id: Option<EhrId>,
     supplied_uid: Option<Uuid>,
     contribution_audit: &AuditInput,
-    (changes, places): (Vec<(AuditInput, Change)>, &[usize]),
+    (changes, listed): (Vec<(AuditInput, Change)>, &set::Listed),
     (attests, restriction): (
         Vec<PendingAttest>,
         Option<crate::storage::ehr_repo::Restriction>,
@@ -1125,7 +1125,7 @@ pub(crate) async fn commit_contribution(
     let mut references = Vec::new();
     let mut committed = Vec::with_capacity(changes.len() + attests.len());
     for (index, (version_audit, change)) in changes.into_iter().enumerate() {
-        let place = places.get(index).copied();
+        let place = listed.place(index);
         let mut known = restriction::Known::at(contribution_time);
         known.restriction.clone_from(&restriction);
         // Each change writes its own `commit_audit` and `version` under the shared

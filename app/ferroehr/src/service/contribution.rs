@@ -33,6 +33,7 @@ use crate::versioning::Kind;
 use crate::versioning::attestation::PendingAttest;
 use crate::versioning::audit::{AuditInput, validate_commit_audit};
 use crate::versioning::body::{Body, decode_member, decode_member_text};
+use crate::versioning::change::set::Listed;
 use crate::versioning::change::{self, Change, CommittedContribution};
 use crate::versioning::contribution::{
     Action, PlannedVersion, body_target_not_found_is_bad_request, check_kind_scope, data_kind,
@@ -105,7 +106,7 @@ pub(crate) async fn commit_version_set(
     refuse_content_into_inactive_ehr(modifiable, &plan)?;
 
     let mut changes: Vec<(AuditInput, Change)> = Vec::with_capacity(plan.len());
-    let mut places: Vec<usize> = Vec::with_capacity(plan.len());
+    let mut attested: Vec<usize> = Vec::new();
     // 666 attestations of existing versions (committing no new version).
     let mut attests: Vec<PendingAttest> = Vec::new();
     for mut v in plan {
@@ -114,6 +115,7 @@ pub(crate) async fn commit_version_set(
         // `666|attestation|` member's included.
         validate_commit_audit(&mut v.audit).map_err(|e| e.for_member(v.index))?;
         if v.action == Action::Attest {
+            attested.push(v.index);
             attests.extend(plan_attestation(
                 &target_kinds,
                 v,
@@ -128,7 +130,6 @@ pub(crate) async fn commit_version_set(
             .await
             .map_err(|e| e.for_member(index))?;
         changes.push(change);
-        places.push(index);
     }
 
     // Whether the set needs the content-write gate; the gate itself runs
@@ -159,7 +160,7 @@ pub(crate) async fn commit_version_set(
         }
     }
 
-    let places = Places::new(places, &changes, gate.as_ref());
+    let places = Places::new(Listed::beside(attested), &changes, gate.as_ref());
     let outcome = write_contribution(
         cx,
         ehr_id,
@@ -358,7 +359,7 @@ async fn write_contribution(
         ehr_id,
         write.supplied_uid,
         write.audit,
-        (write.changes, write.places.of()),
+        (write.changes, write.places.listed()),
         (write.attests, None),
         &cx.signing_ctx(),
     )

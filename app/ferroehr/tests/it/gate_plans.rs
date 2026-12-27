@@ -122,9 +122,10 @@ async fn every_gate_read_settles_on_a_generic_plan() {
 }
 
 /// The generic plan of the one statement on `conn` whose text starts with
-/// `prefix`, sequential scans discouraged.
-async fn generic_plan(conn: &mut PgConnection, prefix: &str) -> Vec<Scan> {
-    let statements = plans(conn, prefix).await;
+/// `prefix` and holds `part`, sequential scans discouraged.
+async fn generic_plan(conn: &mut PgConnection, prefix: &str, part: &str) -> Vec<Scan> {
+    let mut statements = plans(conn, prefix).await;
+    statements.retain(|(_, _, statement)| statement.contains(part));
     let [(_, _, statement)] = statements.as_slice() else {
         panic!("one statement of {prefix:?}: {statements:?}");
     };
@@ -179,8 +180,11 @@ async fn a_second_of_a_kind_is_found_by_key_in_every_tier() {
             .await
             .expect("the judging read");
     assert!(second.is_none(), "{second:?}");
-    for prefix in ["SELECT e.is_modifiable", "WITH made AS"] {
-        let read = generic_plan(&mut conn, prefix).await;
+    for (prefix, part) in [
+        ("SELECT e.is_modifiable", "FROM vo_head ph"),
+        ("WITH made AS", "FROM made m"),
+    ] {
+        let read = generic_plan(&mut conn, prefix, part).await;
         let heads = read.iter().filter(|scan| scan.relation == "vo_head");
         assert!(heads.count() > 0, "{prefix} reads the head rows: {read:#?}");
         let unkeyed: Vec<_> = read

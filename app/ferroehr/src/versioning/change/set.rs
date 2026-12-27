@@ -24,6 +24,36 @@ use crate::storage::version_repo::placement::Placement;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::{SigningCtx, restriction};
 
+/// Where the changes of a commit stand in the request that lists them, which
+/// their refusals name; none for a commit no request lists.
+///
+/// A CONTRIBUTION lists its attestations among its versions and commits them
+/// after, so a change stands as many places on as attestations precede it.
+#[derive(Debug, Default)]
+pub(crate) struct Listed {
+    /// The places of the attestations, ascending; `None` when no request lists
+    /// the changes.
+    attested: Option<Vec<usize>>,
+}
+
+impl Listed {
+    /// The changes of a CONTRIBUTION with attestations at the places
+    /// `attested`, ascending.
+    pub(crate) fn beside(attested: Vec<usize>) -> Self {
+        Self {
+            attested: Some(attested),
+        }
+    }
+
+    /// The place in the request of the change committed as the `at`th.
+    pub(crate) fn place(&self, at: usize) -> Option<usize> {
+        let attested = self.attested.as_deref()?;
+        Some(attested.iter().fold(at, |place, other| {
+            place.saturating_add(usize::from(*other <= place))
+        }))
+    }
+}
+
 /// One COMPOSITION member of a guarded CONTRIBUTION, with what its set's gate
 /// read found of its object.
 pub(crate) struct Member {
@@ -72,8 +102,7 @@ pub(crate) struct ReadySet<'a> {
 /// Resolve, sign and decompose `set` and its `members` on `conn`, writing
 /// nothing.
 ///
-/// `places` is where each member stands in the request, which its refusal
-/// names, empty when no request lists them.
+/// A refusal names its member by the place `listed` gives it.
 ///
 /// # Errors
 /// The per-member resolution refusals (restriction, lifecycle, content, the
@@ -82,7 +111,7 @@ pub(crate) struct ReadySet<'a> {
 pub(crate) async fn prepare_guarded_set<'a>(
     conn: &mut PgConnection,
     set: Set<'a>,
-    (members, places): (Vec<Member>, &[usize]),
+    (members, listed): (Vec<Member>, &Listed),
     ctx: &SigningCtx<'_>,
 ) -> Result<ReadySet<'a>, ServiceError> {
     let uid = set.supplied_uid.unwrap_or_else(|| ctx.stamp.mint());
@@ -90,7 +119,7 @@ pub(crate) async fn prepare_guarded_set<'a>(
     let mut prepared = Vec::with_capacity(members.len());
     let mut references = Vec::new();
     for (index, member) in members.into_iter().enumerate() {
-        let place = places.get(index).copied();
+        let place = listed.place(index);
         let known = restriction::Known {
             now: Some(set.now),
             ..member.known

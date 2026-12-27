@@ -31,6 +31,7 @@ use crate::storage::version_repo::gate::Gate;
 use crate::validation::category::code;
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
+use crate::versioning::change::set::Listed;
 use crate::versioning::change::{Change, Committed};
 
 /// The ROOT-ONLY half of `LOCATABLE.Archetyped_valid` for the always-root EHR
@@ -272,23 +273,23 @@ pub(in crate::service) fn comes_to_life(change: &Change, revives: bool) -> bool 
 /// of them come to life ([`comes_to_life`]).
 #[derive(Debug, Default)]
 pub(in crate::service) struct Places {
-    /// The place in the request of each version, in the order they are written.
-    of: Vec<usize>,
+    /// The place in the request of each version.
+    listed: Listed,
     /// The versions that come to life, by the order they are written in.
     alive: Vec<usize>,
 }
 
 impl Places {
-    /// The places `of` the members `changes` of a set whose gate read is
+    /// The places the request gives (`listed`) the members `changes` of a set whose gate read is
     /// `gate`; without one, of a party set, nothing is judged.
     pub(in crate::service) fn new(
-        of: Vec<usize>,
+        listed: Listed,
         changes: &[(AuditInput, Change)],
         gate: Option<&Gate>,
     ) -> Self {
         let Some(gate) = gate else {
             return Self {
-                of,
+                listed,
                 alive: Vec::new(),
             };
         };
@@ -309,12 +310,12 @@ impl Places {
             })
             .map(|(at, _)| at)
             .collect();
-        Self { of, alive }
+        Self { listed, alive }
     }
 
-    /// The place in the request of each version, in the order they are written.
-    pub(in crate::service) fn of(&self) -> &[usize] {
-        &self.of
+    /// The place in the request of each version.
+    pub(in crate::service) fn listed(&self) -> &Listed {
+        &self.listed
     }
 
     /// Whether a version comes to life, which the set is then judged on.
@@ -329,7 +330,7 @@ impl Places {
             .filter_map(|at| {
                 versions.get(*at).map(|version| Alive {
                     vo_id: version.vo_id,
-                    place: self.of.get(*at).copied(),
+                    place: self.listed.place(*at),
                 })
             })
             .collect()
