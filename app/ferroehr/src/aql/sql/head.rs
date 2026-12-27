@@ -53,8 +53,8 @@ pub(super) fn head_alias(version_alias: &str) -> std::borrow::Cow<'static, str> 
 /// The join carries the restriction gate: a restricted object contributes no
 /// row to any result set, since GDPR Art. 18(2) leaves storage as the only
 /// processing it admits (`docs/law/eu/gdpr/text.html`). Under
-/// `LATEST_VERSION` it also pins the version row to the TRUNK head (RM common
-/// master06 §The 'Virtual Version Tree'). The version row is reached through
+/// `LATEST_VERSION` it also pins the version row to the one the head names (RM common
+/// `VERSIONED_OBJECT.latest_version`). The version row is reached through
 /// `pk_version` with all three columns bound (#3453). No openEHR spec governs
 /// restriction of processing or storage access paths: our own design.
 pub(super) fn bind_head(
@@ -124,7 +124,7 @@ pub(super) fn node_key(voa: &str, scope: &VersionScope) -> Expr {
     }
 }
 
-/// The version row `voa` is the trunk head of the object `vo_id` names, read
+/// The version row `voa` is the latest version of the object `vo_id` names, read
 /// from its head row by primary key, under `LATEST_VERSION`; `None` under any
 /// other scope, where every version sharing the tree is an answer row.
 pub(super) fn trunk_head_version(scope: &VersionScope, voa: &str, vo_id: Expr) -> Option<Expr> {
@@ -152,7 +152,7 @@ impl Builder<'_> {
         )
     }
 
-    /// Whether the version row `voa` is the trunk head of its object: the
+    /// Whether the version row `voa` is the latest version of its object: the
     /// source that opened it reads `LATEST_VERSION`.
     pub(super) fn reads_trunk_head(&self, voa: &str) -> bool {
         matches!(self.scope_of(voa), Some(VersionScope::Latest))
@@ -200,9 +200,8 @@ impl Builder<'_> {
         }
         match scope {
             VersionScope::Latest => {
-                // LATEST_VERSION = the latest TRUNK version (RM common master06
-                // latest_trunk_version; open branch tips coexist and are not
-                // "the latest version" of the container).
+                // LATEST_VERSION = the version added last, on the trunk or a branch
+                // (QUERY master03 §Version predicate; RM common latest_version).
                 bind_head(&mut self.q, voa, true, self.gates, placement);
             }
             VersionScope::All => {

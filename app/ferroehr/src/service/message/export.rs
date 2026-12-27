@@ -33,6 +33,7 @@ use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::message::export_versions::latest_with_its_line;
 use crate::storage::ehr_repo;
 use crate::storage::extract_repo;
 use crate::storage::version_repo::read::VersionAt;
@@ -61,7 +62,8 @@ struct VersionSelection {
     /// (`master09-semantics.adoc` §Creation Semantics; the metadata + `uri`
     /// remain).
     include_multimedia: bool,
-    /// `include_all_versions` — include every version, not just the latest.
+    /// `include_all_versions`: every version, else the latest with what its copy
+    /// needs ([`latest_with_its_line`]).
     include_all: bool,
     /// `include_revision_history` — attach the full `REVISION_HISTORY`.
     include_revision_history: bool,
@@ -303,7 +305,7 @@ impl FerroEhrService {
     }
 
     /// The `(vo_id, kind)` of every versioned object currently in the EHR (one
-    /// row per version container — its trunk head, `vo_head`), ordered by id
+    /// row per version container, by its head row `vo_head`), ordered by id
     /// for a deterministic extract.
     /// The primary set of one manifest entity: an explicit `item_list`; else
     /// the criteria queries (`master04-common_package.adoc` §`EXTRACT_SPEC`:
@@ -494,20 +496,17 @@ impl FerroEhrService {
         is_primary: bool,
         served: &mut Vec<ContentIds>,
     ) -> Result<Value, ServiceError> {
-        let all = extract_repo::version_numbers(&self.pool, vo_id).await?;
+        let all = extract_repo::version_places(&self.pool, vo_id).await?;
         let total = i32::try_from(all.len()).unwrap_or(i32::MAX);
 
         // Which versions to serialise: none if data is excluded, else all or the
-        // latest only (EXTRACT_VERSION_SPEC).
+        // latest with what its copy needs (EXTRACT_VERSION_SPEC).
         let selected: Vec<i32> = if !sel.include_data {
             Vec::new()
         } else if sel.include_all {
-            all.iter().map(|(sv, _)| *sv).collect()
+            all.iter().map(|version| version.sys_version).collect()
         } else {
-            all.iter()
-                .filter(|(_, cur)| *cur)
-                .map(|(sv, _)| *sv)
-                .collect()
+            latest_with_its_line(&all)
         };
 
         let mut versions = Vec::with_capacity(selected.len());

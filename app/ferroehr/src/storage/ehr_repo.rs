@@ -72,7 +72,7 @@ pub async fn current_status_root(
     .await?)
 }
 
-/// The `EHR_STATUS` root node fragments of the trunk of an EHR, the newest
+/// The `EHR_STATUS` root node fragments of an EHR, the version added last
 /// first, on the caller's connection.
 ///
 /// # Errors
@@ -82,8 +82,8 @@ pub async fn status_roots(
     ehr_id: EhrId,
 ) -> Result<Vec<Value>, StorageError> {
     Ok(sqlx::query_scalar(status_roots!(
-        "WHERE v.ehr_id = $1 AND v.kind = 'EHR_STATUS' AND v.branch_number = 0 \
-         ORDER BY v.trunk_version DESC"
+        "WHERE v.ehr_id = $1 AND v.kind = 'EHR_STATUS' \
+         ORDER BY v.committed_at DESC, v.sys_version DESC"
     ))
     .bind(ehr_id)
     .fetch_all(&mut *tx)
@@ -304,7 +304,7 @@ pub struct EhrSummaryRead {
     pub access_vo: Option<Uuid>,
     /// The LIVE folder-hierarchy ids in `rank` order — the members of
     /// `EHR.folders` (RM ehr, EHR class `Folders_valid`; RM ehr master04
-    /// §Folders). "Live" = the current trunk version exists and is not
+    /// §Folders). "Live" = the latest version exists and is not
     /// logically deleted (lifecycle `523`). Empty when the EHR indexes no
     /// live hierarchy.
     pub folders: Vec<Uuid>,
@@ -322,8 +322,8 @@ pub struct EhrSummaryRead {
 ///
 /// One `ehr_folder`⋈`version`⋈`audit` statement, ordered live-first by `rank`,
 /// so a read after a logical delete resolves to the deleted version (→ 204)
-/// rather than 404, projecting the current
-/// trunk version's `VERSION_TREE_ID` column ints, stored
+/// rather than 404, projecting the latest
+/// version's `VERSION_TREE_ID` column ints, stored
 /// `creating_system_id` and audit `time_committed`; `None` when the EHR
 /// indexes no folder hierarchy. No openEHR spec governs the `ehr_folder`
 /// schema: our own design.

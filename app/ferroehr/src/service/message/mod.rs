@@ -24,6 +24,7 @@
 
 mod export;
 mod export_objects;
+mod export_versions;
 mod extract_type;
 mod import;
 pub mod import_check;

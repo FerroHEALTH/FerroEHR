@@ -133,10 +133,10 @@ erDiagram
     }
     vo_head {
         uuid vo_id PK
-        int head_sys_version "latest_version, any lineage"
-        int trunk_head_sys_version "LATEST_VERSION"
+        int head_sys_version "highest ordinal"
+        int trunk_head_sys_version "LATEST_VERSION, on any line"
         int trunk_head_content_key "the head's node rows"
-        text lifecycle_state "of the trunk head"
+        text lifecycle_state "of the head"
         text tier "hot | cold"
         timestamptz archived_at
         timestamptz restricted_at
@@ -194,12 +194,13 @@ FerroEHR does not, and it does not carry a validity interval either.
   contribution audit into every version (RM `common` change control, §Committal
   and Audits), so the commit instant is a column of the version row rather than
   a join, and version *i* is valid over `[committed_at_i, committed_at_i+1)`.
-  Time travel is "the trunk row with the greatest `committed_at` at or before
-  the instant", one descending index probe.
+  Time travel is "the version that was the latest at the instant": the row with
+  the greatest `committed_at` at or before it, on the trunk or a branch, one
+  descending index probe.
 - **`vo_head` is the one mutable row per object**, and the only row a commit
-  updates. `trunk_head_sys_version` IS `LATEST_VERSION` (the RM's
-  `latest_trunk_version`); `head_sys_version` is its `latest_version` across
-  every lineage. It also carries the lifecycle state, the template, the tier,
+  updates. `trunk_head_sys_version` IS `LATEST_VERSION`, the RM's
+  `latest_version`: the version added last, on the trunk or a branch.
+  `head_sys_version` is the highest ordinal, which the next commit counts on from. It also carries the lifecycle state, the template, the tier,
   the archive marker and the legal marks, so "what is current" is one
   primary-key probe. `trunk_head_content_key` names the version whose node
   rows hold the head's content: a version identical to its predecessor reads
@@ -228,8 +229,9 @@ FerroEHR does not, and it does not carry a validity interval either.
 
 One valid version per lineage at any instant now holds by construction rather
 than by any constraint: a version is superseded exactly when a later commit
-ordinal exists under the same branch number, and a fork onto a branch carries a
-branch number of its own, so it does not supersede the trunk.
+ordinal exists on the same line, the trunk or one branch of one fork. The latest
+version of the object is the one added last on any line. Here a later trunk version
+arrived after the branch:
 
 ```mermaid
 flowchart TD
@@ -398,8 +400,8 @@ helper realizing DV_ORDERED ordering semantics) and `ext.openehr_timestamp`
 uses no jsonpath item methods, no `JSON_TABLE` and no GIN index. The whole
 pipeline has [its own page](aql-engine.md).
 
-**Time travel** (a version at a point in time) is the trunk row with the
-greatest `committed_at` at or before the instant, served by a descending index
+**Time travel** (a version at a point in time) is the version that was
+the latest at the instant, on the trunk or a branch, served by a descending index
 on the same one table.
 
 ## The archival tier is a partition

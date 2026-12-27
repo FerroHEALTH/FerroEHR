@@ -205,7 +205,7 @@ pub enum RelationshipTarget {
     /// `source_vo_id` — the container of the party that carries it.
     SourceVoId,
     /// `valid_to` — when the source's trunk stopped naming the target;
-    /// `NULL` while its trunk head names it.
+    /// `NULL` while its latest version names it.
     ValidTo,
 }
 
@@ -223,25 +223,25 @@ pub enum VoHead {
     EhrId,
     /// `tier` — the tier the object's version and node rows sit in.
     Tier,
-    /// `head_sys_version` — the greatest `sys_version` on ANY lineage: the
-    /// RM's `latest_version`.
+    /// `head_sys_version` — the highest `sys_version` of the object, which the
+    /// next commit counts on from.
     HeadSysVersion,
-    /// `trunk_head_sys_version` — the greatest `sys_version` on the trunk:
-    /// `LATEST_VERSION`.
+    /// `trunk_head_sys_version` — the latest version, the one added last on the
+    /// trunk or a branch: `LATEST_VERSION`.
     TrunkHeadSysVersion,
-    /// `trunk_head_content_key` — the trunk head's `version.content_key`: the
+    /// `trunk_head_content_key` — the latest version's `version.content_key`: the
     /// `sys_version` whose node rows hold its content (#4944).
     TrunkHeadContentKey,
-    /// `lifecycle_state` — the lifecycle state of the trunk head.
+    /// `lifecycle_state` — the lifecycle state of the latest version.
     LifecycleState,
-    /// `template_id` — the template of the trunk head.
+    /// `template_id` — the template of the latest version.
     TemplateId,
-    /// `root_archetype` — the `archetype_node_id` of the trunk head's root
+    /// `root_archetype` — the `archetype_node_id` of the latest version's root
     /// (#5782).
     RootArchetype,
-    /// `committed_at` — the trunk head's commit instant.
+    /// `committed_at` — the latest version's commit instant.
     CommittedAt,
-    /// `episodes` — the keys of the episodes of care the trunk head is placed
+    /// `episodes` — the keys of the episodes of care the latest version is placed
     /// in; `NULL` when it is placed in none (#6413).
     Episodes,
     /// `restricted_at` — when restriction of processing was recorded for this

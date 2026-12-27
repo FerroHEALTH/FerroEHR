@@ -66,7 +66,7 @@ async fn copied(pool: &PgPool, schema: &str, uid: &str) -> String {
 }
 
 /// Puts the head of `object` in `schema` at the latest of its trunk.
-async fn head_on_trunk(pool: &PgPool, schema: &str, object: VoId) {
+pub(crate) async fn head_on_trunk(pool: &PgPool, schema: &str, object: VoId) {
     let moved = sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE {schema}.vo_head h SET trunk_head_sys_version = v.sys_version, \
              trunk_head_content_key = v.content_key, lifecycle_state = v.lifecycle_state \

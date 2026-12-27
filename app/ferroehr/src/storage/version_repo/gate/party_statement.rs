@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-use super::{PartyGate, SqlText, TIP_COLUMNS, Tip, one_target, party_of, tip_join};
+use super::{PartyGate, SqlText, TIP_COLUMNS, one_target, party_of, tip_join};
 use crate::ids::VoId;
 use crate::storage::error::StorageError;
 
@@ -37,14 +37,13 @@ fn statement(door: &'static str, extra: &'static str) -> String {
         .push(concat!(
             ", (SELECT n.body IS NOT NULL FROM version n WHERE n.vo_id = t.vo_id ",
             " ORDER BY n.sys_version DESC LIMIT 1) AS newest_held, ",
-            "(SELECT h.lifecycle_state FROM vo_head h WHERE h.vo_id = t.vo_id) AS head_lifecycle, ",
-            "COALESCE((SELECT h.policy_party_at IS NOT NULL FROM vo_head h ",
-            "          WHERE h.vo_id = t.vo_id), false) AS policy_marked, ",
+            "th.lifecycle_state AS head_lifecycle, ",
+            "th.policy_party_at IS NOT NULL AS policy_marked, ",
             "lb.sys_version AS last_body_version, lb.lifecycle_state AS last_body_lifecycle, ",
             "lb.body AS last_body ",
             "FROM (VALUES (1)) AS one (x) "
         ));
-    tip_join(&mut sql, &one_target(1), Tip::Head);
+    tip_join(&mut sql, &one_target(1));
     sql.push(concat!(
         " LEFT JOIN LATERAL ( ",
         "    SELECT b.sys_version, b.lifecycle_state, b.body FROM version b ",

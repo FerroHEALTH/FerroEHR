@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::WRITER;
 use crate::storage::error::StorageError;
 
-/// The party that wrote the trunk head of `holder` ([`WRITER`]), on `conn`.
+/// The party that wrote the latest version of `holder` ([`WRITER`]), on `conn`.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.

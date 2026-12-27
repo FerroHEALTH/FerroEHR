@@ -25,7 +25,7 @@ use crate::versioning::object_version_id::TreeId;
 /// revision is the version's (the head's EHR is the version's). The head's
 /// ordinal and the version's content digest are what a copy of the version
 /// is confirmed against later ([`read_marks`], #5778). The head row is read
-/// once, and a version that is the trunk head gives the head's origins
+/// once, and the latest version gives the head's origins
 /// itself (#7556).
 macro_rules! judged_select {
     ($tail:literal) => {
@@ -94,7 +94,7 @@ pub const JUDGED_TREE: Statements = Statements {
 /// The version of an object a judged read addresses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JudgedAt {
-    /// The current trunk version.
+    /// The latest version.
     Current(VoId),
     /// The version at a `VERSION_TREE_ID`.
     Tree(VoId, TreeId),

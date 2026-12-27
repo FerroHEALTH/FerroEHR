@@ -446,7 +446,7 @@ async fn next_version(
     let Some(tip) = tip else {
         // The object may exist with the expectation naming no stored version —
         // distinguish "no such object" (404) from "wrong version" (409): the
-        // current trunk tip is the lineage tip with no expectation.
+        // latest version is the lineage tip with no expectation.
         let current = crate::storage::version_repo::placement::next_placement(tx, vo_id, None)
             .await?
             .tip

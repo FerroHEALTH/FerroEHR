@@ -47,7 +47,7 @@ const PROVIDER: &str = "/details";
 /// The path an episode refusal names: the details that hold the element.
 const EPISODE: &str = "/details";
 
-/// The trunk head version of a relationship a bound is judged for.
+/// The latest version of a relationship a bound is judged for.
 #[derive(Debug)]
 pub(crate) struct Head {
     /// The relationship's container.
@@ -76,7 +76,7 @@ impl From<&Committed> for Head {
     }
 }
 
-/// Judges the care relationship the stored trunk head of `vo_id` holds under
+/// Judges the care relationship the stored latest version of `vo_id` holds under
 /// `facts`, as an import or an archive load lands it, against `policy`, and
 /// writes the end it takes, on `tx`. An end already kept for that very
 /// version stays, so a load that leaves the head as it was moves nothing.

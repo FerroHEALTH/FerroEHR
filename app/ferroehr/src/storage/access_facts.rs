@@ -40,15 +40,15 @@ pub struct HeadFacts {
     pub vo_id: VoId,
     /// The owning EHR; `None` for a demographic party.
     pub ehr_id: Option<EhrId>,
-    /// The trunk head's template.
+    /// The latest version's template.
     pub template: Option<String>,
-    /// The trunk head's root archetype.
+    /// The latest version's root archetype.
     pub archetype: Option<String>,
-    /// The trunk head's originating systems; `None` when nothing stamped them.
+    /// The latest version's originating systems; `None` when nothing stamped them.
     pub origins: Option<Vec<String>>,
-    /// The trunk head's commit instant.
+    /// The latest version's commit instant.
     pub recorded: Option<jiff::Timestamp>,
-    /// The episodes the trunk head is placed in, empty when none; `None` when
+    /// The episodes the latest version is placed in, empty when none; `None` when
     /// the read did not select them.
     pub episodes: Option<Vec<EpisodeKey>>,
     /// The revision of the owning EHR's settings row the read found.

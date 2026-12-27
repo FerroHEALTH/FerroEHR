@@ -239,6 +239,10 @@ pub async fn prepare(
         .await
         .context("restoring the default EHR_ACCESS of the EHRs without one")?;
     service
+        .point_records_at_latest()
+        .await
+        .context("bringing the compositions, statuses and folders to their latest version")?;
+    service
         .rebuild_ehr_access_projection(Rebuild::Fill)
         .await
         .context("filling the EHR_ACCESS projection")?;

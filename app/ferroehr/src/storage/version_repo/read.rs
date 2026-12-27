@@ -118,10 +118,10 @@ pub struct StoredVersion {
     /// processing (`docs/law/eu/gdpr/text.html`), so the seam a stored body
     /// leaves storage through refuses a marked object. Our own design.
     pub restricted_at: Option<jiff::Timestamp>,
-    /// The commit instant of the object's trunk head (`vo_head.committed_at`),
+    /// The commit instant of the object's latest version (`vo_head.committed_at`),
     /// the commit time the access evaluator judges a `recorded` data scope by.
     pub head_committed_at: Option<jiff::Timestamp>,
-    /// The episodes the object's trunk head is placed in, empty when none;
+    /// The episodes the object's latest version is placed in, empty when none;
     /// `None` when the read did not select them.
     pub head_episodes: Option<Vec<crate::versioning::episode::EpisodeKey>>,
     /// Whether an EHDS Art. 3(3) delay withholds the object from the person.
@@ -202,25 +202,27 @@ macro_rules! point_reads {
 }
 
 point_reads! {
-    /// The statement [`read_one`] runs for [`VersionAt::Current`]: the current trunk version of an object
+    /// The statement [`read_one`] runs for [`VersionAt::Current`]: the latest version of an object
     /// by id, resolved through the head row's `trunk_head_sys_version`.
     pub READ_CURRENT_SQL, READ_CURRENT_RIDE_SQL, READ_CURRENT, READ_CURRENT_DOOR_SQL, READ_CURRENT_RIDE_DOOR_SQL ("$2") =
         "WHERE v.vo_id = $1 AND h.trunk_head_sys_version = v.sys_version"
 }
 
 point_reads! {
-    /// The statement [`read_one`] runs for [`VersionAt::Instant`]: the trunk version of an object in force
-    /// at an instant.
+    /// The statement [`read_one`] runs for [`VersionAt::Instant`]: the version of an object that was
+    /// its latest at an instant, on the trunk or a branch.
     ///
-    /// Two versions one CONTRIBUTION commits share a commit time, and the later in
-    /// the tree is in force from it.
-    pub VERSION_AT_SQL, VERSION_AT_RIDE_SQL, VERSION_AT, VERSION_AT_DOOR_SQL, VERSION_AT_RIDE_DOOR_SQL ("$3") = "WHERE v.vo_id = $1 AND v.branch_number = 0 \
-     AND v.committed_at <= $2::timestamptz \
-     AND NOT EXISTS (SELECT 1 FROM version s \
-                     WHERE s.vo_id = v.vo_id AND s.branch_number = 0 \
-                       AND s.committed_at >= v.committed_at \
-                       AND (s.committed_at > v.committed_at OR s.trunk_version > v.trunk_version) \
-                       AND s.committed_at <= $2::timestamptz)"
+    /// From the commit time of its head on that is the head. Before it, of the
+    /// versions one CONTRIBUTION commits, which share a commit time, it is the one
+    /// added last.
+    pub VERSION_AT_SQL, VERSION_AT_RIDE_SQL, VERSION_AT, VERSION_AT_DOOR_SQL, VERSION_AT_RIDE_DOOR_SQL ("$3") = "WHERE v.vo_id = $1 AND v.committed_at <= $2::timestamptz \
+     AND (v.sys_version = h.trunk_head_sys_version \
+          OR (h.committed_at > $2::timestamptz \
+              AND NOT EXISTS (SELECT 1 FROM version s \
+                              WHERE s.vo_id = v.vo_id AND s.committed_at >= v.committed_at \
+                                AND (s.committed_at > v.committed_at \
+                                     OR s.sys_version > v.sys_version) \
+                                AND s.committed_at <= $2::timestamptz)))"
 }
 
 point_reads! {
@@ -427,7 +429,7 @@ pub async fn read_profile_gate_candidates(
     Ok(out)
 }
 
-/// Read the current TRUNK versions of a SET of objects in ONE statement.
+/// Read the latest versions of a SET of objects in ONE statement.
 ///
 /// The extract export's demographics chapter resolves every referenced party
 /// with one round trip instead of a point read per party. Objects that never
@@ -501,23 +503,24 @@ pub async fn read_versions_by_tree(
 
 point_reads! {
     /// The statement [`read_one`] runs for [`VersionAt::CurrentOfKind`]: the
-    /// current trunk version of the EHR's one container of a kind.
+    /// latest version of the EHR's one container of a kind.
     READ_CURRENT_OF_KIND_SQL, READ_CURRENT_OF_KIND_RIDE_SQL, READ_CURRENT_OF_KIND ("$3") =
         "WHERE v.ehr_id = $1 AND v.kind = $2 AND h.trunk_head_sys_version = v.sys_version"
 }
 
 point_reads! {
-    /// The statement [`read_one`] runs for [`VersionAt::InstantOfKind`]: the trunk
-    /// version of the EHR's one container of a kind in force at an instant, by
-    /// the rule of [`VERSION_AT_SQL`].
+    /// The statement [`read_one`] runs for [`VersionAt::InstantOfKind`]: the
+    /// version of the EHR's one container of a kind that was its latest at an
+    /// instant, by the rule of [`VERSION_AT_SQL`].
     VERSION_AT_OF_KIND_SQL, VERSION_AT_OF_KIND_RIDE_SQL, VERSION_AT_OF_KIND ("$4") =
-        "WHERE v.ehr_id = $1 AND v.kind = $2 AND v.branch_number = 0 \
-     AND v.committed_at <= $3::timestamptz \
-     AND NOT EXISTS (SELECT 1 FROM version s \
-                     WHERE s.vo_id = v.vo_id AND s.branch_number = 0 \
-                       AND s.committed_at >= v.committed_at \
-                       AND (s.committed_at > v.committed_at OR s.trunk_version > v.trunk_version) \
-                       AND s.committed_at <= $3::timestamptz)"
+        "WHERE v.ehr_id = $1 AND v.kind = $2 AND v.committed_at <= $3::timestamptz \
+     AND (v.sys_version = h.trunk_head_sys_version \
+          OR (h.committed_at > $3::timestamptz \
+              AND NOT EXISTS (SELECT 1 FROM version s \
+                              WHERE s.vo_id = v.vo_id AND s.committed_at >= v.committed_at \
+                                AND (s.committed_at > v.committed_at \
+                                     OR s.sys_version > v.sys_version) \
+                                AND s.committed_at <= $3::timestamptz)))"
 }
 
 point_reads! {
@@ -537,26 +540,26 @@ point_reads! {
     /// version in force at an instant of the hierarchy that was the EHR's
     /// DIRECTORY then, over every hierarchy the EHR ever indexed. The slot is
     /// chosen among the versions in force at the instant as
-    /// [`READ_CURRENT_DIRECTORY_SQL`] chooses it among the current ones; of
-    /// two versions one CONTRIBUTION committed the later in the tree holds, by the
-    /// rule of [`VERSION_AT_SQL`].
+    /// [`READ_CURRENT_DIRECTORY_SQL`] chooses it among the current ones, and the
+    /// version of each by the rule of [`VERSION_AT_SQL`].
     READ_DIRECTORY_AT_SQL, READ_DIRECTORY_AT_RIDE_SQL, READ_DIRECTORY_AT ("$3") =
         "JOIN ehr_folder f ON f.vo_id = v.vo_id \
-     WHERE f.ehr_id = $1 AND v.branch_number = 0 \
-     AND v.committed_at <= $2::timestamptz \
-     AND NOT EXISTS (SELECT 1 FROM version s \
-                     WHERE s.vo_id = v.vo_id AND s.branch_number = 0 \
-                       AND s.committed_at >= v.committed_at \
-                       AND (s.committed_at > v.committed_at OR s.trunk_version > v.trunk_version) \
-                       AND s.committed_at <= $2::timestamptz) \
+     WHERE f.ehr_id = $1 AND v.committed_at <= $2::timestamptz \
+     AND (v.sys_version = h.trunk_head_sys_version \
+          OR (h.committed_at > $2::timestamptz \
+              AND NOT EXISTS (SELECT 1 FROM version s \
+                              WHERE s.vo_id = v.vo_id AND s.committed_at >= v.committed_at \
+                                AND (s.committed_at > v.committed_at \
+                                     OR s.sys_version > v.sys_version) \
+                                AND s.committed_at <= $2::timestamptz))) \
      ORDER BY (v.lifecycle_state = '523'), f.rank LIMIT 1"
 }
 
 /// The one stored version a point read addresses.
 #[derive(Debug, Clone, Copy)]
 pub enum VersionAt {
-    /// The current TRUNK version of an object (`latest_trunk_version`, RM
-    /// common master06 §Versioned Objects).
+    /// The latest version of an object, on the trunk or a branch
+    /// (`latest_version`, RM common `VERSIONED_OBJECT`).
     Current(VoId),
     /// One version of an object by its `VERSION_TREE_ID`, trunk or branch
     /// (`.../version/{version_uid}`; BASE master05 §Syntaxes).
@@ -564,15 +567,13 @@ pub enum VersionAt {
     /// One version of an object by its STORAGE ORDINAL (`sys_version`), for
     /// the internal callers that key rows by ordinal, never a wire version id.
     Ordinal(VoId, i32),
-    /// The TRUNK version of an object in force at an instant: the one with the
-    /// greatest `committed_at` at or before it (master08 §Change Management,
-    /// any previous state reconstructable).
+    /// The version of an object that was its latest at an instant (master08
+    /// §Change Management, any previous state reconstructable).
     ///
-    /// NOTE: `VERSIONED_OBJECT.version_at_time (a_time): VERSION[1]` returns
-    /// exactly one version, so the read keeps to the trunk, the lineage that
-    /// makes the answer unique (`org.openehr.rm.common.versioned_object.adoc`).
+    /// NOTE: ITS-REST `composition_get` answers `version_at_time` or else the latest version, and
+    /// RM `version_at_time` names no line, so an instant from the last commit on answers the latest.
     Instant(VoId, jiff::Timestamp),
-    /// The current TRUNK version of the EHR's one container of `kind`, the
+    /// The latest version of the EHR's one container of `kind`, the
     /// container resolution merged into the read. Valid only for the kinds an
     /// EHR holds one container of (`EHR_STATUS`, RM ehr `ehr.adoc`).
     CurrentOfKind(EhrId, &'static str),

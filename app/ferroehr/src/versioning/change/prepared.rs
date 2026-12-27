@@ -146,17 +146,9 @@ impl Prepared {
         }
     }
 
-    /// Whether the version becomes the one its object's head row names: it is on
-    /// the trunk, or the object's head is its latest version
-    /// ([`Kind::head_is_latest`](crate::versioning::Kind::head_is_latest)).
-    pub(super) fn is_head(&self) -> bool {
-        self.r.tree.branch.is_none() || self.r.kind.head_is_latest()
-    }
-
-    /// The version's lifecycle state, which its object's head takes when it
-    /// becomes that head ([`Self::is_head`]); `None` otherwise.
-    pub(super) fn head_lifecycle(&self) -> Option<&str> {
-        self.is_head().then_some(self.r.lifecycle.as_str())
+    /// The version's lifecycle state, which its object's head takes.
+    pub(super) fn lifecycle(&self) -> &str {
+        &self.r.lifecycle
     }
 
     /// Whether the version is a new FOLDER hierarchy of an EHR, which its

@@ -99,7 +99,7 @@ macro_rules! version_beside_head {
 /// its commit audit `a` and its attestations `att`, with `$revisions`
 /// selecting the revisions [`access_revision`] names.
 ///
-/// The root node's `archetype_node_id` of the trunk head is the head row's
+/// The root node's `archetype_node_id` of the latest version is the head row's
 /// `root_archetype`, written at commit, so only another version's is read
 /// from its root node (#7556).
 macro_rules! version_columns {

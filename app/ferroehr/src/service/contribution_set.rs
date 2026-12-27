@@ -6,8 +6,8 @@
 //! it, and one statement writing the CONTRIBUTION, every version and the
 //! outbox row, judged again when what the gate read judged moved before it
 //! ran. A set the statement does not cover (another kind, an attestation, a
-//! target off its trunk tip or created elsewhere, more members than
-//! [`SET_LIMIT`]) commits on the per-member path. No openEHR spec governs how
+//! target whose latest version is not the one named or was created elsewhere,
+//! more members than [`SET_LIMIT`]) commits on the per-member path. No openEHR spec governs how
 //! a commit is run against the database: our own design.
 
 use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
@@ -98,7 +98,7 @@ impl FerroEhrService {
     /// Commit the COMPOSITION set `changes` into `ehr_id` in one guarded
     /// statement, on `first`, the gate read its planning made, and on a new
     /// one for each later attempt; or hand it back for the per-member path
-    /// when a target is not at the trunk tip this system continues.
+    /// when a target's latest version is not one this system continues.
     ///
     /// # Errors
     /// The EHR's `404` and `409`, `access-refreshing` for a moved policy, the
@@ -288,10 +288,10 @@ impl FerroEhrService {
 
 /// Where a set's targets sit, as its gate read found them.
 enum Placed {
-    /// Every target is at the trunk tip this system continues, which its
-    /// member names: the index of each member's target in the gate read.
+    /// Every target's latest version is one this system continues, and its
+    /// member names it: the index of each member's target in the gate read.
     Members(Vec<Option<usize>>),
-    /// A member names a version that is not the trunk tip.
+    /// A member names another version than the latest.
     Superseded(TreeId),
     /// A target is gone, deleted, of another EHR or kind, or copied
     /// from elsewhere.

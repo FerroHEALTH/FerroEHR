@@ -105,7 +105,7 @@ pub(super) struct Named {
     pub(super) pinned: bool,
     /// The CTE of the version rows the spine reads, when it reads one.
     pub(super) versions: Option<&'static str>,
-    /// The CTE of the trunk heads the spine reads in place of the version
+    /// The CTE of the latest versions the spine reads in place of the version
     /// rows, when it reads one ([`Builder::named_trunk_heads`]).
     pub(super) heads: Option<&'static str>,
     /// The CTE of the root node rows the spine joins, when it joins one.
@@ -398,11 +398,11 @@ impl Builder<'_> {
     }
 
     /// The name of a CTE of the head rows of the hot objects of the EHRs the
-    /// statement names, each also under the names of its trunk head's version
+    /// statement names, each also under the names of its latest version's
     /// row's `sys_version` and `content_key`, so the spine reads it as the
-    /// trunk head version and joins it as its own head (#7707).
+    /// latest version and joins it as its own head (#7707).
     ///
-    /// A head holds its trunk head's kind, owner, tier and lifecycle state
+    /// A head holds its latest version's kind, owner, tier and lifecycle state
     /// (`vo_head`, `head_upsert`), which is all a count of `LATEST_VERSION`
     /// root objects reads of the version row. `None` when it names no EHR.
     pub(super) fn named_trunk_heads(&mut self) -> Option<&'static str> {

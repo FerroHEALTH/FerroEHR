@@ -54,7 +54,7 @@ pub struct CurrentAccess {
     pub ehr_id: EhrId,
     /// Its `EHR_ACCESS` versioned object.
     pub vo_id: VoId,
-    /// The storage ordinal of the trunk head.
+    /// The storage ordinal of the latest version.
     pub sys_version: i32,
     /// The canonical JSON text; `None` for a logical deletion.
     pub body: Option<String>,

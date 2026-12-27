@@ -25,7 +25,7 @@
 //!   `ext.node_magnitude` (`idx_node_hot_value_magnitude`);
 //! - the `relationships/target/id/value` of a party root under `=` or
 //!   `matches` over a list of strings, in a demographic query that reads the
-//!   trunk head, by the open rows of `party_relationship_target`
+//!   latest version, by the open rows of `party_relationship_target`
 //!   (`uq_party_relationship_target_open`), which hold the party each trunk
 //!   head's relationships name (#6090).
 //!
@@ -308,14 +308,14 @@ impl<'a> Builder<'a> {
     }
 
     /// The anchor of the equality of `relationships/target/id/value` of a party
-    /// root with one of `texts`: the parties whose trunk head targets a party the
+    /// root with one of `texts`: the parties whose latest version targets a party the
     /// texts name, from the open rows of `party_relationship_target`; `None` for
     /// any other leaf, a text that names no party, or a scope other than
     /// `LATEST_VERSION`.
     ///
     /// The table holds each target as
     /// [`crate::party_binding::derive::container`] reads it, so the anchor keeps
-    /// every party the comparison keeps. Its open rows describe trunk heads only,
+    /// every party the comparison keeps. Its open rows describe latest versions only,
     /// hence the scope.
     fn target_anchor(&mut self, leaf: &LeafPath, texts: &[&str]) -> Option<ValueAnchor> {
         if self.ir.domain != QueryDomain::Demographic || !leaf.anchor.is_empty() {
@@ -501,7 +501,7 @@ impl<'a> Builder<'a> {
                 }
                 select.column((iden(node.as_str()), Node::Num));
                 let mut once = Expr::exists(before).not();
-                // The item carries its trunk head's version, read by the head's
+                // The item carries its latest version, read by the head's
                 // key, so the version row is probed by its whole key and never
                 // by its object alone, every version a shared tree spans (#4944).
                 if self.reads_trunk_head(&version) {
@@ -605,7 +605,7 @@ pub(super) fn ranged(leaf: &LeafPath, op: CompOp, coercion: Coercion) -> Option<
 }
 
 /// The column of a flat anchor on a leaf only the WHERE reads, under
-/// `LATEST_VERSION`, that holds its row's trunk head version.
+/// `LATEST_VERSION`, that holds its row's latest version.
 const HEAD_VERSION: &str = "head_version";
 
 /// One anchor ([`Builder::value_anchors`]): the versions some node row of

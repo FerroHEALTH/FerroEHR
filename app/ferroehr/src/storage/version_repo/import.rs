@@ -26,7 +26,7 @@ use crate::storage::error::StorageError;
 use crate::storage::gzip::deflate;
 use crate::storage::stored_text::{bind_body, body_of, is_clinical};
 use crate::storage::version_repo::optional_json_array;
-use crate::versioning::latest::{Place, Stored, TRUNK_KINDS, added_last};
+use crate::versioning::latest::{Stored, added_last};
 use crate::versioning::object_version_id::TreeId;
 
 /// One `version` row to insert — the import analogue of the local commit row,
@@ -436,32 +436,26 @@ pub async fn has_version_tree(
 ///
 /// The import and archive-load paths write many versions of a container at
 /// once, so they recompute the head once per object; the head is a pure
-/// function of the stored versions. A COMPOSITION's episodes are read off its
-/// trunk head's body: the SQL form of the commit's placement rule
-/// over a body that rule admitted, SHA-256 of each `episode` element's
-/// `issuer`, `0x00` and `id`, distinct and sorted.
+/// function of the stored versions. A COMPOSITION's episodes are read off the
+/// body of the version its head names, by the commit's placement rule.
 ///
-/// Each object is taken under the same per-object advisory lock the commit path
-/// uses, so a concurrent commit of one of these containers cannot interleave
+/// The objects are taken under the per-object advisory lock the commit path
+/// uses ([`lock_containers`]), so a concurrent commit of one of these containers cannot interleave
 /// between the recomputation and the write.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure, or
 /// [`StorageError::TrunklessContainer`] when a container holds versions but no TRUNK
-/// version: its head would have no `trunk_head_sys_version` to answer with, and
-/// RM common `master06-change_control_package.adoc` §Copying §Subsequent Local
-/// Modifications rules the state out — branch versions are never copied without
+/// version, which RM common `master06-change_control_package.adoc` §Copying §Subsequent Local
+/// Modifications rules out: branch versions are never copied without
 /// their trunk versions.
 pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), StorageError> {
     if vo_ids.is_empty() {
         return Ok(());
     }
-    for &vo_id in vo_ids {
-        crate::storage::version_repo::commit::advisory_lock(&mut *tx, vo_id).await?;
-    }
-    // A container with versions but no trunk row would be dropped silently by
-    // the lateral below (it returns no row, so the INSERT writes none and the
-    // head keeps whatever it held). Name it instead.
+    lock_containers(&mut *tx, vo_ids.iter().copied()).await?;
+    // Branch versions are never copied without the trunk version they start from
+    // (master06 §Copying), so a container without one is refused by name.
     let trunkless: Vec<Uuid> = sqlx::query_scalar(
         "SELECT DISTINCT vo_id FROM version v WHERE v.vo_id = ANY($1) \
          AND NOT EXISTS (SELECT 1 FROM version t \
@@ -478,7 +472,7 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
         });
     }
     let (branched, latest) = latest_of_branched(&mut *tx, vo_ids).await?;
-    let (owners, keys) = trunk_episodes(&mut *tx, vo_ids).await?;
+    let (owners, keys) = head_episodes(&mut *tx, vo_ids, (&branched, &latest)).await?;
     sqlx::query(
         "INSERT INTO vo_head (vo_id, kind, ehr_id, tier, head_sys_version, \
              trunk_head_sys_version, trunk_head_content_key, lifecycle_state, template_id, \
@@ -529,8 +523,61 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
     Ok(())
 }
 
-/// The version each of `vo_ids` that has a branch, of a kind whose head is the
-/// latest version, was given last, as `(object, ordinal)` columns.
+/// An object whose head row may name an earlier version than its latest.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Behind {
+    /// The object.
+    pub(crate) vo_id: VoId,
+    /// The EHR it is the `EHR_STATUS` of; `None` for every other kind.
+    pub(crate) status_of: Option<EhrId>,
+}
+
+/// The `COMPOSITION`s, `EHR_STATUS`es and `FOLDER`s with a branch whose head row
+/// does not name the version of the highest ordinal, in id order.
+///
+/// The branches are found in the index on the version tree, which PostgreSQL 18
+/// enters once for each trunk number ("Multicolumn Indexes", skip scan), so a
+/// store without branches reads a few pages whatever its size.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub(crate) async fn behind_latest(conn: &mut PgConnection) -> Result<Vec<Behind>, StorageError> {
+    let rows: Vec<(VoId, String, Option<EhrId>)> = sqlx::query_as(
+        "SELECT h.vo_id, h.kind, h.ehr_id \
+         FROM (SELECT DISTINCT v.vo_id FROM version v WHERE v.branch_number > 0) b \
+         JOIN vo_head h ON h.vo_id = b.vo_id \
+         WHERE h.kind IN ('COMPOSITION', 'EHR_STATUS', 'FOLDER') \
+           AND h.head_sys_version <> h.trunk_head_sys_version \
+         ORDER BY h.vo_id",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(vo_id, kind, ehr_id)| Behind {
+            vo_id,
+            status_of: ehr_id.filter(|_| kind == "EHR_STATUS"),
+        })
+        .collect())
+}
+
+/// The version the head row of each of `vo_ids` names, as `(object, ordinal)`.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub(crate) async fn named_by_heads(
+    tx: &mut PgConnection,
+    vo_ids: &[VoId],
+) -> Result<Vec<(Uuid, Option<i32>)>, StorageError> {
+    Ok(sqlx::query_as(
+        "SELECT vo_id, trunk_head_sys_version FROM vo_head WHERE vo_id = ANY($1) ORDER BY vo_id",
+    )
+    .bind(vo_ids)
+    .fetch_all(&mut *tx)
+    .await?)
+}
+
+/// The version each of `vo_ids` that has a branch was given last, as `(object, ordinal)` columns.
 async fn latest_of_branched(
     tx: &mut PgConnection,
     vo_ids: &[VoId],
@@ -540,12 +587,11 @@ async fn latest_of_branched(
                 v.branch_version, v.creating_system_id, \
                 v.wrapped_original #>> '{commit_audit,time_committed,value}' AS made \
          FROM version v \
-         WHERE v.vo_id = ANY($1) AND v.kind <> ALL($2) \
+         WHERE v.vo_id = ANY($1) \
            AND EXISTS (SELECT 1 FROM version b WHERE b.vo_id = v.vo_id AND b.branch_number > 0) \
          ORDER BY v.vo_id, v.sys_version",
     )
     .bind(vo_ids)
-    .bind(TRUNK_KINDS.as_slice())
     .fetch_all(&mut *tx)
     .await?;
     let mut objects: std::collections::BTreeMap<Uuid, Vec<Stored>> =
@@ -554,27 +600,20 @@ async fn latest_of_branched(
         let committed_at = row
             .try_get::<jiff_sqlx::Timestamp, _>("committed_at")?
             .to_jiff();
-        // NOTE: an import refuses an original without an instant, and a version made here has no
-        // wrapped original, so a time that does not read is the time it was committed here.
-        let made = row
-            .try_get::<Option<&str>, _>("made")?
-            .and_then(|made| made.parse().ok());
         objects
             .entry(row.try_get("vo_id")?)
             .or_default()
-            .push(Stored {
-                sys_version: row.try_get("sys_version")?,
+            .push(Stored::new(
+                row.try_get("sys_version")?,
                 committed_at,
-                place: Place {
-                    tree: TreeId::from_columns(
-                        row.try_get("trunk_version")?,
-                        row.try_get("branch_number")?,
-                        row.try_get("branch_version")?,
-                    ),
-                    system: row.try_get("creating_system_id")?,
-                    made: made.unwrap_or(committed_at),
-                },
-            });
+                TreeId::from_columns(
+                    row.try_get("trunk_version")?,
+                    row.try_get("branch_number")?,
+                    row.try_get("branch_version")?,
+                ),
+                row.try_get("creating_system_id")?,
+                row.try_get("made")?,
+            ));
     }
     Ok(objects
         .into_iter()
@@ -582,18 +621,27 @@ async fn latest_of_branched(
         .unzip())
 }
 
-/// The episodes the trunk head of each of `vo_ids` names, as `(owner, key)`
-/// pairs, read off the stored COMPOSITION bodies.
-async fn trunk_episodes(
+/// The episodes the latest version of each of `vo_ids` names, as `(owner, key)`
+/// pairs, read off the stored COMPOSITION bodies. That version is the one
+/// `latest` gives an object of `branched`, else the latest of the trunk.
+async fn head_episodes(
     tx: &mut PgConnection,
     vo_ids: &[VoId],
+    (branched, latest): (&[Uuid], &[i32]),
 ) -> Result<(Vec<Uuid>, Vec<Vec<u8>>), StorageError> {
     let rows = sqlx::query(
         "SELECT DISTINCT ON (vo_id) vo_id, body FROM version \
-         WHERE vo_id = ANY($1) AND branch_number = 0 AND kind = 'COMPOSITION' \
+         WHERE vo_id = ANY($1) AND kind = 'COMPOSITION' \
+           AND CASE WHEN vo_id = ANY($2) \
+                    THEN sys_version = (SELECT l.sys_version \
+                        FROM unnest($2::uuid[], $3::int[]) AS l(vo_id, sys_version) \
+                        WHERE l.vo_id = version.vo_id) \
+                    ELSE branch_number = 0 END \
          ORDER BY vo_id, sys_version DESC",
     )
     .bind(vo_ids)
+    .bind(branched)
+    .bind(latest)
     .fetch_all(&mut *tx)
     .await?;
     let (mut owners, mut keys) = (Vec::new(), Vec::new());

@@ -13,17 +13,17 @@
               by specification)"
 )]
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::Value;
 
+use super::heads::heads;
 use super::{
     ArchiveReader, DemographicRecord, EhrRecord, Manifest, archive_refusal,
     resolve_version_documents,
 };
 use crate::error::ServiceError;
-use crate::ids::{EhrId, VoId};
+use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::service::admin::types::ExportFormat;
 use crate::service::ehr::access_codes::{ScopeCode, scope_codes};
@@ -87,7 +87,7 @@ fn refuse_unreadable_access_settings(
     segments: &[String],
     format: ExportFormat,
 ) -> Result<Vec<(EhrId, Value)>, ServiceError> {
-    let mut heads: BTreeMap<VoId, (i32, EhrId, Option<Value>)> = BTreeMap::new();
+    let mut in_force = Vec::new();
     for segment in segments {
         let bytes = archive.read(segment)?;
         let records: Vec<EhrRecord> =
@@ -106,22 +106,17 @@ fn refuse_unreadable_access_settings(
                     crate::service::ehr::access_settings::check_written_settings(settings)
                         .map_err(|e| for_archived_ehr(e, ehr_id))?;
                 }
-                let newer = heads
-                    .get(&version.vo_id)
-                    .is_none_or(|(sys_version, ..)| version.sys_version > *sys_version);
-                if newer {
-                    heads.insert(
-                        version.vo_id,
-                        (version.sys_version, ehr_id, settings.cloned()),
-                    );
-                }
             }
+            in_force.extend(
+                heads(&record.versions, &record.audits)
+                    .into_iter()
+                    .filter_map(|head| head.body.get("settings"))
+                    .filter(|settings| !settings.is_null())
+                    .map(|settings| (ehr_id, settings.clone())),
+            );
         }
     }
-    Ok(heads
-        .into_values()
-        .filter_map(|(_, ehr_id, settings)| settings.map(|settings| (ehr_id, settings)))
-        .collect())
+    Ok(in_force)
 }
 
 /// The parties the archive's demographic segments carry, by container and RM

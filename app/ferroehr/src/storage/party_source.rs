@@ -95,7 +95,7 @@ impl std::fmt::Debug for SourceRelationship {
 /// The standalone relationships whose source is `source`, ordered by
 /// container.
 ///
-/// Each is its current trunk version when `at` is `None`, else the trunk
+/// Each is its latest version when `at` is `None`, else the
 /// version it committed last at or before `at`, when that version names
 /// `source` and is no deletion. A policy party is read only when
 /// `policy_parties`.
@@ -109,7 +109,7 @@ pub async fn relationships_of(
     policy_parties: bool,
 ) -> Result<Vec<SourceRelationship>, StorageError> {
     // NOTE: our own design, one statement for both reads: with no instant the
-    // lateral takes the trunk head, with one the trunk version committed last by it.
+    // lateral takes the latest version, with one the version committed last by it.
     let rows = sqlx::query(concat!(
         "SELECT h.vo_id, v.body ",
         shown!(),

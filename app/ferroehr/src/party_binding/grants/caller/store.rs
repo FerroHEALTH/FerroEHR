@@ -184,7 +184,7 @@ const FACT_TEXT: &str = "ROW(kind, ordinal, party_id, terminology_id, code_strin
      covers_id, covers_kind)::text \
      || CASE WHEN episode_id IS NULL THEN '' ELSE ROW(episode_issuer, episode_id)::text END";
 
-/// The party that wrote the trunk head of the holder `$1`: the writer
+/// The party that wrote the latest version of the holder `$1`: the writer
 /// `binding_carried_writer` names for that version, else the container its
 /// commit audit's committer names in `external_ref`, the bound `PERSON` of a
 /// professional or the client `ACTOR` of a system caller
@@ -202,7 +202,7 @@ pub(crate) const WRITER: &str = "(SELECT CASE WHEN c.vo_id IS NOT NULL THEN c.wr
            JOIN commit_audit a ON a.id = v.commit_audit_id WHERE h.vo_id = $1) w \
      LEFT JOIN binding_carried_writer c ON c.vo_id = w.vo_id AND c.sys_version = w.sys_version)";
 
-/// The `OBJECT_VERSION_ID` of the trunk head of the holder `$1`, the version
+/// The `OBJECT_VERSION_ID` of the latest version of the holder `$1`, the version
 /// its facts are derived from, which the access log names for a care
 /// relationship (draft access control decision procedure, Refusals).
 const HOLDER_VERSION: &str = "(SELECT ext.version_uid(v.vo_id, v.creating_system_id, \
