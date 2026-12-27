@@ -18,6 +18,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
+use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use uuid::Uuid;
 
@@ -151,21 +152,22 @@ async fn find(
     credential: &Credential,
     uid: Uuid,
 ) -> Result<Option<PartyRelationship>, CdrError> {
-    match cdr.relationship(credential, uid).await {
-        Ok(relationship) => Ok(membership_uid(&relationship)
-            .is_some()
-            .then_some(relationship)),
-        // NOTE: a deleted relationship answers 204 (ITS-REST 1.1.0, 204_deleted_at_time.yaml).
-        Err(error)
-            if matches!(
-                error.refused(),
-                Some(StatusCode::NOT_FOUND | StatusCode::NO_CONTENT)
-            ) =>
-        {
-            Ok(None)
-        }
+    match cdr.relationship_history(credential, uid).await {
+        Ok(history) => current(cdr, credential, &history).await,
+        Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+/// The membership with the versions `history`, `None` for a deleted one and
+/// for a relationship that is no person's membership.
+async fn current(
+    cdr: &Cdr,
+    credential: &Credential,
+    history: &RevisionHistory,
+) -> Result<Option<PartyRelationship>, CdrError> {
+    let held = cdr.current_relationship(credential, history).await?;
+    Ok(held.filter(|relationship| membership_uid(relationship).is_some()))
 }
 
 /// The names of both ends of `relationship`; an end the CDR does not name
@@ -195,23 +197,29 @@ pub async fn show(
     Signed(credential): Signed,
     Path(uid): Path<Uuid>,
 ) -> laravel::Result<Page> {
-    let (found, history) = futures::join!(
-        find(&cdr, &credential, uid),
-        cdr.relationship_history(&credential, uid),
-    );
-    let membership = match found {
-        Ok(None) => laravel::abort!(404),
-        Ok(Some(relationship)) => {
-            let names = names(&cdr, &credential, &relationship).await;
-            Ok(Detail::of(&relationship, &names, cdr_day()))
-        }
-        Err(error) => Err(error),
+    let history = cdr.relationship_history(&credential, uid).await;
+    let membership = match &history {
+        Ok(history) => match current(&cdr, &credential, history).await {
+            Ok(None) => laravel::abort!(404),
+            Ok(Some(relationship)) => {
+                let names = names(&cdr, &credential, &relationship).await;
+                Part::Read {
+                    value: Detail::of(&relationship, &names, cdr_day()),
+                }
+            }
+            Err(error) => Part::of("a membership", Err(error), |detail: Detail| detail),
+        },
+        Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => laravel::abort!(404),
+        // The part of the versions below logs this one failure.
+        Err(error) => Part::Failed {
+            failure: error.failure(),
+        },
     };
     Ok(inertia::render(
         "Membership",
         props! {
             uid => uid,
-            membership => Part::of("a membership", membership, |detail| detail),
+            membership => membership,
             revisions => Part::of("membership history", history, |history| revisions(&history)),
         },
     ))

@@ -1297,7 +1297,7 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
             "/ferroehr/rest/extensions/v1/demographic/versioned_party_relationship",
         ],
         flag: "no its-rest operation governs this",
-        operations: 6,
+        operations: 5,
     },
     NonSpecFamily {
         // ITS-REST publishes an ad-hoc and a stored query and nothing else;

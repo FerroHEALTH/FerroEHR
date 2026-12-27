@@ -27,7 +27,6 @@ use crate::overview::error::RestError;
 use crate::state::AppState;
 use ferroehr::ids::VoId;
 use ferroehr::service::demographic::care_relationship::RelationshipRead;
-use ferroehr::service::response::ServiceResponse;
 use ferroehr::versioning::object_version_id::parse_version_uid;
 use http::HeaderMap;
 
@@ -198,7 +197,7 @@ pub(crate) async fn version_get_by_id(
 
 /// The answer to a versioned read of the relationship `vo`, marked with each
 /// subject a care relationship revealed.
-fn versioned(h: &HeaderMap, vo: &str, read: RelationshipRead<ServiceResponse>) -> Response {
+fn versioned(h: &HeaderMap, vo: &str, read: RelationshipRead) -> Response {
     let mut out = super::read_versioned(h, vo, &read.body.body, super::JSON_ONLY);
     audit_care(&mut out, read.care);
     out
