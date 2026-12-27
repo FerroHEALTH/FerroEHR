@@ -4,11 +4,12 @@
 //! The RM attributes a Web Template node carries where the operational
 //! template leaves them implicit, as constraint attributes both builders walk
 //! like the template's own: the alternatives of an unconstrained
-//! `ELEMENT.value` (OPT 1.4) and the `lower` and `upper` parts of a
+//! `ELEMENT.value` and the `lower` and `upper` parts of a
 //! `DV_INTERVAL<T>` (OPT 1.4 and OPT2).
 
 use openehr_am::v2_4::aom2::constraint_model::c_complex_object::CComplexObjectData;
 use openehr_am::v2_4::aom2::constraint_model::{c_attribute, c_complex_object, c_object};
+use openehr_base::prelude::MultiplicityInterval;
 use openehr_its::opt14::types::{
     CAttribute, CComplexObject, CObject, CSingleAttribute, Intervalofinteger,
 };
@@ -156,6 +157,71 @@ pub(super) fn interval_parts_v1_4(co: &CObject, rm_type: &str) -> Vec<CAttribute
         .collect()
 }
 
+/// The AOM2 single-valued attribute `name` with one open object per RM type of
+/// `types`.
+fn open_attribute_v2_4<'t>(
+    name: &str,
+    existence: Option<MultiplicityInterval>,
+    types: impl IntoIterator<Item = &'t str>,
+) -> c_attribute::CAttribute {
+    let children = types
+        .into_iter()
+        .map(|rm_type| {
+            c_object::CObject::CComplexObject(c_complex_object::CComplexObject::CComplexObject(
+                CComplexObjectData {
+                    parent: None,
+                    soc_parent: None,
+                    rm_type_name: rm_type.to_owned(),
+                    occurrences: None,
+                    node_id: String::new(),
+                    alternative_ids: None,
+                    is_deprecated: None,
+                    sibling_order: None,
+                    default_value: None,
+                    attributes: None,
+                    attribute_tuples: None,
+                },
+            ))
+        })
+        .collect();
+    c_attribute::CAttribute {
+        parent: None,
+        soc_parent: None,
+        rm_attribute_name: name.to_owned(),
+        existence,
+        children: Some(children),
+        differential_path: None,
+        cardinality: None,
+        is_multiple: false,
+    }
+}
+
+/// The `value` attribute of an OPT2 `ELEMENT` that leaves it unconstrained, the
+/// OPT2 twin of [`any_element_value`] over the node's `declared` attributes
+/// (ADL2 `master04.3-cadl_complex_types.adoc` §"Any" Constraints).
+pub(super) fn any_element_value_v2_4(
+    rm_type: &str,
+    declared: &[c_attribute::CAttribute],
+) -> Option<c_attribute::CAttribute> {
+    if rm_type != "ELEMENT" {
+        return None;
+    }
+    let value = declared.iter().find(|a| a.rm_attribute_name == "value");
+    value.is_none_or(leaves_open).then(|| {
+        let existence = value.and_then(|a| a.existence.clone());
+        open_attribute_v2_4("value", existence, ANY_ELEMENT_VALUE_TYPES)
+    })
+}
+
+/// Whether an OPT2 attribute constrains no object and is not prohibited.
+fn leaves_open(attr: &c_attribute::CAttribute) -> bool {
+    attr.children.as_deref().unwrap_or_default().is_empty()
+        && attr
+            .existence
+            .as_ref()
+            .is_none_or(|e| e.upper_unbounded || e.upper != Some(0))
+}
+
 /// The `lower` and `upper` attributes of an OPT2 `DV_INTERVAL<T>` node that its
 /// template leaves unconstrained, each holding an open `T`; the OPT2 twin of
 /// [`interval_parts_v1_4`] over the node's `declared` attributes.
@@ -172,37 +238,8 @@ pub(super) fn interval_parts_v2_4(
             declared
                 .iter()
                 .find(|a| a.rm_attribute_name == *part)
-                .is_none_or(|attr| {
-                    attr.children.as_deref().unwrap_or_default().is_empty()
-                        && attr
-                            .existence
-                            .as_ref()
-                            .is_none_or(|e| e.upper_unbounded || e.upper != Some(0))
-                })
+                .is_none_or(leaves_open)
         })
-        .map(|part| c_attribute::CAttribute {
-            parent: None,
-            soc_parent: None,
-            rm_attribute_name: part.to_owned(),
-            existence: None,
-            children: Some(vec![c_object::CObject::CComplexObject(
-                c_complex_object::CComplexObject::CComplexObject(CComplexObjectData {
-                    parent: None,
-                    soc_parent: None,
-                    rm_type_name: parameter.clone(),
-                    occurrences: None,
-                    node_id: String::new(),
-                    alternative_ids: None,
-                    is_deprecated: None,
-                    sibling_order: None,
-                    default_value: None,
-                    attributes: None,
-                    attribute_tuples: None,
-                }),
-            )]),
-            differential_path: None,
-            cardinality: None,
-            is_multiple: false,
-        })
+        .map(|part| open_attribute_v2_4(part, None, [parameter.as_str()]))
         .collect()
 }

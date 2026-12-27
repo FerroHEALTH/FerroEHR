@@ -784,7 +784,13 @@ fn apply_container_attrs(
         }
         if seg.starts_with('_') {
             let occurrences = refs.family(seg, &child.occurrences);
-            apply_rm_attr(obj, seg, &occurrences, base_name(&node.rm_type), path)?;
+            let host = base_name(&node.rm_type);
+            if let Some((attr, value)) = map::build_rm_attr(seg, &occurrences, host, path)? {
+                if !matches!(value, map::Attr::Many(_)) {
+                    refuse_beside_its_node((node, taken), sim, attr, (path, seg))?;
+                }
+                value.write(obj, attr)?;
+            }
             continue;
         }
         let known = node.children.iter().any(|c| {
@@ -811,6 +817,36 @@ fn apply_container_attrs(
         return Err(FlatError::UnknownPath(format!("{path}/{seg}")));
     }
     Ok(())
+}
+
+/// Refuses the `_` family `seg`, which states the single-valued attribute
+/// `attr` of `node`, when the document states that attribute at its template
+/// node or its master05 path too.
+///
+/// NOTE: master04 §Field Identifiers: the `_` prefix is for "optional RM attributes not in template".
+///
+/// # Errors
+/// [`FlatError::TwoValues`] naming both paths.
+fn refuse_beside_its_node(
+    (node, taken): (&WebTemplateNode, &Taken<'_>),
+    sim: &SimNode,
+    attr: &str,
+    (path, seg): (&str, &str),
+) -> Result<(), FlatError> {
+    taken.refuse_attribute(node, attr, (path, seg))?;
+    let direct = sim.children.iter().find(|(id, child)| {
+        child.occurrences.iter().any(|occ| !occ.is_empty())
+            && direct_rm_path(base_name(&node.rm_type), id)
+                .is_some_and(|direct| direct.attribute() == Some(attr))
+    });
+    match direct {
+        Some((id, _)) => Err(FlatError::TwoValues {
+            first: format!("{path}/{id}"),
+            second: format!("{path}/{seg}"),
+            place: format!("{}/{attr}", node.aql_path),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// Whether `node` is a DV_INTERVAL whose bounds are nodes of their own: a data

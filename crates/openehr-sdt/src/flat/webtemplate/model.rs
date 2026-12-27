@@ -154,7 +154,8 @@ pub struct WebTemplateNode {
     /// instance node at `path` must conform to one of them.
     #[serde(skip)]
     pub slots: Vec<WebTemplateSlot>,
-    /// Built for an RM attribute the template leaves implicit. Example-only.
+    /// Built for an RM attribute the template leaves implicit, so it narrows
+    /// nothing.
     #[serde(skip)]
     pub implicit: bool,
 

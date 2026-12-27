@@ -983,6 +983,11 @@ impl Validator {
             .collect();
         conforming.sort_by_key(|c| c.rm_type != it);
         if conforming.is_empty() {
+            // An unconstrained value admits every data value, the ones the simplified
+            // formats have no table for among them (ADL 1.4 and 2 cADL, "Any" constraints).
+            if candidates.iter().all(|c| c.implicit) {
+                return;
+            }
             self.push(
                 &first.aql_path,
                 format!(

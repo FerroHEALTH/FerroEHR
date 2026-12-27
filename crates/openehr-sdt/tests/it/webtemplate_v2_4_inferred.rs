@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The occurrences an ADL 2 template leaves unstated (AOM2 `master04.5`
+//! What an ADL 2 template leaves unstated: the value of an element, which may be
+//! any (ADL2 `master04.3` §"Any" Constraints), and occurrences (AOM2 `master04.5`
 //! §Occurrences inferencing rules): the filler of a slot keeps the slot's, and
 //! any other node takes the upper bound of its container.
 
@@ -14,12 +15,16 @@ use openehr_adl::artefact::ArchetypeRepository;
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::opt::create_opt;
 use openehr_adl::parse::Dialect;
-use openehr_sdt::flat::convert::composition_to_flat;
+use openehr_sdt::flat::convert::{
+    composition_from_flat, composition_from_structured, composition_to_flat,
+    composition_to_structured,
+};
+use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 use openehr_sdt::rm_instance::ValidationKind;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// The head of a synthetic archetype `id`, whose definition is `definition`
 /// and whose codes are `codes`.
@@ -247,4 +252,185 @@ fn a_record_without_a_mandatory_filler_is_read_and_a_new_version_is_held_to_it()
         "archetype_node_id": "openEHR-EHR-SECTION.adhoc.v1"
     }]);
     assert_eq!(missing(&stored), 0);
+}
+
+const NOW: &str = "2026-12-01T09:00:00Z";
+
+/// A composition of one instruction with a tree of three elements: one that
+/// says nothing of its value, one that prohibits it, and one with a text. The
+/// template constrains when the instruction expires.
+fn instruction() -> WebTemplate {
+    alone(&archetype(
+        "openEHR-EHR-COMPOSITION.order.v1.0.0",
+        "    COMPOSITION[at0000] matches {
+        content matches {
+            INSTRUCTION[at0001] matches {
+                expiry_time matches {
+                    DV_DATE_TIME[at0007]
+                }
+                protocol matches {
+                    ITEM_TREE[at0002] matches {
+                        items matches {
+                            ELEMENT[at0003] occurrences matches {0..1}
+                            ELEMENT[at0004] occurrences matches {0..1} matches {
+                                value existence matches {0}
+                            }
+                            ELEMENT[at0005] occurrences matches {0..1} matches {
+                                value matches {
+                                    DV_TEXT[at0006]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+",
+        &[
+            "at0000", "at0001", "at0002", "at0003", "at0004", "at0005", "at0006", "at0007",
+        ],
+    ))
+}
+
+/// A FLAT document of [`instruction`] with `pairs`.
+fn order(wt: &WebTemplate, pairs: &[(String, Value)]) -> Map<String, Value> {
+    let entry = &node(&wt.tree, "at0001").expect("the entry").full_id;
+    let mut doc = Map::new();
+    for (key, value) in [
+        ("ctx/language", "en"),
+        ("ctx/territory", "NL"),
+        ("ctx/composer_name", "Dr. Ada Synthetic"),
+    ] {
+        doc.insert(key.to_owned(), json!(value));
+    }
+    doc.insert(format!("{entry}/narrative"), json!("synthetic"));
+    doc.extend(pairs.iter().cloned());
+    doc
+}
+
+/// An element that says nothing of its value takes any, and is served as its
+/// OPT 1.4 twin is; one whose value is prohibited is left out.
+#[test]
+fn an_element_that_leaves_its_value_open_is_served() {
+    let wt = instruction();
+    assert_eq!(bounds(&wt, "at0003"), (Some(0), 1), "its own occurrences");
+    let element = node(&wt.tree, "at0003").expect("the open element");
+    assert_eq!(element.rm_type, "ELEMENT");
+    for expected in ["DV_TEXT", "DV_QUANTITY", "DV_DATE_TIME", "DV_BOOLEAN"] {
+        assert!(
+            element.children.iter().any(|c| c.rm_type == expected),
+            "{expected} is offered"
+        );
+    }
+    assert!(node(&wt.tree, "at0004").is_none(), "no value, no node");
+}
+
+/// What the open element holds goes to FLAT and STRUCTURED and back.
+#[test]
+fn a_value_of_an_open_element_comes_back() {
+    let wt = instruction();
+    let element = node(&wt.tree, "at0003").expect("the open element");
+    let part = |rm_type: &str, suffix: &str| {
+        let child = element.children.iter().find(|c| c.rm_type == rm_type);
+        format!("{}{suffix}", child.expect("the type is offered").full_id)
+    };
+    for (rm_type, pairs) in [
+        ("DV_TEXT", vec![(part("DV_TEXT", ""), json!("synthetic"))]),
+        ("DV_COUNT", vec![(part("DV_COUNT", ""), json!(3))]),
+        ("DV_BOOLEAN", vec![(part("DV_BOOLEAN", ""), json!(true))]),
+        (
+            "DV_QUANTITY",
+            vec![
+                (part("DV_QUANTITY", "|magnitude"), json!(2.5)),
+                (part("DV_QUANTITY", "|units"), json!("mg")),
+            ],
+        ),
+    ] {
+        let record = composition_from_flat(&order(&wt, &pairs), &wt, NOW)
+            .unwrap_or_else(|e| panic!("{rm_type}: {e}"));
+        assert_eq!(
+            record.pointer("/content/0/protocol/items/0/value/_type"),
+            Some(&json!(rm_type))
+        );
+        let flat = composition_to_flat(&record, &wt).expect("the record goes to FLAT");
+        let structured = composition_to_structured(&record, &wt).expect("and to STRUCTURED");
+        assert_eq!(
+            composition_from_flat(&flat, &wt, NOW).expect("FLAT comes back"),
+            record
+        );
+        assert_eq!(
+            composition_from_structured(&structured, &wt, NOW).expect("STRUCTURED comes back"),
+            record
+        );
+    }
+}
+
+/// A value of a type the simplified formats have no path for is as valid in an
+/// open element as any other.
+#[test]
+fn an_open_element_takes_a_type_it_offers_no_path_for() {
+    let wt = instruction();
+    let text = node(&wt.tree, "at0003")
+        .and_then(|e| e.children.iter().find(|c| c.rm_type == "DV_TEXT"))
+        .expect("a text is offered");
+    let doc = order(&wt, &[(text.full_id.clone(), json!("synthetic"))]);
+    let mut record = composition_from_flat(&doc, &wt, NOW).expect("the document builds");
+    let count = |n: i32| json!({ "_type": "DV_COUNT", "magnitude": n });
+    record["content"][0]["protocol"]["items"][0]["value"] = json!({
+        "_type": "DV_INTERVAL",
+        "lower": count(1),
+        "upper": count(2),
+        "lower_included": true,
+        "upper_included": true,
+        "lower_unbounded": false,
+        "upper_unbounded": false
+    });
+    let found: Vec<_> = validate_archetype_conformance(&record, &wt)
+        .into_iter()
+        .filter(|m| m.kind == ValidationKind::WrongType)
+        .collect();
+    assert!(found.is_empty(), "{found:?}");
+}
+
+/// Simplified Formats master04 §Field Identifiers: `_` is for an attribute "not
+/// in template", so one stated at its node and as its family has two values.
+#[test]
+fn an_attribute_at_its_node_and_as_its_family_is_refused() {
+    let wt = instruction();
+    let entry = &node(&wt.tree, "at0001").expect("the entry").full_id;
+    let node_key = node(&wt.tree, "/expiry_time")
+        .expect("the node")
+        .full_id
+        .clone();
+    let family = format!("{entry}/_expiry_time");
+    let language = |key: &str| {
+        [
+            (format!("{entry}/{key}|code"), json!("nl")),
+            (format!("{entry}/{key}|terminology"), json!("ISO_639-1")),
+        ]
+    };
+    let at = json!("2026-12-31T00:00:00Z");
+    for alone in [&node_key, &family] {
+        composition_from_flat(&order(&wt, &[(alone.clone(), at.clone())]), &wt, NOW)
+            .unwrap_or_else(|e| panic!("{alone} alone is read: {e}"));
+    }
+    let both = [(node_key.clone(), at.clone()), (family.clone(), at)];
+    let pair = [language("language"), language("_language")].concat();
+    for (pairs, keys) in [
+        (&both[..], [node_key, family]),
+        (
+            &pair[..],
+            [format!("{entry}/language"), format!("{entry}/_language")],
+        ),
+    ] {
+        // An index the document leaves out is the first, which the refusal states.
+        let plain = |key: &str| key.replace(":0", "");
+        match composition_from_flat(&order(&wt, pairs), &wt, NOW) {
+            Err(FlatError::TwoValues { first, second, .. }) => {
+                assert_eq!([plain(&first), plain(&second)], keys.map(|k| plain(&k)));
+            }
+            other => panic!("{keys:?}: the second value is refused, got {other:?}"),
+        }
+    }
 }
