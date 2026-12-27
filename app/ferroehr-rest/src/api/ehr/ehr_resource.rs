@@ -217,7 +217,7 @@ fn ehr_read_response(
         if let Some(at) = meta.last_modified {
             negotiate::resource::set_last_modified(&mut out, at);
         }
-        negotiate::resource::set_record_notices(&mut out, meta.record_notices());
+        negotiate::notices::set_record_notices(&mut out, meta.record_notices());
     }
     out
 }

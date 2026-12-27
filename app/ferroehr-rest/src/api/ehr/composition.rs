@@ -47,7 +47,8 @@ use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::negotiate::prefer::AppliedPreference;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::{Tree, set_notices};
+use crate::overview::negotiate::notices::set_notices;
+use crate::overview::negotiate::resource::Tree;
 use crate::overview::version_id::{
     if_match_field, object_id_uuid, parse_ehr_id, parse_version_uid, require_if_match,
 };

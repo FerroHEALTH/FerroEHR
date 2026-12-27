@@ -380,7 +380,7 @@ pub(crate) async fn archetype_adl2_upload(
     let adl = negotiate::decode::text_body(&parts.body)?;
     let stored = state.backend().archetype_adl2_upload(&adl).await?;
     let mut resp = created(&state, h, "adl2", &stored.id);
-    negotiate::resource::set_unverified(&mut resp, &stored.unverified);
+    negotiate::notices::set_unverified(&mut resp, &stored.unverified);
     Ok(resp)
 }
 

@@ -119,7 +119,7 @@ pub(crate) async fn get_at_time<T: EhrObjectType>(
         )
     })
     .await?;
-    negotiate::resource::set_record_notices(&mut out, notices);
+    negotiate::notices::set_record_notices(&mut out, notices);
     Ok(out)
 }
 
