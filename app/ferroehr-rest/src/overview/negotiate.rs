@@ -56,6 +56,7 @@ pub(crate) mod coding;
 pub(crate) mod decode;
 pub(crate) mod prefer;
 pub(crate) mod resource;
+pub(crate) mod unverified;
 
 /// Enters `stage`, the decode of a request body or the encode of an answer,
 /// once the request has given back the connections it keeps: neither runs a

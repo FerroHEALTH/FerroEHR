@@ -119,7 +119,7 @@ pub(super) async fn upload(state: &AppState, parts: &RequestParts) -> Result<Res
     // NOTE: the weak `ETag` is the resolved `ARCHETYPE_HRID` (AM `v2_4`), whose SEMVER
     // `release_version` changes whenever the served artefact does.
     negotiate::resource::set_etag(&mut resp, hrid);
-    negotiate::resource::set_unverified(&mut resp, &stored.unverified);
+    negotiate::unverified::set_unverified(&mut resp, &stored.unverified);
     Ok(resp)
 }
 
