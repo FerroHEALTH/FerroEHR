@@ -22,19 +22,15 @@
               fragment the seam produced once; stored-content serving"
 )]
 
-use crate::error::refusal::{Clash, Refusal};
 use openehr_base::validate::InvariantViolation;
 use serde_json::Value;
 
 use super::kind_rules::{validate_ehr_status, validate_folder};
 use crate::error::ServiceError;
-use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::telemetry::stage::{self, Stage};
-use crate::validation::category::code;
-use crate::versioning::body::Body;
+use crate::versioning::Kind;
 use crate::versioning::notice::Notice;
-use crate::versioning::{Kind, lifecycle};
 use openehr_rm::prelude::Composition;
 
 /// The instance size, in JSON nodes, above which the COMPOSITION validation
