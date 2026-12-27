@@ -379,13 +379,14 @@ impl Builder<'_> {
             ),
         };
         let mut listed = false;
-        let mut ends: Vec<usize> = start
+        let place = start.place();
+        let mut ends: Vec<usize> = place
             .opened(path)
             .filter(|end| *end > upto)
             .filter(|end| {
-                beside.iter().any(|other| {
-                    !std::ptr::eq(*other, path) && start.place().meet_at(path, other, *end)
-                })
+                beside
+                    .iter()
+                    .any(|other| !std::ptr::eq(*other, path) && place.meet_at(path, other, *end))
             })
             .collect();
         let last = path.lists.last().copied().unwrap_or_default();
@@ -393,7 +394,7 @@ impl Builder<'_> {
             ends.push(whole);
         }
         for end in ends {
-            let steps = start.place().steps(path, end);
+            let steps = place.steps(path, end);
             let alias = if let Some(alias) = opened.at(steps) {
                 alias
             } else {
