@@ -229,8 +229,9 @@ impl FerroEhrService {
         Ok(hidden)
     }
 
-    /// The ids of `ids` that name an EHR of this store, without those the
-    /// running request is told are absent (EHDS Art. 8 and 10): an EHR it is
+    /// The ids of `ids` that name an EHR of this store, each with whether it is
+    /// archived, whole or in part, for a request that may read it, without
+    /// those the running request is told are absent (EHDS Art. 8 and 10): an EHR it is
     /// refused for another reason is named, and serves it no row, as one its
     /// subject did not restrict ([`crate::access_eval::procedure::answer`]).
     ///
@@ -240,7 +241,7 @@ impl FerroEhrService {
     pub(crate) async fn visible_ehr_ids(
         &self,
         ids: &[EhrId],
-    ) -> Result<std::collections::HashSet<uuid::Uuid>, ServiceError> {
+    ) -> Result<std::collections::HashMap<uuid::Uuid, bool>, ServiceError> {
         let existing = crate::storage::ehr_repo::existing_ehr_ids(&self.pool, ids)
             .await
             .map_err(|e| match e {
@@ -249,8 +250,8 @@ impl FerroEhrService {
                 }
                 other => ServiceError::internal("resolve the requested ehr_ids", other),
             })?;
-        let mut present = std::collections::HashSet::with_capacity(existing.len());
-        for id in existing {
+        let mut present = std::collections::HashMap::with_capacity(existing.len());
+        for (id, archived) in existing {
             let told = match current() {
                 Some(access) => {
                     let verdict = self.ehr_verdict(&access, id).await?;
@@ -263,7 +264,9 @@ impl FerroEhrService {
                 None => Outcome::Admit,
             };
             if !matches!(told, Outcome::Absent(_)) {
-                present.insert(id.0);
+                // NOTE: our own design (#8240), the mark is told on the access decision of the
+                // EHR, whatever parts of it are restricted, hidden or delayed (EHDS Art. 8).
+                present.insert(id.0, archived && matches!(told, Outcome::Admit));
             }
         }
         Ok(present)
@@ -589,10 +592,10 @@ impl FerroEhrService {
             .map(|ehr| EhrId(*ehr))
             .filter(|ehr_id| access.judgement(*ehr_id).is_none())
             .collect();
+        let carried: std::collections::HashSet<&uuid::Uuid> = result.settled_ehrs.iter().collect();
         for (ehr, _) in &result.served_ehrs {
             let ehr_id = EhrId(*ehr);
             if !carried.contains(ehr) && access.judgement(ehr_id).is_none() {
-        let carried: std::collections::HashSet<&uuid::Uuid> = result.settled_ehrs.iter().collect();
                 access.judge_unsettled(ehr_id);
             }
         }

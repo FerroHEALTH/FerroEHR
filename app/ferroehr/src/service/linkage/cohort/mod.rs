@@ -312,7 +312,7 @@ impl FerroEhrService {
             .visible_ehr_ids(&ehr_ids)
             .await
             .map_err(CohortError::Query)?;
-        ehr_ids.retain(|ehr_id| visible.contains(&ehr_id.0));
+        ehr_ids.retain(|ehr_id| visible.contains_key(&ehr_id.0));
         let cohort_size = u64::try_from(ehr_ids.len()).unwrap_or(u64::MAX);
 
         // Step three. An empty cohort scopes nothing, and an unscoped AQL is a

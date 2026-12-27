@@ -284,7 +284,13 @@ guarded_handler! {
                                     computed from. Emitted only on this success \
                                     path (a negotiated `406` is an error body and \
                                     carries no RESULT_SET identifier). Shape: \
-                                    `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`.")
+                                    `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs archiving): how \
+                                    many of the EHRs the request names by `ehr_id` are \
+                                    archived, whole or in part, as `archived=<count>`. A \
+                                    query reads nothing of what is archived. Absent when \
+                                    none is.")
                 ),
                 content((serde_json::Value = "application/json", example = json!({
                     "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
@@ -531,7 +537,13 @@ guarded_handler! {
                                     the assembled RESULT_SET — same result, same \
                                     tag — which is OUR OWN derivation. Emitted only \
                                     on this success path. Shape: \
-                                    `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`.")
+                                    `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs archiving): how \
+                                    many of the EHRs the request names by `ehr_id` are \
+                                    archived, whole or in part, as `archived=<count>`. A \
+                                    query reads nothing of what is archived. Absent when \
+                                    none is.")
                 ),
                 content((serde_json::Value = "application/json", example = json!({
                     "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
@@ -758,7 +770,13 @@ guarded_handler! {
                                     identifies the RESULT, not the stored query \
                                     version. Emitted only on this success path. \
                                     Shape: \
-                                    `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`.")
+                                    `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs archiving): how \
+                                    many of the EHRs the request names by `ehr_id` are \
+                                    archived, whole or in part, as `archived=<count>`. A \
+                                    query reads nothing of what is archived. Absent when \
+                                    none is.")
                 ),
                 content((serde_json::Value = "application/json", example = json!(examples::compositions())))
             ),
@@ -962,7 +980,13 @@ guarded_handler! {
                                     RESULT_SET — OUR OWN derivation. It identifies \
                                     the RESULT, not the stored query version. \
                                     Emitted only on this success path. Shape: \
-                                    `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`.")
+                                    `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs archiving): how \
+                                    many of the EHRs the request names by `ehr_id` are \
+                                    archived, whole or in part, as `archived=<count>`. A \
+                                    query reads nothing of what is archived. Absent when \
+                                    none is.")
                 ),
                 content((serde_json::Value = "application/json", example = json!(examples::blood_pressures())))
             ),
@@ -1159,7 +1183,13 @@ guarded_handler! {
                                     RESULT_SET — OUR OWN derivation. It identifies \
                                     the RESULT, not the stored query version. \
                                     Emitted only on this success path. Shape: \
-                                    `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`.")
+                                    `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs archiving): how \
+                                    many of the EHRs the request names by `ehr_id` are \
+                                    archived, whole or in part, as `archived=<count>`. A \
+                                    query reads nothing of what is archived. Absent when \
+                                    none is.")
                 ),
                 content((serde_json::Value = "application/json", example = json!(examples::compositions())))
             ),
@@ -1372,7 +1402,13 @@ guarded_handler! {
                                     RESULT_SET — OUR OWN derivation. It identifies \
                                     the RESULT, not the stored query version. \
                                     Emitted only on this success path. Shape: \
-                                    `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`.")
+                                    `W/\"cdbb5db1-e466-4429-a9e5-bf80a54e120b\"`."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs archiving): how \
+                                    many of the EHRs the request names by `ehr_id` are \
+                                    archived, whole or in part, as `archived=<count>`. A \
+                                    query reads nothing of what is archived. Absent when \
+                                    none is.")
                 ),
                 content((serde_json::Value = "application/json", example = json!(examples::blood_pressures())))
             ),

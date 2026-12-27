@@ -116,6 +116,7 @@ pub(crate) async fn serve(
             });
         return Ok(resp);
     }
+    negotiate::resource::set_archived_notice(&mut resp, outcome.archived_ehrs);
     // A query rooted at a demographic class reads the party domain, and its
     // record is filed there with no clinical category, as a Demographic API
     // read is (no openEHR spec governs access logging: our own design).

@@ -677,12 +677,20 @@ pub async fn insert_bare_ehr(
     Ok(inserted > 0)
 }
 
-/// The ids of `ids` that name an EHR of this store.
+/// The statement of [`existing_ehr_ids`]: each named EHR by its key.
+pub const EXISTING_EHRS_SQL: &str =
+    "SELECT id, archived_at IS NOT NULL FROM ehr WHERE id = ANY($1)";
+
+/// The ids of `ids` that name an EHR of this store, each with whether it is
+/// archived, whole or in part.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
-pub async fn existing_ehr_ids(pool: &PgPool, ids: &[EhrId]) -> Result<Vec<EhrId>, StorageError> {
-    Ok(sqlx::query_scalar("SELECT id FROM ehr WHERE id = ANY($1)")
+pub async fn existing_ehr_ids(
+    pool: &PgPool,
+    ids: &[EhrId],
+) -> Result<Vec<(EhrId, bool)>, StorageError> {
+    Ok(sqlx::query_as(EXISTING_EHRS_SQL)
         .bind(ids)
         .fetch_all(&mut *acquire(pool).await?)
         .await?)

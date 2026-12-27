@@ -399,3 +399,32 @@ async fn malformed_header_scope_is_bad_request() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 }
+
+/// The answer to a query whose request names an archived EHR says so in
+/// `ferroehr-notices`, since AQL reads nothing of what is archived (#8240). No
+/// openEHR specification governs archiving: our own design.
+#[tokio::test]
+async fn a_query_of_an_archived_ehr_says_so() {
+    let (_db, service) = common::test_service().await;
+    let app = common::router_with(common::api_config(false), std::sync::Arc::clone(&service)).await;
+    let ehr = create_ehr(&app).await;
+    let mut told = Vec::new();
+    for archived in [false, true] {
+        if archived {
+            let id = ferroehr::ids::EhrId(ehr.parse().expect("an EHR id"));
+            service.archive_ehrs(&[id]).await.expect("archive");
+        }
+        for scope in [Some(ehr.as_str()), None] {
+            let request = execute("GET", format!("{BASE}/query/aql?q={}", q()), scope, None);
+            let answer = app.clone().oneshot(request).await.expect("response");
+            assert_eq!(answer.status(), StatusCode::OK);
+            told.push(
+                answer
+                    .headers()
+                    .get("ferroehr-notices")
+                    .map(|value| value.to_str().expect("text").to_owned()),
+            );
+        }
+    }
+    assert_eq!(told, [None, None, Some("archived=1".to_owned()), None]);
+}

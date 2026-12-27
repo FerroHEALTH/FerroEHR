@@ -1,0 +1,1 @@
+- The answer to a query whose request names its EHRs by `ehr_id` says how many of them are archived: `ferroehr-notices: archived=1`. AQL reads nothing of what is archived, so the answer looked like that of an empty record.
