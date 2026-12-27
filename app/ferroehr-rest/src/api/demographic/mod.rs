@@ -297,7 +297,7 @@ mod tests {
     async fn write_headers_add_the_creation_location() {
         let created = http::StatusCode::CREATED;
         let stored = Stored {
-            headers: &http::HeaderMap::new(),
+            headers: &HeaderMap::new(),
             base_path: BASE,
             tree: Tree::Demographic,
             segment: Some("person"),

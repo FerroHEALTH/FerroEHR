@@ -37,7 +37,6 @@ use crate::system_log::event::{
     AccessDomain, AuditEvent, EventActionCode, EventOutcome, ObjectClass,
 };
 use crate::versioning::Kind;
-use crate::versioning::change::Committed;
 use crate::versioning::object_version_id::{
     TreeId, VersionIdError, hier_object_id, object_version_id, version_id,
 };

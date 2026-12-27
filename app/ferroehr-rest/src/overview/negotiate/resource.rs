@@ -12,7 +12,7 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_its::xml::runtime::ToXml;
 use serde::de::DeserializeOwned;
 
-use ferroehr::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
+use ferroehr::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 use ferroehr::versioning::notice::ImportNotices;
 
 use super::body::{empty, respond_read, respond_rm, respond_typed};
@@ -247,25 +247,36 @@ pub(crate) struct Stored<'a> {
 impl Stored<'_> {
     /// The answer the request's `Prefer` asks for, whose `representation` is
     /// read and rendered only when it is asked for.
-    pub(crate) async fn answer(
+    ///
+    /// The representation is boxed here once, so no route carries it on its stack.
+    pub(crate) fn answer(
         self,
         representation: impl Future<Output = Result<Response, RestError>>,
-    ) -> Response {
-        let named = self.meta.map(|meta| Named::Uid(&meta.uid));
-        self.identified(answer_stored(self.headers, self.statuses, named, representation).await)
+    ) -> impl Future<Output = Response> {
+        let representation = Box::pin(representation);
+        async move {
+            let named = self.meta.map(|meta| Named::Uid(&meta.uid));
+            self.identified(answer_stored(self.headers, self.statuses, named, representation).await)
+        }
     }
 
     /// The answer that carries `representation` whatever `Prefer` says, for a
     /// form the `Accept` chose.
-    pub(crate) async fn shown(
+    pub(crate) fn shown(
         self,
         representation: impl Future<Output = Result<Response, RestError>>,
-    ) -> Response {
-        self.identified(shown(self.statuses.0, representation).await)
+    ) -> impl Future<Output = Response> {
+        let representation = Box::pin(representation);
+        async move { self.identified(shown(self.statuses.0, representation).await) }
     }
 
     /// [`Self::answer`] over the canonical `body` of the RM type `T` the
     /// service answered the write with, `null` when it could not read it back.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "owner-approved 2026-08-03 (#1694): ServiceResponse::body, the canonical fragment \
+                  the service answered the write with"
+    )]
     pub(crate) async fn answer_rm<T>(self, body: &serde_json::Value, root_tag: &str) -> Response
     where
         T: DeserializeOwned + ToXml,
@@ -360,7 +371,7 @@ pub(crate) fn error_with_meta(
     meta: Option<&ResourceMeta>,
     tree: Tree,
 ) -> Response {
-    let mut out = crate::overview::error::RestError::from(error).into_response();
+    let mut out = RestError::from(error).into_response();
     if let Some(meta) = meta {
         set_versioning_headers(&mut out, meta, tree);
     }

@@ -729,7 +729,7 @@ async fn composition_write_response(
         statuses: (minimal, repr),
         meta: Some(&meta),
     };
-    let representation = async {
+    let representation = Box::pin(async {
         let read = written_composition(state, ehr_id, &meta).await?;
         ferroehr::db::acquire::release_held();
         let rendered = async {
@@ -747,7 +747,7 @@ async fn composition_write_response(
             }
         };
         stage::instrument(Stage::Encode, rendered).await
-    };
+    });
     // NOTE: a Simplified-Formats commit returns the body in the negotiated
     // form (`Accept` decides, not `Prefer`), so the applied preference is
     // representation (§Representation details negotiation).

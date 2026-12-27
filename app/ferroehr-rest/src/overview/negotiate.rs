@@ -537,7 +537,7 @@ mod tests {
         assert!(require_acceptable(&lines, CANONICAL).is_err());
         lines.append(
             header::ACCEPT,
-            http::HeaderValue::from_static("application/xml;version=1"),
+            HeaderValue::from_static("application/xml;version=1"),
         );
         assert_eq!(
             resolve_accept(&lines, CANONICAL, WireFormat::CanonicalJson),

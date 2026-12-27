@@ -41,7 +41,6 @@ use openehr_rm::prelude::PartyRelationship;
 use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
-use crate::negotiate::body::respond_rm;
 use crate::overview::error::RestError;
 use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::state::AppState;
