@@ -23,6 +23,7 @@ use crate::party_binding::grants::caller::{FactKind, FactValue};
 use crate::party_binding::grants::care::care_of;
 use crate::service::FerroEhrService;
 use crate::service::demographic::care_visible::Listed;
+use crate::service::response::ServiceResponse;
 use crate::storage::access_projection::EhrSubject;
 use crate::versioning::episode::EpisodeKey;
 
@@ -42,9 +43,9 @@ pub struct Revealed {
 ///
 /// The read writes one access record per revealed subject.
 #[derive(Debug, Clone)]
-pub struct RelationshipRead<B> {
+pub struct RelationshipRead {
     /// What the read serves.
-    pub body: B,
+    pub body: ServiceResponse,
     /// Each subject it revealed; `None` for a relationship that is no care
     /// relationship.
     pub care: Option<Revealed>,

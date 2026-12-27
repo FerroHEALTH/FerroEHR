@@ -269,7 +269,6 @@ static OPERATIONS: &[Operation] = operations! {
     "organisation_update" => Update, Clinical, Demographic, None;
     "party_relationship_create" => Create, None, Demographic, None;
     "party_relationship_delete" => Delete, None, Demographic, None;
-    "party_relationship_get" => Read, None, Demographic, None;
     "party_relationship_revision_history" => Read, None, Demographic, None;
     "party_relationship_update" => Update, None, Demographic, None;
     "party_relationship_version_get_by_id" => Read, None, Demographic, None;

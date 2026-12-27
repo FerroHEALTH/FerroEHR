@@ -310,8 +310,7 @@ entry on the subject's EHR, or, for a subject with no EHR, an access record
 naming its `PERSON`.
 
 Every path to a care relationship takes this decision and writes these access
-records. `GET /demographic/party_relationship/{uid_based_id}`
-and the `versioned_party_relationship` reads answer `404` for one the caller
+records. The `versioned_party_relationship` reads answer `404` for one the caller
 may not read. A demographic AQL query rooted at `PARTY_RELATIONSHIP` leaves
 it out, and a query with `DISTINCT` or an aggregate, which cannot name the
 versions it served, serves no care relationship at all. The
