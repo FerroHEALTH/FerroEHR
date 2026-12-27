@@ -507,8 +507,13 @@ pub async fn read_root_texts(
     if roots.is_empty() {
         return Ok(out);
     }
-    let vo_ids: Vec<Uuid> = roots.iter().map(|a| a.vo_id.0).collect();
-    let sys_versions: Vec<i32> = roots.iter().map(|a| a.sys_version).collect();
+    // A row per contained match names its version again, and each body is sent once.
+    let (vo_ids, sys_versions): (Vec<Uuid>, Vec<i32>) = roots
+        .iter()
+        .map(|anchor| (anchor.vo_id.0, anchor.sys_version))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .unzip();
     let rows = sqlx::query(
         "SELECT v.vo_id, v.sys_version, v.body \
          FROM unnest($1::uuid[], $2::int[]) AS a(vo_id, sys_version) \
