@@ -15,7 +15,7 @@ use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::care::{CONTRIBUTION, PERSON, serve_person};
-use crate::support::{SESSION_COOKIE, Viewer, fixture};
+use crate::support::{SESSION_COOKIE, Viewer, fixture, sign_in_account};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -114,6 +114,32 @@ async fn a_relationship_is_added_to_the_person_the_subject_is() {
         matches!(&version.data.source.id, ObjectId::HierObjectId(id) if id.value() == PERSON),
         "the source is the PERSON: {body}"
     );
+}
+
+/// The CDR refuses an account's user name beside the `PERSON` it knows the caller
+/// as, so the account states that party (#8451).
+#[tokio::test]
+async fn an_account_bound_to_a_person_adds_a_relationship_as_that_person() {
+    let viewer = Viewer::offering(true).await.expect("the viewer starts");
+    let session = sign_in_account(&viewer, crate::compose::PERSON)
+        .await
+        .expect("the account signs in");
+    serve_status(&viewer).await;
+    Mock::given(method("POST"))
+        .and(path(CONTRIBUTION))
+        .and(body_string_contains(r#""name":"Dr. Synthetic User""#))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/care"))
+        .header("referer", format!("http://localhost/patients/{EHR}/care"))
+        .form(form("2026-12-18", ""))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/care"));
 }
 
 /// What a case reads of the contribution sent.

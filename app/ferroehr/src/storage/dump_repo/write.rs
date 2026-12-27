@@ -102,6 +102,7 @@ pub enum StoredAudit {
 /// deciding what an id already stored does.
 ///
 /// # Errors
+/// [`StorageError::InvalidRows`] for an audit whose commit time is no instant;
 /// [`StorageError::Database`] on a driver failure, a refused duplicate id
 /// included.
 pub async fn insert_audits(
@@ -111,6 +112,17 @@ pub async fn insert_audits(
 ) -> Result<(), StorageError> {
     if audits.is_empty() {
         return Ok(());
+    }
+    // NOTE: our own design, PostgreSQL reads `-infinity` and `now` as times too, and every
+    // version takes the time of its audit, which no read at an instant would then find.
+    if let Some(audit) = audits
+        .iter()
+        .find(|audit| audit.time_committed.parse::<jiff::Timestamp>().is_err())
+    {
+        return Err(StorageError::InvalidRows(format!(
+            "audit {} names no instant as its commit time",
+            audit.id
+        )));
     }
     let form = FindOrStore::of(tx);
     let [do_select, read_parts] = match stored {

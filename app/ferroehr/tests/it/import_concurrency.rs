@@ -118,8 +118,8 @@ async fn concurrent_imports_into_one_container_are_serialised() {
         target.import_ehr_extract(ehr, extract),
     );
     let refused = match (first, second) {
-        (Ok(()), Err(refused)) | (Err(refused), Ok(())) => refused,
-        (Ok(()), Ok(())) => panic!("both imports landed the same version"),
+        (Ok(_), Err(refused)) | (Err(refused), Ok(_)) => refused,
+        (Ok(_), Ok(_)) => panic!("both imports landed the same version"),
         (Err(a), Err(b)) => panic!("neither import landed: {a} / {b}"),
     };
     assert!(

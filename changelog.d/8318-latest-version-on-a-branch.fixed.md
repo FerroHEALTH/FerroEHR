@@ -6,5 +6,5 @@
   - An extract that asks for the latest version carries, with a branch version, the versions before it on its branch and the trunk version it starts from.
   - A trunk version that is imported after a change made here becomes the latest and does not hold that change.
 - A CONTRIBUTION that names the newest version of a branch is accepted when the object has a branch of the same number at another fork.
-- The load of an archive checks the access settings and the episodes of the version that it puts in force, and a query condition on the archetype reads the archetype of every loaded composition.
+- The load of an archive checks the access settings and the episodes of the version that it puts in force, and a query condition on the archetype reads the archetype of every loaded composition. It refuses a version whose commit time is no instant.
 - The first start brings stored objects to their latest version, and the clinical migration `0028` and the party migration `0030` each rebuild one index over the versions, which holds commits back while it runs. In a rolling upgrade, restart one replica once the last old one has stopped.

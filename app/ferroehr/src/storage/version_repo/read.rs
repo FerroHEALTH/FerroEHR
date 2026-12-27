@@ -173,7 +173,7 @@ fn served(rows: Vec<PgRow>) -> Result<Vec<StoredVersion>, StorageError> {
 /// party pool runs, its plain and ride forms reading the policy and
 /// definition revisions through the clinical door (`policy_revisions!`).
 macro_rules! point_reads {
-    ($(#[$doc:meta])* $vis:vis $plain:ident, $ride:ident, $all:ident ($held:literal) = $tail:literal) => {
+    ($(#[$doc:meta])* $vis:vis $plain:ident, $ride:ident, $all:ident ($held:literal) = $tail:expr) => {
         $(#[$doc])*
         $vis const $plain: &str = version_select!($tail);
         #[doc = concat!("[`", stringify!($plain), "`] with the party store's revisions.")]
@@ -188,7 +188,7 @@ macro_rules! point_reads {
     };
     (
         $(#[$doc:meta])* $vis:vis $plain:ident, $ride:ident, $all:ident, $door:ident, $both:ident
-        ($held:literal) = $tail:literal
+        ($held:literal) = $tail:expr
     ) => {
         point_reads!($(#[$doc])* $vis $plain, $ride, $all ($held) = $tail);
         #[doc = concat!("[`", stringify!($plain), "`] with the policy and definition revisions \
@@ -201,6 +201,27 @@ macro_rules! point_reads {
     };
 }
 
+/// The condition that the version `v` with the head `h` was the latest of its
+/// object at the instant bound at `$at`, on the trunk or a branch.
+///
+/// From the commit time of its head on that is the head. Before it, of the
+/// versions one CONTRIBUTION commits, which share a commit time, it is the one
+/// added last.
+macro_rules! latest_at {
+    ($at:literal) => {
+        concat!(
+            at_or_before!("v", $at),
+            " AND (v.sys_version = h.trunk_head_sys_version OR (h.committed_at > ",
+            $at,
+            "::timestamptz AND NOT EXISTS (SELECT 1 FROM version s \
+             WHERE s.vo_id = v.vo_id AND s.committed_at >= v.committed_at \
+               AND (s.committed_at > v.committed_at OR s.sys_version > v.sys_version) AND ",
+            at_or_before!("s", $at),
+            ")))"
+        )
+    };
+}
+
 point_reads! {
     /// The statement [`read_one`] runs for [`VersionAt::Current`]: the latest version of an object
     /// by id, resolved through the head row's `trunk_head_sys_version`.
@@ -210,19 +231,9 @@ point_reads! {
 
 point_reads! {
     /// The statement [`read_one`] runs for [`VersionAt::Instant`]: the version of an object that was
-    /// its latest at an instant, on the trunk or a branch.
-    ///
-    /// From the commit time of its head on that is the head. Before it, of the
-    /// versions one CONTRIBUTION commits, which share a commit time, it is the one
-    /// added last.
-    pub VERSION_AT_SQL, VERSION_AT_RIDE_SQL, VERSION_AT, VERSION_AT_DOOR_SQL, VERSION_AT_RIDE_DOOR_SQL ("$3") = "WHERE v.vo_id = $1 AND v.committed_at <= $2::timestamptz \
-     AND (v.sys_version = h.trunk_head_sys_version \
-          OR (h.committed_at > $2::timestamptz \
-              AND NOT EXISTS (SELECT 1 FROM version s \
-                              WHERE s.vo_id = v.vo_id AND s.committed_at >= v.committed_at \
-                                AND (s.committed_at > v.committed_at \
-                                     OR s.sys_version > v.sys_version) \
-                                AND s.committed_at <= $2::timestamptz)))"
+    /// its latest at an instant (`latest_at!`).
+    pub VERSION_AT_SQL, VERSION_AT_RIDE_SQL, VERSION_AT, VERSION_AT_DOOR_SQL, VERSION_AT_RIDE_DOOR_SQL ("$3") =
+        concat!("WHERE v.vo_id = $1 AND ", latest_at!("$2"))
 }
 
 point_reads! {
@@ -511,16 +522,9 @@ point_reads! {
 point_reads! {
     /// The statement [`read_one`] runs for [`VersionAt::InstantOfKind`]: the
     /// version of the EHR's one container of a kind that was its latest at an
-    /// instant, by the rule of [`VERSION_AT_SQL`].
+    /// instant (`latest_at!`).
     VERSION_AT_OF_KIND_SQL, VERSION_AT_OF_KIND_RIDE_SQL, VERSION_AT_OF_KIND ("$4") =
-        "WHERE v.ehr_id = $1 AND v.kind = $2 AND v.committed_at <= $3::timestamptz \
-     AND (v.sys_version = h.trunk_head_sys_version \
-          OR (h.committed_at > $3::timestamptz \
-              AND NOT EXISTS (SELECT 1 FROM version s \
-                              WHERE s.vo_id = v.vo_id AND s.committed_at >= v.committed_at \
-                                AND (s.committed_at > v.committed_at \
-                                     OR s.sys_version > v.sys_version) \
-                                AND s.committed_at <= $3::timestamptz)))"
+        concat!("WHERE v.ehr_id = $1 AND v.kind = $2 AND ", latest_at!("$3"))
 }
 
 point_reads! {
@@ -541,18 +545,13 @@ point_reads! {
     /// DIRECTORY then, over every hierarchy the EHR ever indexed. The slot is
     /// chosen among the versions in force at the instant as
     /// [`READ_CURRENT_DIRECTORY_SQL`] chooses it among the current ones, and the
-    /// version of each by the rule of [`VERSION_AT_SQL`].
+    /// version of each by `latest_at!`.
     READ_DIRECTORY_AT_SQL, READ_DIRECTORY_AT_RIDE_SQL, READ_DIRECTORY_AT ("$3") =
-        "JOIN ehr_folder f ON f.vo_id = v.vo_id \
-     WHERE f.ehr_id = $1 AND v.committed_at <= $2::timestamptz \
-     AND (v.sys_version = h.trunk_head_sys_version \
-          OR (h.committed_at > $2::timestamptz \
-              AND NOT EXISTS (SELECT 1 FROM version s \
-                              WHERE s.vo_id = v.vo_id AND s.committed_at >= v.committed_at \
-                                AND (s.committed_at > v.committed_at \
-                                     OR s.sys_version > v.sys_version) \
-                                AND s.committed_at <= $2::timestamptz))) \
-     ORDER BY (v.lifecycle_state = '523'), f.rank LIMIT 1"
+        concat!(
+            "JOIN ehr_folder f ON f.vo_id = v.vo_id WHERE f.ehr_id = $1 AND ",
+            latest_at!("$2"),
+            " ORDER BY (v.lifecycle_state = '523'), f.rank LIMIT 1"
+        )
 }
 
 /// The one stored version a point read addresses.

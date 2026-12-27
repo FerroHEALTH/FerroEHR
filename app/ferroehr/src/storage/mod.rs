@@ -173,6 +173,30 @@ macro_rules! head_object_facts {
     };
 }
 
+/// The condition that the version row aliased `$alias` was committed at or
+/// before the instant bound at the placeholder `$at`, for every statement that
+/// reads a version at an instant.
+///
+/// Its first half holds for every row and is there for the planner: it is the
+/// predicate of `idx_version_hot_at_time` (migrations `clinical/0028` and
+/// `party/0030`), which `PostgreSQL` uses only for a statement that states it. A
+/// read of the latest version does not and keeps to its key, where the index
+/// would walk every version of the object. No openEHR spec governs indexes: our
+/// own design.
+macro_rules! at_or_before {
+    ($alias:literal, $at:literal) => {
+        concat!(
+            "isfinite(",
+            $alias,
+            ".committed_at) AND ",
+            $alias,
+            ".committed_at <= ",
+            $at,
+            "::timestamptz"
+        )
+    };
+}
+
 pub mod access_care;
 pub mod access_delay;
 pub mod access_facts;

@@ -233,9 +233,9 @@ pub async fn reverse_of(
                 reverse_columns!(),
                 "CROSS JOIN LATERAL ( \
                      SELECT s.body, s.kind FROM version s \
-                     WHERE s.tier = h.tier AND s.vo_id = h.vo_id \
-                       AND s.committed_at <= $2 \
-                     ORDER BY s.committed_at DESC, s.sys_version DESC LIMIT 1 \
+                     WHERE s.tier = h.tier AND s.vo_id = h.vo_id AND ",
+                at_or_before!("s", "$2"),
+                " ORDER BY s.committed_at DESC, s.sys_version DESC LIMIT 1 \
                  ) AS v ",
                 relationships_of_v!(),
                 "AND t.target_party_id = $1 AND t.valid_from <= $2 \
