@@ -84,8 +84,7 @@ k8s_hl7_pix_up() {
   k8s_pix_issuer_route "$K8S_BRIDGE" || return 1
   K8S_PIX_SOURCE_CLIENT="$K8S_BRIDGE_CLIENT_ID" K8S_PIX_CONSUMER="$K8S_BRIDGE_CLIENT_ID" \
     k8s_pix_values > "$PROBE_TMP/hl7v2-pix-values.yaml"
-  helm upgrade --install "$K8S_PIX_RELEASE" "${charts[0]}" -n "$K8S_NS" \
-    -f "$PROBE_TMP/hl7v2-pix-values.yaml" >/dev/null 2>&1 && k8s_pix_rollout
+  k8s_pix_install "${charts[0]}" "$PROBE_TMP/hl7v2-pix-values.yaml"
 }
 
 # FerroBRIDGE with its listener open to the pods that carry the sender's label.
@@ -357,7 +356,7 @@ probes_k8s_bridge_hl7v2() {
   k8s_pf_stop
   if ! k8s_install --set terminology.enabled=true -f "$PROBE_TMP/machines-cdr-values.yaml" \
        -f "$PROBE_TMP/bridge-hl7v2-values.yaml"; then
-    probe_fail "a successful helm upgrade --install with the listener on" "$K8S_HELM_REFUSED"
+    probe_fail "the chart installed with the listener on" "$K8S_HELM_REFUSED"
   elif ! k8s_hl7_issuer_sidecar || ! k8s_rollout 240s || ! k8s_pf_start; then
     probe_fail "the CDR serving beside FerroBRIDGE" "no rollout, no forward, or the issuer was not patched in"
   elif ! seen="$(k8s_hl7_grant)"; then

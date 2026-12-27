@@ -158,6 +158,13 @@ ${pixm_url:+      url: "$pixm_url"
 YAML
 }
 
+# Installs FerroPIX as its own release from the chart $1 with the values file
+# $2, which k8s_pix_values wrote, and waits until it is rolled out.
+k8s_pix_install() {
+  helm upgrade --install "$K8S_PIX_RELEASE" "$1" -n "$K8S_NS" -f "$2" >/dev/null 2>&1 &&
+    k8s_pix_rollout
+}
+
 # The Service and NetworkPolicy that let FerroPIX's client, the CDR unless $1
 # names another workload, reach the issuer beside FerroPIX, whichever release
 # runs it.
@@ -391,8 +398,7 @@ probes_k8s_ehr_index() {
     "ferropix.enabled=false with pixm.endpoint.url naming a PIX Manager's Service: an EHR is found by its source identifier"
   k8s_pix_values > "$PROBE_TMP/pix-values.yaml"
   k8s_pix_cdr_values "http://$K8S_PIX_RELEASE:8080/fhir" > "$PROBE_TMP/index-pixm.yaml"
-  if ! helm upgrade --install "$K8S_PIX_RELEASE" "$K8S_PIX_CHART" -n "$K8S_NS" \
-       -f "$PROBE_TMP/pix-values.yaml" >/dev/null 2>&1 || ! k8s_pix_rollout; then
+  if ! k8s_pix_install "$K8S_PIX_CHART" "$PROBE_TMP/pix-values.yaml"; then
     probe_fail "the FerroPIX release rolled out" \
       "$(kc logs -l "$K8S_PIX_LABEL" --tail=6 --all-containers 2>&1 | tail -6)"
   elif ! k8s_index_install "$PROBE_TMP/index-pixm.yaml"; then
