@@ -283,6 +283,7 @@ const shell: ShellWords = {
             numerator: 'teller',
             other: 'anders',
             second: 'seconden',
+            terminology: 'terminologie',
             type: 'soort',
             value: 'tekst',
             week: 'weken',

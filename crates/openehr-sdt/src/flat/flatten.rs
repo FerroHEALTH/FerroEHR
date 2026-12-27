@@ -28,6 +28,7 @@ use openehr_rm::v1_2::access::as_rm_object;
 use openehr_rm::v1_2::typing::base_name;
 use serde_json::Value;
 
+use crate::flat::attribute_keys::{KeyForm, attribute_of_key};
 use crate::flat::error::FlatError;
 use crate::flat::instance::{Instance, at};
 use crate::flat::left_out::{Extent, Reached};
@@ -114,6 +115,18 @@ fn fill<'a, I: Instance<'a>>(
     let scheme_in_ctx = ctx.children.contains_key("id_scheme");
     let root = doc.occurrence_mut(&wt.tree.id, None);
     walk(&wt.tree, composition, root, reached);
+    if let Some(setting) = composition.attr("context").and_then(|c| c.attr("setting"))
+        && !crate::flat::ctx_emit::setting_fits_ctx(setting)
+        && let Some(context) = wt.tree.children.iter().find(|c| c.aql_path == "/context")
+    {
+        let slot = root.occurrence_mut(&context.id, None);
+        map::emit::emit_leaf(
+            setting,
+            "DV_CODED_TEXT",
+            None,
+            slot.occurrence_mut("setting", None),
+        );
+    }
     match composition.attr("composer") {
         Some(composer) if !map::parties::ref_type_survives(composer, "PERSON") => {
             if let Some(raw) = composer.to_raw() {
@@ -193,7 +206,7 @@ fn walk<'a, I: Instance<'a>>(
     if node.has_input() {
         // A value not conforming to the declared leaf type is embedded as `|raw`
         // (master04 §Raw canonical JSON).
-        if !leaf_type_conforms(rm, &node.rm_type) {
+        if !leaf_type_conforms(rm, &node.rm_type) || !map::emit::leaf_survives(rm) {
             out.raw = rm.to_raw();
             // A value `|raw` cannot carry either is left out, and said to be.
             if out.raw.is_some() {
@@ -232,6 +245,64 @@ fn walk<'a, I: Instance<'a>>(
         }
     }
     emit_direct_rm_paths(node, rm, out);
+    if !is_whole(node, rm, out)
+        && let Some(raw) = rm.to_raw()
+    {
+        *out = SimNode::default();
+        out.raw = Some(raw);
+        reached.mark(rm, Extent::Whole);
+        return;
+    }
+    drop_families_of_the_template(node, rm, out);
+}
+
+/// Drops each `_` family of `rm` whose attribute the walk wrote under a node of
+/// the template.
+///
+/// NOTE: Simplified Formats master04, "RM Attributes prefix": `_` is for an attribute "not in
+/// template", so one the template constrains has the path of its node.
+fn drop_families_of_the_template<'a, I: Instance<'a>>(
+    node: &WebTemplateNode,
+    rm: I,
+    out: &mut SimNode,
+) {
+    let class = rm.rm_type().unwrap_or_else(|| base_name(&node.rm_type));
+    let written: Vec<String> = out
+        .children
+        .keys()
+        .filter(|key| key.starts_with('_'))
+        .filter(|key| {
+            [KeyForm::Step, KeyForm::IndexedStep]
+                .into_iter()
+                .find_map(|form| attribute_of_key(class, key, form))
+                .and_then(|row| row.rm_path.split('/').next())
+                .is_some_and(|attr| emitted_child(node, out, attr).is_some())
+        })
+        .cloned()
+        .collect();
+    if !written.is_empty() {
+        out.children.retain(|key, _| !written.contains(key));
+    }
+}
+
+/// Whether `out` holds every attribute of `rm`, for a node of a class that
+/// master05 also gives a `_` family. Such a node may constrain some parts only;
+/// one with a part no path carries goes out as `|raw` (master04 §Raw canonical
+/// JSON), as its family does.
+fn is_whole<'a, I: Instance<'a>>(node: &WebTemplateNode, rm: I, out: &SimNode) -> bool {
+    if !matches!(
+        base_name(&node.rm_type),
+        "PARTICIPATION" | "LINK" | "FEEDER_AUDIT" | "INSTRUCTION_DETAILS" | "OBJECT_REF"
+    ) {
+        return true;
+    }
+    rm.keys()
+        .into_iter()
+        .all(|attr| match emitted_child(node, out, attr) {
+            // A container of the template may leave out parts of its own.
+            Some(child) => child.has_input() || base_name(&child.rm_type) == "DV_INTERVAL",
+            None => out.child(attr).is_some_and(|direct| !direct.is_empty()),
+        })
 }
 
 /// The per-step id-only name-fallback table for `node`'s children, shared with
@@ -401,20 +472,29 @@ fn value_step_owners<'a, I: Instance<'a>>(
     (last.attribute == "value").then(|| rmpath::resolve_matched(rm, parents, names.0, names.1))
 }
 
-/// Whether the template-child walk already emitted a child realizing RM
-/// attribute `attr` on `node`; that realization then wins over the direct path.
-fn attr_emitted(node: &WebTemplateNode, out: &SimNode, attr: &str) -> bool {
-    node.children.iter().enumerate().any(|(index, c)| {
-        out.children.contains_key(&c.id)
-            && rmpath::child_segments(node, index, c)
-                .first()
-                .is_some_and(|s| s.attribute == attr)
-    })
+/// The template child of `node` under which the walk wrote RM attribute `attr`;
+/// that realization wins over the direct path and over the `_` family.
+fn emitted_child<'n>(
+    node: &'n WebTemplateNode,
+    out: &SimNode,
+    attr: &str,
+) -> Option<&'n WebTemplateNode> {
+    node.children
+        .iter()
+        .enumerate()
+        .find(|(index, c)| {
+            let written = out.children.get(c.id.as_str());
+            written.is_some_and(|w| w.occurrences.iter().any(|occ| !occ.is_empty()))
+                && rmpath::child_segments(node, *index, c)
+                    .first()
+                    .is_some_and(|s| s.attribute == attr)
+        })
+        .map(|(_, child)| child)
 }
 
 /// Emit the direct RM-attribute paths the master05 tables declare on this node
 /// but the OPT left unconstrained, the mirror of [`crate::flat::build`]'s
-/// direct-path handling, unless [`attr_emitted`].
+/// direct-path handling, unless the walk wrote it ([`emitted_child`]).
 ///
 /// EVENT_CONTEXT `start_time` and `setting` surface through `ctx/` (master06;
 /// [`crate::flat::ctx`]) instead.
@@ -441,6 +521,20 @@ fn emit_direct_rm_paths<'a, I: Instance<'a>>(node: &WebTemplateNode, rm: I, out:
             emit_direct_leaf(node, out, "time", "DV_DATE_TIME", rm.attr("time"));
         }
         "INTERVAL_EVENT" => emit_interval_event_paths(node, rm, out),
+        // RM `participation.adoc` has `performer` 1..1, which a template need not name.
+        // A part the direct path has no key for is left to [`is_whole`].
+        "PARTICIPATION" => {
+            let performer = rm.attr("performer").filter(|performer| {
+                performer
+                    .attr("relationship")
+                    .is_none_or(map::emit::states_value_alone)
+            });
+            emit_direct_leaf(node, out, "performer", "PARTY_PROXY", performer);
+            let mode = rm
+                .attr("mode")
+                .filter(|mode| map::emit::states_value_alone(*mode));
+            emit_direct_leaf(node, out, "mode", "DV_CODED_TEXT", mode);
+        }
         "DV_INTERVAL" => emit_interval_flags(rm, out),
         _ => {}
     }
@@ -475,7 +569,7 @@ fn emit_direct_leaf<'a, I: Instance<'a>>(
     rm_type: &str,
     value: Option<I>,
 ) {
-    if attr_emitted(node, out, name) {
+    if emitted_child(node, out, name).is_some() {
         return;
     }
     if let Some(v) = value {
@@ -486,7 +580,7 @@ fn emit_direct_leaf<'a, I: Instance<'a>>(
 /// Emits the ACTION rows the template left unconstrained (master05 §ACTION).
 fn emit_action_paths<'a, I: Instance<'a>>(node: &WebTemplateNode, rm: I, out: &mut SimNode) {
     emit_direct_leaf(node, out, "time", "DV_DATE_TIME", rm.attr("time"));
-    if !attr_emitted(node, out, "ism_transition")
+    if emitted_child(node, out, "ism_transition").is_none()
         && let Some(ism) = rm.attr("ism_transition")
     {
         emit_ism_transition(ism, out.occurrence_mut("ism_transition", None));
@@ -510,7 +604,7 @@ fn emit_activity_paths<'a, I: Instance<'a>>(node: &WebTemplateNode, rm: I, out: 
     emit_direct_leaf(node, out, "timing", "DV_PARSABLE", rm.attr("timing"));
     // The `/.*/` default (master05 §ACTIVITY) is re-synthesised on build, so only
     // an explicit value is emitted.
-    if !attr_emitted(node, out, "action_archetype_id")
+    if emitted_child(node, out, "action_archetype_id").is_none()
         && let Some(aid) = rm.attr("action_archetype_id").and_then(Instance::as_str)
         && aid != "/.*/"
     {

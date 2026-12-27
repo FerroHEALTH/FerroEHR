@@ -35,6 +35,7 @@ mod format_parity;
 mod list_families;
 mod master05_tables;
 mod model_walkgen;
+mod nothing_passed_over;
 mod null_flavour;
 mod number_of_a_code;
 mod ordinal_terminology;

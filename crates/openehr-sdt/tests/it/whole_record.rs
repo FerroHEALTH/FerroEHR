@@ -1,7 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-#![expect(clippy::panic, reason = "test assertions/diagnostics/fixtures")]
+#![expect(
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    reason = "test assertions/diagnostics/fixtures"
+)]
 //! A simplified document holds the whole record or is refused, for every
 //! template of the repository, ADL 1.4 and ADL 2.
 //!
@@ -9,17 +14,18 @@
 //! for the same place. No openEHR spec governs either: our own design. The paths
 //! themselves are ADL2 `master05-paths.adoc` and RM common master03 §LOCATABLE.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use openehr_adl::artefact::ArchetypeRepository;
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::opt::create_opt;
 use openehr_adl::parse::Dialect;
-use openehr_its::json::from_canonical_value;
+use openehr_its::json::{from_canonical_value, to_canonical_value};
 use openehr_its::opt14;
 use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::model::{class, is_a};
+use openehr_sdt::flat::attribute_keys::attribute_key;
 use openehr_sdt::flat::convert::{
     composition_from_flat, composition_from_structured, composition_to_flat,
     composition_to_structured, rm_to_flat, rm_to_flat_text, rm_to_structured_text,
@@ -200,11 +206,54 @@ fn sorted_elements(composition: &Value) -> Vec<(String, String)> {
     out
 }
 
+/// `key` without the index of any of its steps.
+fn unindexed(key: &str) -> String {
+    let path = key.split('|').next().unwrap_or_default();
+    let steps: Vec<_> = path
+        .split('/')
+        .map(|step| step.split(':').next().unwrap_or_default())
+        .collect();
+    steps.join("/")
+}
+
+/// The `_` families of `flat` whose attribute stands under its template node
+/// too: Simplified Formats master04, "RM Attributes prefix", has `_` for an
+/// attribute "not in template".
+fn written_twice(flat: &Map<String, Value>, wt: &WebTemplate) -> Vec<String> {
+    let mut paths = BTreeSet::new();
+    for key in flat.keys() {
+        let key = unindexed(key);
+        let ends = key.match_indices('/').map(|(at, _)| at);
+        paths.extend(ends.filter_map(|at| Some(key.get(..at)?.to_owned())));
+        paths.insert(key);
+    }
+    let mut out = Vec::new();
+    each_node(&wt.tree, &mut |node| {
+        for child in &node.children {
+            let attribute = child
+                .aql_path
+                .strip_prefix(node.aql_path.trim_end_matches('/'))
+                .and_then(|rest| rest.trim_start_matches('/').split(['/', '[']).next())
+                .unwrap_or_default();
+            let class = node.rm_type.split('<').next().unwrap_or_default();
+            let Some(row) = attribute_key(class, attribute).filter(|r| r.key.starts_with('_'))
+            else {
+                continue;
+            };
+            let family = format!("{}/{}", unindexed(&node.full_id), row.key);
+            if paths.contains(&family) && paths.contains(&unindexed(&child.full_id)) {
+                out.push(family);
+            }
+        }
+    });
+    out
+}
+
 /// A record made from a template goes to FLAT and STRUCTURED and back with each
-/// of its elements.
+/// of its elements and participations, and FLAT gives no attribute twice.
 #[test]
 fn a_record_of_every_template_keeps_each_element() {
-    let (mut found, mut held) = (Vec::new(), 0_usize);
+    let (mut found, mut held, mut took_part) = (Vec::new(), 0_usize, 0_usize);
     for (file, wt) in every_template() {
         for level in [DetailLevel::Required, DetailLevel::Complete] {
             // A template no example can be made of is pinned by example_committable.rs.
@@ -213,12 +262,24 @@ fn a_record_of_every_template_keeps_each_element() {
             };
             let stored = sorted_elements(&record);
             held += stored.len();
-            let flat = composition_to_flat(&record, &wt)
-                .and_then(|flat| composition_from_flat(&flat, &wt, NOW));
+            took_part += participations(&record).len();
+            let flat = composition_to_flat(&record, &wt).and_then(|flat| {
+                for family in written_twice(&flat, &wt) {
+                    found.push(format!("{file}@{level:?}: {family} is written twice"));
+                }
+                composition_from_flat(&flat, &wt, NOW)
+            });
             let structured = composition_to_structured(&record, &wt)
                 .and_then(|doc| composition_from_structured(&doc, &wt, NOW));
             for (format, back) in [("FLAT", flat), ("STRUCTURED", structured)] {
                 match back {
+                    Ok(back) if participations(&back) != participations(&record) => {
+                        found.push(format!(
+                            "{file}@{level:?} {format}: {} participations came back of {}, or others",
+                            participations(&back).len(),
+                            participations(&record).len()
+                        ));
+                    }
                     Ok(back) if sorted_elements(&back) == stored => {}
                     Ok(back) => found.push(format!(
                         "{file}@{level:?} {format}: {} elements came back of {}",
@@ -231,6 +292,7 @@ fn a_record_of_every_template_keeps_each_element() {
         }
     }
     assert!(held > 1000, "only {held} elements");
+    assert!(took_part > 0, "no template states a participation");
     assert_eq!(found, Vec::<String>::new());
 }
 
@@ -597,4 +659,176 @@ fn a_raw_container_beside_other_values_is_refused() {
         Err(FlatError::InvalidRaw { path, .. }) => assert_eq!(path, "report/context"),
         other => panic!("the value beside |raw is refused, got {other:?}"),
     }
+}
+
+/// Each PARTICIPATION below `v`, by attribute name and then by place.
+fn participations(v: &Value) -> Vec<&Value> {
+    let mut out = Vec::new();
+    let mut open = vec![v];
+    while let Some(next) = open.pop() {
+        match next {
+            Value::Object(members) => {
+                if members.get("_type").and_then(Value::as_str) == Some("PARTICIPATION") {
+                    out.push(next);
+                }
+                let by_name: BTreeMap<_, _> = members.iter().collect();
+                open.extend(by_name.into_values().rev());
+            }
+            Value::Array(items) => open.extend(items.iter().rev()),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A template that constrains the function of the participations of its actions.
+fn constrained_participations() -> WebTemplate {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/better/ZN - Vital Functions Encounter.opt");
+    let xml = std::fs::read_to_string(&path).expect("the template reads");
+    let opt = opt14::from_xml(&xml).expect("the template parses");
+    build_web_template(&opt).expect("the Web Template builds")
+}
+
+fn coded(terminology: &str, code: &str, value: &str) -> Value {
+    json!({
+        "_type": "DV_CODED_TEXT",
+        "value": value,
+        "defining_code": {
+            "_type": "CODE_PHRASE",
+            "terminology_id": {"_type": "TERMINOLOGY_ID", "value": terminology},
+            "code_string": code
+        }
+    })
+}
+
+/// Three participations with `function`: one with a mode, one with a related
+/// performer, and one with every part, its time included.
+fn whole_participations(function: &Value) -> Value {
+    let identifier = |id: &str| {
+        json!({
+            "_type": "DV_IDENTIFIER",
+            "id": id,
+            "issuer": "Synthetic issuer",
+            "assigner": "Synthetic assigner",
+            "type": "Synthetic type"
+        })
+    };
+    let related = json!({
+        "_type": "PARTY_RELATED",
+        "name": "Bea Synthetic",
+        "identifiers": [identifier("s-1"), identifier("s-2")],
+        "external_ref": {
+            "_type": "PARTY_REF",
+            "namespace": "synthetic",
+            "type": "PERSON",
+            "id": {"_type": "GENERIC_ID", "value": "s-3", "scheme": "local"}
+        },
+        "relationship": coded("openehr", "10", "mother")
+    });
+    let mode = coded("openehr", "216", "face-to-face communication");
+    let moment = |value: &str| json!({"_type": "DV_DATE_TIME", "value": value});
+    json!([
+        {
+            "_type": "PARTICIPATION",
+            "function": function,
+            "mode": mode,
+            "performer": {"_type": "PARTY_IDENTIFIED", "identifiers": [identifier("s-4")]}
+        },
+        {"_type": "PARTICIPATION", "function": function, "performer": related},
+        {
+            "_type": "PARTICIPATION",
+            "function": function,
+            "mode": mode,
+            "performer": related,
+            "time": {
+                "_type": "DV_INTERVAL",
+                "lower": moment("2026-12-01T09:00:00Z"),
+                "upper": moment("2026-12-01T09:30:00Z"),
+                "lower_included": true,
+                "upper_included": false,
+                "lower_unbounded": false,
+                "upper_unbounded": false
+            }
+        }
+    ])
+}
+
+/// The object below `v` that holds the attribute `name`.
+fn holder<'a>(v: &'a mut Value, name: &str) -> Option<&'a mut Value> {
+    if v.get(name).is_some() {
+        return Some(v);
+    }
+    match v {
+        Value::Object(members) => members.values_mut().find_map(|m| holder(m, name)),
+        Value::Array(items) => items.iter_mut().find_map(|i| holder(i, name)),
+        _ => None,
+    }
+}
+
+/// The complete record of [`constrained_participations`] with
+/// [`whole_participations`] in its context and in its first action.
+fn record_with_participations(wt: &WebTemplate) -> Value {
+    let mut record = example_composition(wt, DetailLevel::Complete).expect("an example");
+    let entry = holder(&mut record, "other_participations").expect("an entry states one");
+    let function = entry["other_participations"][0]["function"].clone();
+    entry["other_participations"] = whole_participations(&function);
+    record["context"]["participations"] =
+        whole_participations(&json!({"_type": "DV_TEXT", "value": "witness"}));
+    let typed: Composition = from_canonical_value(&record).expect("the record is canonical");
+    to_canonical_value(&typed)
+}
+
+/// RM common `participation.adoc`: what a participation states comes back equal
+/// and once, in an entry whose template constrains it and in the context.
+#[test]
+fn each_part_of_a_participation_comes_back_once() {
+    let wt = constrained_participations();
+    let record = record_with_participations(&wt);
+    let flat = composition_to_flat(&record, &wt).expect("the record goes to FLAT");
+    let structured = composition_to_structured(&record, &wt).expect("it goes to STRUCTURED");
+    for back in [
+        composition_from_flat(&flat, &wt, NOW).expect("FLAT comes back"),
+        composition_from_structured(&structured, &wt, NOW).expect("STRUCTURED comes back"),
+    ] {
+        assert_eq!(participations(&back), participations(&record));
+    }
+}
+
+/// Simplified Formats master04, "RM Attributes prefix": `_` is for an attribute
+/// "not in template". Master05 §`EVENT_CONTEXT` has the row `/_participation:i`.
+#[test]
+fn a_participation_the_template_constrains_stands_at_its_node() {
+    let wt = constrained_participations();
+    let flat = composition_to_flat(&record_with_participations(&wt), &wt).expect("FLAT");
+    let holds = |part: &str| flat.keys().any(|key| key.contains(part));
+    assert!(holds("/other_participations"), "the node of the template");
+    assert!(!holds("/_other_participation"), "the family beside it");
+    assert!(holds("/context/_participation:2|raw"), "the context");
+}
+
+/// No text makes the two places exclusive, and an entry has any number of
+/// participations: one stated at each place is two.
+#[test]
+fn a_participation_at_the_node_and_one_in_the_family_are_two() {
+    let wt = constrained_participations();
+    let record = record_with_participations(&wt);
+    let mut flat = composition_to_flat(&record, &wt).expect("the record goes to FLAT");
+    let entry = flat
+        .keys()
+        .find_map(|key| Some(key.split_once("/other_participations")?.0.to_owned()))
+        .expect("an entry states one");
+    flat.insert(
+        format!("{entry}/_other_participation:0|function"),
+        json!("witness"),
+    );
+    flat.insert(
+        format!("{entry}/_other_participation:0|name"),
+        json!("Cy Synthetic"),
+    );
+    let back = composition_from_flat(&flat, &wt, NOW).expect("both are read");
+    assert_eq!(
+        participations(&back).len(),
+        participations(&record).len() + 1
+    );
 }

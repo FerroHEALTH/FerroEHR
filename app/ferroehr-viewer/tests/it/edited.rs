@@ -1317,6 +1317,57 @@ fn each_filled_field_stands_in_a_new_composition() -> Result<()> {
     Ok(())
 }
 
+/// Simplified Formats `master05`: a typed code needs its `|value` and
+/// `|terminology`, and a `DV_PARSABLE` its `|formalism`; RM
+/// `DV_IDENTIFIER.id` is 1..1. A new composition and a changed one ask for each
+/// of them at its own input.
+#[test]
+fn a_value_without_a_part_it_needs_is_refused_at_that_part() -> Result<()> {
+    for (template, suffixes) in [
+        (
+            "/dt_coded_text_binding_sct.opt",
+            &["code", "value", "terminology"][..],
+        ),
+        ("/dt_parsable_c_string.opt", &["value", "formalism"]),
+        ("/dt_identifier_c_string.opt", &["id"]),
+    ] {
+        let path = corpus("", template)?;
+        let wt = web_template(path.first().context("the template")?)?;
+        let form = Form::of(&wt);
+        let mut all = form.groups.iter().flat_map(|group| &group.fields);
+        let field = all
+            .find(|field| {
+                ["DV_CODED_TEXT", "DV_PARSABLE", "DV_IDENTIFIER"].contains(&field.rm_type.as_str())
+            })
+            .context("the field")?;
+        let whole = text_of_each(field);
+        let stored = composition(&new_composition(&whole, &wt)?)?;
+        let edited = EditedComposition::open(&stored, &wt, NOW, Locale::En)?;
+        for suffix in suffixes {
+            let key = format!("{}|{suffix}", field.key);
+            let without = |values: &Values| {
+                let mut next = values.clone();
+                next.insert(key.clone(), None);
+                next
+            };
+            let refused = Unwritten::Value {
+                key: key.clone(),
+                refusal: Refusal::Required,
+            };
+            assert_eq!(
+                form.document(&without(&whole), new_context(), Locale::En)
+                    .err(),
+                Some(refused.clone())
+            );
+            match edited.next(&without(&untouched(&edited)), &wt) {
+                Err(Unsaved::Form(refusal)) => assert_eq!(refusal, refused),
+                other => panic!("{key} is not asked: {other:?}"),
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The template `name` of the CNF set, the openEHR conformance data.
 fn cnf_template(name: &str) -> Result<WebTemplate> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(

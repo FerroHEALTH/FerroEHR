@@ -282,6 +282,7 @@ const shell = {
             numerator: 'numerator',
             other: 'other',
             second: 'seconds',
+            terminology: 'terminology',
             type: 'type',
             value: 'text',
             week: 'weeks',

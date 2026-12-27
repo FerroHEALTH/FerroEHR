@@ -102,6 +102,7 @@ fn composer(
     if let Some(raw) = map::raw_value(node, path, map::PARTY_PROXY_CLASSES) {
         return raw.map(Some);
     }
+    map::known::refuse_unread(node, "PARTY_PROXY", "", &|| path.to_owned())?;
     let default = |key: &str| ctx?.child(key)?.bare();
     let (name, id) = (default("composer_name"), default("composer_id"));
     let is_self = default("composer_self").and_then(Value::as_bool) == Some(true);
