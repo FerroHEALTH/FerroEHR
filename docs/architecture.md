@@ -315,7 +315,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `adl2_artefact` and `stored_query`; the change-event `event_outbox` with its
   `event_outbox_reader` cursors, which the readers the `read_change_feed`
   grants name move over the outbox feed (`extensions::outbox`), and
-  `event_outbox_withheld`, what a legal mark or a denial kept from a reader; and
+  `event_outbox_withheld`, what a legal mark or a denial kept from a reader (a
+  lifted mark writes again for a reader that caught up outside the feed); and
   `blob_ref`, which records that a version references an externalized
   multimedia blob so collection is an index probe rather than a scan of `node`.
   Each replica holds the addresses `template_ref` registers in memory

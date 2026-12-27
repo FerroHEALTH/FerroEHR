@@ -188,3 +188,76 @@ async fn an_event_is_not_written_twice_and_an_erasure_leaves_none() {
         "the reader is told once that the EHR is erased"
     );
 }
+
+/// A reader that lost rows to the prune and caught up while an EHR carried a
+/// mark is served the EHR's commits when the mark is lifted, those from before
+/// the mark included, and is told nothing of it while a mark stands. A reader
+/// that caught up before a mark is told nothing twice.
+#[tokio::test]
+async fn a_reader_that_caught_up_under_a_mark_is_served_what_it_hid() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let marked = crate::fixtures::create_ehr(&svc).await;
+    assert_eq!(served(&svc, &system, 100).await.len(), 1);
+    let (_, before) = committed(&svc, &pool, marked, "before the mark").await;
+    svc.restrict_processing(marked, None, "gdpr-18-1-a", None)
+        .await
+        .expect("the EHR is restricted");
+    svc.set_research_objection(marked, true, None)
+        .await
+        .expect("the objection is recorded");
+
+    // An inactive reader holds the prune back no longer, and loses the rows.
+    sqlx::query("UPDATE clinical.event_outbox_reader SET active = false")
+        .execute(&pool)
+        .await
+        .expect("the reader is inactive");
+    prune(&pool, Duration::ZERO).await.expect("prune");
+    let pruned: i64 =
+        sqlx::query_scalar("SELECT pruned_through FROM clinical.event_outbox_horizon")
+            .fetch_one(&pool)
+            .await
+            .expect("the horizon");
+    svc.reconcile_change_feed()
+        .await
+        .expect("the reader is granted again");
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, pruned)
+        .await
+        .expect("the reader goes on after the loss");
+    crate::fixtures::create_ehr(&svc).await;
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await.len(),
+        1,
+        "only the other EHR's creation"
+    );
+
+    let nothing = Vec::<Value>::new();
+    svc.lift_restriction(marked, None)
+        .await
+        .expect("the restriction is lifted");
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        nothing,
+        "the objection still stands"
+    );
+    svc.set_research_objection(marked, false, None)
+        .await
+        .expect("the objection is withdrawn");
+    let told = read_and_acknowledge(&svc, &pool, &system).await;
+    assert!(told.contains(&before), "the commit is served: {told:?}");
+    assert_eq!(told.len(), 2, "the creation and the commit, each once");
+
+    svc.restrict_processing(marked, None, "gdpr-18-1-a", None)
+        .await
+        .expect("the EHR is restricted again");
+    svc.lift_restriction(marked, None)
+        .await
+        .expect("and the restriction lifted");
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        nothing,
+        "a reader that caught up before the mark is told nothing twice"
+    );
+}
