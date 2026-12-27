@@ -15,9 +15,10 @@
 -- on 1 July of the current year, which is its standard time in either hemisphere.
 -- One offset for all times keeps two times without one in their own order.
 --
--- A zone with one offset all year, UTC and a fixed offset among them, answers
--- what it answered: the smaller of two equal offsets is that offset. A date, a
--- date-time and a time with an offset are read as 0008 reads them.
+-- UTC and a fixed offset answer what they answered. A named zone with one offset
+-- all year is read at that offset now, and was read at its local mean time too:
+-- Asia/Kolkata at +05:53:28, now at +05:30. A date, a date-time and a time with an
+-- offset are read as 0008 reads them.
 --
 -- No stored column holds a time alone: context_start and event_time are read from
 -- a DV_DATE_TIME, so nothing is filled again. The comment and the grants of the
