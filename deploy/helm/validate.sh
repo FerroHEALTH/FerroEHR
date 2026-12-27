@@ -647,6 +647,7 @@ refusal_registry_gate() {
     "_helpers.tpl|sets a key the chart already writes|${CI_DIR}/all-features-values.yaml|--set bridge.config.facade.enabled=true --set-string bridge.config.facade.custodian.name=Probe --set-string bridge.config.facade.custodian.identifier_system=urn:example:provider --set-string bridge.config.facade.custodian.identifier_value=probe --set-string bridge.config.identity_source.endpoint.url=http://pix.example.org/fhir|bridge.config.identity_source.endpoint.url;ferropix.enabled=false"
     "_helpers.tpl|needs FerroBRIDGE's state store and bridge.state names none|${bridge}|--set bridge.state.existingSecret= --set bridge.config.operator.enabled=true|bridge.config.operator.enabled;bridge.state.existingSecret;PostgreSQL 19"
     "_helpers.tpl|bridge.config.state is set while bridge.state names no DSN|${bridge}|--set bridge.state.existingSecret= --set bridge.config.state.max_connections=SENTINEL_PROBE|bridge.config.state;bridge.state.existingSecret"
+    "_helpers.tpl|names your own keys and bridge.state.numbers.existingSecret names none|${bridge}|--set bridge.state.numbers.existingSecret=|bridge.state.numbers.existingSecret;openssl rand -base64 32"
     "_helpers.tpl|is a key FerroBRIDGE refuses to start on|${bridge}|--set-string bridge.config.facade.summary.packages[0]=/srv/packages|bridge.config.facade.summary.packages;bridge.config.facade.packages"
     "_helpers.tpl|needs [facade.custodian]|${bridge}|--set bridge.config.facade.enabled=true|bridge.config.facade.custodian.name;bridge.config.facade.custodian.identifier_system;bridge.config.facade.custodian.identifier_value"
     "_helpers.tpl|without an endpoint: set bridge.config.identity_source.endpoint.url|${bridge}|--set bridge.config.facade.enabled=true --set-string bridge.config.facade.custodian.name=Probe --set-string bridge.config.facade.custodian.identifier_system=urn:example:provider --set-string bridge.config.facade.custodian.identifier_value=probe|bridge.config.identity_source.endpoint.url;ferropix.enabled=true"
@@ -1195,10 +1196,11 @@ CASES
 usage_report_gate
 
 # ── The generated state-store keys: present, kept, mounted, never compared ────
-# Every golden names bridge.state.seal.existingSecret, so no golden holds a
-# generated key. This render takes the other path: no seal Secret named, so
-# the chart generates one (`lookup` finds nothing under `helm template`). The
-# check asserts the Secret, its keep annotation, its mount and the `_file`
+# Every golden names bridge.state.seal.existingSecret and
+# bridge.state.numbers.existingSecret, so no golden holds a generated key. This
+# render takes the other path: neither Secret named, so the chart generates
+# both (`lookup` finds nothing under `helm template`). The
+# check asserts each Secret, its keep annotation, its mount and the `_file`
 # keys that read it, and that each value is the base64 of 32 bytes; the
 # values themselves are masked and never printed or compared.
 bridge_seal_generation_gate() {
@@ -1206,7 +1208,12 @@ bridge_seal_generation_gate() {
   local rendered secret deploy config key value failed=0
   rendered="$(mktemp)"
   helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "${CI_DIR}/bridge-values.yaml" \
-    --set bridge.state.seal.existingSecret= > "$rendered"
+    --set bridge.state.seal.existingSecret= --set bridge.state.numbers.existingSecret= > "$rendered"
+  secret="$(yq 'select(.kind == "Secret" and .metadata.name == "ferroehr-bridge-state-numbers")' "$rendered")"
+  [[ "$(yq '.metadata.annotations."helm.sh/resource-policy"' <<<"$secret")" == "keep" ]] \
+    || { red "  no kept ferroehr-bridge-state-numbers Secret rendered"; failed=1; }
+  value="$(yq '.data.numbers_key_chart_1 // ""' <<<"$secret" | base64 -d 2>/dev/null | base64 -d 2>/dev/null | wc -c | tr -d ' ')"
+  [[ "$value" == "32" ]] || { red "  the generated numbers key is not the base64 of 32 bytes"; failed=1; }
   secret="$(yq 'select(.kind == "Secret" and .metadata.name == "ferroehr-bridge-state-seal")' "$rendered")"
   [[ -n "$secret" ]] || { red "  no ferroehr-bridge-state-seal Secret rendered"; failed=1; }
   [[ "$(yq '.metadata.annotations."helm.sh/resource-policy"' <<<"$secret")" == "keep" ]] \
@@ -1220,7 +1227,13 @@ bridge_seal_generation_gate() {
     || { red "  the state-seal volume does not mount the generated Secret"; failed=1; }
   [[ "$(yq '.spec.template.spec.containers[0].volumeMounts[] | select(.name == "state-seal") | .mountPath' <<<"$deploy")" == "/etc/ferrobridge/secrets/state-seal" ]] \
     || { red "  the state-seal volume is not mounted at /etc/ferrobridge/secrets/state-seal"; failed=1; }
+  [[ "$(yq '.spec.template.spec.volumes[] | select(.name == "state-numbers") | .secret.secretName' <<<"$deploy")" == "ferroehr-bridge-state-numbers" ]] \
+    || { red "  the state-numbers volume does not mount the generated Secret"; failed=1; }
+  [[ "$(yq '.spec.template.spec.containers[0].volumeMounts[] | select(.name == "state-numbers") | .mountPath' <<<"$deploy")" == "/etc/ferrobridge/secrets/state-numbers" ]] \
+    || { red "  the state-numbers volume is not mounted at /etc/ferrobridge/secrets/state-numbers"; failed=1; }
   config="$(yq 'select(.kind == "ConfigMap" and .metadata.name == "ferroehr-bridge") | .data."config.toml"' "$rendered")"
+  grep -qF 'key_file = "/etc/ferrobridge/secrets/state-numbers/numbers_key_chart_1"' <<<"$config" \
+    || { red "  config.toml does not read the numbers key through key_file"; failed=1; }
   grep -qF 'lookup_key_file = "/etc/ferrobridge/secrets/state-seal/lookup_key"' <<<"$config" \
     || { red "  config.toml does not read the lookup key through lookup_key_file"; failed=1; }
   grep -qF 'key_file = "/etc/ferrobridge/secrets/state-seal/seal_key_chart_1"' <<<"$config" \
@@ -1230,7 +1243,7 @@ bridge_seal_generation_gate() {
   fi
   rm -f "$rendered"
   if [[ "$failed" -eq 0 ]]; then
-    echo "  the generated seal Secret is kept, mounted and read through _file, each key 32 bytes (values masked)"
+    echo "  the generated seal and numbers Secrets are kept, mounted and read through _file, each key 32 bytes (values masked)"
   else
     FAIL=1
   fi

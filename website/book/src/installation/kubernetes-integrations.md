@@ -170,8 +170,8 @@ Secret you own through `extraEnv` instead. Another PIX Manager:
 `ferropix.enabled: false` and `config.pixm.endpoint.url`. A CDR run on its
 own: `ferropix.enabled: false` and `config.record.subject_index: local`.
 
-The chart pins FerroPIX 0.0.73 by digest (`ferropix.image`) with the
-FerroPIX chart built for it (0.6.11). Since FerroPIX 0.0.71 a pseudonymisation domain
+The chart pins FerroPIX 0.0.74 by digest (`ferropix.image`) with the
+FerroPIX chart built for it (0.6.12). Since FerroPIX 0.0.71 a pseudonymisation domain
 names its clients in the list `consumer_client_ids`, and FerroPIX refuses to start with
 the former `consumer_client_id`. Since FerroPIX 0.0.40 an
 `[auth.issuer.<name>]` entry names its `issuer` and its own `audience`, and
@@ -258,7 +258,8 @@ roles**, `v3-ParticipationType` (CC0 1.0), which the viewer offers for a care
 relationship. The chart carries those files and mounts them as a ConfigMap, so a fresh install from the registry serves
 terminology with no repository checkout.
 `terminology.codeSystems.existingConfigMap` swaps in a ConfigMap of your own FHIR
-JSON; put HL7's two files in it too, or the viewer lists no care roles. No licensed terminology ships with FerroEHR or FerroTERM. One caveat with
+JSON; put HL7's two files in it too, or the viewer lists no care roles (with
+`bridge.enabled` the value set alone, see [below](#ferrobridge-the-fhir-bridge-off-by-default)). No licensed terminology ships with FerroEHR or FerroTERM. One caveat with
 a ConfigMap of your own: the pod's rollout annotation hashes the chart's own seed
 files and the NAME you gave, not the contents of an object the chart does not
 own, so editing that ConfigMap updates the volume while the running pods keep
@@ -445,16 +446,41 @@ chart adds FerroBRIDGE's pods to it, and FerroTERM's policy admits them too.
 the keys of FerroBRIDGE's
 [configuration reference](https://ferrobridge.eu/docs/operate/configuration.html).
 FerroBRIDGE refuses an unknown key at boot. The render refuses a key the chart
-writes (`cdr.endpoint`, `server.listen`, `terminology` while
+writes (`cdr.endpoint`, `server.listen`, `state.seal`, `state.numbers`, `terminology` while
 FerroTERM runs, `mappings.directory` while the chart mounts the mappings) and
 any secret-shaped key, such as a password, a token or `cdm.url`: set its
 `_file` sibling and mount the file with `bridge.extraVolumes` and
-`bridge.extraVolumeMounts`. FerroBRIDGE's FHIR facade (`[facade]`) keeps its
-identity map in a file it writes, and the root filesystem is read-only, so
-turning the facade on also takes a PersistentVolumeClaim of yours mounted with
-those two keys and named in `facade.identity_store`, with
-`bridge.strategy={type: Recreate}` when the claim is ReadWriteOnce. Back that
-volume up with the CDR's database.
+`bridge.extraVolumeMounts`. 
+
+**The FHIR facade, the inbound intake and the operator API need a state
+store**, a PostgreSQL 19 database whose DSN you name in
+`bridge.state.existingSecret`. FerroBRIDGE seals what it keeps there under keys
+in two more Secrets:
+
+| Secret | Holds | Value that names your own |
+|---|---|---|
+| `<release>-bridge-state-seal` | the lookup key and the seal keys | `bridge.state.seal.existingSecret` |
+| `<release>-bridge-state-numbers` | the key of the patient numbers each composition came in under | `bridge.state.numbers.existingSecret` |
+
+Name neither and the chart makes both once, keeps them on uninstall and uses
+them again at every upgrade. If you render the chart with `helm template`, as
+Argo CD does, name both yourself, since a render finds no earlier key. Naming the
+first without the second is refused. Make each key with
+`openssl rand -base64 32`, and back both Secrets up with the database.
+
+**The rights of FerroBRIDGE's client** depend on the lanes you use:
+[the list for each lane](https://ferrobridge.eu/docs/operate/cdr-rights.html)
+names the scopes for `bridge.cdr.oauth.scope` and the grants in FerroEHR. To
+let FerroBRIDGE store the templates of its own mappings, set
+`bridge.config.mappings.store_templates: true` and give it
+`system/template-*.cr`.
+
+**With `terminology.enabled` too, FerroTERM also loads
+`/usr/share/ferroterm/hl7v2`**, the HL7 version 2 tables and maps in its image,
+which FerroBRIDGE translates with. HL7's code system `v3-ParticipationType` is
+among them, so the chart leaves its own copy out. Leave it out of a
+`terminology.codeSystems.existingConfigMap` of yours as well, and keep the value
+set: FerroTERM does not start on two resources with one id.
 
 Probes use FerroBRIDGE's own endpoints: liveness `/health/liveness`, readiness
 `/health/readiness`, which answers `503` while the CDR or FerroTERM is

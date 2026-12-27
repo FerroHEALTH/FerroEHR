@@ -235,6 +235,11 @@ delete it on uninstall (`helm.sh/resource-policy: keep`). **Back it up with
 the database.** The store pins the lookup key, so a store whose keys are
 lost, or replaced by new ones, cannot be read again.
 
+The patient number each composition came in under is sealed with a key of its
+own, in a third Secret: yours in `bridge.state.numbers.existingSecret`, or one
+the chart generates and keeps the same way. Back it up too. A release that names
+its own seal Secret has to name this one as well, or the render is refused.
+
 With `bridge.config.facade.enabled` the render also needs
 `bridge.config.facade.custodian` (the healthcare provider that holds the
 records) and `bridge.config.identity_source`, whose endpoint is this
