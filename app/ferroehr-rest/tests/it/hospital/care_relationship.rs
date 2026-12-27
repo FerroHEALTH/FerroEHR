@@ -330,7 +330,6 @@ async fn every_path_to_a_care_relationship_is_decided_and_logged_per_subject() {
             "a version at a time",
             format!("{EXT}/demographic/party_relationship/{id}?version_at_time={later}"),
         ),
-        ("the versioned object", versioned.clone()),
         (
             "the revision history",
             format!("{versioned}/revision_history"),

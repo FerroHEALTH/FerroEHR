@@ -1297,7 +1297,7 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
             "/ferroehr/rest/extensions/v1/demographic/versioned_party_relationship",
         ],
         flag: "no its-rest operation governs this",
-        operations: 7,
+        operations: 6,
     },
     NonSpecFamily {
         // ITS-REST publishes an ad-hoc and a stored query and nothing else;
@@ -1314,14 +1314,6 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         prefixes: &["/ferroehr/rest/extensions/v1/definition/archetype/"],
         flag: "no its-rest operation governs this",
         operations: 7,
-    },
-    NonSpecFamily {
-        // The ADL 1.4 to ADL 2 conversion of a stored operational template;
-        // the released Definition API declares no conversion.
-        label: "the ADL 1.4 to ADL 2 template conversion extension",
-        prefixes: &["/ferroehr/rest/extensions/v1/definition/template/"],
-        flag: "no its-rest operation governs this",
-        operations: 1,
     },
     NonSpecFamily {
         // EHR-Extract export, import and the dry-run check; the release

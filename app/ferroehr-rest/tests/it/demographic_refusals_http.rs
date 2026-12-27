@@ -35,13 +35,9 @@ async fn an_unknown_versioned_party_is_404() {
 #[tokio::test]
 async fn an_unknown_versioned_relationship_is_404() {
     let (_db, app) = common::app(common::api_config(false)).await;
-    for path in [
-        format!("/demographic/versioned_party_relationship/{VO}"),
-        format!("/demographic/versioned_party_relationship/{VO}/revision_history"),
-    ] {
-        let (status, body) = status_of(&app, &path).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
-    }
+    let path = format!("/demographic/versioned_party_relationship/{VO}/revision_history");
+    let (status, body) = status_of(&app, &path).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
 }
 
 #[tokio::test]

@@ -55,7 +55,6 @@ definition_template_adl1.4_example_get	true	Some(Clinical)	false	Some((Read, Tem
 definition_template_adl1.4_get	true	Some(Clinical)	false	Some((Read, Template))	Read	false	false
 definition_template_adl1.4_list	true	Some(Clinical)	false	Some((Read, Template))	Read	false	false
 definition_template_adl1.4_upload	true	Some(Clinical)	true	Some((Create, Template))	Create	false	false
-definition_template_adl14_convert	false	-	-	Some((Read, Template))	-	false	false
 definition_template_adl2_example_get	true	Some(Clinical)	false	Some((Read, Template))	Read	false	false
 definition_template_adl2_get	true	Some(Clinical)	false	Some((Read, Template))	Read	false	false
 definition_template_adl2_list	true	Some(Clinical)	false	Some((Read, Template))	Read	false	false
@@ -181,7 +180,6 @@ versioned_ehr_status_revision_history	true	Some(Clinical)	false	Some((Read, Ehr)
 versioned_ehr_status_version_get_at_time	true	Some(Clinical)	false	Some((Read, Ehr))	Read	false	false
 versioned_ehr_status_version_get_by_id	true	Some(Clinical)	false	Some((Read, Ehr))	Read	false	false
 versioned_party_get	true	Some(Clinical)	false	Some((Read, Demographic))	Read	false	false
-versioned_party_relationship_get	false	-	-	Some((Read, Demographic))	-	false	false
 versioned_party_revision_history	true	Some(Clinical)	false	Some((Read, Demographic))	Read	false	false
 versioned_party_version_get_at_time	true	Some(Clinical)	false	Some((Read, Demographic))	Read	false	false
 versioned_party_version_get_by_id	true	Some(Clinical)	false	Some((Read, Demographic))	Read	false	false

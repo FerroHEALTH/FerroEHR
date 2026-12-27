@@ -137,14 +137,6 @@ fn object_id_from_template_paths() {
         ),
         Some("t.v1".to_owned())
     );
-    // The ADL 2 conversion names the template it reads.
-    assert_eq!(
-        object_id_from_path(
-            "definition_template_adl14_convert",
-            "/x/definition/template/adl1.4/vital_signs.v1/adl2"
-        ),
-        Some("vital_signs.v1".to_owned())
-    );
 }
 
 #[test]

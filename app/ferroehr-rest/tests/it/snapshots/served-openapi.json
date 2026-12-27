@@ -3367,80 +3367,6 @@
         }
       }
     },
-    "/ferroehr/rest/extensions/v1/definition/template/adl1.4/{template_id}/adl2": {
-      "get": {
-        "tags": [
-          "definition-archetype"
-        ],
-        "summary": "Convert a stored ADL 1.4 operational template to ADL 2\n(`GET /definition/template/adl1.4/{template_id}/adl2`).",
-        "description": "**Our own extension: no ITS-REST operation governs this**, and no openEHR\nspecification defines a conversion operation (module docs). The template is decomposed into one source per\nembedded archetype root; the store is only read.",
-        "operationId": "definition_template_adl14_convert",
-        "parameters": [
-          {
-            "name": "template_id",
-            "in": "path",
-            "description": "The `template_id` of a stored ADL 1.4 operational template, matched case-insensitively (BASE `master05` §\"Composite Identifiers and Case\").",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "IDCR Allergies List.v0"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The at-coded ADL 2.4 conversion: one root per embedded archetype root, the template's top root first, each with its ADL 2 source, conversion log and `conversion_details`, and the slot fills that joined them in `structure`. No openEHR specification governs this conversion: our own design.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Conversion"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No operational template with that id.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "406": {
-            "description": "The conversion is served as `application/json` only.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The stored template no longer converts: it does not parse, or a root does not convert or print as ADL 2.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/ferroehr/rest/extensions/v1/demographic/party_relationship": {
       "post": {
         "tags": [
@@ -4283,109 +4209,6 @@
           },
           "415": {
             "description": "The request DECLARES a Simplified `Content-Type`. A `DELETE` sends no payload, but the declaration is refused before the write because an untemplated resource has no template to expand one against (`Resources.md` §\"Simplified Formats\"). An absent `Content-Type` declares nothing to refuse.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ferroehr/rest/extensions/v1/demographic/versioned_party_relationship/{versioned_object_uid}": {
-      "get": {
-        "tags": [
-          "demographic-relationship"
-        ],
-        "summary": "Retrieve the `VERSIONED_PARTY_RELATIONSHIP` container\n(`GET /demographic/versioned_party_relationship/{versioned_object_uid}`).",
-        "description": "**Our own extension — no ITS-REST operation governs this** (see\n[`party_relationship_create`] and the module docs) and is excluded from any\nconformance-profile claim.",
-        "operationId": "versioned_party_relationship_get",
-        "parameters": [
-          {
-            "name": "versioned_object_uid",
-            "in": "path",
-            "description": "The version-container id of the relationship (a HIER_OBJECT_ID / `versioned_object_uid`, `Resources.md` §\"Identifier types\").",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "1f2a3b4c-5d6e-4f70-8192-a3b4c5d6e7f8"
-          },
-          {
-            "name": "Accept",
-            "in": "header",
-            "description": "This container is served as canonical `application/json`; an `Accept` that excludes JSON is `406`.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "example": "application/json"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The VERSIONED_OBJECT container of the relationship, as canonical JSON. No `Location`: §Location restricts the header to creation/redirect responses (`Requests_and_responses.md`).",
-            "headers": {
-              "ETag": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The weak entity tag `W/\"<versioned_object_uid>\"` — the `ETag` value \"is usually taken from e.g. VERSIONED_OBJECT.uid.value, VERSION.uid.value\" (§\"ETag and Last-Modified\"). A container body exposes no commit audit, so no `Last-Modified` accompanies it."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "400": {
-            "description": "The `versioned_object_uid` is not a well-formed id — the overview table's `400` row, \"syntactically invalid content\" (`Requests_and_responses.md` §\"HTTP status codes\").",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such relationship container, or a care relationship the caller may not read — the overview table's `404` row.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "406": {
-            "description": "The `Accept` header cannot be satisfied: the container is served as canonical JSON only, so an `Accept` excluding `application/json` is refused (`Resources.md` §\"JSON Format\").",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "The request DECLARES a Simplified `Content-Type`, refused before the read because an untemplated resource has no template to expand one against (`Resources.md` §\"Simplified Formats\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24991,14 +24814,14 @@
             "items": {
               "$ref": "#/components/schemas/Root"
             },
-            "description": "One converted source per archetype root; for a template the top root\ncomes first, then the embedded roots in document order."
+            "description": "The one converted source."
           },
           "structure": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Fill"
             },
-            "description": "The slot fills that joined the roots in the operational template;\nempty for an archetype."
+            "description": "Always empty: an archetype has no filled slot."
           }
         }
       },
