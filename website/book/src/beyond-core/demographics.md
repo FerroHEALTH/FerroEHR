@@ -106,7 +106,6 @@ relative to it:
 |---|---|---|
 | `POST` | `/demographic/party_relationship` | create a relationship |
 | `GET`/`PUT`/`DELETE` | `/demographic/party_relationship/{uid_based_id}` | read / update / delete |
-| `GET` | `/demographic/versioned_party_relationship/{versioned_object_uid}` | the versioned container |
 | `GET` | `/demographic/versioned_party_relationship/{versioned_object_uid}/revision_history` | revision history |
 | `GET` | `/demographic/versioned_party_relationship/{versioned_object_uid}/version[/{version_uid}]` | version at a time / by id |
 

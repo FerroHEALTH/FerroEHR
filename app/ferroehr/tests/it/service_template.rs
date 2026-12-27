@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::{Clash, Invalid, Malformed, Missing, Refusal};
+use ferroehr::service::FerroEhrService;
 use ferroehr::service::definition::types::TemplateListFilter;
 use ferroehr::service::list::Page;
 
@@ -286,8 +287,23 @@ async fn example_with_invalid_detail_level_is_bad_request() {
     );
 }
 
-/// The OPT-1.4 → ADL2 conversion capability (service-only, no wire): a stored
-/// operational template is loaded by `template_id`, decomposed into one
+/// The stored template `template_id`, converted by the library.
+async fn converted(
+    svc: &FerroEhrService,
+    template_id: &str,
+) -> openehr_adl::adl14::opt::OptConversion {
+    let text = svc
+        .template_adl14_get(template_id)
+        .await
+        .expect("the stored template");
+    let xml = std::str::from_utf8(&text).expect("a stored template is UTF-8");
+    let opt = openehr_its::opt14::from_xml(xml).expect("the stored template parses");
+    openehr_adl::adl14::opt::convert_opt_to_adl2(&opt, jiff::Timestamp::now())
+        .expect("the stored template converts")
+}
+
+/// The OPT 1.4 to ADL 2 conversion of `openehr-adl` over a template read back
+/// from the store: it is decomposed into one
 /// 1.4-shaped source per embedded archetype root, and each is converted to ADL2 source text. No
 /// openEHR spec governs 1.4 → 2 conversion — our own design/extension.
 #[tokio::test]
@@ -301,13 +317,9 @@ async fn opt_converts_to_adl2_sources() {
         .expect("the upload names its template_id")
         .to_owned();
 
-    // The service loads the stored OPT by template_id, decomposes + converts it, and
-    // returns one ADL2 source per embedded archetype root (>= 2 here: the
+    // The conversion answers one ADL2 source per embedded archetype root (>= 2 here: the
     // COMPOSITION root and the embedded OBSERVATION).
-    let conversion = svc
-        .adl14_convert_opt_to_adl2(template_id)
-        .await
-        .expect("convert stored OPT to ADL2");
+    let conversion = converted(&svc, &template_id).await;
     assert!(
         !conversion.structure.is_empty(),
         "the embedded OBSERVATION fills a slot of the COMPOSITION"
@@ -328,7 +340,7 @@ async fn opt_converts_to_adl2_sources() {
 
     // An unknown OPT id is a 404 (`template_does_not_exist`).
     let missing = svc
-        .adl14_convert_opt_to_adl2("unknown template.v0".to_owned())
+        .template_adl14_get("unknown template.v0")
         .await
         .expect_err("unknown OPT id must 404");
     assert!(
@@ -644,7 +656,6 @@ async fn a_template_stored_before_a_rule_stays_usable() {
         .await
         .expect("the stored template builds");
     assert_eq!(built.template_id, TEMPLATE_ID);
-    svc.adl14_convert_opt_to_adl2(TEMPLATE_ID.to_owned())
-        .await
-        .expect("the stored template converts");
+    let roots = converted(&svc, TEMPLATE_ID).await.roots;
+    assert_ne!(roots.len(), 0, "the stored template converts");
 }

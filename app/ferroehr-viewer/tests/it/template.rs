@@ -38,9 +38,8 @@ async fn serve(
     Ok(())
 }
 
-/// The ADL 1.4 template converted to ADL 2, the CDR's own extension.
-const VITALS_ADL2: &str =
-    "/ferroehr/rest/extensions/v1/definition/template/adl1.4/Example%20vital%20signs.v1/adl2";
+/// An invented OPT of a composition with two observations.
+const TWO_ROOTS: &str = include_str!("../fixtures/two-observations.opt");
 
 /// A signed-in viewer over the fixtures and both templates' reads.
 async fn signed_in() -> Result<(Viewer, String), Box<dyn Error>> {
@@ -61,14 +60,6 @@ async fn signed_in() -> Result<(Viewer, String), Box<dyn Error>> {
         "application/xml",
         "template.opt",
         "application/xml",
-    )
-    .await?;
-    serve(
-        &viewer,
-        VITALS_ADL2,
-        "application/json",
-        "template-adl2-conversion.json",
-        "application/json",
     )
     .await?;
     serve(
@@ -165,6 +156,13 @@ async fn an_adl14_source_is_its_opt_with_size_and_digest() {
 #[tokio::test]
 async fn an_adl14_source_converts_to_adl2_root_by_root() {
     let (viewer, session) = signed_in().await.expect("the viewer serves");
+    Mock::given(method("GET"))
+        .and(path(VITALS))
+        .and(header("accept", "application/xml"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(TWO_ROOTS, "application/xml"))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
     let page = viewer
         .app
         .get("/templates/Example%20vital%20signs.v1/source?format=adl2")
@@ -173,10 +171,14 @@ async fn an_adl14_source_converts_to_adl2_root_by_root() {
     page.assert_ok();
     page.assert_inertia()
         .equals("template.source.value.format", "adl2")
-        .equals(
-            "template.source.value.text",
-            "archetype (adl_version=2.4; rm_release=1.1.0; generated)\n    openEHR-EHR-COMPOSITION.encounter.v1.0.0\n\narchetype (adl_version=2.4; rm_release=1.1.0; generated)\n    openEHR-EHR-OBSERVATION.blood_pressure.v2.0.0\n",
-        );
+        .equals("template.source.state", "read");
+    let drawn = page.text();
+    let at = |root: &str| {
+        drawn
+            .find(root)
+            .unwrap_or_else(|| panic!("{root} is drawn"))
+    };
+    assert!(at("openEHR-EHR-COMPOSITION.") < at("openEHR-EHR-OBSERVATION."));
 }
 
 #[tokio::test]

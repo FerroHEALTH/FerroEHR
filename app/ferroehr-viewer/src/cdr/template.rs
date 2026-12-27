@@ -8,12 +8,12 @@
 //! answers the web template under `Accept: application/openehr.wt+json`
 //! (Simplified Formats, "Web Template Metadata") and the OPT under
 //! `Accept: application/xml`; `GET {api}definition/template/adl2/{id}`
-//! answers the ADL 2 source under `Accept: text/plain`. An ADL 1.4
-//! template's ADL 2 form is the CDR's own extension,
-//! `GET {ext}definition/template/adl1.4/{id}/adl2`, one converted source
-//! per archetype root.
+//! answers the ADL 2 source under `Accept: text/plain`. The viewer
+//! converts an ADL 1.4 template to ADL 2 itself with `openehr-adl`, one
+//! source per archetype root.
 
 use http::{HeaderValue, Method, StatusCode};
+use openehr_adl::adl14::opt::convert_opt_to_adl2;
 use openehr_its::rest::client::{ClientError, Request, path_segment};
 use openehr_its::rest::generated::definition::TemplateIdentifier;
 use serde::Deserialize;
@@ -127,18 +127,17 @@ pub enum SourceFormat {
     Adl2,
 }
 
-/// One converted root of an ADL 1.4 template.
-#[derive(Deserialize)]
-struct Root {
-    /// Its ADL 2 source.
-    adl2: String,
-}
-
-/// An ADL 1.4 template's ADL 2 conversion.
-#[derive(Deserialize)]
-struct Conversion {
-    /// Its roots, the template's own first.
-    roots: Vec<Root>,
+/// The ADL 2 form of the OPT `source`: its converted roots one after the other,
+/// the template's own first.
+///
+/// # Errors
+/// Returns [`CdrError::Shape`] for an OPT that does not read or convert.
+fn converted(source: &str) -> Result<String, CdrError> {
+    let opt = openehr_its::opt14::from_xml(source).map_err(|_no_template| CdrError::Shape)?;
+    let conversion = convert_opt_to_adl2(&opt, jiff::Timestamp::now())
+        .map_err(|_unconverted| CdrError::Shape)?;
+    let roots: Vec<String> = conversion.roots.into_iter().map(|root| root.adl2).collect();
+    Ok(roots.join("\n"))
 }
 
 /// The Definition API's path of the template `template_id` of `adl`.
@@ -186,8 +185,8 @@ impl Cdr {
     /// converted roots one after the other, or an ADL 2 template's source.
     ///
     /// # Errors
-    /// Returns [`CdrError::Shape`] for an OPT asked of an ADL 2 template or
-    /// a source that is no text, [`CdrError::Status`] for any answer but
+    /// Returns [`CdrError::Shape`] for an OPT asked of an ADL 2 template, one
+    /// that does not convert, or a source that is no text, [`CdrError::Status`] for any answer but
     /// `200`, and the errors of the call.
     pub async fn template_source(
         &self,
@@ -198,29 +197,19 @@ impl Cdr {
     ) -> Result<String, CdrError> {
         let path = template_path(adl, template_id);
         let request = match (adl, format) {
-            (Adl::Adl14, SourceFormat::Opt) => accepting(path, "application/xml")?,
-            (Adl::Adl14, SourceFormat::Adl2) => {
-                let request = accepting(format!("{path}/adl2"), "application/json")?;
-                let conversion: Conversion = decode(
-                    &self
-                        .answer(&self.extensions, request, credential, StatusCode::OK)
-                        .await?,
-                )?;
-                return Ok(conversion
-                    .roots
-                    .into_iter()
-                    .map(|root| root.adl2)
-                    .collect::<Vec<_>>()
-                    .join("\n"));
-            }
+            (Adl::Adl14, _) => accepting(path, "application/xml")?,
             (Adl::Adl2, SourceFormat::Adl2) => accepting(path, "text/plain")?,
             (Adl::Adl2, SourceFormat::Opt) => return Err(CdrError::Shape),
         };
-        text(
+        let source = text(
             &self
                 .answer(&self.api, request, credential, StatusCode::OK)
                 .await?,
-        )
+        )?;
+        match (adl, format) {
+            (Adl::Adl14, SourceFormat::Adl2) => converted(&source),
+            _ => Ok(source),
+        }
     }
 
     /// Uploads the operational template `content` of `adl` and answers the

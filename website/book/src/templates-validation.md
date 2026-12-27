@@ -309,17 +309,15 @@ Properties worth knowing before you build on these:
 
 ### Converting ADL 1.4 to ADL 2 (a FerroEHR extension)
 
-Two read-only routes, also under the extensions root, convert what you
-stored in ADL 1.4 to ADL 2:
-
-| Route | What it converts |
-|---|---|
-| `GET /definition/archetype/adl1.4/{archetype_id}/adl2` | A stored ADL 1.4 archetype |
-| `GET /definition/template/adl1.4/{template_id}/adl2` | A stored ADL 1.4 operational template, one ADL 2 archetype per archetype root it embeds |
+A read-only route, also under the extensions root, converts a stored ADL 1.4
+archetype to ADL 2: `GET /definition/archetype/adl1.4/{archetype_id}/adl2`.
+For a template, read its OPT with `GET /definition/template/adl1.4/{template_id}`
+(`Accept: application/xml`) and convert it with `convert_opt_to_adl2` of the
+`openehr-adl` crate, which answers one ADL 2 source per archetype root.
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "$FERROEHR/ferroehr/rest/extensions/v1/definition/template/adl1.4/vital_signs.v1/adl2"
+  "$FERROEHR/ferroehr/rest/extensions/v1/definition/archetype/adl1.4/openEHR-EHR-OBSERVATION.blood_pressure.v1/adl2"
 ```
 
 The answer is `application/json`:

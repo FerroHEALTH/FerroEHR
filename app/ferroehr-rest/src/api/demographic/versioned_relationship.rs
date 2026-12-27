@@ -39,69 +39,8 @@ use super::relationship::party_relationship_create;
 /// router, one `routes!` per path (see the module docs).
 pub(crate) fn versioned_relationship_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(versioned_party_relationship_get))
         .routes(routes!(party_relationship_revision_history))
         .routes(routes!(party_relationship_version_get_by_id))
-}
-
-guarded_handler! {
-    /// Retrieve the `VERSIONED_PARTY_RELATIONSHIP` container
-    /// (`GET /demographic/versioned_party_relationship/{versioned_object_uid}`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (see
-    /// [`party_relationship_create`] and the module docs) and is excluded from any
-    /// conformance-profile claim.
-    #[utoipa::path(
-        get, path = "/demographic/versioned_party_relationship/{versioned_object_uid}", tag = "demographic-relationship",
-        params(
-            ("versioned_object_uid" = String, Path,
-             description = "The version-container id of the relationship (a \
-                            HIER_OBJECT_ID / `versioned_object_uid`, `Resources.md` \
-                            §\"Identifier types\").",
-             example = "1f2a3b4c-5d6e-4f70-8192-a3b4c5d6e7f8"),
-            ("Accept" = Option<String>, Header,
-             description = "This container is served as canonical `application/json`; \
-                            an `Accept` that excludes JSON is `406`.",
-             example = "application/json")
-        ),
-        responses(
-            (status = 200, description = "The VERSIONED_OBJECT container of the \
-                                          relationship, as canonical JSON. No \
-                                          `Location`: §Location restricts the header \
-                                          to creation/redirect responses \
-                                          (`Requests_and_responses.md`).",
-             body = serde_json::Value,
-             headers(
-                 ("ETag" = String,
-                  description = "The weak entity tag `W/\"<versioned_object_uid>\"` — \
-                                 the `ETag` value \"is usually taken from e.g. \
-                                 VERSIONED_OBJECT.uid.value, VERSION.uid.value\" \
-                                 (§\"ETag and Last-Modified\"). A container body \
-                                 exposes no commit audit, so no `Last-Modified` \
-                                 accompanies it.")
-             )),
-            (status = 400, description = "The `versioned_object_uid` is not a \
-                                          well-formed id — the overview table's `400` \
-                                          row, \"syntactically invalid content\" \
-                                          (`Requests_and_responses.md` §\"HTTP status \
-                                          codes\")."),
-            NoCredential,
-            (status = 404, description = "No such relationship container, or a care \
-                                          relationship the caller may not read — the \
-                                          overview table's `404` row."),
-            (status = 406, description = "The `Accept` header cannot be satisfied: the \
-                                          container is served as canonical JSON only, \
-                                          so an `Accept` excluding `application/json` \
-                                          is refused (`Resources.md` §\"JSON \
-                                          Format\")."),
-            (status = 415, description = "The request DECLARES a Simplified \
-                                          `Content-Type`, refused before the read \
-                                          because an untemplated resource has no \
-                                          template to expand one against \
-                                          (`Resources.md` §\"Simplified Formats\").")
-        )
-    )]
-    versioned_party_relationship_get => get
 }
 
 guarded_handler! {
@@ -221,21 +160,6 @@ guarded_handler! {
         )
     )]
     party_relationship_version_get_by_id => version_get_by_id
-}
-
-/// The `versioned_party_relationship_get` operation.
-///
-/// The versioned reads carry the weak `ETag` (+ `Last-Modified` where the
-/// served body exposes a commit audit) the overview §"`ETag` and
-/// Last-Modified" asks of `VERSION` / `VERSIONED_OBJECT` responses, and no
-/// `Location` (§Location — creation/redirect only).
-pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let (vo, object) = container(&parts)?;
-    let read = state
-        .backend()
-        .versioned_party_relationship_get(object)
-        .await?;
-    Ok(versioned(&parts.headers, &vo, read))
 }
 
 /// The `party_relationship_revision_history` operation.

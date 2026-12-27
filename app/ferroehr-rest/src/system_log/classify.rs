@@ -255,10 +255,6 @@ mod tests {
             audit_for("definition_template_adl1.4_get"),
             Some((Read, Template))
         );
-        assert_eq!(
-            audit_for("definition_template_adl14_convert"),
-            Some((Read, Template))
-        );
         assert_eq!(audit_for("person_create"), Some((Create, Demographic)));
         assert_eq!(audit_for("role_tags_delete"), Some((Delete, Demographic)));
         assert_eq!(audit_for("ehr_status_tags_get"), Some((Read, Ehr)));

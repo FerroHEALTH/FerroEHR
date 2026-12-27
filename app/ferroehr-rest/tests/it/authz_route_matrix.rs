@@ -212,10 +212,6 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     ("GET", "/definition/archetype/adl1.4/{archetype_id}/adl2"),
     // The conversion extension's template route, spelled from the REST root:
     // its path would otherwise read as the released template group's.
-    (
-        "GET",
-        "/ferroehr/rest/extensions/v1/definition/template/adl1.4/{template_id}/adl2",
-    ),
     ("GET", "/definition/archetype/adl2"),
     ("GET", "/definition/archetype/adl2/{archetype_id}"),
     ("GET", "/demographic/tags"),
@@ -243,10 +239,6 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     (
         "GET",
         "/demographic/versioned_party/{versioned_object_uid}/version/{version_uid}",
-    ),
-    (
-        "GET",
-        "/demographic/versioned_party_relationship/{versioned_object_uid}",
     ),
     (
         "GET",

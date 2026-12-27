@@ -1196,7 +1196,7 @@ async fn inline_relationships_are_stored_and_served_verbatim() {
     // DISJOINT: the inline relationship minted no relationship container, so
     // the party's own container id is not a relationship either.
     let not_a_relationship = svc
-        .versioned_party_relationship_get(crate::fixtures::object(vo))
+        .party_relationship_revision_history(crate::fixtures::object(vo))
         .await;
     assert!(
         matches!(

@@ -25,7 +25,7 @@ use std::str::FromStr;
 use openehr_adl::adl14::convert::{ConvertConfig, ConvertError, convert};
 use openehr_adl::adl14::differ::differentiate;
 use openehr_adl::adl14::log::ConversionLog;
-use openehr_adl::adl14::opt::{ConvertedRoot, OptConversion, convert_opt_to_adl2};
+use openehr_adl::adl14::opt::{ConvertedRoot, OptConversion};
 use openehr_adl::adl14::specialised_codes::check_introduced_codes;
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::error::SyntaxError;
@@ -189,46 +189,6 @@ impl FerroEhrService {
             .map_err(|errs| conversion_refused(ConvertError::Parse(errs)))?;
         check_introduced_codes(archetype, &parent).map_err(conversion_refused)?;
         Ok(Some(parent))
-    }
-
-    /// Converts a stored ADL 1.4 **operational template** (by its `template_id`)
-    /// to ADL 2: one ADL 2 source per embedded archetype root (the top root
-    /// first, then each component in document order), each with its conversion
-    /// log and details, and the slot fills that joined them.
-    ///
-    /// [`convert_opt_to_adl2`] decomposes the flattened OPT into one scoped
-    /// source per embedded root and converts each. The `template_id` is matched
-    /// case-insensitively (BASE master05 §Composite Identifiers and Case).
-    ///
-    /// NOTE: no openEHR spec governs 1.4 to 2 conversion: our own design, served
-    /// as the extension route `GET /definition/template/adl1.4/{template_id}/adl2`.
-    ///
-    /// # Errors
-    ///
-    /// - No OPT with that `template_id` → `template_does_not_exist` (`404`).
-    /// - The stored OPT does not parse or does not convert → `content_invalid`
-    ///   (`422`).
-    /// - A database failure (`exception` → `500`).
-    pub async fn adl14_convert_opt_to_adl2(
-        &self,
-        template_id: String,
-    ) -> Result<OptConversion, ServiceError> {
-        let text = self.template_adl14_get(&template_id).await?;
-        let xml = std::str::from_utf8(&text).map_err(|e| {
-            ServiceError::content_invalid(
-                Violation::new(format!("stored OPT is not UTF-8: {e}")).with_source(e),
-            )
-        })?;
-        let opt = openehr_its::opt14::from_xml(xml).map_err(|e| {
-            ServiceError::content_invalid(
-                Violation::new(format!("stored OPT no longer parses: {e:?}")).with_source(e),
-            )
-        })?;
-        convert_opt_to_adl2(&opt, jiff::Timestamp::now()).map_err(|e| {
-            ServiceError::content_invalid(
-                Violation::new(format!("OPT 1.4 → 2 conversion failed: {e}")).with_source(e),
-            )
-        })
     }
 }
 

@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! End-to-end HTTP tests for the ADL 1.4 to ADL 2 **conversion** extension
-//! routes, `GET /definition/archetype/adl1.4/{archetype_id}/adl2` and
-//! `GET /definition/template/adl1.4/{template_id}/adl2`, driven through the
+//! route, `GET /definition/archetype/adl1.4/{archetype_id}/adl2`, and for the
+//! conversion of a served template by `openehr-adl`, driven through the
 //! assembled router over a real `FerroEhrService` on a real `PostgreSQL`.
 //!
-//! No openEHR spec governs these routes or the conversion: both are our own
+//! No openEHR spec governs the route or the conversion: both are our own
 //! design. What is asserted is the shape the served OpenAPI declares: the
 //! ADL 2 sources, each root's log and conversion details, and the fill
 //! structure.
 use axum::Router;
 use http::{StatusCode, header};
+use openehr_adl::adl14::opt::{OptConversion, convert_opt_to_adl2};
 use serde_json::Value;
 
 use crate::common;
@@ -63,6 +64,25 @@ async fn convert(app: &Router, relative: &str) -> (StatusCode, Option<String>, V
         .map(str::to_owned);
     let json = serde_json::from_str(&body).unwrap_or(Value::Null);
     (status, content_type, json)
+}
+
+/// The stored template `template_id` as ITS-REST answers it, its ADL 1.4 XML.
+async fn template(app: &Router, template_id: &str) -> (StatusCode, String) {
+    let uri = format!(
+        "{BASE}/definition/template/adl1.4/{}",
+        urlencoding::encode(template_id)
+    );
+    let request = common::req("GET", uri).accept("application/xml");
+    common::send_body(app, request.build()).await
+}
+
+/// The served template `template_id`, converted by `openehr-adl` as an
+/// application does it.
+async fn converted(app: &Router, template_id: &str) -> OptConversion {
+    let (status, xml) = template(app, template_id).await;
+    assert_eq!(status, StatusCode::OK, "{xml}");
+    let opt = openehr_its::opt14::from_xml(&xml).expect("the served template parses");
+    convert_opt_to_adl2(&opt, jiff::Timestamp::now()).expect("the served template converts")
 }
 
 /// Every root carries its ADL 2 text, a log with its three members and the
@@ -135,25 +155,11 @@ async fn a_stored_template_converts_to_adl2_roots_and_their_structure() {
     )
     .await;
 
-    let (status, content_type, conversion) = convert(
-        &app,
-        &format!(
-            "/definition/template/adl1.4/{}/adl2",
-            urlencoding::encode(&template_id)
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{conversion}");
-    assert!(
-        content_type.is_some_and(|c| c.starts_with("application/json")),
-        "the conversion is JSON"
-    );
-    assert_roots_well_formed(&conversion);
-    let ids: Vec<&str> = conversion["roots"]
-        .as_array()
-        .expect("roots")
+    let conversion = converted(&app, &template_id).await;
+    let ids: Vec<&str> = conversion
+        .roots
         .iter()
-        .filter_map(|r| r["archetype_id"].as_str())
+        .map(|root| root.archetype_id.as_str())
         .collect();
     assert_eq!(
         ids,
@@ -163,18 +169,21 @@ async fn a_stored_template_converts_to_adl2_roots_and_their_structure() {
         ],
         "the top root first, then the embedded one"
     );
-    let structure = conversion["structure"].as_array().expect("structure");
+    for root in &conversion.roots {
+        assert!(root.adl2.contains("archetype"), "{}", root.adl2);
+    }
     assert!(
-        structure.iter().any(|e| {
-            e["parent_archetype_id"] == "openEHR-EHR-COMPOSITION.minimal.v1"
-                && e["child_archetype_id"] == "openEHR-EHR-OBSERVATION.minimal.v1"
-                && e["slot_node_id"].is_string()
-                && e["parent_path"].is_string()
+        conversion.structure.iter().any(|fill| {
+            fill.parent_archetype_id == "openEHR-EHR-COMPOSITION.minimal.v1"
+                && fill.child_archetype_id == "openEHR-EHR-OBSERVATION.minimal.v1"
+                && !fill.slot_node_id.is_empty()
+                && !fill.parent_path.is_empty()
         }),
-        "the COMPOSITION to OBSERVATION fill is recorded: {conversion}"
+        "the COMPOSITION to OBSERVATION fill is recorded: {:?}",
+        conversion.structure
     );
 
-    let (status, _, body) = convert(&app, "/definition/template/adl1.4/unknown.v0/adl2").await;
+    let (status, body) = template(&app, "unknown.v0").await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }
 
@@ -186,28 +195,15 @@ async fn the_conversion_log_reports_what_adl2_cannot_express() {
     let (_pg, app) = common::test_router().await;
     let template_id = upload_template(&app, corpus("opt/valid/role.v2.opt")).await;
 
-    let (status, _, conversion) = convert(
-        &app,
-        &format!(
-            "/definition/template/adl1.4/{}/adl2",
-            urlencoding::encode(&template_id)
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{conversion}");
-    let role = conversion["roots"]
-        .as_array()
-        .expect("roots")
+    let conversion = converted(&app, &template_id).await;
+    let role = conversion
+        .roots
         .iter()
-        .find(|r| r["archetype_id"] == "openEHR-DEMOGRAPHIC-ROLE.Role.v1")
-        .unwrap_or_else(|| panic!("the ROLE root converts: {conversion}"));
-    let details = role["conversion_details"]
-        .as_object()
-        .expect("conversion details");
+        .find(|root| root.archetype_id == "openEHR-DEMOGRAPHIC-ROLE.Role.v1")
+        .expect("the ROLE root converts");
+    let details = &role.conversion_details;
     assert!(
-        details
-            .values()
-            .any(|v| v.as_str().is_some_and(|s| s.contains("ac0001"))),
+        details.values().any(|detail| detail.contains("ac0001")),
         "the dangling ac0001 is reported: {details:?}"
     );
     assert!(

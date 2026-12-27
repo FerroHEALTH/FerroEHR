@@ -61,8 +61,7 @@ The page has four tabs:
   version and languages. A FLAT path is the web template ids from the root
   joined by `/` (Simplified Formats, "FLAT format").
 - **Source:** an ADL 1.4 template as its OPT (`Accept: application/xml`) or
-  as ADL 2, one converted source per archetype root from the CDR's
-  `GET /definition/template/adl1.4/{template_id}/adl2` below `extensions/v1`.
+  as ADL 2, which the viewer converts from the OPT, one source per archetype root.
   An ADL 2 template shows its source (`Accept: text/plain`). The size and the SHA-256 of the
   text stand above it.
 - **Compositions:** the compositions committed against the template, at
