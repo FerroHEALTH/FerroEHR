@@ -268,7 +268,7 @@ async fn an_instant_is_found_at_every_offset() {
             &["other", "birth", "text"],
         ),
         (listed.clone(), &["birth"]),
-        (long, &of_the_long[..]),
+        (long, &of_the_long),
     ] {
         keeps(&svc, &ehr, &condition, want).await;
     }
