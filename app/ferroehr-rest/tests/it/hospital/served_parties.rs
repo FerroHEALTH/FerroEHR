@@ -425,25 +425,29 @@ async fn a_stored_query_names_its_parties_and_a_distinct_one_says_it_cannot() {
         "the uid each row shows names its party"
     );
 
-    for (aql, unnamed) in [
+    for (caller, aql, unnamed) in [
         (
+            "root",
             format!("SELECT DISTINCT p/name/value {of_two}"),
             "parties_unnamed",
         ),
         (
+            "jansen",
             "SELECT DISTINCT e/ehr_status/is_queryable FROM EHR e".to_owned(),
             "ehrs_unnamed",
         ),
     ] {
-        let distinct = query(&world, "root", &aql).await;
+        let distinct = query(&world, caller, &aql).await;
         let answered = distinct.json()["rows"].as_array().map_or(0, Vec::len);
         assert!(answered > 0, "{aql}: {}", distinct.body);
-        let said: Option<Value> =
-            sqlx::query_scalar("SELECT summary FROM audit.audit_event WHERE request_id = $1")
-                .bind(distinct.request_id())
-                .fetch_one(&world.pool)
-                .await
-                .expect("the record of the statement");
+        let said: Option<Value> = sqlx::query_scalar(
+            "SELECT summary FROM audit.audit_event \
+             WHERE request_id = $1 AND summary IS NOT NULL",
+        )
+        .bind(distinct.request_id())
+        .fetch_one(&world.pool)
+        .await
+        .expect("the record of the statement");
         let mut expected = json!({ "count": answered, "ehr_ids": [] });
         expected[unnamed] = json!(true);
         assert_eq!(said, Some(expected), "{aql}");
