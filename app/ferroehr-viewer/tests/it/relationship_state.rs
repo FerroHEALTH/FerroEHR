@@ -135,7 +135,8 @@ async fn holding(stored: Stored, state: VersionLifecycleState) -> (Viewer, Strin
             listed.remove(0)
         }
         Stored::Membership => {
-            serve(&viewer, MEMBERSHIPS, "membership.json").await;
+            let history = format!("{}/revision_history", stored.versioned());
+            serve(&viewer, &history, "membership-history.json").await;
             serde_json::from_str(&fixture("membership.json").expect("a fixture"))
                 .expect("a membership")
         }

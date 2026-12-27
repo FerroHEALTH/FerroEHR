@@ -593,9 +593,10 @@ h_care() {
 # readmission.
 h_care_validity() {
   local name="$1" n="$2" who="$3" validity="$4" body version
-  h_call "$n" admin GET "$HX/demographic/party_relationship/$(hv "$name")"
-  version="$(jq -r '.uid.value' <<<"$H_BODY")"
-  body="$(jq -c --argjson v "$validity" 'del(.uid) | .time_validity = $v' <<<"$H_BODY")"
+  h_call "$n" admin GET "$HX/demographic/versioned_party_relationship/$(hv "$name")/revision_history"
+  version="$(jq -r '.items[-1].version_id.value' <<<"$H_BODY")"
+  h_call "$n" admin GET "$HX/demographic/versioned_party_relationship/$(hv "$name")/version/$version"
+  body="$(jq -c --argjson v "$validity" '.data | del(.uid) | .time_validity = $v' <<<"$H_BODY")"
   H_IF_MATCH="\"$version\"" h_call "$n" "$who" PUT \
     "$HX/demographic/party_relationship/$version" "$body"
   [[ "$H_CODE" = 200 || "$H_CODE" = 204 ]]
