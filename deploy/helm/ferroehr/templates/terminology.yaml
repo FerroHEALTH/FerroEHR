@@ -55,7 +55,7 @@ metadata:
   labels:
     {{- include "ferroehr.terminologyLabels" . | nindent 4 }}
 data:
-{{ (.Files.Glob "files/terminology/*.json").AsConfig | indent 2 }}
+{{ include "ferroehr.terminologyCodeSystemFiles" . | indent 2 }}
 {{- end }}
 ---
 apiVersion: v1
@@ -133,7 +133,7 @@ spec:
         # into the volume while every pod keeps serving what it read at
         # startup. Same reasoning as the CDR's checksum/config.
         checksum/codesystems: {{ printf "%s|%s"
-          ((.Files.Glob "files/terminology/*.json").AsConfig)
+          (include "ferroehr.terminologyCodeSystemFiles" .)
           (.Values.terminology.codeSystems.existingConfigMap | toString) | sha256sum }}
       labels:
         {{- include "ferroehr.terminologySelectorLabels" . | nindent 8 }}
@@ -169,7 +169,7 @@ spec:
             # The code-system directory, mounted read-only from the ConfigMap
             # above (or the operator's).
             - name: FERROTERM__TERMINOLOGY__CODE_SYSTEMS
-              value: {{ .Values.terminology.codeSystems.mountPath | quote }}
+              value: {{ include "ferroehr.terminologyCodeSystemPaths" . | quote }}
             {{- if .Values.terminology.index.persistentVolumeClaim }}
             # A built index for a licensed release. Rendered ONLY when a claim
             # names one: with the variable unset FerroTERM serves the shaped

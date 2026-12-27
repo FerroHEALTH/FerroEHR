@@ -1498,7 +1498,7 @@ terminology:
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:25f7f489e78a98acae5065c7b26b1a0c0b432873f2c0dadc6eae8112e921a6ae
+    digest: sha256:4bf813e57e35b3a5ccca2db2a1be1f8252e754750ec3528203b240b77d9aeed5
   service:
     # -- Service type. ClusterIP deliberately: the CDR is the only caller.
     type: ClusterIP
@@ -1513,9 +1513,13 @@ terminology:
     # that ConfigMap propagates into the volume while every running pod keeps
     # serving what it read at boot. Restart the workload yourself after such an
     # edit (`kubectl rollout restart deployment/<release>-terminology`).
+    # With `bridge.enabled`, leave HL7's code system `v3-ParticipationType` out
+    # of yours: FerroTERM then loads its own copy and refuses to start on two.
     existingConfigMap: ""
     # -- Directory the code systems are mounted at, read-only; it is what
-    # `FERROTERM__TERMINOLOGY__CODE_SYSTEMS` names.
+    # `FERROTERM__TERMINOLOGY__CODE_SYSTEMS` names. With `bridge.enabled` the
+    # chart adds `/usr/share/ferroterm/hl7v2`, the HL7 version 2 tables and maps
+    # of the FerroTERM image, which FerroBRIDGE asks for.
     mountPath: /etc/ferroterm/codesystems
   index:
     # -- Name of an EXISTING PersistentVolumeClaim holding a built index for a
@@ -1661,7 +1665,7 @@ bridge:
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:7ff00e2def99fba5289e894334b313ed6e28a3cdbcf9b23ecdabb0f323ed0e99
+    digest: sha256:2bb9a2f0774d98843746555436de43edb301173a5e6caa18090ea6bedda3d51e
   service:
     # -- Service port. The Service is always ClusterIP and the container always
     # listens on 8080.
@@ -1723,7 +1727,8 @@ bridge:
   # database: create one and a role that owns it on a PostgreSQL 19 server,
   # this release's or another, and give the chart its DSN. FerroBRIDGE
   # applies its own migrations at start. With a DSN the chart writes
-  # `[state]` and `[state.seal]`; without one it writes neither, and the
+  # `[state]`, `[state.seal]` and `[state.numbers]`; without one it writes
+  # none of them, and the
   # render is refused when `config.facade.enabled`, `config.inbound` or
   # `config.operator.enabled` needs the store.
   state:
@@ -1765,6 +1770,18 @@ bridge:
       keys:
         - id: chart-1
           secretKey: seal_key_chart_1
+    numbers:
+      # -- Name of an EXISTING Secret holding the key the patient numbers are
+      # sealed under, the base64 of 32 random bytes (`openssl rand -base64 32`)
+      # and none of the `seal` keys. Required with `seal.existingSecret`; empty
+      # otherwise, the chart generates the key once, in a Secret it never
+      # deletes and reuses on every upgrade. Back it up with the database.
+      existingSecret: ""
+      # -- The keys, newest first, as in `seal.keys`: `secretKey` is the key
+      # WITHIN the numbers Secret.
+      keys:
+        - id: chart-1
+          secretKey: numbers_key_chart_1
   # -- Further FerroBRIDGE configuration, rendered into its config.toml beside
   # the keys the chart writes (FerroBRIDGE's configuration reference:
   # https://ferrobridge.eu/docs/operate/configuration.html). FerroBRIDGE
@@ -1772,7 +1789,7 @@ bridge:
   # silent default. Refused at render: `cdr.endpoint`,
   # `server.listen`, `terminology` while `terminology.enabled` is on,
   # `mappings.directory` while `mappings.existingConfigMap` is set,
-  # `state.url`, `state.url_file` and `state.seal`, which
+  # `state.url`, `state.url_file`, `state.seal` and `state.numbers`, which
   # `bridge.state` writes, and any secret-shaped key (a password, a token,
   # `cdm.url`, `state.url`), whose `_file` sibling takes a file you mount with
   # `extraVolumes`. With `facade.enabled` the render needs
@@ -1890,10 +1907,10 @@ ferropix:
   image:
     # -- The FerroPIX release the pinned `digest` belongs to. The dependency
     # chart deploys the digest, and the Artifact Hub entry names this tag.
-    tag: "0.0.73"
+    tag: "0.0.74"
     # -- FerroPIX image digest of release `tag`. Pinned here so
     # the image this chart deploys is stated by this chart.
-    digest: "sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322"
+    digest: "sha256:7d66b5ae50e65f309ec7c676de4d786e844e414e388cd70e545d39daebe7a015"
   config:
     server:
       # -- FerroPIX's `[server] base_path`, read here to build the FHIR base the

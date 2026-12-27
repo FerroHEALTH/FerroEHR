@@ -1313,7 +1313,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: terminology
-          image: "ghcr.io/ferrohealth/ferroterm@sha256:25f7f489e78a98acae5065c7b26b1a0c0b432873f2c0dadc6eae8112e921a6ae"
+          image: "ghcr.io/ferrohealth/ferroterm@sha256:4bf813e57e35b3a5ccca2db2a1be1f8252e754750ec3528203b240b77d9aeed5"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
