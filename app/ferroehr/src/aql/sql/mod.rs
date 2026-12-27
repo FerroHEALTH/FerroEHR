@@ -67,7 +67,6 @@ mod value;
 mod version_source;
 
 use crate::access_log::member::PartyClass;
-use crate::db::iden::{Ehr, Node};
 use crate::ids::EhrId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -80,7 +79,6 @@ use super::ir::{Coercion, Params, QueryDomain, QueryIr};
 use super::lineage::ArchetypeLineage;
 
 use elements::StepBinding;
-use expr::col;
 use readers::{EhrAccessReaders, PolicyParties};
 
 /// Static execution context the SQL generator needs beyond the IR: the CDR
@@ -611,30 +609,6 @@ impl<'a> Builder<'a> {
             .cloned()
             .zip(self.group_vos.iter().cloned())
             .chain(self.branch_roots.iter().cloned())
-            .collect()
-    }
-
-    /// The EHR id of every EHR a row of this query is drawn from: each bound
-    /// `EHR` source's `id`, then the `ehr_id` of each served root no source
-    /// covers.
-    ///
-    /// A query that reads only the `ehr` row (`FROM EHR e` with no
-    /// containment, or an `ehr_status` path) binds no versioned-object root
-    /// and still serves the EHR its row names, so the access log
-    /// ([`ACCESS_EHR_PREFIX`]) reads this one list. A root linked to an `EHR`
-    /// source names that source's EHR, so its column would repeat the
-    /// source's and its settings probe the source's (#5782). No openEHR spec
-    /// governs this: our own design.
-    fn served_ehr_ids(&self) -> Vec<sea_query::Expr> {
-        self.ehr_alias
-            .values()
-            .map(|alias| col(alias, Ehr::Id))
-            .chain(
-                self.served_roots()
-                    .iter()
-                    .filter(|(root, _)| !self.roots_linked_to_ehr.contains_key(root))
-                    .map(|(root, _)| col(root, Node::EhrId)),
-            )
             .collect()
     }
 

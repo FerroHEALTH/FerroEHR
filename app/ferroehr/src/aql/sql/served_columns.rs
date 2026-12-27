@@ -14,12 +14,36 @@ use crate::access_log::member::PartyClass;
 use crate::aql::ir::{
     EhrField, PathTarget, QueryDomain, QueryIr, SelectValue, Source, VersionField,
 };
-use crate::db::iden::VersionRow;
+use crate::db::iden::{Ehr, Node, VersionRow};
 
 use super::Builder;
 use super::expr::{col, derived_col, iden};
 
 impl Builder<'_> {
+    /// The EHR id of every EHR a row of this query is drawn from: each bound
+    /// `EHR` source's `id`, then the `ehr_id` of each served root no source
+    /// covers.
+    ///
+    /// A query that reads only the `ehr` row (`FROM EHR e` with no
+    /// containment, or an `ehr_status` path) binds no versioned-object root
+    /// and still serves the EHR its row names, so the access log
+    /// ([`super::ACCESS_EHR_PREFIX`]) reads this one list. A root linked to an `EHR`
+    /// source names that source's EHR, so its column would repeat the
+    /// source's and its settings probe the source's (#5782). No openEHR spec
+    /// governs this: our own design.
+    fn served_ehr_ids(&self) -> Vec<Expr> {
+        self.ehr_alias
+            .values()
+            .map(|alias| col(alias, Ehr::Id))
+            .chain(
+                self.served_roots()
+                    .iter()
+                    .filter(|(root, _)| !self.roots_linked_to_ehr.contains_key(root))
+                    .map(|(root, _)| col(root, Node::EhrId)),
+            )
+            .collect()
+    }
+
     /// Append the hidden access-logging columns: the EHR id of each bound
     /// `EHR` source and each bound VO root, after the projection.
     ///
