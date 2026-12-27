@@ -59,6 +59,4 @@ function accessLogReview(search: URLSearchParams) {
 }
 
 /** The review of every record's accesses. */
-export const answers: Answer[] = [
-    get('extensions/v1/admin/access-log', ({ search }) => json(accessLogReview(search))),
-];
+export const answers: Answer[] = [get('extensions/v1/admin/access-log', ({ search }) => json(accessLogReview(search)))];
