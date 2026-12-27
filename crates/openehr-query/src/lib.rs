@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: openEHR Foundation
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! openEHR QUERY (AQL 1.1.0): a hand-written lexer, parser, and AST over the
+//! openEHR QUERY (AQL 1.2.0, development): a hand-written lexer, parser, and AST over the
 //! canonical ANTLR4 grammar vendored at `vendor/grammar/`, with no ANTLR
 //! runtime dependency. AQL has no BMM meta-model, so this crate is written by
 //! hand against the grammar and tested against `vendor/examples/`.
@@ -26,4 +26,8 @@ pub mod printer;
 pub mod visit;
 
 /// The openEHR specification version this crate implements.
-pub const SPEC_VERSION: &str = "1.1.0";
+///
+/// AQL 1.2.0 is the development text (QUERY amendment record, "Release 1.2.0,
+/// unreleased"): the grammar of 1.1.0 with the version predicates described and
+/// `LATEST_VERSION` as the default of a `VERSION` without one (SPECQUERY-38).
+pub const SPEC_VERSION: &str = "1.2.0";

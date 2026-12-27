@@ -849,7 +849,8 @@ that served a single party writes the record a read of that party by its id
 does ([the access log](access-log.md)). A care relationship is
 recorded by its subject, and a query joined to an EHR by the EHR. Recording
 never changes the answer: it refuses, limits and orders nothing. A `SELECT
-DISTINCT` cannot say which parties its rows came from, and an aggregate that
+DISTINCT` that does not select the `uid/value` of its parties cannot say which
+they were, and an aggregate that
 read more than 10,000 rows does not name them; the one record of the statement [says
 so](audit.md#what-a-querys-record-does-not-name) (`parties_unnamed` in its
 `summary`).
@@ -945,6 +946,8 @@ FROM EHR e
 `LATEST_VERSION` (the default) reads the version of each object that was added
 last. That is a branch version (`…::2.1.1`) when a version received from another
 system was changed here, and the received one is then read with `ALL_VERSIONS`.
+A version is named by its id, on the trunk or a branch:
+`VERSION v[uid/value = '…::2.1.1']`.
 `ALL_VERSIONS` reads across history (including branch versions, where a version
 tree has any) so you can see how a record changed over time. A standard
 predicate on a version attribute selects the versions it holds for, with the
@@ -1205,9 +1208,6 @@ silently incorrect answer:
   refused; pick one.
 - **Regex node predicates.** `[{/…/}]` is archetype-definition syntax, not AQL
   value matching.
-- **Branch version addressing.** A version predicate may address trunk versions;
-  reading branch content is done by scoping `ALL_VERSIONS`, not by naming a
-  branch.
 - **Reading a variable declared under `NOT CONTAINS`.** `NOT CONTAINS` states
   that no such node exists, so a path through its variable has nothing to
   read.

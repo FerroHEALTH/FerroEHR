@@ -43,7 +43,7 @@ async fn rows(svc: &FerroEhrService, aql: &str) -> Result<Vec<Value>, ServiceErr
 
 /// The first cell of each row `aql` answers, as text.
 async fn first_cells(svc: &FerroEhrService, aql: &str) -> Vec<String> {
-    rows(svc, aql)
+    Box::pin(rows(svc, aql))
         .await
         .unwrap_or_else(|e| panic!("query {aql:?}: {e:?}"))
         .iter()

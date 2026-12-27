@@ -140,12 +140,13 @@ pub struct QueryOutcome {
     ///
     /// A care relationship is recorded by its subject instead: here by the
     /// `PERSON` when it has no EHR, else in [`Self::served_ehrs`]. Empty for a
-    /// `SELECT DISTINCT`, which names none, and for a query joined to an EHR,
+    /// `SELECT DISTINCT` that does not select the `uid` of each, and for a query joined to an EHR,
     /// whose subjects [`Self::served_ehrs`] names.
     pub served_parties: Vec<(uuid::Uuid, crate::access_log::member::PartyClass)>,
-    /// Whether this execution served parties [`Self::served_parties`] does not
-    /// name: a demographic `SELECT DISTINCT`, or an aggregate that read more
-    /// rows than [`crate::aql::sql::MAX_NAMED_PARTIES`]. The access record says so.
+    /// Whether this execution served EHRs or parties, by its [`Self::domain`],
+    /// that it does not name: a `SELECT DISTINCT` that does not select their
+    /// ids, or an aggregate over more rows of parties than
+    /// [`crate::aql::sql::MAX_NAMED_PARTIES`]. The access record says so.
     pub served_unnamed: bool,
     /// The storage domain the query read: the access record of a demographic
     /// query is filed under the demographic domain.

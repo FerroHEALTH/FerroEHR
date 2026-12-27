@@ -239,10 +239,6 @@ pub enum AqlFeatureError {
     )]
     UnsupportedContainment(String, String),
 
-    /// Branch (non-trunk) version addressing. QUERY §Predicates/Standard predicate (version).
-    #[error("branch version addressing is not supported (trunk-only; QUERY §Predicates)")]
-    BranchVersionAddressing,
-
     /// Both `TOP n` and `LIMIT n` in one query. QUERY §Query structure/LIMIT.
     #[error("TOP and LIMIT cannot be combined in one query (QUERY §Query structure/LIMIT)")]
     TopWithLimit,
