@@ -857,7 +857,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `ihe-atna`'s forwarder reports (`Outbox::failed`), so every replica shows an
   operator the same. Retention removes or
   replaces a record a configured sink has not delivered only a day after its
-  end (`DELIVERY_GRACE_DAYS`), and parks it then ('reaped', 'tombstoned');
+  end, and parks it then ('reaped', 'tombstoned');
   a tombstone has no projection to deliver. Our own design.
   One EHR's log is read with AQL (#5130, #8418), which serves the subject
   view (`access_log::view`) to the patient token's launch-context EHR and a
