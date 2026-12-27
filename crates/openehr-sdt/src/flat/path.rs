@@ -64,37 +64,25 @@ impl FlatKey {
     /// [`FlatError::MalformedPath`] on empty keys, empty segments or suffix
     /// names, or a non-numeric `:index`.
     pub fn parse(key: &str) -> Result<Self, FlatError> {
-        let malformed = |reason: &str| FlatError::MalformedPath {
-            path: key.to_owned(),
-            reason: reason.to_owned(),
-        };
-        if key.is_empty() {
-            return Err(malformed("empty key"));
-        }
-        let mut pipe_parts = key.split('|');
-        let segment_part = pipe_parts.next().unwrap_or_default();
-        let mut segments = Vec::new();
-        for raw in segment_part.split('/') {
-            if raw.is_empty() {
-                return Err(malformed("empty path segment"));
-            }
-            let (name, index) = split_index(raw, key)?;
-            segments.push(Segment {
-                name: name.to_owned(),
-                index,
-            });
-        }
-        let mut suffixes = Vec::new();
-        for raw in pipe_parts {
-            if raw.is_empty() {
-                return Err(malformed("empty attribute suffix"));
-            }
-            let (name, index) = split_index(raw, key)?;
-            suffixes.push(Suffix {
-                name: name.to_owned(),
-                index,
-            });
-        }
+        let (segment_part, suffix_part) = halves(key);
+        let segments = segments(key, segment_part)
+            .map(|part| {
+                part.map(|(name, index)| Segment {
+                    name: name.to_owned(),
+                    index,
+                })
+            })
+            .collect::<Result<_, _>>()?;
+        let suffixes = suffix_part
+            .into_iter()
+            .flat_map(|part| suffixes(key, part))
+            .map(|part| {
+                part.map(|(name, index)| Suffix {
+                    name: name.to_owned(),
+                    index,
+                })
+            })
+            .collect::<Result<_, _>>()?;
         Ok(Self { segments, suffixes })
     }
 }
@@ -124,41 +112,45 @@ impl Display for FlatKey {
 /// own resource bound).
 pub const MAX_INSTANCE_INDEX: u32 = 65_535;
 
-/// The name of one `name[:i]` part as [`split_index`] reads it, or `None` where
-/// [`split_index`] refuses it.
-pub(crate) fn name_of(raw: &str) -> Option<&str> {
-    if raw.is_empty() {
-        return None;
-    }
-    match raw.split_once(':') {
-        None => Some(raw),
-        Some((name, idx)) => (!name.is_empty()
-            && idx.parse::<u32>().is_ok_and(|i| i <= MAX_INSTANCE_INDEX))
-        .then_some(name),
+/// The segment path of `key`, and its suffix chain when it has one.
+pub(crate) fn halves(key: &str) -> (&str, Option<&str>) {
+    match key.split_once('|') {
+        Some((segments, suffixes)) => (segments, Some(suffixes)),
+        None => (key, None),
     }
 }
 
-/// The name and index of one `name[:i]` part of a key [`well_formed`]
-/// accepts; allocates nothing.
-pub(crate) fn split_name_index(raw: &str) -> (&str, Option<u32>) {
-    match raw.split_once(':') {
-        None => (raw, None),
-        Some((name, idx)) => (name, idx.parse::<u32>().ok()),
-    }
+/// The name and index of one part of a key, or the refusal of the key.
+type Part<'a> = Result<(&'a str, Option<u32>), FlatError>;
+
+/// The segments of `path`, the segment path of `key`, read as they are taken.
+/// A segment that reads allocates nothing.
+pub(crate) fn segments<'a>(key: &str, path: &'a str) -> impl Iterator<Item = Part<'a>> {
+    let empty = if key.is_empty() {
+        "empty key"
+    } else {
+        "empty path segment"
+    };
+    path.split('/').map(move |raw| split_index(raw, key, empty))
 }
 
-/// Whether [`FlatKey::parse`] reads `key`; allocates nothing.
-pub(crate) fn well_formed(key: &str) -> bool {
-    let mut pipe_parts = key.split('|');
-    let segment_part = pipe_parts.next().unwrap_or_default();
-    !key.is_empty()
-        && segment_part.split('/').all(|raw| name_of(raw).is_some())
-        && pipe_parts.all(|raw| name_of(raw).is_some())
+/// The suffixes of `chain`, the suffix chain of `key`, as [`segments`].
+pub(crate) fn suffixes<'a>(key: &str, chain: &'a str) -> impl Iterator<Item = Part<'a>> {
+    chain
+        .split('|')
+        .map(move |raw| split_index(raw, key, "empty attribute suffix"))
 }
 
 /// Split a trailing `:<digits>` index off a segment or suffix part; node ids
-/// cannot contain `:` (`master04 §Node ID Generation Rules`).
-fn split_index<'a>(raw: &'a str, whole_key: &str) -> Result<(&'a str, Option<u32>), FlatError> {
+/// cannot contain `:` (`master04 §Node ID Generation Rules`). `empty` is the
+/// reason an empty part is refused with.
+fn split_index<'a>(raw: &'a str, whole_key: &str, empty: &str) -> Part<'a> {
+    if raw.is_empty() {
+        return Err(FlatError::MalformedPath {
+            path: whole_key.to_owned(),
+            reason: empty.to_owned(),
+        });
+    }
     match raw.split_once(':') {
         None => Ok((raw, None)),
         Some((name, idx)) => {

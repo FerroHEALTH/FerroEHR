@@ -350,6 +350,45 @@ values-schema probes, and the golden-render diff. It is the same gate CI runs on
 every change to the chart, so a local run and a pull request agree by
 construction.
 
+### Upgrade FerroPIX and FerroBRIDGE in order
+
+One `helm upgrade` replaces every pod of the release at about the same time. If
+your release runs FerroPIX with real data, take the order of
+[FerroBRIDGE's release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.44):
+
+| Order | Product | Version |
+|---|---|---|
+| 1 | FerroEHR | 6.0.0-rc17 or later |
+| 2 | FerroTERM | 0.8.6 |
+| 3 | FerroBRIDGE | 0.0.44 |
+| 4 | FerroPIX | 0.0.74, directly after FerroBRIDGE |
+
+FerroPIX 0.0.74 can answer two pseudonyms for a merged patient. FerroBRIDGE up to
+0.0.43 and FerroEHR up to 6.0.0-rc16 then do not find that patient. No FerroPIX
+of an earlier version may run once 0.0.74 has started, since its first start
+rewrites the matching fields of every record.
+
+1. Back up the databases of FerroEHR, FerroPIX and FerroBRIDGE's state store, and
+   the Secrets with their keys. Let every HL7 v2 sender of FerroBRIDGE empty its
+   queue.
+2. Upgrade the release with FerroPIX held at 0.0.73, and wait until every pod is
+   ready:
+
+   ```shell
+   helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
+     --version 45.0.0-rc18 -n ferroehr -f my-values.yaml \
+     --set ferropix.image.digest=sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322
+   ```
+
+3. Scale the FerroPIX Deployment to 0 and wait until its pods are gone.
+4. Run the same command without the `--set` line, and scale FerroPIX back if
+   Helm did not. Then run `ferropix matching unconfirmed`, which lists the
+   patients a steward has to look at.
+
+What FerroBRIDGE 0.0.44 asks of its own configuration, such as `patient_domains`
+of each HL7 v2 sender, stands on its release page. With Docker Compose the order
+is the same: stop FerroPIX, start the others, then start FerroPIX.
+
 ### Check your values before you deploy them
 
 A render that lints is not a deployment that boots. `validate.sh` never runs the

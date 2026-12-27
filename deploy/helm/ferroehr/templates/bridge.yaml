@@ -101,6 +101,29 @@ data:
   {{- end }}
 ---
 {{- end }}
+{{- if not .Values.bridge.state.numbers.existingSecret }}
+{{- /* The key of the patient numbers, generated once and kept like the seal
+       keys above, in a Secret of its own: FerroBRIDGE asks that it is kept
+       apart from them. */}}
+{{- $numbersName := include "ferroehr.bridgeNumbersSecret" . }}
+{{- $previousNumbers := dig "data" (dict) (lookup "v1" "Secret" .Release.Namespace $numbersName | default dict) }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $numbersName }}
+  annotations:
+    helm.sh/resource-policy: keep
+    kubernetes.io/description: >-
+      The key FerroBRIDGE seals the patient numbers in its state store under, generated once by the chart and kept on uninstall. Back it up with the database: the numbers cannot be read under another key.
+  labels:
+    {{- include "ferroehr.bridgeLabels" . | nindent 4 }}
+type: Opaque
+data:
+  {{- range .Values.bridge.state.numbers.keys }}
+  {{ .secretKey }}: {{ get $previousNumbers .secretKey | default (randBytes 32 | b64enc) | quote }}
+  {{- end }}
+---
+{{- end }}
 {{- end }}
 apiVersion: v1
 kind: Service
@@ -145,7 +168,7 @@ spec:
                boot, so a changed config.toml or mapping list rolls the pods.
                The hash covers the list of mapping keys, not the operator's
                ConfigMap contents, which the chart cannot read. */}}
-        checksum/config: {{ printf "%s|%s|%s|%s|%s|%s" $configToml .Values.bridge.mappings.existingConfigMap (join "," .Values.bridge.mappings.files) .Values.bridge.cdr.existingSecret (include "ferroehr.bridgeStateSecret" .) (include "ferroehr.bridgeSealSecret" .) | sha256sum }}
+        checksum/config: {{ printf "%s|%s|%s|%s|%s|%s|%s" $configToml .Values.bridge.mappings.existingConfigMap (join "," .Values.bridge.mappings.files) .Values.bridge.cdr.existingSecret (include "ferroehr.bridgeStateSecret" .) (include "ferroehr.bridgeSealSecret" .) (include "ferroehr.bridgeNumbersSecret" .) | sha256sum }}
       labels:
         {{- include "ferroehr.bridgeSelectorLabels" . | nindent 8 }}
     spec:
@@ -230,6 +253,9 @@ spec:
             - name: state-seal
               mountPath: {{ include "ferroehr.bridgeSealDir" . }}
               readOnly: true
+            - name: state-numbers
+              mountPath: {{ include "ferroehr.bridgeNumbersDir" . }}
+              readOnly: true
             {{- if .Values.bridge.state.caConfigMap }}
             - name: state-ca
               mountPath: {{ include "ferroehr.bridgeStateCaDir" . }}
@@ -274,6 +300,14 @@ spec:
               - key: {{ .Values.bridge.state.seal.lookupKeySecretKey }}
                 path: {{ .Values.bridge.state.seal.lookupKeySecretKey }}
               {{- range .Values.bridge.state.seal.keys }}
+              - key: {{ .secretKey }}
+                path: {{ .secretKey }}
+              {{- end }}
+        - name: state-numbers
+          secret:
+            secretName: {{ include "ferroehr.bridgeNumbersSecret" . }}
+            items:
+              {{- range .Values.bridge.state.numbers.keys }}
               - key: {{ .secretKey }}
                 path: {{ .secretKey }}
               {{- end }}
