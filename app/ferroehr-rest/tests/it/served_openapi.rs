@@ -1316,14 +1316,6 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 7,
     },
     NonSpecFamily {
-        // The ADL 1.4 to ADL 2 conversion of a stored operational template;
-        // the released Definition API declares no conversion.
-        label: "the ADL 1.4 to ADL 2 template conversion extension",
-        prefixes: &["/ferroehr/rest/extensions/v1/definition/template/"],
-        flag: "no its-rest operation governs this",
-        operations: 1,
-    },
-    NonSpecFamily {
         // EHR-Extract export, import and the dry-run check; the release
         // publishes no message API at all.
         label: "the MESSAGE extension group",
