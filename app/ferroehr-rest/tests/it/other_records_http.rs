@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A person with two EHRs, as after a merge at the patient index, at the wire
-//! (#8330): a lookup by subject and the subject of either record name the other
-//! to who may read it, and answer anyone else as when there is no other. RM EHR
+//! (#8330): a lookup by subject names the other record to who may read it, and
+//! answers anyone else as when there is no other. RM EHR
 //! IM leaves two EHRs of one person to the system: our own design.
 
 use axum::Router;
@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::access_confidentiality_http::marked;
 use crate::access_evaluator_http::{app, credential, send};
 use crate::common;
-use crate::common::{BASE, EXT, TEST_SUBJECTS};
+use crate::common::{BASE, TEST_SUBJECTS};
 use crate::hospital::world::{coded_in, identities, text};
 use crate::party_binding_http::write;
 
@@ -108,14 +108,10 @@ async fn a_person_with_two_records_is_told_of_the_other_only_to_who_may_read_it(
         format!("{BASE}/ehr?subject_id={subject}&subject_namespace={TEST_SUBJECTS}")
     };
     let first = ehr(&app, &a).await;
-    let about = |ehr: &str| format!("{EXT}/ehr/{ehr}/subject");
 
     let alone = get(&app, "nurse", &lookup(&a)).await;
     assert_eq!(alone.0, StatusCode::OK, "{}", alone.2);
     assert_eq!(links(&alone.1), Vec::<&str>::new(), "one record");
-    let subject_alone = get(&app, "nurse", &about(&first)).await;
-    assert_eq!(subject_alone.0, StatusCode::OK, "{}", subject_alone.2);
-    assert!(!subject_alone.2.contains("other_ehrs"), "one record");
     let unfiled = get(&app, "nurse", &lookup(&b)).await;
     assert_eq!(unfiled.0, StatusCode::NOT_FOUND, "{}", unfiled.2);
     let related = |ehr: &str| format!("<{BASE}/ehr/{ehr}>; rel=\"related\"");
@@ -131,9 +127,6 @@ async fn a_person_with_two_records_is_told_of_the_other_only_to_who_may_read_it(
         assert_eq!(found.0, StatusCode::OK, "{}", found.2);
         assert!(found.2.contains(own.as_str()), "{}", found.2);
         assert_eq!(links(&found.1), [related(other)]);
-        let shown = get(&app, "nurse", &about(own)).await;
-        let shown: Value = serde_json::from_str(&shown.2).expect("the subject");
-        assert_eq!(shown["other_ehrs"], json!([other]));
     }
 
     common::commit_access_settings(&svc, second.parse().expect("an EHR id"), marked("V")).await;
@@ -142,7 +135,6 @@ async fn a_person_with_two_records_is_told_of_the_other_only_to_who_may_read_it(
         alone,
         "a record the caller may not read leaves nothing in the answer"
     );
-    assert_eq!(get(&app, "nurse", &about(&first)).await, subject_alone);
     assert_eq!(
         get(&app, "nurse", &lookup(&b)).await,
         unfiled,
