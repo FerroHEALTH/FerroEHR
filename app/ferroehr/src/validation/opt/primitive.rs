@@ -246,9 +246,8 @@ pub(super) fn check_dv_quantity(c: &CDvQuantity, node_id: &str) -> Result<(), Ru
     // terminology.
     if let Some(property) = &c.property
         && property.terminology_id.value.eq_ignore_ascii_case("openehr")
-        // NOTE (prior-art OPT tolerance): Ocean Template Designer emits the
-        // placeholder property code "0" for an unconstrained property — a
-        // placeholder is "no constraint", not a foreign code.
+        // NOTE: our own design, an empty code and "0" name no property, so they constrain
+        // no units and a web template carries neither.
         && !property.code_string.is_empty()
         && property.code_string != "0"
         && !openehr_term::bundle::openehr().is_valid_code("property", &property.code_string)
