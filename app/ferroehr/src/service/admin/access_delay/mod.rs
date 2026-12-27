@@ -105,7 +105,8 @@ impl FerroEhrService {
                 policy.hours()
             )));
         }
-        let record = self.mark_record(EventActionCode::Create, ehr_id, Some(vo_id), REGISTER);
+        let mut record = self.mark_record(EventActionCode::Create, ehr_id, Some(vo_id), REGISTER);
+        crate::system_log::stamp_origin(&mut record);
         self.commit_act_recorded(tx, vec![record]).await?;
         Ok(())
     }
@@ -128,7 +129,8 @@ impl FerroEhrService {
         access_delay::release(&mut tx, vo_id)
             .await
             .map_err(ServiceError::Storage)?;
-        let record = self.mark_record(EventActionCode::Delete, ehr_id, Some(vo_id), REGISTER);
+        let mut record = self.mark_record(EventActionCode::Delete, ehr_id, Some(vo_id), REGISTER);
+        crate::system_log::stamp_origin(&mut record);
         self.commit_act_recorded(tx, vec![record]).await?;
         Ok(())
     }

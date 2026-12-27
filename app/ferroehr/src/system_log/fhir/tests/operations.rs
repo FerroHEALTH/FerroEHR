@@ -5,6 +5,7 @@
 //! operation changed.
 
 use super::*;
+use crate::system_log::event::AccessDomain;
 
 /// A record that is no classified access names its request as every `RESTful`
 /// pattern has it (BALP 1.1.4 `IHE.BasicAudit.Read` and
@@ -36,27 +37,37 @@ fn an_access_to_a_party_names_its_request() {
 }
 
 /// The record of an administrative operation names the EHR it changed and the
-/// patient behind it, and one that only read names neither (#8365).
+/// patient behind it, and one that only read, that failed, or that touched the
+/// link between a party and its EHR names neither (#8365).
 #[test]
 fn an_operation_names_the_ehr_it_changed_and_none_it_read() {
     const EHR: &str = "7d44b88c-4199-4bad-97dc-d78268e01398";
-    for (action, named) in [
-        (EventActionCode::Execute, true),
-        (EventActionCode::Update, true),
-        (EventActionCode::Read, false),
+    let system = AccessDomain::of(ObjectClass::ApplicationActivity);
+    let done = EventOutcome::Success;
+    for (action, outcome, domain, named) in [
+        (EventActionCode::Execute, done, system, true),
+        (EventActionCode::Update, done, system, true),
+        (EventActionCode::Read, done, system, false),
+        (
+            EventActionCode::Update,
+            EventOutcome::MinorFailure,
+            system,
+            false,
+        ),
+        (
+            EventActionCode::Update,
+            EventOutcome::SeriousFailure,
+            system,
+            false,
+        ),
+        (EventActionCode::Update, done, AccessDomain::Linkage, false),
     ] {
-        let mut e = event(
-            action,
-            ObjectClass::ApplicationActivity,
-            EventOutcome::Success,
-        );
+        let mut e = event(action, ObjectClass::ApplicationActivity, outcome);
+        e.domain = domain;
         e.ehr_id = Some(EHR.to_owned());
         let entities = json(&e, Some("patient-7"))["entity"].to_string();
-        assert_eq!(entities.contains(EHR), named, "{action:?}: {entities}");
-        assert_eq!(
-            entities.contains("patient-7"),
-            named,
-            "{action:?}: {entities}"
-        );
+        let case = format!("{action:?} {outcome:?} {domain:?}: {entities}");
+        assert_eq!(entities.contains(EHR), named, "{case}");
+        assert_eq!(entities.contains("patient-7"), named, "{case}");
     }
 }

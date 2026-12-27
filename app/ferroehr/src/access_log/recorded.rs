@@ -252,7 +252,7 @@ pub(crate) fn stored(
     let details = Details::of(Some(tree))?;
     let core = Core(entry);
     let text = |detail| details.text(detail);
-    let action = match text(Detail::EventAction)?.as_deref() {
+    let action = match text(Detail::EventAction)? {
         Some("C") => EventActionCode::Create,
         Some("R") => EventActionCode::Read,
         Some("U") => EventActionCode::Update,
@@ -273,7 +273,6 @@ pub(crate) fn stored(
             .ok_or(RecordedError::Value(Detail::OutcomeIndicator))?,
     };
     let object = text(Detail::ResourceClass)?
-        .as_deref()
         .and_then(object_class)
         .ok_or(RecordedError::Value(Detail::ResourceClass))?;
     let mut event = AuditEvent::new(action, object, outcome);
@@ -282,7 +281,7 @@ pub(crate) fn stored(
         .value
         .parse()
         .map_err(|_unreadable| RecordedError::Time)?;
-    event.event_type = match text(Detail::EventType)?.as_deref() {
+    event.event_type = match text(Detail::EventType)? {
         Some(LOGIN) => Some(EventType::Login),
         Some(LOGOUT) => Some(EventType::Logout),
         Some(_) => return Err(RecordedError::Value(Detail::EventType)),
@@ -295,7 +294,7 @@ pub(crate) fn stored(
     let subject = details.identifier(Detail::Subject)?;
     event.subject_namespace = subject.and_then(|subject| subject.issuer.clone());
     let map_digest = text(Detail::CategoryMapDigest)?
-        .map(|digest| digest.parse::<MapDigest>())
+        .map(str::parse::<MapDigest>)
         .transpose()
         .map_err(|_unreadable| RecordedError::Value(Detail::CategoryMapDigest))?;
     event.category_map_digest = map_digest;
@@ -362,12 +361,18 @@ fn accessor_and_access(
     let token_roles = event.token.as_ref().map_or(0, |token| token.roles.len());
     let token_purposes = event.token.as_ref().map_or(0, |token| token.purposes.len());
     event.user_id = match text(Detail::Principal)? {
-        Some(principal) => principal,
+        Some(principal) => principal.to_owned(),
         None => core.principal().unwrap_or_default(),
     };
-    event.issuer = text(Detail::Issuer)?.or_else(|| core.issuer().map(str::to_owned));
-    event.client_id = text(Detail::ClientId)?.or_else(|| core.client_id().map(str::to_owned));
-    event.token_id = text(Detail::TokenId)?.or_else(|| core.token_id().map(str::to_owned));
+    event.issuer = text(Detail::Issuer)?
+        .or_else(|| core.issuer())
+        .map(str::to_owned);
+    event.client_id = text(Detail::ClientId)?
+        .or_else(|| core.client_id())
+        .map(str::to_owned);
+    event.token_id = text(Detail::TokenId)?
+        .or_else(|| core.token_id())
+        .map(str::to_owned);
     let roles = details.texts(Detail::Role)?;
     event.roles = if roles.is_empty() {
         core.roles(token_roles)
@@ -375,15 +380,21 @@ fn accessor_and_access(
         roles
     };
     if let Some(domain) = text(Detail::Domain)? {
-        event.domain = access_domain(Some(&domain)).ok_or(RecordedError::Value(Detail::Domain))?;
+        event.domain = access_domain(Some(domain)).ok_or(RecordedError::Value(Detail::Domain))?;
     }
-    event.ehr_id = text(Detail::EhrId)?.or_else(|| core.ehr_id().map(str::to_owned));
+    event.ehr_id = text(Detail::EhrId)?
+        .or_else(|| core.ehr_id())
+        .map(str::to_owned);
     event.subject_lookup_failed = details.flag(Detail::SubjectLookupFailed)?;
     event.review = details.level(Detail::Review)?;
-    event.object_id = text(Detail::ObjectId)?.or_else(|| core.object_id().map(str::to_owned));
-    event.purpose = text(Detail::Purpose)?.or_else(|| core.purpose(token_purposes));
+    event.object_id = text(Detail::ObjectId)?
+        .or_else(|| core.object_id())
+        .map(str::to_owned);
+    event.purpose = text(Detail::Purpose)?
+        .map(str::to_owned)
+        .or_else(|| core.purpose(token_purposes));
     event.legal_basis = text(Detail::LegalBasis)?
-        .map(|basis| serde_json::from_str::<ehds_logging::regulatory::LegalBasis>(&basis))
+        .map(serde_json::from_str::<ehds_logging::regulatory::LegalBasis>)
         .transpose()
         .map_err(|_unreadable| RecordedError::Value(Detail::LegalBasis))?;
     event.result_count = details
@@ -396,16 +407,16 @@ fn accessor_and_access(
         event.origin_count = event.origin_count.or_else(|| core.origin_count());
     }
     event.actor.mode = text(Detail::ActingMode)?
-        .map(|mode| acting_mode(&mode).ok_or(RecordedError::Value(Detail::ActingMode)))
+        .map(|mode| acting_mode(mode).ok_or(RecordedError::Value(Detail::ActingMode)))
         .transpose()?;
     event.actor.assurance_level = match text(Detail::AssuranceLevel)? {
         Some(level) => {
-            Some(assurance_level(&level).ok_or(RecordedError::Value(Detail::AssuranceLevel))?)
+            Some(assurance_level(level).ok_or(RecordedError::Value(Detail::AssuranceLevel))?)
         }
         None => core.assurance_level(),
     };
-    event.actor.assurance_value = text(Detail::AssuranceValue)?;
-    event.actor.professional_id = text(Detail::ProfessionalId)?;
+    event.actor.assurance_value = text(Detail::AssuranceValue)?.map(str::to_owned);
+    event.actor.professional_id = text(Detail::ProfessionalId)?.map(str::to_owned);
     event.binding = details.json::<BindingRecord>(Detail::Binding)?;
     event.summary = details.json(Detail::Summary)?;
     Ok(())

@@ -119,6 +119,11 @@ How to move a running deployment to a new release, and how long a release is sup
   before it stays missed: a reader that read the record while such a mark stood
   [reads the record once more](beyond-core/outbox-feed.md#when-events-are-gone). In a
   rolling upgrade, lift no mark through an old replica.
+- **An audit record from before the upgrade is not found by its request id where it
+  did not name one.** The `AuditEvent` of a read of a party or of an administrative
+  operation now shows its request (`XrequestId`), for the records already stored too.
+  A search by `entity.identifier` with that id finds the ones written since. Every
+  search that found an older record still finds it.
 - **The chart's production overlay asks for a new Secret per cluster from
   v6.0.0-rc17 on.** The serving pod checks the schema on a login of its own, so that it
   no longer holds the migrator's. Before you upgrade with `values-production.yaml`,
