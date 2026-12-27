@@ -56,6 +56,7 @@ mod directory;
 mod directory_commit;
 mod episodes;
 mod folder_refs;
+mod head_archetypes;
 pub(in crate::service) mod kind_rules;
 mod latest_heads;
 pub(in crate::service) mod meta;

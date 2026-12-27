@@ -68,7 +68,12 @@ describe('the FLAT lines of a composition', () => {
     ]);
     const lines = (fields: FormField[], values: Record<string, string>, locale: string) =>
         flatLines(
-            { template: 't', language: 'en', settings: [], groups: [{ name: 'T', archetype: null, fields }] },
+            {
+                template: 't',
+                language: 'en',
+                settings: [],
+                groups: [{ key: 't/x', sections: [], name: 'T', archetype: null, required: true, fields }],
+            },
             values,
             decimalMark(locale),
         ).map(({ key, json }) => `${key}: ${json}`);

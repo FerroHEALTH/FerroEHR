@@ -48,6 +48,7 @@ test('the new composition form', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 2, name: 'New composition' })).toBeVisible();
     await page.getByRole('combobox', { name: 'Template' }).click();
     await choose(page.getByRole('option', { name: 'Example vital signs.v1' }));
+    await page.getByRole('button', { name: 'Body temperature', exact: true }).click();
     await expect(page.getByText('OBSERVATION.body_temperature.v2')).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Setting' })).toContainText('Pick a setting');
     await expect(page.getByText('Dr. Synthetic Clinician-Example van den Voorbeeldenberg')).toBeVisible();
@@ -59,6 +60,7 @@ test('a new composition is committed and opens', async ({ page }) => {
     await page.goto(
         '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/new?template=Example%20vital%20signs.v1',
     );
+    await page.getByRole('button', { name: 'Body temperature', exact: true }).click();
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('37.5');
     await page.getByRole('button', { name: 'Commit composition' }).click();
     await expect(page.getByText('Pick a setting.')).toBeVisible();
@@ -74,6 +76,7 @@ test('a composition the template refuses keeps its input', async ({ page }) => {
     );
     await page.getByRole('combobox', { name: 'Setting' }).click();
     await choose(page.getByRole('option', { name: 'Home', exact: true }));
+    await page.getByRole('button', { name: 'Body temperature', exact: true }).click();
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('999');
     await page.getByRole('button', { name: 'Commit composition' }).click();
     await expect(page.getByText('The template refuses the composition: check the fields against it.')).toBeVisible();
@@ -85,6 +88,7 @@ test('an element takes one kind of value at a time', async ({ page }) => {
     await page.goto(
         '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/new?template=Example%20prescription.v1',
     );
+    await page.getByRole('button', { name: 'Medication order', exact: true }).click();
     const rate = page.getByRole('textbox', { name: /^Infusion administration rate \(number with unit\)/ }).first();
     const text = page.getByRole('textbox', { name: /^Infusion administration rate \(text\)/ }).first();
     await expect(text).toBeVisible();
@@ -224,7 +228,9 @@ test('a number keeps the decimals it is typed with, as far as the template takes
     await expect(page.getByText(/^The template expects 1 decimal/)).toBeHidden();
     await page.getByRole('textbox', { name: 'Reason for the change' }).fill('Read the thermometer again');
     await page.getByRole('button', { name: 'Save version 3' }).click();
-    await expect(page.getByText('The template takes at most 1 decimal.')).toBeVisible();
+    // The list above the form names it, and the field itself does.
+    await expect(page.getByRole('link', { name: 'Body temperature › Temperature' })).toBeVisible();
+    await expect(page.getByText('The template takes at most 1 decimal.', { exact: true })).toBeVisible();
     await expect(temperature).toHaveValue('37.25');
     await capture(page, 'composition-edit-decimals');
 });

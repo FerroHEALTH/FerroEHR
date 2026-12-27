@@ -23,9 +23,10 @@ use ihe_iti::pmir::feed::PatientIdentity;
 use sqlx::{Connection as _, PgConnection};
 use uuid::Uuid;
 
-use super::receive::{Origin, identities, state};
+use super::plan::{self, Identity};
+use super::receive::{Answer, Origin, identities, state};
 use super::subscribe::Subscription;
-use super::{ChangeKind, FeedEvent, plan};
+use super::{ChangeKind, FeedEvent};
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
@@ -265,13 +266,29 @@ impl FerroEhrService {
         registry: &Subscription,
         patient: &str,
     ) -> Result<Stated, ReadBackError> {
-        let Some(own) = self.read_patient(registry, patient).await? else {
+        let Answer::Stands(own) = self.read_patient(registry, patient).await? else {
             return Ok(Stated::Unanswered);
         };
         let known = plan::identity(tx, patient).await?.unwrap_or_default();
         if !plan::differs(tx, &known, &own).await? {
             return Ok(Stated::Same);
         }
+        Ok(match self.concerned(tx, registry, &known, own).await? {
+            Some(events) => Stated::Differs(events),
+            None => Stated::Unanswered,
+        })
+    }
+
+    /// `own`, what the Registry states of a patient the store holds as `known`, with
+    /// what it states of each patient that concerns: `None` when it states nothing of
+    /// one of them.
+    pub(super) async fn concerned(
+        &self,
+        conn: &mut PgConnection,
+        registry: &Subscription,
+        known: &Identity,
+        own: FeedEvent,
+    ) -> Result<Option<Vec<FeedEvent>>, ReadBackError> {
         // The survivor a merge leaves is stated before the patient, and who has an
         // identifier of theirs in the store after them, as a message of the feed does.
         let mut events = Vec::new();
@@ -280,19 +297,19 @@ impl FerroEhrService {
             if let Some(survivor) = known.merged_into.clone()
                 && !self.follow(registry, survivor, &mut events).await?
             {
-                return Ok(Stated::Unanswered);
+                return Ok(None);
             }
-            after.extend(plan::carriers(tx, &known, &own.identifiers).await?);
+            after.extend(plan::carriers(conn, known, &own.identifiers).await?);
         }
         if !events.contains(&own) {
             events.push(own);
         }
         for other in after {
             if !self.follow(registry, other, &mut events).await? {
-                return Ok(Stated::Unanswered);
+                return Ok(None);
             }
         }
-        Ok(Stated::Differs(events))
+        Ok(Some(events))
     }
 
     /// Adds to `events` what the Registry states of `patient` and of each
@@ -309,7 +326,7 @@ impl FerroEhrService {
             if events.iter().any(|event| event.id == next) {
                 return Ok(true);
             }
-            let Some(event) = self.read_patient(registry, &next).await? else {
+            let Answer::Stands(event) = self.read_patient(registry, &next).await? else {
                 return Ok(false);
             };
             let survivor = event
@@ -325,31 +342,31 @@ impl FerroEhrService {
         Ok(false)
     }
 
-    /// The state of `patient` at the Registry as a change of the feed; `None`
-    /// when it has no answer for them, or one that is not of them or does not
-    /// say whether the record is in use.
-    async fn read_patient(
+    /// What the Registry states of `patient`.
+    pub(super) async fn read_patient(
         &self,
         registry: &Subscription,
         patient: &str,
-    ) -> Result<Option<FeedEvent>, ReadBackError> {
+    ) -> Result<Answer, ReadBackError> {
         let retrieved = match registry.patient(patient).await {
             Ok(Some(retrieved)) => retrieved,
-            Ok(None) => return Ok(None),
+            Ok(None) => return Ok(Answer::NotInUse),
             // NOTE: our own design, an answer that is no Patient will not become one by asking
             // again, so an operator hears of it and the reading goes on.
             Err(error @ (PdqmError::Malformed(_) | PdqmError::NoId)) => {
                 unreadable(&error);
-                return Ok(None);
+                return Ok(Answer::Unreadable);
             }
             Err(error) => return Err(error.into()),
         };
         match PatientIdentity::read(0, retrieved.patient()) {
-            Ok(identity) => Ok(state(&identity, self.ehr_index.pseudonym_domain())
-                .filter(|event| event.id == patient)),
+            Ok(identity) => Ok(match state(&identity, self.ehr_index.pseudonym_domain()) {
+                Answer::Stands(event) if event.id != patient => Answer::Unreadable,
+                answer => answer,
+            }),
             Err(error) => {
                 unreadable(&error);
-                Ok(None)
+                Ok(Answer::Unreadable)
             }
         }
     }

@@ -79,6 +79,15 @@ pub enum Unwritten {
 }
 
 impl Unwritten {
+    /// The key of the input or the field it is a refusal of, `None` when it
+    /// names none of the form.
+    pub(crate) fn key(&self) -> Option<&str> {
+        match self {
+            Self::Unknown => None,
+            Self::Value { key, .. } => Some(key),
+        }
+    }
+
     /// The refusal of `field` whole, drawn at its first input.
     pub(crate) fn whole(field: &Field, refusal: Refusal) -> Self {
         Self::Value {

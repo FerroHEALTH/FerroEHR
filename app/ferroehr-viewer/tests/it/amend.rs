@@ -650,3 +650,23 @@ async fn a_version_the_template_refuses_names_the_value_it_does_not_allow() {
         .await
         .assert_invalid_messages(&[("cdr", "refused:422")]);
 }
+
+/// A new version names each value its form refuses, one that is typed wrong and
+/// one that cannot be cleared.
+#[tokio::test]
+async fn a_save_names_each_refused_value_and_none_is_sent() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_version(&viewer).await;
+    let mut form = posted();
+    form.values.insert(String::from(TEMPERATURE), String::new());
+    form.values.insert(String::from(UNIT), String::new());
+    form.values
+        .insert(format!("{PULSE}|magnitude"), String::from("fast"));
+    save(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[
+            (&format!("values.{TEMPERATURE}"), "required"),
+            (&format!("values.{PULSE}|magnitude"), "decimal"),
+        ]);
+}

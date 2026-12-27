@@ -608,8 +608,10 @@ impl Work<'_> {
         {
             return Ok(true);
         }
-        Ok(self.announcement(&pix).is_some_and(|announced| {
-            announced.kind == ChangeKind::Delete || !announced.identifiers.contains(identifier)
+        Ok(self.message.events.iter().any(|event| {
+            event.id == pix
+                && (matches!(event.kind, ChangeKind::Merge | ChangeKind::Delete)
+                    || !event.identifiers.contains(identifier))
         }))
     }
 
