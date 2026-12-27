@@ -211,16 +211,18 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   | `DV_QUANTITY`, `DV_COUNT`, `DV_PROPORTION`, `DV_ORDINAL`, `DV_SCALE`, a whole `DV_DURATION` | a number | its magnitude or value |
   | `DV_DATE`, `DV_DATE_TIME` | an ISO 8601 date or date-time | the instant, whatever the offset, format or precision |
   | `DV_TIME` | an ISO 8601 time | the time with its offset applied, whatever the format or precision |
-  | `DV_TEXT`, `DV_CODED_TEXT`, a URI, a `DV_PARSABLE`, a `DV_IDENTIFIER` | a string | its text, for an identifier its `id` |
-  | `DV_BOOLEAN` | `true` or `false` | the Boolean |
+  | the `value` of a date or time | a string that names neither | its text |
+  | the `value` of a text, a URI, a `DV_PARSABLE` or a `DV_DURATION` | a string | its text |
+  | the `value` of a `DV_BOOLEAN` | `true` or `false` | the Boolean |
 
   The same rule holds for a literal, a parameter, another path and a function
   such as `NOW()`, on either side, and `matches {a, b}` answers what
   `= a OR = b` answers. Any other pair is unknown, so neither the comparison
   nor its `NOT` keeps the row. A quoted number still equals the number of an
   ordinal on `value/value` (`= '3'`) and `!=` tells them apart, but a path that
-  holds the text `3` is unknown to one that holds the number. A date is unknown
-  to any string that is no date, under `!=` too. `ORDER BY` sorts dates and
+  holds the text `3` is unknown to one that holds the number. A date and a time
+  are unknown to each other, under `!=` too, while `value/value != 'unknown'`
+  keeps every date. `ORDER BY` sorts dates and
   times first, then numbers, then texts, each by its own order. AQL 1.1.0 does
   not say how values of two types compare; this reading is FerroEHR's own. The
   [changelog](changelog.md) of 6.0.0 lists the queries that gave other rows before,
@@ -253,15 +255,16 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   each other. No unit is converted. A number you write has no unit, so `value > 100` looks at the
   magnitude alone: compare `value/units` beside it. To compare without this
   rule, compare the `magnitude` or the `value` of both.
-- **A whole text or code compares by its string**: `c/name = 'Report'` is
-  `c/name/value = 'Report'`, and `c/language = 'en'` compares the code. `LIKE`
-  and the string functions read the same string, and the ISO 8601 text of a
-  date or time. AQL does not say how a whole text compares; this reading is
-  FerroEHR's own, after `LIKE`, which reads data that has a string
-  representation and acts as `=` when the pattern has no wildcard. So `= 'P1D'`
-  and `LIKE 'P1D'` both find a whole duration written `P1D`. On a date or time
-  the two differ: `=` finds every way the same instant is written, `LIKE` the
-  text as it is stored.
+- **A whole text, code, identifier or Boolean is unknown to a value you
+  write**: `c/name = 'Report'`, `c/name != 'Report'` and `c/language = 'en'` keep
+  no row, nor does their `NOT`. Name the attribute: `c/name/value != 'Report'`,
+  `c/language/code_string = 'en'`. The same holds for the `value` of an `ELEMENT`
+  and for a whole duration beside a string. AQL does not say how a whole text
+  compares; this reading is FerroEHR's own. Two whole texts are unknown to each
+  other too: compare `c/name/value = o/name/value`.
+- **`LIKE`, the string functions, `ORDER BY`, `MIN` and `MAX` read the string of
+  a whole text or code**, and `LIKE` and the string functions the ISO 8601 text
+  of a date, a time or a duration, as it is stored: `c/name LIKE 'Rep*'`.
 - **`DISTINCT` and `COUNT(DISTINCT)` go by the value as it is stored**:
   `10:00+02:00` and `08:00Z` are one instant to `=` and two values to
   `DISTINCT`.

@@ -285,8 +285,28 @@ async fn a_text_function_compares_with_the_dates_of_an_element() {
                 format!("{item} = SUBSTRING(c/context/start_time/value, 12, 5)"),
                 &["time"],
             ),
-            (format!("{item} != CONCAT('un', 'known')"), &["text"]),
+            // AQL is silent on a date/time beside a string that names none; the answer of the
+            // earlier candidates stays: the `value` of each compares by its text.
+            (
+                format!("{item} != CONCAT('un', 'known')"),
+                &["date", "instant", "text", "time"],
+            ),
+            (
+                format!("CONCAT('un', 'known') > {item}"),
+                &["date", "instant", "text", "time"],
+            ),
         ] {
+            // A whole value has no string of its own, and a whole text is unknown to every one.
+            let want: Vec<&str> = if item != ITEM {
+                want.to_vec()
+            } else if condition.contains("known") {
+                Vec::new()
+            } else {
+                want.iter()
+                    .copied()
+                    .filter(|name| *name != "text")
+                    .collect()
+            };
             let got = kept(&svc, ehr, &condition).await;
             assert_eq!(got, want, "{condition}");
         }
