@@ -268,6 +268,12 @@ terminology
             ["at58"] = <text = <"Unknown"> description = <"It is not known who told of the death.">>
         >
     >
+    term_bindings = <
+        ["http://hl7.org/fhir/administrative-gender"] = <
+            ["at10"] = <http://hl7.org/fhir/administrative-gender/id/male>
+            ["at11"] = <http://hl7.org/fhir/administrative-gender/id/female>
+        >
+    >
     value_sets = <
         ["ac1"] = <
             id = <"ac1">

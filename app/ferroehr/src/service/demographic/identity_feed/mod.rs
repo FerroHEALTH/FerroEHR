@@ -41,8 +41,8 @@
 //! a merge and its undoing.
 //!
 //! What the message says of who the patient is, is dropped, but
-//! for the name and the date of birth where `[pix] demographics` has them written
-//! into a `PERSON` that holds none.
+//! for the name, the date of birth and the sex where `[pix] demographics` has
+//! them written into a `PERSON` that holds none.
 //!
 //! A feed that stood still is made up for by reading every tied patient back
 //! ([`read_back`], ITI-78): a state that differs is stored as a message and

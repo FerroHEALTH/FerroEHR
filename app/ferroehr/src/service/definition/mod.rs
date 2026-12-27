@@ -47,7 +47,7 @@ mod adl2_dependents;
 mod adl2_engine;
 mod adl2_resolution;
 mod adl2_terminology;
-mod binding_uri;
+pub(crate) mod binding_uri;
 pub(crate) mod copies;
 pub mod lineage;
 pub mod load;

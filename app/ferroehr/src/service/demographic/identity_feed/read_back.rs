@@ -296,7 +296,7 @@ impl FerroEhrService {
         Ok(Stated::Differs(events))
     }
 
-    /// Whether `own` states a name or a date of birth that the `PERSON` of
+    /// Whether `own` states a name, a date of birth or a sex that the `PERSON` of
     /// `known` holds none of.
     async fn fills(
         &self,
@@ -310,7 +310,7 @@ impl FerroEhrService {
         let Some((template, body)) = plan::stored(tx, person).await? else {
             return Ok(false);
         };
-        Ok(!self.unheld(&template, &body, stated)?.is_empty())
+        Ok(!self.unheld(&template, &body, stated).await?.is_empty())
     }
 
     /// Adds to `events` what the Registry states of `patient` and of each

@@ -20,13 +20,14 @@
 use openehr_base::prelude::{HierObjectId, ObjectId, PartyRef};
 use openehr_rm::draft::access_control::terminology::{CareRelationship, Term};
 use openehr_rm::prelude::{DvIdentifier, DvUri, DvUriData};
-use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
+use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateCodedValue, WebTemplateNode};
 use serde_json::{Map, Value};
 
 use crate::error::{ServiceError, Violation};
 use crate::ids::VoId;
 use crate::party_binding::policy_mark::coded_term;
 use crate::service::FerroEhrService;
+use crate::service::definition::binding_uri::code_system_and_code;
 
 /// The RM attributes of the demographic model that hold a list.
 const LISTS: [&str; 7] = [
@@ -78,6 +79,53 @@ impl FerroEhrService {
             object.insert("identities".to_owned(), Value::Array(vec![identity(&wt)?]));
         }
         Ok(body)
+    }
+
+    /// Returns the coded text the template `template_id` takes at the `ELEMENT`
+    /// `path` for the external term `(system, code)`: the option the template
+    /// binds to that term; `None` when it binds none, or more than one.
+    ///
+    /// The template alone says what its codes mean, so no mapping from one code
+    /// system to another is kept here. A binding names its term by a URI of the
+    /// `<system>/id/<code>` form (ADL2 `master07.13-adl_terminology.adoc`
+    /// §Term_bindings Sub-section), or in an OPT 1.4 by a code phrase.
+    ///
+    /// # Errors
+    /// The [`Self::web_template`] refusals when the template does not resolve.
+    pub(crate) async fn mapped_bound_value(
+        &self,
+        template_id: &str,
+        path: &str,
+        (system, code): (&str, &str),
+    ) -> Result<Option<Value>, ServiceError> {
+        let wt = self.web_template(template_id).await?;
+        let mut bound: Vec<&WebTemplateCodedValue> = super::mapping::options(&wt.tree, path)
+            .into_iter()
+            .filter(|option| {
+                option.term_bindings.values().any(|binding| {
+                    code_system_and_code(&binding.value).map_or_else(
+                        || binding.terminology_id == system && binding.value == code,
+                        |(named, term)| named == system && term == code,
+                    )
+                })
+            })
+            .collect();
+        bound.dedup_by(|a, b| a.value == b.value);
+        let [option] = bound.as_slice() else {
+            return Ok(None);
+        };
+        Ok(Some(serde_json::json!({
+            "_type": "DV_CODED_TEXT",
+            "value": option.label.as_ref().unwrap_or(&option.value),
+            "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": option.terminology.as_deref().unwrap_or("local"),
+                },
+                "code_string": option.value,
+            },
+        })))
     }
 
     /// Returns the data value `text` takes at the `ELEMENT` `path` of

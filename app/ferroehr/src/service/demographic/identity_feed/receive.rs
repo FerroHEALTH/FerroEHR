@@ -95,7 +95,7 @@ fn referenced_id(reference: &str) -> String {
 pub(super) struct Kept<'a> {
     /// The clinical domain, whose identifiers are the pseudonyms.
     domain: Option<&'a str>,
-    /// Whether the name and the date of birth of a patient with a
+    /// Whether the name, the date of birth and the sex of a patient with a
     /// pseudonym are, `[pix] demographics`.
     demographics: bool,
 }

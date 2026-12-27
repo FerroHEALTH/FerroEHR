@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The name and the date of birth the feed announces,
+//! The name, the date of birth and the administrative sex the feed announces,
 //! written where a patient's `PERSON` holds none.
 //!
 //! By default they are dropped as a message is read: who the patient behind a
-//! pseudonym is belongs to the index. `[pix] demographics` keeps the two, and
+//! pseudonym is belongs to the index. `[pix] demographics` keeps the three, and
 //! nothing else of the `Patient`, for a patient with a pseudonym of the clinical
 //! domain. What somebody wrote in a `PERSON` is never changed, a null flavour
-//! included. The sex is dropped: a template has its own codes for it, and nothing in
-//! the shipped one says which of them the FHIR `administrative-gender` means.
+//! included. The sex is written as the code the template itself binds to the FHIR
+//! `administrative-gender` stated (openEHR AM, ADL2 `master07.13-adl_terminology.adoc`
+//! §Term_bindings Sub-section), and not at all where it binds none (#8369).
 //! No specification governs these rules: our own design (#8337, PMIR
 //! 1.6.0 §2:3.93.4.1.3).
 
@@ -32,9 +33,12 @@ use crate::service::FerroEhrService;
 use crate::service::demographic::mapped_write::elements;
 use crate::templates::identity::canonical_key;
 
+/// The FHIR R4 code system of `Patient.gender`.
+const ADMINISTRATIVE_GENDER: &str = "http://hl7.org/fhir/administrative-gender";
+
 /// What a message states of who a patient is, as it is stored until applied.
 ///
-/// `Debug` shows which of the two are stated, never a value.
+/// `Debug` shows which of them are stated, never a value.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Demographics {
@@ -44,6 +48,9 @@ pub(crate) struct Demographics {
     /// The date of birth: a year, a month or a day.
     #[serde(skip_serializing_if = "Option::is_none")]
     birth_date: Option<String>,
+    /// The administrative sex, a code of [`ADMINISTRATIVE_GENDER`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sex: Option<String>,
 }
 
 impl fmt::Debug for Demographics {
@@ -51,12 +58,13 @@ impl fmt::Debug for Demographics {
         f.debug_struct("Demographics")
             .field("name", &self.name.is_some())
             .field("birth_date", &self.birth_date.is_some())
+            .field("sex", &self.sex.is_some())
             .finish()
     }
 }
 
 impl Demographics {
-    /// What `announced` states; `None` when it states neither.
+    /// What `announced` states; `None` when it states none of them.
     pub(super) fn read(announced: &demographics::Demographics) -> Option<Self> {
         let read = Self {
             name: name(announced.names()),
@@ -64,6 +72,7 @@ impl Demographics {
                 .birth_date()
                 .map(|date| date.expose_secret().trim().to_owned())
                 .filter(|date| is_date(date)),
+            sex: announced.gender().map(|gender| gender.code().to_owned()),
         };
         (read != Self::default()).then_some(read)
     }
@@ -122,15 +131,15 @@ fn is_date(text: &str) -> bool {
     whole.parse::<jiff::civil::Date>().is_ok()
 }
 
-/// Where the patient `PERSON` holds the two values, by `[pix] demographics`.
+/// Where the patient `PERSON` holds the values, by `[pix] demographics`.
 #[derive(Debug)]
 pub(in crate::service) struct Places {
     patient: PatientSection,
 }
 
 impl FerroEhrService {
-    /// This service writing the name and the date of birth the PMIR feed
-    /// announces at the paths `patient` maps, where a `PERSON` holds none.
+    /// This service writing the name, the date of birth and the sex the PMIR
+    /// feed announces at the paths `patient` maps, where a `PERSON` holds none.
     #[must_use]
     pub fn with_pmir_demographics(mut self, patient: &PatientSection) -> Self {
         self.pmir_demographics = Some(std::sync::Arc::new(Places {
@@ -146,8 +155,8 @@ impl FerroEhrService {
     /// nobody named.
     ///
     /// # Errors
-    /// [`ServiceError`] when the stored body does not read.
-    pub(super) fn unheld(
+    /// [`ServiceError`] when the stored body or the template does not read.
+    pub(super) async fn unheld(
         &self,
         template: &str,
         body: &Value,
@@ -173,6 +182,14 @@ impl FerroEhrService {
             && let Some(path) = free(&patient.birth_date)
         {
             values.push((path, json!({ "_type": "DV_DATE", "value": date })));
+        }
+        if let Some(sex) = &stated.sex
+            && let Some(path) = free(&patient.sex)
+            && let Some(coded) = self
+                .mapped_bound_value(&patient.template_id, &path, (ADMINISTRATIVE_GENDER, sex))
+                .await?
+        {
+            values.push((path, coded));
         }
         Ok(values)
     }
@@ -262,8 +279,8 @@ mod tests {
     }
 
     #[test]
-    fn a_patient_who_states_neither_states_nothing() {
-        assert_eq!(read(&json!({ "gender": "female" })), None);
+    fn a_patient_who_states_none_of_them_states_nothing() {
+        assert_eq!(read(&json!({ "telecom": [{ "value": "000" }] })), None);
     }
 
     #[test]

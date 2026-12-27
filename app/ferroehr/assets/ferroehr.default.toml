@@ -2711,10 +2711,10 @@ subject_namespaces = []
 # message keeps the identifiers it split unresolved until an operator acts on
 # it. Optional.
 #? refused_degraded_at = 1
-# Whether the feed also writes who a patient is, the name and the date of birth
-# the Registry states, where the `PERSON` of a patient with a pseudonym holds
-# none. The store then names the person behind the pseudonym; by default the
-# index alone does. Optional.
+# Whether the feed also writes who a patient is, the name, the date of birth and
+# the administrative sex the Registry states, where the `PERSON` of a patient
+# with a pseudonym holds none. The store then names the person behind the
+# pseudonym; by default the index alone does. Optional.
 #? demographics = false
 
 # `[pix.endpoint]`, the family's outbound endpoint: the FHIR base URL of the

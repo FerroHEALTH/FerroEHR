@@ -266,15 +266,15 @@ application asks the index, unless you set [`pix.demographics`](#pix). A pseudon
 
 **Names in FerroEHR are your choice.** By default the feed writes no name, date
 of birth or sex: the index knows who is behind a pseudonym, and FerroEHR does not.
-With `pix.demographics = true` the feed also writes the name and the date of birth,
-for a patient with a pseudonym here, and nothing else of the `Patient`: no address,
+With `pix.demographics = true` the feed also writes the name, the date of birth and
+the administrative sex, for a patient with a pseudonym here, and nothing else of the `Patient`: no address,
 no contact point, no relative.
 
 - **What it means for pseudonymisation.** The party store then names the person
   behind each pseudonym, so the additional information of GDPR Art. 4(5) is held
   in FerroEHR as well as in the index. The clinical store still holds the
-  pseudonym alone. Set it when the applications on FerroEHR need the patient list
-  and its search by name, and count the party store and its backups among the
+  pseudonym alone. Set it when the applications on FerroEHR need to find a
+  patient by name, and count the party store and its backups among the
   places that identify your patients
   ([The pseudonymisation boundary](../pseudonymisation.md#the-subject-link-in-the-party-domain)).
 - **Only where nothing is.** A value is written where the `PERSON` holds none.
@@ -283,9 +283,13 @@ no contact point, no relative.
 - **What is written.** The official name, else the usual one, else the one that
   states no use. Where two differ in the same use, none is. A date of birth may be
   a year or a month.
-- **The sex is not written.** The patient template has its own codes for it, and
-  nothing in the template says yet which of them each FHIR administrative gender
-  means. FerroEHR does not guess it: write the sex yourself where you need it.
+- **The sex comes from your template.** A template has its own codes for the sex, and
+  its `term_bindings` say which of them mean which code of FHIR's
+  `http://hl7.org/fhir/administrative-gender`. The feed writes the code bound to
+  the one the Registry states, and none where the template binds none. The shipped
+  patient template binds `male` and `female`. It leaves `other` and `unknown` unbound,
+  because none of its codes means the same. In a template of your own, bind each code
+  to `<http://hl7.org/fhir/administrative-gender/id/male>` and the like.
 - **Patients from before the setting** are filled in with their next message, or
   all at once by `ferroehr pmir read-back --operator <name>`.
 
@@ -454,7 +458,7 @@ and the `pmir_refused_messages` health indicator reads `DEGRADED` from
 | `pix.feed_client_id` | string | required | The `client_id` of that token. |
 | `pix.identifier_domain` | array of tables | none | Per identifier domain, its `system` and the `identifier_type` a linked identifier of it is written with, such as `MR`; a protected scheme's code keeps the identifier sealed. |
 | `pix.refused_degraded_at` | integer | `1` | How many refused messages still to retry or settle turn the `pmir_refused_messages` indicator `DEGRADED`; at least 1. |
-| `pix.demographics` | boolean | `false` | Whether the feed also writes the name and date of birth the Registry states, where the `PERSON` holds none. FerroEHR then names the person behind the pseudonym. |
+| `pix.demographics` | boolean | `false` | Whether the feed also writes the name, the date of birth and the administrative sex the Registry states, where the `PERSON` holds none. FerroEHR then names the person behind the pseudonym. |
 
 ```toml
 [server]

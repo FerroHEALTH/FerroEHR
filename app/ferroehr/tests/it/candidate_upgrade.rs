@@ -19,8 +19,10 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
-    &["ALTER TABLE clinical.event_outbox_reader DROP COLUMN caught_up_at, \
-       DROP COLUMN caught_up_seq"],
+    &[
+        "ALTER TABLE clinical.event_outbox_reader DROP COLUMN caught_up_at, \
+       DROP COLUMN caught_up_seq",
+    ],
     &[
         "DROP INDEX clinical.idx_version_hot_at_time",
         "CREATE INDEX idx_version_hot_trunk_at_time \

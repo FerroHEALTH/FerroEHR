@@ -496,7 +496,9 @@ impl Work<'_> {
         let Some(person) = self.person(holder).await? else {
             return Ok(());
         };
-        let values = service.unheld(&person.template, &person.body, stated)?;
+        let values = service
+            .unheld(&person.template, &person.body, stated)
+            .await?;
         if !values.is_empty() {
             person.body = service
                 .mapped_party_body(Some(&person.body), &person.template, &values)

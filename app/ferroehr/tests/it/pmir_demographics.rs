@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! Who a patient is, by `[pix] demographics` (#8337): the name and the date
-//! of birth the feed announces are written where the `PERSON` holds
-//! none, and not at all without the setting. PMIR 1.6.0 §2:3.93.4.1.3 leaves the
+//! Who a patient is, by `[pix] demographics` (#8337): the name, the date
+//! of birth and the sex the feed announces are written where the `PERSON` holds
+//! none, the sex as the code its template binds to the one stated (#8369), and not at all without the setting. PMIR 1.6.0 §2:3.93.4.1.3 leaves the
 //! Consumer's handling to its capabilities: the rules are our own design.
 
 use ferroehr::config::binding::person::PatientSection;
@@ -79,8 +79,7 @@ async fn person(db: &testkit::TestDb) -> Value {
     serde_json::from_str(&body).expect("the body is JSON")
 }
 
-/// The name and the date of birth `body` holds, and the sex, which the feed never
-/// writes.
+/// The name, the date of birth and the code of the sex `body` holds.
 fn card(body: &Value) -> [Option<String>; 3] {
     let element = |items: Option<&Value>, node: &str, value: &str| {
         items?
@@ -103,8 +102,9 @@ fn card(body: &Value) -> [Option<String>; 3] {
     ]
 }
 
+/// `name` and `birth_date`, and the shipped template's code for `female`.
 fn told(name: &str, birth_date: &str) -> [Option<String>; 3] {
-    [Some(name.to_owned()), Some(birth_date.to_owned()), None]
+    [name, birth_date, "at11"].map(|value| Some(value.to_owned()))
 }
 
 #[tokio::test]
@@ -117,7 +117,7 @@ async fn by_default_the_store_never_learns_who_the_patient_is() {
 }
 
 #[tokio::test]
-async fn the_setting_writes_the_two_and_nothing_else_and_changes_none_later() {
+async fn the_setting_writes_the_three_and_nothing_else_and_changes_none_later() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db).await.with_pmir_demographics(&places());
     let a = Patient::registered(&svc).await;
@@ -126,7 +126,7 @@ async fn the_setting_writes_the_two_and_nothing_else_and_changes_none_later() {
     assert_eq!(card(&held), told("Ada Voorbeeld", "1971-03-04"));
     let text = held.to_string();
     for value in ["Nergens", "000\""] {
-        assert!(!text.contains(value), "only the two are taken over");
+        assert!(!text.contains(value), "only the three are taken over");
     }
 
     let other =
@@ -203,4 +203,29 @@ async fn reading_back_fills_the_patients_from_before_the_setting() {
         );
         assert_eq!(versions(&db).await, expected, "filled once");
     }
+}
+
+/// The shipped template binds no code to `other` or `unknown`, because none of
+/// its codes means the same.
+#[tokio::test]
+async fn a_sex_the_template_binds_no_code_to_is_left_out() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db).await.with_pmir_demographics(&places());
+    let a = Patient::registered(&svc).await;
+    for (message, gender) in [("first", "other"), ("second", "unknown")] {
+        let stated_sex = json!({ "birthDate": "1971", "gender": gender });
+        announce(&svc, message, &stated(&a, "NAT-A", &stated_sex)).await;
+        assert_eq!(
+            card(&person(&db).await),
+            [None, Some("1971".to_owned()), None],
+            "{gender}"
+        );
+    }
+    announce(
+        &svc,
+        "third",
+        &stated(&a, "NAT-A", &json!({ "gender": "male" })),
+    )
+    .await;
+    assert_eq!(card(&person(&db).await)[2].as_deref(), Some("at10"));
 }

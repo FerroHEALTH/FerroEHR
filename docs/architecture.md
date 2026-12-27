@@ -2558,8 +2558,9 @@ names or the patient `PERSON`s already carry that domain with. An announced
 identity with a pseudonym of the clinical domain (`[pixm] assigning_authority`)
 that no `PERSON` declares gets its `PERSON` made, with the pseudonym as its
 record subject (#8337). Who the `Patient` says the patient is, is
-dropped at receipt; `[pix] demographics` has the name and the date of birth
-written where the `PERSON` holds none (`identity_feed::demographics`). A message about a
+dropped at receipt; `[pix] demographics` has the name, the date of birth
+and the sex, by the template's own term binding (#8369), written where the
+`PERSON` holds none (`identity_feed::demographics`). A message about a
 merged identity
 that states neither the merge nor its revert, a linked identifier of a domain
 with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a

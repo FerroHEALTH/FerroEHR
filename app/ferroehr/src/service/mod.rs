@@ -218,8 +218,8 @@ pub struct FerroEhrService {
     /// `[[pix.identifier_domain]]` names, by `Identifier.system`, which an
     /// applied PMIR message writes a linked identifier with.
     pub(in crate::service) pmir_domains: Arc<std::collections::BTreeMap<String, String>>,
-    /// Where an applied PMIR message writes the name and the date of birth
-    /// it announces; `None` unless `[pix] demographics` keeps them.
+    /// Where an applied PMIR message writes the name, the date of birth
+    /// and the sex it announces; `None` unless `[pix] demographics` keeps them.
     pub(in crate::service) pmir_demographics:
         Option<Arc<demographic::identity_feed::demographics::Places>>,
     /// The party snapshot the clinical care projection is known to have been
